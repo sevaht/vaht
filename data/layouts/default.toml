@@ -114,6 +114,8 @@ delay_ms = 500
 format = "%k:%M"
 
 [menus]
+# Whether menus show icons at all.
+icons = true
 # Whether lists of windows show each window's icon beside its title.
 window_icons = true
 # Whether an item that runs a program and names no icon shows the program's.

@@ -37,6 +37,7 @@ optdepends=(
   'xdg-desktop-portal-gtk: file chooser and other desktop portals'
   'grim: screenshots'
   'wl-clipboard: clipboard on the command line'
+  'libpulse: vaht-audio sets the default audio sink with pactl (PulseAudio or PipeWire)'
 )
 source=()
 sha256sums=()
@@ -53,7 +54,7 @@ prepare() {
 
 build() {
   cd "$(_source_directory)"
-  cargo build --release --frozen -p vaht -p vaht-settings
+  cargo build --release --frozen -p vaht -p vaht-settings -p vaht-audio
 }
 
 check() {

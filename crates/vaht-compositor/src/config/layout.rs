@@ -17,7 +17,7 @@ use super::library::Library;
 
 /// What a layout may set: whole tables, or single settings, by their dotted
 /// path in `settings.toml`. Presentation, not behavior.
-pub(crate) const PRESENTATION: [&str; 11] = [
+pub(crate) const PRESENTATION: [&str; 12] = [
     "taskbar",
     "windows.frame",
     "windows.focused_alpha",
@@ -27,6 +27,7 @@ pub(crate) const PRESENTATION: [&str; 11] = [
     "windows.snapping.picker_columns",
     "windows.snapping.layouts",
     "blur",
+    "menus.icons",
     "menus.window_icons",
     "menus.infer_icons",
 ];

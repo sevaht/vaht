@@ -649,14 +649,23 @@ impl<'state> MenuBuilder<'state> {
             list(MenuGenerator::StyleOptions),
             list(MenuGenerator::Layouts),
             list(MenuGenerator::Positions),
+        ]
+        .into_iter()
+        // Display profiles are listed once there are some.
+        .chain(
+            (!self.outputs.profiles.is_empty()).then(|| list(MenuGenerator::Profiles)),
+        )
+        .chain([
             MenuItem::Separator,
             Self::action_item("Advanced Configuration...", Action::Settings),
             Self::action_item("vaht Command", Action::CommandDialog),
             Self::action_item("Reload Config", Action::Reload),
             Self::action_item("Save Config", Action::SaveSettings),
+            Self::action_item("Save Display Layout...", Action::SaveProfileDialog),
             MenuItem::Separator,
             Self::action_item("Exit", Action::Exit),
-        ]
+        ])
+        .collect()
     }
 
     /// Returns the `profiles` list: each display profile, the one applied

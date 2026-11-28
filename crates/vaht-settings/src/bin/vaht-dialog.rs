@@ -1,8 +1,9 @@
-//! `vaht-dialog`: one of vaht's dialogs (`run`, `command`, or `title
-//! --window <id>`), a window with a line to type in. vaht starts it for the
-//! `run-dialog`, `command-dialog` and `set-title-dialog` actions.
+//! `vaht-dialog`: one of vaht's dialogs (`run`, `command`, `profile`, or
+//! `title --window <id>`), a window with a line to type in. vaht starts it for
+//! the `run-dialog`, `command-dialog`, `save-profile-dialog` and
+//! `set-title-dialog` actions.
 
-use vaht_dialog::{CommandDialog, LineDialog, RunDialog, TitleDialog};
+use vaht_dialog::{CommandDialog, LineDialog, ProfileDialog, RunDialog, TitleDialog};
 use vaht_ipc::{Client, Reply, Request};
 use vaht_settings::dialog::DialogApp;
 
@@ -16,13 +17,14 @@ fn dialog() -> anyhow::Result<Box<dyn LineDialog>> {
     match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["run"] => Ok(Box::new(RunDialog::new())),
         ["command"] => Ok(Box::new(CommandDialog::new())),
+        ["profile"] => Ok(Box::new(ProfileDialog::new())),
         ["title", "--window", id] => {
             let window: u64 = id
                 .parse()
                 .map_err(|error| anyhow::anyhow!("`{id}` is not a window id: {error}"))?;
             Ok(Box::new(TitleDialog::new(window, &title_of(window)?)))
         }
-        _ => anyhow::bail!("usage: vaht-dialog run | command | title --window <id>"),
+        _ => anyhow::bail!("usage: vaht-dialog run | command | profile | title --window <id>"),
     }
 }
 

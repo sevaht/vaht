@@ -160,6 +160,8 @@ submenu_delay_ms = 200
 # with what was typed (item-start), has it anywhere (anywhere), or nothing
 # (off). Backspace takes a letter back.
 search = "item-start"
+# Whether menus show icons at all. Off, no item has one, whatever else says.
+icons = true
 # Whether lists of windows show each window's icon beside its title.
 window_icons = true
 # Whether an item that runs a program (`exec`, `focus-or-exec`) and says nothing

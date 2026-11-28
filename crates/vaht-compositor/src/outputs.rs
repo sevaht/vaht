@@ -16,7 +16,8 @@ use smithay::utils::{Logical, Point, Rectangle, Transform};
 
 use self::arrangement::Arrangement;
 use crate::config::{
-    HdrRequest, OutputIdentity, OutputMode, OutputPlan, OutputProfile, OutputSettings, Vrr,
+    HdrRequest, LiveOutput, OutputIdentity, OutputMode, OutputPlan, OutputProfile, OutputSettings,
+    OutputTransform, Vrr,
 };
 
 /// What only the backend can do to an output.
@@ -368,6 +369,36 @@ impl Outputs {
             model: properties.model,
             serial: properties.serial_number,
         }
+    }
+
+    /// Returns every connected output as it is now, for `settings` to say
+    /// which entry each follows: what a saved profile is made of.
+    pub(crate) fn live(&self, settings: &OutputSettings) -> Vec<LiveOutput> {
+        self.connected()
+            .map(|output| {
+                let identity = Self::identity(output);
+                let is_enabled = self.iter().any(|on| on == output);
+                let mode = output
+                    .current_mode()
+                    .filter(|_| is_enabled)
+                    .map(|mode| OutputMode {
+                        width: mode.size.w,
+                        height: mode.size.h,
+                        refresh_millihertz: Some(mode.refresh),
+                    });
+                let location = output.current_location();
+                LiveOutput {
+                    entry: settings.entry_for(identity.as_identity()).cloned(),
+                    connector: identity.connector,
+                    is_enabled,
+                    is_primary: output == self.primary(),
+                    mode,
+                    position: [location.x, location.y],
+                    scale: output.current_scale().fractional_scale(),
+                    transform: OutputTransform::from_smithay(output.current_transform()),
+                }
+            })
+            .collect()
     }
 
     /// Returns every output the backend has, on or off.

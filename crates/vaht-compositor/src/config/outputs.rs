@@ -8,6 +8,7 @@
 //! ([`OutputProfile`]), while applied, takes the entries' place.
 
 mod profile;
+mod save;
 
 use std::fmt;
 
@@ -15,6 +16,7 @@ use serde::de::{self, Deserializer};
 use smithay::utils::Transform;
 
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
+pub(crate) use self::save::{LiveOutput, profile_table};
 
 /// `outputs.toml`.
 #[derive(Debug, Clone, PartialEq, Default, serde::Deserialize)]
@@ -415,6 +417,20 @@ impl OutputTransform {
         }
     }
 
+    /// Returns how `outputs.toml` writes this one.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Turned90 => "90",
+            Self::Turned180 => "180",
+            Self::Turned270 => "270",
+            Self::Flipped => "flipped",
+            Self::Flipped90 => "flipped-90",
+            Self::Flipped180 => "flipped-180",
+            Self::Flipped270 => "flipped-270",
+        }
+    }
+
     /// Returns the transform Smithay's `transform` is.
     pub(crate) const fn from_smithay(transform: Transform) -> Self {
         match transform {
@@ -713,6 +729,16 @@ profile_applied = "~/bin/on-profile"
             None,
             "office needs HDMI-A-1"
         );
+    }
+
+    #[test]
+    fn a_profile_may_list_the_audio_sinks_it_prefers_for_vaht_audio() {
+        let settings: OutputSettings = toml::from_str(
+            "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output\\\\.pci-.*\", \"hdmi\"]\n\
+             outputs = []\n",
+        )
+        .expect("valid");
+        assert_eq!(settings.profile_names().collect::<Vec<_>>(), ["desk"]);
     }
 
     #[test]

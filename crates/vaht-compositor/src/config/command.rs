@@ -427,6 +427,13 @@ pub(crate) enum Action {
     SaveSettings,
     /// Applies the display profile with this name (`outputs.toml`).
     ApplyProfile(String),
+    /// Writes the outputs as they are now as the display profile with this
+    /// name (`save-profile <name>`): in place of the one of that name in
+    /// `outputs.toml`, or after the others.
+    SaveProfile(String),
+    /// Asks for a name, in a dialog, and saves the outputs as they are now
+    /// as the display profile of that name.
+    SaveProfileDialog,
     /// Applies the next display profile whose outputs are connected.
     CycleProfile,
     /// Makes the next output primary.
@@ -779,6 +786,11 @@ impl Action {
                 Err("`apply-profile` needs a profile's name".to_owned())
             }
             "apply-profile" => Ok(Self::ApplyProfile(arguments.to_owned())),
+            "save-profile" if arguments.is_empty() => {
+                Err("`save-profile` needs the name of the profile".to_owned())
+            }
+            "save-profile" => Ok(Self::SaveProfile(arguments.to_owned())),
+            "save-profile-dialog" => without_arguments(Self::SaveProfileDialog),
             "cycle-profile" => without_arguments(Self::CycleProfile),
             "cycle-primary-output" => without_arguments(Self::CyclePrimaryOutput),
             "set-primary-output" if arguments.is_empty() => {
@@ -917,6 +929,8 @@ impl fmt::Display for Action {
             Self::ReapplyRules => formatter.write_str("reapply-rules"),
             Self::SetSetting(change) => write!(formatter, "set-setting {change}"),
             Self::ApplyProfile(name) => write!(formatter, "apply-profile {name}"),
+            Self::SaveProfile(name) => write!(formatter, "save-profile {name}"),
+            Self::SaveProfileDialog => formatter.write_str("save-profile-dialog"),
             Self::CycleProfile => formatter.write_str("cycle-profile"),
             Self::CyclePrimaryOutput => formatter.write_str("cycle-primary-output"),
             Self::SetPrimaryOutput(connector) => {
@@ -1317,6 +1331,8 @@ mod tests {
                 app_id: "Spotify".to_owned(),
                 command_line: "spotify-launcher --flag".to_owned(),
             },
+            Action::SaveProfile("my desk".to_owned()),
+            Action::SaveProfileDialog,
             Action::StartMoving,
             Action::StartResizing(ResizeFrom::NearestCorner),
             Action::Reload,
@@ -1447,6 +1463,7 @@ mod tests {
     #[case::toggle_of_nothing("{ toggle = [] }", "needs a command")]
     #[case::unwanted_arguments("\"close now\"", "takes no arguments")]
     #[case::missing_command_line("\"exec\"", "needs a command line")]
+    #[case::missing_profile_name("\"save-profile\"", "needs the name")]
     #[case::missing_focus_or_exec_command("\"focus-or-exec spotify\"", "needs an application id")]
     #[case::empty_sequence("[]", "does nothing")]
     #[case::two_actions_in_a_table("{ close = {}, raise = {} }", "exactly one action")]

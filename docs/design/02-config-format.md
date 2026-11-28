@@ -473,7 +473,7 @@ A command is written in one of three forms:
 | Keys | `key-mode <name> [<end chord>]` |
 | Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
-| Outputs | `apply-profile <name>`, `cycle-profile`, `cycle-primary-output` |
+| Outputs | `apply-profile <name>`, `save-profile <name>`, `save-profile-dialog`, `cycle-profile`, `cycle-primary-output` |
 | Style | `set-style <name>` |
 
 The complete table is generated from the `Action` enum's documentation, so it
@@ -867,7 +867,8 @@ items = [
   Enter, Escape, and typing: `[menus] search` (`item-start`, `anywhere` or
   `off`, from Fluxbox's `menuSearch`) highlights the first item found by
   what was typed, a letter finding nothing is not kept, and Backspace takes
-  one back. `[menus] window_icons` (from `clientMenu.usePixmap`) shows
+  one back. `[menus] icons` (on) turns every icon in menus off when it is false,
+  whatever an item says; `window_icons` (from `clientMenu.usePixmap`) shows
   each window's icon in lists of windows. `generate` also lists the
   display profiles (`profiles`, the one applied checked) and the outputs
   (`outputs`, choosing one makes it primary). An item running a command
@@ -937,9 +938,10 @@ outputs = [
     { match = { connector = "DP-2" },     mode = "1920x1080@60", position = [1920, 0] },
 ]
 # outputs not listed are turned off while this profile is applied
+audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # read by vaht-audio, not vaht
 
 [hooks]
-profile_applied = "~/bin/on-profile"           # the profile's name as $1
+profile_applied = "vaht-audio for-profile"     # the profile's name as $1
 primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 ```
 
@@ -978,6 +980,17 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `set-primary-output <connector>` picks one. A primary output chosen so
   stays while it is on. Menus list them with `generate = "profiles"` and
   `generate = "outputs"`.
+- **Making profiles (built).** Arrange the monitors with any program that
+  speaks `wlr-output-management` (wdisplays, wlr-randr), then `save-profile
+  <name>` (or "Save Display Layout..." in the `vaht` menu, which asks for the
+  name) writes the outputs as they are now as `[[profile]] name`: in place of
+  the profile of that name, else after the others, the rest of the file and its
+  comments untouched. Its `when_connected` is every output connected now (so it
+  applies itself when that same set is), its `outputs` the ones on with their
+  mode, position, scale and rotation (and the `vrr` and HDR settings of the
+  entry they followed), the others off, and its `primary` candidates the
+  primary output first. Matches are by connector. Arrange again, save under
+  another name, and `cycle-profile` steps through them.
 - **Hooks (built).** Each runs with the shell, given the profile's name
   or the primary output's connector as its one argument (`$1`), as
   av-output-switcher's hooks are: `profile_applied` after a profile is
@@ -992,10 +1005,23 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     (`adaptiveSync` becomes `vrr` `on` or `off`). `toolbar.onoutput`
     becomes `[taskbar] output`, and so does `toolbar.onhead` past 1 when
     the positions in `init` say which output that head is.
+- **Audio (built, `vaht-audio`).** Which speakers sound is the sound
+  server's business, so it is a program of its own, beside vaht. A profile may
+  list `audio`, regular expressions on sink names (matched at the start of
+  the name), best first; vaht only carries it. `vaht-audio for-profile`
+  (vaht's `profile_applied` hook, which gives it the profile's name) makes the
+  default sink the first one a pattern finds, so audio follows video;
+  `vaht-audio cycle` (on a key: `"Super+apostrophe" = "exec vaht-audio
+  cycle"`) steps through the sinks the applied profile picks, or through every
+  sound card and Bluetooth sink where it picks none (`vaht-audio list` shows
+  them and the default, `set <pattern>` sets one). It asks vaht which profile
+  is applied, and reads `outputs.toml` itself; `--profile` names one without
+  vaht. Sinks are found and set with `pactl`, so it works with PulseAudio and
+  with PipeWire's pulse server. `save-profile` keeps the `audio` of the profile
+  it replaces.
 - **av-output-switcher gets no importer (decided).** It has one user, so
-  my `profiles.json` was converted to `[[profile]]` entries by hand. Its
-  audio half (`pactl_sink_option_regexes`, `--cycle-pactl-sink`) stays
-  with av-output-switcher.
+  my `profiles.json` was converted to `[[profile]]` entries by hand, its
+  `pactl_sink_option_regexes` becoming `audio`.
 
 ---
 

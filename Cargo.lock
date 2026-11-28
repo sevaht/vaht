@@ -4602,6 +4602,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "vaht-audio"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "toml",
+ "vaht-ipc",
+]
+
+[[package]]
 name = "vaht-compositor"
 version = "0.1.0"
 dependencies = [

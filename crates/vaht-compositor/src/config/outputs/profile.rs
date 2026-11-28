@@ -25,6 +25,11 @@ pub(crate) struct OutputProfile {
     primary: Vec<OutputMatcher>,
     /// The outputs it turns on and how; the rest are off.
     outputs: Vec<OutputEntry>,
+    /// The audio sinks it prefers, as regular expressions on their names,
+    /// best first. vaht does not read them: `vaht-audio` does, to set the
+    /// default sink when the profile is applied and to cycle among them.
+    #[serde(default, rename = "audio")]
+    _audio: Vec<String>,
 }
 
 /// `outputs.toml`'s `[hooks]`: commands run when outputs change, each

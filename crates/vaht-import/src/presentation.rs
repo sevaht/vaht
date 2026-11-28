@@ -7,7 +7,7 @@
 use toml_edit::{DocumentMut, Item, Table};
 
 /// What a layout may set, by dotted path in `settings.toml`.
-const PRESENTATION: [&str; 11] = [
+const PRESENTATION: [&str; 12] = [
     "taskbar",
     "windows.frame",
     "windows.focused_alpha",
@@ -17,6 +17,7 @@ const PRESENTATION: [&str; 11] = [
     "windows.snapping.picker_columns",
     "windows.snapping.layouts",
     "blur",
+    "menus.icons",
     "menus.window_icons",
     "menus.infer_icons",
 ];

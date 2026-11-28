@@ -1125,6 +1125,7 @@ mod tests {
                 "vaht Command",
                 "Reload Config",
                 "Save Config",
+                "Save Display Layout...",
                 "-",
                 "Exit"
             ]

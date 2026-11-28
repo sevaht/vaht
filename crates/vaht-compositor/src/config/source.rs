@@ -61,25 +61,8 @@ impl ConfigSource {
         &self,
         settings: &[(&[String], Option<&str>)],
     ) -> Result<(), ConfigError> {
-        let path = self.directory.join("settings.toml");
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(error) => return Err(ConfigError::Read { path, error }),
-        };
-        let invalid = |error: &toml_edit::TomlError, text: &str| {
-            let (line, column) = error
-                .span()
-                .map_or((1, 1), |span| Self::line_and_column(text, span.start));
-            ConfigError::Invalid {
-                path: path.clone(),
-                line,
-                column,
-                message: error.message().to_owned(),
-            }
-        };
-        let mut document: toml_edit::DocumentMut =
-            text.parse().map_err(|error| invalid(&error, &text))?;
+        let (path, mut document) = self.read_document("settings.toml")?;
+        let invalid = |error: &toml_edit::TomlError, text: &str| Self::invalid(&path, error, text);
         for (key, value) in settings {
             match value {
                 Some(value) => {
@@ -90,7 +73,96 @@ impl ConfigSource {
                 None => Self::remove_setting(&mut document, key),
             }
         }
-        // Written beside and renamed over, so a reader never sees half.
+        Self::write_document(path, &document)
+    }
+
+    /// Writes the display profile `table` into `outputs.toml`: in place of
+    /// the profile of the same name, else after the others, keeping the rest
+    /// of the file (comments and all) as it is; the watch then reloads the
+    /// configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `outputs.toml` cannot be read, parsed or written.
+    pub(crate) fn write_profile(&self, table: toml_edit::Table) -> Result<(), ConfigError> {
+        let (path, mut document) = self.read_document("outputs.toml")?;
+        let name = table
+            .get("name")
+            .and_then(toml_edit::Item::as_str)
+            .map(str::to_owned);
+        let profiles = document
+            .entry("profile")
+            .or_insert_with(|| toml_edit::Item::ArrayOfTables(toml_edit::ArrayOfTables::new()));
+        let Some(profiles) = profiles.as_array_of_tables_mut() else {
+            return Err(ConfigError::Invalid {
+                path,
+                line: 1,
+                column: 1,
+                message: "`profile` is not a list of [[profile]] tables".to_owned(),
+            });
+        };
+        let position = profiles.iter().position(|profile| {
+            profile.get("name").and_then(toml_edit::Item::as_str) == name.as_deref()
+        });
+        if let Some(slot) = position.and_then(|index| profiles.get_mut(index)) {
+            // The same place in the file, with what was written before it.
+            let (decor, position) = (slot.decor().clone(), slot.position());
+            // What a layout does not say, the audio sinks the profile
+            // prefers, stays.
+            let audio = slot.get("audio").cloned();
+            let mut table = table;
+            if let Some(audio) = audio.filter(|_| !table.contains_key("audio")) {
+                table.insert("audio", audio);
+            }
+            *slot = table;
+            *slot.decor_mut() = decor;
+            slot.set_position(position);
+        } else {
+            // After the last profile, and before what follows it.
+            let mut table = table;
+            if let Some(position) = profiles
+                .iter()
+                .filter_map(toml_edit::Table::position)
+                .last()
+            {
+                table.set_position(Some(position));
+            }
+            profiles.push(table);
+        }
+        Self::write_document(path, &document)
+    }
+
+    /// Reads `file` in the configuration directory as a document, or an empty
+    /// one if there is none yet; returns its path too.
+    fn read_document(&self, file: &str) -> Result<(PathBuf, toml_edit::DocumentMut), ConfigError> {
+        let path = self.directory.join(file);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(ConfigError::Read { path, error }),
+        };
+        let document = text
+            .parse()
+            .map_err(|error| Self::invalid(&path, &error, &text))?;
+        Ok((path, document))
+    }
+
+    /// Returns the error that `text`, the file at `path`, is not TOML.
+    fn invalid(path: &Path, error: &toml_edit::TomlError, text: &str) -> ConfigError {
+        let (line, column) = error
+            .span()
+            .map_or((1, 1), |span| Self::line_and_column(text, span.start));
+        ConfigError::Invalid {
+            path: path.to_path_buf(),
+            line,
+            column,
+            message: error.message().to_owned(),
+        }
+    }
+
+    /// Writes `document` to `path`, beside and renamed over, so a reader never
+    /// sees half.
+    fn write_document(path: PathBuf, document: &toml_edit::DocumentMut) -> Result<(), ConfigError> {
         let temporary = path.with_extension("toml.vaht-new");
         std::fs::write(&temporary, document.to_string())
             .and_then(|()| std::fs::rename(&temporary, &path))
@@ -318,5 +390,93 @@ mod tests {
             "# Mine.\n[focus]\nauto_raise = true # why\n\n[blur]\n",
             "the keys are gone; the comment of the one kept, and the file's own, stay"
         );
+    }
+
+    /// A profile named `name` with one output on `connector`.
+    fn profile(name: &str, connector: &str) -> toml_edit::Table {
+        let mut table = toml_edit::Table::new();
+        table["name"] = toml_edit::value(name);
+        table["outputs"] = toml_edit::value(
+            [connector]
+                .iter()
+                .map(|connector| {
+                    let mut entry = toml_edit::InlineTable::new();
+                    entry.insert("match", {
+                        let mut matcher = toml_edit::InlineTable::new();
+                        matcher.insert("connector", (*connector).into());
+                        matcher.into()
+                    });
+                    toml_edit::Value::from(entry)
+                })
+                .collect::<toml_edit::Array>(),
+        );
+        table
+    }
+
+    #[test]
+    fn a_profile_is_written_after_the_rest_and_replaces_one_of_its_name_in_place() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("outputs.toml");
+        let source = ConfigSource::new(directory.path().to_path_buf());
+        // No file yet: one is made.
+        source
+            .write_profile(profile("desk", "DP-2"))
+            .expect("written");
+        assert!(
+            std::fs::read_to_string(&path)
+                .expect("made")
+                .contains("name = \"desk\"")
+        );
+
+        std::fs::write(
+            &path,
+            "# Mine.\n[[output]]\nmatch = { connector = \"DP-2\" } # the right one\n\n\
+             # The first.\n[[profile]]\nname = \"one\"\noutputs = []\n\n\
+             # The second.\n[[profile]]\nname = \"two\"\noutputs = []\n",
+        )
+        .expect("written");
+        source
+            .write_profile(profile("one", "HDMI-A-1"))
+            .expect("replaced");
+        source
+            .write_profile(profile("three", "DP-1"))
+            .expect("added");
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert!(
+            text.contains("# Mine.") && text.contains("# the right one"),
+            "{text}"
+        );
+        assert!(
+            text.contains("# The first.") && text.contains("# The second."),
+            "{text}"
+        );
+        let place = |needle: &str| {
+            text.find(needle)
+                .unwrap_or_else(|| panic!("{needle} in {text}"))
+        };
+        assert!(
+            place("HDMI-A-1") < place("name = \"two\"")
+                && place("name = \"two\"") < place("name = \"three\""),
+            "replaced where it was, the new one last: {text}"
+        );
+        assert_eq!(text.matches("name = \"one\"").count(), 1, "{text}");
+        // A profile saved over keeps the audio sinks it prefers.
+        std::fs::write(
+            &path,
+            "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output.*\"]\noutputs = []\n",
+        )
+        .expect("written");
+        source
+            .write_profile(profile("desk", "DP-2"))
+            .expect("replaced");
+        let kept = std::fs::read_to_string(&path).expect("read");
+        assert!(
+            kept.contains("audio = [\"alsa_output.*\"]") && kept.contains("DP-2"),
+            "{kept}"
+        );
+        // A file that is not TOML is left as it is, and the error says where.
+        std::fs::write(&path, "[[profile\n").expect("written");
+        assert!(source.write_profile(profile("x", "y")).is_err());
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "[[profile\n");
     }
 }

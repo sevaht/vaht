@@ -457,6 +457,9 @@ pub(crate) struct MenuSettings {
     submenu_delay_ms: u64,
     /// How typing in an open menu finds an item.
     pub(crate) search: MenuSearch,
+    /// Whether menus show icons at all: with this off, no item has one,
+    /// whatever its own or the settings below say.
+    pub(crate) icons: bool,
     /// Whether lists of windows show each window's icon.
     pub(crate) window_icons: bool,
     /// Whether an item that runs a program and names no icon shows the
@@ -512,6 +515,7 @@ impl Default for MenuSettings {
         Self {
             submenu_delay_ms: 200,
             search: MenuSearch::ItemStart,
+            icons: true,
             window_icons: true,
             infer_icons: true,
         }

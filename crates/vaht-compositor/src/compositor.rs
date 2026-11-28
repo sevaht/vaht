@@ -714,6 +714,29 @@ impl Compositor {
         self.apply_loaded(loaded);
     }
 
+    /// Writes the outputs as they are now as the display profile `name` in
+    /// `outputs.toml`: the watch then reads the file again.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong: no name, no outputs, or a file that cannot be
+    /// read or written.
+    pub(crate) fn save_profile(&mut self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("a profile needs a name".to_owned());
+        }
+        let live = self.outputs.live(&self.config.outputs);
+        if live.is_empty() {
+            return Err("there are no outputs to save".to_owned());
+        }
+        self.config_source
+            .write_profile(crate::config::profile_table(name, &live))
+            .map_err(|error| error.to_string())?;
+        tracing::info!(name, "the display layout was saved as a profile");
+        Ok(())
+    }
+
     /// Writes the settings changed in place into their file.
     ///
     /// # Errors
@@ -3182,6 +3205,12 @@ impl Compositor {
                     Err(message) => tracing::warn!(message, "the profile was not applied"),
                 }
             }
+            Action::SaveProfile(name) => {
+                if let Err(message) = self.save_profile(name) {
+                    tracing::warn!(message, "the display layout was not saved");
+                }
+            }
+            Action::SaveProfileDialog => self.launcher.show_dialog("profile"),
             Action::CycleProfile => {
                 if let Some(changes) = self
                     .outputs
@@ -3498,7 +3527,7 @@ impl Compositor {
     /// Returns each placed window's icon at the size a menu item shows it;
     /// none if the settings want no icons in menus.
     fn window_icons_for_menus(&mut self) -> std::collections::HashMap<WindowId, vaht_ui::Icon> {
-        if !self.config.settings.menus.window_icons {
+        if !self.config.settings.menus.icons || !self.config.settings.menus.window_icons {
             return std::collections::HashMap::new();
         }
         let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
@@ -3515,6 +3544,9 @@ impl Compositor {
         &mut self,
         (extra, extra_inferred): (&[&str], &[InferredIcon]),
     ) -> std::collections::HashMap<String, vaht_ui::Icon> {
+        if !self.config.settings.menus.icons {
+            return std::collections::HashMap::new();
+        }
         let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
         let directory = self.config_source.directory();
         let mut found: std::collections::HashMap<String, vaht_ui::Icon> = self

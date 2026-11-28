@@ -568,3 +568,17 @@ fn an_applications_directory_made_after_vaht_started_is_watched() {
         "found without a reload"
     );
 }
+
+#[test]
+fn menus_can_show_no_icons_at_all() {
+    let (_vaht, mut client) = start_with_icons("[menus]\nicons = false\n");
+    client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
+    let opened = client.screenshot();
+    for index in 0..3 {
+        assert_eq!(
+            at(&opened, item_point(index)),
+            MENU_BODY,
+            "item {index} has no icon, though it names one or runs a program"
+        );
+    }
+}

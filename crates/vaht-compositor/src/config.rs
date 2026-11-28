@@ -51,8 +51,8 @@ pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,
 };
 pub(crate) use self::outputs::{
-    HdrRequest, OutputEntry, OutputIdentity, OutputMode, OutputPlan, OutputProfile, OutputScale,
-    OutputSettings, OutputTransform, Vrr,
+    HdrRequest, LiveOutput, OutputEntry, OutputIdentity, OutputMode, OutputPlan, OutputProfile,
+    OutputScale, OutputSettings, OutputTransform, Vrr, profile_table,
 };
 pub(crate) use self::overrides::{SettingChange, SettingOverrides};
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};

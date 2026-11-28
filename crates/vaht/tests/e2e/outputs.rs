@@ -694,3 +694,48 @@ fn a_window_dragged_along_with_a_drag_stays_where_it_is_dropped_on_another_outpu
         "left where it was dropped: {dropped:?}"
     );
 }
+
+/// Returns the display profile `vaht outputs` says is applied.
+fn applied_profile(vaht: &HeadlessVaht) -> Option<String> {
+    let output = Command::new(EXECUTABLE)
+        .args(["--json", "outputs"])
+        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
+        .output()
+        .expect("vaht runs");
+    let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let Reply::Outputs { profile, .. } = reply else {
+        panic!("not an output list: {reply:?}");
+    };
+    profile
+}
+
+#[test]
+fn the_outputs_as_they_are_can_be_saved_as_a_profile_that_applies_itself() {
+    let (vaht, _client) = with_files(
+        "",
+        "[[output]]\nmatch = { connector = \"HEADLESS-2\" }\nscale = 1.5\n\
+         # Mine, to keep.\n",
+    );
+    assert_eq!(applied_profile(&vaht), None, "no profile yet");
+    let reloads = 0;
+    run(&vaht, &["save-profile", "desk"]);
+    let path = vaht.config_directory().join("outputs.toml");
+    let text = wait_for_file(&path, |text| text.contains("name = \"desk\""));
+    assert!(text.contains("# Mine, to keep."), "{text}");
+    assert!(
+        text.contains("match = { connector = \"HEADLESS-1\" }"),
+        "{text}"
+    );
+    assert!(
+        text.contains("scale = 1.5"),
+        "the other output's scale: {text}"
+    );
+    // Written, read again, and applied: its outputs are the ones connected.
+    vaht.wait_for_logged("configuration reloaded", reloads + 1);
+    assert_eq!(applied_profile(&vaht).as_deref(), Some("desk"));
+    // Saved again under the same name, it replaces itself.
+    run(&vaht, &["save-profile", "desk"]);
+    vaht.wait_for_logged("configuration reloaded", reloads + 2);
+    let again = std::fs::read_to_string(&path).expect("read");
+    assert_eq!(again.matches("name = \"desk\"").count(), 1, "{again}");
+}
