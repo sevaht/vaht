@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Runs the installed vaht (the Arch package, packaging/arch) from a virtual
-# terminal, with the logging below. Edit the settings between runs; other
-# arguments are passed on to vaht (for example --no-xwayland).
+# terminal, with logging suited to a system in daily use. Edit the settings
+# between runs; other arguments are passed on to vaht (for example
+# --no-xwayland).
 #
 #   ./launch.sh            check the installed vaht is this checkout, then run it
 #   ./launch.sh --build    build and install it first if it is not
+#   ./launch.sh --debug    log what is needed to dig into a problem (--build
+#                          and --debug may be given together)
 #
 # The check: the installed vaht was built from the commit checked out, with no
 # changes since (`vaht --version` names its commit). If not, without --build
@@ -14,27 +17,41 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-# Which events to record, as tracing filter directives. Per-frame detail
-# comes from the compositor and backend at trace; "debug" alone also
-# records NVIDIA's driver chatter, hundreds of lines a second.
-log_filter='info,vaht_compositor::compositor=trace,vaht_compositor::backend=trace,vaht_compositor::toplevels=debug,vaht_compositor::window_manager=debug,vaht_compositor::xwayland=debug'
-
-# Whether events also go to journald: auto or off. The log file
-# (~/.local/state/vaht/vaht.log) gets them either way.
-journald=off
+# Which events to record, as tracing filter directives, and whether they also
+# go to journald (auto or off); the log file (~/.local/state/vaht/vaht.log)
+# gets them either way.
+#
+# Normally: warnings, errors and the notable things (monitors, profiles,
+# configuration reloads), in the log file and the journal. Cheap enough to
+# leave on: a few lines a minute.
+log_filter='info'
+journald=auto
+# With --debug: per-frame detail from the compositor and backend at trace,
+# and per-window and per-action events at debug ("debug" alone also records
+# NVIDIA's driver chatter, hundreds of lines a second). That is thousands of
+# lines a second, which costs CPU and fills the log files in minutes, so
+# it stays out of the journal.
+debug_log_filter='info,vaht_compositor::compositor=trace,vaht_compositor::backend=trace,vaht_compositor::toplevels=debug,vaht_compositor::window_manager=debug,vaht_compositor::xwayland=debug'
+debug_journald=off
 
 installed=/usr/bin/vaht
 
-# --build is launch.sh's own; every other argument goes to vaht.
+# --build and --debug are launch.sh's own; every other argument goes to vaht.
 builds=no
+debugs=no
 vaht_arguments=()
 for argument in "${@}"; do
-    if [[ ${argument} == --build ]]; then
-        builds=yes
-    else
-        vaht_arguments+=("${argument}")
-    fi
+    case ${argument} in
+        --build) builds=yes ;;
+        --debug) debugs=yes ;;
+        *) vaht_arguments+=("${argument}") ;;
+    esac
 done
+if [[ ${debugs} == yes ]]; then
+    log_filter=${debug_log_filter}
+    journald=${debug_journald}
+    echo "Logging for debugging: expect thousands of log lines a second."
+fi
 
 # Prints why the installed vaht is not this checkout, one reason a line;
 # nothing if it is.
