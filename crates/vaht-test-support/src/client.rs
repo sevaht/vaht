@@ -499,12 +499,28 @@ impl TestClient {
     ///
     /// Panics if the connection to vaht fails.
     pub fn open_window_asking_kde_for_the_servers_frame(&mut self, is_asked_first: bool) {
+        self.open_window_asking_kde_for_a_mode(2, is_asked_first);
+    }
+
+    /// Like [`Self::open_window_asking_kde_for_the_servers_frame`], asking
+    /// for the mode with KDE's number `mode` (0 none, 1 the client's frame, 2
+    /// the server's), and asking again as GTK 3 does when told another.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_window_asking_kde_for_a_mode(&mut self, mode: u32, is_asked_first: bool) {
         use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::Mode;
         let handle = self.queue.handle();
         let surface = self.state.compositor.create_surface(&handle);
-        let ask = |client: &Self| {
-            let decoration = client.kde_decorations.create(&surface, &handle, NoEvents);
-            decoration.request_mode(Mode::Server);
+        let wanted = Mode::try_from(mode).unwrap_or(Mode::Server);
+        let ask = |client: &mut Self| {
+            let decoration =
+                client
+                    .kde_decorations
+                    .create(&surface, &handle, state::KdeDecorationEvents(mode));
+            client.state.kde_requests += 1;
+            decoration.request_mode(wanted);
             decoration
         };
         let first = is_asked_first.then(|| ask(self));
@@ -522,6 +538,18 @@ impl TestClient {
         self.dispatch_until(|state| state.first_draws >= expected);
         self.roundtrip();
         drop((first, second));
+    }
+
+    /// Returns the modes vaht told the KDE decoration object, in order, and
+    /// how many times the client asked for one (it asks again when told
+    /// another), once vaht has handled everything sent so far.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn kde_decoration_exchange(&mut self) -> (Vec<u32>, u32) {
+        self.roundtrip();
+        (self.state.kde_modes.clone(), self.state.kde_requests)
     }
 
     /// Opens `count` windows asking for `decorations`, and waits until each

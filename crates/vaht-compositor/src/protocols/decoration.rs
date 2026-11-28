@@ -11,8 +11,9 @@
 //! frameless Electron window gets none from vaht). Through
 //! KDE's older protocol, which Qt and KDE programs (and GTK 3, which
 //! draws no frame of its own when it is told the server's) use to ask for
-//! the server's frame, every request is answered with vaht's, and the window
-//! is one vaht frames whether or not it also made an xdg-decoration object.
+//! the server's frame, a request for the server's frame is given it, and the
+//! window is one vaht frames whether or not it also made an xdg-decoration
+//! object; one for the program's own frame (GTK 3's titlebar) is told it may.
 
 use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::{Mode as KdeMode, OrgKdeKwinServerDecoration};
@@ -66,23 +67,44 @@ impl KdeDecorationHandler for Compositor {
         self.frame_by_vaht(surface);
     }
 
-    /// Any mode but the server's is answered with it; the server's is not
-    /// answered again, so a client acknowledging it starts no loop.
+    /// The server's frame is given to a program that asks for it (and the
+    /// asking is not answered again, so a client acknowledging it starts no
+    /// loop). A program that asks to draw its own frame (GTK 3's own
+    /// titlebar) is told it may, as `KWin` tells it: answering it with the
+    /// server's mode instead has such a program ask again at once, and vaht
+    /// answer again, tens of thousands of times a second.
     fn request_mode(
         &mut self,
         surface: &WlSurface,
         decoration: &OrgKdeKwinServerDecoration,
         mode: WEnum<KdeMode>,
     ) {
-        self.frame_by_vaht(surface);
-        if mode != WEnum::Value(KdeMode::Server) {
-            decoration.mode(KdeMode::Server);
+        match mode {
+            WEnum::Value(KdeMode::Server) => self.frame_by_vaht(surface),
+            WEnum::Value(asked @ (KdeMode::None | KdeMode::Client)) => {
+                self.leave_frame_to_program(surface);
+                decoration.mode(asked);
+            }
+            // A mode this vaht does not know: the server's is the answer.
+            WEnum::Value(_) | WEnum::Unknown(_) => {
+                self.frame_by_vaht(surface);
+                decoration.mode(KdeMode::Server);
+            }
         }
     }
 
     /// The program let go of the decoration: with no object it draws its own
     /// frame, as after an xdg-decoration object is destroyed.
     fn release(&mut self, _decoration: &OrgKdeKwinServerDecoration, surface: &WlSurface) {
+        self.leave_frame_to_program(surface);
+    }
+}
+
+impl Compositor {
+    /// Notes that the program of `surface` no longer wants the server's frame:
+    /// with no say from it, it draws its own, as after an xdg-decoration
+    /// object is destroyed.
+    fn leave_frame_to_program(&mut self, surface: &WlSurface) {
         self.protocols
             .kde_decorated
             .retain(|known| known != surface);
@@ -95,9 +117,7 @@ impl KdeDecorationHandler for Compositor {
             }
         }
     }
-}
 
-impl Compositor {
     /// Notes that the program of `surface` asked for the server's frame, and
     /// tells its window, if it has one yet; one made after is told as it is
     /// made (`window_made`).

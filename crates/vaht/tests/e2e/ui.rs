@@ -211,6 +211,41 @@ fn a_window_asking_for_the_servers_frame_after_it_is_made_gets_vahts_frame() {
     a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(false);
 }
 
+/// Shows that a window asking to draw its own frame KDE's way (GTK 3's
+/// own titlebar) is told it may, once: answering with the server's mode makes
+/// such a program ask again at once, and vaht answer, without end.
+fn a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(is_asked_first: bool) {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", "[placement]\nstrategy = \"cascade\"\n")],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_window_asking_kde_for_a_mode(1, is_asked_first);
+    let (heard, requests) = client.kde_decoration_exchange();
+    assert_eq!(heard, [1], "told it may draw its own, and nothing else");
+    assert_eq!(requests, 1, "it never had to ask again");
+    // vaht draws no frame round it.
+    let screenshot = client.screenshot();
+    let content = screenshot
+        .bounds_of(WINDOW_COLOR)
+        .expect("the window's content is on screen");
+    assert_eq!(
+        screenshot.rgb(content.left + 40, content.top - 5),
+        screenshot.rgb(2, 2),
+        "no titlebar above it"
+    );
+}
+
+#[test]
+fn a_window_asking_for_its_own_frame_kdes_way_before_it_is_made_is_told_it_may() {
+    a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(true);
+}
+
+#[test]
+fn a_window_asking_for_its_own_frame_kdes_way_after_it_is_made_is_told_it_may() {
+    a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(false);
+}
+
 #[test]
 fn a_frame_rule_frames_a_window_that_draws_its_own() {
     let vaht = HeadlessVaht::start_with_config(

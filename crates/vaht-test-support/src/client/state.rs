@@ -16,7 +16,7 @@ use smithay_client_toolkit::reexports::protocols::wp::keyboard_shortcuts_inhibit
 use smithay_client_toolkit::reexports::protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{self, ExtIdleNotificationV1};
 use smithay_client_toolkit::reexports::protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
 use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager;
-use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration;
+use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::{self, OrgKdeKwinServerDecoration};
 use smithay_client_toolkit::reexports::protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use smithay_client_toolkit::reexports::protocols::ext::session_lock::v1::client::ext_session_lock_surface_v1::{self, ExtSessionLockSurfaceV1};
 use smithay_client_toolkit::reexports::protocols::ext::session_lock::v1::client::ext_session_lock_v1::{self, ExtSessionLockV1};
@@ -150,6 +150,10 @@ pub(super) struct ClientState {
     /// The fractional scale vaht last preferred, in 120ths
     /// (`wp_fractional_scale_v1.preferred_scale`), if it said one.
     pub(super) fractional_scale: Option<u32>,
+    /// The modes vaht said a KDE decoration object has, in order.
+    pub(super) kde_modes: Vec<u32>,
+    /// How many times the client asked a KDE decoration object for a mode.
+    pub(super) kde_requests: u32,
     /// The surfaces of the windows that have drawn.
     pub(super) drawn: Vec<wl_surface::WlSurface>,
     /// How many times vaht asked to close a window.
@@ -257,6 +261,8 @@ impl ClientState {
             outside_geometry: None,
             preferred_scale: None,
             fractional_scale: None,
+            kde_modes: Vec::new(),
+            kde_requests: 0,
             last_button_serial: None,
             screencopy_buffer: None,
             screencopy_described: false,
@@ -739,6 +745,40 @@ impl Dispatch2<WpFractionalScaleV1, ClientState> for FractionalScaleEvents {
     ) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event {
             state.fractional_scale = Some(scale);
+        }
+    }
+}
+
+/// User data of a KDE decoration object: records the modes it is told, and
+/// asks again for the one it wants when told another, as GTK 3 does (up to a
+/// limit, so a loop in vaht ends the test instead of hanging it).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct KdeDecorationEvents(pub(super) u32);
+
+impl KdeDecorationEvents {
+    /// How many times it asks at most.
+    pub(super) const MOST_REQUESTS: u32 = 200;
+}
+
+impl Dispatch2<OrgKdeKwinServerDecoration, ClientState> for KdeDecorationEvents {
+    fn event(
+        &self,
+        state: &mut ClientState,
+        decoration: &OrgKdeKwinServerDecoration,
+        event: org_kde_kwin_server_decoration::Event,
+        _: &Connection,
+        _: &QueueHandle<ClientState>,
+    ) {
+        if let org_kde_kwin_server_decoration::Event::Mode { mode } = event {
+            let mode: u32 = mode.into();
+            state.kde_modes.push(mode);
+            if mode != self.0 && state.kde_requests < Self::MOST_REQUESTS {
+                state.kde_requests += 1;
+                decoration.request_mode(
+                    org_kde_kwin_server_decoration::Mode::try_from(self.0)
+                        .unwrap_or(org_kde_kwin_server_decoration::Mode::Server),
+                );
+            }
         }
     }
 }
