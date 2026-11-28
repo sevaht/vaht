@@ -4,11 +4,17 @@
 //!
 //! A frame offers a shared-memory format and, for a whole output on the
 //! hardware, a GPU buffer format; the client copies into a buffer of its
-//! own. `copy` draws at once; `copy_with_damage`, which recorders loop on,
-//! waits until vaht next draws, so they record at vaht's pace rather than
-//! as fast as they can ask. A region is cut from the whole output's image,
-//! so it is offered in shared memory only.
+//! own. Both `copy` and `copy_with_damage` wait until vaht next draws, so a
+//! program that asks again as soon as it is answered (a recorder, or a
+//! display arranger showing each screen) goes at vaht's pace rather than as
+//! fast as it can ask. What is drawn is kept: while nothing that shows has
+//! changed, the next copy of the same output is that picture again, not a new
+//! drawing and read back of the screen. A region is cut from the whole
+//! output's image, so it is offered in shared memory only.
 
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use smithay::output::{Output, WeakOutput};
@@ -32,8 +38,21 @@ const BYTES_PER_PIXEL: i32 = 4;
 /// The frames waiting to be copied the next time vaht draws.
 #[derive(Debug, Default)]
 pub(crate) struct Screencopies {
-    /// Each frame, with the client's buffer to copy into.
-    waiting: Vec<(ZwlrScreencopyFrameV1, WlBuffer)>,
+    /// Each frame, with the client's buffer to copy into and whether it is
+    /// told what changed (`copy_with_damage`).
+    waiting: Vec<(ZwlrScreencopyFrameV1, WlBuffer, bool)>,
+    /// The last picture taken of each output (by name), and how many changes
+    /// had happened to what shows when it was.
+    last: HashMap<String, KeptImage>,
+}
+
+/// A picture of an output, kept while what shows does not change.
+#[derive(Debug)]
+struct KeptImage {
+    /// The value of [`Compositor::scene_changes`] it was taken at.
+    changes: u64,
+    /// The picture.
+    image: Arc<CapturedImage>,
 }
 
 impl Screencopies {
@@ -165,7 +184,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for Compositor {
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, Self>,
     ) {
-        let (buffer, waits_for_damage) = match request {
+        let (buffer, reports_damage) = match request {
             zwlr_screencopy_frame_v1::Request::Copy { buffer } => (buffer, false),
             zwlr_screencopy_frame_v1::Request::CopyWithDamage { buffer } => (buffer, true),
             zwlr_screencopy_frame_v1::Request::Destroy | _ => return,
@@ -177,16 +196,12 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for Compositor {
             );
             return;
         }
-        if waits_for_damage {
-            state
-                .protocols
-                .screencopies
-                .waiting
-                .push((resource.clone(), buffer));
-            state.schedule_render();
-        } else {
-            state.copy_screen(resource, &buffer, false);
-        }
+        state
+            .protocols
+            .screencopies
+            .waiting
+            .push((resource.clone(), buffer, reports_damage));
+        state.schedule_capture_render();
     }
 }
 
@@ -194,11 +209,48 @@ impl Compositor {
     /// Copies the frames waiting for vaht to draw: it just drew.
     pub(crate) fn copy_waiting_screens(&mut self) {
         let waiting = std::mem::take(&mut self.protocols.screencopies.waiting);
-        for (frame, buffer) in waiting {
+        for (frame, buffer, reports_damage) in waiting {
             if frame.is_alive() {
-                self.copy_screen(&frame, &buffer, true);
+                self.copy_screen(&frame, &buffer, reports_damage);
             }
         }
+    }
+
+    /// Returns the picture of `view`, the one taken before if nothing that
+    /// shows has changed since, else a new drawing of it, kept.
+    fn shared_memory_image(
+        &mut self,
+        view: &CaptureView,
+        draws_pointer: bool,
+    ) -> Result<Arc<CapturedImage>, CaptureError> {
+        let changes = self.scene_changes;
+        // The pointer moves without the scene changing: its pictures are
+        // not kept.
+        let name = match view {
+            CaptureView::Output(output) if !draws_pointer => Some(output.name()),
+            CaptureView::Output(_) | CaptureView::Window { .. } => None,
+        };
+        if let Some(name) = &name
+            && let Some(kept) = self.protocols.screencopies.last.get(name)
+            && kept.changes == changes
+        {
+            tracing::debug!(output = name, "a screen copy is the last one again");
+            return Ok(Arc::clone(&kept.image));
+        }
+        let image =
+            Arc::new(self.with_capture_scene(draws_pointer, |backend, scene| {
+                backend.capture(scene, view)
+            })?);
+        if let Some(name) = name {
+            self.protocols.screencopies.last.insert(
+                name,
+                KeptImage {
+                    changes,
+                    image: Arc::clone(&image),
+                },
+            );
+        }
+        Ok(image)
     }
 
     /// Draws `frame`'s output into the client's `buffer`, and tells it the
@@ -229,14 +281,12 @@ impl Compositor {
                 })
             }
         } else {
-            self.with_capture_scene(data.draws_pointer, |backend, scene| {
-                backend.capture(scene, &view)
-            })
-            .and_then(|image| crop(image, data.region))
-            .and_then(|image| {
-                crate::shared_memory::write_frame(buffer, &image.pixels, image.width, image.height)
-                    .map_err(CaptureError::Write)
-            })
+            self.shared_memory_image(&view, data.draws_pointer)
+                .and_then(|image| {
+                    let (pixels, width, height) = cut(&image, data.region)?;
+                    crate::shared_memory::write_frame(buffer, &pixels, width, height)
+                        .map_err(CaptureError::Write)
+                })
         };
         match drawn {
             Ok(()) => {
@@ -296,13 +346,14 @@ fn frame_extent(
     (pixels.size.w > 0 && pixels.size.h > 0).then_some((output, Some(pixels), pixels.size))
 }
 
-/// Returns the part `region` of `image`, or all of it without one.
-fn crop(
-    image: CapturedImage,
+/// Returns the pixels, width and height of the part `region` of `image`, or
+/// all of it without one.
+fn cut(
+    image: &CapturedImage,
     region: Option<Rectangle<i32, Physical>>,
-) -> Result<CapturedImage, CaptureError> {
+) -> Result<(Cow<'_, [u8]>, usize, usize), CaptureError> {
     let Some(region) = region else {
-        return Ok(image);
+        return Ok((Cow::Borrowed(&image.pixels), image.width, image.height));
     };
     let index = |value: i32| usize::try_from(value).unwrap_or(0);
     let (left, top) = (index(region.loc.x), index(region.loc.y));
@@ -314,17 +365,12 @@ fn crop(
     }
     let bytes = usize::try_from(BYTES_PER_PIXEL).unwrap_or(4);
     let row_length = image.width * bytes;
-    let pixels = (top..top + height)
-        .flat_map(|row| {
-            let start = row * row_length + left * bytes;
-            image.pixels[start..start + width * bytes].iter().copied()
-        })
-        .collect();
-    Ok(CapturedImage {
-        pixels,
-        width,
-        height,
-    })
+    let mut pixels = Vec::with_capacity(width * height * bytes);
+    for row in top..top + height {
+        let start = row * row_length + left * bytes;
+        pixels.extend_from_slice(&image.pixels[start..start + width * bytes]);
+    }
+    Ok((Cow::Owned(pixels), width, height))
 }
 
 /// Returns `value`, a size, as the protocol's unsigned number.
@@ -345,10 +391,14 @@ mod tests {
             width: 3,
             height: 2,
         };
-        let cut = crop(image, Some(Rectangle::new((1, 0).into(), (2, 2).into()))).expect("inside");
-        let numbers: Vec<u8> = cut.pixels.chunks(4).map(|pixel| pixel[0]).collect();
-        assert_eq!((cut.width, cut.height), (2, 2));
+        let (pixels, width, height) =
+            cut(&image, Some(Rectangle::new((1, 0).into(), (2, 2).into()))).expect("inside");
+        let numbers: Vec<u8> = pixels.chunks(4).map(|pixel| pixel[0]).collect();
+        assert_eq!((width, height), (2, 2));
         assert_eq!(numbers, [1, 2, 4, 5]);
+        // All of it, without a region, is not copied.
+        let (all, ..) = cut(&image, None).expect("all");
+        assert!(matches!(all, Cow::Borrowed(_)));
     }
 
     #[test]
@@ -358,6 +408,6 @@ mod tests {
             width: 1,
             height: 1,
         };
-        assert!(crop(image, Some(Rectangle::new((0, 0).into(), (2, 1).into()))).is_err());
+        assert!(cut(&image, Some(Rectangle::new((0, 0).into(), (2, 1).into()))).is_err());
     }
 }

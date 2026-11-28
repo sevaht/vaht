@@ -739,3 +739,26 @@ fn the_outputs_as_they_are_can_be_saved_as_a_profile_that_applies_itself() {
     let again = std::fs::read_to_string(&path).expect("read");
     assert_eq!(again.matches("name = \"desk\"").count(), 1, "{again}");
 }
+
+#[test]
+fn a_screen_copied_again_while_nothing_changed_is_the_picture_taken_before() {
+    let (vaht, mut client) = with_files("", "");
+    let first = client
+        .wlr_screenshot(None, false)
+        .expect("the screen copies");
+    let again = client
+        .wlr_screenshot(None, false)
+        .expect("the screen copies");
+    vaht.wait_for_logged("a screen copy is the last one again", 1);
+    assert_eq!(first.rgb(400, 300), again.rgb(400, 300));
+    // Something shows that did not: a new picture, with it in.
+    client.open_windows(1);
+    let changed = client
+        .wlr_screenshot(None, false)
+        .expect("the screen copies");
+    assert_ne!(
+        (0..600).map(|y| changed.rgb(100, y)).collect::<Vec<_>>(),
+        (0..600).map(|y| first.rgb(100, y)).collect::<Vec<_>>(),
+        "the window is in the new picture"
+    );
+}

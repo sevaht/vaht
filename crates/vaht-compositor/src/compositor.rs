@@ -250,6 +250,10 @@ pub struct Compositor {
     /// The pause before the icons are forgotten after a desktop entry
     /// changed; another change replaces it.
     pub(crate) entry_refresh: Option<Timer<Self>>,
+    /// How many times something that shows changed (a render was asked
+    /// for), so a picture of the screen taken before is the same while this
+    /// is.
+    pub(crate) scene_changes: u64,
     /// Draws screenshots for capture clients.
     pub(crate) capture: ScreenCapture,
     /// vaht's own keymap, restored after a virtual keyboard used its own.
@@ -442,6 +446,7 @@ impl Compositor {
             icons: vaht_ui::IconStore::from_environment(),
             entry_watch: None,
             entry_refresh: None,
+            scene_changes: 0,
             capture: ScreenCapture::default(),
             physical_keymap,
             keyboard_focus: None,
@@ -1640,8 +1645,15 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Asks for a frame to be drawn soon.
+    /// Asks for a frame to be drawn soon, because what shows changed.
     pub(crate) fn schedule_render(&mut self) {
+        self.scene_changes = self.scene_changes.wrapping_add(1);
+        self.backend.schedule_render();
+    }
+
+    /// Asks for a frame to be drawn soon with nothing changed: a screen
+    /// copy waits for one.
+    pub(crate) fn schedule_capture_render(&mut self) {
         self.backend.schedule_render();
     }
 
