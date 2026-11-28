@@ -839,10 +839,11 @@ mod tests {
         for glyph in [Glyph::Check, Glyph::Submenu] {
             let mut panel = Panel::new(Marked(glyph), Size::new(100, 20));
             assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
-            // The mark's square is the item's height, at its right end.
+            // The mark's square is the item's height, at its right end, a
+            // little in: its middle is the 20 pixels' and the gap less.
             let pixel = panel
                 .pixels()
-                .and_then(|pixels| pixels.pixel(90, 10))
+                .and_then(|pixels| pixels.pixel(88, 10))
                 .expect("inside");
             assert_eq!(
                 (pixel.red(), pixel.green()),
@@ -884,6 +885,22 @@ mod tests {
 
     const MARKS: &str = "[menu.item]\ntexture = { solid = \"black\" }\n\
                          text_color = \"white\"\nglyph_color = \"white\"\n";
+
+    #[test]
+    fn a_mark_keeps_a_little_room_from_the_edge_it_is_at() {
+        let style = format!("{MARKS}bullet = \"chevron\"\ncheck = \"tick\"\n");
+        for glyph in [Glyph::BulletRight, Glyph::Check] {
+            let lit = lit_mark(&style, glyph, WidgetState::Focused);
+            assert!(lit.iter().any(|lit| *lit), "{glyph:?} is drawn");
+            // The square is the right 20 columns of 20 rows; the last two
+            // columns are the room at the edge.
+            let at_the_edge = lit
+                .iter()
+                .enumerate()
+                .any(|(index, lit)| *lit && index % 20 >= 18);
+            assert!(!at_the_edge, "{glyph:?} touches the edge");
+        }
+    }
 
     #[test]
     fn an_item_shows_the_bullet_its_state_has() {

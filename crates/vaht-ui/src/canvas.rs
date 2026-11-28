@@ -112,7 +112,11 @@ impl<'pixmap> Canvas<'pixmap> {
                         WidgetIcon::square_in(placed.rect.without_left(style.padding.left)),
                         WidgetIcon::span(placed.rect.height),
                     ),
-                    IconPlacement::BeforeText | IconPlacement::InMargin => (
+                    IconPlacement::InMargin => (
+                        WidgetIcon::square_in_margin(placed.rect),
+                        icon.text_offset(placed.rect.height, style.padding.left),
+                    ),
+                    IconPlacement::BeforeText => (
                         WidgetIcon::square_in(placed.rect),
                         icon.text_offset(placed.rect.height, style.padding.left),
                     ),
@@ -122,11 +126,12 @@ impl<'pixmap> Canvas<'pixmap> {
             }
             if let Some(mark) = placed.mark {
                 let side = placed.rect.height.min(placed.rect.width);
+                // A little in from the edge, as an icon is.
+                let gap = WidgetIcon::EDGE_GAP.min(placed.rect.width.saturating_sub(side));
                 let offset = match placed.mark_side {
-                    MarkSide::Left => 0,
-                    MarkSide::Right => {
-                        i32::try_from(placed.rect.width - side).expect("panel widths fit in i32")
-                    }
+                    MarkSide::Left => i32::try_from(gap).expect("a small gap fits in i32"),
+                    MarkSide::Right => i32::try_from(placed.rect.width - side - gap)
+                        .expect("panel widths fit in i32"),
                 };
                 let square = Rect::new(placed.rect.x + offset, placed.rect.y, side, side);
                 // A chosen item's check is the glyph color; a bullet is the

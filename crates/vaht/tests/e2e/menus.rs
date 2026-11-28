@@ -405,6 +405,19 @@ fn an_item_running_a_program_shows_its_icon_in_the_margin_and_the_text_stays_put
     client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
     let opened = client.screenshot();
     assert_eq!(at(&opened, item_point(0)), PROGRAM_ICON, "inferred");
+    // A little room between the menu's edge and the icon.
+    let row = item_point(0).1;
+    let edge = OPENED_AT.0 + BORDER;
+    assert_eq!(
+        at(&opened, (edge + 1, row)),
+        MENU_BODY,
+        "room before the icon"
+    );
+    assert_eq!(
+        at(&opened, (edge + 2, row)),
+        PROGRAM_ICON,
+        "the icon, two in"
+    );
     assert_eq!(
         at(&opened, item_point(1)),
         MENU_BODY,

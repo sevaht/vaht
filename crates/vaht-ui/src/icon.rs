@@ -290,6 +290,25 @@ impl WidgetIcon {
     /// pixel in.
     const MARGIN: u32 = 1;
 
+    /// How far in from the edge of a menu item its icon, or a mark at the
+    /// same end, is drawn: a little room, so neither touches the menu's edge
+    /// or the highlight round the item.
+    pub const EDGE_GAP: u32 = 2;
+
+    /// Returns where the icon of a widget covering `rect` goes when it is in
+    /// the margin of a menu item: [`Self::EDGE_GAP`] in from the left edge,
+    /// a pixel in from the top and bottom.
+    #[must_use]
+    pub fn square_in_margin(rect: crate::Rect) -> crate::Rect {
+        let square = Self::square_in(rect);
+        crate::Rect::new(
+            rect.x.saturating_add_unsigned(Self::EDGE_GAP),
+            square.y,
+            square.width,
+            square.height,
+        )
+    }
+
     /// Returns where the icon of a widget covering `rect` goes: a square at
     /// its left, a pixel in from the edges.
     #[must_use]
