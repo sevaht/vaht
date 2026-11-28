@@ -371,6 +371,31 @@ impl Outputs {
         }
     }
 
+    /// Returns the names of the profiles of `settings` that can be applied
+    /// with the outputs connected now, and of those that cannot (an output
+    /// one sets up is not connected), each in the order written.
+    pub(crate) fn profile_availability(
+        &self,
+        settings: &OutputSettings,
+    ) -> (Vec<String>, Vec<String>) {
+        let owned: Vec<_> = self.connected().map(Self::identity).collect();
+        let connected: Vec<OutputIdentity<'_>> =
+            owned.iter().map(OwnedIdentity::as_identity).collect();
+        let (mut available, mut unavailable) = (Vec::new(), Vec::new());
+        for name in settings.profile_names() {
+            let fits = settings
+                .profile(name)
+                .is_some_and(|profile| profile.fits(&connected));
+            if fits {
+                &mut available
+            } else {
+                &mut unavailable
+            }
+            .push(name.to_owned());
+        }
+        (available, unavailable)
+    }
+
     /// Returns every connected output as it is now, for `settings` to say
     /// which entry each follows: what a saved profile is made of.
     pub(crate) fn live(&self, settings: &OutputSettings) -> Vec<LiveOutput> {
@@ -602,6 +627,32 @@ mod tests {
         let settings: OutputSettings = toml::from_str(settings).expect("valid");
         outputs.configure(&settings, &mut backend);
         (outputs, backend)
+    }
+
+    #[test]
+    fn profiles_whose_outputs_are_all_connected_can_be_applied_and_the_rest_cannot() {
+        let (outputs, _) = configured("");
+        let settings: OutputSettings = toml::from_str(
+            r#"
+[[profile]]
+name = "all"
+outputs = [{ match = { connector = "ONE" } }, { match = { connector = "THREE" } }]
+[[profile]]
+name = "gone"
+outputs = [{ match = { connector = "ONE" } }, { match = { connector = "FOUR" } }]
+[[profile]]
+name = "one"
+outputs = [{ match = { connector = "ONE" } }]
+"#,
+        )
+        .expect("valid");
+        assert_eq!(
+            outputs.profile_availability(&settings),
+            (
+                vec!["all".to_owned(), "one".to_owned()],
+                vec!["gone".to_owned()]
+            )
+        );
     }
 
     #[test]

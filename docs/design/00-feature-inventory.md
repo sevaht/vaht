@@ -25,7 +25,7 @@ target. A ★ marks features it actually uses.
 | Writing config | Only through SaveSettings, explicitly, preserving formatting. Never implicitly |
 | VRR and tearing | VRR first-class; tearing off by default |
 | IPC | vaht's own protocol: one JSON message per line over a Unix socket |
-| Display profiles | Built in, with hooks. Audio stays outside |
+| Output profiles | Built in, with hooks. Audio stays outside |
 
 ## Glossary (N6)
 
@@ -153,7 +153,7 @@ These are structural problems in fluxland that vaht's design should avoid.
 | Per-output mode, position, enabled and adaptive sync | `output_config.c` | keep ★ | HDMI-A-1, DP-2, eDP-1 off |
 | Hot-plug and resume | `output.c` | keep | My latest commit fixes disabled outputs coming back on resume |
 | Output management protocol (wlr-randr, kanshi, av-output-switcher) | `output_management.c` | keep ★ | Still exposed for outside tools. Runtime changes are not written back to config |
-| **New: display profiles** (av-output-switcher's video half, built in) | none (external tool) | keep (decided) | Named layouts; automatic choice by which monitors are connected; `CycleProfile` and `ApplyProfile` actions. Monitors matched by make, model and serial, falling back to connector |
+| **New: output profiles** (av-output-switcher's video half, built in) | none (external tool) | keep (decided) | Named layouts; automatic choice by which monitors are connected; `CycleProfile` and `ApplyProfile` actions. Monitors matched by make, model and serial, falling back to connector |
 | **New: primary output** | none (external tool's own notion) | keep (decided) | Real inside vaht: where the taskbar goes, where new windows open, and RandR primary for Xwayland games. Cycled with `CyclePrimaryOutput` |
 | **New: profile hooks** | none | keep (decided) | On profile apply or primary change, run a user command with a JSON description (profile name, outputs, primary) on stdin, plus `VAHT_PROFILE` in the environment. Audio switching stays outside vaht, in a script the hook calls |
 | **New: profile editor GUI** | none | later | A separate program speaking the IPC (list monitors, preview, "save the current layout as a profile"). The IPC needs those operations from the start |

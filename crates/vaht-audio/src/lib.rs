@@ -1,5 +1,5 @@
 //! `vaht-audio`: the default audio sink, cycled by a key and set by the
-//! display profile applied.
+//! output profile applied.
 //!
 //! vaht manages the monitors; which speakers or headphones sound is the
 //! sound server's business, so it is a program of its own. A profile of

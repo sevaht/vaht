@@ -43,6 +43,7 @@ zbus.workspace = true
 proptest.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
+vaht-dialog.workspace = true
 
 [lints]
 workspace = true

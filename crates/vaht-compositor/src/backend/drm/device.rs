@@ -294,6 +294,9 @@ impl GpuDevice {
             },
         );
         let output_mode = OutputModeInfo::from(mode);
+        // Every mode the monitor offers, so a program that arranges outputs
+        // (wdisplays, wlr-randr) can offer them all.
+        Screen::advertise_modes(&output, &connector);
         output.set_preferred(output_mode);
         output.change_current_state(Some(output_mode), None, None, None);
         let planes = self.manager.device().planes(&crtc).ok().map(|mut planes| {
@@ -690,9 +693,26 @@ impl Screen {
             .collect()
     }
 
+    /// Tells `output` of every mode `connector` offers: each is one clients
+    /// may ask for, and the preferred and current ones are not the only ones.
+    fn advertise_modes(output: &Output, connector: &connector::Info) {
+        Self::advertise(
+            output,
+            connector.modes().iter().copied().map(OutputModeInfo::from),
+        );
+    }
+
+    /// Tells `output` of each of `modes`, once.
+    fn advertise(output: &Output, modes: impl IntoIterator<Item = OutputModeInfo>) {
+        for mode in modes {
+            output.add_mode(mode);
+        }
+    }
+
     /// Notes the monitor's preferred mode anew (its EDID arrived late).
     fn set_preferred_mode(&self) {
         let modes = Self::modes_of(&self.connector);
+        Self::advertise_modes(&self.output, &self.connector);
         if let Some((index, _)) = plan::choose_mode(&modes, None) {
             self.output
                 .set_preferred(OutputModeInfo::from(self.connector.modes()[index]));
@@ -862,5 +882,45 @@ impl Screen {
         );
         self.frames.drawn(is_changed);
         Ok(is_changed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_mode_a_monitor_offers_is_advertised_once() {
+        let output = Output::new(
+            "DP-2".to_owned(),
+            PhysicalProperties {
+                size: (0, 0).into(),
+                subpixel: smithay::output::Subpixel::Unknown,
+                make: String::new(),
+                model: String::new(),
+                serial_number: String::new(),
+            },
+        );
+        let mode = |width, height, refresh| OutputModeInfo {
+            size: (width, height).into(),
+            refresh,
+        };
+        Screen::advertise(
+            &output,
+            [
+                mode(1920, 1080, 60_000),
+                mode(1600, 900, 60_000),
+                mode(1920, 1080, 60_000),
+                mode(1920, 1080, 50_000),
+            ],
+        );
+        assert_eq!(
+            output.modes(),
+            [
+                mode(1920, 1080, 60_000),
+                mode(1600, 900, 60_000),
+                mode(1920, 1080, 50_000)
+            ]
+        );
     }
 }

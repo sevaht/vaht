@@ -1,5 +1,5 @@
 //! The profile dialog: the name to save the outputs, as they are now, under
-//! as a display profile (`save-profile-dialog`).
+//! as a output profile (`save-profile-dialog`).
 
 use crate::commander::{CommandError, Commander, IpcCommander};
 use crate::line::LineEditor;
@@ -20,7 +20,7 @@ impl ProfileDialog {
     pub const APP_ID: &str = "vaht-profile";
 
     /// The window's title while vaht has refused nothing.
-    const TITLE: &str = "Save Display Layout As";
+    const TITLE: &str = "Save Outputs As Profile";
 
     /// Returns a dialog that saves through vaht.
     #[must_use]

@@ -714,7 +714,7 @@ impl Compositor {
         self.apply_loaded(loaded);
     }
 
-    /// Writes the outputs as they are now as the display profile `name` in
+    /// Writes the outputs as they are now as the output profile `name` in
     /// `outputs.toml`: the watch then reads the file again.
     ///
     /// # Errors
@@ -733,7 +733,7 @@ impl Compositor {
         self.config_source
             .write_profile(crate::config::profile_table(name, &live))
             .map_err(|error| error.to_string())?;
-        tracing::info!(name, "the display layout was saved as a profile");
+        tracing::info!(name, "the outputs were saved as a profile");
         Ok(())
     }
 
@@ -3207,7 +3207,7 @@ impl Compositor {
             }
             Action::SaveProfile(name) => {
                 if let Err(message) = self.save_profile(name) {
-                    tracing::warn!(message, "the display layout was not saved");
+                    tracing::warn!(message, "the outputs were not saved as a profile");
                 }
             }
             Action::SaveProfileDialog => self.launcher.show_dialog("profile"),
@@ -3437,15 +3437,15 @@ impl Compositor {
                 crate::config::TaskbarEdge::Bottom => "bottom",
             })
             .with_window_icons(icons)
-            .with_outputs(OutputChoices {
-                profiles: self
-                    .config
-                    .outputs
-                    .profile_names()
-                    .map(str::to_owned)
-                    .collect(),
-                profile: self.outputs.profile().map(str::to_owned),
-                outputs: self.outputs.iter().map(Output::name).collect(),
+            .with_outputs({
+                let (profiles, unavailable) =
+                    self.outputs.profile_availability(&self.config.outputs);
+                OutputChoices {
+                    profiles,
+                    unavailable,
+                    profile: self.outputs.profile().map(str::to_owned),
+                    outputs: self.outputs.iter().map(Output::name).collect(),
+                }
             });
         build(&builder)
     }

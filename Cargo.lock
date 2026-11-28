@@ -4641,6 +4641,7 @@ dependencies = [
  "toml",
  "toml_edit",
  "tracing",
+ "vaht-dialog",
  "vaht-ipc",
  "vaht-ui",
  "x11rb 0.14.0",

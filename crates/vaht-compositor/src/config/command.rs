@@ -425,16 +425,16 @@ pub(crate) enum Action {
     UnsetSetting(SettingChange),
     /// Writes the settings changed in place into the files.
     SaveSettings,
-    /// Applies the display profile with this name (`outputs.toml`).
+    /// Applies the output profile with this name (`outputs.toml`).
     ApplyProfile(String),
-    /// Writes the outputs as they are now as the display profile with this
+    /// Writes the outputs as they are now as the output profile with this
     /// name (`save-profile <name>`): in place of the one of that name in
     /// `outputs.toml`, or after the others.
     SaveProfile(String),
     /// Asks for a name, in a dialog, and saves the outputs as they are now
-    /// as the display profile of that name.
+    /// as the output profile of that name.
     SaveProfileDialog,
-    /// Applies the next display profile whose outputs are connected.
+    /// Applies the next output profile whose outputs are connected.
     CycleProfile,
     /// Makes the next output primary.
     CyclePrimaryOutput,

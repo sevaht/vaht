@@ -229,11 +229,14 @@ pub(crate) struct MenuBuilder<'state> {
     outputs: OutputChoices,
 }
 
-/// The display profiles and outputs there are to choose from.
+/// The output profiles and outputs there are to choose from.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct OutputChoices {
-    /// The profiles' names, in the order written.
+    /// The names of the profiles that can be applied, in the order written.
     pub(crate) profiles: Vec<String>,
+    /// The names of the profiles that cannot be (an output they set up is not
+    /// connected), in the order written.
+    pub(crate) unavailable: Vec<String>,
     /// The profile applied, if one is.
     pub(crate) profile: Option<String>,
     /// The outputs on, by connector, the primary one first.
@@ -639,39 +642,44 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
-    /// Returns the `vaht` list: vaht's own menu.
+    /// Returns the `vaht` list: vaht's own menu: the styles and layouts, the
+    /// configuration, the output profiles, and exit.
     fn vaht_items(&self) -> Vec<MenuItem> {
         let list = |generator: MenuGenerator| {
             Self::submenu_of(generator.label(), self.generate(generator))
         };
-        vec![
+        let mut items = vec![
             list(MenuGenerator::Styles),
             list(MenuGenerator::StyleOptions),
             list(MenuGenerator::Layouts),
             list(MenuGenerator::Positions),
-        ]
-        .into_iter()
-        // Display profiles are listed once there are some.
-        .chain(
-            (!self.outputs.profiles.is_empty()).then(|| list(MenuGenerator::Profiles)),
-        )
-        .chain([
             MenuItem::Separator,
             Self::action_item("Advanced Configuration...", Action::Settings),
             Self::action_item("vaht Command", Action::CommandDialog),
             Self::action_item("Reload Config", Action::Reload),
             Self::action_item("Save Config", Action::SaveSettings),
-            Self::action_item("Save Display Layout...", Action::SaveProfileDialog),
             MenuItem::Separator,
-            Self::action_item("Exit", Action::Exit),
-        ])
-        .collect()
+        ];
+        // The profiles are listed once there are some.
+        if !self.outputs.profiles.is_empty() || !self.outputs.unavailable.is_empty() {
+            items.push(list(MenuGenerator::Profiles));
+        }
+        items.push(Self::action_item(
+            "Save Outputs As Profile...",
+            Action::SaveProfileDialog,
+        ));
+        items.push(MenuItem::Separator);
+        items.push(Self::action_item("Exit", Action::Exit));
+        items
     }
 
-    /// Returns the `profiles` list: each display profile, the one applied
-    /// checked.
+    /// Returns the `profiles` list: each output profile that can be applied,
+    /// the one applied checked, then, under a line, a submenu of those that
+    /// cannot (an output they set up is not connected), disabled, for
+    /// reference.
     fn profile_items(&self) -> Vec<MenuItem> {
-        self.outputs
+        let mut items: Vec<MenuItem> = self
+            .outputs
             .profiles
             .iter()
             .map(|name| MenuItem::Choice {
@@ -683,7 +691,22 @@ impl<'state> MenuBuilder<'state> {
                 mark: Some(self.outputs.profile.as_ref() == Some(name)),
                 icon: None,
             })
-            .collect()
+            .collect();
+        if !self.outputs.unavailable.is_empty() {
+            if !items.is_empty() {
+                items.push(MenuItem::Separator);
+            }
+            let names = self
+                .outputs
+                .unavailable
+                .iter()
+                .map(|name| MenuItem::Inert {
+                    label: name.clone(),
+                })
+                .collect();
+            items.push(Self::submenu_of("Unavailable", names));
+        }
+        items
     }
 
     /// Returns the `outputs` list: each output on, the primary one

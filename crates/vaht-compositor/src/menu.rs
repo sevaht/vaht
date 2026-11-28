@@ -1085,8 +1085,23 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_root_menus_vaht_submenu_is_generated() {
+    /// Returns the items of the root menu's `vaht` submenu, with `choices`
+    /// of outputs, as text: a label, or `-` for a line, and for a submenu
+    /// its items in brackets, a check mark `*` before one chosen.
+    fn vaht_menu_as_text(choices: OutputChoices) -> Vec<String> {
+        fn describe(item: &MenuItem) -> String {
+            match item {
+                MenuItem::Choice { label, mark, .. } => {
+                    format!("{}{label}", if *mark == Some(true) { "*" } else { "" })
+                }
+                MenuItem::Submenu { label, menu, .. } => {
+                    let inside: Vec<String> = menu.items.iter().map(describe).collect();
+                    format!("{label}[{}]", inside.join(","))
+                }
+                MenuItem::Inert { label } => format!("({label})"),
+                MenuItem::Separator => "-".to_owned(),
+            }
+        }
         let config = Config::built_in();
         let output = OutputArea {
             whole: bounds(),
@@ -1097,38 +1112,73 @@ mod tests {
             OutputAreas::new(output, Vec::new()),
             config.style.metrics(),
         );
-        let builder = MenuBuilder::new(&config.menus, &manager, None);
+        let builder = MenuBuilder::new(&config.menus, &manager, None).with_outputs(choices);
         let root = builder.build(Menus::ROOT).expect("built in");
         let Some(MenuItem::Submenu { label, menu, .. }) = root.items.last() else {
             panic!("the last item opens vaht's menu");
         };
         assert_eq!(label, "vaht");
-        let labels: Vec<&str> = menu
-            .items
-            .iter()
-            .map(|item| match item {
-                MenuItem::Choice { label, .. }
-                | MenuItem::Submenu { label, .. }
-                | MenuItem::Inert { label } => label.as_str(),
-                MenuItem::Separator => "-",
-            })
-            .collect();
+        menu.items.iter().map(describe).collect()
+    }
+
+    #[test]
+    fn the_root_menus_vaht_submenu_is_generated() {
+        let text = vaht_menu_as_text(OutputChoices::default());
+        // The styles come first, in lists of their own, then the configuration,
+        // and at the end the outputs and exit.
+        let labels: Vec<&str> = text.iter().map(String::as_str).collect();
         assert_eq!(
-            labels,
+            labels[4..],
             [
-                "Styles",
-                "Style Options",
-                "Layouts",
-                "Position",
                 "-",
                 "Advanced Configuration...",
                 "vaht Command",
                 "Reload Config",
                 "Save Config",
-                "Save Display Layout...",
+                "-",
+                "Save Outputs As Profile...",
                 "-",
                 "Exit"
             ]
+        );
+        assert!(labels[0].starts_with("Styles["), "{labels:?}");
+        assert!(labels[3].starts_with("Position["), "{labels:?}");
+    }
+
+    #[test]
+    fn the_output_profiles_that_can_be_applied_are_listed_and_the_others_are_kept_apart() {
+        let text = vaht_menu_as_text(OutputChoices {
+            profiles: vec!["desk".to_owned(), "office".to_owned()],
+            unavailable: vec!["tv".to_owned(), "lone".to_owned()],
+            profile: Some("office".to_owned()),
+            outputs: Vec::new(),
+        });
+        // Above the item that saves, and above exit, each under a line.
+        assert_eq!(
+            text[text.len() - 5..],
+            [
+                "-",
+                "Output Profiles[desk,*office,-,Unavailable[(tv),(lone)]]",
+                "Save Outputs As Profile...",
+                "-",
+                "Exit"
+            ]
+        );
+        // With every one applicable, there is no line and no submenu of the
+        // rest.
+        let all = vaht_menu_as_text(OutputChoices {
+            profiles: vec!["desk".to_owned()],
+            ..OutputChoices::default()
+        });
+        assert!(all.contains(&"Output Profiles[desk]".to_owned()), "{all:?}");
+        // With none applicable, only the others, with nothing above them.
+        let none = vaht_menu_as_text(OutputChoices {
+            unavailable: vec!["tv".to_owned()],
+            ..OutputChoices::default()
+        });
+        assert!(
+            none.contains(&"Output Profiles[Unavailable[(tv)]]".to_owned()),
+            "{none:?}"
         );
     }
 

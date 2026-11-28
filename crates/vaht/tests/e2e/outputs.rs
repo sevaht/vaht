@@ -695,7 +695,7 @@ fn a_window_dragged_along_with_a_drag_stays_where_it_is_dropped_on_another_outpu
     );
 }
 
-/// Returns the display profile `vaht outputs` says is applied.
+/// Returns the output profile `vaht outputs` says is applied.
 fn applied_profile(vaht: &HeadlessVaht) -> Option<String> {
     let output = Command::new(EXECUTABLE)
         .args(["--json", "outputs"])

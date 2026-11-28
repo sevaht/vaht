@@ -39,7 +39,7 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
 | `bindings.toml` | Key and mouse bindings, key modes | `keys` |
 | `rules.toml` | Per-window rules | `apps` |
 | `menus.toml` | Root menu, window menu, custom menus | `menu`, `windowmenu` |
-| `outputs.toml` | Per-output settings, display profiles, profile hooks | `session.output.*` in `init`; av-output-switcher's `profiles.json` (video part), converted by hand |
+| `outputs.toml` | Per-output settings, output profiles, profile hooks | `session.output.*` in `init`; av-output-switcher's `profiles.json` (video part), converted by hand |
 | `styles/<name>.toml` | Styles; also read from `/usr/share/vaht/styles/` | `styles/*`, `overlay` |
 
 - **The installed copies** (styles, layouts, and option choices) are in
@@ -730,9 +730,12 @@ match = { app_id = "steam" }
 focus_stealing = "allow"        # FocusProtection {Gain}; also "deny", "default"
 ```
 
-- The run dialog's application id is `vaht-run`. `vaht import` turns a rule
-  for `fluxland-run` or `fbrun` into one for it, so my centering rule carries
-  over.
+- vaht's own dialogs have the application ids `vaht-run`, `vaht-command`,
+  `vaht-title` (set window title) and `vaht-profile` (save outputs as a
+  profile). They open in the middle of the output the pointer is on without
+  any rule; a rule with a `position` (or an `output`) places one elsewhere.
+  `vaht import` turns a rule for `fluxland-run` or `fbrun` into one for
+  `vaht-run`, which still overrides.
 - **Rule keys:**
   - placement: `workspace`, `output`, `layer`, `position` (with an anchor and
     offset), `size`, `placement` (`maximized`, `fullscreen`, `tile <cell>`);
@@ -840,8 +843,10 @@ items = [
     `bottom` or `top`, the one in use checked; titled "Position"),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, and `vaht`, vaht's own menu (Styles, Style Options,
-    Layouts and Position as submenus, then Advanced Configuration..., vaht
-    Command, Reload Config, Save Config and Exit), the same wherever it is put;
+    Layouts and Position as submenus; Advanced Configuration..., vaht
+    Command, Reload Config and Save Config; Output Profiles (once there are
+    any) and Save Outputs As Profile...; and Exit, each group under a line),
+    the same wherever it is put;
   - `pipe` (a command whose output is a menu in this same TOML form);
   - `separator`;
   - `icon` (optional on any item).
@@ -870,7 +875,10 @@ items = [
   one back. `[menus] icons` (on) turns every icon in menus off when it is false,
   whatever an item says; `window_icons` (from `clientMenu.usePixmap`) shows
   each window's icon in lists of windows. `generate` also lists the
-  display profiles (`profiles`, the one applied checked) and the outputs
+  output profiles (`profiles`: those that can be applied, the one applied
+  checked, then, under a line, an `Unavailable` submenu of those an output of
+  which is not connected, disabled, for reference; nothing extra if there
+  are none) and the outputs
   (`outputs`, choosing one makes it primary). An item running a command
   or opening a submenu (a `generate` list's, too) may show an `icon`: an icon
   theme's name for it (`firefox`), or an image file if it has a `/` in it
@@ -928,7 +936,7 @@ position = [1920, 0]
 match = { connector = "eDP-1" }
 enabled = false
 
-# Display profiles (av-output-switcher's video half). Optional.
+# Output profiles (av-output-switcher's video half). Optional.
 [[profile]]
 name = "desk"
 when_connected = [{ connector = "HDMI-A-1" }, { connector = "DP-2" }]
@@ -955,6 +963,10 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   turned off move to the primary one. The nested backend's one output
   is the host window: it cannot be turned off, and its size is its mode.
   `vrr` is read; only the DRM backend will act on it.
+- **Modes (built).** Every mode a monitor offers (its EDID's and the
+  kernel's, unfiltered) is told to programs that arrange outputs over
+  `wlr-output-management` (wdisplays, wlr-randr), and any of them can be
+  chosen, as `mode = "WxH@R"` in this file can.
 - **HDR (built, new).** `hdr = true` drives a monitor whose EDID says it
   takes PQ in BT.2020 RGB in HDR10: vaht sets the connector's `Colorspace`
   to BT.2020 RGB and its `HDR_OUTPUT_METADATA` (the EDID's peak, or
@@ -982,7 +994,7 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `generate = "outputs"`.
 - **Making profiles (built).** Arrange the monitors with any program that
   speaks `wlr-output-management` (wdisplays, wlr-randr), then `save-profile
-  <name>` (or "Save Display Layout..." in the `vaht` menu, which asks for the
+  <name>` (or "Save Outputs As Profile..." in the `vaht` menu, which asks for the
   name) writes the outputs as they are now as `[[profile]] name`: in place of
   the profile of that name, else after the others, the rest of the file and its
   comments untouched. Its `when_connected` is every output connected now (so it

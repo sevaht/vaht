@@ -1,6 +1,6 @@
 [package]
 name = "vaht-audio"
-description = "Cycles the default audio sink, and sets it per display profile, with pactl (PulseAudio and PipeWire)."
+description = "Cycles the default audio sink, and sets it per output profile, with pactl (PulseAudio and PipeWire)."
 keywords = ["audio", "pulseaudio", "pipewire", "wayland"]
 categories = ["command-line-utilities", "multimedia::audio"]
 version.workspace = true

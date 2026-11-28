@@ -1,4 +1,4 @@
-//! `outputs.toml`'s display profiles and hooks (02 §9): av-output-switcher's
+//! `outputs.toml`'s output profiles and hooks (02 §9): av-output-switcher's
 //! video half.
 //!
 //! A `[[profile]]` is a whole layout: the outputs it lists, each set up as

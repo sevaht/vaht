@@ -560,7 +560,7 @@ pub(crate) enum MenuGenerator {
     /// The edges the taskbar can be on, the one it is on checked: choosing
     /// one moves it.
     Positions,
-    /// The display profiles, the one applied checked: choosing one
+    /// The output profiles, the one applied checked: choosing one
     /// applies it.
     Profiles,
     /// The outputs on, the primary one checked: choosing one makes it
@@ -601,7 +601,7 @@ impl MenuGenerator {
             Self::Layouts => "Layouts",
             Self::StyleOptions => "Style Options",
             Self::Positions => "Position",
-            Self::Profiles => "Display Profiles",
+            Self::Profiles => "Output Profiles",
             Self::Outputs => "Primary Output",
             Self::Vaht => "vaht",
         }

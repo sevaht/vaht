@@ -144,7 +144,7 @@ pub enum Event {
     Outputs {
         /// Each output.
         outputs: Vec<OutputInfo>,
-        /// The display profile applied, if one is.
+        /// The output profile applied, if one is.
         profile: Option<String>,
     },
     /// The configuration vaht runs changed: read what it says again.
@@ -219,7 +219,7 @@ pub enum ConfigEdit {
 pub enum ConfigFile {
     /// `settings.toml`: the settings.
     Settings,
-    /// `outputs.toml`: monitors and display profiles.
+    /// `outputs.toml`: monitors and output profiles.
     Outputs,
     /// `bindings.toml`: keys and mouse buttons.
     Bindings,
@@ -318,7 +318,7 @@ pub enum Reply {
     Outputs {
         /// Each output, in the order vaht found them.
         outputs: Vec<OutputInfo>,
-        /// The display profile applied, if one is.
+        /// The output profile applied, if one is.
         profile: Option<String>,
     },
     /// The log filter in effect, for [`Request::LogFilter`].

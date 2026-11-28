@@ -10,7 +10,7 @@ use regex::Regex;
 use vaht_audio::{Pactl, commands, rules, select, terminal};
 use vaht_ipc::{Client, Reply, Request};
 
-/// The default audio sink, by key and by display profile.
+/// The default audio sink, by key and by output profile.
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Arguments {
@@ -121,7 +121,7 @@ fn profile_rules(arguments: &Arguments, profile: Option<&str>) -> Result<Vec<Reg
         .collect()
 }
 
-/// Returns the display profile the running vaht has applied, if there is one
+/// Returns the output profile the running vaht has applied, if there is one
 /// and vaht answers.
 fn applied_profile() -> Option<String> {
     let reply = Client::connect_from_environment()

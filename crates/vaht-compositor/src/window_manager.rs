@@ -146,6 +146,12 @@ pub(crate) struct WindowManager {
 }
 
 impl WindowManager {
+    /// The application ids of vaht's own dialogs (`vaht-dialog`: run,
+    /// command, set title, save profile), which open in the middle of the
+    /// output the pointer is on.
+    const OWN_DIALOGS: [&'static str; 4] =
+        ["vaht-run", "vaht-command", "vaht-title", "vaht-profile"];
+
     /// Creates a window manager with no windows, its workspaces and frames
     /// as `settings` say, placing windows on `output` with frames sized by
     /// the style's `metrics`.
@@ -1102,6 +1108,12 @@ impl WindowManager {
             .flatten();
         let corner = match (rule.position, over_parent) {
             (Some(position), _) => position.corner(room.usable, size),
+            // vaht's own dialogs open in the middle of the output the pointer
+            // is on, unless a rule says otherwise.
+            (None, _) if Self::OWN_DIALOGS.contains(&window.app_id()) => Point::from((
+                room.usable.loc.x + (room.usable.size.w - size.w) / 2,
+                room.usable.loc.y + (room.usable.size.h - size.h) / 2,
+            )),
             (None, Some(over_parent)) => over_parent.loc,
             (None, None) => config.settings.placement.place(size, &room),
         };
@@ -2285,6 +2297,50 @@ mod tests {
             // Back to maximized for the next kind of drag.
             desk.manager.honor(window, ClientRequest::Maximize);
         }
+    }
+
+    #[test]
+    fn the_application_ids_of_vahts_dialogs_are_the_ones_the_dialogs_have() {
+        use vaht_dialog::{CommandDialog, ProfileDialog, RunDialog, TitleDialog};
+        assert_eq!(
+            WindowManager::OWN_DIALOGS,
+            [
+                RunDialog::APP_ID,
+                CommandDialog::APP_ID,
+                TitleDialog::APP_ID,
+                ProfileDialog::APP_ID
+            ]
+        );
+    }
+
+    #[test]
+    fn vahts_dialogs_open_in_the_middle_of_the_output_without_a_rule_and_a_rule_overrides() {
+        let middle = |area: Area| (area.loc.x + area.size.w / 2, area.loc.y + area.size.h / 2);
+        let mut desk = Desk::new();
+        for app_id in WindowManager::OWN_DIALOGS {
+            let dialog = desk.open_app(app_id, (400, 60));
+            let (x, y) = middle(desk.outer(dialog));
+            assert!(
+                (x - 960).abs() <= 1 && (y - 540).abs() <= 1,
+                "{app_id} opens in the middle: {:?}",
+                desk.outer(dialog)
+            );
+        }
+        let other = desk.open_app("some-program", (400, 60));
+        let (x, y) = middle(desk.outer(other));
+        assert!(
+            (x - 960).abs() > 1 || (y - 540).abs() > 1,
+            "others are placed as usual"
+        );
+        // A rule places it where it says instead.
+        let mut config = Config::built_in();
+        config.rules = toml::from_str::<Rules>(
+            "[[rule]]\nmatch = { app_id = \"vaht-run\" }\nposition = { anchor = \"top-left\" }\n",
+        )
+        .expect("valid rules");
+        let mut desk = Desk::with_config(config);
+        let run = desk.open_app("vaht-run", (400, 60));
+        assert_eq!(desk.outer(run).loc, Point::from((0, 0)));
     }
 
     #[test]
