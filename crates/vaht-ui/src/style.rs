@@ -546,6 +546,9 @@ pub struct Style {
     options: options::StyleOptions,
     /// What was wrong with a choice made, a sentence each.
     option_problems: Vec<String>,
+    /// The sizes laid out by, worked out once when the style is resolved:
+    /// they change only with the style.
+    metrics: Metrics,
 }
 
 impl Style {
@@ -636,6 +639,7 @@ impl Style {
             }
         }
         Self {
+            metrics: Self::measure(&styles),
             styles,
             hovered,
             options: layers.options.clone(),
@@ -726,10 +730,20 @@ impl Style {
     }
 
     /// Returns the sizes the compositor lays windows and bars out by: the
-    /// focused styles' heights and border width.
+    /// focused styles' heights and border width. Worked out when the style
+    /// was resolved, not each time.
     #[must_use]
-    pub fn metrics(&self) -> Metrics {
-        let focused = |element| self.element_style(element, WidgetState::Focused);
+    pub const fn metrics(&self) -> Metrics {
+        self.metrics
+    }
+
+    /// Works out the sizes laid out by from the resolved `styles`.
+    fn measure(styles: &HashMap<(StyleElement, WidgetState), ElementStyle>) -> Metrics {
+        let focused = |element| {
+            styles
+                .get(&(element, WidgetState::Focused))
+                .expect("resolution styles every element in every state")
+        };
         let bar = |element| focused(element).height.unwrap_or(Self::DEFAULT_BAR_HEIGHT);
         Metrics {
             titlebar_height: bar(StyleElement::Titlebar),

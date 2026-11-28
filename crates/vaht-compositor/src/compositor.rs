@@ -254,6 +254,9 @@ pub struct Compositor {
     /// for), so a picture of the screen taken before is the same while this
     /// is.
     pub(crate) scene_changes: u64,
+    /// The pointer's place and [`Self::scene_changes`] when the surface
+    /// under the pointer was last found to be the one with its focus.
+    pointer_focus_checked: Option<(Point<f64, Logical>, u64)>,
     /// Draws screenshots for capture clients.
     pub(crate) capture: ScreenCapture,
     /// vaht's own keymap, restored after a virtual keyboard used its own.
@@ -447,6 +450,7 @@ impl Compositor {
             entry_watch: None,
             entry_refresh: None,
             scene_changes: 0,
+            pointer_focus_checked: None,
             capture: ScreenCapture::default(),
             physical_keymap,
             keyboard_focus: None,
@@ -3949,6 +3953,13 @@ impl Compositor {
             return;
         }
         let location = self.pointer_location();
+        // What is under the pointer is the same while the pointer and what
+        // shows are: settling runs after every batch of requests, most of
+        // which change neither.
+        let state = (location, self.scene_changes);
+        if self.pointer_focus_checked == Some(state) {
+            return;
+        }
         let dragged = self.dragged_window().map(|(window, _)| window);
         let target = if self.menus.covers(location) {
             None
@@ -3957,6 +3968,7 @@ impl Compositor {
         };
         let under = target.as_ref().and_then(PointerTarget::client_surface);
         if under.as_ref().map(|(surface, _)| surface) == pointer.current_focus().as_ref() {
+            self.pointer_focus_checked = Some(state);
             return;
         }
         pointer.motion(
