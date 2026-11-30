@@ -62,10 +62,15 @@ use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface};
 use smithay::wayland::virtual_keyboard::VirtualKeyboardKeyEvent;
 use vaht_ui::Typesetter;
 
+use crate::backend::RenderError;
 use crate::backend::{
     Backend, BackendChoice, BackendError, OutputEvent, TopWindow, virtual_terminal,
 };
+use crate::backlight::BrightnessChange;
+use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
+use crate::bus::Bus;
+use crate::capture::CaptureView;
 use crate::capture::ScreenCapture;
 use crate::client::{ClientListener, ListenError};
 use crate::config::{
@@ -92,6 +97,7 @@ use crate::input_emulation::{DeviceSetup, Emulated, InputEmulation};
 use crate::ipc::IpcServer;
 use crate::launcher::Launcher;
 use crate::layers::{LayerMaps, Layers, OutputLayers};
+use crate::lid::Lid;
 use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
 use crate::menu::{
@@ -104,10 +110,12 @@ use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
 use crate::pointer_lock::{self, PointerHold};
 use crate::protocols::{OutputControls, ProtocolStates};
+use crate::render_failures::{FailureResponse, RenderFailures};
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{
     Backdrop, Drawn, FrameTextures, Outline, PointerTarget, Scene, SnapOverlay, WindowTarget,
 };
+use crate::screenshot::{Screenshot, ScreenshotTarget};
 use crate::session_environment::{self, LiveSessionSettings};
 use crate::session_lock::SessionLock;
 use crate::signals::ProcessSignals;
@@ -238,6 +246,16 @@ pub struct Compositor {
     pub(crate) tray_grant: Option<(u32, Instant)>,
     /// The tooltip for what the pointer rests on.
     pub(crate) tooltip: Tooltip,
+    /// The panel that shows a level just changed (the brightness).
+    pub(crate) level_indicator: Tooltip,
+    /// Hides the level indicator after a moment.
+    level_indicator_timer: Option<Timer<Compositor>>,
+    /// The laptop screen's backlight.
+    pub(crate) brightness: Brightness,
+    /// The run of frames that failed to draw, if one is going.
+    render_failures: RenderFailures,
+    /// Draws again after a failed frame.
+    render_retry: Option<Timer<Compositor>>,
     /// The red notice that the configuration has problems.
     pub(crate) config_banner: ConfigBanner,
     /// Shapes and draws text; shared by every panel.
@@ -443,6 +461,11 @@ impl Compositor {
             outline: Outline::default(),
             snap_overlay: SnapOverlay::default(),
             tooltip: Tooltip::default(),
+            level_indicator: Tooltip::default(),
+            level_indicator_timer: None,
+            brightness: Brightness::find(Bus::System),
+            render_failures: RenderFailures::default(),
+            render_retry: None,
             config_banner,
             tray_grant: None,
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
@@ -614,6 +637,7 @@ impl Compositor {
                 backdrop: &self.backdrop,
                 outline: &self.outline,
                 tooltip: &self.tooltip,
+                level_indicator: &self.level_indicator,
                 config_banner: &self.config_banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
@@ -762,6 +786,11 @@ impl Compositor {
     /// the hooks whatever it is.
     fn first_outputs(backend: &mut Backend, config: &Config) -> (Outputs, OutputChanges) {
         let mut outputs = backend.outputs();
+        if matches!(backend, Backend::Drm(_))
+            && let Some(lid) = Lid::read()
+        {
+            outputs.note_lid_closed(lid.is_closed());
+        }
         let mut changes = outputs.configure(&config.outputs, backend);
         changes.primary = Some(outputs.primary().name());
         (outputs, changes)
@@ -1683,6 +1712,7 @@ impl Compositor {
                 backdrop: &self.backdrop,
                 outline: &self.outline,
                 tooltip: &self.tooltip,
+                level_indicator: &self.level_indicator,
                 config_banner: &self.config_banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
@@ -1697,9 +1727,7 @@ impl Compositor {
         } else {
             scene
         };
-        if let Err(error) = self.backend.render(&scene) {
-            tracing::warn!(error = &error as &dyn std::error::Error, "frame skipped");
-        }
+        let drawn = self.backend.render(&scene);
         let time = self.start_time.elapsed();
         for (window, toplevel) in scene.windows() {
             let area = window.content_area();
@@ -1731,6 +1759,7 @@ impl Compositor {
                 Some(shown_on.clone())
             });
         }
+        self.follow_render_result(drawn);
         // What shows changed, and with it whether idle is inhibited.
         self.refresh_idle_inhibition();
         // A frame showing nothing of the session went out: the locker
@@ -2211,8 +2240,11 @@ impl Compositor {
         event: InputEvent<B>,
         absolute_area: Option<Rectangle<i32, Logical>>,
     ) {
-        // Any input is the user being there.
-        self.note_activity();
+        // Any input is the user being there; a switch flipping is not
+        // (closing the lid is the user leaving).
+        if !matches!(event, InputEvent::SwitchToggle { .. }) {
+            self.note_activity();
+        }
         // A key typed right after a binding moved focus goes where it went.
         self.settle();
         #[expect(
@@ -2258,8 +2290,20 @@ impl Compositor {
                     _ => None,
                 };
                 if let Some(switch) = switch {
-                    let flip = SwitchFlip::new(switch, event.state() == SwitchState::On);
+                    let is_on = event.state() == SwitchState::On;
+                    let flip = SwitchFlip::new(switch, is_on);
                     tracing::info!(?flip, "switch flipped");
+                    if switch == SwitchKind::Lid {
+                        if !is_on {
+                            self.note_activity();
+                        }
+                        let changes = self.outputs.set_lid_closed(
+                            is_on,
+                            &self.config.outputs,
+                            &mut self.backend,
+                        );
+                        self.follow_output_changes(&changes);
+                    }
                     if let Some(command) = self.config.bindings.switch(flip).cloned() {
                         let focused = self.window_manager.focused();
                         self.execute(&command, &mut ExecutionContext::for_window(focused));
@@ -3227,6 +3271,10 @@ impl Compositor {
                 }
             }
             Action::SaveProfileDialog => self.launcher.show_dialog("profile"),
+            Action::Brightness(change) => self.change_brightness(*change),
+            Action::Screenshot { target, directory } => {
+                self.take_screenshot(*target, directory.as_deref(), context.window);
+            }
             Action::CycleProfile => {
                 if let Some(changes) = self
                     .outputs
@@ -3461,6 +3509,7 @@ impl Compositor {
                     unavailable,
                     profile: self.outputs.profile().map(str::to_owned),
                     outputs: self.outputs.iter().map(Output::name).collect(),
+                    brightness: self.brightness.percent(),
                 }
             });
         build(&builder)
@@ -3828,6 +3877,181 @@ impl Compositor {
             .tooltip
             .follow(text, delay, (&self.loop_handle, &self.ledger))
         {
+            self.schedule_render();
+        }
+    }
+
+    /// Follows how drawing the frame went: a failure is tried again soon,
+    /// and enough in a row take the GPU back; frames drawn again end a run.
+    fn follow_render_result(&mut self, drawn: Result<(), RenderError>) {
+        let Err(error) = drawn else {
+            if self.render_failures.succeeded() {
+                tracing::info!("frames are drawn again");
+                self.render_retry = None;
+            }
+            return;
+        };
+        match self.render_failures.failed() {
+            FailureResponse::Retry { after, is_first } => {
+                if is_first {
+                    tracing::warn!(
+                        error = &error as &dyn std::error::Error,
+                        "a frame failed; trying again"
+                    );
+                } else {
+                    tracing::debug!(
+                        error = &error as &dyn std::error::Error,
+                        "a frame failed again"
+                    );
+                }
+                match Timer::once(
+                    &self.loop_handle,
+                    &self.ledger,
+                    after,
+                    Self::schedule_render,
+                ) {
+                    Ok(timer) => self.render_retry = Some(timer),
+                    Err(error) => tracing::warn!(
+                        error = &error as &dyn std::error::Error,
+                        "a failed frame cannot be tried again"
+                    ),
+                }
+            }
+            FailureResponse::Recover => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "frames keep failing; taking the GPU back"
+                );
+                self.drm_session(false);
+                self.drm_session(true);
+                self.schedule_render();
+            }
+        }
+    }
+
+    /// How long the panel showing the brightness stays after a change.
+    const LEVEL_INDICATOR_SECONDS: f64 = 1.2;
+
+    /// How far above the bottom of the screen the level indicator is.
+    const LEVEL_INDICATOR_RISE: i32 = 120;
+
+    /// Changes the laptop screen's brightness by `change` and shows what it
+    /// is now, on the screen that brightness is of (the laptop's own while
+    /// it is on, else the primary output).
+    fn change_brightness(&mut self, change: BrightnessChange) {
+        let Some(percent) = self
+            .brightness
+            .change(change, (&self.loop_handle, &self.ledger))
+        else {
+            tracing::info!("brightness not changed: this machine has no backlight");
+            return;
+        };
+        let bounds = self
+            .outputs
+            .internal_panel()
+            .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
+        self.announce_level_on(format!("Brightness {percent}%"), bounds);
+    }
+
+    /// Shows `text` in the level indicator on the output the pointer is
+    /// on.
+    fn announce_level(&mut self, text: String) {
+        let bounds = self
+            .outputs
+            .at(self.pointer_location())
+            .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
+        self.announce_level_on(text, bounds);
+    }
+
+    /// Shows `text` in the level indicator low on the output covering
+    /// `bounds`, for a moment.
+    fn announce_level_on(&mut self, text: String, bounds: Rectangle<i32, Logical>) {
+        let anchor = Point::from((
+            bounds.loc.x + bounds.size.w / 2,
+            bounds.loc.y + bounds.size.h - Self::LEVEL_INDICATOR_RISE,
+        ));
+        self.level_indicator.announce(
+            text,
+            anchor,
+            bounds,
+            (&self.config.style, &mut self.typesetter),
+        );
+        match Timer::once(
+            &self.loop_handle,
+            &self.ledger,
+            Duration::from_secs_f64(Self::LEVEL_INDICATOR_SECONDS),
+            Self::hide_level_indicator,
+        ) {
+            Ok(timer) => self.level_indicator_timer = Some(timer),
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the level panel cannot wait to hide"
+            ),
+        }
+        self.schedule_render();
+    }
+
+    /// Saves a screenshot of `target` (the focused `window`, or the output
+    /// the pointer is on) in `directory`, or the usual one, and shows
+    /// where it went.
+    fn take_screenshot(
+        &mut self,
+        target: ScreenshotTarget,
+        directory: Option<&str>,
+        window: Option<WindowId>,
+    ) {
+        let view = match target {
+            ScreenshotTarget::Window => window.and_then(|id| self.window_capture_view(id)),
+            ScreenshotTarget::Output => {
+                let output = self
+                    .outputs
+                    .at(self.pointer_location())
+                    .unwrap_or_else(|| self.outputs.primary())
+                    .clone();
+                Some(CaptureView::Output(output))
+            }
+        };
+        let Some(view) = view else {
+            tracing::warn!(%target, "nothing to take a screenshot of");
+            return;
+        };
+        let shot = self
+            .with_capture_scene(false, |backend, scene| backend.capture(scene, &view))
+            .map(Screenshot::of);
+        let saved = shot.map_err(|error| error.to_string()).and_then(|shot| {
+            let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
+            let directory = directory.map_or_else(
+                || Self::default_screenshot_directory(&home),
+                |given| Screenshot::directory_named(given, &home),
+            );
+            shot.save(&directory, &Screenshot::file_name(&Zoned::now()))
+                .map_err(|error| match std::error::Error::source(&error) {
+                    Some(cause) => format!("{error}: {cause}"),
+                    None => error.to_string(),
+                })
+        });
+        match saved {
+            Ok(path) => {
+                tracing::info!(path = %path.display(), "screenshot saved");
+                self.announce_level(format!("Saved {}", path.display()));
+            }
+            Err(message) => {
+                tracing::warn!(message, "screenshot not saved");
+                self.announce_level("Screenshot not saved".to_owned());
+            }
+        }
+    }
+
+    /// Returns where screenshots go unless a directory is given.
+    fn default_screenshot_directory(home: &Path) -> PathBuf {
+        let pictures = std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from);
+        Screenshot::default_directory(pictures, home)
+    }
+
+    /// Hides the level indicator.
+    fn hide_level_indicator(&mut self) {
+        self.level_indicator_timer = None;
+        if self.level_indicator.hide() {
             self.schedule_render();
         }
     }

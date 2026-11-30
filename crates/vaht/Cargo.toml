@@ -15,12 +15,15 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-journald.workspace = true
 tracing-subscriber.workspace = true
+vaht-audio.workspace = true
 vaht-compositor.workspace = true
 vaht-dialog.workspace = true
 vaht-import.workspace = true

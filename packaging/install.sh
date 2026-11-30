@@ -28,6 +28,10 @@
 #   PREFIX/share/vaht/styles/default.toml                 the default style, to read and copy
 #   PREFIX/share/vaht/layouts/*.toml                   the default layout, and a few more
 #   PREFIX/share/vaht/options/palette/*.toml           color palettes for the default style
+#   PREFIX/share/bash-completion/completions/{vaht,vaht-audio}   shell completions,
+#   PREFIX/share/zsh/site-functions/{_vaht,_vaht-audio}          made by `vaht generate`
+#   PREFIX/share/fish/vendor_completions.d/{vaht,vaht-audio}.fish
+#   PREFIX/share/man/man1/vaht*.1                      man pages, one per command
 #   PREFIX/share/doc/vaht/                             README and design notes
 #   PREFIX/share/licenses/vaht/LICENSE
 # and for one user (--user):
@@ -53,7 +57,7 @@ build=yes
 action=install
 
 usage() {
-    sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ ${#} -gt 0 ]]; do
@@ -80,6 +84,8 @@ if [[ ${mode} == user ]]; then
     layouts_dir=
     palettes_dir=
     license_dir=
+    completions_dir=
+    man_dir=
 else
     bin_dir=${destdir}${prefix}/bin
     portal_dir=${destdir}${prefix}/share/xdg-desktop-portal
@@ -93,7 +99,12 @@ else
     layouts_dir=${destdir}${prefix}/share/vaht/layouts
     palettes_dir=${destdir}${prefix}/share/vaht/options/palette
     license_dir=${destdir}${prefix}/share/licenses/vaht
+    completions_dir=${destdir}${prefix}/share
+    man_dir=${destdir}${prefix}/share/man/man1
 fi
+
+# Where `vaht generate` writes what it makes, before it is installed.
+generated=target/release/generated
 
 # Every file this installs, as "source destination mode".
 files=(
@@ -126,6 +137,12 @@ if [[ -n ${session_dir} ]]; then
         "data/options/palette/red.toml ${palettes_dir}/red.toml 644"
         "data/options/palette/slate.toml ${palettes_dir}/slate.toml 644"
         "data/options/palette/teal.toml ${palettes_dir}/teal.toml 644"
+        "${generated}/bash/vaht ${completions_dir}/bash-completion/completions/vaht 644"
+        "${generated}/bash/vaht-audio ${completions_dir}/bash-completion/completions/vaht-audio 644"
+        "${generated}/zsh/_vaht ${completions_dir}/zsh/site-functions/_vaht 644"
+        "${generated}/zsh/_vaht-audio ${completions_dir}/zsh/site-functions/_vaht-audio 644"
+        "${generated}/fish/vaht.fish ${completions_dir}/fish/vendor_completions.d/vaht.fish 644"
+        "${generated}/fish/vaht-audio.fish ${completions_dir}/fish/vendor_completions.d/vaht-audio.fish 644"
         "data/vaht-settings.desktop ${application_dir}/vaht-settings.desktop 644"
         "README.md ${doc_dir}/README.md 644"
         "DESIGN.md ${doc_dir}/DESIGN.md 644"
@@ -140,6 +157,11 @@ if [[ ${action} == uninstall ]]; then
             rm -v -- "${destination}"
         fi
     done
+    if [[ -n ${man_dir} ]]; then
+        for page in "${man_dir}"/vaht*.1; do
+            [[ -e ${page} ]] && rm -v -- "${page}"
+        done
+    fi
     for directory in "${doc_dir}" "${license_dir}" "${styles_dir}" "${layouts_dir}" "${palettes_dir}" "${palettes_dir%/*}"; do
         [[ -n ${directory} && -d ${directory} ]] && rmdir --ignore-fail-on-non-empty -- "${directory}"
     done
@@ -156,11 +178,30 @@ for program in vaht vaht-settings vaht-dialog vaht-audio; do
     fi
 done
 
+# Completions and man pages come from the built programs' own command lines.
+if [[ -n ${session_dir} ]]; then
+    rm -rf -- "${generated}"
+    mkdir -p -- "${generated}/bash" "${generated}/zsh" "${generated}/fish" "${generated}/man"
+    for program in vaht vaht-audio; do
+        generate=(target/release/vaht generate completions --program "${program}")
+        "${generate[@]}" bash >"${generated}/bash/${program}"
+        "${generate[@]}" zsh >"${generated}/zsh/_${program}"
+        "${generate[@]}" fish >"${generated}/fish/${program}.fish"
+    done
+    target/release/vaht generate man "${generated}/man" >/dev/null
+fi
+
 for entry in "${files[@]}"; do
     read -r source destination file_mode <<<"${entry}"
     install -Dm"${file_mode}" -- "${source}" "${destination}"
     echo "installed ${destination}"
 done
+if [[ -n ${man_dir} ]]; then
+    for page in "${generated}"/man/*.1; do
+        install -Dm644 -- "${page}" "${man_dir}/${page##*/}"
+        echo "installed ${man_dir}/${page##*/}"
+    done
+fi
 
 if [[ ${mode} == user && ":${PATH}:" != *":${bin_dir}:"* ]]; then
     echo "note: ${bin_dir} is not in PATH; add it to run vaht by name" >&2

@@ -16,8 +16,8 @@ use smithay::utils::{Logical, Point, Rectangle, Transform};
 
 use self::arrangement::Arrangement;
 use crate::config::{
-    HdrRequest, LiveOutput, OutputIdentity, OutputMode, OutputPlan, OutputProfile, OutputSettings,
-    OutputTransform, Vrr,
+    HdrRequest, LidClosed, LiveOutput, OutputIdentity, OutputMode, OutputPlan, OutputProfile,
+    OutputSettings, OutputTransform, Vrr,
 };
 
 /// What only the backend can do to an output.
@@ -58,9 +58,15 @@ pub(crate) struct Outputs {
     /// The connector `cycle-primary-output` made primary, which stays so
     /// while it is on.
     chosen_primary: Option<String>,
+    /// Whether the laptop's lid is closed.
+    is_lid_closed: bool,
 }
 
 impl Outputs {
+    /// The connector names, by prefix, of a laptop's own screen: embedded
+    /// `DisplayPort`, LVDS and MIPI DSI.
+    const INTERNAL_PANEL_PREFIXES: [&'static str; 3] = ["eDP", "LVDS", "DSI"];
+
     /// The outputs `first` and `rest`, the backend's, all on and laid out
     /// side by side from the left in that order, their tops level.
     pub(crate) fn in_a_row(first: Output, rest: Vec<Output>) -> Self {
@@ -73,6 +79,7 @@ impl Outputs {
             connected,
             profile: None,
             chosen_primary: None,
+            is_lid_closed: false,
         };
         Self::lay_out_in_a_row(0, outputs.iter());
         outputs
@@ -106,7 +113,67 @@ impl Outputs {
             connected: Vec::new(),
             profile: None,
             chosen_primary: None,
+            is_lid_closed: false,
         }
+    }
+
+    /// Returns whether `connector` is a laptop's own screen.
+    fn is_internal_panel(connector: &str) -> bool {
+        Self::INTERNAL_PANEL_PREFIXES
+            .iter()
+            .any(|prefix| connector.starts_with(prefix))
+    }
+
+    /// Returns the laptop's own screen, if it is on.
+    pub(crate) fn internal_panel(&self) -> Option<&Output> {
+        self.iter()
+            .find(|output| Self::is_internal_panel(&output.name()))
+    }
+
+    /// Returns whether the laptop's lid is closed.
+    pub(crate) const fn is_lid_closed(&self) -> bool {
+        self.is_lid_closed
+    }
+
+    /// Returns the outputs a closed lid hides under `settings`: the
+    /// laptop's own screens, unless nothing else is connected.
+    fn hidden_by_lid(&self, settings: &OutputSettings) -> Vec<Output> {
+        if !self.is_lid_closed || settings.lid_closed == LidClosed::Ignore {
+            return Vec::new();
+        }
+        let (panels, others): (Vec<_>, Vec<_>) = self
+            .connected
+            .iter()
+            .partition(|output| Self::is_internal_panel(&output.name()));
+        if others.is_empty() {
+            Vec::new()
+        } else {
+            panels.into_iter().cloned().collect()
+        }
+    }
+
+    /// Notes that the lid is `is_closed` without setting anything up: for
+    /// the start, before the first arrangement.
+    pub(crate) const fn note_lid_closed(&mut self, is_closed: bool) {
+        self.is_lid_closed = is_closed;
+    }
+
+    /// Notes that the lid is now `is_closed` and sets the outputs up
+    /// again: its screen counts as unplugged while it is closed, and the
+    /// profile the other outputs call for applies, as it would had they
+    /// just been connected.
+    pub(crate) fn set_lid_closed(
+        &mut self,
+        is_closed: bool,
+        settings: &OutputSettings,
+        backend: &mut impl OutputControl,
+    ) -> OutputChanges {
+        if self.is_lid_closed == is_closed {
+            return OutputChanges::default();
+        }
+        tracing::info!(is_closed, "lid changed");
+        self.note_lid_closed(is_closed);
+        self.configure_choosing(settings, backend, true)
     }
 
     /// Returns the `vrr` setting `output` follows now: its entry's, under
@@ -151,14 +218,31 @@ impl Outputs {
         settings: &OutputSettings,
         backend: &mut impl OutputControl,
     ) -> OutputChanges {
-        let identities = self.connected_identities();
+        self.configure_choosing(settings, backend, false)
+    }
+
+    /// [`Self::configure`], with `is_automatic_preferred` making the profile
+    /// the connected outputs call for win over the one applied, which only
+    /// serves if none does.
+    fn configure_choosing(
+        &mut self,
+        settings: &OutputSettings,
+        backend: &mut impl OutputControl,
+        is_automatic_preferred: bool,
+    ) -> OutputChanges {
+        let identities = self.connected_identities(settings);
         let connected: Vec<_> = identities.iter().map(OwnedIdentity::as_identity).collect();
         let kept = self
             .profile
             .as_deref()
             .and_then(|name| settings.profile(name))
             .filter(|profile| profile.fits(&connected));
-        let profile = kept.or_else(|| settings.automatic_profile(&connected));
+        let automatic = settings.automatic_profile(&connected);
+        let profile = if is_automatic_preferred {
+            automatic.or(kept)
+        } else {
+            kept.or(automatic)
+        };
         let is_new = profile.map(OutputProfile::name) != self.profile.as_deref();
         self.arrange(settings, profile, backend, is_new)
     }
@@ -223,7 +307,7 @@ impl Outputs {
         let profile = settings
             .profile(name)
             .ok_or_else(|| format!("outputs.toml has no profile called {name}"))?;
-        let identities = self.connected_identities();
+        let identities = self.connected_identities(settings);
         let connected: Vec<_> = identities.iter().map(OwnedIdentity::as_identity).collect();
         if !profile.fits(&connected) {
             return Err(format!(
@@ -240,7 +324,7 @@ impl Outputs {
         settings: &OutputSettings,
         backend: &mut impl OutputControl,
     ) -> Option<OutputChanges> {
-        let identities = self.connected_identities();
+        let identities = self.connected_identities(settings);
         let connected: Vec<_> = identities.iter().map(OwnedIdentity::as_identity).collect();
         let next = settings.profile_after(self.profile.as_deref(), &connected)?;
         Some(self.arrange(settings, Some(next), backend, true))
@@ -309,7 +393,8 @@ impl Outputs {
         is_announced: bool,
     ) -> OutputChanges {
         let before = self.primary.name();
-        let arrangement = Arrangement::plan(&self.connected, settings, profile);
+        let hidden = self.hidden_by_lid(settings);
+        let arrangement = Arrangement::plan(&self.connected, settings, profile, &hidden);
         arrangement.apply(backend);
         let (primary, others) = arrangement.into_layout(self.chosen_primary.as_deref(), profile);
         self.primary = primary;
@@ -331,9 +416,15 @@ impl Outputs {
         }
     }
 
-    /// Returns what identifies each connected output.
-    fn connected_identities(&self) -> Vec<OwnedIdentity> {
-        self.connected.iter().map(Self::identity).collect()
+    /// Returns what identifies each connected output that counts as
+    /// connected: those a closed lid hides do not.
+    fn connected_identities(&self, settings: &OutputSettings) -> Vec<OwnedIdentity> {
+        let hidden = self.hidden_by_lid(settings);
+        self.connected
+            .iter()
+            .filter(|output| !hidden.contains(output))
+            .map(Self::identity)
+            .collect()
     }
 
     /// Returns where `output` is in the order the backend found them.
@@ -378,7 +469,7 @@ impl Outputs {
         &self,
         settings: &OutputSettings,
     ) -> (Vec<String>, Vec<String>) {
-        let owned: Vec<_> = self.connected().map(Self::identity).collect();
+        let owned = self.connected_identities(settings);
         let connected: Vec<OutputIdentity<'_>> =
             owned.iter().map(OwnedIdentity::as_identity).collect();
         let (mut available, mut unavailable) = (Vec::new(), Vec::new());
@@ -627,6 +718,90 @@ mod tests {
         let settings: OutputSettings = toml::from_str(settings).expect("valid");
         outputs.configure(&settings, &mut backend);
         (outputs, backend)
+    }
+
+    /// A laptop's screen and a television, set up by `settings`.
+    fn laptop_with_television(settings: &str) -> (Outputs, OutputSettings, FakeBackend) {
+        let mut outputs = Outputs::in_a_row(
+            output("eDP-1", 1920, 1080),
+            vec![output("HDMI-A-1", 1920, 1080)],
+        );
+        let settings: OutputSettings = toml::from_str(settings).expect("valid");
+        let mut backend = FakeBackend::default();
+        outputs.configure(&settings, &mut backend);
+        (outputs, settings, backend)
+    }
+
+    #[test]
+    fn a_closed_lid_turns_the_laptops_screen_off_and_opening_it_turns_it_on() {
+        let (mut outputs, settings, mut backend) = laptop_with_television("");
+        outputs.set_lid_closed(true, &settings, &mut backend);
+        assert_eq!(backend.off, ["eDP-1"]);
+        assert_eq!(outputs.primary().name(), "HDMI-A-1");
+        outputs.set_lid_closed(false, &settings, &mut backend);
+        assert_eq!(backend.off, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_closed_lid_leaves_the_only_screen_on() {
+        let mut outputs = Outputs::in_a_row(output("eDP-1", 1920, 1080), Vec::new());
+        let settings = OutputSettings::default();
+        let mut backend = FakeBackend::default();
+        outputs.set_lid_closed(true, &settings, &mut backend);
+        assert_eq!(backend.off, Vec::<String>::new());
+        assert_eq!(outputs.primary().name(), "eDP-1");
+    }
+
+    #[test]
+    fn a_closed_lid_changes_nothing_when_settings_ignore_it() {
+        let (mut outputs, settings, mut backend) =
+            laptop_with_television("lid_closed = \"ignore\"");
+        outputs.set_lid_closed(true, &settings, &mut backend);
+        assert_eq!(backend.off, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_closed_lid_makes_the_profile_for_the_other_screens_apply_and_opening_brings_back_the_first()
+     {
+        let (mut outputs, settings, mut backend) = laptop_with_television(
+            r#"
+[[profile]]
+name = "both"
+when_connected = [{ connector = "eDP-1" }, { connector = "HDMI-A-1" }]
+outputs = [{ match = { connector = "eDP-1" } }, { match = { connector = "HDMI-A-1" } }]
+[[profile]]
+name = "television"
+when_connected = [{ connector = "HDMI-A-1" }]
+outputs = [{ match = { connector = "HDMI-A-1" } }]
+"#,
+        );
+        assert_eq!(outputs.profile(), Some("both"));
+        let changes = outputs.set_lid_closed(true, &settings, &mut backend);
+        assert_eq!(outputs.profile(), Some("television"));
+        assert_eq!(changes.applied_profile.as_deref(), Some("television"));
+        outputs.set_lid_closed(false, &settings, &mut backend);
+        assert_eq!(outputs.profile(), Some("both"));
+    }
+
+    #[test]
+    fn a_profile_listing_the_laptops_screen_cannot_be_applied_while_the_lid_is_closed() {
+        let (mut outputs, settings, mut backend) = laptop_with_television(
+            r#"
+[[profile]]
+name = "both"
+outputs = [{ match = { connector = "eDP-1" } }, { match = { connector = "HDMI-A-1" } }]
+"#,
+        );
+        outputs.set_lid_closed(true, &settings, &mut backend);
+        assert_eq!(
+            outputs.profile_availability(&settings),
+            (Vec::new(), vec!["both".to_owned()])
+        );
+        assert!(
+            outputs
+                .apply_profile("both", &settings, &mut backend)
+                .is_err()
+        );
     }
 
     #[test]

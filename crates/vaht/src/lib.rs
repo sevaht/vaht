@@ -8,12 +8,16 @@
 
 pub mod arguments;
 pub mod config;
+pub mod doctor;
+pub mod generate;
 pub mod import;
 pub mod logging;
 pub mod message;
 pub mod terminal;
 
-pub use arguments::{Arguments, ConfigCommand, ImportSource, LiveCommand, Subcommand};
+pub use arguments::{
+    Arguments, ConfigCommand, GenerateCommand, ImportSource, LiveCommand, Subcommand,
+};
 pub use logging::Logging;
 
 /// Runs the command line's request, with diagnostic output already installed.

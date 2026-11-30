@@ -566,6 +566,9 @@ pub(crate) enum MenuGenerator {
     /// The outputs on, the primary one checked: choosing one makes it
     /// primary.
     Outputs,
+    /// The laptop screen's brightness in steps of 10%, the nearest one
+    /// checked: choosing one sets it. Empty without a backlight.
+    Brightness,
     /// vaht's own menu: the styles, their options, the layouts and the
     /// taskbar's position, then settings, the command dialog, reload and
     /// save, and exit. It is the same wherever it is put.
@@ -574,7 +577,7 @@ pub(crate) enum MenuGenerator {
 
 impl MenuGenerator {
     /// The generators by name.
-    const NAMES: [(&str, Self); 12] = [
+    const NAMES: [(&str, Self); 13] = [
         ("workspaces", Self::Workspaces),
         ("send-to-workspace", Self::SendToWorkspace),
         ("window-list", Self::WindowList),
@@ -586,6 +589,7 @@ impl MenuGenerator {
         ("positions", Self::Positions),
         ("profiles", Self::Profiles),
         ("outputs", Self::Outputs),
+        ("brightness", Self::Brightness),
         ("vaht", Self::Vaht),
     ];
 
@@ -603,6 +607,7 @@ impl MenuGenerator {
             Self::Positions => "Position",
             Self::Profiles => "Output Profiles",
             Self::Outputs => "Primary Output",
+            Self::Brightness => "Brightness",
             Self::Vaht => "vaht",
         }
     }
@@ -617,7 +622,7 @@ impl<'de> serde::Deserialize<'de> for MenuGenerator {
             .map(|&(_, generator)| generator)
             .ok_or_else(|| {
                 de::Error::custom(format!(
-                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, alpha, layer, styles, layouts, style-options, positions, profiles, outputs and vaht"
+                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, alpha, layer, styles, layouts, style-options, positions, profiles, outputs, brightness and vaht"
                 ))
             })
     }

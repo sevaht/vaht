@@ -24,6 +24,8 @@ anyhow = "1"
 # The version Smithay uses, so the two unify into one event loop type.
 calloop = { version = "0.14.5", features = ["executor", "signals"] }
 clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4"
+clap_mangen = "0.2"
 cosmic-text = "0.19"
 # `StreamExt`, to read D-Bus signal streams; zbus already depends on it.
 # The settings window's toolkit: Wayland only (no `x11`), OpenGL rather than
@@ -88,6 +90,7 @@ zbus = "6.2"
 vaht-compositor = { path = "crates/vaht-compositor" }
 vaht-dialog = { path = "crates/vaht-dialog" }
 vaht-import = { path = "crates/vaht-import" }
+vaht-audio = { path = "crates/vaht-audio" }
 vaht-ipc = { path = "crates/vaht-ipc" }
 vaht-ui = { path = "crates/vaht-ui" }
 vaht-test-support = { path = "crates/vaht-test-support" }

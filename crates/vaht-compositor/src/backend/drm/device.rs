@@ -34,6 +34,7 @@ use super::DrmRenderer;
 use super::hdr::{self, HdrCapability};
 use super::lease::Headset;
 use super::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, TopWindow};
+use super::scanout::Scanout;
 use crate::Compositor;
 use crate::backend::{OutputEvent, RenderError};
 use crate::color::ImageDescription;
@@ -133,6 +134,8 @@ pub(super) struct Screen {
     /// What clients on it are told of buffers, as their surfaces are
     /// scanned out or composited.
     dmabuf_feedback: Option<SurfaceDmabufFeedback>,
+    /// How the last frame that changed anything reached the monitor.
+    scanout: Scanout,
 }
 
 /// What a GPU device needs from the rest of the backend to change its
@@ -343,6 +346,7 @@ impl GpuDevice {
                 hdr: HdrMode::Sdr,
                 hdr_refused: None,
                 dmabuf_feedback,
+                scanout: Scanout::default(),
             },
         );
         Some(output)
@@ -482,6 +486,15 @@ impl GpuDevice {
         self.screens
             .values_mut()
             .find(|screen| screen.output == *output)
+    }
+
+    /// Returns how `output`'s last changed frame reached its monitor, if it
+    /// is on this device.
+    pub(super) fn scanout(&self, output: &Output) -> Option<Scanout> {
+        self.screens
+            .values()
+            .find(|screen| screen.output == *output)
+            .map(|screen| screen.scanout)
     }
 
     /// Returns how many values each of `output`'s gamma ramps has, if it
@@ -861,6 +874,9 @@ impl Screen {
             .map_err(|error| RenderError::Hardware(error.to_string()))?;
         let is_changed = !result.is_empty;
         let drawn = started.elapsed();
+        if is_changed {
+            self.scanout = Scanout::of(&result);
+        }
         if let Some(dmabuf_feedback) = &self.dmabuf_feedback {
             scene.send_dmabuf_feedback(&self.output, dmabuf_feedback);
         }
@@ -878,6 +894,7 @@ impl Screen {
             ?drawn,
             total = ?started.elapsed(),
             is_changed,
+            scanout = ?self.scanout,
             "frame composed"
         );
         self.frames.drawn(is_changed);

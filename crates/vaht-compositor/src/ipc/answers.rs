@@ -8,10 +8,12 @@ use vaht_ipc::{
 use super::{Answer, IpcClient, IpcHandler, IpcServer};
 use crate::Compositor;
 use crate::WindowId;
+use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
 use crate::config::{Action, Command, LayoutFile, SettingChange, StyleFile, schema};
 use crate::execution::ExecutionContext;
 use crate::outputs::Outputs;
+use crate::xwayland::XwaylandServer;
 
 impl IpcHandler for Compositor {
     fn answer(&mut self, request: Request, client: IpcClient) -> Answer {
@@ -124,6 +126,21 @@ impl Compositor {
         }
     }
 
+    /// Returns what vaht knows about itself and the machine.
+    fn diagnostics(&self) -> Reply {
+        Reply::Diagnostics {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            backend: self.backend.name().to_owned(),
+            is_lid_closed: self.outputs.is_lid_closed(),
+            backlight: self.brightness.backlight_name().map(str::to_owned),
+            xwayland_display: self
+                .xwayland
+                .as_ref()
+                .and_then(XwaylandServer::display_number)
+                .map(|number| format!(":{number}")),
+        }
+    }
+
     /// Carries out `request`, from the process `peer` (none if unknown),
     /// and returns the reply.
     fn answer_now(&mut self, request: Request, peer: Option<i32>) -> Reply {
@@ -131,6 +148,7 @@ impl Compositor {
             Request::Version {} => Reply::Version {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
+            Request::Diagnostics {} => self.diagnostics(),
             Request::Run { command, window } => {
                 if let Some(refused) = self.refuse_commands_from(peer) {
                     return refused;
@@ -162,7 +180,7 @@ impl Compositor {
                 workspaces: self.workspace_infos(),
             },
             Request::Outputs {} => Reply::Outputs {
-                outputs: output_infos(&self.outputs),
+                outputs: output_infos(&self.outputs, &self.backend),
                 profile: self.outputs.profile().map(str::to_owned),
             },
             Request::LogFilter { directives, reset } => match &self.log_filter {
@@ -237,7 +255,7 @@ impl Compositor {
                 workspaces: self.workspace_infos(),
             },
             EventKind::Outputs => Event::Outputs {
-                outputs: output_infos(&self.outputs),
+                outputs: output_infos(&self.outputs, &self.backend),
                 profile: self.outputs.profile().map(str::to_owned),
             },
             EventKind::Config => Event::Config {
@@ -298,7 +316,7 @@ impl Compositor {
 }
 
 /// Describes each of `outputs`, on or off, for IPC.
-fn output_infos(outputs: &Outputs) -> Vec<OutputInfo> {
+fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputInfo> {
     outputs
         .connected()
         .map(|output| {
@@ -322,6 +340,7 @@ fn output_infos(outputs: &Outputs) -> Vec<OutputInfo> {
                     }),
                 position: [location.x, location.y],
                 scale: output.current_scale().fractional_scale(),
+                is_scanned_out: is_enabled && backend.is_scanned_out(output),
             }
         })
         .collect()

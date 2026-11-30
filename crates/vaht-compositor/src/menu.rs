@@ -1146,12 +1146,31 @@ mod tests {
     }
 
     #[test]
+    fn the_brightness_list_shows_only_with_a_backlight_and_checks_the_nearest_step() {
+        let without = vaht_menu_as_text(OutputChoices::default());
+        assert!(!without.iter().any(|item| item.starts_with("Brightness")));
+        let with = vaht_menu_as_text(OutputChoices {
+            brightness: Some(73),
+            ..OutputChoices::default()
+        });
+        let brightness = with
+            .iter()
+            .find(|item| item.starts_with("Brightness"))
+            .expect("listed with a backlight");
+        assert_eq!(
+            brightness,
+            "Brightness[10%,20%,30%,40%,50%,60%,*70%,80%,90%,100%]"
+        );
+    }
+
+    #[test]
     fn the_output_profiles_that_can_be_applied_are_listed_and_the_others_are_kept_apart() {
         let text = vaht_menu_as_text(OutputChoices {
             profiles: vec!["desk".to_owned(), "office".to_owned()],
             unavailable: vec!["tv".to_owned(), "lone".to_owned()],
             profile: Some("office".to_owned()),
             outputs: Vec::new(),
+            brightness: None,
         });
         // Above the item that saves, and above exit, each under a line.
         assert_eq!(

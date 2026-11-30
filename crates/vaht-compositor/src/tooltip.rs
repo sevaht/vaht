@@ -115,6 +115,19 @@ impl Tooltip {
         was_shown
     }
 
+    /// Shows `text` at once, above `anchor`, inside `bounds`: a level or a
+    /// notice, not what the pointer rests on.
+    pub(crate) fn announce(
+        &mut self,
+        text: String,
+        anchor: Point<i32, Logical>,
+        bounds: Area,
+        style: (&Style, &mut Typesetter),
+    ) {
+        self.wanted = Some(text);
+        self.show(anchor, bounds, style);
+    }
+
     /// Hides the tooltip until the pointer rests on something else;
     /// returns whether one was shown.
     pub(crate) fn hide(&mut self) -> bool {

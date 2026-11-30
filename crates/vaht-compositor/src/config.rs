@@ -40,6 +40,7 @@ use vaht_ui::Style;
 pub(crate) use self::bindings::{
     Bindings, KeyChord, KeyLookup, Modifiers, MouseButton, MouseContext, SwitchFlip, SwitchKind,
 };
+pub use self::command::ACTION_NAMES;
 pub(crate) use self::command::{
     Action, Command, CycleOrder, Delay, KeyModeSwitch, MenuRequest, ResizeFrom, TaskbarAction,
     TaskbarOutput, WindowCycle, WindowManagerAction,
@@ -51,8 +52,8 @@ pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,
 };
 pub(crate) use self::outputs::{
-    HdrRequest, LiveOutput, OutputEntry, OutputIdentity, OutputMode, OutputPlan, OutputProfile,
-    OutputScale, OutputSettings, OutputTransform, Vrr, profile_table,
+    HdrRequest, LidClosed, LiveOutput, OutputEntry, OutputIdentity, OutputMode, OutputPlan,
+    OutputProfile, OutputScale, OutputSettings, OutputTransform, Vrr, profile_table,
 };
 pub(crate) use self::overrides::{SettingChange, SettingOverrides};
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};

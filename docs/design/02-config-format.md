@@ -474,6 +474,8 @@ A command is written in one of three forms:
 | Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
 | Outputs | `apply-profile <name>`, `save-profile <name>`, `save-profile-dialog`, `cycle-profile`, `cycle-primary-output` |
+| Screenshots | `screenshot [output\|window] [<directory>]`: saves what the output the pointer is on (or the focused window's content alone) shows, in sRGB, as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (output) and `Alt+Print` (window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
+| Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a small panel shows the result; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
 | Style | `set-style <name>` |
 
 The complete table is generated from the `Action` enum's documentation, so it
@@ -842,10 +844,11 @@ items = [
     a line under it if others follow), `style-options`, `positions` (the taskbar's edge,
     `bottom` or `top`, the one in use checked; titled "Position"),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
-    `outputs`, `profiles`, and `vaht`, vaht's own menu (Styles, Style Options,
+    `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
+    backlight), and `vaht`, vaht's own menu (Styles, Style Options,
     Layouts and Position as submenus; Advanced Configuration..., vaht
-    Command, Reload Config and Save Config; Output Profiles (once there are
-    any) and Save Outputs As Profile...; and Exit, each group under a line),
+    Command, Reload Config and Save Config; Brightness (with a backlight),
+    Output Profiles (once there are any) and Save Outputs As Profile...; and Exit, each group under a line),
     the same wherever it is put;
   - `pipe` (a command whose output is a menu in this same TOML form);
   - `separator`;
@@ -948,6 +951,8 @@ outputs = [
 # outputs not listed are turned off while this profile is applied
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # read by vaht-audio, not vaht
 
+lid_closed = "disconnect"    # or "ignore": what a closed laptop lid does to its screen
+
 [hooks]
 profile_applied = "vaht-audio for-profile"     # the profile's name as $1
 primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
@@ -1003,6 +1008,17 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   entry they followed), the others off, and its `primary` candidates the
   primary output first. Matches are by connector. Arrange again, save under
   another name, and `cycle-profile` steps through them.
+- **Laptop lid (built).** While the lid is closed, `lid_closed = "disconnect"`
+  (the default) makes the laptop's own screen (connectors `eDP`, `LVDS`
+  and `DSI`) count as unplugged: profiles that list it do not apply or
+  stay applied, the profile the other screens call for does, and the screen
+  is off. Opening the lid undoes it, and the profile for all the screens
+  applies again. A laptop's only screen stays on whatever the lid says, and
+  windows stay where they are (the screen is off, not removed). The lid
+  is read at start from the kernel's ACPI button, then from the lid
+  switch libinput reports; `lid_closed = "ignore"` leaves the screen to a
+  `[switches]` binding (`lid-close = "exec swaylock"`) or to a program.
+  Closing the lid does not count as the user being there; opening it does.
 - **Hooks (built).** Each runs with the shell, given the profile's name
   or the primary output's connector as its one argument (`$1`), as
   av-output-switcher's hooks are: `profile_applied` after a profile is
@@ -1569,11 +1585,12 @@ ask the running vaht and the dialogs use too.
 | Request | Fields | Reply |
 |---|---|---|
 | `{"request":"version"}` | | `{"reply":"version","version":"0.1.0"}` |
+| `{"request":"diagnostics"}` | | `{"reply":"diagnostics","version":"0.1.0","backend":"drm","is_lid_closed":false,"backlight":"nvidia_0","xwayland_display":":0"}`; what `vaht doctor` asks, with `outputs`: `backend` is `drm`, `winit` or `headless`; `backlight` and `xwayland_display` are `null` without one |
 | `{"request":"run","command":"workspace 2"}` | `command`: as a binding writes it (§4, one action); `window`: an id, the focused window by default | `{"reply":"done"}` |
 | `{"request":"windows"}` | | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"is_minimized":false,"is_shaded":false}]}`, topmost first; `workspace` is `null` for a window on every workspace |
 | `{"request":"workspaces"}` | | `{"reply":"workspaces","workspaces":[{"number":1,"name":"…","is_current":true}]}` |
 | `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `workspaces`, `outputs` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent |
-| `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0}]}`, on and off, in the order found; `mode` is `null` for an output off |
+| `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0,"is_scanned_out":false}]}`, on and off, in the order found; `mode` is `null` for an output off; `is_scanned_out` is true when its last changed frame was a program's own buffer shown with no copy |
 
 - **Errors are replies:** `{"reply":"error","message":"…"}` for a request
   that is not understood, names an unknown field, or cannot be carried out.

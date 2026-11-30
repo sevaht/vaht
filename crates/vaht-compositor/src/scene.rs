@@ -267,6 +267,8 @@ pub(crate) struct Drawn<'state> {
     pub(crate) outline: &'state Outline,
     /// The tooltip, if one shows.
     pub(crate) tooltip: &'state Tooltip,
+    /// The panel showing a level just changed, if one shows.
+    pub(crate) level_indicator: &'state Tooltip,
     /// The notice that the configuration has problems, if it has.
     pub(crate) config_banner: &'state ConfigBanner,
     /// X11 programs' override-redirect windows, when Xwayland runs.
@@ -460,6 +462,7 @@ impl<'state> Scene<'state> {
             .map(|(cursor, location)| cursor.render_elements(renderer, location, scale))
             .unwrap_or_default();
         elements.extend(self.drawn.tooltip.render_elements(renderer, scale));
+        elements.extend(self.drawn.level_indicator.render_elements(renderer, scale));
         elements.extend(self.drawn.config_banner.render_elements(renderer, scale));
         elements.extend(self.drawn.menus.render_elements(renderer, scale));
         elements.extend(self.drawn.outline.render_elements(renderer, scale, 1.0));

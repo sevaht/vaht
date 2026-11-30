@@ -362,6 +362,7 @@ impl Compositor {
                 backdrop: &self.backdrop,
                 outline: &self.outline,
                 tooltip: &self.tooltip,
+                level_indicator: &self.level_indicator,
                 config_banner: &self.config_banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
@@ -385,21 +386,25 @@ impl Compositor {
     fn capture_view(&self, source: &ImageCaptureSource) -> Option<CaptureView> {
         match source.user_data().get::<CaptureTarget>()? {
             CaptureTarget::Output(output) => output.upgrade().map(CaptureView::Output),
-            CaptureTarget::Window(id) => {
-                let area = self.window_manager.window(*id)?.content_area();
-                let scale = self
-                    .outputs
-                    .most_overlapping(area)
-                    .map_or(1.0, |output| output.current_scale().fractional_scale());
-                let size: Size<i32, Physical> =
-                    area.size.to_f64().to_physical(scale).to_i32_round();
-                (size.w > 0 && size.h > 0).then_some(CaptureView::Window {
-                    window: *id,
-                    size,
-                    scale,
-                })
-            }
+            CaptureTarget::Window(id) => self.window_capture_view(*id),
         }
+    }
+
+    /// Returns what a capture of the window `id`'s content draws, at the
+    /// scale of the output showing most of it; none once it is gone or is
+    /// not placed.
+    pub(crate) fn window_capture_view(&self, id: WindowId) -> Option<CaptureView> {
+        let area = self.window_manager.window(id)?.content_area();
+        let scale = self
+            .outputs
+            .most_overlapping(area)
+            .map_or(1.0, |output| output.current_scale().fractional_scale());
+        let size: Size<i32, Physical> = area.size.to_f64().to_physical(scale).to_i32_round();
+        (size.w > 0 && size.h > 0).then_some(CaptureView::Window {
+            window: id,
+            size,
+            scale,
+        })
     }
 }
 

@@ -19,6 +19,8 @@ pub(crate) use self::forms::{Condition, Delay, Toggle};
 use super::bindings::KeyChord;
 use super::matcher::WindowMatcher;
 use super::overrides::SettingChange;
+use crate::backlight::BrightnessChange;
+use crate::screenshot::ScreenshotTarget;
 use crate::tray::TrayAction;
 use crate::window_manager::{
     AlphaChange, ArrangeStyle, Axes, Direction, HorizontalEdge, OutputTarget, ResizeEdges,
@@ -434,6 +436,18 @@ pub(crate) enum Action {
     /// Asks for a name, in a dialog, and saves the outputs as they are now
     /// as the output profile of that name.
     SaveProfileDialog,
+    /// Makes the laptop screen brighter, dimmer or a percent bright
+    /// (`brightness up 10`, `brightness down`, `brightness set 50`).
+    Brightness(BrightnessChange),
+    /// Saves what the output the pointer is on, or the focused window,
+    /// shows as a PNG file, in the directory given or `Screenshots` in the
+    /// pictures directory.
+    Screenshot {
+        /// What to shoot.
+        target: ScreenshotTarget,
+        /// The directory to save in, if not the usual one.
+        directory: Option<String>,
+    },
     /// Applies the next output profile whose outputs are connected.
     CycleProfile,
     /// Makes the next output primary.
@@ -791,6 +805,9 @@ impl Action {
             }
             "save-profile" => Ok(Self::SaveProfile(arguments.to_owned())),
             "save-profile-dialog" => without_arguments(Self::SaveProfileDialog),
+            "brightness" => BrightnessChange::parse(arguments).map(Self::Brightness),
+            "screenshot" => ScreenshotTarget::parse(arguments)
+                .map(|(target, directory)| Self::Screenshot { target, directory }),
             "cycle-profile" => without_arguments(Self::CycleProfile),
             "cycle-primary-output" => without_arguments(Self::CyclePrimaryOutput),
             "set-primary-output" if arguments.is_empty() => {
@@ -905,6 +922,84 @@ impl Action {
     }
 }
 
+/// The names of every action, as a command or a binding writes them,
+/// sorted: what `vaht run` completes. A test keeps it in step with the
+/// parser.
+pub const ACTION_NAMES: [&str; 72] = [
+    "activate-tray-item",
+    "activate-window-list-entry",
+    "add-workspace",
+    "apply-profile",
+    "arrange",
+    "brightness",
+    "close",
+    "command-dialog",
+    "custom-menu",
+    "cycle-primary-output",
+    "cycle-profile",
+    "exec",
+    "exit",
+    "focus",
+    "focus-direction",
+    "focus-or-exec",
+    "fullscreen",
+    "go-to-marked-window",
+    "hide-menus",
+    "key-mode",
+    "kill",
+    "lower",
+    "mark-window",
+    "maximize",
+    "minimize",
+    "move",
+    "move-to",
+    "next-window",
+    "previous-window",
+    "pseudo-transparent",
+    "raise",
+    "reapply-rules",
+    "reload",
+    "remove-last-workspace",
+    "rename-workspace",
+    "resize",
+    "resize-to",
+    "root-menu",
+    "run-dialog",
+    "save-profile",
+    "save-profile-dialog",
+    "save-settings",
+    "screenshot",
+    "send-to-output",
+    "send-to-workspace",
+    "set-alpha",
+    "set-environment",
+    "set-layer",
+    "set-layout",
+    "set-primary-output",
+    "set-setting",
+    "set-style",
+    "set-title",
+    "set-title-dialog",
+    "settings",
+    "shade",
+    "show-desktop",
+    "snap-step",
+    "start-moving",
+    "start-resizing",
+    "stick",
+    "take-to-workspace",
+    "taskbar-to-output",
+    "tile",
+    "toggle-frame",
+    "toggle-taskbar",
+    "tray-item-menu",
+    "unset-setting",
+    "window-list-menu",
+    "window-menu",
+    "workspace",
+    "workspace-menu",
+];
+
 /// The string form, which is what vaht writes (02 §4).
 impl fmt::Display for Action {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -931,6 +1026,11 @@ impl fmt::Display for Action {
             Self::ApplyProfile(name) => write!(formatter, "apply-profile {name}"),
             Self::SaveProfile(name) => write!(formatter, "save-profile {name}"),
             Self::SaveProfileDialog => formatter.write_str("save-profile-dialog"),
+            Self::Brightness(change) => change.fmt(formatter),
+            Self::Screenshot { target, directory } => match directory {
+                Some(directory) => write!(formatter, "screenshot {target} {directory}"),
+                None => write!(formatter, "screenshot {target}"),
+            },
             Self::CycleProfile => formatter.write_str("cycle-profile"),
             Self::CyclePrimaryOutput => formatter.write_str("cycle-primary-output"),
             Self::SetPrimaryOutput(connector) => {
@@ -1333,6 +1433,17 @@ mod tests {
             },
             Action::SaveProfile("my desk".to_owned()),
             Action::SaveProfileDialog,
+            Action::Screenshot {
+                target: ScreenshotTarget::Output,
+                directory: None,
+            },
+            Action::Screenshot {
+                target: ScreenshotTarget::Window,
+                directory: Some("/tmp/my shots".to_owned()),
+            },
+            Action::Brightness(BrightnessChange::Up(5)),
+            Action::Brightness(BrightnessChange::Down(10)),
+            Action::Brightness(BrightnessChange::Set(50)),
             Action::StartMoving,
             Action::StartResizing(ResizeFrom::NearestCorner),
             Action::Reload,
@@ -1472,5 +1583,21 @@ mod tests {
     fn mistakes_are_explained(#[case] text: &str, #[case] expected: &str) {
         let error = command(text).expect_err(text);
         assert!(error.contains(expected), "{error}");
+    }
+
+    #[test]
+    fn every_action_name_listed_is_known_and_the_list_is_sorted_and_whole() {
+        let mut sorted = ACTION_NAMES;
+        sorted.sort_unstable();
+        assert_eq!(sorted, ACTION_NAMES, "sorted, for completion");
+        for name in ACTION_NAMES {
+            let error = Action::parse(name).err().unwrap_or_default();
+            assert!(!error.starts_with("unknown action"), "{name}: {error}");
+        }
+        for action in every_action() {
+            let written = action.to_string();
+            let name = written.split_whitespace().next().expect("a name");
+            assert!(ACTION_NAMES.contains(&name), "{name} is not listed");
+        }
     }
 }

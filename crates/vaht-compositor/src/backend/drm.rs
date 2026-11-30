@@ -16,6 +16,7 @@ mod hdr;
 mod input_device;
 mod lease;
 pub(crate) mod plan;
+mod scanout;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -55,6 +56,7 @@ use smithay::wayland::image_copy_capture::DmabufConstraints;
 use self::device::{DeviceContext, GpuDevice, GpuOutputManager};
 use self::lease::{Leases, Leasing};
 use self::plan::{GpuQuirks, TopWindow};
+use self::scanout::Scanout;
 use super::{BackendError, OutputEvent, RenderError};
 use crate::Compositor;
 use crate::capture::{self, CaptureError, CaptureView, CapturedImage};
@@ -724,6 +726,13 @@ impl DrmBackend {
             Ok(timer) => screen.throttle = Some(timer),
             Err(error) => tracing::warn!(%error, "could not wait for the next frame"),
         }
+    }
+
+    /// Returns how `output`'s last changed frame reached its monitor.
+    pub(crate) fn scanout(&self, output: &Output) -> Option<Scanout> {
+        self.devices
+            .values()
+            .find_map(|device| device.scanout(output))
     }
 
     /// Returns how many values each of `output`'s gamma ramps has.

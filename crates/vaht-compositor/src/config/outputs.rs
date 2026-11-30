@@ -28,6 +28,8 @@ pub(crate) struct OutputSettings {
     profiles: Vec<OutputProfile>,
     /// The commands run when outputs change.
     pub(crate) hooks: OutputHooks,
+    /// What closing a laptop's lid does to its own screen.
+    pub(crate) lid_closed: LidClosed,
 }
 
 /// [`OutputSettings`] as written, before the profiles' names are checked.
@@ -42,6 +44,8 @@ struct RawOutputSettings {
     profiles: Vec<OutputProfile>,
     /// See [`OutputSettings::hooks`].
     hooks: OutputHooks,
+    /// See [`OutputSettings::lid_closed`].
+    lid_closed: LidClosed,
 }
 
 /// What an output does under the settings.
@@ -258,6 +262,18 @@ pub(crate) enum Vrr {
     Fullscreen,
 }
 
+/// What closing a laptop's lid does to the screen in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum LidClosed {
+    /// The screen counts as unplugged: profiles that need it do not
+    /// apply, and it is off, unless it is the only screen.
+    #[default]
+    Disconnect,
+    /// Nothing changes; a program or a `[switches]` binding deals with it.
+    Ignore,
+}
+
 impl OutputSettings {
     /// Returns settings of `entries` alone, with these settings' hooks: an
     /// arrangement asked for outright, as a program configuring outputs
@@ -267,6 +283,7 @@ impl OutputSettings {
             entries,
             profiles: Vec::new(),
             hooks: self.hooks.clone(),
+            lid_closed: self.lid_closed,
         }
     }
 
@@ -355,6 +372,7 @@ impl TryFrom<RawOutputSettings> for OutputSettings {
             entries,
             profiles,
             hooks,
+            lid_closed,
         } = raw;
         for (index, profile) in profiles.iter().enumerate() {
             if profiles[..index]
@@ -368,6 +386,7 @@ impl TryFrom<RawOutputSettings> for OutputSettings {
             entries,
             profiles,
             hooks,
+            lid_closed,
         })
     }
 }

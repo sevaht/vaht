@@ -52,6 +52,7 @@ impl Commander for IpcCommander {
             Reply::Done {} => Ok(()),
             Reply::Error { message } => Err(CommandError::Refused(message)),
             other @ (Reply::Version { .. }
+            | Reply::Diagnostics { .. }
             | Reply::Windows { .. }
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }

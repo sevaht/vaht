@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::backlight::BrightnessChange;
 use crate::config::options::ListedOption;
 use crate::config::{
     Action, Command, MenuDefinition, MenuEntry, MenuGenerator, Menus, SettingChange,
@@ -229,7 +230,8 @@ pub(crate) struct MenuBuilder<'state> {
     outputs: OutputChoices,
 }
 
-/// The output profiles and outputs there are to choose from.
+/// The output profiles and outputs there are to choose from, and how
+/// bright the laptop screen is.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct OutputChoices {
     /// The names of the profiles that can be applied, in the order written.
@@ -241,6 +243,9 @@ pub(crate) struct OutputChoices {
     pub(crate) profile: Option<String>,
     /// The outputs on, by connector, the primary one first.
     pub(crate) outputs: Vec<String>,
+    /// How bright the laptop screen looks, in percent, if it has a
+    /// backlight.
+    pub(crate) brightness: Option<u8>,
 }
 
 impl<'state> MenuBuilder<'state> {
@@ -642,6 +647,16 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
+    /// Returns a menu item running `action`, with a check mark when
+    /// `is_checked`.
+    fn checked_action_item(label: &str, action: Action, is_checked: bool) -> MenuItem {
+        let mut item = Self::action_item(label, action);
+        if let MenuItem::Choice { mark, .. } = &mut item {
+            *mark = Some(is_checked);
+        }
+        item
+    }
+
     /// Returns the `vaht` list: vaht's own menu: the styles and layouts, the
     /// configuration, the output profiles, and exit.
     fn vaht_items(&self) -> Vec<MenuItem> {
@@ -660,6 +675,9 @@ impl<'state> MenuBuilder<'state> {
             Self::action_item("Save Config", Action::SaveSettings),
             MenuItem::Separator,
         ];
+        if self.outputs.brightness.is_some() {
+            items.push(list(MenuGenerator::Brightness));
+        }
         // The profiles are listed once there are some.
         if !self.outputs.profiles.is_empty() || !self.outputs.unavailable.is_empty() {
             items.push(list(MenuGenerator::Profiles));
@@ -707,6 +725,25 @@ impl<'state> MenuBuilder<'state> {
             items.push(Self::submenu_of("Unavailable", names));
         }
         items
+    }
+
+    /// Returns the `brightness` list: 10% to 100%, the step nearest the
+    /// brightness now checked; empty without a backlight.
+    fn brightness_items(&self) -> Vec<MenuItem> {
+        let Some(now) = self.outputs.brightness else {
+            return Vec::new();
+        };
+        let nearest = (u16::from(now) + 5) / 10 * 10;
+        (1..=10_u8)
+            .map(|tenth| {
+                let percent = tenth * 10;
+                Self::checked_action_item(
+                    &format!("{percent}%"),
+                    Action::Brightness(BrightnessChange::Set(percent)),
+                    u16::from(percent) == nearest,
+                )
+            })
+            .collect()
     }
 
     /// Returns the `outputs` list: each output on, the primary one
@@ -840,6 +877,7 @@ impl<'state> MenuBuilder<'state> {
             ),
             MenuGenerator::Profiles => self.profile_items(),
             MenuGenerator::Outputs => self.output_items(),
+            MenuGenerator::Brightness => self.brightness_items(),
             MenuGenerator::Vaht => self.vaht_items(),
             MenuGenerator::Layer => {
                 let current = self.window.and_then(|window| manager.layer_of(window));

@@ -493,7 +493,26 @@ rest only carries the decisions out.
   client that sees its feedback change rebuilds its swapchain, and
   NVIDIA's Vulkan stack made Wine's do so every frame, which juddered a
   fullscreen game and respawned the Steam overlay's helper at the same
-  rate.
+  rate. Whether a frame went out that way is told, not guessed: the
+  `frame composed` trace says what is on the primary plane and how many
+  elements went on overlay planes or were refused one (`scanout.rs`), and
+  `vaht outputs` marks an output `direct scanout` while its last changed
+  frame was one client's buffer, with no copy. Kept off by what they are: a
+  window with a client-drawn shadow past its geometry, a surface that
+  needs a color conversion (HDR outputs), blur under it, and on NVIDIA
+  every overlay plane (its driver shows them wrongly).
+- **Frames that fail.** A frame that cannot be drawn or queued (a GPU reset
+  after a driver fault or a suspend) is tried again after 16 ms, then at
+  growing intervals to a quarter of a second, with one warning for a run
+  of failures; twelve in a row make vaht take the GPU back as it does when
+  the terminal is shown again (`render_failures.rs`: pause, then resume,
+  which re-activates the device and finds the monitors anew). The primary
+  GPU is not replaced by another, and a renderer that is lost is not
+  rebuilt in place; only this retry and re-activation are done.
+- **Lid.** The lid switch libinput reports (and ACPI's button at start)
+  makes the laptop's own screen count as unplugged while it is closed
+  (`outputs.toml`, `lid_closed`): the screen is turned off, not removed,
+  so its windows stay.
 - **Not yet:** tearing (not in this Smithay; the upstream work is listed in
   "Tearing: not supported" above).
 - **First run on hardware**, from a free terminal: `vaht` (log in

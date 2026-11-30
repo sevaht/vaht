@@ -109,6 +109,15 @@ impl Backend {
         }
     }
 
+    /// Returns what the backend is called: `drm`, `winit` or `headless`.
+    pub(crate) const fn name(&self) -> &'static str {
+        match self {
+            Self::Winit(_) => "winit",
+            Self::Headless(_) => "headless",
+            Self::Drm(_) => "drm",
+        }
+    }
+
     /// Returns the outputs frames are shown on, laid out side by side.
     pub(crate) fn outputs(&self) -> Outputs {
         match self {
@@ -124,6 +133,17 @@ impl Backend {
         match self {
             Self::Winit(_) | Self::Headless(_) => false,
             Self::Drm(_) => true,
+        }
+    }
+
+    /// Returns whether `output`'s last changed frame was a client's buffer
+    /// shown with no copy; only the hardware can do that.
+    pub(crate) fn is_scanned_out(&self, output: &Output) -> bool {
+        match self {
+            Self::Winit(_) | Self::Headless(_) => false,
+            Self::Drm(backend) => backend
+                .scanout(output)
+                .is_some_and(|scanout| scanout.is_direct()),
         }
     }
 

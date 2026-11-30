@@ -11,6 +11,10 @@ to them.
 
 `vaht config check` validates the configuration in `~/.config/vaht`, and
 `vaht config check --print-defaults` prints the built-in files.
+`vaht doctor` checks that vaht and the machine work together (the session,
+the graphics driver, the configuration, a screen locker, a notification
+daemon, the portal for screen sharing) and shows the log's last warnings;
+run it first, and paste it, when reporting a bug.
 `vaht import fluxbox --from ~/.fluxbox` converts a Fluxbox setup, and
 reports every line it could not convert. `vaht import fluxbox-style <path>...`
 converts just styles (colors, fonts, textures), from a style, a style

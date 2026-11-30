@@ -138,6 +138,89 @@ fn programs_vaht_starts_are_told_where_its_socket_is() {
 }
 
 #[test]
+fn the_running_vaht_tells_what_it_knows_of_itself() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let Reply::Diagnostics {
+        version,
+        backend,
+        is_lid_closed,
+        ..
+    } = client.request(&Request::Diagnostics {}).expect("a reply")
+    else {
+        panic!("not diagnostics");
+    };
+    assert_eq!(version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(backend, "headless");
+    assert!(!is_lid_closed);
+}
+
+#[test]
+fn a_screenshot_of_the_output_is_saved_as_a_png_of_its_size() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let saved = message(
+        &vaht,
+        &[
+            "run",
+            "screenshot",
+            "output",
+            directory.path().to_str().expect("a UTF-8 path"),
+        ],
+    );
+    assert!(saved.status.success(), "{saved:?}");
+    let file = wait_for_directory_entry(directory.path());
+    let bytes = std::fs::read(&file).expect("the screenshot");
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "{file:?} is a PNG");
+    // The header's size, big-endian, after the signature and chunk name.
+    let size = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"));
+    let Reply::Outputs { outputs, .. } = ask(&vaht, &["outputs"]) else {
+        panic!("not outputs");
+    };
+    let mode = outputs[0].mode.expect("the output is on");
+    assert_eq!(
+        (size(16), size(20)),
+        (
+            u32::try_from(mode.width).expect("positive"),
+            u32::try_from(mode.height).expect("positive")
+        )
+    );
+}
+
+/// Waits for a file to appear in `directory` and returns its path.
+fn wait_for_directory_entry(directory: &Path) -> std::path::PathBuf {
+    for _ in 0..100 {
+        if let Some(entry) = std::fs::read_dir(directory)
+            .expect("the directory")
+            .find_map(Result::ok)
+        {
+            return entry.path();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("no file appeared in {}", directory.display());
+}
+
+#[test]
+fn doctor_reports_on_a_running_vaht() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let output = message(&vaht, &["--json", "doctor"]);
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("a JSON report on standard output");
+    let findings = report.as_array().expect("a list of findings");
+    let says = |section: &str, text: &str| {
+        findings.iter().any(|finding| {
+            finding["section"] == section
+                && finding["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains(text))
+        })
+    };
+    assert!(says("versions", "the running vaht is"), "{findings:?}");
+    assert!(says("graphics", "headless backend"), "{findings:?}");
+}
+
+#[test]
 fn connections_leave_nothing_behind() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     for _ in 0..3 {

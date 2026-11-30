@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 
-use vaht::{Arguments, ConfigCommand, ImportSource, LiveCommand, Subcommand};
+use vaht::{Arguments, ConfigCommand, GenerateCommand, ImportSource, LiveCommand, Subcommand};
 
 /// Runs `vaht config`: what needs no running vaht here, the rest by asking
 /// the running one.
@@ -80,6 +80,21 @@ fn main() -> ExitCode {
                 option_names: options,
             };
             return vaht::import::fluxbox_styles(paths, &to, (*force, *notes), &folding);
+        }
+        Some(Subcommand::Doctor) => {
+            return vaht::doctor::run(
+                &arguments.config_directory(),
+                arguments.logging.log_directory.clone(),
+                arguments.json,
+            );
+        }
+        Some(Subcommand::Generate { what }) => {
+            return match what {
+                GenerateCommand::Completions { shell, program } => {
+                    vaht::generate::print_completions(*shell, *program)
+                }
+                GenerateCommand::Man { directory } => vaht::generate::write_man_pages(directory),
+            };
         }
         Some(Subcommand::IpcSchema) => return vaht::message::print_schema(),
         Some(Subcommand::Live(command)) => return run_live(command, arguments.json),

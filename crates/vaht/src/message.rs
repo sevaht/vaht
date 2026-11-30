@@ -117,6 +117,25 @@ pub fn print_schema() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Appends the lines of vaht's diagnostics to `text`: the name, a tab and
+/// the value, for the `versions` of vaht and its backend, then whether
+/// the lid is closed, the backlight and the X11 display, if any.
+fn diagnostics_lines(
+    text: &mut String,
+    (version, backend): (&str, &str),
+    (is_lid_closed, backlight, xwayland_display): (bool, Option<&str>, Option<&str>),
+) {
+    for (name, value) in [
+        ("version", version),
+        ("backend", backend),
+        ("lid closed", &is_lid_closed.to_string()),
+        ("backlight", backlight.unwrap_or("none")),
+        ("xwayland", xwayland_display.unwrap_or("not running")),
+    ] {
+        let _ = writeln!(text, "{name}\t{value}");
+    }
+}
+
 /// Returns `reply` as lines for a person to read.
 fn readable(reply: &Reply) -> String {
     let mut text = String::new();
@@ -124,6 +143,21 @@ fn readable(reply: &Reply) -> String {
         Reply::Version { version } => {
             let _ = writeln!(text, "{version}");
         }
+        Reply::Diagnostics {
+            version,
+            backend,
+            is_lid_closed,
+            backlight,
+            xwayland_display,
+        } => diagnostics_lines(
+            &mut text,
+            (version, backend),
+            (
+                *is_lid_closed,
+                backlight.as_deref(),
+                xwayland_display.as_deref(),
+            ),
+        ),
         Reply::Done {} => {}
         Reply::LogFilter { directives } => {
             let _ = writeln!(text, "{directives}");
@@ -310,13 +344,18 @@ fn output_lines(text: &mut String, output: &OutputInfo) {
         || "off".to_owned(),
         |mode| {
             format!(
-                "{}x{}@{}\t{},{}\tscale {}",
+                "{}x{}@{}\t{},{}\tscale {}{}",
                 mode.width,
                 mode.height,
                 f64::from(mode.refresh_millihertz) / 1000.0,
                 output.position[0],
                 output.position[1],
-                output.scale
+                output.scale,
+                if output.is_scanned_out {
+                    "\tdirect scanout"
+                } else {
+                    ""
+                }
             )
         },
     );
@@ -401,6 +440,7 @@ mod tests {
                     }),
                     position: [0, 0],
                     scale: 1.0,
+                    is_scanned_out: false,
                 },
                 OutputInfo {
                     connector: "eDP-1".to_owned(),
@@ -412,6 +452,7 @@ mod tests {
                     mode: None,
                     position: [0, 0],
                     scale: 1.0,
+                    is_scanned_out: false,
                 },
             ],
             profile: Some("desk".to_owned()),

@@ -8,6 +8,9 @@ use vaht_compositor::{BackendChoice, RunOptions};
 
 use crate::logging::{LoggingArguments, PROGRAM_NAME};
 
+/// vaht's package version alone, which the running vaht reports.
+pub const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// vaht's version and the commit it was built from (`build.rs`), as
 /// `vaht --version` prints them: `0.1.0 (1a2b3c4d5e6f)`.
 pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " (", env!("VAHT_COMMIT"), ")");
@@ -99,12 +102,71 @@ pub enum Subcommand {
         #[command(subcommand)]
         source: ImportSource,
     },
+    /// Checks that vaht and this machine are set up to work together, and
+    /// prints what it finds: the session, the graphics, the configuration,
+    /// the programs vaht works with, and what its log recorded. Exits with
+    /// failure if anything warns. Run it first when reporting a bug.
+    Doctor,
+    /// Writes shell completions and man pages, for packaging.
+    #[command(hide = true)]
+    Generate {
+        /// What to write.
+        #[command(subcommand)]
+        what: GenerateCommand,
+    },
     /// Prints the JSON Schema of the IPC protocol's messages: requests,
     /// replies and events.
     IpcSchema,
     /// What the running vaht is asked.
     #[command(flatten)]
     Live(LiveCommand),
+}
+
+/// The words of a command for `vaht run`: any text is taken (a whole command
+/// may be one quoted word), and the names of actions are what shells offer.
+#[derive(Debug, Clone, Copy)]
+struct ActionWords;
+
+impl clap::builder::TypedValueParser for ActionWords {
+    type Value = String;
+
+    fn parse_ref(
+        &self,
+        _command: &clap::Command,
+        _argument: Option<&clap::Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<String, clap::Error> {
+        Ok(value.to_string_lossy().into_owned())
+    }
+
+    fn possible_values(
+        &self,
+    ) -> Option<Box<dyn Iterator<Item = clap::builder::PossibleValue> + '_>> {
+        Some(Box::new(
+            vaht_compositor::ACTION_NAMES
+                .into_iter()
+                .map(clap::builder::PossibleValue::new),
+        ))
+    }
+}
+
+/// What `vaht generate` writes.
+#[derive(Debug, clap::Subcommand)]
+pub enum GenerateCommand {
+    /// Prints a program's completions for a shell.
+    Completions {
+        /// The shell that reads them.
+        shell: clap_complete::Shell,
+        /// Whose command line they complete.
+        #[arg(long, value_enum, default_value_t)]
+        program: crate::generate::Program,
+    },
+    /// Writes the man pages of `vaht` and `vaht-audio`, and of each of their
+    /// subcommands, into a directory, and prints their paths.
+    Man {
+        /// The directory, made if need be.
+        directory: PathBuf,
+    },
 }
 
 /// What the running vaht is asked: each is one request over its IPC socket.
@@ -120,7 +182,13 @@ pub enum LiveCommand {
         #[arg(long)]
         window: Option<u64>,
         /// The command and its arguments.
-        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        #[arg(
+            required = true,
+            trailing_var_arg = true,
+            allow_hyphen_values = true,
+            value_parser = ActionWords,
+            hide_possible_values = true
+        )]
         command: Vec<String>,
     },
     /// Lists the windows, topmost first: id, workspace (`*` for every

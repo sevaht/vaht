@@ -19,16 +19,22 @@ pub(super) struct Arrangement<'settings> {
 
 impl<'settings> Arrangement<'settings> {
     /// Plans `connected` under `settings`, with `profile` applied: each
-    /// follows its entry, or is off. If every output would be off, the
-    /// first stays on.
+    /// follows its entry, or is off, as those `hidden` always are (a closed
+    /// laptop's screen). If every output would be off, the first not hidden
+    /// stays on.
     pub(super) fn plan(
         connected: &[Output],
         settings: &'settings OutputSettings,
         profile: Option<&'settings OutputProfile>,
+        hidden: &[Output],
     ) -> Self {
         let mut on = Vec::new();
         let mut off = Vec::new();
         for output in connected {
+            if hidden.contains(output) {
+                off.push(output.clone());
+                continue;
+            }
             let identity = Outputs::identity(output);
             match settings.plan(profile, identity.as_identity()) {
                 OutputPlan::Follows(entry) if !entry.enabled => off.push(output.clone()),
@@ -38,7 +44,7 @@ impl<'settings> Arrangement<'settings> {
             }
         }
         if on.is_empty()
-            && let Some(first) = connected.first()
+            && let Some(first) = connected.iter().find(|output| !hidden.contains(output))
         {
             tracing::warn!("outputs.toml turns every output off; the first stays on");
             off.retain(|output| output != first);

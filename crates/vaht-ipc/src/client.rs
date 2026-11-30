@@ -84,6 +84,7 @@ impl Client {
             Reply::Done {} => Ok(()),
             Reply::Error { message } => Err(ClientError::Refused(message)),
             other @ (Reply::Version { .. }
+            | Reply::Diagnostics { .. }
             | Reply::Windows { .. }
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }

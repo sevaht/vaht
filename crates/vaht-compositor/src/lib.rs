@@ -14,6 +14,8 @@
 //! registrations ([`event_source`]).
 
 mod backend;
+mod backlight;
+mod brightness;
 mod buffer_fences;
 mod bus;
 mod capture;
@@ -38,6 +40,7 @@ mod ipc;
 mod key_chain;
 mod launcher;
 mod layers;
+mod lid;
 mod log_filter;
 mod log_rotation;
 mod menu;
@@ -50,8 +53,10 @@ mod pointer_lock;
 mod pointing_devices;
 mod presentation;
 mod protocols;
+mod render_failures;
 pub mod resources;
 mod scene;
+mod screenshot;
 mod session_environment;
 mod session_lock;
 mod shared_memory;
@@ -73,7 +78,7 @@ mod xwayland;
 pub use backend::{BackendChoice, BackendError, RenderError};
 pub use client::ListenError;
 pub use compositor::{Compositor, RunError, RunOptions};
-pub use config::{Config, ConfigError, ConfigFile};
+pub use config::{ACTION_NAMES, Config, ConfigError, ConfigFile};
 pub use focus_target::FocusTarget;
 pub use log_filter::{LogFilterControl, LogFilterHandle};
 pub use log_rotation::LogRotation;

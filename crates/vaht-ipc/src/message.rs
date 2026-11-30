@@ -26,6 +26,8 @@ use crate::ConfigPath;
 pub enum Request {
     /// vaht's version.
     Version {},
+    /// What vaht knows about itself and the machine, for `vaht doctor`.
+    Diagnostics {},
     /// Runs a command, written as a binding writes one (`"workspace 2"`,
     /// `"exec kitty"`).
     Run {
@@ -302,6 +304,20 @@ pub enum Reply {
         /// The version, as `vaht --version` prints it.
         version: String,
     },
+    /// What vaht knows about itself and the machine, for
+    /// [`Request::Diagnostics`].
+    Diagnostics {
+        /// vaht's package version, without the commit `vaht --version` adds.
+        version: String,
+        /// Where it shows frames: `drm`, `winit` or `headless`.
+        backend: String,
+        /// Whether a laptop's lid is closed.
+        is_lid_closed: bool,
+        /// The backlight whose brightness it sets, if the machine has one.
+        backlight: Option<String>,
+        /// The X11 display Xwayland serves, such as `:0`, if it runs.
+        xwayland_display: Option<String>,
+    },
     /// The request was carried out.
     Done {},
     /// The windows, for [`Request::Windows`].
@@ -438,6 +454,9 @@ pub struct OutputInfo {
     pub position: [i32; 2],
     /// How much larger everything is drawn on it.
     pub scale: f64,
+    /// Whether its last changed frame was a program's own buffer shown with
+    /// no copy (direct scanout), which spares a fullscreen game a draw.
+    pub is_scanned_out: bool,
 }
 
 /// An output's mode, as IPC describes it.

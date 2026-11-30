@@ -18,6 +18,7 @@
 //! where the profile names none. Sinks are found and set with `pactl`, which
 //! `PulseAudio` and `PipeWire`'s pulse server both answer.
 
+pub mod arguments;
 pub mod backend;
 pub mod rules;
 pub mod select;
@@ -25,4 +26,5 @@ pub mod terminal;
 
 pub mod commands;
 
+pub use arguments::{Arguments, Command};
 pub use backend::{Backend, Pactl, Sink};
