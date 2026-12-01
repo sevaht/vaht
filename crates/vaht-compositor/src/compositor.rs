@@ -295,9 +295,12 @@ pub struct Compositor {
     /// How many clients were connected at the last cleanup; fewer now means
     /// some left, and what they held must be let go.
     connected_clients: usize,
-    /// Whether the frame that lets go of what a client that left held is
-    /// still to be drawn.
-    cleanup_frame_due: bool,
+    /// How many more frames are to be drawn before what a client that left
+    /// held counts as let go ([`Self::CLEANUP_FRAMES`]).
+    cleanup_frames_due: u8,
+    /// Whether those frames are drawn and the let-go is yet to be reported
+    /// (once the frame that finished it has been left behind).
+    is_cleanup_report_due: bool,
     /// The configuration in effect.
     pub(crate) config: Config,
     /// Where the configuration comes from, and when it is read again.
@@ -382,6 +385,7 @@ impl Compositor {
         // referenced while its resources are released.
         self.settle();
         self.release_dead_client_resources();
+        self.report_cleanup();
         self.protocols.color_management.describe_asked();
         // Last, so what clients changed just now is in it.
         self.publish_ipc_events();
@@ -408,7 +412,8 @@ impl Compositor {
     /// every client that left counted as gone.
     fn is_idle(&self) -> bool {
         !self.client_cleanup_pending
-            && !self.cleanup_frame_due
+            && self.cleanup_frames_due == 0
+            && !self.is_cleanup_report_due
             && self.ledger.count(ResourceKind::Client).live == self.connected_clients
     }
 
@@ -543,7 +548,8 @@ impl Compositor {
             input: Input::default(),
             client_cleanup_pending: false,
             connected_clients: 0,
-            cleanup_frame_due: false,
+            cleanup_frames_due: 0,
+            is_cleanup_report_due: false,
             config,
             config_source,
             overrides: SettingOverrides::default(),
@@ -3281,9 +3287,11 @@ impl Compositor {
         if std::mem::take(&mut self.client_cleanup_pending) || has_client_left {
             self.protocols.image_copy_capture.cleanup();
             self.backend.release_unused_textures();
-            // The last references to a gone client's buffers go with the next
-            // frame, so make sure there is one.
-            self.cleanup_frame_due = true;
+            // The last references to a gone client's buffers go with the
+            // frames after it: a frame holds what it draws until it ends, and
+            // the renderer what the last one drew until the next. Make sure
+            // they are drawn.
+            self.cleanup_frames_due = Self::CLEANUP_FRAMES;
             self.schedule_render();
         }
     }
@@ -4006,10 +4014,31 @@ impl Compositor {
         }
     }
 
-    /// Notes that the frame that lets go of what a gone client held is
-    /// drawn, if it was due, for the tests that wait for it.
+    /// How many frames are drawn after a client leaves before what it held
+    /// counts as let go: its last buffers go when the frame that still had
+    /// them ends, and what the renderer kept of that frame when the next
+    /// replaces it, so a few frames, not the first, are the promise.
+    const CLEANUP_FRAMES: u8 = 3;
+
+    /// Counts a frame drawn toward letting go of what a gone client held,
+    /// and makes sure the next comes while any are due.
     fn note_cleanup_frame(&mut self) {
-        if std::mem::take(&mut self.cleanup_frame_due) {
+        if self.cleanup_frames_due == 0 {
+            return;
+        }
+        self.cleanup_frames_due -= 1;
+        if self.cleanup_frames_due == 0 {
+            self.is_cleanup_report_due = true;
+        } else {
+            self.schedule_render();
+        }
+    }
+
+    /// Reports that what a gone client held is let go, once the frames due
+    /// are drawn and the last has returned (and with it what it held), for
+    /// the tests that wait for it.
+    fn report_cleanup(&mut self) {
+        if std::mem::take(&mut self.is_cleanup_report_due) {
             tracing::debug!("client resources released");
             resources::log_process_usage("after clients left");
         }

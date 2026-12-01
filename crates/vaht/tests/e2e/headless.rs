@@ -140,6 +140,22 @@ fn layer_surfaces_leave_nothing_behind() {
 }
 
 #[test]
+fn what_a_client_held_is_let_go_a_few_frames_after_it_leaves_not_one() {
+    // A frame holds what it draws until it ends, and the renderer what the
+    // last drew until the next replaces it: so what a client that left held
+    // is let go over a few frames, and vaht says so after the last.
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_bar(TestLayer::Top, 30, true, [200, 10, 10]);
+    client.open_backdrop(TestLayer::Background, [10, 200, 10]);
+    drop(client);
+    vaht.wait_for_disconnections(1);
+    let frames = vaht.frames_drawn_between("client disconnected", "client resources released");
+    assert!(frames >= 3, "{frames} frames between leaving and release");
+    vaht.stop().assert_nothing_left_behind();
+}
+
+#[test]
 fn a_client_leaving_just_before_vaht_stops_leaves_nothing_behind() {
     // No waiting for the frame that lets go of its buffers: vaht finishes
     // that itself before it measures, so the signal's timing does not show.

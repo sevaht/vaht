@@ -388,6 +388,20 @@ impl HeadlessVaht {
         });
     }
 
+    /// Returns how many frames vaht drew between the last time its log said
+    /// `from` and the first time after that it said `to`; none if it has not
+    /// said both.
+    #[must_use]
+    pub fn frames_drawn_between(&self, from: &str, to: &str) -> usize {
+        let log = self.read_log();
+        let Some(start) = log.rfind(from) else {
+            return 0;
+        };
+        log[start..]
+            .split_once(to)
+            .map_or(0, |(between, _)| between.matches("frame drawn").count())
+    }
+
     /// Waits until vaht has noticed `count` IPC connections end.
     ///
     /// Dropping a connection's socket does not end it while a copy is

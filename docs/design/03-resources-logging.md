@@ -105,14 +105,18 @@ rule can catch.
   and what it refers to (`/path`, `socket:[inode]`, `memfd:name`,
   `anon_inode:[eventfd]`), so an extra one is identified.
 - **Measured at a defined point, not at a lucky moment.** A client that
-  leaves is let go of in two steps: the cleanup, then the frame that drops
-  the last references. vaht logs `client resources released` (with a census)
-  when that frame is drawn, and before it measures at exit it finishes what
-  is left (`quiesce`, until nothing is pending, a bounded number of waits),
-  so what it holds at exit does not depend on when the signal came. What is
-  still open after that is held for good. Tests wait for that event, never
-  for "some frame", and a failure names the descriptors opened since the
-  start and saves the whole log in a file.
+  leaves is let go of over a few frames, not the first one: a frame holds
+  what it draws until it ends, and the renderer what the last one drew until
+  the next replaces it. vaht draws three frames after a client leaves
+  (`CLEANUP_FRAMES`, scheduling each), and only then, with the last frame
+  behind it, logs `client resources released` and a census; one saved
+  failure showed a client's memory pool still open at the first frame and
+  gone by the next. Before it measures at exit it finishes what is left
+  (`quiesce`, until nothing is pending, a bounded number of waits), so what
+  it holds at exit does not depend on when the signal came. What is still
+  open after that is held for good. Tests wait for that event, never for
+  "some frame", and a failure names the descriptors opened since the start
+  and saves the whole log in a file.
 - **A socket closed is not closed while a copy is open.** Tests run as
   threads of one process, and a program any of them starts holds a copy of
   every socket the process has open until it begins. A test that drops a
