@@ -37,10 +37,15 @@ rule can catch.
      child's `/proc/<pid>/fd` holds only 0, 1 and 2 (and the descriptor `ls`
      opens to list them).
    - It spawns with `posix_spawn`, which clears the signal mask and resets
-     SIGPIPE in the child. vaht blocks the signals it reads as events, and
-     the standard library's `Command` does not unblock them for the child;
-     the same test found programs started from vaht unable to receive
-     SIGTERM.
+     every signal's handling to the default in the child (all but SIGKILL
+     and SIGSTOP, which cannot change). vaht blocks the signals it reads as
+     events, and the standard library's `Command` does not unblock them for
+     the child; the same test found programs started from vaht unable to
+     receive SIGTERM. Resetting only SIGPIPE was not enough: a signal
+     ignored by whatever started vaht (a build, or a shell without job
+     control, ignores SIGTSTP, SIGTTIN and SIGTTOU) stayed ignored in every
+     program. The test starts vaht with those ignored, so it checks that
+     case every run.
 4. **Every event-source registration is an RAII guard.**
    - **`EventSource`** holds the loop handle and token, and removes the source
      in `Drop`.

@@ -5,6 +5,7 @@
 //! virtual keyboard or clicks a virtual pointer, and checks what the bound
 //! command did: usually a program it started wrote a file.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -58,8 +59,17 @@ fn a_key_binding_starts_a_program_that_vaht_reaps() {
         files.path("descriptors").display(),
         files.path("mask").display()
     );
-    let vaht =
-        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("bindings.toml", &bindings)]);
+    // Started the way a shell without job control, or a build, starts
+    // programs: its job-control signals ignored, which vaht must not pass on.
+    let ignoring = files.path("vaht-ignoring-job-control");
+    std::fs::write(
+        &ignoring,
+        format!("#!/bin/sh\ntrap '' TSTP TTIN TTOU\nexec '{EXECUTABLE}' \"$@\"\n"),
+    )
+    .expect("the wrapper is written");
+    std::fs::set_permissions(&ignoring, std::fs::Permissions::from_mode(0o755))
+        .expect("the wrapper can be run");
+    let vaht = HeadlessVaht::start_with_config(&ignoring, &[("bindings.toml", &bindings)]);
     let mut client = TestClient::connect(vaht.socket());
     client.type_chord(&SUPER_T);
     let mask = files.wait_for("mask");

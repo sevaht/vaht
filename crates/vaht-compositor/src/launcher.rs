@@ -441,8 +441,14 @@ impl Launcher {
         attributes
             .set_sigmask(&SigSet::empty())
             .map_err(SpawnError::Prepare)?;
-        let mut defaults = SigSet::empty();
-        defaults.add(Signal::SIGPIPE);
+        // Every signal to its default handling, not only the ones vaht itself
+        // ignores (SIGPIPE): a signal ignored by whatever started vaht (a
+        // build, a script, a shell without job control ignores SIGTSTP,
+        // SIGTTIN and SIGTTOU) would otherwise stay ignored in every program.
+        // SIGKILL and SIGSTOP cannot be changed, so they are left out.
+        let mut defaults = SigSet::all();
+        defaults.remove(Signal::SIGKILL);
+        defaults.remove(Signal::SIGSTOP);
         attributes
             .set_sigdefault(&defaults)
             .map_err(SpawnError::Prepare)?;
