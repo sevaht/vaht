@@ -113,6 +113,53 @@ pub struct IconStore {
     theme_directories: HashMap<String, Vec<ThemeDirectory>>,
     /// The desktop entries; read when first needed.
     entries: Option<Vec<EntryInfo>>,
+    /// The thread finding icons, if they are found in the background.
+    background: Option<Background>,
+}
+
+/// What a lookup is for: an icon's name, its size, and the directory of
+/// the application's own icons.
+type NamedKey = (String, u32, Option<PathBuf>);
+
+/// Something a store's thread is asked to find.
+#[derive(Debug)]
+enum Request {
+    /// The icon `key` names.
+    Named(u64, NamedKey),
+    /// The icon of an application, at a size.
+    App(u64, (String, u32)),
+    /// Prefer this theme from now on.
+    Theme(Option<String>),
+    /// Look again at what is installed.
+    Forget,
+}
+
+/// What a store's thread found.
+#[derive(Debug)]
+enum Reply {
+    /// The icon `key` names, if there is one.
+    Named(u64, NamedKey, Option<Icon>),
+    /// The icon of an application at a size, if there is one.
+    App(u64, (String, u32), Option<Icon>),
+}
+
+/// Finds icons on a thread of its own, so that looking for one (reading
+/// themes and desktop entries, decoding pictures) never holds anything up.
+#[derive(Debug)]
+struct Background {
+    /// Asks the thread.
+    requests: std::sync::mpsc::Sender<Request>,
+    /// What the thread found.
+    replies: std::sync::mpsc::Receiver<Reply>,
+    /// Counts the times everything was forgotten, so what a lookup begun
+    /// before is not taken for what is installed now.
+    generation: u64,
+    /// The lookups asked for and not answered.
+    asked: std::collections::HashSet<NamedKey>,
+    /// The applications' icons asked for and not answered.
+    apps_asked: std::collections::HashSet<(String, u32)>,
+    /// Applications' icons found (or not), by app id and size.
+    apps: HashMap<(String, u32), Option<Icon>>,
 }
 
 impl IconStore {
@@ -194,6 +241,9 @@ impl IconStore {
     /// Prefers the icon theme `name`, or none to go back to the GTK
     /// settings' (as [`IconStore::from_environment`] found them).
     pub fn set_theme(&mut self, name: Option<String>) {
+        if let Some(background) = &self.background {
+            let _ = background.requests.send(Request::Theme(name.clone()));
+        }
         self.theme = name;
         self.forget();
     }
@@ -216,6 +266,18 @@ impl IconStore {
     /// is found.
     pub fn app_icon(&mut self, app_id: &str, size: u32) -> Option<Icon> {
         if app_id.is_empty() {
+            return None;
+        }
+        if let Some(background) = &mut self.background {
+            let key = (app_id.to_owned(), size);
+            if let Some(icon) = background.apps.get(&key) {
+                return icon.clone();
+            }
+            if background.apps_asked.insert(key.clone()) {
+                let _ = background
+                    .requests
+                    .send(Request::App(background.generation, key));
+            }
             return None;
         }
         let name = if let Some(name) = self.names_by_app_id.get(app_id) {
@@ -253,6 +315,14 @@ impl IconStore {
         if let Some(icon) = self.by_name.get(&key) {
             return icon.clone();
         }
+        if let Some(background) = &mut self.background {
+            if background.asked.insert(key.clone()) {
+                let _ = background
+                    .requests
+                    .send(Request::Named(background.generation, key));
+            }
+            return None;
+        }
         let icon = self.find_file(name, size, own_directory).and_then(|path| {
             Icon::load(&path, size)
                 .inspect_err(|error| {
@@ -269,11 +339,114 @@ impl IconStore {
 
     /// Forgets every lookup, so icons installed since are found.
     pub fn forget(&mut self) {
+        if let Some(background) = &mut self.background {
+            background.generation += 1;
+            background.asked.clear();
+            background.apps_asked.clear();
+            background.apps.clear();
+            let _ = background.requests.send(Request::Forget);
+        }
         self.by_name.clear();
         self.names_by_app_id.clear();
         self.themes = None;
         self.theme_directories.clear();
         self.entries = None;
+    }
+
+    /// Has the store find icons on a thread of its own from now on: a
+    /// lookup of an icon not found yet returns none at once and starts the
+    /// search, and `notify` is called, from that thread, whenever something
+    /// was found; [`IconStore::receive`] then takes it in, and the lookup
+    /// again returns it.
+    #[must_use]
+    pub fn in_background(mut self, notify: impl Fn() + Send + Sync + 'static) -> Self {
+        let (requests, asked) = std::sync::mpsc::channel();
+        let (answers, replies) = std::sync::mpsc::channel();
+        let mut finder = Self {
+            data_directories: self.data_directories.clone(),
+            theme_roots: self.theme_roots.clone(),
+            theme: self.theme.clone(),
+            ..Self::default()
+        };
+        let spawned = std::thread::Builder::new()
+            .name("icons".to_owned())
+            .spawn(move || {
+                for request in asked {
+                    let reply = match request {
+                        Request::Named(asked_at, key) => {
+                            let icon = finder.named_in(&key.0, key.1, key.2.as_deref());
+                            Reply::Named(asked_at, key, icon)
+                        }
+                        Request::App(asked_at, key) => {
+                            let icon = finder.app_icon(&key.0, key.1);
+                            Reply::App(asked_at, key, icon)
+                        }
+                        Request::Theme(theme) => {
+                            finder.theme = theme;
+                            continue;
+                        }
+                        Request::Forget => {
+                            finder.forget();
+                            continue;
+                        }
+                    };
+                    if answers.send(reply).is_err() {
+                        return;
+                    }
+                    notify();
+                }
+            });
+        match spawned {
+            Ok(_) => {
+                self.background = Some(Background {
+                    requests,
+                    replies,
+                    generation: 0,
+                    asked: std::collections::HashSet::new(),
+                    apps_asked: std::collections::HashSet::new(),
+                    apps: HashMap::new(),
+                });
+            }
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "icons are found here, not on a thread of their own"
+            ),
+        }
+        self
+    }
+
+    /// Returns how many lookups the store's thread has not answered yet.
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.background.as_ref().map_or(0, |background| {
+            background.asked.len() + background.apps_asked.len()
+        })
+    }
+
+    /// Takes in what the store's thread has found since the last call;
+    /// returns whether it found any icon, so what shows should be looked
+    /// at again.
+    pub fn receive(&mut self) -> bool {
+        let Some(background) = &mut self.background else {
+            return false;
+        };
+        let mut found = false;
+        while let Ok(reply) = background.replies.try_recv() {
+            match reply {
+                Reply::Named(asked_at, key, icon) if asked_at == background.generation => {
+                    background.asked.remove(&key);
+                    found |= icon.is_some();
+                    self.by_name.insert(key, icon);
+                }
+                Reply::App(asked_at, key, icon) if asked_at == background.generation => {
+                    background.apps_asked.remove(&key);
+                    found |= icon.is_some();
+                    background.apps.insert(key, icon);
+                }
+                Reply::Named(..) | Reply::App(..) => {}
+            }
+        }
+        found
     }
 
     /// Returns `name` without a picture's extension it was given (`foo.png`
@@ -877,6 +1050,69 @@ mod tests {
         assert!(store.named("late", 20).is_none(), "the miss is kept");
         store.forget();
         assert!(store.named("late", 20).is_some(), "found once forgotten");
+    }
+
+    /// Takes in what a background store found, waiting up to a few seconds
+    /// for `notified` to say it found something.
+    fn await_icons(store: &mut IconStore, notified: &std::sync::mpsc::Receiver<()>) -> bool {
+        notified
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the thread found something");
+        store.receive()
+    }
+
+    #[test]
+    fn a_background_store_answers_at_once_and_has_the_icon_later() {
+        let data = DataDirectory::new();
+        data.picture("pixmaps/late.png", 32, Color::rgb(255, 0, 0));
+        let (notify, notified) = std::sync::mpsc::channel();
+        let notify = std::sync::Mutex::new(notify);
+        let mut store = data.store().in_background(move || {
+            let _ = notify.lock().expect("not poisoned").send(());
+        });
+        assert!(store.named("late", 20).is_none(), "not found yet");
+        assert!(await_icons(&mut store, &notified));
+        assert!(store.named("late", 20).is_some(), "found, and kept");
+    }
+
+    #[test]
+    fn a_background_store_finds_an_application_by_its_entry() {
+        let data = DataDirectory::new();
+        data.picture("pixmaps/editor.png", 32, Color::rgb(0, 255, 0));
+        data.file(
+            "applications/edit.desktop",
+            "[Desktop Entry]\nName=Edit\nIcon=editor\n",
+        );
+        let (notify, notified) = std::sync::mpsc::channel();
+        let notify = std::sync::Mutex::new(notify);
+        let mut store = data.store().in_background(move || {
+            let _ = notify.lock().expect("not poisoned").send(());
+        });
+        assert!(store.app_icon("edit", 20).is_none());
+        assert!(await_icons(&mut store, &notified));
+        assert!(store.app_icon("edit", 20).is_some());
+        assert!(store.app_icon("nothing", 20).is_none());
+    }
+
+    #[test]
+    fn a_background_store_forgets_what_it_found_and_what_was_on_its_way() {
+        let data = DataDirectory::new();
+        let (notify, notified) = std::sync::mpsc::channel();
+        let notify = std::sync::Mutex::new(notify);
+        let mut store = data.store().in_background(move || {
+            let _ = notify.lock().expect("not poisoned").send(());
+        });
+        assert!(store.named("late", 20).is_none());
+        // The answer to the first asking is on its way when it is forgotten:
+        // the picture exists only afterwards.
+        store.forget();
+        data.picture("pixmaps/late.png", 32, Color::rgb(255, 0, 0));
+        assert!(store.named("late", 20).is_none());
+        let mut found = false;
+        while !found {
+            found = await_icons(&mut store, &notified);
+        }
+        assert!(store.named("late", 20).is_some());
     }
 
     /// An `index.theme` listing `directories` (path, size, scalable), and

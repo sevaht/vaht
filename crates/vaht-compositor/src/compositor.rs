@@ -27,6 +27,8 @@ use std::fmt;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use jiff::Zoned;
@@ -104,6 +106,7 @@ use crate::lid::Lid;
 use crate::locked_screens::{LockedInput, LockedScreens};
 use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
+use crate::mailbox::Mailbox;
 use crate::menu::{
     MenuBuilder, MenuChoice, MenuItem, MenuKey, MenuModel, MenuSnapshot, MenuStack, OutputChoices,
     PipeRead, parse_printed,
@@ -194,7 +197,7 @@ pub struct Compositor {
     /// (`wl_data_device`): a window attached to it follows the pointer.
     pub(crate) dragged_source: Option<WlDataSource>,
     /// The same drag's source, which is told how the drag ended.
-    pub(crate) held_drag: Option<std::sync::Arc<dyn crate::protocols::toplevel_drag::EndsDrag>>,
+    pub(crate) held_drag: Option<Arc<dyn crate::protocols::toplevel_drag::EndsDrag>>,
     /// The surfaces asking that the session not go idle.
     pub(crate) idle_inhibitors: IdleInhibitors<WlSurface>,
     /// The session lock.
@@ -333,10 +336,10 @@ pub struct Compositor {
     _signals: EventSource<Self>,
     /// What waits for the GPU to finish drawing a capture.
     gpu_waits: Vec<GpuWait<Self>>,
-    /// Where the thread saving a screenshot reports back.
-    screenshot_reports: calloop::channel::Sender<SavedScreenshot>,
-    /// Receives what a thread saving a screenshot reports.
-    _screenshot_reports_source: EventSource<Self>,
+    /// Where threads hand back what they made.
+    mailbox: Mailbox,
+    /// Runs what threads post to the mailbox.
+    _mailbox_source: EventSource<Self>,
 }
 
 impl Compositor {
@@ -476,14 +479,8 @@ impl Compositor {
             Self::dmabuf_global(&mut protocols, &mut backend, &display_handle);
 
         let listener = ClientListener::open(handle, display, &ledger)?;
-        let (screenshot_reports, received) = calloop::channel::channel::<SavedScreenshot>();
-        let screenshot_reports_source =
-            EventSource::insert(handle, &ledger, received, |event, (), state: &mut Self| {
-                if let calloop::channel::Event::Msg(saved) = event {
-                    state.report_screenshot(saved);
-                }
-            })
-            .map_err(|error| RunError::EventLoop(error.error))?;
+        let (mailbox, mailbox_source) =
+            Mailbox::open(handle, &ledger).map_err(RunError::EventLoop)?;
         let signals = signals
             .watch(handle, &ledger)
             .map_err(RunError::WatchSignals)?;
@@ -543,7 +540,11 @@ impl Compositor {
             layers: Layers::default(),
             taskbars: Taskbars::new(&config.settings.taskbar),
             menus: MenuStack::with_search(config.settings.menus.search),
-            backdrop: Backdrop::new(&config.settings.wallpaper, config_source.directory()),
+            backdrop: Backdrop::new(
+                &config.settings.wallpaper,
+                config_source.directory(),
+                mailbox.clone(),
+            ),
             outline: Outline::default(),
             snap_overlay: SnapOverlay::default(),
             tooltip: Tooltip::default(),
@@ -556,7 +557,7 @@ impl Compositor {
             config_banner,
             tray_grant: None,
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
-            icons: vaht_ui::IconStore::from_environment(),
+            icons: Self::icons_in_background(&mailbox),
             entry_watch: None,
             entry_refresh: None,
             scene_changes: 0,
@@ -583,8 +584,8 @@ impl Compositor {
             pick: None,
             _signals: signals,
             gpu_waits: Vec::new(),
-            screenshot_reports,
-            _screenshot_reports_source: screenshot_reports_source,
+            mailbox,
+            _mailbox_source: mailbox_source,
         };
         compositor.start(allows_xwayland, &output_changes);
         Ok(compositor)
@@ -602,6 +603,7 @@ impl Compositor {
         self.config_source.watch(&self.loop_handle, &self.ledger);
         self.watch_desktop_entries();
         self.start_taskbar_services();
+        self.warm_menu_icons();
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&self.config.settings.input);
         }
@@ -916,6 +918,7 @@ impl Compositor {
         self.forget_desktop_entries();
         self.input.bindings_changed(&config.bindings);
         self.config = config;
+        self.warm_menu_icons();
         self.follow_session_settings(&session_before);
         self.start_taskbar_services();
         if let Some(changes) = output_changes {
@@ -2743,10 +2746,57 @@ impl Compositor {
     /// so icons and entries installed or changed since show.
     pub(crate) fn forget_desktop_entries(&mut self) {
         self.icons.forget();
+        self.warm_menu_icons();
         for taskbar in self.taskbars.iter_mut() {
             taskbar.forget_icons();
         }
         self.schedule_render();
+    }
+
+    /// Returns an icon store that finds icons on a thread of its own and
+    /// has the compositor look at what it found, once for any number of
+    /// icons found together.
+    fn icons_in_background(mailbox: &Mailbox) -> vaht_ui::IconStore {
+        let is_posted = Arc::new(AtomicBool::new(false));
+        let mailbox = mailbox.clone();
+        vaht_ui::IconStore::from_environment().in_background(move || {
+            if !is_posted.swap(true, Ordering::AcqRel) {
+                let is_posted = Arc::clone(&is_posted);
+                mailbox.post(move |state| {
+                    is_posted.store(false, Ordering::Release);
+                    state.icons_arrived();
+                });
+            }
+        })
+    }
+
+    /// Takes in the icons the store's thread found, and has what shows
+    /// them (taskbars; window frames, which look their icons up as they
+    /// are painted) show them.
+    fn icons_arrived(&mut self) {
+        if self.icons.receive() {
+            for taskbar in self.taskbars.iter_mut() {
+                taskbar.forget_icons();
+            }
+            // An open menu is made with the icons found when it opened.
+            if let Some(snapshot) = self.menus.snapshot() {
+                self.reopen_menus(&snapshot);
+            }
+            self.schedule_render();
+        }
+    }
+
+    /// Returns how much is being found or painted on threads, or waits to
+    /// be, that what shows will show when it is done.
+    pub(crate) fn background_work(&self) -> usize {
+        self.icons.pending() + self.backdrop.pending()
+    }
+
+    /// Has the store start finding the icons the menus show, so they are
+    /// there when a menu opens: a menu is made with the icons found by
+    /// then.
+    fn warm_menu_icons(&mut self) {
+        self.named_icons_for_menus((&[], &[]));
     }
 
     /// Starts what the taskbar keeps running: its clock's alarm and its
@@ -4268,7 +4318,7 @@ impl Compositor {
                 return;
             }
         };
-        let reports = self.screenshot_reports.clone();
+        let mailbox = self.mailbox.clone();
         let spawned = std::thread::Builder::new()
             .name("screenshot".to_owned())
             .spawn(move || {
@@ -4279,15 +4329,13 @@ impl Compositor {
                         Some(cause) => format!("{error}: {cause}"),
                         None => error.to_string(),
                     });
+                let saved = SavedScreenshot {
+                    target,
+                    bounds,
+                    result,
+                };
                 // The compositor having stopped, there is no one to tell.
-                if reports
-                    .send(SavedScreenshot {
-                        target,
-                        bounds,
-                        result,
-                    })
-                    .is_err()
-                {
+                if !mailbox.post(move |state| state.report_screenshot(saved)) {
                     tracing::debug!("the screenshot was saved after vaht stopped");
                 }
             });

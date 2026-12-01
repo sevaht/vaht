@@ -252,9 +252,23 @@ pixels, handing a GPU buffer to a client, telling it the frame is ready)
 when the GPU reaches it: through the fence's file descriptor on the event
 loop, or by looking every millisecond where a fence cannot be exported. This
 holds for screenshots and for both recording protocols, whether they copy
-into shared memory or draw into a client's GPU buffer. What remains on the
-thread is the copy of the finished pixels out of the GPU's buffer (a memory
-copy), and decoding wallpapers and icons where they are first needed.
+into shared memory or draw into a client's GPU buffer. Images and icons are likewise made on threads. Wallpapers are decoded and
+painted for each output on threads of their own (`Backdrop`); what showed
+before shows until its replacement is there. Icons are found by a thread the
+`IconStore` owns (`IconStore::in_background`): a lookup of an icon not found
+yet answers none at once and starts the search; when the thread finds
+something the store's owner is told, takes it in (`IconStore::receive`), and
+what shows icons (taskbars, window frames, open menus) is drawn again. The
+icons the menus show are asked for ahead of time, when the settings load, so
+a menu opens with them. A thread hands what it made back through the
+`Mailbox`: it posts a function, which the event loop runs on the
+compositor's thread. How much is still on its way is `background_work` in
+the IPC diagnostics, which the tests wait on before looking at a picture.
+
+What remains on the thread is the copy of a finished screenshot's or
+recording frame's pixels out of the GPU's buffer (a memory copy), the
+startup (fonts, configuration), and reading and parsing configuration files
+on a reload, all small and none per frame.
 
 ## 5. Resolved questions
 

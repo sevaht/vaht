@@ -44,6 +44,7 @@ mod lid;
 mod locked_screens;
 mod log_filter;
 mod log_rotation;
+mod mailbox;
 mod menu;
 mod output_management;
 mod output_memory;

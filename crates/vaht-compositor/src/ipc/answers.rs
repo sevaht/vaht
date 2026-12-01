@@ -138,6 +138,7 @@ impl Compositor {
                 .as_ref()
                 .and_then(XwaylandServer::display_number)
                 .map(|number| format!(":{number}")),
+            background_work: u32::try_from(self.background_work()).unwrap_or(u32::MAX),
         }
     }
 

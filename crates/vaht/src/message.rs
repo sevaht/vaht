@@ -136,6 +136,29 @@ fn diagnostics_lines(
     }
 }
 
+/// Writes the diagnostics `reply` holds, as `vaht diagnostics` shows them.
+fn diagnostics_reply(text: &mut String, reply: &Reply) {
+    if let Reply::Diagnostics {
+        version,
+        backend,
+        is_lid_closed,
+        backlight,
+        xwayland_display,
+        ..
+    } = reply
+    {
+        diagnostics_lines(
+            text,
+            (version, backend),
+            (
+                *is_lid_closed,
+                backlight.as_deref(),
+                xwayland_display.as_deref(),
+            ),
+        );
+    }
+}
+
 /// Returns `reply` as lines for a person to read.
 fn readable(reply: &Reply) -> String {
     let mut text = String::new();
@@ -143,21 +166,7 @@ fn readable(reply: &Reply) -> String {
         Reply::Version { version } => {
             let _ = writeln!(text, "{version}");
         }
-        Reply::Diagnostics {
-            version,
-            backend,
-            is_lid_closed,
-            backlight,
-            xwayland_display,
-        } => diagnostics_lines(
-            &mut text,
-            (version, backend),
-            (
-                *is_lid_closed,
-                backlight.as_deref(),
-                xwayland_display.as_deref(),
-            ),
-        ),
+        Reply::Diagnostics { .. } => diagnostics_reply(&mut text, reply),
         Reply::Done {} => {}
         Reply::LogFilter { directives } => {
             let _ = writeln!(text, "{directives}");

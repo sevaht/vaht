@@ -10,8 +10,8 @@ mod input;
 mod state;
 
 use std::os::unix::net::UnixStream;
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::FrameCallbackData;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
@@ -196,6 +196,9 @@ pub struct TestClient {
     presentation: WpPresentation,
     /// Moves the pointer within the client's surfaces.
     pointer_warp: WpPointerWarpV1,
+    /// vaht's IPC socket, if it has one here: how the client asks whether
+    /// vaht is still finding icons and painting the wallpaper.
+    ipc_socket: Option<PathBuf>,
     /// Paces frames (fifo).
     fifo_manager: WpFifoManagerV1,
     /// Times frames (commit timing).
@@ -292,7 +295,11 @@ impl TestClient {
         queue
             .roundtrip(&mut state)
             .expect("the connection to vaht stays up");
-        Self {
+        let mut client = Self {
+            ipc_socket: socket
+                .parent()
+                .zip(socket.file_name())
+                .map(|(runtime, display)| vaht_ipc::socket_path(runtime, display)),
             queue,
             state,
             input,
@@ -322,7 +329,53 @@ impl TestClient {
             pacing: Vec::new(),
             pointer_warp,
             _text_field: text_field,
+        };
+        // What vaht finds and paints in the background at the start is
+        // there before the test looks.
+        client.wait_for_background_work();
+        client
+    }
+
+    /// Waits until vaht has found the icons it was asked for and painted
+    /// the wallpaper it was settings for, which it does on threads of its
+    /// own; returns at once where vaht has no IPC socket to ask.
+    ///
+    /// # Panics
+    ///
+    /// Panics if that does not happen in time.
+    pub fn wait_for_background_work(&mut self) {
+        let Some(socket) = &self.ipc_socket else {
+            return;
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let Ok(mut ipc) = vaht_ipc::Client::connect(socket) else {
+                return;
+            };
+            let Ok(vaht_ipc::Reply::Diagnostics {
+                background_work, ..
+            }) = ipc.request(&vaht_ipc::Request::Diagnostics {})
+            else {
+                return;
+            };
+            if background_work == 0 {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "vaht is still busy in the background: {background_work}"
+            );
+            std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// Lets vaht find what a picture of the screen needs and paint it: the
+    /// first look asks for the icons and wallpaper windows brought, and
+    /// they are there for the next.
+    fn settle(&mut self, output: &wl_output::WlOutput) {
+        self.wait_for_background_work();
+        let _ = self.capture_now(output, Options::empty());
+        self.wait_for_background_work();
     }
 
     /// Returns the text an input method typed into the client's text
@@ -402,12 +455,12 @@ impl TestClient {
         // A callback asked for before, and sent already, is not this count's.
         self.roundtrip();
         let start = self.state.frame_callbacks;
-        let deadline = std::time::Instant::now() + duration;
+        let deadline = Instant::now() + duration;
         loop {
             let asked = self.state.frame_callbacks + 1;
             surface.frame(&handle, FrameCallbackData(surface.clone()));
             surface.commit();
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() || !self.dispatch_for(left, |state| state.frame_callbacks >= asked) {
                 return self.state.frame_callbacks - start;
             }
@@ -1530,6 +1583,7 @@ impl TestClient {
     ) -> Option<Screenshot> {
         let handle = self.queue.handle();
         let output = self.output();
+        self.wait_for_background_work();
         self.state.screencopy_buffer = None;
         self.state.screencopy_described = false;
         self.state.screencopy_result = None;
@@ -1621,6 +1675,13 @@ impl TestClient {
 
     /// Captures `output` as vaht shows it now, as `options` ask.
     fn capture(&mut self, output: &wl_output::WlOutput, options: Options) -> Screenshot {
+        self.settle(output);
+        self.capture_now(output, options)
+    }
+
+    /// Captures `output` now, as `options` ask, whether or not vaht has
+    /// found everything it is looking for.
+    fn capture_now(&mut self, output: &wl_output::WlOutput, options: Options) -> Screenshot {
         let handle = self.queue.handle();
         let source: ExtImageCaptureSourceV1 = self
             .state
@@ -1727,7 +1788,7 @@ impl TestClient {
     /// returns whether `done` said so. It waits on the connection, never
     /// spinning.
     fn dispatch_for(&mut self, patience: Duration, done: impl Fn(&ClientState) -> bool) -> bool {
-        let deadline = std::time::Instant::now() + patience;
+        let deadline = Instant::now() + patience;
         loop {
             self.queue
                 .dispatch_pending(&mut self.state)
@@ -1735,7 +1796,7 @@ impl TestClient {
             if done(&self.state) {
                 return true;
             }
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return false;
             }

@@ -199,6 +199,7 @@ impl RunningVaht {
                     is_lid_closed,
                     backlight,
                     xwayland_display,
+                    ..
                 },
                 Reply::Outputs { outputs, .. },
             ) => Ok(Self {

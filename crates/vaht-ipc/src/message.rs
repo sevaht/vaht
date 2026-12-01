@@ -317,6 +317,11 @@ pub enum Reply {
         backlight: Option<String>,
         /// The X11 display Xwayland serves, such as `:0`, if it runs.
         xwayland_display: Option<String>,
+        /// How much is being found or painted on threads, or waits to be
+        /// (icons, wallpaper): what the screen shows is not yet what it
+        /// will once this is zero.
+        #[serde(default)]
+        background_work: u32,
     },
     /// The request was carried out.
     Done {},
