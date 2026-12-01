@@ -208,7 +208,7 @@ fn a_press_on_the_titlebar_keeps_the_window_top_where_it_was_when_restoring() {
     let dragged = desktop.content().expect("the window is shown");
     assert_eq!(
         dragged.top - BUILT_IN_METRICS.above_content(),
-        maximized.top - BUILT_IN_METRICS.titlebar_height,
+        maximized.top - BUILT_IN_METRICS.titlebar_height - BUILT_IN_METRICS.border_width,
         "the frame has the same top: {dragged:?}"
     );
 }

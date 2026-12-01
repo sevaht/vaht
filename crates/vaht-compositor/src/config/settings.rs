@@ -371,8 +371,9 @@ pub(crate) struct FrameSettings {
     pub(crate) handle: bool,
     /// Whether the titlebar shows the window's icon left of its title.
     pub(crate) icon: bool,
-    /// Whether a window maximized along both axes has no borders, and
-    /// square corners: nothing at the screen's edge to press by mistake, and
+    /// Whether a window maximized along both axes has no borders along its
+    /// outer edges, and square corners; the lines inside the frame, such as
+    /// the one under the titlebar, stay: nothing at the screen's edge to press by mistake, and
     /// the edge, thrown at with the pointer, reaches the window's content.
     pub(crate) hide_borders_when_maximized: bool,
 }

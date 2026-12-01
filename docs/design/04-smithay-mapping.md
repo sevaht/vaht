@@ -522,10 +522,11 @@ rest only carries the decisions out.
   hide_borders_when_maximized`, on by default), as on Windows and in GNOME;
   Fluxbox keeps them. Placed maximized along both axes, a window's frame
   is its titlebar (and handle, if the frame has one) with square corners:
-  the lines at the output's edge, which a stray press there would have
+  the lines along the output's edge, which a stray press there would have
   dragged by, are gone, and the edge reaches the program's own content.
-  The frame's geometry is worked out with the border width at 0 for it
-  (`Window::frame_metrics`), so placement, hit testing and painting agree;
+  The lines inside the frame (under the titlebar, over the handle) stay.
+  The frame's geometry is worked out with `OuterLines::Hidden` for it
+  (`Window::frame_look`), so placement, hit testing and painting agree;
   a window maximized along one axis, or tiled, keeps its borders. Turning
   the setting off or on places such windows again.
 - **A maximized window dragged is restored under the pointer.** Moving a

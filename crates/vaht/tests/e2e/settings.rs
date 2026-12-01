@@ -93,7 +93,7 @@ fn the_titlebar_has_the_buttons_settings_name() {
         maximized.bounds_of(WINDOW_COLOR),
         Some(Bounds {
             left: 0,
-            top: BUILT_IN_METRICS.titlebar_height,
+            top: BUILT_IN_METRICS.titlebar_height + BUILT_IN_METRICS.border_width,
             right: maximized.width() - 1,
             bottom: maximized.height() - 1 - BUILT_IN_METRICS.taskbar_height,
         }),

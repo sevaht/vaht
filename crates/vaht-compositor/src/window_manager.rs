@@ -2167,8 +2167,8 @@ mod tests {
         assert_eq!(desk.outer(maximized), output(0).usable);
         assert_eq!(
             desk.window(maximized).content_area().size.h,
-            1080 - 20,
-            "the content takes the handle's room; maximized, it has no lines"
+            1080 - 20 - 1,
+            "the content takes the handle's room; maximized, only the titlebar and its line are above it"
         );
     }
 

@@ -83,9 +83,10 @@ handle = false
 # Whether the titlebar shows the window's icon left of its title: the one
 # the window names or draws, else its application's.
 icon = true
-# Whether a window maximized along both axes loses its borders (and its
-# rounded corners), as on Windows: the titlebar stays. A press on the
-# screen's edge then reaches the window's content, not a border that drags.
+# Whether a window maximized along both axes loses the borders along its
+# outer edges (and its rounded corners), as on Windows: the titlebar stays,
+# and the line under it. A press on the screen's edge then reaches the
+# window's content, not a border that drags.
 hide_borders_when_maximized = true
 
 [workspaces]

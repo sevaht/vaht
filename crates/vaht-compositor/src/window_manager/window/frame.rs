@@ -179,6 +179,28 @@ pub(crate) enum FrameShape {
     Shaded,
 }
 
+/// Whether a frame has lines along its outer edges: the top, the bottom and
+/// the sides. The lines inside it (under the titlebar, over the handle,
+/// beside the grips) stay either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OuterLines {
+    /// The style's lines.
+    Shown,
+    /// None: the frame's edge is its titlebar's and its content's, as a
+    /// maximized window's is.
+    Hidden,
+}
+
+impl OuterLines {
+    /// Returns how wide the outer lines are with the style's `metrics`.
+    fn width(self, metrics: Metrics) -> i32 {
+        match self {
+            Self::Shown => to_i32(metrics.border_width),
+            Self::Hidden => 0,
+        }
+    }
+}
+
 /// Where each part of a frame goes, in global coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameGeometry {
@@ -211,13 +233,18 @@ impl FrameGeometry {
     const GRIP_WIDTH: u32 = 20;
 
     /// Returns the frame around `content` with the style's `metrics`, in
-    /// `shape`: a shaded frame has no content and no handle.
+    /// `shape`, with or without lines along its `outer_lines`: a shaded
+    /// frame has no content and no handle.
     pub(crate) fn around(
         content: Rectangle<i32, Logical>,
         metrics: Metrics,
         shape: FrameShape,
+        outer_lines: OuterLines,
     ) -> Self {
+        // Inside lines (under the titlebar, over the handle, by the grips)
+        // are `border` wide; the outer ones are `edge` wide: the same, or none.
         let border = to_i32(metrics.border_width);
+        let edge = outer_lines.width(metrics);
         let titlebar_height = to_i32(metrics.titlebar_height);
         let (handle_height, height) = match shape {
             FrameShape::Open => (to_i32(metrics.handle_height), content.size.h),
@@ -230,15 +257,15 @@ impl FrameGeometry {
             0
         };
         let (x, y, width) = (content.loc.x, content.loc.y, content.size.w);
-        let outer_left = x - border;
-        let outer_top = y - 2 * border - titlebar_height;
-        let outer_width = width + 2 * border;
-        let outer_height = height + titlebar_height + handle_span + 3 * border;
+        let outer_left = x - edge;
+        let outer_top = y - edge - border - titlebar_height;
+        let outer_width = width + 2 * edge;
+        let outer_height = height + titlebar_height + handle_span + 2 * edge + border;
         let handle_top = y + height + border;
         let rectangle = |x, y, width, height| Rectangle::new((x, y).into(), (width, height).into());
         let corners = Self::corner_radii(
             metrics.frame_corners,
-            (titlebar_height + border, handle_span),
+            (titlebar_height + edge + border, handle_span),
             outer_width,
         );
         let radius = |corner| to_i32(corners.radius(corner));
@@ -267,7 +294,7 @@ impl FrameGeometry {
                     outer_left + top_left,
                     outer_top,
                     outer_width - top_left - top_right,
-                    border,
+                    edge,
                 ),
                 rectangle(outer_left, y - border, outer_width, border),
                 rectangle(
@@ -280,18 +307,18 @@ impl FrameGeometry {
                     outer_left + bottom_left,
                     y + height + handle_span,
                     outer_width - bottom_left - bottom_right,
-                    border,
+                    edge,
                 ),
                 rectangle(
                     outer_left,
                     outer_top + top_left,
-                    border,
+                    edge,
                     outer_height - top_left - bottom_left,
                 ),
                 rectangle(
                     x + width,
                     outer_top + top_right,
-                    border,
+                    edge,
                     outer_height - top_right - bottom_right,
                 ),
                 grip_lines[0],
@@ -301,12 +328,15 @@ impl FrameGeometry {
     }
 
     /// Returns the content area an open frame covering `outer` surrounds,
-    /// the inverse of [`Self::around`]; at least one pixel each way.
+    /// with or without lines along its `outer_lines`, the inverse of
+    /// [`Self::around`]; at least one pixel each way.
     pub(crate) fn content_within(
         outer: Rectangle<i32, Logical>,
         metrics: Metrics,
+        outer_lines: OuterLines,
     ) -> Rectangle<i32, Logical> {
         let border = to_i32(metrics.border_width);
+        let edge = outer_lines.width(metrics);
         let titlebar_height = to_i32(metrics.titlebar_height);
         let handle_height = to_i32(metrics.handle_height);
         let handle_span = if handle_height > 0 {
@@ -316,13 +346,13 @@ impl FrameGeometry {
         };
         Rectangle::new(
             (
-                outer.loc.x + border,
-                outer.loc.y + 2 * border + titlebar_height,
+                outer.loc.x + edge,
+                outer.loc.y + edge + border + titlebar_height,
             )
                 .into(),
             (
-                (outer.size.w - 2 * border).max(1),
-                (outer.size.h - titlebar_height - handle_span - 3 * border).max(1),
+                (outer.size.w - 2 * edge).max(1),
+                (outer.size.h - titlebar_height - handle_span - 2 * edge - border).max(1),
             )
                 .into(),
         )
@@ -765,14 +795,19 @@ mod tests {
             Rectangle::new((10, 40).into(), (100, 50).into()),
             METRICS,
             FrameShape::Open,
+            OuterLines::Shown,
         )
     }
 
     #[test]
     fn content_within_undoes_around() {
         let content = Rectangle::new((40, 60).into(), (300, 200).into());
-        let outer = FrameGeometry::around(content, METRICS, FrameShape::Open).outer;
-        assert_eq!(FrameGeometry::content_within(outer, METRICS), content);
+        let outer =
+            FrameGeometry::around(content, METRICS, FrameShape::Open, OuterLines::Shown).outer;
+        assert_eq!(
+            FrameGeometry::content_within(outer, METRICS, OuterLines::Shown),
+            content
+        );
     }
 
     #[test]
@@ -817,6 +852,7 @@ mod tests {
             Rectangle::new((10, 40).into(), (42, 50).into()),
             METRICS,
             FrameShape::Open,
+            OuterLines::Shown,
         );
         assert_eq!(narrow.grip_width, None);
         assert!(narrow.borders[6].is_empty() && narrow.borders[7].is_empty());
@@ -829,6 +865,7 @@ mod tests {
             Rectangle::new((10, 40).into(), (100, 50).into()),
             METRICS,
             FrameShape::Shaded,
+            OuterLines::Shown,
         );
         assert!(shaded.handle.is_empty());
         assert_eq!(shaded.outer.size.h, 23, "1 + 20 + 1 + 1");
@@ -841,11 +878,11 @@ mod tests {
             ..METRICS
         };
         let content = Rectangle::new((10, 40).into(), (100, 50).into());
-        let geometry = FrameGeometry::around(content, metrics, FrameShape::Open);
+        let geometry = FrameGeometry::around(content, metrics, FrameShape::Open, OuterLines::Shown);
         assert!(geometry.handle.is_empty());
         assert_eq!(geometry.outer.size.h, 73, "1 + 20 + 1 + 50 + 1");
         assert_eq!(
-            FrameGeometry::content_within(geometry.outer, metrics),
+            FrameGeometry::content_within(geometry.outer, metrics, OuterLines::Shown),
             content
         );
     }
@@ -891,6 +928,7 @@ mod tests {
             Rectangle::new((10, 40).into(), (100, 50).into()),
             metrics,
             shape,
+            OuterLines::Shown,
         )
     }
 
@@ -1093,5 +1131,72 @@ mod tests {
                 "{button:?}"
             );
         }
+    }
+
+    /// The test frame's content: 100 by 50, at (10, 40).
+    fn content() -> Rectangle<i32, Logical> {
+        Rectangle::new((10, 40).into(), (100, 50).into())
+    }
+
+    #[test]
+    fn hidden_outer_lines_leave_the_lines_inside_the_frame() {
+        let shown = FrameGeometry::around(content(), METRICS, FrameShape::Open, OuterLines::Shown);
+        let hidden =
+            FrameGeometry::around(content(), METRICS, FrameShape::Open, OuterLines::Hidden);
+        let [top, under_titlebar, over_handle, bottom, left, right, ..] = hidden.borders;
+        assert_eq!(
+            [top, bottom, left, right].map(|line| line.size.w * line.size.h),
+            [0; 4],
+            "no line along the outer edges"
+        );
+        assert_eq!(
+            (under_titlebar.loc.x, under_titlebar.size.w),
+            (hidden.outer.loc.x, hidden.outer.size.w),
+            "the line under the titlebar stays, across the frame's width"
+        );
+        assert_eq!(under_titlebar.size.h, 1);
+        assert_eq!(over_handle, shown.borders[2], "and the one over the handle");
+        assert_eq!(
+            hidden.titlebar, shown.titlebar,
+            "the titlebar does not move"
+        );
+        assert_eq!(
+            hidden.outer.size,
+            (shown.outer.size.w - 2, shown.outer.size.h - 2).into(),
+            "two lines fewer each way: the sides, and the top and bottom"
+        );
+    }
+
+    #[test]
+    fn the_content_of_a_frame_without_outer_lines_starts_under_the_line_beneath_the_titlebar() {
+        let outer = Rectangle::new((0, 0).into(), (200, 100).into());
+        let content = FrameGeometry::content_within(outer, METRICS, OuterLines::Hidden);
+        assert_eq!(
+            content,
+            Rectangle::new((0, 21).into(), (200, 77).into()),
+            "a titlebar 20 high and its line above, the handle and its line below, nothing at the sides"
+        );
+        let frame = FrameGeometry::around(content, METRICS, FrameShape::Open, OuterLines::Hidden);
+        assert_eq!(frame.outer, outer, "the inverse of the frame around it");
+        assert_eq!(
+            frame.part_at((100.0, 20.0).into()),
+            Some(FramePart::Border(ResizeEdges {
+                horizontal: HorizontalEdge::None,
+                vertical: VerticalEdge::None,
+            })),
+            "the line under the titlebar is still a part of the frame"
+        );
+        assert_eq!(
+            frame
+                .part_at((100.0, 0.0).into())
+                .map(|part| matches!(part, FramePart::Titlebar(_))),
+            Some(true),
+            "the top row is the titlebar's"
+        );
+        assert_eq!(
+            frame.part_at((0.0, 50.0).into()),
+            None,
+            "the edge is the content's"
+        );
     }
 }

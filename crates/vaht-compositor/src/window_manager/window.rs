@@ -32,7 +32,8 @@ pub(crate) use client::{ClientIcon, CommittedState, Ending, PlacementKind, Reque
 pub(crate) use edge_snap::EdgeSnap;
 pub(crate) use exemptions::{Exemption, Exemptions};
 pub(crate) use frame::{
-    Frame, FrameGeometry, FramePart, FrameShape, GripSide, TitlebarButton, TitlebarLayout,
+    Frame, FrameGeometry, FramePart, FrameShape, GripSide, OuterLines, TitlebarButton,
+    TitlebarLayout,
 };
 pub(crate) use placement::{Area, Axes, Direction, OutputArea, Placement, SnapStep, TileCell};
 pub(crate) use resize::{HorizontalEdge, ResizeAnchor, ResizeEdges, SizeLimits, VerticalEdge};
@@ -208,7 +209,8 @@ pub(crate) struct Dialog {
 pub(crate) enum MaximizedBorders {
     /// The frame's lines stay.
     Shown,
-    /// No lines, and square corners: the titlebar alone remains.
+    /// No lines along the outer edges, and square corners: the lines inside
+    /// stay.
     Hidden,
 }
 
@@ -387,18 +389,21 @@ impl Window {
             }
     }
 
-    /// Returns the frame sizes the window has when placed as `placement`,
-    /// given the style's `metrics`: no borders, and square corners, when it
-    /// is maximized along both axes and borders are hidden then.
-    fn frame_metrics(&self, metrics: Metrics, placement: &Placement) -> Metrics {
+    /// Returns how the window's frame looks when placed as `placement`,
+    /// given the style's `metrics`: the style's own, or, if it is maximized
+    /// along both axes and its borders are hidden then, with no lines along
+    /// its outer edges and square corners.
+    fn frame_look(&self, metrics: Metrics, placement: &Placement) -> (Metrics, OuterLines) {
         if self.maximized_borders == MaximizedBorders::Hidden && placement.is_fully_maximized() {
-            Metrics {
-                border_width: 0,
-                frame_corners: CornerRadii::SQUARE,
-                ..metrics
-            }
+            (
+                Metrics {
+                    frame_corners: CornerRadii::SQUARE,
+                    ..metrics
+                },
+                OuterLines::Hidden,
+            )
         } else {
-            metrics
+            (metrics, OuterLines::Shown)
         }
     }
 
@@ -413,7 +418,8 @@ impl Window {
     /// placed as `placement`) covers `outer`.
     fn content_within(&self, outer: Area, placement: &Placement, metrics: Metrics) -> Area {
         if self.is_framed_when(placement) {
-            FrameGeometry::content_within(outer, self.frame_metrics(metrics, placement))
+            let (metrics, outer_lines) = self.frame_look(metrics, placement);
+            FrameGeometry::content_within(outer, metrics, outer_lines)
         } else {
             outer
         }
@@ -446,11 +452,8 @@ impl Window {
         } else {
             FrameShape::Shaded
         };
-        FrameGeometry::around(
-            self.content_area(),
-            self.frame_metrics(metrics, &self.placement),
-            shape,
-        )
+        let (metrics, outer_lines) = self.frame_look(metrics, &self.placement);
+        FrameGeometry::around(self.content_area(), metrics, shape, outer_lines)
     }
 
     /// Returns where the client's surface is drawn: the content location,
@@ -777,7 +780,7 @@ impl Window {
         let location = anchor.edges.anchored_location(anchor.initial, size);
         let content = Rectangle::new(location, size);
         Some(if self.has_frame() {
-            FrameGeometry::around(content, metrics, FrameShape::Open).outer
+            FrameGeometry::around(content, metrics, FrameShape::Open, OuterLines::Shown).outer
         } else {
             content
         })
