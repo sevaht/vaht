@@ -13,6 +13,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
+use smithay_client_toolkit::compositor::FrameCallbackData;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm};
 use smithay_client_toolkit::reexports::protocols::wp::pointer_constraints::zv1::client::zwp_pointer_constraints_v1::{self, ZwpPointerConstraintsV1};
@@ -356,6 +357,52 @@ impl TestClient {
     pub fn pointer_is_over_surface(&mut self) -> bool {
         self.roundtrip();
         self.state.pointer_entered.is_some()
+    }
+
+    /// Waits until vaht tells window `index` it may draw (a frame
+    /// callback): its first frame, which loads fonts and the cursor theme,
+    /// is slow, and a count of frames started before it would count it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no callback comes in time, there is no such window, or the
+    /// connection to vaht fails.
+    pub fn wait_for_frame_callback(&mut self, index: usize) {
+        let handle = self.queue.handle();
+        let surface = self.state.windows[index].wl_surface().clone();
+        let asked = self.state.frame_callbacks + 1;
+        surface.frame(&handle, FrameCallbackData(surface.clone()));
+        surface.commit();
+        assert!(
+            self.dispatch_for(crate::wait::PATIENCE, |state| state.frame_callbacks
+                >= asked),
+            "vaht never told the window it may draw"
+        );
+    }
+
+    /// Asks vaht for a frame callback on window `index` again each time
+    /// one comes, as a game drawing as fast as it is told it may does, for
+    /// `duration`; returns how many came.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn count_frame_callbacks(&mut self, index: usize, duration: Duration) -> usize {
+        let handle = self.queue.handle();
+        let surface = self.state.windows[index].wl_surface().clone();
+        // A callback asked for before, and sent already, is not this count's.
+        self.roundtrip();
+        let start = self.state.frame_callbacks;
+        let deadline = std::time::Instant::now() + duration;
+        loop {
+            let asked = self.state.frame_callbacks + 1;
+            surface.frame(&handle, FrameCallbackData(surface.clone()));
+            surface.commit();
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() || !self.dispatch_for(left, |state| state.frame_callbacks >= asked) {
+                return self.state.frame_callbacks - start;
+            }
+        }
     }
 
     /// Redraws window `index` once for each of `colors`, as fast as it

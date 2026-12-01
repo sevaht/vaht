@@ -4,9 +4,9 @@
 use smithay::backend::renderer::utils::on_commit_buffer_handler;
 use smithay::desktop::PopupManager;
 use smithay::output::Output;
-use smithay::reexports::wayland_server::Client;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{Client, Resource as _};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::commit_timing::CommitTimerStateUserData;
 use smithay::wayland::compositor::{
@@ -63,6 +63,9 @@ impl CompositorHandler for Compositor {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        // Off unless asked for: counting these per second is how a program
+        // drawing faster than its screen is found.
+        tracing::trace!(surface = ?surface.id(), "surface committed");
         on_commit_buffer_handler::<Self>(surface);
         self.handle_commit(surface);
     }

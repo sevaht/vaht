@@ -501,6 +501,14 @@ rest only carries the decisions out.
   window with a client-drawn shadow past its geometry, a surface that
   needs a color conversion (HDR outputs), blur under it, and on NVIDIA
   every overlay plane (its driver shows them wrongly).
+- **When programs are told to draw.** A program learns it may draw its
+  next frame from a frame callback (`wl_surface.frame`), and only for an
+  output drawn in that pass (`RenderPass::drawn`), never on every pass:
+  passes run whenever any program commits, so a game told on each one
+  drew 154 frames a second on a 60 Hz monitor (and kept the GPU at full
+  clocks), where the monitor's own refreshes pace it to 60. A monitor
+  asleep (`wlr-output-power`) is not drawn, so programs on it are not told
+  to draw at all.
 - **Frames that fail.** A frame that cannot be drawn or queued (a GPU reset
   after a driver fault or a suspend) is tried again after 16 ms, then at
   growing intervals to a quarter of a second, with one warning for a run

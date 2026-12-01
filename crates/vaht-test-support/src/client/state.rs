@@ -218,6 +218,8 @@ pub(super) struct ClientState {
     pub(super) presentation_clock: Option<u32>,
     /// How vaht reported the last frame asked about, once it has.
     pub(super) presentation: Option<Presentation>,
+    /// How many frame callbacks (`wl_surface.frame`) vaht has sent.
+    pub(super) frame_callbacks: usize,
     /// The text an input method typed into the client's text field.
     pub(super) typed_text: String,
     /// Text an input method committed, until its `done`.
@@ -289,6 +291,7 @@ impl ClientState {
             pointer_position: None,
             presentation_clock: None,
             presentation: None,
+            frame_callbacks: 0,
             is_session_locked: None,
             typed_text: String::new(),
             pending_text: None,
@@ -1047,7 +1050,9 @@ impl CompositorHandler for ClientState {
     ) {
     }
 
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
+        self.frame_callbacks += 1;
+    }
 
     fn surface_enter(
         &mut self,

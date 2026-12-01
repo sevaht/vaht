@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use vaht_ipc::{OutputInfo, Reply};
 use vaht_test_support::{
@@ -557,6 +558,40 @@ fn an_output_turned_off_comes_on_again_when_asked_or_at_any_input() {
     assert!(watcher.wait_for(false));
     client.move_pointer_to(10, 10);
     assert!(control.wait_for(true), "input wakes it");
+}
+
+#[test]
+fn a_window_is_told_to_draw_only_when_its_output_is_drawn() {
+    // A window told it may draw whenever vaht draws anything, rather than
+    // when its own output does, draws as fast as vaht goes: a game on
+    // native Wayland drew 154 frames a second on a 60 Hz monitor.
+    let (vaht, mut client) = two_outputs();
+    client.open_windows(1);
+    // Counted from vaht's first frame on, which alone takes a third of a
+    // second in a debug build.
+    client.wait_for_frame_callback(0);
+    let while_on = client.count_frame_callbacks(0, Duration::from_millis(500));
+    assert!(
+        while_on >= 10,
+        "a shown window is told to draw ({while_on})"
+    );
+    assert!(
+        while_on <= 40,
+        "no more than its output's refreshes ({while_on})"
+    );
+    let mut control = OutputPowerControl::connect(vaht.socket());
+    assert!(control.wait_for(true), "on to begin with");
+    control.set(false);
+    assert!(control.wait_for(false));
+    let while_off = client.count_frame_callbacks(0, Duration::from_millis(500));
+    assert_eq!(
+        while_off, 0,
+        "a window on an output asleep is not told to draw"
+    );
+    control.set(true);
+    assert!(control.wait_for(true));
+    let again = client.count_frame_callbacks(0, Duration::from_millis(500));
+    assert!(again >= 5, "told again once its output wakes ({again})");
 }
 
 #[test]

@@ -57,7 +57,7 @@ use self::device::{DeviceContext, GpuDevice, GpuOutputManager};
 use self::lease::{Leases, Leasing};
 use self::plan::{GpuQuirks, TopWindow};
 use self::scanout::Scanout;
-use super::{BackendError, OutputEvent, RenderError};
+use super::{BackendError, OutputEvent, RenderError, RenderPass};
 use crate::Compositor;
 use crate::capture::{self, CaptureError, CaptureView, CapturedImage};
 use crate::config::{HdrRequest, InputSettings, OutputMode, Vrr};
@@ -672,10 +672,14 @@ impl DrmBackend {
     ///
     /// # Errors
     ///
-    /// Returns the first error; the other outputs are still drawn.
-    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> Result<(), RenderError> {
+    /// The first error is in the pass; the other outputs are still drawn.
+    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
+        let mut drawn = Vec::new();
         if !self.is_active {
-            return Ok(());
+            return RenderPass {
+                drawn,
+                result: Ok(()),
+            };
         }
         let primary = self.primary_render_node;
         let mut result = Ok(());
@@ -698,15 +702,16 @@ impl DrmBackend {
                 }
             };
             match device.render(&mut renderer, scene) {
-                Ok(unchanged) => {
-                    for crtc in unchanged {
+                Ok(frames) => {
+                    drawn.extend(frames.drawn);
+                    for crtc in frames.unchanged {
                         Self::throttle(device, crtc, (&self.loop_handle, &self.ledger));
                     }
                 }
                 Err(error) => result = result.and(Err(error)),
             }
         }
-        result
+        RenderPass { drawn, result }
     }
 
     /// Waits one refresh interval after `crtc`'s unchanged frame before

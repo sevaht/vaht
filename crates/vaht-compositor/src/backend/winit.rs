@@ -14,7 +14,7 @@ use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{Physical, Size, Transform};
 
-use super::{BackendError, RenderError};
+use super::{BackendError, RenderError, RenderPass};
 use crate::Compositor;
 use crate::config::OutputMode;
 use crate::event_source::EventSource;
@@ -116,12 +116,20 @@ impl WinitBackend {
         self.graphics.window().request_redraw();
     }
 
+    /// Draws `scene` into the host window's one output.
+    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
+        RenderPass {
+            drawn: vec![self.output.clone()],
+            result: self.draw(scene),
+        }
+    }
+
     /// Draws `scene` into the host window, redrawing only what changed.
     ///
     /// # Errors
     ///
     /// Returns an error if the frame could not be drawn or shown.
-    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> Result<(), RenderError> {
+    fn draw(&mut self, scene: &Scene<'_>) -> Result<(), RenderError> {
         let age = self.graphics.buffer_age().unwrap_or(0);
         let (damage, feedback) = {
             let (renderer, mut framebuffer) = self.graphics.bind().map_err(RenderError::Bind)?;

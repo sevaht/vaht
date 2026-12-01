@@ -24,7 +24,7 @@ use smithay::utils::{Physical, Size, Transform};
 
 use self::hotplug::{OutputFileWatch, OutputList};
 use super::OutputEvent;
-use super::{BackendError, RenderError};
+use super::{BackendError, RenderError, RenderPass};
 use crate::Compositor;
 use crate::config::OutputMode;
 use crate::event_source::Timer;
@@ -65,6 +65,9 @@ struct Screen {
     global: Option<GlobalId>,
     /// The frames it has shown, which number their presentations.
     shown: FrameCounter,
+    /// Whether its pretend monitor is awake (`zwlr_output_power_v1`): one
+    /// asleep is not drawn, as on the hardware.
+    is_powered: bool,
 }
 
 impl HeadlessBackend {
@@ -291,15 +294,24 @@ impl HeadlessBackend {
     ///
     /// Returns an error if a frame could not be drawn; the outputs after it
     /// are still drawn.
-    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> Result<(), RenderError> {
+    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
         let mut result = Ok(());
+        let mut drawn = Vec::new();
         for screen in &mut self.screens {
-            if screen.global.is_some() {
-                let drawn = screen.render(&mut self.renderer, scene);
-                result = result.and(drawn);
+            if screen.global.is_some() && screen.is_powered {
+                result = result.and(screen.render(&mut self.renderer, scene));
+                drawn.push(screen.output.clone());
             }
         }
-        result
+        RenderPass { drawn, result }
+    }
+
+    /// Puts `output`'s pretend monitor to sleep (`is_on` false) or wakes
+    /// it: asleep, it is not drawn, and nothing on it is told to draw.
+    pub(crate) fn set_power(&mut self, output: &Output, is_on: bool) {
+        if let Some(screen) = self.screen_mut(output) {
+            screen.is_powered = is_on;
+        }
     }
 
     /// Returns the output `output` is.
@@ -385,6 +397,7 @@ impl Screen {
             damage_tracker,
             global: Some(global),
             shown: FrameCounter::default(),
+            is_powered: true,
         })
     }
 

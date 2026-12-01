@@ -1786,44 +1786,11 @@ impl Compositor {
         } else {
             scene
         };
-        let drawn = self.backend.render(&scene);
+        let pass = self.backend.render(&scene);
         let time = self.start_time.elapsed();
-        for (window, toplevel) in scene.windows() {
-            let area = window.content_area();
-            toplevel.enter_outputs(&self.outputs, area, window.surface_origin());
-            let shown_on = self
-                .outputs
-                .most_overlapping(area)
-                .unwrap_or_else(|| self.outputs.primary());
-            toplevel.send_frame(shown_on, time);
-            toplevel.tell_output_scale(shown_on);
-        }
-        for (layer, output) in self.layers.iter() {
-            layer.send_frame(output, time, Some(Duration::ZERO), |_, _| {
-                Some(output.clone())
-            });
-            crate::protocols::tell_output_scale(layer.wl_surface(), output);
-        }
-        // An X program's menus and tooltips too: Xwayland sends a window's
-        // next picture only once its last one showed.
-        for window in self.xwayland.iter().flat_map(XwaylandServer::unmanaged) {
-            let Some(surface) = window.wl_surface() else {
-                continue;
-            };
-            let shown_on = self
-                .outputs
-                .most_overlapping(window.last_configure())
-                .unwrap_or_else(|| self.outputs.primary());
-            send_frames_surface_tree(&surface, shown_on, time, Some(Duration::ZERO), |_, _| {
-                Some(shown_on.clone())
-            });
-        }
-        self.follow_render_result(drawn);
-        if std::mem::take(&mut self.cleanup_frame_due) {
-            // The frame that lets go of what a gone client held is drawn.
-            tracing::debug!("client resources released");
-            resources::log_process_usage("after clients left");
-        }
+        self.tell_frames_drawn(&scene, &pass.drawn, time);
+        self.follow_render_result(pass.result);
+        self.note_cleanup_frame();
         // What shows changed, and with it whether idle is inhibited.
         self.refresh_idle_inhibition();
         // A frame showing nothing of the session went out: the locker
@@ -1831,9 +1798,15 @@ impl Compositor {
         if self.session_lock.is_locked() {
             self.session_lock.confirm();
             for (output, surface) in self.session_lock.surfaces() {
-                send_frames_surface_tree(surface, output, time, Some(Duration::ZERO), |_, _| {
-                    Some(output.clone())
-                });
+                if pass.drawn.contains(output) {
+                    send_frames_surface_tree(
+                        surface,
+                        output,
+                        time,
+                        Some(Duration::ZERO),
+                        |_, _| Some(output.clone()),
+                    );
+                }
             }
         }
         // An animated pointer moves on by itself.
@@ -2291,9 +2264,7 @@ impl Compositor {
 
     /// Wakes or sleeps `output`'s monitor (`is_on`), where there is one.
     fn power_backend(&mut self, output: &Output, is_on: bool) {
-        if let Backend::Drm(backend) = &mut self.backend {
-            backend.set_power(output, is_on);
-        }
+        self.backend.set_power(output, is_on);
         self.schedule_render();
     }
 
@@ -3943,6 +3914,60 @@ impl Compositor {
             .follow(text, delay, (&self.loop_handle, &self.ledger))
         {
             self.schedule_render();
+        }
+    }
+
+    /// Tells what `scene` shows on the outputs in `drawn` (those drawn in
+    /// this pass) that they may draw their next frame, and every shown
+    /// window the outputs it is on. A program told on every pass, whatever
+    /// its monitor, would draw as fast as vaht passes (every commit of any
+    /// program), not as fast as its monitor shows frames.
+    fn tell_frames_drawn(&self, scene: &Scene<'_>, drawn: &[Output], time: Duration) {
+        for (window, toplevel) in scene.windows() {
+            let area = window.content_area();
+            toplevel.enter_outputs(&self.outputs, area, window.surface_origin());
+            let shown_on = self
+                .outputs
+                .most_overlapping(area)
+                .unwrap_or_else(|| self.outputs.primary());
+            toplevel.tell_output_scale(shown_on);
+            if drawn.contains(shown_on) {
+                tracing::trace!(window = ?window.id(), "frame callbacks sent");
+                toplevel.send_frame(shown_on, time);
+            }
+        }
+        for (layer, output) in self.layers.iter() {
+            if drawn.contains(output) {
+                layer.send_frame(output, time, Some(Duration::ZERO), |_, _| {
+                    Some(output.clone())
+                });
+            }
+            crate::protocols::tell_output_scale(layer.wl_surface(), output);
+        }
+        // An X program's menus and tooltips too: Xwayland sends a window's
+        // next picture only once its last one showed.
+        for window in self.xwayland.iter().flat_map(XwaylandServer::unmanaged) {
+            let Some(surface) = window.wl_surface() else {
+                continue;
+            };
+            let shown_on = self
+                .outputs
+                .most_overlapping(window.last_configure())
+                .unwrap_or_else(|| self.outputs.primary());
+            if drawn.contains(shown_on) {
+                send_frames_surface_tree(&surface, shown_on, time, Some(Duration::ZERO), |_, _| {
+                    Some(shown_on.clone())
+                });
+            }
+        }
+    }
+
+    /// Notes that the frame that lets go of what a gone client held is
+    /// drawn, if it was due, for the tests that wait for it.
+    fn note_cleanup_frame(&mut self) {
+        if std::mem::take(&mut self.cleanup_frame_due) {
+            tracing::debug!("client resources released");
+            resources::log_process_usage("after clients left");
         }
     }
 

@@ -63,6 +63,20 @@ pub(crate) enum OutputEvent {
     Changed(Output),
 }
 
+/// What one pass of drawing did.
+///
+/// Programs are told they may draw their next frame (`wl_surface.frame`)
+/// only for an output in `drawn`: one told on every pass, whether or not
+/// its monitor was ready for a new frame, draws as fast as vaht passes,
+/// which is every time any program commits.
+#[derive(Debug)]
+pub(crate) struct RenderPass {
+    /// The outputs drawn, or found unchanged, in this pass.
+    pub(crate) drawn: Vec<Output>,
+    /// The first failure, if any output could not be drawn or shown.
+    pub(crate) result: Result<(), RenderError>,
+}
+
 /// How vaht shows frames and receives input.
 ///
 /// The variants are boxed: backends are large and differ in size by a factor
@@ -172,6 +186,15 @@ impl Backend {
         }
     }
 
+    /// Puts `output`'s monitor to sleep (`is_on` false) or wakes it.
+    pub(crate) fn set_power(&mut self, output: &Output, is_on: bool) {
+        match self {
+            Self::Winit(_) => {}
+            Self::Headless(backend) => backend.set_power(output, is_on),
+            Self::Drm(backend) => backend.set_power(output, is_on),
+        }
+    }
+
     /// Asks for a frame to be drawn soon.
     pub(crate) fn schedule_render(&mut self) {
         match self {
@@ -227,12 +250,9 @@ impl Backend {
         }
     }
 
-    /// Draws a frame of `scene`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the frame could not be drawn or shown.
-    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> Result<(), RenderError> {
+    /// Draws a frame of `scene` on each output that is due, and says which
+    /// those were and whether any failed.
+    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
         match self {
             Self::Winit(backend) => backend.render(scene),
             Self::Headless(backend) => backend.render(scene),

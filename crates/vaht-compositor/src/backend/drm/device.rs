@@ -138,6 +138,15 @@ pub(super) struct Screen {
     scanout: Scanout,
 }
 
+/// What one pass drew on a device's outputs.
+#[derive(Debug, Default)]
+pub(super) struct DeviceFrames {
+    /// The outputs drawn, or found unchanged.
+    pub(super) drawn: Vec<Output>,
+    /// The CRTCs of the outputs whose frame changed nothing.
+    pub(super) unchanged: Vec<crtc::Handle>,
+}
+
 /// What a GPU device needs from the rest of the backend to change its
 /// outputs: where globals go, and a renderer for the device.
 pub(super) struct DeviceContext<'context, 'renderer> {
@@ -614,23 +623,24 @@ impl GpuDevice {
     }
 
     /// Draws `scene` on each of this device's outputs that is due and on;
-    /// returns the CRTCs of those that changed nothing, which wait a
-    /// refresh before the next frame.
+    /// returns those outputs, and the CRTCs of those that changed nothing,
+    /// which wait a refresh before the next frame.
     pub(super) fn render(
         &mut self,
         renderer: &mut DrmRenderer<'_>,
         scene: &Scene<'_>,
-    ) -> Result<Vec<crtc::Handle>, RenderError> {
-        let mut unchanged = Vec::new();
+    ) -> Result<DeviceFrames, RenderError> {
+        let mut frames = DeviceFrames::default();
         for (crtc, screen) in &mut self.screens {
             if screen.global.is_none() || !screen.is_powered || !screen.frames.is_due() {
                 continue;
             }
             if !screen.render(renderer, scene)? {
-                unchanged.push(*crtc);
+                frames.unchanged.push(*crtc);
             }
+            frames.drawn.push(screen.output.clone());
         }
-        Ok(unchanged)
+        Ok(frames)
     }
 
     /// Notes that `crtc`'s wait after an unchanged frame is over; returns
