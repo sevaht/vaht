@@ -290,6 +290,53 @@ fn a_window_maximizes_on_its_own_output() {
 }
 
 #[test]
+fn a_program_opening_maximized_and_drawing_its_own_frame_fills_the_usable_area() {
+    // Brave restoring a maximized window: placed maximized before it has a
+    // size or has said it draws its own frame, it filled the area a frame
+    // would have left, a titlebar's height short of the taskbar.
+    let (_vaht, mut client) = two_outputs();
+    client.open_self_decorated_window_maximized();
+    let first = client.screenshot_of("HEADLESS-1");
+    let shown = first.bounds_of(WINDOW_COLOR).expect("the window shows");
+    // Its own frame: it covers the whole usable area, above the taskbar.
+    assert_eq!(
+        shown,
+        Bounds {
+            left: 0,
+            top: 0,
+            right: first.width() - 1,
+            bottom: first.height() - 1 - BUILT_IN_METRICS.taskbar_height,
+        }
+    );
+}
+
+#[test]
+fn a_maximized_window_that_then_draws_its_own_frame_fills_the_area_the_frame_took() {
+    let (_vaht, mut client) = two_outputs();
+    client.open_windows(1);
+    client.type_chord(&[keys::LEFT_SUPER, keys::UP]);
+    let with_frame = client.screenshot_of("HEADLESS-1");
+    let usable = Bounds {
+        left: 0,
+        top: 0,
+        right: with_frame.width() - 1,
+        bottom: with_frame.height() - 1 - BUILT_IN_METRICS.taskbar_height,
+    };
+    assert_eq!(
+        with_frame.bounds_of(WINDOW_COLOR),
+        Some(BUILT_IN_METRICS.content_within(usable)),
+        "inside vaht's frame to begin with"
+    );
+    client.switch_to_own_frame(0);
+    let without = client.screenshot_of("HEADLESS-1");
+    assert_eq!(
+        without.bounds_of(WINDOW_COLOR),
+        Some(usable),
+        "no frame of vaht's, so all of the area"
+    );
+}
+
+#[test]
 fn the_wallpaper_covers_every_output() {
     let (_vaht, mut client) = two_outputs();
     assert_eq!(client.screenshot_of("HEADLESS-1").rgb(5, 5), SKY);

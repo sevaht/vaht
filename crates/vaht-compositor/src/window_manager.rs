@@ -380,9 +380,15 @@ impl WindowManager {
         let Some(window) = self.window_mut(id) else {
             return;
         };
+        let was_framed = window.has_frame();
         window.commit(committed);
         if window.is_ready_for_placement() {
             self.place_new_window(id, config, pointer);
+        } else if window.is_placed() && window.has_frame() != was_framed {
+            // Its client now draws its own frame, or no longer does (the
+            // decoration mode it acknowledged changed): what it covers is
+            // worked out again.
+            self.refit_window(id);
         }
     }
 
@@ -1041,21 +1047,36 @@ impl WindowManager {
     /// window no output shows any more, its output gone, moves onto the
     /// primary one.
     fn refit_placed_windows(&mut self) {
+        let ids: Vec<WindowId> = self
+            .windows
+            .top_down()
+            .filter(|window| window.is_placed())
+            .map(Window::id)
+            .collect();
+        for id in ids {
+            self.refit_window(id);
+        }
+        self.is_redraw_needed = true;
+    }
+
+    /// Places the window `id` again as it is placed: a maximized, tiled or
+    /// fullscreen one fills its output's areas as they are now, with its
+    /// frame (or none) as it is now; a floating one no output shows any
+    /// more moves onto the output that shows it.
+    fn refit_window(&mut self, id: WindowId) {
         let metrics = self.metrics;
-        for window in self.windows.iter_mut() {
-            if !window.is_placed() {
-                continue;
+        let Some(window) = self.windows.get_mut(id) else {
+            return;
+        };
+        let outer = window.outer_area(metrics);
+        let placement = window.placement().clone();
+        if placement == Placement::Floating {
+            let corner = self.outputs.corner_shown(outer);
+            if corner != outer.loc {
+                window.move_by(corner - outer.loc, metrics);
             }
-            let outer = window.outer_area(metrics);
-            let placement = window.placement().clone();
-            if placement == Placement::Floating {
-                let corner = self.outputs.corner_shown(outer);
-                if corner != outer.loc {
-                    window.move_by(corner - outer.loc, metrics);
-                }
-            } else {
-                window.place(placement, self.outputs.for_area(outer), metrics);
-            }
+        } else {
+            window.place(placement, self.outputs.for_area(outer), metrics);
         }
         self.is_redraw_needed = true;
     }
@@ -1120,6 +1141,14 @@ impl WindowManager {
         let outer = Rectangle::new(corner, size);
         if let Some(window) = self.window_mut(id) {
             window.place_initially(outer, metrics);
+            // A program that asks to open maximized (or fullscreen) is
+            // placed so before it has a size or has said who draws its
+            // frame; now that it has, it fills the area again, not the size
+            // it has.
+            let placement = window.placement().clone();
+            if placement != Placement::Floating {
+                window.place(placement, output, metrics);
+            }
         }
         self.apply_rule(id, &rule, outer, output);
         // Its first focus too: Fluxbox's [FocusProtection] {Gain} and

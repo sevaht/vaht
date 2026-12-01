@@ -52,7 +52,7 @@ use smithay_client_toolkit::shell::xdg::XdgSurface as _;
 use smithay_client_toolkit::shell::wlr_layer::{
     Anchor, KeyboardInteractivity, Layer, LayerSurface,
 };
-use smithay_client_toolkit::shell::xdg::window::WindowDecorations;
+use smithay_client_toolkit::shell::xdg::window::{DecorationMode, WindowDecorations};
 
 pub use self::input::keys;
 use self::input::{KeyMotion, VirtualInput};
@@ -120,6 +120,15 @@ pub enum KeyboardFocus {
     Window(usize),
     /// Its layer surface opened at this position, from 0.
     Layer(usize),
+}
+
+/// What a window asks for before it first draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Opening {
+    /// Nothing but to be shown.
+    Normal,
+    /// To be maximized, as a program restoring its window asks.
+    Maximized,
 }
 
 /// How the drag this client started ended, as its source was told.
@@ -500,7 +509,7 @@ impl TestClient {
     ///
     /// Panics if the connection to vaht fails.
     pub fn open_windows(&mut self, count: usize) {
-        self.open_windows_decorated(count, WindowDecorations::RequestServer);
+        self.open_windows_decorated(count, WindowDecorations::RequestServer, Opening::Normal);
     }
 
     /// Opens one window whose surface is `inset` pixels larger than its window
@@ -524,7 +533,34 @@ impl TestClient {
     ///
     /// Panics if the connection to vaht fails.
     pub fn open_self_decorated_windows(&mut self, count: usize) {
-        self.open_windows_decorated(count, WindowDecorations::RequestClient);
+        self.open_windows_decorated(count, WindowDecorations::RequestClient, Opening::Normal);
+    }
+
+    /// Has window `index`, which asked for vaht's frame, decide to draw its
+    /// own, as a program that finds out it can does, and waits until it has
+    /// drawn again under the size vaht then asks for.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn switch_to_own_frame(&mut self, index: usize) {
+        let window = self.state.windows[index].clone();
+        let configured = self.state.configures;
+        window.request_decoration_mode(Some(DecorationMode::Client));
+        window.commit();
+        self.dispatch_until(|state| state.configures > configured);
+        self.roundtrip();
+    }
+
+    /// Opens a window that asks to draw its own decorations and to be
+    /// maximized before it first draws, as Brave's restored window does, and
+    /// waits until it is shown once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_self_decorated_window_maximized(&mut self) {
+        self.open_windows_decorated(1, WindowDecorations::RequestClient, Opening::Maximized);
     }
 
     /// Opens `count` windows that never speak of decorations (no
@@ -535,7 +571,7 @@ impl TestClient {
     ///
     /// Panics if the connection to vaht fails.
     pub fn open_windows_without_decoration_negotiation(&mut self, count: usize) {
-        self.open_windows_decorated(count, WindowDecorations::ClientOnly);
+        self.open_windows_decorated(count, WindowDecorations::ClientOnly, Opening::Normal);
     }
 
     /// Opens a window that makes no xdg-decoration object but asks, KDE's way
@@ -601,7 +637,12 @@ impl TestClient {
 
     /// Opens `count` windows asking for `decorations`, and waits until each
     /// has been shown once.
-    fn open_windows_decorated(&mut self, count: usize, decorations: WindowDecorations) {
+    fn open_windows_decorated(
+        &mut self,
+        count: usize,
+        decorations: WindowDecorations,
+        opening: Opening,
+    ) {
         let handle = self.queue.handle();
         for number in 0..count {
             let surface = self.state.compositor.create_surface(&handle);
@@ -611,6 +652,9 @@ impl TestClient {
                 .create_window(surface, decorations, &handle);
             window.set_title(format!("test window {}", number + 1));
             window.set_app_id("vaht.test");
+            if opening == Opening::Maximized {
+                window.set_maximized();
+            }
             window.commit();
             self.state.windows.push(window);
         }

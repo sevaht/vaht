@@ -509,6 +509,15 @@ rest only carries the decisions out.
   clocks), where the monitor's own refreshes pace it to 60. A monitor
   asleep (`wlr-output-power`) is not drawn, so programs on it are not told
   to draw at all.
+- **A window's frame is part of how it is placed.** A program that asks to
+  open maximized (Brave restoring its window) is placed so the moment it
+  opens, before it has said whether it draws its own frame; vaht then
+  assumes a frame, and asks for a window a titlebar and borders smaller
+  than the area. Once it has said (the decoration mode it acknowledges), it
+  is placed again, and every time that mode changes afterwards, so it
+  fills the whole area when it draws its own frame and the area inside
+  vaht's when it does not. Placed once, from the size it had, a restored
+  Brave stopped 23 pixels short of the taskbar and 2 short of the edge.
 - **Frames that fail.** A frame that cannot be drawn or queued (a GPU reset
   after a driver fault or a suspend) is tried again after 16 ms, then at
   growing intervals to a quarter of a second, with one warning for a run

@@ -220,6 +220,8 @@ pub(super) struct ClientState {
     pub(super) presentation: Option<Presentation>,
     /// How many frame callbacks (`wl_surface.frame`) vaht has sent.
     pub(super) frame_callbacks: usize,
+    /// How many times vaht has configured a window.
+    pub(super) configures: usize,
     /// The text an input method typed into the client's text field.
     pub(super) typed_text: String,
     /// Text an input method committed, until its `done`.
@@ -292,6 +294,7 @@ impl ClientState {
             presentation_clock: None,
             presentation: None,
             frame_callbacks: 0,
+            configures: 0,
             is_session_locked: None,
             typed_text: String::new(),
             pending_text: None,
@@ -1098,6 +1101,7 @@ impl WindowHandler for ClientState {
         configure: WindowConfigure,
         _: u32,
     ) {
+        self.configures += 1;
         // Take the size vaht asks for, as real clients do; with none, pick.
         if !self.drawn.contains(window.wl_surface()) {
             self.drawn.push(window.wl_surface().clone());
