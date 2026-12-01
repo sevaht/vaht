@@ -291,6 +291,9 @@ pub struct Compositor {
     /// How many clients were connected at the last cleanup; fewer now means
     /// some left, and what they held must be let go.
     connected_clients: usize,
+    /// Whether the frame that lets go of what a client that left held is
+    /// still to be drawn.
+    cleanup_frame_due: bool,
     /// The configuration in effect.
     pub(crate) config: Config,
     /// Where the configuration comes from, and when it is read again.
@@ -342,37 +345,92 @@ impl Compositor {
             event_loop
                 .dispatch(None, &mut compositor)
                 .map_err(RunError::WaitForEvents)?;
-            if let Some(ipc) = &mut compositor.ipc {
-                ipc.release_ended();
-            }
-            compositor.launcher.release_ended_outputs();
-            compositor.follow_input_emulation_question();
-            compositor.follow_pick();
-            compositor.settle();
-            display
-                .dispatch_clients(&mut compositor)
-                .map_err(RunError::DispatchClients)?;
-            compositor.popups.cleanup();
-            // Settled first, so nothing vaht holds for a gone client stays
-            // referenced while its resources are released.
-            compositor.settle();
-            compositor.release_dead_client_resources();
-            compositor.protocols.color_management.describe_asked();
-            // Last, so what clients changed just now is in it.
-            compositor.publish_ipc_events();
-            compositor.announce_outputs();
-            compositor.announce_workspaces();
-            if let Err(error) = display.flush_clients() {
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "could not send to clients"
-                );
-            }
+            compositor.finish_pass(&mut display)?;
         }
+        compositor.quiesce(&mut event_loop, &mut display)?;
         compositor.update_activation_environment(true);
         tracing::info!("stopping");
         tracing::debug!(resources = %compositor.ledger, "resources at exit");
         resources::log_process_usage("at exit");
+        Ok(())
+    }
+
+    /// What follows each wait for events: the work that events made,
+    /// clients dispatched, what clients released let go of, and what
+    /// changed announced.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if clients cannot be dispatched.
+    fn finish_pass(&mut self, display: &mut Display<Self>) -> Result<(), RunError> {
+        if let Some(ipc) = &mut self.ipc {
+            ipc.release_ended();
+        }
+        self.launcher.release_ended_outputs();
+        self.follow_input_emulation_question();
+        self.follow_pick();
+        self.settle();
+        display
+            .dispatch_clients(self)
+            .map_err(RunError::DispatchClients)?;
+        self.popups.cleanup();
+        // Settled first, so nothing vaht holds for a gone client stays
+        // referenced while its resources are released.
+        self.settle();
+        self.release_dead_client_resources();
+        self.protocols.color_management.describe_asked();
+        // Last, so what clients changed just now is in it.
+        self.publish_ipc_events();
+        self.announce_outputs();
+        self.announce_workspaces();
+        if let Err(error) = display.flush_clients() {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "could not send to clients"
+            );
+        }
+        Ok(())
+    }
+
+    /// How long one wait for events lasts while vaht finishes before it
+    /// stops: longer than a frame, which what is left may wait for.
+    const QUIESCE_WAIT: Duration = Duration::from_millis(50);
+
+    /// How many waits vaht finishes in before it gives up and says so.
+    const QUIESCE_PASSES: usize = 20;
+
+    /// Returns whether nothing is left to do for what clients released:
+    /// no cleanup waiting, no frame due to drop the last references, and
+    /// every client that left counted as gone.
+    fn is_idle(&self) -> bool {
+        !self.client_cleanup_pending
+            && !self.cleanup_frame_due
+            && self.ledger.count(ResourceKind::Client).live == self.connected_clients
+    }
+
+    /// Does what is still left to do before vaht stops (the cleanup of a
+    /// client that left just before the signal, and the frame that lets go
+    /// of its buffers), so what vaht holds at exit does not depend on when
+    /// the signal came. What is held after that is held for good.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if waiting for events or dispatching clients fails.
+    fn quiesce(
+        &mut self,
+        event_loop: &mut EventLoop<'static, Self>,
+        display: &mut Display<Self>,
+    ) -> Result<(), RunError> {
+        for _ in 0..Self::QUIESCE_PASSES {
+            if self.is_idle() {
+                return Ok(());
+            }
+            event_loop
+                .dispatch(Self::QUIESCE_WAIT, self)
+                .map_err(RunError::WaitForEvents)?;
+            self.finish_pass(display)?;
+        }
+        tracing::warn!("work was still left when vaht stopped");
         Ok(())
     }
 
@@ -480,6 +538,7 @@ impl Compositor {
             input: Input::default(),
             client_cleanup_pending: false,
             connected_clients: 0,
+            cleanup_frame_due: false,
             config,
             config_source,
             overrides: SettingOverrides::default(),
@@ -1760,6 +1819,11 @@ impl Compositor {
             });
         }
         self.follow_render_result(drawn);
+        if std::mem::take(&mut self.cleanup_frame_due) {
+            // The frame that lets go of what a gone client held is drawn.
+            tracing::debug!("client resources released");
+            resources::log_process_usage("after clients left");
+        }
         // What shows changed, and with it whether idle is inhibited.
         self.refresh_idle_inhibition();
         // A frame showing nothing of the session went out: the locker
@@ -3209,6 +3273,7 @@ impl Compositor {
             self.backend.release_unused_textures();
             // The last references to a gone client's buffers go with the next
             // frame, so make sure there is one.
+            self.cleanup_frame_due = true;
             self.schedule_render();
         }
     }

@@ -32,7 +32,7 @@ impl ProcessUsage {
         // Skipping errors drops descriptors closed between listing and reading
         // them: they are gone, which is the answer a census wants.
         for descriptor in process.fd().map_err(ProcessUsageError)?.flatten() {
-            descriptors.add(DescriptorKind::from_target(&descriptor.target));
+            descriptors.add(descriptor.fd, &descriptor.target);
         }
         let resident_bytes = process
             .status()
@@ -61,6 +61,9 @@ impl fmt::Display for ProcessUsage {
 pub struct DescriptorCensus {
     /// How many descriptors of each kind are open.
     count_by_kind: BTreeMap<DescriptorKind, usize>,
+    /// Each open descriptor's number and what it refers to, in the order of
+    /// their numbers: what names an extra one.
+    named: Vec<(i32, String)>,
 }
 
 impl DescriptorCensus {
@@ -76,18 +79,26 @@ impl DescriptorCensus {
         self.count_by_kind.values().sum()
     }
 
-    /// Counts one more descriptor of `kind`.
-    fn add(&mut self, kind: DescriptorKind) {
-        *self.count_by_kind.entry(kind).or_default() += 1;
+    /// Counts one more descriptor, number `number`, referring to `target`.
+    fn add(&mut self, number: i32, target: &FDTarget) {
+        *self
+            .count_by_kind
+            .entry(DescriptorKind::from_target(target))
+            .or_default() += 1;
+        self.named.push((number, DescriptorKind::describe(target)));
     }
 }
 
 impl fmt::Display for DescriptorCensus {
-    /// Formats the total, then one indented `kind: count` line per kind.
+    /// Formats the total, then one indented `kind: count` line per kind, then
+    /// one `fd <number>: <target>` line per descriptor.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(formatter, "open descriptors: {}", self.total())?;
         for (kind, count) in &self.count_by_kind {
             writeln!(formatter, "  {kind}: {count}")?;
+        }
+        for (number, target) in &self.named {
+            writeln!(formatter, "  fd {number}: {target}")?;
         }
         Ok(())
     }
@@ -132,6 +143,23 @@ impl DescriptorKind {
                     .to_owned(),
             ),
             FDTarget::Other(..) | FDTarget::Unknown(..) => Self::Other,
+        }
+    }
+}
+
+impl DescriptorKind {
+    /// Describes what `target` refers to as `/proc` writes it: a path, or
+    /// `socket:[inode]`, `pipe:[inode]`, `memfd:name`, `anon_inode:name`.
+    fn describe(target: &FDTarget) -> String {
+        match target {
+            FDTarget::Path(path) => path.display().to_string(),
+            FDTarget::Socket(inode) => format!("socket:[{inode}]"),
+            FDTarget::Net(inode) => format!("net:[{inode}]"),
+            FDTarget::Pipe(inode) => format!("pipe:[{inode}]"),
+            FDTarget::MemFD(name) => format!("memfd:{name}"),
+            FDTarget::AnonInode(name) => format!("anon_inode:{name}"),
+            FDTarget::Other(kind, inode) => format!("{kind}:[{inode}]"),
+            FDTarget::Unknown(text, _) => format!("unknown:{text}"),
         }
     }
 }
@@ -190,6 +218,42 @@ mod tests {
         let pipes = |usage: &ProcessUsage| usage.descriptors.count(&DescriptorKind::Pipe);
         assert_eq!(pipes(&during), pipes(&before) + 2);
         assert_eq!(pipes(&after), pipes(&before));
+    }
+
+    #[test]
+    fn each_descriptor_is_named_by_what_it_refers_to() {
+        let directory = std::env::temp_dir().join(format!("vaht-census-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("a temporary directory");
+        let path = directory.join("named.txt");
+        let file = std::fs::File::create(&path).expect("a file");
+        let usage = ProcessUsage::read().expect("/proc/self is readable");
+        let text = usage.descriptors.to_string();
+        drop(file);
+        std::fs::remove_dir_all(&directory).expect("the directory just made");
+        assert!(
+            text.lines()
+                .any(|line| line.starts_with("  fd ") && line.ends_with(&*path.to_string_lossy())),
+            "{text}"
+        );
+        assert_eq!(usage.descriptors.named.len(), usage.descriptors.total());
+    }
+
+    #[test]
+    fn targets_are_described_as_proc_writes_them() {
+        for (target, text) in [
+            (FDTarget::Path("/dev/null".into()), "/dev/null"),
+            (FDTarget::Socket(7), "socket:[7]"),
+            (
+                FDTarget::MemFD("wayland-cursor".into()),
+                "memfd:wayland-cursor",
+            ),
+            (
+                FDTarget::AnonInode("[eventfd]".into()),
+                "anon_inode:[eventfd]",
+            ),
+        ] {
+            assert_eq!(DescriptorKind::describe(&target), text);
+        }
     }
 
     #[test]

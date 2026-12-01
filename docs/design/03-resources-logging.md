@@ -95,6 +95,19 @@ rule can catch.
     `/proc/self/fd`;
   - resident memory;
   - each `BoundedCache`'s entries and bytes against its limit.
+- **Descriptors are named, not only counted.** The census vaht logs (at
+  start, "after clients left" and at exit) lists each descriptor's number
+  and what it refers to (`/path`, `socket:[inode]`, `memfd:name`,
+  `anon_inode:[eventfd]`), so an extra one is identified.
+- **Measured at a defined point, not at a lucky moment.** A client that
+  leaves is let go of in two steps: the cleanup, then the frame that drops
+  the last references. vaht logs `client resources released` (with a census)
+  when that frame is drawn, and before it measures at exit it finishes what
+  is left (`quiesce`, until nothing is pending, a bounded number of waits),
+  so what it holds at exit does not depend on when the signal came. What is
+  still open after that is held for good. Tests wait for that event, never
+  for "some frame", and a failure names the descriptors opened since the
+  start and saves the whole log in a file.
 - **Leaks show up as numbers that only go up.** Run the same workload twice (open
   and close 50 windows) and compare.
 

@@ -364,12 +364,12 @@ impl HeadlessVaht {
         self.read_log().matches(text).count()
     }
 
-    /// Waits until vaht has logged `count` client disconnections and drawn
-    /// a frame after the last one.
+    /// Waits until vaht has logged `count` client disconnections and then
+    /// that it let go of what the clients held ("client resources
+    /// released", logged by the frame that drops their last references).
     ///
-    /// A gone client's last buffers are let go when the frame after its
-    /// windows close is drawn, a frame later at most; stopping vaht before
-    /// then would report them as leaked.
+    /// Waiting for that event, not for some frame, is what makes the
+    /// descriptor counts after it the same every time.
     ///
     /// # Panics
     ///
@@ -379,7 +379,9 @@ impl HeadlessVaht {
             let (index, _) = log
                 .match_indices("client disconnected")
                 .nth(count.checked_sub(1)?)?;
-            log[index..].contains("frame drawn").then_some(())
+            log[index..]
+                .contains("client resources released")
+                .then_some(())
         });
     }
 
@@ -536,26 +538,251 @@ impl ExitReport {
             .unwrap_or_else(|| panic!("vaht logged no descriptor count {moment}:\n{}", self.log))
     }
 
-    /// Asserts that nothing vaht acquired for clients outlived them, and
-    /// that it holds as many descriptors as when it started.
+    /// Returns the census of open descriptors vaht logged last at
+    /// `moment`: the total, a line for each kind, and a line for each
+    /// descriptor.
     ///
     /// # Panics
     ///
-    /// Panics, with the log, if anything was left behind.
+    /// Panics if vaht logged none.
+    #[must_use]
+    pub fn descriptor_census(&self, moment: &str) -> String {
+        let marker = format!("process usage {moment}");
+        let lines: Vec<&str> = self.log.lines().collect();
+        let start = lines
+            .iter()
+            .rposition(|line| line.contains(&marker))
+            .unwrap_or_else(|| panic!("vaht logged no descriptor census {moment}"));
+        let first = lines[start].split_once("census=").map_or_else(
+            || panic!("vaht logged no descriptor census {moment}"),
+            |(_, total)| total.to_owned(),
+        );
+        let following = lines[start + 1..]
+            .iter()
+            .take_while(|line| line.starts_with(' '))
+            .map(|line| (*line).to_owned());
+        std::iter::once(first)
+            .chain(following)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Returns what `to`'s census has open that `from`'s does not, by what
+    /// each descriptor refers to (inode numbers, which differ between
+    /// any two sockets, left out): the descriptors that were opened
+    /// between the two and are still open.
+    #[must_use]
+    pub fn descriptors_added(&self, from: &str, to: &str) -> Vec<String> {
+        let targets = |moment: &str| -> Vec<String> {
+            self.descriptor_census(moment)
+                .lines()
+                .filter_map(|line| line.trim_start().strip_prefix("fd "))
+                .filter_map(|line| line.split_once(": "))
+                .map(|(_, target)| Self::without_inode(target))
+                .collect()
+        };
+        let mut remaining = targets(from);
+        let mut added = Vec::new();
+        for target in targets(to) {
+            match remaining.iter().position(|kept| *kept == target) {
+                Some(position) => {
+                    remaining.swap_remove(position);
+                }
+                None => added.push(target),
+            }
+        }
+        added
+    }
+
+    /// Returns `target` with the inode number of `socket:[1234]` taken out.
+    fn without_inode(target: &str) -> String {
+        match target.rsplit_once(":[") {
+            Some((kind, inode)) if inode.ends_with(']') => format!("{kind}:[]"),
+            _ => target.to_owned(),
+        }
+    }
+
+    /// Saves the whole log in a file of its own, for a failure to be read
+    /// after the test run's output has scrolled away; returns where it is.
+    fn save_log(&self) -> PathBuf {
+        let directory =
+            std::env::var_os("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let nanoseconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let path = directory.join(format!(
+            "vaht-leak-{}-{nanoseconds}.log",
+            std::process::id()
+        ));
+        // A report that cannot be saved is still told in the failure.
+        let _ = std::fs::write(&path, &self.log);
+        path
+    }
+
+    /// Returns the open descriptor count vaht logged last at `moment`, if
+    /// it logged one.
+    #[must_use]
+    pub fn last_descriptors(&self, moment: &str) -> Option<usize> {
+        let marker = format!("process usage {moment}");
+        self.log
+            .lines()
+            .rfind(|line| line.contains(&marker))
+            .and_then(|line| {
+                line.split_whitespace()
+                    .find_map(|field| field.strip_prefix("descriptors="))
+            })
+            .and_then(|count| count.parse().ok())
+    }
+
+    /// Asserts that nothing vaht acquired for clients outlived them, and
+    /// that it holds as many descriptors as when it started: when the last
+    /// client's resources were let go, and again as it stopped.
+    ///
+    /// # Panics
+    ///
+    /// Panics if anything was left behind, naming the descriptors opened
+    /// since the start and saying where the whole log was saved.
     pub fn assert_nothing_left_behind(&self) {
         for kind in CLIENT_RESOURCES {
-            assert_eq!(
-                self.live_count(kind),
-                0,
-                "{kind} left behind:\n{}",
-                self.log
+            let live = self.live_count(kind);
+            assert!(
+                live == 0,
+                "{kind} left behind ({live}); the log is in {}",
+                self.save_log().display()
             );
         }
+        let at_start = self.descriptors("at start");
+        for (moment, count) in [
+            (
+                "after clients left",
+                self.last_descriptors("after clients left"),
+            ),
+            ("at exit", Some(self.descriptors("at exit"))),
+        ] {
+            let Some(count) = count else { continue };
+            assert!(
+                count == at_start,
+                "descriptors leaked: {at_start} at start, {count} {moment}; \
+                 opened since and still open: {:?}; the log is in {}\n\
+                 at start:\n{}\n{moment}:\n{}",
+                self.descriptors_added("at start", moment),
+                self.save_log().display(),
+                self.descriptor_census("at start"),
+                self.descriptor_census(moment),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod exit_report_tests {
+    use std::fmt::Write as _;
+
+    use super::*;
+
+    /// A log with `start` and `exit` descriptor censuses: each a total and
+    /// the `(kind, count)` lines under it.
+    fn report(start: (usize, &[(&str, usize)]), exit: (usize, &[(&str, usize)])) -> ExitReport {
+        let line = |moment: &str, (total, kinds): (usize, &[(&str, usize)])| {
+            let mut listed = String::new();
+            for (kind, count) in kinds {
+                let _ = write!(listed, "\n  {kind}: {count}");
+            }
+            format!(
+                "2026-11-30T00:00:00Z DEBUG vaht: process usage {moment} descriptors={total} \
+                 resident_bytes=Some(1) census=open descriptors: {total}{listed}\n"
+            )
+        };
+        ExitReport {
+            log: format!(
+                "{}2026-11-30T00:00:01Z DEBUG vaht: resources at exit\n{}{}",
+                line("at start", start),
+                CLIENT_RESOURCES
+                    .map(|kind| format!("  {kind}: 0 live\n"))
+                    .concat(),
+                line("at exit", exit)
+            ),
+        }
+    }
+
+    #[test]
+    fn the_census_of_a_moment_lists_its_kinds() {
+        let report = report((3, &[("file", 1), ("socket", 2)]), (3, &[("pipe", 3)]));
         assert_eq!(
-            self.descriptors("at exit"),
-            self.descriptors("at start"),
-            "descriptors leaked:\n{}",
-            self.log
+            report.descriptor_census("at start"),
+            "open descriptors: 3\n  file: 1\n  socket: 2"
         );
+        assert_eq!(
+            report.descriptor_census("at exit"),
+            "open descriptors: 3\n  pipe: 3"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "descriptors leaked: 3 at start, 4 at exit")]
+    fn an_extra_descriptor_at_exit_is_reported_with_both_censuses() {
+        report((3, &[("socket", 3)]), (4, &[("socket", 4)])).assert_nothing_left_behind();
+    }
+
+    /// A log whose censuses name each descriptor: `start`, what is left
+    /// `after` the clients, and at `exit`, each a list of targets.
+    fn named_report(start: &[&str], after: &[&str], exit: &[&str]) -> ExitReport {
+        let line = |moment: &str, targets: &[&str]| {
+            let mut census = format!("open descriptors: {}", targets.len());
+            for (number, target) in targets.iter().enumerate() {
+                let _ = write!(census, "\n  fd {number}: {target}");
+            }
+            format!(
+                "2026-11-30T00:00:00Z DEBUG vaht: process usage {moment} descriptors={} \
+                 resident_bytes=Some(1) census={census}\n",
+                targets.len()
+            )
+        };
+        ExitReport {
+            log: format!(
+                "{}{}2026-11-30T00:00:01Z DEBUG vaht: resources at exit\n{}{}",
+                line("at start", start),
+                line("after clients left", after),
+                CLIENT_RESOURCES
+                    .map(|kind| format!("  {kind}: 0 live\n"))
+                    .concat(),
+                line("at exit", exit)
+            ),
+        }
+    }
+
+    #[test]
+    fn descriptors_opened_since_are_named_without_their_inode_numbers() {
+        let report = named_report(
+            &["/dev/null", "socket:[10]"],
+            &["/dev/null", "socket:[10]"],
+            &[
+                "/dev/null",
+                "socket:[10]",
+                "memfd:wayland-pool",
+                "socket:[99]",
+            ],
+        );
+        assert_eq!(
+            report.descriptors_added("at start", "at exit"),
+            ["memfd:wayland-pool", "socket:[]"]
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "descriptors leaked: 2 at start, 3 after clients left")]
+    fn a_descriptor_still_open_when_the_clients_were_let_go_is_reported_even_if_closed_by_exit() {
+        named_report(
+            &["/dev/null", "socket:[10]"],
+            &["/dev/null", "socket:[10]", "memfd:wayland-pool"],
+            &["/dev/null", "socket:[10]"],
+        )
+        .assert_nothing_left_behind();
+    }
+
+    #[test]
+    fn matching_counts_at_every_moment_pass() {
+        let same = ["/dev/null", "socket:[10]"];
+        named_report(&same, &same, &same).assert_nothing_left_behind();
     }
 }

@@ -153,6 +153,8 @@ fn the_running_vaht_tells_what_it_knows_of_itself() {
     assert_eq!(version, env!("CARGO_PKG_VERSION"));
     assert_eq!(backend, "headless");
     assert!(!is_lid_closed);
+    drop(client);
+    vaht.stop().assert_nothing_left_behind();
 }
 
 #[test]
@@ -185,6 +187,7 @@ fn a_screenshot_of_the_output_is_saved_as_a_png_of_its_size() {
             u32::try_from(mode.height).expect("positive")
         )
     );
+    vaht.stop().assert_nothing_left_behind();
 }
 
 /// Waits for a file to appear in `directory` and returns its path.
