@@ -518,6 +518,16 @@ rest only carries the decisions out.
   fills the whole area when it draws its own frame and the area inside
   vaht's when it does not. Placed once, from the size it had, a restored
   Brave stopped 23 pixels short of the taskbar and 2 short of the edge.
+- **A maximized window has no borders** (`[windows.frame]
+  hide_borders_when_maximized`, on by default), as on Windows and in GNOME;
+  Fluxbox keeps them. Placed maximized along both axes, a window's frame
+  is its titlebar (and handle, if the frame has one) with square corners:
+  the lines at the output's edge, which a stray press there would have
+  dragged by, are gone, and the edge reaches the program's own content.
+  The frame's geometry is worked out with the border width at 0 for it
+  (`Window::frame_metrics`), so placement, hit testing and painting agree;
+  a window maximized along one axis, or tiled, keeps its borders. Turning
+  the setting off or on places such windows again.
 - **A maximized window dragged is restored under the pointer.** Moving a
   maximized or tiled window floats it first, at its floating size, the
   pointer at the same fraction across it. Down its height, it keeps its top

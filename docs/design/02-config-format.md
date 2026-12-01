@@ -123,6 +123,7 @@ titlebar_left = []
 titlebar_right = ["shade", "minimize", "maximize", "close"]
 handle = false                  # defaultDeco 0x3fd = everything except the handle
 icon = true                     # tabs.intitlebar and tabs.usePixmap
+hide_borders_when_maximized = true   # new: no lines (and square corners) while maximized
 
 [windows.maximize]
 ignore_size_increments = true   # maxIgnoreIncrement

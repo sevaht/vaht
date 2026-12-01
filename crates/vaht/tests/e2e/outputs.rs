@@ -281,7 +281,7 @@ fn a_window_maximizes_on_its_own_output() {
     };
     assert_eq!(
         second.bounds_of(WINDOW_COLOR),
-        Some(BUILT_IN_METRICS.content_within(whole))
+        Some(BUILT_IN_METRICS.content_within_borderless(whole))
     );
     assert_eq!(
         client.screenshot_of("HEADLESS-1").bounds_of(WINDOW_COLOR),
@@ -324,8 +324,8 @@ fn a_maximized_window_that_then_draws_its_own_frame_fills_the_area_the_frame_too
     };
     assert_eq!(
         with_frame.bounds_of(WINDOW_COLOR),
-        Some(BUILT_IN_METRICS.content_within(usable)),
-        "inside vaht's frame to begin with"
+        Some(BUILT_IN_METRICS.content_within_borderless(usable)),
+        "under vaht's titlebar to begin with"
     );
     client.switch_to_own_frame(0);
     let without = client.screenshot_of("HEADLESS-1");

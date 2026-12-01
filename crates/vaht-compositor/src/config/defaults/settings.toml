@@ -83,6 +83,10 @@ handle = false
 # Whether the titlebar shows the window's icon left of its title: the one
 # the window names or draws, else its application's.
 icon = true
+# Whether a window maximized along both axes loses its borders (and its
+# rounded corners), as on Windows: the titlebar stays. A press on the
+# screen's edge then reaches the window's content, not a border that drags.
+hide_borders_when_maximized = true
 
 [workspaces]
 names = ["Workspace 1", "Workspace 2", "Workspace 3", "Workspace 4"]

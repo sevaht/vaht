@@ -32,10 +32,15 @@ impl Desktop {
     /// Starts vaht with its built-in bindings and opens `count` windows,
     /// cascaded so that they overlap and their stacking shows.
     fn with_windows(count: usize) -> Self {
-        let vaht = HeadlessVaht::start_with_config(
-            Path::new(EXECUTABLE),
-            &[("settings.toml", "[placement]\nstrategy = \"cascade\"\n")],
-        );
+        Self::with_settings(count, "")
+    }
+
+    /// Starts vaht as [`Self::with_windows`] does, with `settings` (more of
+    /// `settings.toml`) too.
+    fn with_settings(count: usize, settings: &str) -> Self {
+        let settings = format!("[placement]\nstrategy = \"cascade\"\n{settings}");
+        let vaht =
+            HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", &settings)]);
         let mut client = TestClient::connect(vaht.socket());
         client.open_windows(count);
         Self {
@@ -88,8 +93,8 @@ fn snap_step_up_maximizes_and_down_restores() {
     let maximized = desktop.screenshot();
     assert_eq!(
         maximized.bounds_of(WINDOW_COLOR),
-        Some(BUILT_IN_METRICS.content_within(usable_output(&maximized))),
-        "the frame fills the output, but for the taskbar"
+        Some(BUILT_IN_METRICS.content_within_borderless(usable_output(&maximized))),
+        "the frame fills the output, but for the taskbar; it has no borders"
     );
 
     desktop.type_chord(&[keys::LEFT_SUPER, keys::DOWN]);
@@ -147,7 +152,9 @@ fn a_border_moves_a_floating_window() {
 
 #[test]
 fn a_border_drag_low_in_a_maximized_window_restores_it_under_the_pointer() {
-    let mut desktop = Desktop::with_windows(1);
+    // With borders shown while maximized: they are the Fluxbox ones.
+    let mut desktop =
+        Desktop::with_settings(1, "[windows.frame]\nhide_borders_when_maximized = false\n");
     desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
     let usable = usable_output(&desktop.screenshot());
     // The left border near the bottom corner: a restored window that kept
@@ -199,21 +206,60 @@ fn a_press_on_the_titlebar_keeps_the_window_top_where_it_was_when_restoring() {
         .client
         .drag(titlebar, (titlebar.0 + 30, titlebar.1), BUTTON_LEFT);
     let dragged = desktop.content().expect("the window is shown");
-    assert_eq!(dragged.top, maximized.top, "the same top: {dragged:?}");
+    assert_eq!(
+        dragged.top - BUILT_IN_METRICS.above_content(),
+        maximized.top - BUILT_IN_METRICS.titlebar_height,
+        "the frame has the same top: {dragged:?}"
+    );
 }
 
 #[test]
-fn clicking_the_edge_of_a_maximized_window_leaves_it_maximized() {
+fn a_maximized_window_has_no_borders_to_press_and_the_edge_reaches_its_content() {
     let mut desktop = Desktop::with_windows(1);
     desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
     let maximized = desktop.content().expect("the window is shown");
+    let output = usable_output(&desktop.screenshot());
+    assert_eq!(
+        (maximized.left, maximized.right, maximized.bottom),
+        (0, output.right, output.bottom),
+        "the content reaches the sides and the bottom"
+    );
+    // A drag from the sides or the bottom edge is the content's, not the
+    // frame's: the window stays as it is.
+    for (x, y) in [
+        (0, output.bottom / 2),
+        (output.right, output.bottom / 2),
+        (output.right / 2, output.bottom),
+    ] {
+        desktop.client.drag((x, y), (x + 40, y - 120), BUTTON_LEFT);
+        assert_eq!(
+            desktop.content(),
+            Some(maximized),
+            "dragged from the edge at {x},{y}"
+        );
+    }
+}
+
+#[test]
+fn clicking_the_top_of_a_maximized_window_leaves_it_maximized() {
+    let mut desktop = Desktop::with_windows(1);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
+    let maximized = desktop.content().expect("the window is shown");
+    // The topmost pixel is the titlebar's.
     let top = (maximized.left + (maximized.right - maximized.left) / 2, 0);
-    // One click on the topmost pixel, the pointer not moving, and then
-    // moving it a pixel or two with the button held: neither is a drag.
     desktop.client.move_pointer_to(top.0, top.1);
     desktop.client.press(BUTTON_LEFT);
     desktop.client.release(BUTTON_LEFT);
     assert_eq!(desktop.content(), Some(maximized), "a click restored it");
+}
+
+#[test]
+fn twitching_the_pointer_a_pixel_or_two_on_the_top_of_a_maximized_window_is_not_a_drag() {
+    let mut desktop = Desktop::with_windows(1);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
+    let maximized = desktop.content().expect("the window is shown");
+    let top = (maximized.left + (maximized.right - maximized.left) / 2, 0);
+    desktop.client.move_pointer_to(top.0, top.1);
     desktop.client.press(BUTTON_LEFT);
     desktop.client.move_pointer_to(top.0 + 2, top.1);
     desktop.client.release(BUTTON_LEFT);
@@ -341,7 +387,7 @@ fn the_maximize_button_maximizes() {
     let maximized = desktop.screenshot();
     assert_eq!(
         maximized.bounds_of(WINDOW_COLOR),
-        Some(BUILT_IN_METRICS.content_within(usable_output(&maximized)))
+        Some(BUILT_IN_METRICS.content_within_borderless(usable_output(&maximized)))
     );
 }
 

@@ -39,9 +39,9 @@ pub(crate) use self::window::Exemption;
 pub use self::window::WindowId;
 pub(crate) use self::window::{
     Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Ending, Frame, FrameGeometry,
-    FramePart, GripSide, HorizontalEdge, OutputArea, Placement, PlacementKind, RequestedState,
-    ResizeEdges, ResizeStyle, SizeLimits, SnapStep, TileCell, TitlebarButton, TitlebarLayout,
-    VerticalEdge, Window, WindowAlpha, WindowDrag,
+    FramePart, GripSide, HorizontalEdge, MaximizedBorders, OutputArea, Placement, PlacementKind,
+    RequestedState, ResizeEdges, ResizeStyle, SizeLimits, SnapStep, TileCell, TitlebarButton,
+    TitlebarLayout, VerticalEdge, Window, WindowAlpha, WindowDrag,
 };
 pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
@@ -334,6 +334,11 @@ impl WindowManager {
     ) -> WindowId {
         let frame = Frame::new(settings.windows.frame.titlebar_layout(), ledger);
         let id = self.windows.insert(frame, workspace, ledger);
+        if let Some(window) = self.windows.get_mut(id) {
+            window.set_maximized_borders(MaximizedBorders::of_setting(
+                settings.windows.frame.hide_borders_when_maximized,
+            ));
+        }
         tracing::debug!(window = %id, "window opened");
         if is_focused {
             self.focus(Some(id));
@@ -971,6 +976,9 @@ impl WindowManager {
         let buttons = settings.windows.frame.titlebar_layout();
         for window in self.windows.iter_mut() {
             window.set_titlebar_buttons(&buttons);
+            window.set_maximized_borders(MaximizedBorders::of_setting(
+                settings.windows.frame.hide_borders_when_maximized,
+            ));
         }
         self.resize_style = Self::resize_style(settings);
         self.default_alpha = settings.windows.alpha();
@@ -2159,8 +2167,48 @@ mod tests {
         assert_eq!(desk.outer(maximized), output(0).usable);
         assert_eq!(
             desk.window(maximized).content_area().size.h,
-            1080 - 20 - 3,
-            "the content takes the handle's room"
+            1080 - 20,
+            "the content takes the handle's room; maximized, it has no lines"
+        );
+    }
+
+    #[test]
+    fn a_maximized_window_has_no_borders_unless_the_settings_keep_them() {
+        let mut desk = Desk::new();
+        let id = desk.open();
+        desk.run(&action("maximize"));
+        let usable = output(0).usable;
+        let content = desk.window(id).content_area();
+        assert_eq!(
+            (content.loc.x, content.size.w),
+            (usable.loc.x, usable.size.w),
+            "no side lines: the content spans the width"
+        );
+        assert_eq!(desk.outer(id), usable, "the frame still fills the area");
+        let mut settings = desk.config.settings.clone();
+        settings.windows.frame.hide_borders_when_maximized = false;
+        desk.manager.apply_settings(&settings);
+        desk.settle();
+        let content = desk.window(id).content_area();
+        assert_eq!(
+            (content.loc.x, content.size.w),
+            (usable.loc.x + 1, usable.size.w - 2),
+            "kept: a line down each side"
+        );
+        assert_eq!(desk.outer(id), usable);
+    }
+
+    #[test]
+    fn only_a_window_maximized_along_both_axes_loses_its_borders() {
+        let mut desk = Desk::new();
+        let id = desk.open();
+        desk.run(&action("maximize horizontal"));
+        let usable = output(0).usable;
+        let content = desk.window(id).content_area();
+        assert_eq!(
+            (content.loc.x, content.size.w),
+            (usable.loc.x + 1, usable.size.w - 2),
+            "still framed on its sides"
         );
     }
 

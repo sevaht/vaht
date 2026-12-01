@@ -92,13 +92,10 @@ fn the_titlebar_has_the_buttons_settings_name() {
     assert_eq!(
         maximized.bounds_of(WINDOW_COLOR),
         Some(Bounds {
-            left: BUILT_IN_METRICS.border_width,
-            top: 2 * BUILT_IN_METRICS.border_width + BUILT_IN_METRICS.titlebar_height,
-            right: maximized.width() - 1 - BUILT_IN_METRICS.border_width,
-            bottom: maximized.height()
-                - 1
-                - BUILT_IN_METRICS.taskbar_height
-                - BUILT_IN_METRICS.below_content(),
+            left: 0,
+            top: BUILT_IN_METRICS.titlebar_height,
+            right: maximized.width() - 1,
+            bottom: maximized.height() - 1 - BUILT_IN_METRICS.taskbar_height,
         }),
         "the left square is the maximize button"
     );

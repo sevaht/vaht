@@ -47,8 +47,8 @@ fn a_maximized_window_leaves_an_exclusive_panel_visible() {
         .expect("the window is shown");
     assert_eq!(
         content.bottom,
-        panel.top - 1 - BUILT_IN_METRICS.below_content(),
-        "the window's frame ends where the panel begins"
+        panel.top - 1,
+        "the window ends where the panel begins"
     );
 }
 

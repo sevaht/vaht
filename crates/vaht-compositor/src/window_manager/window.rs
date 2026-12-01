@@ -25,7 +25,7 @@ use std::fmt;
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 use vaht_ui::style::Metrics;
-use vaht_ui::{Style, Typesetter};
+use vaht_ui::{CornerRadii, Style, Typesetter};
 
 pub(crate) use alpha::{AlphaChange, WindowAlpha};
 pub(crate) use client::{ClientIcon, CommittedState, Ending, PlacementKind, RequestedState};
@@ -186,6 +186,8 @@ pub(crate) struct Window {
     dialog: Option<Dialog>,
     /// What rules exempt it from.
     exemptions: Exemptions,
+    /// Whether it has borders while maximized along both axes.
+    maximized_borders: MaximizedBorders,
     /// Counts the window while it exists.
     _tracked: Tracked,
 }
@@ -199,6 +201,22 @@ pub(crate) struct Dialog {
     /// Whether it keeps the focus from its parent while shown (a modal
     /// dialog).
     pub(crate) is_modal: bool,
+}
+
+/// Whether a window has borders while it is maximized along both axes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MaximizedBorders {
+    /// The frame's lines stay.
+    Shown,
+    /// No lines, and square corners: the titlebar alone remains.
+    Hidden,
+}
+
+impl MaximizedBorders {
+    /// Returns what the setting `hide_borders_when_maximized` asks for.
+    pub(crate) const fn of_setting(hides: bool) -> Self {
+        if hides { Self::Hidden } else { Self::Shown }
+    }
 }
 
 impl Window {
@@ -229,6 +247,7 @@ impl Window {
             focus_stealing: FocusStealing::Default,
             dialog: None,
             exemptions: Exemptions::default(),
+            maximized_borders: MaximizedBorders::Shown,
             _tracked: ledger.track(ResourceKind::Window),
         }
     }
@@ -368,11 +387,33 @@ impl Window {
             }
     }
 
+    /// Returns the frame sizes the window has when placed as `placement`,
+    /// given the style's `metrics`: no borders, and square corners, when it
+    /// is maximized along both axes and borders are hidden then.
+    fn frame_metrics(&self, metrics: Metrics, placement: &Placement) -> Metrics {
+        if self.maximized_borders == MaximizedBorders::Hidden && placement.is_fully_maximized() {
+            Metrics {
+                border_width: 0,
+                frame_corners: CornerRadii::SQUARE,
+                ..metrics
+            }
+        } else {
+            metrics
+        }
+    }
+
+    /// Hides the borders of the window while it is maximized along both
+    /// axes, or shows them; the window is placed again for it to take
+    /// effect.
+    pub(crate) const fn set_maximized_borders(&mut self, borders: MaximizedBorders) {
+        self.maximized_borders = borders;
+    }
+
     /// Returns where its content goes when its frame (if it has one when
     /// placed as `placement`) covers `outer`.
     fn content_within(&self, outer: Area, placement: &Placement, metrics: Metrics) -> Area {
         if self.is_framed_when(placement) {
-            FrameGeometry::content_within(outer, metrics)
+            FrameGeometry::content_within(outer, self.frame_metrics(metrics, placement))
         } else {
             outer
         }
@@ -405,7 +446,11 @@ impl Window {
         } else {
             FrameShape::Shaded
         };
-        FrameGeometry::around(self.content_area(), metrics, shape)
+        FrameGeometry::around(
+            self.content_area(),
+            self.frame_metrics(metrics, &self.placement),
+            shape,
+        )
     }
 
     /// Returns where the client's surface is drawn: the content location,
