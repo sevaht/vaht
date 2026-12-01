@@ -336,7 +336,7 @@ impl WindowManager {
         let id = self.windows.insert(frame, workspace, ledger);
         if let Some(window) = self.windows.get_mut(id) {
             window.set_maximized_borders(MaximizedBorders::of_setting(
-                settings.windows.frame.hide_borders_when_maximized,
+                settings.windows.frame.hide_outer_borders_when_maximized,
             ));
         }
         tracing::debug!(window = %id, "window opened");
@@ -977,7 +977,7 @@ impl WindowManager {
         for window in self.windows.iter_mut() {
             window.set_titlebar_buttons(&buttons);
             window.set_maximized_borders(MaximizedBorders::of_setting(
-                settings.windows.frame.hide_borders_when_maximized,
+                settings.windows.frame.hide_outer_borders_when_maximized,
             ));
         }
         self.resize_style = Self::resize_style(settings);
@@ -2186,7 +2186,7 @@ mod tests {
         );
         assert_eq!(desk.outer(id), usable, "the frame still fills the area");
         let mut settings = desk.config.settings.clone();
-        settings.windows.frame.hide_borders_when_maximized = false;
+        settings.windows.frame.hide_outer_borders_when_maximized = false;
         desk.manager.apply_settings(&settings);
         desk.settle();
         let content = desk.window(id).content_area();

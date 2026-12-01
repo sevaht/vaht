@@ -519,7 +519,7 @@ rest only carries the decisions out.
   vaht's when it does not. Placed once, from the size it had, a restored
   Brave stopped 23 pixels short of the taskbar and 2 short of the edge.
 - **A maximized window has no borders** (`[windows.frame]
-  hide_borders_when_maximized`, on by default), as on Windows and in GNOME;
+  hide_outer_borders_when_maximized`, on by default), as on Windows and in GNOME;
   Fluxbox keeps them. Placed maximized along both axes, a window's frame
   is its titlebar (and handle, if the frame has one) with square corners:
   the lines along the output's edge, which a stray press there would have

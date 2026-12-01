@@ -375,7 +375,7 @@ pub(crate) struct FrameSettings {
     /// outer edges, and square corners; the lines inside the frame, such as
     /// the one under the titlebar, stay: nothing at the screen's edge to press by mistake, and
     /// the edge, thrown at with the pointer, reaches the window's content.
-    pub(crate) hide_borders_when_maximized: bool,
+    pub(crate) hide_outer_borders_when_maximized: bool,
 }
 
 impl FrameSettings {
@@ -412,7 +412,7 @@ impl Default for FrameSettings {
             ],
             handle: false,
             icon: true,
-            hide_borders_when_maximized: true,
+            hide_outer_borders_when_maximized: true,
         }
     }
 }

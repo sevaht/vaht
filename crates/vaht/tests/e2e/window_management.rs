@@ -153,8 +153,10 @@ fn a_border_moves_a_floating_window() {
 #[test]
 fn a_border_drag_low_in_a_maximized_window_restores_it_under_the_pointer() {
     // With borders shown while maximized: they are the Fluxbox ones.
-    let mut desktop =
-        Desktop::with_settings(1, "[windows.frame]\nhide_borders_when_maximized = false\n");
+    let mut desktop = Desktop::with_settings(
+        1,
+        "[windows.frame]\nhide_outer_borders_when_maximized = false\n",
+    );
     desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
     let usable = usable_output(&desktop.screenshot());
     // The left border near the bottom corner: a restored window that kept

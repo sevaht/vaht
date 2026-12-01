@@ -215,7 +215,7 @@ pub(crate) enum MaximizedBorders {
 }
 
 impl MaximizedBorders {
-    /// Returns what the setting `hide_borders_when_maximized` asks for.
+    /// Returns what the setting `hide_outer_borders_when_maximized` asks for.
     pub(crate) const fn of_setting(hides: bool) -> Self {
         if hides { Self::Hidden } else { Self::Shown }
     }
