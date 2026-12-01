@@ -8,6 +8,7 @@
 
 mod blur;
 mod input;
+mod lock;
 mod logging;
 mod taskbar;
 
@@ -25,6 +26,7 @@ pub(crate) use self::input::{
     AccelProfile, AccelSpeed, ClickMethod, DeviceSettings, InputSettings, ScrollMethod, SendEvents,
     TapButtonMap,
 };
+pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
 pub(crate) use self::taskbar::{
     TaskbarAlign, TaskbarEdge, TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope,
@@ -75,6 +77,9 @@ pub(crate) struct Settings {
     pub(crate) input: InputSettings,
     /// Starting the session.
     pub(crate) session: SessionSettings,
+    /// What happens while the session is locked: screens going to sleep,
+    /// and outputs left as they are.
+    pub(crate) lock: LockSettings,
     /// X11 programs.
     pub(crate) xwayland: XwaylandSettings,
     /// vaht's IPC socket.

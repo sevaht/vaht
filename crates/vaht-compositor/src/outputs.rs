@@ -262,6 +262,37 @@ impl Outputs {
         self.configure(settings, backend)
     }
 
+    /// Adds `output`, which the backend just found, without setting
+    /// anything up: the layout is held (the session is locked). It stays
+    /// off until the outputs are set up again ([`Self::configure`]).
+    pub(crate) fn connect_held(&mut self, output: Output, backend: &mut impl OutputControl) {
+        tracing::info!(
+            output = output.name(),
+            "output connected; left off while locked"
+        );
+        backend.set_enabled(&output, false);
+        if !self.connected.contains(&output) {
+            self.connected.push(output);
+        }
+    }
+
+    /// Removes `output`, which the backend lost, without setting the rest
+    /// up again: the layout is held (the session is locked). No output
+    /// that was off comes on; if the primary output went, the next one on
+    /// is primary, and if none is left on, nothing shows until the
+    /// outputs are set up again ([`Self::configure`]).
+    pub(crate) fn disconnect_held(&mut self, output: &Output) {
+        tracing::info!(
+            output = output.name(),
+            "output disconnected; others left as they are while locked"
+        );
+        self.connected.retain(|connected| connected != output);
+        self.others.retain(|other| other != output);
+        if self.primary == *output && !self.others.is_empty() {
+            self.primary = self.others.remove(0);
+        }
+    }
+
     /// Removes `output`, which the backend lost (a monitor unplugged), and
     /// sets the rest up again. While no output is connected the layout
     /// stays as it was, showing nothing, so windows keep their places
@@ -802,6 +833,50 @@ outputs = [{ match = { connector = "eDP-1" } }, { match = { connector = "HDMI-A-
                 .apply_profile("both", &settings, &mut backend)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn while_held_a_gone_monitor_lights_no_other_until_the_outputs_are_set_up_again() {
+        // The laptop's screen is off: the profile has the television alone.
+        let (mut outputs, settings, mut backend) = laptop_with_television(
+            r#"
+[[profile]]
+name = "television"
+when_connected = [{ connector = "HDMI-A-1" }]
+outputs = [{ match = { connector = "HDMI-A-1" } }]
+"#,
+        );
+        assert_eq!(backend.off, ["eDP-1"]);
+        let television = outputs.primary().clone();
+        outputs.disconnect_held(&television);
+        assert_eq!(backend.off, ["eDP-1"], "the laptop's screen stays off");
+        assert_eq!(outputs.iter().count(), 1, "nothing else is on");
+        // Set up again (the first input, or the unlock), one comes on.
+        outputs.configure(&settings, &mut backend);
+        assert_eq!(backend.off, Vec::<String>::new());
+        assert_eq!(outputs.primary().name(), "eDP-1");
+    }
+
+    #[test]
+    fn while_held_a_monitor_connected_stays_off_until_the_outputs_are_set_up_again() {
+        let mut outputs = Outputs::in_a_row(output("eDP-1", 1920, 1080), Vec::new());
+        let settings = OutputSettings::default();
+        let mut backend = FakeBackend::default();
+        outputs.connect_held(output("HDMI-A-1", 1920, 1080), &mut backend);
+        assert_eq!(backend.off, ["HDMI-A-1"]);
+        assert_eq!(outputs.iter().count(), 1);
+        outputs.configure(&settings, &mut backend);
+        assert_eq!(backend.off, Vec::<String>::new(), "on once set up again");
+        assert_eq!(outputs.iter().count(), 2);
+    }
+
+    #[test]
+    fn while_held_the_primary_monitor_going_makes_the_next_one_on_primary() {
+        let (mut outputs, _, _) = laptop_with_television("");
+        let primary = outputs.primary().clone();
+        outputs.disconnect_held(&primary);
+        assert_ne!(*outputs.primary(), primary);
+        assert_eq!(outputs.iter().count(), 1);
     }
 
     #[test]

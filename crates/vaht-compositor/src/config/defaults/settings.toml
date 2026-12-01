@@ -196,6 +196,22 @@ autostart = []
 # nested; "always"; or "never". Emptied again when vaht exits.
 update_activation_environment = "auto"
 
+[lock]
+# While the session is locked: whether the screens go to sleep (as wlopm
+# --off puts them: still connected, so nothing is rearranged) once nobody
+# has used it for screens_off_after_seconds (1 to 3600); any input wakes
+# them.
+screens_off = true
+screens_off_after_seconds = 60
+# Whether the key press or click that wakes them does only that, and does
+# not reach the lock screen.
+swallow_waking_input = true
+# Whether a monitor connecting or going away while locked (one switched off
+# at its button looks the same as one unplugged) leaves the other outputs
+# as they are until the first input or the unlock, rather than lighting
+# another; then the outputs are set up as usual, at least one on.
+hold_outputs = true
+
 [xwayland]
 # Whether vaht starts Xwayland, so X11 programs run; read at start.
 enabled = true

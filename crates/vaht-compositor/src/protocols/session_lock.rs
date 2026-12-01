@@ -19,12 +19,14 @@ impl SessionLockHandler for Compositor {
         // Nothing an X program held stays held behind the lock.
         self.release_all_emulated();
         self.session_lock.lock(confirmation);
+        self.begin_locked_screens();
         self.settle();
         self.schedule_render();
     }
 
     fn unlock(&mut self) {
         self.session_lock.unlock();
+        self.end_locked_screens();
         self.settle();
         self.schedule_render();
     }

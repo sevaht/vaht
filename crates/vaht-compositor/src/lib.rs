@@ -41,6 +41,7 @@ mod key_chain;
 mod launcher;
 mod layers;
 mod lid;
+mod locked_screens;
 mod log_filter;
 mod log_rotation;
 mod menu;

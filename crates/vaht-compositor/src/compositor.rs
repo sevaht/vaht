@@ -98,6 +98,7 @@ use crate::ipc::IpcServer;
 use crate::launcher::Launcher;
 use crate::layers::{LayerMaps, Layers, OutputLayers};
 use crate::lid::Lid;
+use crate::locked_screens::{LockedInput, LockedScreens};
 use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
 use crate::menu::{
@@ -253,6 +254,8 @@ pub struct Compositor {
     level_indicator_timer: Option<Timer<Compositor>>,
     /// The laptop screen's backlight.
     pub(crate) brightness: Brightness,
+    /// What the screens of a locked session are doing.
+    pub(crate) locked_screens: LockedScreens,
     /// The run of frames that failed to draw, if one is going.
     render_failures: RenderFailures,
     /// Draws again after a failed frame.
@@ -524,6 +527,7 @@ impl Compositor {
             level_indicator_timer: None,
             brightness: Brightness::find(Bus::System),
             render_failures: RenderFailures::default(),
+            locked_screens: LockedScreens::default(),
             render_retry: None,
             config_banner,
             tray_grant: None,
@@ -1633,6 +1637,29 @@ impl Compositor {
         for event in events {
             let settings = &self.config.outputs;
             let changes = match event {
+                OutputEvent::Connected(output) if self.is_layout_held() => {
+                    self.hold_connected(output);
+                    continue;
+                }
+                OutputEvent::Disconnected(output) if self.is_layout_held() => {
+                    self.output_controls.power.output_gone(&output);
+                    self.output_controls.gamma.output_gone(&output);
+                    self.remember_windows_on(&output);
+                    self.hold_disconnected(&output);
+                    let metrics = self.window_manager.metrics();
+                    let window_manager = &self.window_manager;
+                    self.output_memory.note_brought(|window| {
+                        window_manager
+                            .window(window)
+                            .map(|window| window.outer_area(metrics))
+                    });
+                    continue;
+                }
+                OutputEvent::Changed(output) if self.is_layout_held() => {
+                    tracing::info!(output = output.name(), "output changed; held while locked");
+                    self.hold_changed();
+                    continue;
+                }
                 OutputEvent::Connected(output) => {
                     let changes = self
                         .outputs
@@ -1683,7 +1710,7 @@ impl Compositor {
 
     /// Puts back on `output`, plugged in again, the windows that were on it
     /// and have not been moved since.
-    fn bring_windows_back_to(&mut self, output: &Output) {
+    pub(crate) fn bring_windows_back_to(&mut self, output: &Output) {
         let geometry = Outputs::geometry(output);
         let metrics = self.window_manager.metrics();
         let window_manager = &self.window_manager;
@@ -1716,7 +1743,7 @@ impl Compositor {
     /// Follows the outputs being set up again: layer surfaces on outputs
     /// gone are closed, windows are placed again, the taskbar is laid out
     /// anew, and the hooks are told of `changes`.
-    fn follow_output_changes(&mut self, changes: &OutputChanges) {
+    pub(crate) fn follow_output_changes(&mut self, changes: &OutputChanges) {
         self.layers.close_off(&self.outputs);
         for taskbar in self.taskbars.iter_mut() {
             taskbar.invalidate();
@@ -2247,7 +2274,7 @@ impl Compositor {
 
     /// Notes that the user did something: idle timers start over, and
     /// outputs turned off come on again.
-    fn note_activity(&mut self) {
+    pub(crate) fn note_activity(&mut self) {
         self.protocols.idle_notifier.notify_activity(&self.seat);
         for output in self.output_controls.power.wake_all() {
             tracing::info!(output = output.name(), "output woken by input");
@@ -2279,6 +2306,11 @@ impl Compositor {
         // Any input is the user being there; a switch flipping is not
         // (closing the lid is the user leaving).
         if !matches!(event, InputEvent::SwitchToggle { .. }) {
+            // The input that wakes a locked session's screens may do only
+            // that.
+            if self.follow_locked_input(LockedInput::of(&event)) {
+                return;
+            }
             self.note_activity();
         }
         // A key typed right after a binding moved focus goes where it went.
@@ -2364,6 +2396,12 @@ impl Compositor {
     /// Sends a key from a virtual keyboard, read with that keyboard's own
     /// keymap (or the seat's, when it sent none).
     pub(crate) fn handle_virtual_key(&mut self, event: &VirtualKeyboardKeyEvent) {
+        if self.follow_locked_input(LockedInput::key(
+            event.key_code().raw(),
+            event.state() == KeyState::Pressed,
+        )) {
+            return;
+        }
         self.note_activity();
         self.settle();
         let device = event.device();
@@ -3251,6 +3289,10 @@ impl Compositor {
     }
 
     /// Runs one action.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per action, each handing off"
+    )]
     fn run_action(&mut self, action: &Action, context: &mut ExecutionContext<'_>) {
         tracing::debug!(%action, window = ?context.window, "running an action");
         match action {
@@ -3309,6 +3351,7 @@ impl Compositor {
             }
             Action::SaveProfileDialog => self.launcher.show_dialog("profile"),
             Action::Brightness(change) => self.change_brightness(*change),
+            Action::ScreensOff => self.put_screens_to_sleep(),
             Action::Screenshot { target, directory } => {
                 self.take_screenshot(*target, directory.as_deref(), context.window);
             }

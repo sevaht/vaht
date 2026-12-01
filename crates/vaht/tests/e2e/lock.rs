@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use vaht_test_support::{HeadlessVaht, TestClient, WINDOW_COLOR, keys};
+use vaht_test_support::{HeadlessVaht, OutputPowerControl, TestClient, WINDOW_COLOR, keys};
 
 /// The executable cargo built for these tests.
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
@@ -63,4 +63,70 @@ fn a_locker_that_dies_leaves_the_session_locked() {
     vaht.wait_for_disconnections(1);
     let shown = client.screenshot();
     assert_eq!(shown.bounds_of(WINDOW_COLOR), None, "still hidden");
+}
+
+/// Starts vaht with `lock` (the `[lock]` settings) and a client with one
+/// window, and watches the first output's power.
+fn locking_desktop(lock: &str) -> (HeadlessVaht, TestClient, OutputPowerControl) {
+    let settings = format!("[lock]\n{lock}");
+    let vaht =
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", &settings)]);
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let mut power = OutputPowerControl::connect(vaht.socket());
+    assert!(power.wait_for(true), "on to begin with");
+    (vaht, client, power)
+}
+
+#[test]
+fn locked_screens_sleep_once_unused_and_the_key_that_wakes_them_does_only_that() {
+    let (_vaht, mut client, mut power) = locking_desktop("screens_off_after_seconds = 2\n");
+    assert!(client.lock_session(LOCK_COLOR));
+    assert!(
+        power.wait_for(false),
+        "asleep once nobody used them for the wait"
+    );
+    let before = client.received_keys().len();
+    client.press_key(keys::UP);
+    assert!(power.wait_for(true), "a key wakes them");
+    client.release_key(keys::UP);
+    assert_eq!(
+        client.received_keys()[before..],
+        [] as [u32; 0],
+        "the locker did not get the key that woke them"
+    );
+    client.press_key(keys::DOWN);
+    client.release_key(keys::DOWN);
+    assert_eq!(
+        client.received_keys()[before..],
+        [keys::DOWN],
+        "awake, keys reach the locker"
+    );
+}
+
+#[test]
+fn the_key_that_wakes_locked_screens_reaches_the_locker_if_the_settings_say() {
+    let (_vaht, mut client, mut power) =
+        locking_desktop("screens_off_after_seconds = 1\nswallow_waking_input = false\n");
+    assert!(client.lock_session(LOCK_COLOR));
+    assert!(power.wait_for(false));
+    let before = client.received_keys().len();
+    client.press_key(keys::UP);
+    client.release_key(keys::UP);
+    assert!(power.wait_for(true));
+    assert_eq!(client.received_keys()[before..], [keys::UP]);
+}
+
+#[test]
+fn screens_off_puts_the_screens_to_sleep_until_any_input() {
+    let (vaht, mut client, mut power) = locking_desktop("");
+    let output = std::process::Command::new(EXECUTABLE)
+        .args(["run", "screens-off"])
+        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
+        .output()
+        .expect("vaht runs");
+    assert!(output.status.success(), "{output:?}");
+    assert!(power.wait_for(false), "asleep at once");
+    client.move_pointer_to(10, 10);
+    assert!(power.wait_for(true), "input wakes them");
 }

@@ -201,7 +201,7 @@ printf '%s\n' "${{COMPREPLY[@]}}""#,
 
     #[test]
     fn bash_offers_action_names_only_for_the_word_after_run() {
-        assert_eq!(bash_completes("vaht run scr"), ["screenshot"]);
+        assert_eq!(bash_completes("vaht run screensh"), ["screenshot"]);
         assert!(
             !bash_completes("vaht run screenshot a")
                 .iter()

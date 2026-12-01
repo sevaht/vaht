@@ -302,6 +302,26 @@ rest by name, so a setting never silently does nothing:
   draw something else; one that bound before it was turned off learns it
   only when it binds again. Blurred again only when what is behind
   changes. On the GPU only: the headless (software) backend blurs nothing.
+- `[lock]` (new): what happens while the session is locked, with any
+  locker (they all use `ext-session-lock`).
+  - `screens_off` (on) and `screens_off_after_seconds` (1 to 3600, 60):
+    the screens go to sleep once nobody has used the locked session for
+    the wait, counted from the last input, as `wlopm --off` puts them. The
+    monitors stay connected, so no profile changes and nothing is
+    rearranged; any input wakes them and the wait starts again. Programs on
+    a sleeping screen are not told to draw. A program blocking idle (a video
+    playing) does not keep locked screens awake: nobody sees it. An
+    unlocked session never sleeps by itself (`swayidle` can add that).
+  - `swallow_waking_input` (on): the key press or click that wakes the
+    screens, and its release, do only that; the lock screen does not get
+    them, so no stray character lands in the password. Off, they reach it.
+  - `hold_outputs` (on): a monitor switched off at its button looks to vaht
+    the same as one unplugged, and would make vaht light another (a laptop's
+    screen beside a television switched off for the night). While locked,
+    such a change is held: a monitor gone is dropped, one connected stays
+    off, and nothing else lights. At the first input, or the unlock, the
+    outputs are set up as usual, at least one on, to unlock on. Off, they
+    are set up at once.
 - `[logging]`: `file_size_mb` (1 to 1024) and `files` (1 to 100), the
   log file's limits (03 §4.3): `vaht.log` starts anew at each start and
   once it passes the size, the files before it kept as `vaht.log.1` (the
@@ -476,6 +496,7 @@ A command is written in one of three forms:
 | Outputs | `apply-profile <name>`, `save-profile <name>`, `save-profile-dialog`, `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a small panel shows the result; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
+| Screens | `screens-off`: puts every screen to sleep now, as `wlopm --off` does (still connected, nothing rearranged); any input wakes them. Unbound by default |
 | Style | `set-style <name>` |
 
 The complete table is generated from the `Action` enum's documentation, so it

@@ -436,6 +436,9 @@ pub(crate) enum Action {
     /// Asks for a name, in a dialog, and saves the outputs as they are now
     /// as the output profile of that name.
     SaveProfileDialog,
+    /// Puts every screen to sleep now, as `wlopm --off` does; any input
+    /// wakes them.
+    ScreensOff,
     /// Makes the laptop screen brighter, dimmer or a percent bright
     /// (`brightness up 10`, `brightness down`, `brightness set 50`).
     Brightness(BrightnessChange),
@@ -806,6 +809,7 @@ impl Action {
             "save-profile" => Ok(Self::SaveProfile(arguments.to_owned())),
             "save-profile-dialog" => without_arguments(Self::SaveProfileDialog),
             "brightness" => BrightnessChange::parse(arguments).map(Self::Brightness),
+            "screens-off" => without_arguments(Self::ScreensOff),
             "screenshot" => ScreenshotTarget::parse(arguments)
                 .map(|(target, directory)| Self::Screenshot { target, directory }),
             "cycle-profile" => without_arguments(Self::CycleProfile),
@@ -925,7 +929,7 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 72] = [
+pub const ACTION_NAMES: [&str; 73] = [
     "activate-tray-item",
     "activate-window-list-entry",
     "add-workspace",
@@ -968,6 +972,7 @@ pub const ACTION_NAMES: [&str; 72] = [
     "save-profile",
     "save-profile-dialog",
     "save-settings",
+    "screens-off",
     "screenshot",
     "send-to-output",
     "send-to-workspace",
@@ -1027,6 +1032,7 @@ impl fmt::Display for Action {
             Self::SaveProfile(name) => write!(formatter, "save-profile {name}"),
             Self::SaveProfileDialog => formatter.write_str("save-profile-dialog"),
             Self::Brightness(change) => change.fmt(formatter),
+            Self::ScreensOff => formatter.write_str("screens-off"),
             Self::Screenshot { target, directory } => match directory {
                 Some(directory) => write!(formatter, "screenshot {target} {directory}"),
                 None => write!(formatter, "screenshot {target}"),
@@ -1449,6 +1455,7 @@ mod tests {
                 target: ScreenshotTarget::Window,
                 directory: Some("/tmp/my shots".to_owned()),
             },
+            Action::ScreensOff,
             Action::Brightness(BrightnessChange::Up(5)),
             Action::Brightness(BrightnessChange::Down(10)),
             Action::Brightness(BrightnessChange::Set(50)),

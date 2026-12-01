@@ -463,10 +463,15 @@ struct Desk {
 impl Desk {
     /// Starts vaht with LEFT (800×600) and RIGHT (640×480) plugged in.
     fn new() -> Self {
+        Self::with_files(&[])
+    }
+
+    /// Starts vaht as [`Self::new`] does, with the configuration `files`.
+    fn with_files(files: &[(&str, &[u8])]) -> Self {
         let directory = tempfile::tempdir().expect("a directory for the outputs file");
         let file = directory.path().join("outputs");
         std::fs::write(&file, "LEFT 800x600\nRIGHT 640x480\n").expect("the file is written");
-        let vaht = HeadlessVaht::start_with_output_file(Path::new(EXECUTABLE), &file, &[]);
+        let vaht = HeadlessVaht::start_with_output_file(Path::new(EXECUTABLE), &file, files);
         let client = TestClient::connect(vaht.socket());
         Self {
             vaht,
@@ -485,6 +490,47 @@ impl Desk {
         std::fs::rename(&temporary, &file).expect("the file is replaced");
         self.vaht.wait_for_logged(event, seen + 1);
     }
+}
+
+/// `outputs.toml` with RIGHT off: LEFT alone is lit, as a television is
+/// beside a laptop's screen left off.
+const RIGHT_OFF: &[u8] = b"[[output]]\nmatch = { connector = \"RIGHT\" }\nenabled = false\n";
+
+/// The colour a test's locker fills its surfaces with.
+const LOCKER_COLOR: [u8; 3] = [0x30, 0x30, 0x90];
+
+#[test]
+fn while_locked_a_monitor_going_lights_no_other_until_the_first_input() {
+    let mut desk = Desk::with_files(&[("outputs.toml", RIGHT_OFF)]);
+    assert_eq!(outputs_on(&desk.vaht), ["*LEFT"]);
+    assert!(desk.client.lock_session(LOCKER_COLOR));
+    // Switched off at its button: to vaht, unplugged.
+    desk.plug("RIGHT 640x480\n", "output disconnected");
+    assert_eq!(
+        outputs_on(&desk.vaht),
+        [] as [&str; 0],
+        "nothing lights while locked"
+    );
+    let set_up = desk.vaht.logged_count("outputs set up again");
+    desk.client.move_pointer_to(10, 10);
+    desk.vaht
+        .wait_for_logged("outputs set up again", set_up + 1);
+    assert_eq!(
+        outputs_on(&desk.vaht),
+        ["*RIGHT"],
+        "at the first input, one is on, to unlock on"
+    );
+}
+
+#[test]
+fn while_locked_a_monitor_going_lights_another_at_once_if_the_settings_say() {
+    let mut desk = Desk::with_files(&[
+        ("outputs.toml", RIGHT_OFF),
+        ("settings.toml", b"[lock]\nhold_outputs = false\n"),
+    ]);
+    assert!(desk.client.lock_session(LOCKER_COLOR));
+    desk.plug("RIGHT 640x480\n", "output disconnected");
+    assert_eq!(outputs_on(&desk.vaht), ["*RIGHT"]);
 }
 
 #[test]
