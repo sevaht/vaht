@@ -849,6 +849,14 @@ impl Screen {
         }
     }
 
+    /// What a frame may put on planes. A game's buffers are rarely in the
+    /// swapchain's format, and without `ALLOW_PRIMARY_PLANE_SCANOUT_ANY`
+    /// Smithay refuses ("format doesn't match") to scan out a fullscreen
+    /// one; with it, Smithay still tests each plane assignment with the
+    /// kernel and draws the element instead if the hardware says no.
+    const FRAME_FLAGS: FrameFlags =
+        FrameFlags::DEFAULT.union(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
+
     /// Draws `scene` and sends the frame to the monitor if it changed
     /// anything; returns whether it did.
     fn render(
@@ -869,7 +877,7 @@ impl Screen {
                 renderer,
                 &elements,
                 scene::BACKGROUND_COLOR,
-                FrameFlags::DEFAULT,
+                Self::FRAME_FLAGS,
             )
             .map_err(|error| RenderError::Hardware(error.to_string()))?;
         let is_changed = !result.is_empty;
