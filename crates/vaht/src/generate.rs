@@ -44,7 +44,67 @@ pub fn completions(shell: Shell, program: Program) -> Vec<u8> {
     let name = command.get_name().to_owned();
     let mut script = Vec::new();
     clap_complete::generate(shell, &mut command, name, &mut script);
+    if shell == Shell::Bash && program == Program::Vaht {
+        script.extend_from_slice(bash_run_words(&Arguments::command()).as_bytes());
+    }
     script
+}
+
+/// Returns bash that keeps the names of actions to the first word after
+/// `vaht run`. clap's bash completion offers every value an argument takes
+/// at any position; the words after the action are its own, so files are
+/// offered there instead. It counts the words after `run`, skipping the
+/// options `command` says take a value, and leaves the rest to clap's.
+fn bash_run_words(command: &clap::Command) -> String {
+    let run = command
+        .find_subcommand("run")
+        .expect("vaht has a run subcommand");
+    let taking_values: Vec<String> = run
+        .get_arguments()
+        .chain(
+            command
+                .get_arguments()
+                .filter(|argument| argument.is_global_set()),
+        )
+        .filter(|argument| !argument.is_positional() && argument.get_action().takes_values())
+        .flat_map(|argument| {
+            argument
+                .get_long()
+                .map(|long| format!("--{long}"))
+                .into_iter()
+                .chain(argument.get_short().map(|short| format!("-{short}")))
+        })
+        .collect();
+    let options = taking_values.join("|");
+    format!(
+        r#"
+# The names of actions only for the word after `vaht run`; files after it.
+_vaht_run_words() {{
+    local index run=0 words=0
+    for ((index = 1; index < COMP_CWORD; index++)); do
+        if ((run == 0)); then
+            [[ ${{COMP_WORDS[index]}} == run ]] && run=index
+            continue
+        fi
+        case ${{COMP_WORDS[index]}} in
+            {options}) ((index++)) ;;
+            -*) ;;
+            *) ((words++)) ;;
+        esac
+    done
+    if ((run > 0 && words > 0)); then
+        mapfile -t COMPREPLY < <(compgen -f -- "${{COMP_WORDS[COMP_CWORD]}}")
+        return
+    fi
+    _vaht "$@"
+}}
+if [[ "${{BASH_VERSINFO[0]}}" -eq 4 && "${{BASH_VERSINFO[1]}}" -ge 4 || "${{BASH_VERSINFO[0]}}" -gt 4 ]]; then
+    complete -F _vaht_run_words -o nosort -o bashdefault -o default vaht
+else
+    complete -F _vaht_run_words -o bashdefault -o default vaht
+fi
+"#
+    )
 }
 
 /// Writes the man pages of every program, and of each of their
@@ -108,6 +168,57 @@ mod tests {
         );
         let audio = String::from_utf8(completions(Shell::Fish, Program::VahtAudio)).expect("text");
         assert!(audio.contains("for-profile"), "{audio}");
+    }
+
+    /// Returns what bash completes for the command line `line`, cursor at
+    /// its end, with vaht's completion loaded.
+    fn bash_completes(line: &str) -> Vec<String> {
+        let script =
+            std::env::temp_dir().join(format!("vaht-completion-{}.bash", std::process::id()));
+        std::fs::write(&script, completions(Shell::Bash, Program::Vaht)).expect("written");
+        let program = format!(
+            r#"source '{}'
+read -ra COMP_WORDS <<<"$LINE"
+[[ $LINE == *" " ]] && COMP_WORDS+=("")
+COMP_CWORD=$((${{#COMP_WORDS[@]}} - 1)); COMP_LINE=$LINE; COMP_POINT=${{#LINE}}
+_vaht_run_words vaht "${{COMP_WORDS[COMP_CWORD]}}" "${{COMP_WORDS[COMP_CWORD-1]}}"
+printf '%s\n' "${{COMPREPLY[@]}}""#,
+            script.display()
+        );
+        let output = std::process::Command::new("bash")
+            .args(["-c", &program])
+            .env("LINE", line)
+            .current_dir(std::env::temp_dir())
+            .output()
+            .expect("bash runs");
+        std::fs::remove_file(&script).expect("the script just written");
+        String::from_utf8(output.stdout)
+            .expect("text")
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn bash_offers_action_names_only_for_the_word_after_run() {
+        assert_eq!(bash_completes("vaht run scr"), ["screenshot"]);
+        assert!(
+            !bash_completes("vaht run screenshot a")
+                .iter()
+                .any(|word| word == "apply-profile"),
+            "the action's own words are not actions"
+        );
+        assert!(
+            !bash_completes("vaht run --window 3 set-layer a")
+                .iter()
+                .any(|word| word == "apply-profile"),
+            "an option's value is not the action"
+        );
+        assert!(
+            bash_completes("vaht --json run --window 3 scr")
+                .iter()
+                .any(|word| word == "screenshot")
+        );
     }
 
     #[test]

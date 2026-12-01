@@ -122,8 +122,9 @@ pub enum Subcommand {
     Live(LiveCommand),
 }
 
-/// The words of a command for `vaht run`: any text is taken (a whole command
-/// may be one quoted word), and the names of actions are what shells offer.
+/// The first word of a command for `vaht run`: any text is taken (a whole
+/// command may be one quoted word), and the names of actions are what
+/// shells offer for it; the words after it are offered nothing of these.
 #[derive(Debug, Clone, Copy)]
 struct ActionWords;
 
@@ -181,15 +182,13 @@ pub enum LiveCommand {
         /// focused window by default.
         #[arg(long)]
         window: Option<u64>,
-        /// The command and its arguments.
-        #[arg(
-            required = true,
-            trailing_var_arg = true,
-            allow_hyphen_values = true,
-            value_parser = ActionWords,
-            hide_possible_values = true
-        )]
-        command: Vec<String>,
+        /// The action, such as `workspace`, or the whole command quoted as
+        /// one word (`"workspace 2"`).
+        #[arg(value_parser = ActionWords, hide_possible_values = true)]
+        action: String,
+        /// What the action is given, such as `2`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        arguments: Vec<String>,
     },
     /// Lists the windows, topmost first: id, workspace (`*` for every
     /// one), state, application id and title.
@@ -386,8 +385,16 @@ impl LiveCommand {
     pub fn to_request(&self) -> vaht_ipc::Request {
         match self {
             Self::Version => vaht_ipc::Request::Version {},
-            Self::Run { window, command } => vaht_ipc::Request::Run {
-                command: command.join(" "),
+            Self::Run {
+                window,
+                action,
+                arguments,
+            } => vaht_ipc::Request::Run {
+                command: std::iter::once(action)
+                    .chain(arguments)
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
                 window: *window,
             },
             Self::Windows => vaht_ipc::Request::Windows {},
