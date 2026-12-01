@@ -22,9 +22,11 @@
 //! (R-X3). The event loop only watches a duplicate of the display's
 //! descriptor to wake up, and clients are dispatched after every wake-up.
 
+use std::cell::Cell;
 use std::fmt;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use jiff::Zoned;
@@ -33,6 +35,7 @@ use smithay::backend::input::{
     KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, Switch,
     SwitchState, SwitchToggleEvent as _,
 };
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::desktop::utils::send_frames_surface_tree;
 use smithay::desktop::{
@@ -85,7 +88,7 @@ use crate::config::{
 };
 use crate::config_banner::ConfigBanner;
 use crate::cursor::Cursor;
-use crate::event_source::{self, EndingSource, EventSource, Timer};
+use crate::event_source::{self, EndingSource, EventSource, GpuWait, Timer};
 use crate::execution::{ExecutionContext, Press};
 use crate::focus_target::FocusTarget;
 use crate::frame_pacing::FramePacing;
@@ -328,8 +331,8 @@ pub struct Compositor {
     pub(crate) pick: Option<Pick>,
     /// The signals vaht handles, registered with the event loop.
     _signals: EventSource<Self>,
-    /// Waits for the GPU to deliver each screenshot's pixels.
-    screenshot_timers: Vec<Timer<Self>>,
+    /// What waits for the GPU to finish drawing a capture.
+    gpu_waits: Vec<GpuWait<Self>>,
     /// Where the thread saving a screenshot reports back.
     screenshot_reports: calloop::channel::Sender<SavedScreenshot>,
     /// Receives what a thread saving a screenshot reports.
@@ -579,7 +582,7 @@ impl Compositor {
             ipc,
             pick: None,
             _signals: signals,
-            screenshot_timers: Vec::new(),
+            gpu_waits: Vec::new(),
             screenshot_reports,
             _screenshot_reports_source: screenshot_reports_source,
         };
@@ -4171,14 +4174,48 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// How long the GPU is given to deliver a screenshot's pixels before
-    /// they are read: a frame, so reading them waits for nothing.
-    const SCREENSHOT_READBACK_DELAY: Duration = Duration::from_millis(20);
+    /// Calls `then` once the GPU has reached `point`, without holding up
+    /// the compositor meanwhile: a capture drawn is not read, nor its
+    /// buffer given to a client, before. If the wait cannot be set up,
+    /// waits here instead: late is better than never.
+    pub(crate) fn when_gpu_done(
+        &mut self,
+        point: &SyncPoint,
+        then: impl FnOnce(&mut Self) + 'static,
+    ) {
+        self.gpu_waits.retain(|wait| !wait.is_done());
+        let work = Rc::new(Cell::new(Some(then)));
+        let waiting = Rc::clone(&work);
+        match GpuWait::until(
+            &self.loop_handle,
+            &self.ledger,
+            point.clone(),
+            move |state| {
+                if let Some(then) = waiting.take() {
+                    then(state);
+                }
+            },
+        ) {
+            Ok(wait) => self.gpu_waits.push(wait),
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "could not wait for the GPU on the event loop; waiting here"
+                );
+                if point.wait().is_err() {
+                    tracing::warn!("the GPU did not finish");
+                }
+                if let Some(then) = work.take() {
+                    then(self);
+                }
+            }
+        }
+    }
 
     /// Takes a screenshot of `target` (of `window`, for the window ones)
     /// and saves it in `directory`, or the default one. Nothing here waits
     /// for the GPU or encodes an image: the pixels are asked for now, read
-    /// a frame later, and encoded and written by a thread, as a stall
+    /// once the GPU has them, and encoded and written by a thread, as a stall
     /// holds up everything, a key's release among it, and a program
     /// repeating the key until it sees that repeats it.
     fn take_screenshot(
@@ -4209,22 +4246,8 @@ impl Compositor {
             file_name,
             pending,
         };
-        self.screenshot_timers.retain(|timer| !timer.has_fired());
-        match Timer::once(
-            &self.loop_handle,
-            &self.ledger,
-            Self::SCREENSHOT_READBACK_DELAY,
-            move |state: &mut Self| state.finish_screenshot(job),
-        ) {
-            Ok(timer) => self.screenshot_timers.push(timer),
-            Err(error) => {
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "screenshot not saved"
-                );
-                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
-            }
-        }
+        let drawn = job.pending.drawn();
+        self.when_gpu_done(&drawn, move |state| state.finish_screenshot(job));
     }
 
     /// Reads the pixels of `job`'s screenshot, which the GPU has had a
@@ -4830,6 +4853,19 @@ enum PendingShots {
     Window(PendingCapture),
     /// Each output's.
     Outputs(Vec<PendingOutput>),
+}
+
+impl PendingShots {
+    /// Returns when the GPU has drawn all of it: its last part, drawn after
+    /// the others by the same renderer.
+    fn drawn(&self) -> SyncPoint {
+        match self {
+            Self::Window(image) => image.drawn(),
+            Self::Outputs(parts) => parts
+                .last()
+                .map_or_else(SyncPoint::signaled, |part| part.image.drawn()),
+        }
+    }
 }
 
 /// One output's part of a screenshot on its way.

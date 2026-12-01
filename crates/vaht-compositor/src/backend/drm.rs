@@ -37,6 +37,7 @@ use smithay::backend::renderer::ExportMem;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::multigpu::gbm::GbmGlesBackend;
 use smithay::backend::renderer::multigpu::{GpuManager, MultiRenderer};
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{Bind, ImportDma as _, Renderer as _};
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session as _};
@@ -863,7 +864,7 @@ impl DrmBackend {
         scene: &Scene<'_>,
         view: &CaptureView,
         dmabuf: &mut Dmabuf,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<SyncPoint, CaptureError> {
         let mut renderer = self
             .renderer()
             .map_err(|error| CaptureError::Draw(error.to_string()))?;

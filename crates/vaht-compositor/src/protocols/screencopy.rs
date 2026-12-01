@@ -29,6 +29,7 @@ use smithay::reexports::wayland_server::{
 use smithay::utils::{Physical, Rectangle, Size, Transform};
 
 use crate::Compositor;
+use crate::backend::PendingCapture;
 use crate::capture::{CaptureError, CaptureView, CapturedImage};
 use crate::client::ClientState;
 
@@ -217,12 +218,13 @@ impl Compositor {
     }
 
     /// Returns the picture of `view`, the one taken before if nothing that
-    /// shows has changed since, else a new drawing of it, kept.
-    fn shared_memory_image(
+    /// shows has changed since, else a new drawing of it, whose pixels the
+    /// GPU is still delivering.
+    fn shared_memory_picture(
         &mut self,
         view: &CaptureView,
         draws_pointer: bool,
-    ) -> Result<Arc<CapturedImage>, CaptureError> {
+    ) -> Result<Picture, CaptureError> {
         let changes = self.scene_changes;
         // The pointer moves without the scene changing: its pictures are
         // not kept.
@@ -235,26 +237,21 @@ impl Compositor {
             && kept.changes == changes
         {
             tracing::debug!(output = name, "a screen copy is the last one again");
-            return Ok(Arc::clone(&kept.image));
+            return Ok(Picture::Kept(Arc::clone(&kept.image)));
         }
-        let image =
-            Arc::new(self.with_capture_scene(draws_pointer, |backend, scene| {
-                backend.capture(scene, view)
-            })?);
-        if let Some(name) = name {
-            self.protocols.screencopies.last.insert(
-                name,
-                KeptImage {
-                    changes,
-                    image: Arc::clone(&image),
-                },
-            );
-        }
-        Ok(image)
+        let pending = self.with_capture_scene(draws_pointer, |backend, scene| {
+            backend.begin_capture(scene, view)
+        })?;
+        Ok(Picture::Coming {
+            pending,
+            keep_as: name.map(|name| (name, changes)),
+        })
     }
 
     /// Draws `frame`'s output into the client's `buffer`, and tells it the
-    /// image is ready (with the damage, if `reports_damage`) or failed.
+    /// image is ready (with the damage, if `reports_damage`) or failed:
+    /// once the GPU is done with it, not before, and without the
+    /// compositor waiting for that.
     fn copy_screen(
         &mut self,
         frame: &ZwlrScreencopyFrameV1,
@@ -269,30 +266,76 @@ impl Compositor {
             return;
         };
         let view = CaptureView::Output(output);
-        let drawn = if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(buffer) {
-            if data.region.is_some() {
-                Err(CaptureError::Draw(
-                    "a region is copied to shared memory only".to_owned(),
-                ))
-            } else {
-                let mut dmabuf = dmabuf.clone();
-                self.with_capture_scene(data.draws_pointer, |backend, scene| {
-                    backend.capture_into(scene, &view, &mut dmabuf)
-                })
+        let (region, size) = (data.region, data.size);
+        let report = {
+            let frame = frame.clone();
+            move |drawn: Result<(), CaptureError>| {
+                Self::report_copy(&frame, size, reports_damage, drawn);
             }
-        } else {
-            self.shared_memory_image(&view, data.draws_pointer)
-                .and_then(|image| {
-                    let (pixels, width, height) = cut(&image, data.region)?;
-                    crate::shared_memory::write_frame(buffer, &pixels, width, height)
-                        .map_err(CaptureError::Write)
-                })
         };
+        if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(buffer) {
+            if region.is_some() {
+                report(Err(CaptureError::Draw(
+                    "a region is copied to shared memory only".to_owned(),
+                )));
+                return;
+            }
+            let mut dmabuf = dmabuf.clone();
+            let drawn = self.with_capture_scene(data.draws_pointer, |backend, scene| {
+                backend.capture_into(scene, &view, &mut dmabuf)
+            });
+            match drawn {
+                Ok(point) => self.when_gpu_done(&point, move |_state| report(Ok(()))),
+                Err(error) => report(Err(error)),
+            }
+            return;
+        }
+        let buffer = buffer.clone();
+        let write = move |image: &CapturedImage| {
+            let (pixels, width, height) = cut(image, region)?;
+            crate::shared_memory::write_frame(&buffer, &pixels, width, height)
+                .map_err(CaptureError::Write)
+        };
+        match self.shared_memory_picture(&view, data.draws_pointer) {
+            Ok(Picture::Kept(image)) => report(write(&image)),
+            Ok(Picture::Coming { pending, keep_as }) => {
+                let drawn = pending.drawn();
+                self.when_gpu_done(&drawn, move |state| {
+                    match state.backend.finish_capture(pending) {
+                        Ok(image) => {
+                            let image = Arc::new(image);
+                            if let Some((name, changes)) = keep_as {
+                                state.protocols.screencopies.last.insert(
+                                    name,
+                                    KeptImage {
+                                        changes,
+                                        image: Arc::clone(&image),
+                                    },
+                                );
+                            }
+                            report(write(&image));
+                        }
+                        Err(error) => report(Err(error)),
+                    }
+                });
+            }
+            Err(error) => report(Err(error)),
+        }
+    }
+
+    /// Tells `frame`'s client its image, of `size`, is ready (with the
+    /// damage, if `reports_damage`), or that it failed, as `drawn` says.
+    fn report_copy(
+        frame: &ZwlrScreencopyFrameV1,
+        size: Size<i32, Physical>,
+        reports_damage: bool,
+        drawn: Result<(), CaptureError>,
+    ) {
         match drawn {
             Ok(()) => {
                 frame.flags(zwlr_screencopy_frame_v1::Flags::empty());
                 if reports_damage && frame.version() >= 2 {
-                    frame.damage(0, 0, unsigned(data.size.w), unsigned(data.size.h));
+                    frame.damage(0, 0, unsigned(size.w), unsigned(size.h));
                 }
                 let time = crate::presentation::now();
                 let seconds = time.as_secs();
@@ -311,6 +354,20 @@ impl Compositor {
             }
         }
     }
+}
+
+/// A picture of an output for a shared-memory copy.
+enum Picture {
+    /// The one taken before, which nothing since has changed.
+    Kept(Arc<CapturedImage>),
+    /// A new drawing, whose pixels are on their way.
+    Coming {
+        /// Its pixels.
+        pending: PendingCapture,
+        /// The output's name and the changes the scene had had, to keep
+        /// the picture by, unless the pointer is in it.
+        keep_as: Option<(String, u64)>,
+    },
 }
 
 /// An output, the part of its image a frame covers (all of it when none),

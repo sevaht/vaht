@@ -13,6 +13,7 @@ mod winit;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::{Format, Fourcc};
 use smithay::backend::renderer::gles::GlesTexture;
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{ExportMem, ImportMemWl, Texture as _};
 use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
@@ -98,16 +99,27 @@ type FinishCapture = Box<dyn FnOnce(&mut Backend) -> Result<CapturedImage, Captu
 pub(crate) struct PendingCapture {
     /// Takes the pixels from the backend that drew it.
     finish: FinishCapture,
+    /// When the GPU has drawn it.
+    drawn: SyncPoint,
 }
 
 impl PendingCapture {
-    /// Returns a capture that `finish` completes.
+    /// Returns a capture the GPU has drawn when `drawn` is reached, that
+    /// `finish` completes.
     fn new(
+        drawn: SyncPoint,
         finish: impl FnOnce(&mut Backend) -> Result<CapturedImage, CaptureError> + 'static,
     ) -> Self {
         Self {
             finish: Box::new(finish),
+            drawn,
         }
+    }
+
+    /// Returns when the GPU has drawn it: reading its pixels then waits
+    /// for little or nothing.
+    pub(crate) fn drawn(&self) -> SyncPoint {
+        self.drawn.clone()
     }
 }
 
@@ -296,7 +308,8 @@ impl Backend {
             Self::Winit(backend) => {
                 let pending =
                     capture::begin_capture::<_, GlesTexture>(backend.renderer(), scene, view)?;
-                Ok(PendingCapture::new(move |backend| match backend {
+                let drawn = pending.drawn();
+                Ok(PendingCapture::new(drawn, move |backend| match backend {
                     Self::Winit(backend) => capture::finish_capture(backend.renderer(), &pending),
                     Self::Headless(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
                 }))
@@ -307,7 +320,8 @@ impl Backend {
                     scene,
                     view,
                 )?;
-                Ok(PendingCapture::new(move |backend| match backend {
+                let drawn = pending.drawn();
+                Ok(PendingCapture::new(drawn, move |backend| match backend {
                     Self::Headless(backend) => {
                         capture::finish_capture(backend.renderer(), &pending)
                     }
@@ -316,27 +330,13 @@ impl Backend {
             }
             Self::Drm(backend) => {
                 let pending = backend.begin_capture(scene, view)?;
-                Ok(PendingCapture::new(move |backend| match backend {
+                let drawn = pending.drawn();
+                Ok(PendingCapture::new(drawn, move |backend| match backend {
                     Self::Drm(backend) => backend.finish_capture(&pending),
                     Self::Winit(_) | Self::Headless(_) => Err(CaptureError::BackendChanged),
                 }))
             }
         }
-    }
-
-    /// Draws `scene` as `view` shows it and returns its pixels, waiting for
-    /// the GPU to deliver them: for what must have them at once.
-    ///
-    /// # Errors
-    ///
-    /// Returns why the image could not be made.
-    pub(crate) fn capture(
-        &mut self,
-        scene: &Scene<'_>,
-        view: &CaptureView,
-    ) -> Result<CapturedImage, CaptureError> {
-        let pending = self.begin_capture(scene, view)?;
-        self.finish_capture(pending)
     }
 
     /// Returns the pixels of a capture begun with [`Self::begin_capture`];
@@ -384,7 +384,7 @@ impl Backend {
         scene: &Scene<'_>,
         view: &CaptureView,
         dmabuf: &mut Dmabuf,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<SyncPoint, CaptureError> {
         match self {
             Self::Drm(backend) => backend.capture_into(scene, view, dmabuf),
             Self::Winit(_) | Self::Headless(_) => Err(CaptureError::Draw(

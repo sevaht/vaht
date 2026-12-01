@@ -246,10 +246,15 @@ came since). Work that cannot be short goes off the thread: a screenshot's
 pixels are asked of the GPU, read a frame later (so nothing waits for it)
 and encoded and written by a thread of its own.
 
-Still on the thread, known: the shared-memory copies for screen sharing and
-recording read the GPU's pixels back at once, and the GPU-buffer copies wait
-for the GPU to finish, once per captured frame; wallpapers and icons are
-decoded where they are first needed.
+Waiting for the GPU is not done on the thread either: a capture's drawing
+returns a sync point, and `GpuWait` calls the work that follows (reading the
+pixels, handing a GPU buffer to a client, telling it the frame is ready)
+when the GPU reaches it: through the fence's file descriptor on the event
+loop, or by looking every millisecond where a fence cannot be exported. This
+holds for screenshots and for both recording protocols, whether they copy
+into shared memory or draw into a client's GPU buffer. What remains on the
+thread is the copy of the finished pixels out of the GPU's buffer (a memory
+copy), and decoding wallpapers and icons where they are first needed.
 
 ## 5. Resolved questions
 

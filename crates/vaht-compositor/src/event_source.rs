@@ -21,6 +21,7 @@ use calloop::futures::{Scheduler, executor};
 use calloop::timer::{TimeoutAction, Timer as LoopTimer};
 use calloop::{InsertError, LoopHandle, RegistrationToken};
 use futures_util::{Stream, StreamExt};
+use smithay::backend::renderer::sync::SyncPoint;
 
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 
@@ -196,6 +197,93 @@ impl<State: 'static> Timer<State> {
     #[must_use]
     pub fn has_fired(&self) -> bool {
         self.fired.get()
+    }
+}
+
+/// Work that waits for the GPU to reach a point, and runs once it has.
+///
+/// Waiting on the event loop thread would hold up everything else for as
+/// long as the GPU takes; here the loop carries on, and is told: through
+/// the point's fence, when it can be exported as a file descriptor, else by
+/// looking again every millisecond.
+#[derive(Debug)]
+pub struct GpuWait<State: 'static> {
+    /// What calls the work.
+    _source: EventSource<State>,
+    /// Whether the work has run.
+    done: Rc<Cell<bool>>,
+}
+
+impl<State: 'static> GpuWait<State> {
+    /// How long a point without a fence to wait on is left between looks.
+    const LOOK_EVERY: Duration = Duration::from_millis(1);
+
+    /// Calls `then` once the GPU has reached `point`, unless dropped first;
+    /// the next turn of the loop, if it already has.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the wait could not be registered.
+    pub fn until(
+        handle: &LoopHandle<'static, State>,
+        ledger: &ResourceLedger,
+        point: SyncPoint,
+        then: impl FnOnce(&mut State) + 'static,
+    ) -> Result<Self, calloop::Error> {
+        let mut then = Some(then);
+        let done = Rc::new(Cell::new(false));
+        let done_in_callback = Rc::clone(&done);
+        let fence = if point.is_reached() {
+            None
+        } else {
+            point.export()
+        };
+        let source = match fence {
+            Some(fence) => EventSource::insert(
+                handle,
+                ledger,
+                calloop::generic::Generic::new(
+                    fence,
+                    calloop::Interest::READ,
+                    calloop::Mode::OneShot,
+                ),
+                move |_readiness, _fence, state| {
+                    done_in_callback.set(true);
+                    if let Some(then) = then.take() {
+                        then(state);
+                    }
+                    Ok(calloop::PostAction::Remove)
+                },
+            )
+            .map_err(|error| error.error)?,
+            None => EventSource::insert(
+                handle,
+                ledger,
+                LoopTimer::from_duration(Duration::ZERO),
+                move |_deadline, (), state| {
+                    if !point.is_reached() {
+                        return TimeoutAction::ToDuration(Self::LOOK_EVERY);
+                    }
+                    done_in_callback.set(true);
+                    if let Some(then) = then.take() {
+                        then(state);
+                    }
+                    TimeoutAction::Drop
+                },
+            )
+            .map_err(|error| error.error)?,
+        };
+        Ok(Self {
+            _source: source,
+            done,
+        })
+    }
+
+    /// Returns whether the work has run; the wait can then be dropped
+    /// (outside its own work).
+    #[must_use]
+    pub fn is_done(&self) -> bool {
+        self.done.get()
     }
 }
 
@@ -406,6 +494,8 @@ type NextItem<Item> = (Option<Item>, PendingStream<Item>);
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use calloop::EventLoop;
     use calloop::ping::make_ping;
 
@@ -416,6 +506,165 @@ mod tests {
 
     /// How long a test waits for a timer it expects to have fired.
     const TIMER_WAIT: Duration = Duration::from_millis(50);
+
+    /// A fence a test signals, that can be polled and, if it has one,
+    /// waited for through a descriptor.
+    #[derive(Debug)]
+    struct TestFence {
+        /// Whether the fence is signaled.
+        is_signaled: std::sync::atomic::AtomicBool,
+        /// What becomes readable when it is.
+        reader: std::os::fd::OwnedFd,
+        /// Whether it can be exported.
+        is_exportable: bool,
+    }
+
+    impl smithay::backend::renderer::sync::Fence for TestFence {
+        fn is_signaled(&self) -> bool {
+            self.is_signaled.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn wait(&self) -> Result<(), smithay::backend::renderer::sync::Interrupted> {
+            Ok(())
+        }
+
+        fn is_exportable(&self) -> bool {
+            self.is_exportable
+        }
+
+        fn export(&self) -> Option<std::os::fd::OwnedFd> {
+            self.is_exportable
+                .then(|| self.reader.try_clone().ok())
+                .flatten()
+        }
+    }
+
+    /// Returns a point that is reached when the returned function is
+    /// called, and whether it has a descriptor to be waited for by.
+    fn point(is_exportable: bool) -> (SyncPoint, impl FnOnce()) {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let fence = Arc::new(TestFence {
+            is_signaled: std::sync::atomic::AtomicBool::new(false),
+            reader: std::os::fd::OwnedFd::from(reader),
+            is_exportable,
+        });
+        let signal = Arc::clone(&fence);
+        let point = SyncPoint::from(ArcFence(fence));
+        (point, move || {
+            signal
+                .is_signaled
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            std::io::Write::write_all(&mut writer, b"x").expect("written");
+        })
+    }
+
+    /// Lets a shared test fence be a sync point.
+    #[derive(Debug)]
+    struct ArcFence(Arc<TestFence>);
+
+    impl smithay::backend::renderer::sync::Fence for ArcFence {
+        fn is_signaled(&self) -> bool {
+            self.0.is_signaled()
+        }
+
+        fn wait(&self) -> Result<(), smithay::backend::renderer::sync::Interrupted> {
+            self.0.wait()
+        }
+
+        fn is_exportable(&self) -> bool {
+            self.0.is_exportable()
+        }
+
+        fn export(&self) -> Option<std::os::fd::OwnedFd> {
+            self.0.export()
+        }
+    }
+
+    #[rstest::rstest]
+    fn work_waiting_for_the_gpu_runs_once_it_is_reached(
+        #[values(false, true)] is_exportable: bool,
+    ) {
+        let mut event_loop: EventLoop<'static, Events> =
+            EventLoop::try_new().expect("an event loop");
+        let ledger = ResourceLedger::new();
+        let (point, reach) = point(is_exportable);
+        let wait = GpuWait::until(
+            &event_loop.handle(),
+            &ledger,
+            point,
+            |events: &mut Events| {
+                events.push("reached");
+            },
+        )
+        .expect("the wait registers");
+        let mut events = Events::new();
+
+        event_loop
+            .dispatch(TIMER_WAIT, &mut events)
+            .expect("dispatch");
+        assert!(events.is_empty(), "not before: {events:?}");
+        assert!(!wait.is_done());
+
+        reach();
+        for _ in 0..20 {
+            event_loop
+                .dispatch(TIMER_WAIT, &mut events)
+                .expect("dispatch");
+            if wait.is_done() {
+                break;
+            }
+        }
+        assert_eq!(events, ["reached"]);
+        assert!(wait.is_done());
+        event_loop
+            .dispatch(TIMER_WAIT, &mut events)
+            .expect("dispatch");
+        assert_eq!(events, ["reached"], "once");
+    }
+
+    #[test]
+    fn work_waiting_for_a_point_already_reached_runs_on_the_next_turn() {
+        let mut event_loop: EventLoop<'static, Events> =
+            EventLoop::try_new().expect("an event loop");
+        let ledger = ResourceLedger::new();
+        let wait = GpuWait::until(
+            &event_loop.handle(),
+            &ledger,
+            SyncPoint::signaled(),
+            |events: &mut Events| events.push("reached"),
+        )
+        .expect("the wait registers");
+        let mut events = Events::new();
+        event_loop
+            .dispatch(TIMER_WAIT, &mut events)
+            .expect("dispatch");
+        assert_eq!(events, ["reached"]);
+        assert!(wait.is_done());
+    }
+
+    #[test]
+    fn work_waiting_for_the_gpu_does_not_run_once_dropped() {
+        let mut event_loop: EventLoop<'static, Events> =
+            EventLoop::try_new().expect("an event loop");
+        let ledger = ResourceLedger::new();
+        let (point, reach) = point(true);
+        let wait = GpuWait::until(
+            &event_loop.handle(),
+            &ledger,
+            point,
+            |events: &mut Events| {
+                events.push("reached");
+            },
+        )
+        .expect("the wait registers");
+        drop(wait);
+        reach();
+        let mut events = Events::new();
+        event_loop
+            .dispatch(TIMER_WAIT, &mut events)
+            .expect("dispatch");
+        assert_eq!(events, Events::new());
+    }
 
     #[test]
     fn a_source_fires_while_held_and_is_removed_when_dropped() {

@@ -139,6 +139,16 @@ pub(crate) struct PendingImage<Mapping> {
     width: usize,
     /// Its height, in pixels.
     height: usize,
+    /// When the GPU has drawn it.
+    drawn: SyncPoint,
+}
+
+impl<Mapping> PendingImage<Mapping> {
+    /// Returns when the GPU has drawn the image: reading its pixels then
+    /// waits for little or nothing.
+    pub(crate) fn drawn(&self) -> SyncPoint {
+        self.drawn.clone()
+    }
 }
 
 /// Draws what `scene` shows on `output` with `renderer` into an image of
@@ -168,7 +178,7 @@ where
         .map_err(CaptureError::renderer)?;
     let elements = view.elements(scene, renderer);
     let mut framebuffer = renderer.bind(&mut target).map_err(CaptureError::renderer)?;
-    let _drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
+    let drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
     let region = Rectangle::from_size((size.w, size.h).into());
     let mapping = renderer
         .copy_framebuffer(&framebuffer, region, Fourcc::Argb8888)
@@ -177,6 +187,7 @@ where
         mapping,
         width,
         height,
+        drawn,
     })
 }
 
@@ -205,9 +216,10 @@ where
 }
 
 /// Draws what `scene` shows on `output` with `renderer` straight into
-/// `target`, a client's GPU buffer, and waits until the GPU is done, so
-/// the client never reads half a frame. Nothing is copied through the
-/// CPU: screen sharing and recording at full rate cost the GPU alone.
+/// `target`, a client's GPU buffer, and returns when the GPU will be done:
+/// the client must not read the buffer before, or it reads half a frame.
+/// Nothing is copied through the CPU: screen sharing and recording at full
+/// rate cost the GPU alone.
 ///
 /// # Errors
 ///
@@ -218,7 +230,7 @@ pub(crate) fn draw_capture_into<R, Target>(
     scene: &Scene<'_>,
     view: &CaptureView,
     target: &mut Target,
-) -> Result<(), CaptureError>
+) -> Result<SyncPoint, CaptureError>
 where
     R: SceneRenderer + Bind<Target>,
     R::TextureId: Send + Clone + 'static,
@@ -226,9 +238,7 @@ where
 {
     let elements = view.elements(scene, renderer);
     let mut framebuffer = renderer.bind(target).map_err(CaptureError::renderer)?;
-    let sync = render_view(renderer, &mut framebuffer, &elements, view)?;
-    sync.wait()
-        .map_err(|_interrupted| CaptureError::Draw("the GPU did not finish".to_owned()))
+    render_view(renderer, &mut framebuffer, &elements, view)
 }
 
 /// Draws `elements` of `view` into `framebuffer`, turned as it is;
@@ -369,12 +379,27 @@ impl ImageCopyCaptureHandler for Compositor {
             let drawn = self.with_capture_scene(session.draw_cursor(), |backend, scene| {
                 backend.capture_into(scene, &view, &mut dmabuf)
             });
-            ScreenCapture::finish(frame, drawn, transform, time);
+            match drawn {
+                // The client reads the buffer once the GPU is done with it.
+                Ok(point) => self.when_gpu_done(&point, move |_state| {
+                    ScreenCapture::finish(frame, Ok(()), transform, time);
+                }),
+                Err(error) => ScreenCapture::finish(frame, Err(error), transform, time),
+            }
         } else {
-            let image = self.with_capture_scene(session.draw_cursor(), |backend, scene| {
-                backend.capture(scene, &view)
+            let begun = self.with_capture_scene(session.draw_cursor(), |backend, scene| {
+                backend.begin_capture(scene, &view)
             });
-            ScreenCapture::fill(frame, image, transform, time);
+            match begun {
+                Ok(pending) => {
+                    let drawn = pending.drawn();
+                    self.when_gpu_done(&drawn, move |state| {
+                        let image = state.backend.finish_capture(pending);
+                        ScreenCapture::fill(frame, image, transform, time);
+                    });
+                }
+                Err(error) => ScreenCapture::fill(frame, Err(error), transform, time),
+            }
         }
     }
 }
