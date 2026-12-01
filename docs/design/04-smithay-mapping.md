@@ -518,6 +518,15 @@ rest only carries the decisions out.
   fills the whole area when it draws its own frame and the area inside
   vaht's when it does not. Placed once, from the size it had, a restored
   Brave stopped 23 pixels short of the taskbar and 2 short of the edge.
+- **A maximized window dragged is restored under the pointer.** Moving a
+  maximized or tiled window floats it first, at its floating size, the
+  pointer at the same fraction across it. Down its height, it keeps its top
+  (so a window grabbed by its titlebar stays where its titlebar was) unless
+  the pointer is lower than the smaller window reaches, and then the
+  pointer keeps the same fraction of its height. A press far down a
+  maximized window (a border near its bottom corner, or Alt and a drag
+  anywhere) once restored it with the pointer far below it, still dragging
+  a window the pointer was no longer over.
 - **Frames that fail.** A frame that cannot be drawn or queued (a GPU reset
   after a driver fault or a suspend) is tried again after 16 ms, then at
   growing intervals to a quarter of a second, with one warning for a run

@@ -222,8 +222,11 @@ fn a_connection_is_open_while_any_copy_of_its_socket_is() {
         .spawn()
         .expect("sleep runs");
     drop(socket);
-    // Another connection's answer means vaht has read what came before.
+    // Another connection asks and goes; once vaht has seen that one end,
+    // it has read everything that came before it, the first connection's
+    // closed copy included.
     assert!(matches!(ask(&vaht, &["version"]), Reply::Version { .. }));
+    vaht.wait_for_ipc_disconnections(1);
     assert_eq!(
         vaht.logged_count("IPC client gone"),
         1,

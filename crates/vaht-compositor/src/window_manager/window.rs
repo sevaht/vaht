@@ -838,7 +838,10 @@ impl Window {
     /// Makes the window float where it is, so it can be moved or resized by
     /// hand. For a move with the pointer at `pointer`, a window that was
     /// maximized or tiled goes back to its floating size, the pointer at
-    /// the same place across it.
+    /// the same place across it, and as far below its top as it was, or, if
+    /// that is below the smaller window, at the same fraction of its height:
+    /// grabbed by its titlebar, a window keeps its top; grabbed anywhere
+    /// lower (Alt and a drag), it must not leave the pointer beneath it.
     fn float(&mut self, pointer: Option<Point<f64, Logical>>, metrics: Metrics) {
         if self.placement == Placement::Floating {
             return;
@@ -848,6 +851,12 @@ impl Window {
             Some(pointer) => {
                 let restore = self.placement.restore_area(current);
                 let across = (pointer.x - f64::from(current.loc.x)) / f64::from(current.size.w);
+                let down = (pointer.y - f64::from(current.loc.y)).max(0.0);
+                let offset_down = if down < f64::from(restore.size.h) {
+                    down
+                } else {
+                    down / f64::from(current.size.h) * f64::from(restore.size.h)
+                };
                 #[expect(
                     clippy::cast_possible_truncation,
                     reason = "an offset within a window's width fits in i32"
@@ -855,10 +864,18 @@ impl Window {
                 let offset = (across * f64::from(restore.size.w)).round() as i32;
                 #[expect(
                     clippy::cast_possible_truncation,
+                    reason = "an offset within a window's height fits in i32"
+                )]
+                let offset_down = offset_down.round() as i32;
+                #[expect(
+                    clippy::cast_possible_truncation,
                     reason = "pointer coordinates fit in i32"
                 )]
-                let left = pointer.x.round() as i32 - offset;
-                Rectangle::new((left, current.loc.y).into(), restore.size)
+                let (left, top) = (
+                    pointer.x.round() as i32 - offset,
+                    pointer.y.round() as i32 - offset_down,
+                );
+                Rectangle::new((left, top).into(), restore.size)
             }
             None => current,
         };

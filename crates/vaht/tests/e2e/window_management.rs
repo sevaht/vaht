@@ -115,6 +115,93 @@ fn dragging_a_maximized_window_by_its_top_pixel_drags_it_rather_than_resizing() 
     assert!(dragged.top > maximized.top, "moved down: {dragged:?}");
 }
 
+/// Returns whether `point` is over the frame `content` is in, borders and
+/// titlebar included.
+fn is_over_frame_of(content: Bounds, point: (u32, u32)) -> bool {
+    let metrics = BUILT_IN_METRICS;
+    (content.left - metrics.border_width..=content.right + metrics.border_width).contains(&point.0)
+        && (content.top - metrics.above_content()..=content.bottom + metrics.below_content())
+            .contains(&point.1)
+}
+
+#[test]
+fn a_border_moves_a_floating_window() {
+    let mut desktop = Desktop::with_windows(1);
+    let before = desktop.content().expect("the window is shown");
+    let left_border = (
+        before.left - BUILT_IN_METRICS.border_width,
+        u32::midpoint(before.top, before.bottom),
+    );
+    desktop.client.drag(
+        left_border,
+        (left_border.0 + 150, left_border.1 + 80),
+        BUTTON_LEFT,
+    );
+    let after = desktop.content().expect("the window is shown");
+    assert_eq!(
+        (after.left - before.left, after.top - before.top),
+        (150, 80),
+        "moved by as much as the pointer"
+    );
+}
+
+#[test]
+fn a_border_drag_low_in_a_maximized_window_restores_it_under_the_pointer() {
+    let mut desktop = Desktop::with_windows(1);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
+    let usable = usable_output(&desktop.screenshot());
+    // The left border near the bottom corner: a restored window that kept
+    // its top would be shorter than the pointer is low, and be left behind.
+    let from = (0, usable.bottom - 15);
+    let to = (from.0 + 200, from.1 - 60);
+    desktop.client.drag(from, to, BUTTON_LEFT);
+    let dragged = desktop.content().expect("the window is shown");
+    assert!(
+        is_over_frame_of(dragged, to),
+        "the pointer at {to:?} is not over the window {dragged:?}"
+    );
+}
+
+#[test]
+fn an_alt_drag_low_in_a_maximized_window_keeps_the_pointer_in_the_window_it_restores() {
+    let mut desktop = Desktop::with_windows(1);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
+    let maximized = desktop.content().expect("the window is shown");
+    let usable = usable_output(&desktop.screenshot());
+    let from = (maximized.left + 100, usable.bottom - 15);
+    let to = (from.0 + 60, from.1 - 40);
+    desktop.client.hold_alt();
+    desktop.client.drag(from, to, BUTTON_LEFT);
+    desktop.client.release_modifiers();
+    let dragged = desktop.content().expect("the window is shown");
+    assert!(
+        dragged.bottom < maximized.bottom,
+        "restored to a smaller size: {dragged:?}"
+    );
+    assert!(
+        is_over_frame_of(dragged, to),
+        "the pointer at {to:?} is not over the window {dragged:?}"
+    );
+}
+
+#[test]
+fn a_press_on_the_titlebar_keeps_the_window_top_where_it_was_when_restoring() {
+    // Grabbed by the titlebar, a window's restored top stays at the top of
+    // the area it was maximized in, as it always did.
+    let mut desktop = Desktop::with_windows(1);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::UP]);
+    let maximized = desktop.content().expect("the window is shown");
+    let titlebar = (
+        maximized.left + (maximized.right - maximized.left) / 2,
+        BUILT_IN_METRICS.titlebar_height / 2,
+    );
+    desktop
+        .client
+        .drag(titlebar, (titlebar.0 + 30, titlebar.1), BUTTON_LEFT);
+    let dragged = desktop.content().expect("the window is shown");
+    assert_eq!(dragged.top, maximized.top, "the same top: {dragged:?}");
+}
+
 #[test]
 fn clicking_the_edge_of_a_maximized_window_leaves_it_maximized() {
     let mut desktop = Desktop::with_windows(1);
