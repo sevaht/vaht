@@ -234,6 +234,23 @@ rolling writer only rotates by time, which doesn't bound disk use.
 
 ---
 
+### 4.5 Work that holds the event loop up
+
+Everything between two waits for events runs on one thread, so work that
+takes long delays all else: a key's release (a program repeating the key
+until it sees the release then repeats it), a frame, a client. Each event
+source's handler is timed (`EventSource::insert`), as is the work after each
+wait, and one over 16 ms (about a frame at 60 Hz) is logged at `warn` with
+the source's type and its time, at most once a second (with how many more
+came since). Work that cannot be short goes off the thread: a screenshot's
+pixels are asked of the GPU, read a frame later (so nothing waits for it)
+and encoded and written by a thread of its own.
+
+Still on the thread, known: the shared-memory copies for screen sharing and
+recording read the GPU's pixels back at once, and the GPU-buffer copies wait
+for the GPU to finish, once per captured frame; wallpapers and icons are
+decoded where they are first needed.
+
 ## 5. Resolved questions
 
 1. **File sink:** 10 MB × 5 files, plus a rotation at each start.

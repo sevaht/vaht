@@ -51,7 +51,7 @@ use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource as _};
-use smithay::utils::{IsAlive as _, Logical, Point, Rectangle, SERIAL_COUNTER, Serial};
+use smithay::utils::{IsAlive as _, Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Transform};
 use smithay::wayland::compositor::{get_parent, is_sync_subsurface};
 use smithay::wayland::dmabuf::DmabufGlobal;
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat as _;
@@ -64,7 +64,7 @@ use vaht_ui::Typesetter;
 
 use crate::backend::RenderError;
 use crate::backend::{
-    Backend, BackendChoice, BackendError, OutputEvent, TopWindow, virtual_terminal,
+    Backend, BackendChoice, BackendError, OutputEvent, PendingCapture, TopWindow, virtual_terminal,
 };
 use crate::backlight::BrightnessChange;
 use crate::brightness::Brightness;
@@ -85,7 +85,7 @@ use crate::config::{
 };
 use crate::config_banner::ConfigBanner;
 use crate::cursor::Cursor;
-use crate::event_source::{EndingSource, EventSource, Timer};
+use crate::event_source::{self, EndingSource, EventSource, Timer};
 use crate::execution::{ExecutionContext, Press};
 use crate::focus_target::FocusTarget;
 use crate::frame_pacing::FramePacing;
@@ -117,7 +117,7 @@ use crate::scene::{
     Backdrop, Drawn, FrameTextures, Outline, PointerTarget, Scene, SnapOverlay, WindowPart,
     WindowTarget,
 };
-use crate::screenshot::{OutputShot, Screenshot, ScreenshotTarget};
+use crate::screenshot::{OutputShot, Screenshot, ScreenshotTarget, Shots};
 use crate::session_environment::{self, LiveSessionSettings};
 use crate::session_lock::SessionLock;
 use crate::signals::ProcessSignals;
@@ -328,6 +328,8 @@ pub struct Compositor {
     pub(crate) pick: Option<Pick>,
     /// The signals vaht handles, registered with the event loop.
     _signals: EventSource<Self>,
+    /// Waits for the GPU to deliver each screenshot's pixels.
+    screenshot_timers: Vec<Timer<Self>>,
     /// Where the thread saving a screenshot reports back.
     screenshot_reports: calloop::channel::Sender<SavedScreenshot>,
     /// Receives what a thread saving a screenshot reports.
@@ -356,7 +358,9 @@ impl Compositor {
             event_loop
                 .dispatch(None, &mut compositor)
                 .map_err(RunError::WaitForEvents)?;
+            let started = Instant::now();
             compositor.finish_pass(&mut display)?;
+            event_source::hold::note("the work after each wait for events", started.elapsed());
         }
         compositor.quiesce(&mut event_loop, &mut display)?;
         compositor.update_activation_environment(true);
@@ -575,6 +579,7 @@ impl Compositor {
             ipc,
             pick: None,
             _signals: signals,
+            screenshot_timers: Vec::new(),
             screenshot_reports,
             _screenshot_reports_source: screenshot_reports_source,
         };
@@ -4166,9 +4171,16 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Saves a screenshot of `target` (every output, the one the pointer is
-    /// on, or the focused `window`, with its frame or without) in
-    /// `directory`, or the usual one, and shows where it went.
+    /// How long the GPU is given to deliver a screenshot's pixels before
+    /// they are read: a frame, so reading them waits for nothing.
+    const SCREENSHOT_READBACK_DELAY: Duration = Duration::from_millis(20);
+
+    /// Takes a screenshot of `target` (of `window`, for the window ones)
+    /// and saves it in `directory`, or the default one. Nothing here waits
+    /// for the GPU or encodes an image: the pixels are asked for now, read
+    /// a frame later, and encoded and written by a thread, as a stall
+    /// holds up everything, a key's release among it, and a program
+    /// repeating the key until it sees that repeats it.
     fn take_screenshot(
         &mut self,
         target: ScreenshotTarget,
@@ -4176,11 +4188,13 @@ impl Compositor {
         window: Option<WindowId>,
     ) {
         let bounds = self.pointer_output_bounds();
-        let Ok(shot) = self.shoot(target, window).inspect_err(|message| {
-            tracing::warn!(%target, message, "screenshot not saved");
-        }) else {
-            self.announce_level_on("Screenshot not saved".to_owned(), bounds);
-            return;
+        let pending = match self.begin_shoot(target, window) {
+            Ok(pending) => pending,
+            Err(message) => {
+                tracing::warn!(%target, message, "screenshot not saved");
+                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+                return;
+            }
         };
         let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
         let directory = directory.map_or_else(
@@ -4188,19 +4202,60 @@ impl Compositor {
             |given| Screenshot::directory_named(given, &home),
         );
         let file_name = Screenshot::file_name(&Zoned::now());
-        // Encoding and writing take most of a second; the compositor, busy
-        // with them, would hold up the key's release, and a program
-        // repeating the key until it sees that would repeat it.
+        let job = ScreenshotJob {
+            target,
+            bounds,
+            directory,
+            file_name,
+            pending,
+        };
+        self.screenshot_timers.retain(|timer| !timer.has_fired());
+        match Timer::once(
+            &self.loop_handle,
+            &self.ledger,
+            Self::SCREENSHOT_READBACK_DELAY,
+            move |state: &mut Self| state.finish_screenshot(job),
+        ) {
+            Ok(timer) => self.screenshot_timers.push(timer),
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "screenshot not saved"
+                );
+                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+            }
+        }
+    }
+
+    /// Reads the pixels of `job`'s screenshot, which the GPU has had a
+    /// frame to deliver, and has a thread encode and save it.
+    fn finish_screenshot(&mut self, job: ScreenshotJob) {
+        let ScreenshotJob {
+            target,
+            bounds,
+            directory,
+            file_name,
+            pending,
+        } = job;
+        let shots = match self.finish_shoot(pending) {
+            Ok(shots) => shots,
+            Err(message) => {
+                tracing::warn!(%target, message, "screenshot not saved");
+                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+                return;
+            }
+        };
         let reports = self.screenshot_reports.clone();
         let spawned = std::thread::Builder::new()
             .name("screenshot".to_owned())
             .spawn(move || {
-                let result = shot.save(&directory, &file_name).map_err(|error| {
-                    match std::error::Error::source(&error) {
+                let result = shots
+                    .into_screenshot()
+                    .and_then(|shot| shot.save(&directory, &file_name))
+                    .map_err(|error| match std::error::Error::source(&error) {
                         Some(cause) => format!("{error}: {cause}"),
                         None => error.to_string(),
-                    }
-                });
+                    });
                 // The compositor having stopped, there is no one to tell.
                 if reports
                     .send(SavedScreenshot {
@@ -4238,18 +4293,19 @@ impl Compositor {
         }
     }
 
-    /// Returns the image of `target`, as the screen shows it now: the
-    /// focused `window` alone, or the outputs it names laid out as they are.
+    /// Draws what `target` shows as the screen shows it now (the focused
+    /// `window` alone, or the outputs it names laid out as they are), and
+    /// asks for the pixels without waiting for them.
     ///
     /// # Errors
     ///
     /// Returns why not, for a person: no window is focused, or an image
     /// could not be drawn.
-    fn shoot(
+    fn begin_shoot(
         &mut self,
         target: ScreenshotTarget,
         window: Option<WindowId>,
-    ) -> Result<Screenshot, String> {
+    ) -> Result<PendingShots, String> {
         let part = match target {
             ScreenshotTarget::Window => Some(WindowPart::Content),
             ScreenshotTarget::FramedWindow => Some(WindowPart::Framed),
@@ -4260,9 +4316,9 @@ impl Compositor {
                 .and_then(|id| self.window_capture_view(id, part))
                 .ok_or_else(|| "no window is focused".to_owned())?;
             let image = self
-                .with_capture_scene(false, |backend, scene| backend.capture(scene, &view))
+                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
                 .map_err(|error| error.to_string())?;
-            return Screenshot::of(&image).map_err(|error| error.to_string());
+            return Ok(PendingShots::Window(image));
         }
         let outputs: Vec<Output> = if target == ScreenshotTarget::Output {
             vec![
@@ -4274,20 +4330,50 @@ impl Compositor {
         } else {
             self.outputs.iter().cloned().collect()
         };
-        let mut shots = Vec::with_capacity(outputs.len());
+        let mut parts = Vec::with_capacity(outputs.len());
         for output in outputs {
             let view = CaptureView::Output(output.clone());
             let image = self
-                .with_capture_scene(false, |backend, scene| backend.capture(scene, &view))
+                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
                 .map_err(|error| error.to_string())?;
-            shots.push(OutputShot {
+            parts.push(PendingOutput {
                 image,
                 area: Outputs::geometry(&output),
                 scale: output.current_scale().fractional_scale(),
                 transform: output.current_transform(),
             });
         }
-        Screenshot::of_outputs(&shots).map_err(|error| error.to_string())
+        Ok(PendingShots::Outputs(parts))
+    }
+
+    /// Reads the pixels of what [`Self::begin_shoot`] drew.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not, for a person.
+    fn finish_shoot(&mut self, pending: PendingShots) -> Result<Shots, String> {
+        match pending {
+            PendingShots::Window(image) => self
+                .backend
+                .finish_capture(image)
+                .map(Shots::Window)
+                .map_err(|error| error.to_string()),
+            PendingShots::Outputs(parts) => parts
+                .into_iter()
+                .map(|part| {
+                    Ok(OutputShot {
+                        image: self
+                            .backend
+                            .finish_capture(part.image)
+                            .map_err(|error| error.to_string())?,
+                        area: part.area,
+                        scale: part.scale,
+                        transform: part.transform,
+                    })
+                })
+                .collect::<Result<_, String>>()
+                .map(Shots::Outputs),
+        }
     }
 
     /// Returns where screenshots go unless a directory is given.
@@ -4736,6 +4822,40 @@ pub struct RunOptions {
     /// Which events are recorded, which `vaht log-filter` changes; none
     /// when vaht runs without logging of its own (tests).
     pub log_filter: Option<LogFilterHandle>,
+}
+
+/// A screenshot drawn, whose pixels are on their way.
+enum PendingShots {
+    /// A window's.
+    Window(PendingCapture),
+    /// Each output's.
+    Outputs(Vec<PendingOutput>),
+}
+
+/// One output's part of a screenshot on its way.
+struct PendingOutput {
+    /// Its pixels.
+    image: PendingCapture,
+    /// Where the output is in the layout, in logical pixels.
+    area: Rectangle<i32, Logical>,
+    /// How much larger than logical pixels its image is.
+    scale: f64,
+    /// How its monitor is turned.
+    transform: Transform,
+}
+
+/// A screenshot taken and waiting for its pixels.
+struct ScreenshotJob {
+    /// What was shot.
+    target: ScreenshotTarget,
+    /// Where on the screens to say how it went.
+    bounds: Rectangle<i32, Logical>,
+    /// Where it is saved.
+    directory: PathBuf,
+    /// What it is called.
+    file_name: String,
+    /// Its pixels, on their way.
+    pending: PendingShots,
 }
 
 /// How saving a screenshot went, as its thread reports it.

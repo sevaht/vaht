@@ -90,6 +90,31 @@ pub(crate) struct OutputShot {
     pub(crate) transform: Transform,
 }
 
+/// What a screenshot is made of, as captured: a window's image, or each
+/// output's.
+#[derive(Debug)]
+pub(crate) enum Shots {
+    /// One window's image.
+    Window(CapturedImage),
+    /// The outputs', laid out as they are.
+    Outputs(Vec<OutputShot>),
+}
+
+impl Shots {
+    /// Returns the screenshot they make: composing it is work for a thread
+    /// that is not the compositor's.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not: there is no output, or an image has no size.
+    pub(crate) fn into_screenshot(self) -> Result<Screenshot, ScreenshotError> {
+        match self {
+            Self::Window(image) => Screenshot::of(&image),
+            Self::Outputs(shots) => Screenshot::of_outputs(&shots),
+        }
+    }
+}
+
 /// Why a screenshot could not be saved.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ScreenshotError {

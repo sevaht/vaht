@@ -3,7 +3,7 @@
 //! A client (grim, the screen-sharing portal, OBS, vaht's own tests) asks
 //! for an output's image and hands vaht a shared-memory buffer. The
 //! backend draws the scene again with its own renderer into an image of
-//! its own ([`draw_capture`]), reads the pixels back, and vaht copies them
+//! its own ([`begin_capture`]), reads the pixels back ([`finish_capture`]), and vaht copies them
 //! into the client's buffer ([`crate::shared_memory`]). Drawing with the
 //! backend's renderer is what lets windows drawn on the GPU show; every
 //! backend runs the same function, so the software one tests it. A capture
@@ -130,18 +130,30 @@ pub(crate) struct CapturedImage {
     pub(crate) height: usize,
 }
 
+/// A capture drawn, whose pixels the GPU is still delivering: reading them
+/// before it is done would make the caller wait for it.
+pub(crate) struct PendingImage<Mapping> {
+    /// Where the pixels arrive.
+    mapping: Mapping,
+    /// Its width, in pixels.
+    width: usize,
+    /// Its height, in pixels.
+    height: usize,
+}
+
 /// Draws what `scene` shows on `output` with `renderer` into an image of
-/// the renderer's own, and reads it back.
+/// the renderer's own and asks the GPU for its pixels, without waiting for
+/// them: [`finish_capture`] takes them once they are there.
 ///
 /// # Errors
 ///
 /// Returns an error if the output has no mode, or the scene could not be
 /// drawn or read back.
-pub(crate) fn draw_capture<R, Target>(
+pub(crate) fn begin_capture<R, Target>(
     renderer: &mut R,
     scene: &Scene<'_>,
     view: &CaptureView,
-) -> Result<CapturedImage, CaptureError>
+) -> Result<PendingImage<R::TextureMapping>, CaptureError>
 where
     R: SceneRenderer + Offscreen<Target> + Bind<Target> + ExportMem,
     R::TextureId: Send + Clone + 'static,
@@ -156,20 +168,39 @@ where
         .map_err(CaptureError::renderer)?;
     let elements = view.elements(scene, renderer);
     let mut framebuffer = renderer.bind(&mut target).map_err(CaptureError::renderer)?;
-    // Reading the frame back below waits for the GPU to finish it.
     let _drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
     let region = Rectangle::from_size((size.w, size.h).into());
     let mapping = renderer
         .copy_framebuffer(&framebuffer, region, Fourcc::Argb8888)
         .map_err(CaptureError::renderer)?;
+    Ok(PendingImage {
+        mapping,
+        width,
+        height,
+    })
+}
+
+/// Returns the image [`begin_capture`] asked for. Waits for the GPU if it
+/// is not done with it, so call this a frame or so later.
+///
+/// # Errors
+///
+/// Returns an error if the pixels could not be read.
+pub(crate) fn finish_capture<R: ExportMem>(
+    renderer: &mut R,
+    pending: &PendingImage<R::TextureMapping>,
+) -> Result<CapturedImage, CaptureError>
+where
+    R::Error: Send + Sync + 'static,
+{
     let pixels = renderer
-        .map_texture(&mapping)
+        .map_texture(&pending.mapping)
         .map_err(CaptureError::renderer)?
         .to_vec();
     Ok(CapturedImage {
         pixels,
-        width,
-        height,
+        width: pending.width,
+        height: pending.height,
     })
 }
 
@@ -248,7 +279,8 @@ impl ScreenCapture {
                     CaptureError::Write(_) => CaptureFailureReason::BufferConstraints,
                     CaptureError::EmptyOutput
                     | CaptureError::Renderer(_)
-                    | CaptureError::Draw(_) => CaptureFailureReason::Unknown,
+                    | CaptureError::Draw(_)
+                    | CaptureError::BackendChanged => CaptureFailureReason::Unknown,
                 };
                 frame.fail(reason);
             }
@@ -439,6 +471,10 @@ pub(crate) enum CaptureError {
     /// The client's buffer could not be written.
     #[error("could not write the client's buffer")]
     Write(#[source] SharedMemoryError),
+
+    /// The backend that drew the capture is not the one asked for it.
+    #[error("the backend changed before the capture was read")]
+    BackendChanged,
 }
 
 impl CaptureError {

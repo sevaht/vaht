@@ -33,6 +33,7 @@ use smithay::backend::drm::{
 use smithay::backend::egl::context::ContextPriority;
 use smithay::backend::input::InputEvent;
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
+use smithay::backend::renderer::ExportMem;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::multigpu::gbm::GbmGlesBackend;
 use smithay::backend::renderer::multigpu::{GpuManager, MultiRenderer};
@@ -59,7 +60,7 @@ use self::plan::{GpuQuirks, TopWindow};
 use self::scanout::Scanout;
 use super::{BackendError, OutputEvent, RenderError, RenderPass};
 use crate::Compositor;
-use crate::capture::{self, CaptureError, CaptureView, CapturedImage};
+use crate::capture::{self, CaptureError, CaptureView, CapturedImage, PendingImage};
 use crate::config::{HdrRequest, InputSettings, OutputMode, Vrr};
 use crate::event_source::{EventSource, Timer};
 use crate::gamma::GammaRamps;
@@ -869,24 +870,41 @@ impl DrmBackend {
         capture::draw_capture_into(&mut renderer, scene, view, dmabuf)
     }
 
-    /// Draws `scene` as `output` shows it, for a screenshot.
+    /// Draws `scene` as `output` shows it, for a screenshot, and asks the
+    /// GPU for the pixels.
     ///
     /// # Errors
     ///
     /// Returns why the image could not be made.
-    pub(crate) fn capture(
+    pub(crate) fn begin_capture(
         &mut self,
         scene: &Scene<'_>,
         view: &CaptureView,
-    ) -> Result<CapturedImage, CaptureError> {
+    ) -> Result<PendingImage<<DrmRenderer<'static> as ExportMem>::TextureMapping>, CaptureError>
+    {
         let mut renderer = self
             .renderer()
             .map_err(|error| CaptureError::Draw(error.to_string()))?;
-        capture::draw_capture::<_, smithay::backend::renderer::gles::GlesTexture>(
+        capture::begin_capture::<_, smithay::backend::renderer::gles::GlesTexture>(
             &mut renderer,
             scene,
             view,
         )
+    }
+
+    /// Returns the pixels of a capture begun with [`Self::begin_capture`].
+    ///
+    /// # Errors
+    ///
+    /// Returns why they could not be read.
+    pub(crate) fn finish_capture(
+        &mut self,
+        pending: &PendingImage<<DrmRenderer<'static> as ExportMem>::TextureMapping>,
+    ) -> Result<CapturedImage, CaptureError> {
+        let mut renderer = self
+            .renderer()
+            .map_err(|error| CaptureError::Draw(error.to_string()))?;
+        capture::finish_capture(&mut renderer, pending)
     }
 }
 

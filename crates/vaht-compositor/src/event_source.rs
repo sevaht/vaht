@@ -15,7 +15,7 @@ use std::cell::Cell;
 use std::fmt;
 use std::pin::Pin;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use calloop::futures::{Scheduler, executor};
 use calloop::timer::{TimeoutAction, Timer as LoopTimer};
@@ -23,6 +23,60 @@ use calloop::{InsertError, LoopHandle, RegistrationToken};
 use futures_util::{Stream, StreamExt};
 
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
+
+/// Noticing work that holds the event loop up.
+///
+/// Everything vaht does between two waits for events runs on one thread,
+/// so work that takes long delays all else: a key's release, a frame, a
+/// client. Each source's handler is timed, and one that takes longer than
+/// [`hold::LIMIT`] is logged with the source's type, at most once a second.
+pub(crate) mod hold {
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+
+    /// How long work may hold the loop up unremarked: about a frame at 60
+    /// Hz.
+    pub(crate) const LIMIT: Duration = Duration::from_millis(16);
+
+    /// The most often one is logged.
+    const EVERY: Duration = Duration::from_secs(1);
+
+    thread_local! {
+        /// When one was last logged, and how many came since.
+        static LAST: Cell<Option<(Instant, u32)>> = const { Cell::new(None) };
+    }
+
+    /// Logs that `what` held the loop up for `took`, if that is long
+    /// enough to remark on and one was not logged just now.
+    pub(crate) fn note(what: &str, took: Duration) {
+        if took < LIMIT {
+            return;
+        }
+        let now = Instant::now();
+        let skipped = LAST.with(|last| match last.get() {
+            Some((then, skipped)) if now.duration_since(then) < EVERY => {
+                last.set(Some((then, skipped + 1)));
+                None
+            }
+            Some((_, skipped)) => {
+                last.set(Some((now, 0)));
+                Some(skipped)
+            }
+            None => {
+                last.set(Some((now, 0)));
+                Some(0)
+            }
+        });
+        if let Some(skipped) = skipped {
+            tracing::warn!(
+                what,
+                took_ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                also_slow_since_last = skipped,
+                "work held the event loop up"
+            );
+        }
+    }
+}
 
 /// A source registered with the event loop for as long as this value lives.
 ///
@@ -56,11 +110,19 @@ impl<State: 'static> EventSource<State> {
         Source: calloop::EventSource + 'static,
         Callback: FnMut(Source::Event, &mut Source::Metadata, &mut State) -> Source::Ret + 'static,
     {
+        let name = std::any::type_name::<Source>();
+        let mut callback = callback;
+        let timed = move |event, metadata: &mut Source::Metadata, state: &mut State| {
+            let started = Instant::now();
+            let returned = callback(event, metadata, state);
+            hold::note(name, started.elapsed());
+            returned
+        };
         #[expect(
             clippy::disallowed_methods,
             reason = "EventSource is the one place allowed to register sources"
         )]
-        let token = handle.insert_source(source, callback)?;
+        let token = handle.insert_source(source, timed)?;
         Ok(Self {
             handle: handle.clone(),
             token,

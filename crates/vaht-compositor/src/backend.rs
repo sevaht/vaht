@@ -91,6 +91,26 @@ pub(crate) enum Backend {
     Drm(Box<DrmBackend>),
 }
 
+/// Takes a capture's pixels from the backend that drew it.
+type FinishCapture = Box<dyn FnOnce(&mut Backend) -> Result<CapturedImage, CaptureError>>;
+
+/// A screenshot drawn, whose pixels the GPU is still delivering.
+pub(crate) struct PendingCapture {
+    /// Takes the pixels from the backend that drew it.
+    finish: FinishCapture,
+}
+
+impl PendingCapture {
+    /// Returns a capture that `finish` completes.
+    fn new(
+        finish: impl FnOnce(&mut Backend) -> Result<CapturedImage, CaptureError> + 'static,
+    ) -> Self {
+        Self {
+            finish: Box::new(finish),
+        }
+    }
+}
+
 impl Backend {
     /// Starts the backend `choice` asks for.
     ///
@@ -260,8 +280,52 @@ impl Backend {
         }
     }
 
-    /// Draws what `scene` shows on `output` with this backend's renderer,
-    /// for a screenshot or a screen recording.
+    /// Draws `scene` as `view` shows it, for a screenshot, and asks for
+    /// its pixels without waiting for them: [`Self::finish_capture`] takes
+    /// them a frame later, when the GPU is done.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the image could not be made.
+    pub(crate) fn begin_capture(
+        &mut self,
+        scene: &Scene<'_>,
+        view: &CaptureView,
+    ) -> Result<PendingCapture, CaptureError> {
+        match self {
+            Self::Winit(backend) => {
+                let pending =
+                    capture::begin_capture::<_, GlesTexture>(backend.renderer(), scene, view)?;
+                Ok(PendingCapture::new(move |backend| match backend {
+                    Self::Winit(backend) => capture::finish_capture(backend.renderer(), &pending),
+                    Self::Headless(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
+                }))
+            }
+            Self::Headless(backend) => {
+                let pending = capture::begin_capture::<_, Image<'static, 'static>>(
+                    backend.renderer(),
+                    scene,
+                    view,
+                )?;
+                Ok(PendingCapture::new(move |backend| match backend {
+                    Self::Headless(backend) => {
+                        capture::finish_capture(backend.renderer(), &pending)
+                    }
+                    Self::Winit(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
+                }))
+            }
+            Self::Drm(backend) => {
+                let pending = backend.begin_capture(scene, view)?;
+                Ok(PendingCapture::new(move |backend| match backend {
+                    Self::Drm(backend) => backend.finish_capture(&pending),
+                    Self::Winit(_) | Self::Headless(_) => Err(CaptureError::BackendChanged),
+                }))
+            }
+        }
+    }
+
+    /// Draws `scene` as `view` shows it and returns its pixels, waiting for
+    /// the GPU to deliver them: for what must have them at once.
     ///
     /// # Errors
     ///
@@ -271,15 +335,21 @@ impl Backend {
         scene: &Scene<'_>,
         view: &CaptureView,
     ) -> Result<CapturedImage, CaptureError> {
-        match self {
-            Self::Winit(backend) => {
-                capture::draw_capture::<_, GlesTexture>(backend.renderer(), scene, view)
-            }
-            Self::Headless(backend) => {
-                capture::draw_capture::<_, Image<'static, 'static>>(backend.renderer(), scene, view)
-            }
-            Self::Drm(backend) => backend.capture(scene, view),
-        }
+        let pending = self.begin_capture(scene, view)?;
+        self.finish_capture(pending)
+    }
+
+    /// Returns the pixels of a capture begun with [`Self::begin_capture`];
+    /// waits for the GPU if it is not done, so call it a frame or so later.
+    ///
+    /// # Errors
+    ///
+    /// Returns why they could not be read.
+    pub(crate) fn finish_capture(
+        &mut self,
+        pending: PendingCapture,
+    ) -> Result<CapturedImage, CaptureError> {
+        (pending.finish)(self)
     }
 
     /// Returns the `linux-dmabuf` feedback clients start from, on the DRM
