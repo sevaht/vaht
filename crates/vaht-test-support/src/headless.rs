@@ -388,6 +388,21 @@ impl HeadlessVaht {
         });
     }
 
+    /// Waits until vaht has noticed `count` IPC connections end.
+    ///
+    /// Dropping a connection's socket does not end it while a copy is
+    /// open: a test's sockets are copied into every program another test
+    /// thread starts, for the moment until that program begins. Stopping
+    /// vaht before it noticed would count a connection that is open as
+    /// left behind.
+    ///
+    /// # Panics
+    ///
+    /// Panics if that does not happen in time.
+    pub fn wait_for_ipc_disconnections(&self, count: usize) {
+        self.wait_for_logged("IPC client gone", count);
+    }
+
     /// Stops vaht with SIGTERM and returns its log.
     ///
     /// # Panics
@@ -629,15 +644,15 @@ impl ExitReport {
         }
     }
 
-    /// Saves the whole log for a failure to be read after the test run's
-    /// output has scrolled away; returns where it is, for the failure to
-    /// say.
-    fn save_log(&self) -> String {
+    /// Fails the test with `message`, first saving the whole log under it
+    /// (if this report is a real one), for the failure to be read after the
+    /// test run's output has scrolled away; the message says where.
+    fn fail(&self, message: &str) -> ! {
         if self.is_saved_on_failure {
-            save_failure_log(None, &self.log).display().to_string()
-        } else {
-            "not saved (a report made up by a test)".to_owned()
+            let path = save_failure_log(Some(message), &self.log);
+            panic!("{message}\nthe log is in {}", path.display());
         }
+        panic!("{message}\nthe log is not saved (a report made up by a test)");
     }
 
     /// Returns the open descriptor count vaht logged last at `moment`, if
@@ -666,11 +681,9 @@ impl ExitReport {
     pub fn assert_nothing_left_behind(&self) {
         for kind in CLIENT_RESOURCES {
             let live = self.live_count(kind);
-            assert!(
-                live == 0,
-                "{kind} left behind ({live}); the log is in {}",
-                self.save_log()
-            );
+            if live != 0 {
+                self.fail(&format!("{kind} left behind ({live})"));
+            }
         }
         let at_start = self.descriptors("at start");
         for (moment, count) in [
@@ -681,16 +694,15 @@ impl ExitReport {
             ("at exit", Some(self.descriptors("at exit"))),
         ] {
             let Some(count) = count else { continue };
-            assert!(
-                count == at_start,
-                "descriptors leaked: {at_start} at start, {count} {moment}; \
-                 opened since and still open: {:?}; the log is in {}\n\
-                 at start:\n{}\n{moment}:\n{}",
-                self.descriptors_added("at start", moment),
-                self.save_log(),
-                self.descriptor_census("at start"),
-                self.descriptor_census(moment),
-            );
+            if count != at_start {
+                self.fail(&format!(
+                    "descriptors leaked: {at_start} at start, {count} {moment}; \
+                     opened since and still open: {:?}\nat start:\n{}\n{moment}:\n{}",
+                    self.descriptors_added("at start", moment),
+                    self.descriptor_census("at start"),
+                    self.descriptor_census(moment),
+                ));
+            }
         }
     }
 }

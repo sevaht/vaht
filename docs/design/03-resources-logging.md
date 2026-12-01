@@ -113,6 +113,14 @@ rule can catch.
   still open after that is held for good. Tests wait for that event, never
   for "some frame", and a failure names the descriptors opened since the
   start and saves the whole log in a file.
+- **A socket closed is not closed while a copy is open.** Tests run as
+  threads of one process, and a program any of them starts holds a copy of
+  every socket the process has open until it begins. A test that drops a
+  connection and stops vaht at once can stop it while such a copy keeps the
+  connection open, and vaht rightly counts it; so a test waits for vaht to
+  notice the connection end (`wait_for_disconnections`,
+  `wait_for_ipc_disconnections`) before measuring. A test holds a copy in
+  a program on purpose to check it.
 - **Every failing test leaves vaht's log behind.** A test that fails while
   its headless vaht runs saves vaht's whole log (commits and frame
   callbacks included, at trace) in `/tmp/vaht-test-failures/`, named for

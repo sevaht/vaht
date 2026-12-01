@@ -1,8 +1,10 @@
 //! IPC tests: the commands that ask a running vaht, and programs vaht starts
 //! finding its socket.
 
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use vaht_ipc::{Client, ConfigFile, Reply, Request, WindowInfo};
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
@@ -154,6 +156,7 @@ fn the_running_vaht_tells_what_it_knows_of_itself() {
     assert_eq!(backend, "headless");
     assert!(!is_lid_closed);
     drop(client);
+    vaht.wait_for_ipc_disconnections(1);
     vaht.stop().assert_nothing_left_behind();
 }
 
@@ -203,6 +206,33 @@ fn doctor_reports_on_a_running_vaht() {
     };
     assert!(says("versions", "the running vaht is"), "{findings:?}");
     assert!(says("graphics", "headless backend"), "{findings:?}");
+}
+
+#[test]
+fn a_connection_is_open_while_any_copy_of_its_socket_is() {
+    // A program another test thread starts holds a copy of this test's
+    // sockets until it begins; here a program holds one on purpose, every
+    // time, so the connection outlives the test dropping its own.
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let socket = UnixStream::connect(vaht.ipc_socket()).expect("connects");
+    let copy = socket.try_clone().expect("the socket is copied");
+    let mut holder = Command::new("sleep")
+        .arg("60")
+        .stdin(Stdio::from(OwnedFd::from(copy)))
+        .spawn()
+        .expect("sleep runs");
+    drop(socket);
+    // Another connection's answer means vaht has read what came before.
+    assert!(matches!(ask(&vaht, &["version"]), Reply::Version { .. }));
+    assert_eq!(
+        vaht.logged_count("IPC client gone"),
+        1,
+        "only the asking one ended: the copy keeps the first open"
+    );
+    holder.kill().expect("sleep is stopped");
+    holder.wait().expect("sleep is waited for");
+    vaht.wait_for_ipc_disconnections(2);
+    vaht.stop().assert_nothing_left_behind();
 }
 
 #[test]
@@ -305,7 +335,7 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
     let mut follower = Command::new(EXECUTABLE)
         .args(["--json", "subscribe", "workspaces", "windows"])
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .stdout(std::process::Stdio::piped())
+        .stdout(Stdio::piped())
         .spawn()
         .expect("vaht runs");
     let (lines, received) = std::sync::mpsc::channel();
@@ -404,8 +434,8 @@ fn start_pick(vaht: &HeadlessVaht, items: &str) -> std::process::Child {
     let mut pick = Command::new(EXECUTABLE)
         .args(["pick", "--title", "Share"])
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .spawn()
         .expect("vaht pick runs");
     pick.stdin
@@ -458,7 +488,7 @@ fn nothing_to_pick_fails_at_once() {
     let output = Command::new(EXECUTABLE)
         .args(["pick"])
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
         .output()
         .expect("vaht pick runs");
     assert!(
