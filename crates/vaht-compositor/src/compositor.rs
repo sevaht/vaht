@@ -328,6 +328,10 @@ pub struct Compositor {
     pub(crate) pick: Option<Pick>,
     /// The signals vaht handles, registered with the event loop.
     _signals: EventSource<Self>,
+    /// Where the thread saving a screenshot reports back.
+    screenshot_reports: calloop::channel::Sender<SavedScreenshot>,
+    /// Receives what a thread saving a screenshot reports.
+    _screenshot_reports_source: EventSource<Self>,
 }
 
 impl Compositor {
@@ -465,6 +469,14 @@ impl Compositor {
             Self::dmabuf_global(&mut protocols, &mut backend, &display_handle);
 
         let listener = ClientListener::open(handle, display, &ledger)?;
+        let (screenshot_reports, received) = calloop::channel::channel::<SavedScreenshot>();
+        let screenshot_reports_source =
+            EventSource::insert(handle, &ledger, received, |event, (), state: &mut Self| {
+                if let calloop::channel::Event::Msg(saved) = event {
+                    state.report_screenshot(saved);
+                }
+            })
+            .map_err(|error| RunError::EventLoop(error.error))?;
         let signals = signals
             .watch(handle, &ledger)
             .map_err(RunError::WatchSignals)?;
@@ -563,6 +575,8 @@ impl Compositor {
             ipc,
             pick: None,
             _signals: signals,
+            screenshot_reports,
+            _screenshot_reports_source: screenshot_reports_source,
         };
         compositor.start(allows_xwayland, &output_changes);
         Ok(compositor)
@@ -4116,14 +4130,12 @@ impl Compositor {
         self.announce_level_on(format!("Brightness {percent}%"), bounds);
     }
 
-    /// Shows `text` in the level indicator on the output the pointer is
-    /// on.
-    fn announce_level(&mut self, text: String) {
-        let bounds = self
-            .outputs
+    /// Returns where the output the pointer is on is, where the level
+    /// indicator shows by default.
+    fn pointer_output_bounds(&self) -> Rectangle<i32, Logical> {
+        self.outputs
             .at(self.pointer_location())
-            .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
-        self.announce_level_on(text, bounds);
+            .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry)
     }
 
     /// Shows `text` in the level indicator low on the output covering
@@ -4163,26 +4175,65 @@ impl Compositor {
         directory: Option<&str>,
         window: Option<WindowId>,
     ) {
-        let saved = self.shoot(target, window).and_then(|shot| {
-            let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
-            let directory = directory.map_or_else(
-                || Self::default_screenshot_directory(&home),
-                |given| Screenshot::directory_named(given, &home),
-            );
-            shot.save(&directory, &Screenshot::file_name(&Zoned::now()))
-                .map_err(|error| match std::error::Error::source(&error) {
-                    Some(cause) => format!("{error}: {cause}"),
-                    None => error.to_string(),
-                })
-        });
-        match saved {
+        let bounds = self.pointer_output_bounds();
+        let Ok(shot) = self.shoot(target, window).inspect_err(|message| {
+            tracing::warn!(%target, message, "screenshot not saved");
+        }) else {
+            self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+            return;
+        };
+        let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
+        let directory = directory.map_or_else(
+            || Self::default_screenshot_directory(&home),
+            |given| Screenshot::directory_named(given, &home),
+        );
+        let file_name = Screenshot::file_name(&Zoned::now());
+        // Encoding and writing take most of a second; the compositor, busy
+        // with them, would hold up the key's release, and a program
+        // repeating the key until it sees that would repeat it.
+        let reports = self.screenshot_reports.clone();
+        let spawned = std::thread::Builder::new()
+            .name("screenshot".to_owned())
+            .spawn(move || {
+                let result = shot.save(&directory, &file_name).map_err(|error| {
+                    match std::error::Error::source(&error) {
+                        Some(cause) => format!("{error}: {cause}"),
+                        None => error.to_string(),
+                    }
+                });
+                // The compositor having stopped, there is no one to tell.
+                if reports
+                    .send(SavedScreenshot {
+                        target,
+                        bounds,
+                        result,
+                    })
+                    .is_err()
+                {
+                    tracing::debug!("the screenshot was saved after vaht stopped");
+                }
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(%target, %error, "screenshot not saved");
+            self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+        }
+    }
+
+    /// Tells the person how a screenshot's saving went.
+    fn report_screenshot(&mut self, saved: SavedScreenshot) {
+        let SavedScreenshot {
+            target,
+            bounds,
+            result,
+        } = saved;
+        match result {
             Ok(path) => {
                 tracing::info!(%target, path = %path.display(), "screenshot saved");
-                self.announce_level(format!("Saved {}", path.display()));
+                self.announce_level_on(format!("Saved {}", path.display()), bounds);
             }
             Err(message) => {
                 tracing::warn!(%target, message, "screenshot not saved");
-                self.announce_level("Screenshot not saved".to_owned());
+                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
             }
         }
     }
@@ -4685,6 +4736,17 @@ pub struct RunOptions {
     /// Which events are recorded, which `vaht log-filter` changes; none
     /// when vaht runs without logging of its own (tests).
     pub log_filter: Option<LogFilterHandle>,
+}
+
+/// How saving a screenshot went, as its thread reports it.
+#[derive(Debug)]
+struct SavedScreenshot {
+    /// What was shot.
+    target: ScreenshotTarget,
+    /// Where on the screens to say so.
+    bounds: Rectangle<i32, Logical>,
+    /// Where it was saved, or why not.
+    result: Result<PathBuf, String>,
 }
 
 /// Why vaht could not start or keep running.
