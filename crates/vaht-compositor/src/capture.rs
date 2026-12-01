@@ -35,7 +35,7 @@ use crate::Compositor;
 use crate::color::ImageDescription;
 use crate::layers::LayerMaps;
 use crate::resources::{ResourceKind, Tracked};
-use crate::scene::{self, Drawn, OutputElement, Scene, SceneRenderer};
+use crate::scene::{self, Drawn, OutputElement, Scene, SceneRenderer, WindowPart};
 use crate::shared_memory::{self, SharedMemoryError};
 use crate::window_manager::WindowId;
 
@@ -62,10 +62,12 @@ pub(crate) enum CaptureTarget {
 pub(crate) enum CaptureView {
     /// An output, at its mode's size, turned as it is.
     Output(Output),
-    /// A window's content.
+    /// A window's content, or the window with its frame.
     Window {
         /// The window.
         window: WindowId,
+        /// How much of it.
+        part: WindowPart,
         /// How large the image is.
         size: Size<i32, Physical>,
         /// How much larger than its logical size it is drawn.
@@ -109,7 +111,9 @@ impl CaptureView {
             // Captures are sRGB, as screenshots and streams are viewed,
             // whether or not the output is in HDR.
             Self::Output(output) => scene.output_elements(renderer, output, ImageDescription::SRGB),
-            Self::Window { window, .. } => scene.window_elements(renderer, *window, self.scale()),
+            Self::Window { window, part, .. } => {
+                scene.window_elements(renderer, *window, *part, self.scale())
+            }
         }
     }
 }
@@ -386,15 +390,23 @@ impl Compositor {
     fn capture_view(&self, source: &ImageCaptureSource) -> Option<CaptureView> {
         match source.user_data().get::<CaptureTarget>()? {
             CaptureTarget::Output(output) => output.upgrade().map(CaptureView::Output),
-            CaptureTarget::Window(id) => self.window_capture_view(*id),
+            CaptureTarget::Window(id) => self.window_capture_view(*id, WindowPart::Content),
         }
     }
 
-    /// Returns what a capture of the window `id`'s content draws, at the
+    /// Returns what a capture of `part` of the window `id` draws, at the
     /// scale of the output showing most of it; none once it is gone or is
     /// not placed.
-    pub(crate) fn window_capture_view(&self, id: WindowId) -> Option<CaptureView> {
-        let area = self.window_manager.window(id)?.content_area();
+    pub(crate) fn window_capture_view(
+        &self,
+        id: WindowId,
+        part: WindowPart,
+    ) -> Option<CaptureView> {
+        let window = self.window_manager.window(id)?;
+        let area = match part {
+            WindowPart::Content => window.content_area(),
+            WindowPart::Framed => window.outer_area(self.window_manager.metrics()),
+        };
         let scale = self
             .outputs
             .most_overlapping(area)
@@ -402,6 +414,7 @@ impl Compositor {
         let size: Size<i32, Physical> = area.size.to_f64().to_physical(scale).to_i32_round();
         (size.w > 0 && size.h > 0).then_some(CaptureView::Window {
             window: id,
+            part,
             size,
             scale,
         })

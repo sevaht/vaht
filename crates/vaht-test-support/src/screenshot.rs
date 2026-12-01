@@ -175,6 +175,62 @@ impl Screenshot {
             .any(|y| (bounds.left..=bounds.right).any(|x| self.rgb(x, y) != other.rgb(x, y)))
     }
 
+    /// Waits until a whole PNG file is written in `directory` (as vaht's
+    /// `screenshot` writes one there), and reads it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if none is written in time.
+    #[must_use]
+    pub fn saved_in(directory: &Path) -> Self {
+        /// How every PNG file ends: its last chunk, `IEND`, and that
+        /// chunk's checksum.
+        const PNG_END: [u8; 8] = [b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82];
+        let path = crate::wait::until_written(directory, || {
+            std::fs::read_dir(directory)
+                .ok()?
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .find(|path| std::fs::read(path).is_ok_and(|bytes| bytes.ends_with(&PNG_END)))
+        })
+        .unwrap_or_else(|| panic!("no PNG file was written in {}", directory.display()));
+        Self::from_png(&path)
+    }
+
+    /// Reads the PNG file at `path`, such as one vaht's `screenshot` saved.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the file cannot be read or is not a PNG.
+    #[must_use]
+    pub fn from_png(path: &Path) -> Self {
+        let pixmap = tiny_skia::Pixmap::load_png(path)
+            .unwrap_or_else(|error| panic!("{} is no PNG: {error}", path.display()));
+        let pixels = pixmap
+            .pixels()
+            .iter()
+            .flat_map(|pixel| {
+                let color = pixel.demultiply();
+                [color.blue(), color.green(), color.red(), color.alpha()]
+            })
+            .collect();
+        Self::new(pixmap.width(), pixmap.height(), pixels)
+    }
+
+    /// Returns how opaque the pixel at `x`, `y` is, from 0 (not at all).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the pixel lies outside the image.
+    #[must_use]
+    pub fn alpha(&self, x: u32, y: u32) -> u8 {
+        assert!(
+            x < self.width && y < self.height,
+            "pixel {x},{y} is outside the screenshot"
+        );
+        self.pixels[(to_index(y) * to_index(self.width) + to_index(x)) * Self::BYTES_PER_PIXEL + 3]
+    }
+
     /// Writes the image as a PNG, to look at when a test fails.
     ///
     /// # Panics

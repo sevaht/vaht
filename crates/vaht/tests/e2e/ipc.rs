@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use vaht_ipc::{Client, ConfigFile, Reply, Request, WindowInfo};
-use vaht_test_support::{HeadlessVaht, TestClient, wait_for_file};
+use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
 
 /// The executable cargo built for these tests.
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
@@ -171,37 +171,19 @@ fn a_screenshot_of_the_output_is_saved_as_a_png_of_its_size() {
         ],
     );
     assert!(saved.status.success(), "{saved:?}");
-    let file = wait_for_directory_entry(directory.path());
-    let bytes = std::fs::read(&file).expect("the screenshot");
-    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "{file:?} is a PNG");
-    // The header's size, big-endian, after the signature and chunk name.
-    let size = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"));
+    let shot = Screenshot::saved_in(directory.path());
     let Reply::Outputs { outputs, .. } = ask(&vaht, &["outputs"]) else {
         panic!("not outputs");
     };
     let mode = outputs[0].mode.expect("the output is on");
     assert_eq!(
-        (size(16), size(20)),
+        (shot.width(), shot.height()),
         (
             u32::try_from(mode.width).expect("positive"),
             u32::try_from(mode.height).expect("positive")
         )
     );
     vaht.stop().assert_nothing_left_behind();
-}
-
-/// Waits for a file to appear in `directory` and returns its path.
-fn wait_for_directory_entry(directory: &Path) -> std::path::PathBuf {
-    for _ in 0..100 {
-        if let Some(entry) = std::fs::read_dir(directory)
-            .expect("the directory")
-            .find_map(Result::ok)
-        {
-            return entry.path();
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    panic!("no file appeared in {}", directory.display());
 }
 
 #[test]

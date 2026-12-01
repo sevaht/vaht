@@ -9,8 +9,8 @@ use std::time::Duration;
 use vaht_ipc::{OutputInfo, Reply};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, ConfigurationResult, GammaControl, HeadChange,
-    HeadlessVaht, OutputConfigurator, OutputPowerControl, TestClient, TestLayer, WINDOW_COLOR,
-    keys, solid_png, wait_for_file,
+    HeadlessVaht, OutputConfigurator, OutputPowerControl, Screenshot, TestClient, TestLayer,
+    WINDOW_COLOR, WINDOW_SIZE, keys, solid_png, wait_for_file,
 };
 
 /// The executable cargo built for these tests.
@@ -112,6 +112,80 @@ fn run(vaht: &HeadlessVaht, command: &[&str]) {
         .output()
         .expect("vaht runs");
     assert!(output.status.success(), "{command:?}: {output:?}");
+}
+
+/// Has vaht take a `screenshot` of `target` and returns it.
+fn screenshot(vaht: &HeadlessVaht, target: &str) -> Screenshot {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    run(
+        vaht,
+        &[
+            "screenshot",
+            target,
+            directory.path().to_str().expect("a UTF-8 path"),
+        ],
+    );
+    Screenshot::saved_in(directory.path())
+}
+
+#[test]
+fn a_screenshot_shows_every_output_as_they_are_laid_out() {
+    let (vaht, _client) = two_outputs();
+    let all = screenshot(&vaht, "all");
+    assert_eq!((all.width(), all.height()), (800 + 640, 600));
+    assert_eq!(all.rgb(5, 2), SKY, "the first output's wallpaper");
+    assert_eq!(all.rgb(FIRST_WIDTH + 5, 2), SKY, "the second's");
+    assert_eq!(
+        all.alpha(FIRST_WIDTH + 5, 590),
+        0,
+        "below the shorter output, nothing"
+    );
+    let one = screenshot(&vaht, "output");
+    assert_eq!(
+        (one.width(), one.height()),
+        (800, 600),
+        "the pointer's output"
+    );
+}
+
+#[test]
+fn a_screenshot_of_a_turned_output_is_upright() {
+    let (vaht, _client) = with_files(
+        "",
+        "[[output]]\nmatch = { connector = \"HEADLESS-1\" }\ntransform = \"90\"\n",
+    );
+    let turned = screenshot(&vaht, "output");
+    assert_eq!((turned.width(), turned.height()), (600, 800), "upright");
+    assert_ne!(
+        turned.rgb(5, turned.height() - 2),
+        SKY,
+        "the taskbar along its bottom"
+    );
+    assert_eq!(turned.rgb(5, 2), SKY, "the wallpaper above");
+    let all = screenshot(&vaht, "all");
+    assert_eq!((all.width(), all.height()), (600 + 640, 800));
+}
+
+#[test]
+fn a_window_is_shot_alone_or_with_its_frame() {
+    let (vaht, mut client) = two_outputs();
+    client.open_windows(1);
+    let content = screenshot(&vaht, "window");
+    assert_eq!((content.width(), content.height()), WINDOW_SIZE);
+    assert_eq!(content.rgb(5, 5), WINDOW_COLOR);
+    let framed = screenshot(&vaht, "framed-window");
+    assert!(
+        framed.width() > WINDOW_SIZE.0 && framed.height() > WINDOW_SIZE.1,
+        "the frame around it ({}x{})",
+        framed.width(),
+        framed.height()
+    );
+    assert_eq!(
+        framed.rgb(framed.width() / 2, framed.height() / 2),
+        WINDOW_COLOR,
+        "the content inside"
+    );
+    assert_ne!(framed.rgb(1, 1), WINDOW_COLOR, "the frame's corner");
 }
 
 /// Returns which outputs `vaht outputs` lists as on, by connector,

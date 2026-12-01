@@ -18,8 +18,8 @@
 # windows a matcher picks.
 
 [keys]
-"Print" = "screenshot output"
-"Alt+Print" = "screenshot window"
+"Print" = "screenshot"
+"Alt+Print" = "screenshot framed-window"
 "XF86MonBrightnessUp" = "brightness up"
 "XF86MonBrightnessDown" = "brightness down"
 "Alt+Tab" = { action = "next-window", windows = { workspace = "current" } }

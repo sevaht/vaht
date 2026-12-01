@@ -439,9 +439,9 @@ pub(crate) enum Action {
     /// Makes the laptop screen brighter, dimmer or a percent bright
     /// (`brightness up 10`, `brightness down`, `brightness set 50`).
     Brightness(BrightnessChange),
-    /// Saves what the output the pointer is on, or the focused window,
-    /// shows as a PNG file, in the directory given or `Screenshots` in the
-    /// pictures directory.
+    /// Saves what every output, the output the pointer is on, or the
+    /// focused window (with its frame or without) shows as a PNG file, in
+    /// the directory given or `Screenshots` in the pictures directory.
     Screenshot {
         /// What to shoot.
         target: ScreenshotTarget,
@@ -1434,7 +1434,15 @@ mod tests {
             Action::SaveProfile("my desk".to_owned()),
             Action::SaveProfileDialog,
             Action::Screenshot {
+                target: ScreenshotTarget::All,
+                directory: None,
+            },
+            Action::Screenshot {
                 target: ScreenshotTarget::Output,
+                directory: None,
+            },
+            Action::Screenshot {
+                target: ScreenshotTarget::FramedWindow,
                 directory: None,
             },
             Action::Screenshot {

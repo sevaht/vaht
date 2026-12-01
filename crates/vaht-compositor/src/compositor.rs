@@ -113,9 +113,10 @@ use crate::protocols::{OutputControls, ProtocolStates};
 use crate::render_failures::{FailureResponse, RenderFailures};
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{
-    Backdrop, Drawn, FrameTextures, Outline, PointerTarget, Scene, SnapOverlay, WindowTarget,
+    Backdrop, Drawn, FrameTextures, Outline, PointerTarget, Scene, SnapOverlay, WindowPart,
+    WindowTarget,
 };
-use crate::screenshot::{Screenshot, ScreenshotTarget};
+use crate::screenshot::{OutputShot, Screenshot, ScreenshotTarget};
 use crate::session_environment::{self, LiveSessionSettings};
 use crate::session_lock::SessionLock;
 use crate::signals::ProcessSignals;
@@ -4081,34 +4082,16 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Saves a screenshot of `target` (the focused `window`, or the output
-    /// the pointer is on) in `directory`, or the usual one, and shows
-    /// where it went.
+    /// Saves a screenshot of `target` (every output, the one the pointer is
+    /// on, or the focused `window`, with its frame or without) in
+    /// `directory`, or the usual one, and shows where it went.
     fn take_screenshot(
         &mut self,
         target: ScreenshotTarget,
         directory: Option<&str>,
         window: Option<WindowId>,
     ) {
-        let view = match target {
-            ScreenshotTarget::Window => window.and_then(|id| self.window_capture_view(id)),
-            ScreenshotTarget::Output => {
-                let output = self
-                    .outputs
-                    .at(self.pointer_location())
-                    .unwrap_or_else(|| self.outputs.primary())
-                    .clone();
-                Some(CaptureView::Output(output))
-            }
-        };
-        let Some(view) = view else {
-            tracing::warn!(%target, "nothing to take a screenshot of");
-            return;
-        };
-        let shot = self
-            .with_capture_scene(false, |backend, scene| backend.capture(scene, &view))
-            .map(Screenshot::of);
-        let saved = shot.map_err(|error| error.to_string()).and_then(|shot| {
+        let saved = self.shoot(target, window).and_then(|shot| {
             let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
             let directory = directory.map_or_else(
                 || Self::default_screenshot_directory(&home),
@@ -4122,14 +4105,66 @@ impl Compositor {
         });
         match saved {
             Ok(path) => {
-                tracing::info!(path = %path.display(), "screenshot saved");
+                tracing::info!(%target, path = %path.display(), "screenshot saved");
                 self.announce_level(format!("Saved {}", path.display()));
             }
             Err(message) => {
-                tracing::warn!(message, "screenshot not saved");
+                tracing::warn!(%target, message, "screenshot not saved");
                 self.announce_level("Screenshot not saved".to_owned());
             }
         }
+    }
+
+    /// Returns the image of `target`, as the screen shows it now: the
+    /// focused `window` alone, or the outputs it names laid out as they are.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not, for a person: no window is focused, or an image
+    /// could not be drawn.
+    fn shoot(
+        &mut self,
+        target: ScreenshotTarget,
+        window: Option<WindowId>,
+    ) -> Result<Screenshot, String> {
+        let part = match target {
+            ScreenshotTarget::Window => Some(WindowPart::Content),
+            ScreenshotTarget::FramedWindow => Some(WindowPart::Framed),
+            ScreenshotTarget::All | ScreenshotTarget::Output => None,
+        };
+        if let Some(part) = part {
+            let view = window
+                .and_then(|id| self.window_capture_view(id, part))
+                .ok_or_else(|| "no window is focused".to_owned())?;
+            let image = self
+                .with_capture_scene(false, |backend, scene| backend.capture(scene, &view))
+                .map_err(|error| error.to_string())?;
+            return Screenshot::of(&image).map_err(|error| error.to_string());
+        }
+        let outputs: Vec<Output> = if target == ScreenshotTarget::Output {
+            vec![
+                self.outputs
+                    .at(self.pointer_location())
+                    .unwrap_or_else(|| self.outputs.primary())
+                    .clone(),
+            ]
+        } else {
+            self.outputs.iter().cloned().collect()
+        };
+        let mut shots = Vec::with_capacity(outputs.len());
+        for output in outputs {
+            let view = CaptureView::Output(output.clone());
+            let image = self
+                .with_capture_scene(false, |backend, scene| backend.capture(scene, &view))
+                .map_err(|error| error.to_string())?;
+            shots.push(OutputShot {
+                image,
+                area: Outputs::geometry(&output),
+                scale: output.current_scale().fractional_scale(),
+                transform: output.current_transform(),
+            });
+        }
+        Screenshot::of_outputs(&shots).map_err(|error| error.to_string())
     }
 
     /// Returns where screenshots go unless a directory is given.

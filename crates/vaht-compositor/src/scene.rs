@@ -111,6 +111,17 @@ impl<R: Renderer + ImportAll + ImportMem + BlurRenderer + ColorRenderer> SceneRe
 /// it is on one output, in that output's colours.
 pub(crate) type OutputElement<R> = ColorElement<RelocateRenderElement<SceneElement<R>>>;
 
+/// How much of a window a capture of it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WindowPart {
+    /// What the program draws, inside its window geometry: what a window
+    /// shared with another program shows.
+    Content,
+    /// The content with vaht's frame around it (titlebar, borders, handle),
+    /// as it looks on screen, nothing over or under it.
+    Framed,
+}
+
 /// What of a window is under a point.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum WindowTarget {
@@ -610,6 +621,7 @@ impl<'state> Scene<'state> {
         &self,
         renderer: &mut R,
         id: WindowId,
+        part: WindowPart,
         scale: Scale<f64>,
     ) -> Vec<OutputElement<R>>
     where
@@ -621,6 +633,9 @@ impl<'state> Scene<'state> {
         else {
             return Vec::new();
         };
+        if part == WindowPart::Framed {
+            return self.framed_window_elements(renderer, window, toplevel, scale);
+        }
         let offset = window.surface_origin() - window.content_area().loc;
         let origin = offset.to_physical_precise_round(scale);
         // No clip to the window geometry is needed: the capture is the
@@ -634,6 +649,52 @@ impl<'state> Scene<'state> {
             .collect();
         // A shared window is shown in sRGB, as a stream's viewers see it.
         self.in_colors_of(elements, ImageDescription::SRGB, (Point::default(), scale))
+    }
+
+    /// Returns `window` (whose surfaces `toplevel` has) as it looks on
+    /// screen, its frame included and nothing else, moved so the frame's
+    /// outer corner is at the origin; in sRGB.
+    fn framed_window_elements<R>(
+        &self,
+        renderer: &mut R,
+        window: &Window,
+        toplevel: &Toplevel,
+        scale: Scale<f64>,
+    ) -> Vec<OutputElement<R>>
+    where
+        R: SceneRenderer,
+        R::TextureId: Send + Clone + 'static,
+    {
+        let metrics = self.window_manager.metrics();
+        let origin = window.surface_origin().to_physical_precise_round(scale);
+        // As on an output: the window's own surfaces only inside its shape,
+        // popups wherever they are, the frame beneath.
+        let (popups, own) = toplevel.render_elements_apart(renderer, origin, scale, 1.0);
+        let mut elements: Vec<SceneElement<R>> =
+            popups.into_iter().map(SceneElement::Surface).collect();
+        elements.extend(Self::clipped(
+            own,
+            toplevel.geometry_shape().as_ref(),
+            origin,
+            scale,
+        ));
+        if window.has_frame() {
+            elements.extend(self.drawn.frames.render_elements(
+                window.id(),
+                &window.frame_geometry(metrics),
+                renderer,
+                scale,
+            ));
+        }
+        let corner: Point<i32, Physical> = window
+            .outer_area(metrics)
+            .loc
+            .to_physical_precise_round(scale);
+        self.in_colors_of(
+            elements,
+            ImageDescription::SRGB,
+            (Point::from((-corner.x, -corner.y)), scale),
+        )
     }
 
     /// Returns what `output` (whose corner is at `corner`) shows while the
