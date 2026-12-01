@@ -108,6 +108,11 @@ rule can catch.
   still open after that is held for good. Tests wait for that event, never
   for "some frame", and a failure names the descriptors opened since the
   start and saves the whole log in a file.
+- **Every failing test leaves vaht's log behind.** A test that fails while
+  its headless vaht runs saves vaht's whole log (commits and frame
+  callbacks included, at trace) in `/tmp/vaht-test-failures/`, named for
+  the test, and prints the path, so a failure seen once can be explained
+  after its output has scrolled away.
 - **Leaks show up as numbers that only go up.** Run the same workload twice (open
   and close 50 windows) and compare.
 

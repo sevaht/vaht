@@ -4,9 +4,10 @@
 //! waiting for a line ([`crate::wait`]); vaht exiting wakes a thread
 //! blocked in `wait`. Neither looks on a timer.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Once, mpsc};
 
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
@@ -65,7 +66,8 @@ pub struct HeadlessVaht {
 impl HeadlessVaht {
     /// What vaht logs in tests: debug detail, plus the per-frame line that
     /// [`Self::wait_for_disconnections`] waits for.
-    const LOG_FILTER: &str = "debug,vaht_compositor::compositor=trace";
+    const LOG_FILTER: &str =
+        "debug,vaht_compositor::compositor=trace,vaht_compositor::protocols::surfaces=trace";
 
     /// How long vaht has to stop when a test is done with it, before it is
     /// killed.
@@ -252,6 +254,7 @@ impl HeadlessVaht {
             .tempdir()
             .expect("a temporary runtime directory");
         let logs = tempfile::tempdir().expect("a temporary log directory");
+        remember_failures();
         let state = tempfile::tempdir().expect("a temporary state directory");
         let process = Command::new(executable)
             .args([
@@ -398,6 +401,7 @@ impl HeadlessVaht {
         assert!(status.success(), "vaht did not stop cleanly: {status}");
         ExitReport {
             log: self.read_log(),
+            is_saved_on_failure: true,
         }
     }
 
@@ -435,6 +439,7 @@ impl HeadlessVaht {
         assert!(status.success(), "vaht did not exit cleanly: {status}");
         ExitReport {
             log: self.read_log(),
+            is_saved_on_failure: true,
         }
     }
 
@@ -447,6 +452,23 @@ impl HeadlessVaht {
     /// Returns the log so far.
     fn read_log(&self) -> String {
         std::fs::read_to_string(self.logs.path().join("vaht.log")).unwrap_or_default()
+    }
+
+    /// Saves vaht's whole log, complete once vaht has stopped, if the test
+    /// is failing, and says where: a failure is then explained whatever
+    /// printed it, and after its output has scrolled away.
+    fn save_log_if_failing(&self) {
+        if std::thread::panicking() {
+            let failure = FAILURE.with_borrow_mut(Option::take);
+            let path = save_failure_log(failure.as_deref(), &self.read_log());
+            #[expect(
+                clippy::print_stderr,
+                reason = "a failing test's own output is the only place to say where its log is"
+            )]
+            {
+                eprintln!("vaht's log for this failure: {}", path.display());
+            }
+        }
     }
 
     /// Waits until `found` finds what it looks for in the log, reading the
@@ -469,6 +491,7 @@ impl Drop for HeadlessVaht {
         if kill(pid, Signal::SIGTERM).is_err() {
             // It has already exited.
             let _ = self.process.wait();
+            self.save_log_if_failing();
             return;
         }
         let (exited, exit) = mpsc::channel();
@@ -480,6 +503,7 @@ impl Drop for HeadlessVaht {
             let _ = kill(pid, Signal::SIGKILL);
         }
         let _ = waiter.join();
+        self.save_log_if_failing();
     }
 }
 
@@ -488,6 +512,9 @@ impl Drop for HeadlessVaht {
 pub struct ExitReport {
     /// The whole log.
     log: String,
+    /// Whether a failure saves the log for later; not for a report a test
+    /// of the report itself makes up.
+    is_saved_on_failure: bool,
 }
 
 impl ExitReport {
@@ -602,21 +629,15 @@ impl ExitReport {
         }
     }
 
-    /// Saves the whole log in a file of its own, for a failure to be read
-    /// after the test run's output has scrolled away; returns where it is.
-    fn save_log(&self) -> PathBuf {
-        let directory =
-            std::env::var_os("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-        let nanoseconds = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos());
-        let path = directory.join(format!(
-            "vaht-leak-{}-{nanoseconds}.log",
-            std::process::id()
-        ));
-        // A report that cannot be saved is still told in the failure.
-        let _ = std::fs::write(&path, &self.log);
-        path
+    /// Saves the whole log for a failure to be read after the test run's
+    /// output has scrolled away; returns where it is, for the failure to
+    /// say.
+    fn save_log(&self) -> String {
+        if self.is_saved_on_failure {
+            save_failure_log(None, &self.log).display().to_string()
+        } else {
+            "not saved (a report made up by a test)".to_owned()
+        }
     }
 
     /// Returns the open descriptor count vaht logged last at `moment`, if
@@ -648,7 +669,7 @@ impl ExitReport {
             assert!(
                 live == 0,
                 "{kind} left behind ({live}); the log is in {}",
-                self.save_log().display()
+                self.save_log()
             );
         }
         let at_start = self.descriptors("at start");
@@ -666,12 +687,59 @@ impl ExitReport {
                  opened since and still open: {:?}; the log is in {}\n\
                  at start:\n{}\n{moment}:\n{}",
                 self.descriptors_added("at start", moment),
-                self.save_log().display(),
+                self.save_log(),
                 self.descriptor_census("at start"),
                 self.descriptor_census(moment),
             );
         }
     }
+}
+
+/// Where the logs of failed tests are saved: one fixed place, so they can
+/// be found after the run, whatever printed the failure.
+fn failure_log_directory() -> PathBuf {
+    std::env::temp_dir().join("vaht-test-failures")
+}
+
+/// Saves `log`, vaht's log for the failing test on this thread, in
+/// [`failure_log_directory`], named for the test, under `failure` (what the
+/// test said as it failed) if it is known; returns where it is. A log that
+/// cannot be saved is still printed by the failure itself.
+fn save_failure_log(failure: Option<&str>, log: &str) -> PathBuf {
+    let directory = failure_log_directory();
+    let test = std::thread::current().name().unwrap_or("test").replace(
+        |character: char| !character.is_ascii_alphanumeric() && character != '_',
+        "-",
+    );
+    let nanoseconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let path = directory.join(format!("{test}-{}-{nanoseconds}.log", std::process::id()));
+    let contents = failure.map_or_else(
+        || log.to_owned(),
+        |failure| format!("test failure: {failure}\n\nvaht's log:\n{log}"),
+    );
+    let _ = std::fs::create_dir_all(&directory);
+    let _ = std::fs::write(&path, contents);
+    path
+}
+
+thread_local! {
+    /// What the test on this thread said as it failed, once it has.
+    static FAILURE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Makes every panic remember its message on its thread ([`FAILURE`]), for
+/// the saved log to begin with, then report as before. Set once.
+fn remember_failures() {
+    static HOOK: Once = Once::new();
+    HOOK.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            FAILURE.with_borrow_mut(|failure| *failure = Some(info.to_string()));
+            previous(info);
+        }));
+    });
 }
 
 #[cfg(test)]
@@ -694,6 +762,7 @@ mod exit_report_tests {
             )
         };
         ExitReport {
+            is_saved_on_failure: false,
             log: format!(
                 "{}2026-11-30T00:00:01Z DEBUG vaht: resources at exit\n{}{}",
                 line("at start", start),
@@ -739,6 +808,7 @@ mod exit_report_tests {
             )
         };
         ExitReport {
+            is_saved_on_failure: false,
             log: format!(
                 "{}{}2026-11-30T00:00:01Z DEBUG vaht: resources at exit\n{}{}",
                 line("at start", start),
