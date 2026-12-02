@@ -16,8 +16,9 @@ use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
 
-/// What a thread posts: a function to run on the compositor's thread.
-type Delivery = Box<dyn FnOnce(&mut Compositor) + Send>;
+/// What a thread posts: what it is, for the log if running it holds the
+/// compositor up, and a function to run on the compositor's thread.
+type Delivery = (&'static str, Box<dyn FnOnce(&mut Compositor) + Send>);
 
 /// Where threads post what they made; cloned to as many as need it.
 #[derive(Clone)]
@@ -38,13 +39,17 @@ impl Mailbox {
         ledger: &ResourceLedger,
     ) -> Result<(Self, EventSource<Compositor>), calloop::Error> {
         let (sender, receiver): (Sender<Delivery>, Channel<Delivery>) = channel::channel();
-        let source = EventSource::insert(
+        // Each delivery is timed under its own name.
+        let source = EventSource::insert_named(
             handle,
             ledger,
+            "",
             receiver,
             |event, (), compositor: &mut Compositor| {
-                if let Event::Msg(delivery) = event {
+                if let Event::Msg((name, delivery)) = event {
+                    let started = std::time::Instant::now();
                     delivery(compositor);
+                    crate::event_source::hold::note(name, started.elapsed());
                 }
             },
         )
@@ -52,10 +57,15 @@ impl Mailbox {
         Ok((Self { sender }, source))
     }
 
-    /// Has the compositor run `delivery` on its thread; returns false if
+    /// Has the compositor run `delivery`, called `name` where work that
+    /// holds the compositor up is logged, on its thread; returns false if
     /// it has stopped, and there is no one to run it.
-    pub(crate) fn post(&self, delivery: impl FnOnce(&mut Compositor) + Send + 'static) -> bool {
-        self.sender.send(Box::new(delivery)).is_ok()
+    pub(crate) fn post(
+        &self,
+        name: &'static str,
+        delivery: impl FnOnce(&mut Compositor) + Send + 'static,
+    ) -> bool {
+        self.sender.send((name, Box::new(delivery))).is_ok()
     }
 }
 

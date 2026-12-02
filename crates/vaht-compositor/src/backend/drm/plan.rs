@@ -75,6 +75,11 @@ pub(crate) struct GpuQuirks {
     /// Whether windows may be shown on overlay planes, sparing the GPU
     /// from compositing them. NVIDIA's driver shows them wrongly.
     pub(crate) allows_overlay_planes: bool,
+    /// Whether the kernel accepts the display state vaht found, put back
+    /// as vaht lets go of the GPU. NVIDIA's driver refuses it every time
+    /// (`Invalid argument`), after waiting out a flip still on its way for
+    /// up to three seconds; the console is restored without it.
+    pub(crate) restores_state_at_exit: bool,
 }
 
 /// Picks the mode of `modes` that `wanted` asks for, or the preferred one
@@ -205,6 +210,7 @@ impl GpuQuirks {
             .any(|text| text.to_ascii_lowercase().contains("nvidia"));
         Self {
             allows_overlay_planes: !is_nvidia,
+            restores_state_at_exit: !is_nvidia,
         }
     }
 }
@@ -309,6 +315,21 @@ mod tests {
     ) {
         assert_eq!(
             GpuQuirks::for_driver(name, description).allows_overlay_planes,
+            expected
+        );
+    }
+
+    #[rstest]
+    #[case::nvidias_name("nvidia-drm", "NVIDIA DRM driver", false)]
+    #[case::amd("amdgpu", "AMD GPU", true)]
+    #[case::intel("i915", "Intel Graphics", true)]
+    fn the_display_state_is_put_back_at_exit_except_on_nvidia(
+        #[case] name: &str,
+        #[case] description: &str,
+        #[case] expected: bool,
+    ) {
+        assert_eq!(
+            GpuQuirks::for_driver(name, description).restores_state_at_exit,
             expected
         );
     }

@@ -712,6 +712,19 @@ impl Style {
             .expect("resolution styles every element in every state")
     }
 
+    /// Returns each typeface the style draws text in, once: what a
+    /// typesetter is [warmed](crate::Typesetter::warm) with.
+    #[must_use]
+    pub fn fonts(&self) -> Vec<Font> {
+        let mut fonts: Vec<Font> = Vec::new();
+        for style in self.styles.values().chain(self.hovered.values()) {
+            if !fonts.contains(&style.text.font) {
+                fonts.push(style.text.font.clone());
+            }
+        }
+        fonts
+    }
+
     /// Returns how `element` looks in `state`, with the pointer on it if
     /// `is_hovered`: its own look, with what its `hovered` section sets laid
     /// over it.
@@ -766,6 +779,21 @@ impl Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_style_lists_each_typeface_it_draws_in_once() {
+        let style = Style::built_in();
+        let fonts = style.fonts();
+        assert!(!fonts.is_empty(), "the built-in style draws text");
+        for (index, font) in fonts.iter().enumerate() {
+            assert!(!fonts[..index].contains(font), "{font:?} is listed twice");
+        }
+        let tooltip = &style
+            .element_style(StyleElement::Tooltip, WidgetState::Focused)
+            .text
+            .font;
+        assert!(fonts.contains(tooltip), "the tooltip's typeface is listed");
+    }
 
     /// Layers whose only setting is the default text color, to build on.
     fn layers_with_default_red_text() -> StyleLayers {

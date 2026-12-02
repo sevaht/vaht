@@ -613,6 +613,20 @@ impl GpuDevice {
         }
     }
 
+    /// Gets ready to be let go of for good: a monitor in HDR is taken out
+    /// of it, and where the driver refuses the display state put back (see
+    /// [`GpuQuirks::restores_state_at_exit`]) the device is paused, so
+    /// letting go of it makes no commit that fails, after waiting for a
+    /// flip it cannot finish. The kernel restores the console as the last
+    /// holder of the device closes it, as it does after a failed commit.
+    pub(super) fn prepare_to_let_go(&mut self) {
+        self.leave_hdr();
+        if !self.quirks.restores_state_at_exit {
+            tracing::debug!(node = %self.node, "not putting the display state back: the driver refuses it");
+            self.manager.pause();
+        }
+    }
+
     /// Sets `crtc`'s gamma ramps to `ramps`.
     fn apply_gamma(manager: &GpuOutputManager, crtc: crtc::Handle, ramps: &GammaRamps) {
         if let Err(error) = manager

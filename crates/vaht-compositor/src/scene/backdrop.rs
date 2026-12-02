@@ -189,7 +189,7 @@ impl Backdrop {
             .spawn(move || {
                 for (slot, path) in jobs {
                     let image = Self::load(path).map(Arc::new);
-                    if !mailbox.post(move |state| {
+                    if !mailbox.post("a wallpaper decoded", move |state| {
                         state.backdrop.accept_image(epoch, slot, image);
                         state.schedule_render();
                     }) {
@@ -351,7 +351,7 @@ impl Backdrop {
                 .name("wallpaper".to_owned())
                 .spawn(move || {
                     let pixels = image.paint(size, fit, Self::BACKGROUND);
-                    mailbox.post(move |state| {
+                    mailbox.post("a wallpaper painted", move |state| {
                         state.backdrop.accept_painting(Painted {
                             image: shown,
                             area,

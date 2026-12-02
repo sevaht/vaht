@@ -221,6 +221,16 @@ impl Typesetter {
         self.scale = scale;
     }
 
+    /// Lays text out in each of `fonts` once, so what a font costs the
+    /// first time (finding its files, reading and shaping with them) is paid
+    /// now, before anything waits on it, and not when the first tooltip or
+    /// menu shows.
+    pub fn warm<'font>(&mut self, fonts: impl IntoIterator<Item = &'font Font>) {
+        for font in fonts {
+            let _ = self.text_width("Mg0123456789:/-_. aeiouTAV", font);
+        }
+    }
+
     /// Returns how wide `text` is in `font`, in whole pixels, rounded up.
     pub fn text_width(&mut self, text: &str, font: &Font) -> u32 {
         let pixel_size = self.pixel_size(font);

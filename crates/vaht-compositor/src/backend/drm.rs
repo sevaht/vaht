@@ -366,6 +366,7 @@ impl DrmBackend {
         let quirks = drm.get_driver().map_or(
             GpuQuirks {
                 allows_overlay_planes: true,
+                restores_state_at_exit: true,
             },
             |driver| {
                 GpuQuirks::for_driver(
@@ -541,6 +542,13 @@ impl DrmBackend {
     pub(crate) fn switch_terminal(&mut self, terminal: i32) {
         if let Err(error) = self.session.change_vt(terminal) {
             tracing::warn!(%error, terminal, "could not switch terminals");
+        }
+    }
+
+    /// Gets the devices ready to be let go of at exit.
+    pub(crate) fn prepare_to_let_go(&mut self) {
+        for device in self.devices.values_mut() {
+            device.prepare_to_let_go();
         }
     }
 

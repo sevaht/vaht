@@ -121,7 +121,8 @@ impl<State: 'static> EventSource<State> {
     }
 
     /// Registers `source` as [`Self::insert`] does, called `name` where
-    /// work that holds the loop up is logged.
+    /// work that holds the loop up is logged; with an empty `name` its
+    /// callbacks are not timed, for one that times its own work.
     ///
     /// # Errors
     ///
@@ -142,7 +143,9 @@ impl<State: 'static> EventSource<State> {
         let timed = move |event, metadata: &mut Source::Metadata, state: &mut State| {
             let started = Instant::now();
             let returned = callback(event, metadata, state);
-            hold::note(name, started.elapsed());
+            if !name.is_empty() {
+                hold::note(name, started.elapsed());
+            }
             returned
         };
         #[expect(

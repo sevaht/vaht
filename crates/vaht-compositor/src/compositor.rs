@@ -383,6 +383,7 @@ impl Compositor {
         // Letting go of the outputs and the GPU is where the monitors go
         // dark and the console comes back; how long it takes is logged.
         let letting_go = Instant::now();
+        compositor.backend.prepare_to_let_go();
         drop(compositor);
         tracing::info!(
             took_ms = u64::try_from(letting_go.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -618,6 +619,7 @@ impl Compositor {
         self.config_source.watch(&self.loop_handle, &self.ledger);
         self.watch_desktop_entries();
         self.start_taskbar_services();
+        self.warm_fonts();
         self.warm_menu_icons();
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&self.config.settings.input);
@@ -933,6 +935,7 @@ impl Compositor {
         self.forget_desktop_entries();
         self.input.bindings_changed(&config.bindings);
         self.config = config;
+        self.warm_fonts();
         self.warm_menu_icons();
         self.follow_session_settings(&session_before);
         self.start_taskbar_services();
@@ -2795,7 +2798,7 @@ impl Compositor {
         vaht_ui::IconStore::from_environment().in_background(move || {
             if !is_posted.swap(true, Ordering::AcqRel) {
                 let is_posted = Arc::clone(&is_posted);
-                mailbox.post(move |state| {
+                mailbox.post("icons found", move |state| {
                     is_posted.store(false, Ordering::Release);
                     state.icons_arrived();
                 });
@@ -2823,6 +2826,12 @@ impl Compositor {
     /// be, that what shows will show when it is done.
     pub(crate) fn background_work(&self) -> usize {
         self.icons.pending() + self.backdrop.pending()
+    }
+
+    /// Has the typesetter lay text out once in each typeface the style
+    /// uses, so the first of each is not paid for by a frame or a tooltip.
+    fn warm_fonts(&mut self) {
+        self.typesetter.warm(&self.config.style.fonts());
     }
 
     /// Has the store start finding the icons the menus show, so they are
@@ -4372,7 +4381,9 @@ impl Compositor {
                     result,
                 };
                 // The compositor having stopped, there is no one to tell.
-                if !mailbox.post(move |state| state.report_screenshot(saved)) {
+                if !mailbox.post("a screenshot's result", move |state| {
+                    state.report_screenshot(saved);
+                }) {
                     tracing::debug!("the screenshot was saved after vaht stopped");
                 }
             });
