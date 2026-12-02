@@ -98,6 +98,7 @@ enum HdrMode {
 
 impl Drop for GpuDevice {
     fn drop(&mut self) {
+        tracing::info!(node = %self.node, "letting go of the GPU's outputs");
         // A monitor left in HDR would show the console, or the next
         // compositor, washed out.
         self.leave_hdr();
@@ -689,6 +690,12 @@ impl GpuDevice {
 }
 
 impl Screen {
+    /// Returns whether its last frame was sent to the monitor and has not
+    /// been shown yet.
+    pub(super) const fn has_frame_on_its_way(&self) -> bool {
+        self.queued_at.is_some()
+    }
+
     /// Returns the name clients and `outputs.toml` know the connector by,
     /// such as `HDMI-A-1`.
     fn connector_name(connector: &connector::Info) -> String {
@@ -892,6 +899,7 @@ impl Screen {
             .map_err(|error| RenderError::Hardware(error.to_string()))?;
         let is_changed = !result.is_empty;
         let drawn = started.elapsed();
+        let mut queued = Duration::ZERO;
         if is_changed {
             self.scanout = Scanout::of(&result);
         }
@@ -900,10 +908,23 @@ impl Screen {
         }
         if is_changed {
             let feedback = scene.presentation_feedback(&self.output, &result.states);
+            let before_queue = Instant::now();
             self.drm_output
                 .queue_frame(feedback)
                 .map_err(|error| RenderError::Hardware(error.to_string()))?;
+            queued = before_queue.elapsed();
             self.queued_at = Some(Instant::now());
+        }
+        if started.elapsed() >= crate::event_source::hold::LIMIT {
+            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+            tracing::warn!(
+                output = self.output.name(),
+                gathering_ms = millis(gathered),
+                drawing_ms = millis(drawn.saturating_sub(gathered)),
+                queueing_ms = millis(queued),
+                is_changed,
+                "a frame took long to compose and send to the monitor"
+            );
         }
         tracing::trace!(
             output = self.output.name(),

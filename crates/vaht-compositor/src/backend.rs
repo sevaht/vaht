@@ -352,6 +352,15 @@ impl Backend {
         (pending.finish)(self)
     }
 
+    /// Returns the names of the outputs whose last frame is still on its
+    /// way to the monitor; only the DRM backend has any.
+    pub(crate) fn outputs_with_frame_on_its_way(&self) -> Vec<String> {
+        match self {
+            Self::Drm(backend) => backend.outputs_with_frame_on_its_way(),
+            Self::Winit(_) | Self::Headless(_) => Vec::new(),
+        }
+    }
+
     /// Returns the `linux-dmabuf` feedback clients start from, on the DRM
     /// backend, where surfaces are then told which buffers suit them as
     /// they are scanned out or composited; none elsewhere.

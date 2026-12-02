@@ -544,6 +544,17 @@ impl DrmBackend {
         }
     }
 
+    /// Returns the names of the outputs whose last frame was sent to the
+    /// monitor and not yet shown: a flip the driver still has to finish.
+    pub(crate) fn outputs_with_frame_on_its_way(&self) -> Vec<String> {
+        self.devices
+            .values()
+            .flat_map(|device| device.screens.values())
+            .filter(|screen| screen.has_frame_on_its_way())
+            .map(|screen| screen.output.name())
+            .collect()
+    }
+
     /// Asks for a frame on every output; those not waiting for one are
     /// drawn soon.
     pub(crate) fn schedule_render(&mut self) {

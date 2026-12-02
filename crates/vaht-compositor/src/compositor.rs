@@ -373,6 +373,21 @@ impl Compositor {
         tracing::info!("stopping");
         tracing::debug!(resources = %compositor.ledger, "resources at exit");
         resources::log_process_usage("at exit");
+        let on_their_way = compositor.backend.outputs_with_frame_on_its_way();
+        if !on_their_way.is_empty() {
+            tracing::warn!(
+                outputs = ?on_their_way,
+                "a frame is still on its way to a monitor as vaht lets go of it"
+            );
+        }
+        // Letting go of the outputs and the GPU is where the monitors go
+        // dark and the console comes back; how long it takes is logged.
+        let letting_go = Instant::now();
+        drop(compositor);
+        tracing::info!(
+            took_ms = u64::try_from(letting_go.elapsed().as_millis()).unwrap_or(u64::MAX),
+            "let go of the outputs and the GPU"
+        );
         Ok(())
     }
 
@@ -1812,6 +1827,7 @@ impl Compositor {
     /// they were shown; hidden windows get no frame callbacks, so they stop
     /// drawing.
     pub(crate) fn render(&mut self) {
+        let started = Instant::now();
         // Timed frames due by the time this frame shows are let in first.
         let interval = crate::presentation::frame_interval(self.outputs.primary());
         let released =
@@ -1820,6 +1836,7 @@ impl Compositor {
         self.prepare_frames();
         self.update_vrr();
         self.update_hdr();
+        let prepared = started.elapsed();
         let scene = Scene::new(
             &self.window_manager,
             &self.toplevels,
@@ -1845,7 +1862,9 @@ impl Compositor {
         } else {
             scene
         };
+        let before_backend = Instant::now();
         let pass = self.backend.render(&scene);
+        let backend_took = before_backend.elapsed();
         let time = self.start_time.elapsed();
         self.tell_frames_drawn(&scene, &pass.drawn, time);
         self.follow_render_result(pass.result);
@@ -1871,6 +1890,20 @@ impl Compositor {
         // An animated pointer moves on by itself.
         if draws_pointer && self.cursor.is_animated() {
             self.schedule_render();
+        }
+        if started.elapsed() >= event_source::hold::LIMIT {
+            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+            tracing::warn!(
+                preparing_ms = millis(prepared),
+                backend_ms = millis(backend_took),
+                after_ms = millis(
+                    started
+                        .elapsed()
+                        .saturating_sub(prepared)
+                        .saturating_sub(backend_took)
+                ),
+                "a frame took long to prepare, draw and follow up"
+            );
         }
         // A monitor refreshes when its page flips; other outputs refresh as
         // soon as they are drawn.
