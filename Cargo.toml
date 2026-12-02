@@ -57,7 +57,11 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # that key out and use the rest.
 serde_path_to_error = "0.1"
 # Pinned to a reviewed master revision (Smithay's releases lag far behind);
-# bump deliberately, one bump per commit (docs/design/04 §5).
+# bump deliberately, one bump per commit (docs/design/04 §5). The published
+# 0.7.0 is not an option: it differs from this revision in 235 source files and
+# has no `backend_libei` feature, which input emulation needs (checked
+# 2026-12-02; the newest release on crates.io was still 0.7.0). Switch to a
+# release when one has what vaht uses.
 smithay = { version = "0.7.0", git = "https://github.com/Smithay/smithay", rev = "ae6921bbbf464ae90122f0c184e95e89093a4257", default-features = false, features = ["backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "renderer_multi", "renderer_pixman", "wayland_frontend", "xwayland", "backend_libei"] }
 # Connectors appearing and going, and what their monitors' EDID says.
 smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "ae6921bbbf464ae90122f0c184e95e89093a4257" }
