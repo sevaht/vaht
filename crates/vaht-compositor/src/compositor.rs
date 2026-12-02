@@ -304,9 +304,8 @@ pub struct Compositor {
     /// How many more frames are to be drawn before what a client that left
     /// held counts as let go ([`Self::CLEANUP_FRAMES`]).
     cleanup_frames_due: u8,
-    /// Whether those frames are drawn and the let-go is yet to be reported
-    /// (once the frame that finished it has been left behind).
-    is_cleanup_report_due: bool,
+    /// The census of descriptors held that is waiting to be taken.
+    reports_due: ReportsDue,
     /// The configuration in effect.
     pub(crate) config: Config,
     /// Where the configuration comes from, and when it is read again.
@@ -359,7 +358,9 @@ impl Compositor {
             socket = %compositor.listener.socket_name().to_string_lossy(),
             "accepting clients; start them with WAYLAND_DISPLAY set to the socket"
         );
-        resources::log_process_usage("at start");
+        // Reports the descriptors held at start once nothing is being found
+        // or painted on a thread; a pass for it is asked for now.
+        compositor.schedule_capture_render();
         while compositor.is_running {
             event_loop
                 .dispatch(None, &mut compositor)
@@ -368,6 +369,7 @@ impl Compositor {
             compositor.finish_pass(&mut display)?;
             event_source::hold::note("the work after each wait for events", started.elapsed());
         }
+        compositor.report_start();
         compositor.quiesce(&mut event_loop, &mut display)?;
         compositor.update_activation_environment(true);
         tracing::info!("stopping");
@@ -415,6 +417,9 @@ impl Compositor {
         // referenced while its resources are released.
         self.settle();
         self.release_dead_client_resources();
+        if self.background_work() == 0 {
+            self.report_start();
+        }
         self.report_cleanup();
         self.protocols.color_management.describe_asked();
         // Last, so what clients changed just now is in it.
@@ -443,7 +448,8 @@ impl Compositor {
     fn is_idle(&self) -> bool {
         !self.client_cleanup_pending
             && self.cleanup_frames_due == 0
-            && !self.is_cleanup_report_due
+            && !self.reports_due.after_clients_left
+            && self.background_work() == 0
             && self.ledger.count(ResourceKind::Client).live == self.connected_clients
     }
 
@@ -585,7 +591,10 @@ impl Compositor {
             client_cleanup_pending: false,
             connected_clients: 0,
             cleanup_frames_due: 0,
-            is_cleanup_report_due: false,
+            reports_due: ReportsDue {
+                at_start: true,
+                after_clients_left: false,
+            },
             config,
             config_source,
             overrides: SettingOverrides::default(),
@@ -2819,6 +2828,10 @@ impl Compositor {
                 self.reopen_menus(&snapshot);
             }
             self.schedule_render();
+        } else {
+            // Nothing found, but the work is done: a pass reports what waited
+            // for that.
+            self.schedule_capture_render();
         }
     }
 
@@ -4142,7 +4155,7 @@ impl Compositor {
         }
         self.cleanup_frames_due -= 1;
         if self.cleanup_frames_due == 0 {
-            self.is_cleanup_report_due = true;
+            self.reports_due.after_clients_left = true;
         } else {
             self.schedule_render();
         }
@@ -4152,9 +4165,21 @@ impl Compositor {
     /// are drawn and the last has returned (and with it what it held), for
     /// the tests that wait for it.
     fn report_cleanup(&mut self) {
-        if std::mem::take(&mut self.is_cleanup_report_due) {
+        // Counted when nothing is being found or painted on a thread: a file
+        // one is reading just then is not a descriptor held for good.
+        if self.reports_due.after_clients_left && self.background_work() == 0 {
+            self.reports_due.after_clients_left = false;
             tracing::debug!("client resources released");
             resources::log_process_usage("after clients left");
+        }
+    }
+
+    /// Reports the descriptors held at start, if that is still due: asked
+    /// once nothing is being found or painted on a thread, and at exit.
+    fn report_start(&mut self) {
+        if self.reports_due.at_start {
+            self.reports_due.at_start = false;
+            resources::log_process_usage("at start");
         }
     }
 
@@ -4941,6 +4966,18 @@ pub struct RunOptions {
     /// Which events are recorded, which `vaht log-filter` changes; none
     /// when vaht runs without logging of its own (tests).
     pub log_filter: Option<LogFilterHandle>,
+}
+
+/// Which counts of the descriptors vaht holds are due. Each waits for the
+/// work threads to be done, since a file one is reading at that moment is not
+/// held for good.
+#[derive(Debug, Clone, Copy)]
+struct ReportsDue {
+    /// The count at start.
+    at_start: bool,
+    /// The count after the clients that left were let go of, for the tests
+    /// that wait for it.
+    after_clients_left: bool,
 }
 
 /// A screenshot drawn, whose pixels are on their way.

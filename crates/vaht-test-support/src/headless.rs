@@ -312,6 +312,9 @@ impl HeadlessVaht {
             .find_map(|field| field.strip_prefix("socket="))
             .expect("the accepting line names the socket");
         vaht.socket = vaht.runtime.path().join(name);
+        // The descriptors it holds at start are counted once the work threads
+        // it started are done: tests compare later counts with that one.
+        vaht.wait_for_logged("process usage at start", 1);
         vaht
     }
 
