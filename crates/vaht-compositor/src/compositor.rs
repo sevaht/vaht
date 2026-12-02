@@ -4230,6 +4230,7 @@ impl Compositor {
     /// waits here instead: late is better than never.
     pub(crate) fn when_gpu_done(
         &mut self,
+        name: &'static str,
         point: &SyncPoint,
         then: impl FnOnce(&mut Self) + 'static,
     ) {
@@ -4239,6 +4240,7 @@ impl Compositor {
         match GpuWait::until(
             &self.loop_handle,
             &self.ledger,
+            name,
             point.clone(),
             move |state| {
                 if let Some(then) = waiting.take() {
@@ -4297,7 +4299,9 @@ impl Compositor {
             pending,
         };
         let drawn = job.pending.drawn();
-        self.when_gpu_done(&drawn, move |state| state.finish_screenshot(job));
+        self.when_gpu_done("a screenshot's pixels", &drawn, move |state| {
+            state.finish_screenshot(job);
+        });
     }
 
     /// Reads the pixels of `job`'s screenshot, which the GPU has had a

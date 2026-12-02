@@ -11,13 +11,13 @@
 //! monitor shows it, at its mode's size, and the frame says the transform,
 //! which grim and the portal undo.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::RenderElement;
 use smithay::backend::renderer::sync::SyncPoint;
-use smithay::backend::renderer::{Bind, ExportMem, Offscreen, Renderer};
+use smithay::backend::renderer::{Bind, ExportMem, Frame as _, Offscreen, Renderer};
 use smithay::output::{Output, WeakOutput};
 use smithay::reexports::wayland_server::protocol::wl_shm::Format;
 use smithay::utils::{Physical, Rectangle, Size, Transform};
@@ -178,10 +178,18 @@ where
         .map_err(CaptureError::renderer)?;
     let elements = view.elements(scene, renderer);
     let mut framebuffer = renderer.bind(&mut target).map_err(CaptureError::renderer)?;
-    let drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
+    let _drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
     let region = Rectangle::from_size((size.w, size.h).into());
     let mapping = renderer
         .copy_framebuffer(&framebuffer, region, Fourcc::Argb8888)
+        .map_err(CaptureError::renderer)?;
+    // The point the drawing ends at is not the one wanted: the copy to the
+    // pixels' buffer comes after it, and reading them waits for it. An
+    // empty frame, finished, ends after the copy.
+    let drawn = renderer
+        .render(&mut framebuffer, size, Transform::Normal)
+        .map_err(CaptureError::renderer)?
+        .finish()
         .map_err(CaptureError::renderer)?;
     Ok(PendingImage {
         mapping,
@@ -204,10 +212,23 @@ pub(crate) fn finish_capture<R: ExportMem>(
 where
     R::Error: Send + Sync + 'static,
 {
-    let pixels = renderer
+    let started = Instant::now();
+    let mapped = renderer
         .map_texture(&pending.mapping)
-        .map_err(CaptureError::renderer)?
-        .to_vec();
+        .map_err(CaptureError::renderer)?;
+    let mapping_took = started.elapsed();
+    let pixels = mapped.to_vec();
+    let took = started.elapsed();
+    if took >= crate::event_source::hold::LIMIT {
+        tracing::warn!(
+            width = pending.width,
+            height = pending.height,
+            mapping_ms = u64::try_from(mapping_took.as_millis()).unwrap_or(u64::MAX),
+            copying_ms =
+                u64::try_from(took.saturating_sub(mapping_took).as_millis()).unwrap_or(u64::MAX),
+            "reading a capture's pixels was slow"
+        );
+    }
     Ok(CapturedImage {
         pixels,
         width: pending.width,
@@ -381,9 +402,13 @@ impl ImageCopyCaptureHandler for Compositor {
             });
             match drawn {
                 // The client reads the buffer once the GPU is done with it.
-                Ok(point) => self.when_gpu_done(&point, move |_state| {
-                    ScreenCapture::finish(frame, Ok(()), transform, time);
-                }),
+                Ok(point) => self.when_gpu_done(
+                    "a screen sharing frame (GPU buffer)",
+                    &point,
+                    move |_state| {
+                        ScreenCapture::finish(frame, Ok(()), transform, time);
+                    },
+                ),
                 Err(error) => ScreenCapture::finish(frame, Err(error), transform, time),
             }
         } else {
@@ -393,10 +418,14 @@ impl ImageCopyCaptureHandler for Compositor {
             match begun {
                 Ok(pending) => {
                     let drawn = pending.drawn();
-                    self.when_gpu_done(&drawn, move |state| {
-                        let image = state.backend.finish_capture(pending);
-                        ScreenCapture::fill(frame, image, transform, time);
-                    });
+                    self.when_gpu_done(
+                        "a screen sharing frame (shared memory)",
+                        &drawn,
+                        move |state| {
+                            let image = state.backend.finish_capture(pending);
+                            ScreenCapture::fill(frame, image, transform, time);
+                        },
+                    );
                 }
                 Err(error) => ScreenCapture::fill(frame, Err(error), transform, time),
             }

@@ -111,7 +111,33 @@ impl<State: 'static> EventSource<State> {
         Source: calloop::EventSource + 'static,
         Callback: FnMut(Source::Event, &mut Source::Metadata, &mut State) -> Source::Ret + 'static,
     {
-        let name = std::any::type_name::<Source>();
+        Self::insert_named(
+            handle,
+            ledger,
+            std::any::type_name::<Source>(),
+            source,
+            callback,
+        )
+    }
+
+    /// Registers `source` as [`Self::insert`] does, called `name` where
+    /// work that holds the loop up is logged.
+    ///
+    /// # Errors
+    ///
+    /// Returns calloop's error, which hands the source back, if the source
+    /// could not be registered.
+    pub fn insert_named<Source, Callback>(
+        handle: &LoopHandle<'static, State>,
+        ledger: &ResourceLedger,
+        name: &'static str,
+        source: Source,
+        callback: Callback,
+    ) -> Result<Self, InsertError<Source>>
+    where
+        Source: calloop::EventSource + 'static,
+        Callback: FnMut(Source::Event, &mut Source::Metadata, &mut State) -> Source::Ret + 'static,
+    {
         let mut callback = callback;
         let timed = move |event, metadata: &mut Source::Metadata, state: &mut State| {
             let started = Instant::now();
@@ -227,6 +253,7 @@ impl<State: 'static> GpuWait<State> {
     pub fn until(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
+        name: &'static str,
         point: SyncPoint,
         then: impl FnOnce(&mut State) + 'static,
     ) -> Result<Self, calloop::Error> {
@@ -239,9 +266,10 @@ impl<State: 'static> GpuWait<State> {
             point.export()
         };
         let source = match fence {
-            Some(fence) => EventSource::insert(
+            Some(fence) => EventSource::insert_named(
                 handle,
                 ledger,
+                name,
                 calloop::generic::Generic::new(
                     fence,
                     calloop::Interest::READ,
@@ -256,9 +284,10 @@ impl<State: 'static> GpuWait<State> {
                 },
             )
             .map_err(|error| error.error)?,
-            None => EventSource::insert(
+            None => EventSource::insert_named(
                 handle,
                 ledger,
+                name,
                 LoopTimer::from_duration(Duration::ZERO),
                 move |_deadline, (), state| {
                     if !point.is_reached() {
@@ -591,6 +620,7 @@ mod tests {
         let wait = GpuWait::until(
             &event_loop.handle(),
             &ledger,
+            "test",
             point,
             |events: &mut Events| {
                 events.push("reached");
@@ -630,6 +660,7 @@ mod tests {
         let wait = GpuWait::until(
             &event_loop.handle(),
             &ledger,
+            "test",
             SyncPoint::signaled(),
             |events: &mut Events| events.push("reached"),
         )
@@ -651,6 +682,7 @@ mod tests {
         let wait = GpuWait::until(
             &event_loop.handle(),
             &ledger,
+            "test",
             point,
             |events: &mut Events| {
                 events.push("reached");

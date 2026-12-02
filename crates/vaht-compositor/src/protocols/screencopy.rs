@@ -285,7 +285,11 @@ impl Compositor {
                 backend.capture_into(scene, &view, &mut dmabuf)
             });
             match drawn {
-                Ok(point) => self.when_gpu_done(&point, move |_state| report(Ok(()))),
+                Ok(point) => {
+                    self.when_gpu_done("a screen copy (GPU buffer)", &point, move |_state| {
+                        report(Ok(()));
+                    });
+                }
                 Err(error) => report(Err(error)),
             }
             return;
@@ -300,8 +304,10 @@ impl Compositor {
             Ok(Picture::Kept(image)) => report(write(&image)),
             Ok(Picture::Coming { pending, keep_as }) => {
                 let drawn = pending.drawn();
-                self.when_gpu_done(&drawn, move |state| {
-                    match state.backend.finish_capture(pending) {
+                self.when_gpu_done(
+                    "a screen copy (shared memory)",
+                    &drawn,
+                    move |state| match state.backend.finish_capture(pending) {
                         Ok(image) => {
                             let image = Arc::new(image);
                             if let Some((name, changes)) = keep_as {
@@ -316,8 +322,8 @@ impl Compositor {
                             report(write(&image));
                         }
                         Err(error) => report(Err(error)),
-                    }
-                });
+                    },
+                );
             }
             Err(error) => report(Err(error)),
         }
