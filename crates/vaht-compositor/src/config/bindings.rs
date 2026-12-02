@@ -370,11 +370,12 @@ pub(crate) enum MouseContext {
     Taskbar,
     /// A window's entry in the taskbar's window list.
     WindowListEntry,
-    /// A window's titlebar, apart from its buttons.
+    /// A window's titlebar, apart from its buttons: the strip from the line
+    /// above it to the line under it, the lines at its sides included.
     Titlebar,
     /// Anywhere on a window, frame included.
     Window,
-    /// A window's border.
+    /// A window's border: its lines below the titlebar's.
     Border,
     /// The left grip of a window's handle.
     GripLeft,

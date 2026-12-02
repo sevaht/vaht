@@ -394,6 +394,37 @@ impl FrameGeometry {
             .with(Corner::BottomRight, inner.radius(Corner::BottomRight))
     }
 
+    /// Returns the titlebar as a press sees it: the titlebar, the line above
+    /// it, the line under it, and the sides' lines between them. It is all
+    /// the one strip, so its thin lines, at the edge of the screen when a
+    /// window is, are as good to double click or press a button on as the
+    /// titlebar itself.
+    pub(crate) fn titlebar_region(&self) -> Rectangle<i32, Logical> {
+        let under = self.borders[1];
+        Rectangle::new(
+            self.outer.loc,
+            (
+                self.outer.size.w,
+                under.loc.y + under.size.h - self.outer.loc.y,
+            )
+                .into(),
+        )
+    }
+
+    /// Returns `pixel` in the titlebar's own pixels: the nearest of them,
+    /// for a pixel on the strip's lines (see [`Self::titlebar_region`]), so a
+    /// button reaches them; otherwise where it is, outside the titlebar.
+    pub(crate) fn titlebar_point(&self, pixel: Point<i32, Logical>) -> vaht_ui::Point {
+        let inside = pixel - self.titlebar.loc;
+        if !self.titlebar_region().contains(pixel) {
+            return vaht_ui::Point::new(inside.x, inside.y);
+        }
+        vaht_ui::Point::new(
+            inside.x.clamp(0, (self.titlebar.size.w - 1).max(0)),
+            inside.y.clamp(0, (self.titlebar.size.h - 1).max(0)),
+        )
+    }
+
     /// Returns the part of the frame at `point`, if any: none where a
     /// rounded corner was cut away.
     pub(crate) fn part_at(&self, point: Point<f64, Logical>) -> Option<FramePart> {
@@ -406,9 +437,8 @@ impl FrameGeometry {
         {
             return None;
         }
-        if self.titlebar.contains(pixel) {
-            let inside = pixel - self.titlebar.loc;
-            return Some(FramePart::Titlebar(vaht_ui::Point::new(inside.x, inside.y)));
+        if self.titlebar_region().contains(pixel) {
+            return Some(FramePart::Titlebar(self.titlebar_point(pixel)));
         }
         if let Some(part) = self.handle_part_at(pixel) {
             return Some(part);
@@ -962,13 +992,64 @@ mod tests {
     }
 
     #[test]
+    fn the_titlebar_includes_the_lines_around_it_and_the_sides_between_them() {
+        // Content (10, 40) 100 by 50; the titlebar is 100 by 20 at (10, 19),
+        // the lines are one pixel wide: the frame's outer edge is x 9 to 110,
+        // y 18, and the line under the titlebar is y 39.
+        let frame = frame();
+        let titlebar = |x, y| Some(FramePart::Titlebar(vaht_ui::Point::new(x, y)));
+        assert_eq!(frame.part_at((50.0, 18.0).into()), titlebar(40, 0), "above");
+        assert_eq!(
+            frame.part_at((50.0, 39.0).into()),
+            titlebar(40, 19),
+            "under"
+        );
+        assert_eq!(frame.part_at((9.0, 25.0).into()), titlebar(0, 6), "left");
+        assert_eq!(
+            frame.part_at((110.0, 25.0).into()),
+            titlebar(99, 6),
+            "right"
+        );
+        assert_eq!(frame.part_at((9.0, 18.0).into()), titlebar(0, 0), "corner");
+        assert_eq!(
+            frame.part_at((110.0, 39.0).into()),
+            titlebar(99, 19),
+            "the other corner of the strip"
+        );
+        // Below the strip the sides are border, as before.
+        assert!(
+            matches!(
+                frame.part_at((9.0, 40.0).into()),
+                Some(FramePart::Border(_))
+            ),
+            "the side line just below the titlebar's lines"
+        );
+        assert!(matches!(
+            frame.part_at((110.0, 60.0).into()),
+            Some(FramePart::Border(_))
+        ));
+        assert_eq!(
+            frame.titlebar_region(),
+            Rectangle::new((9, 18).into(), (102, 22).into())
+        );
+        // A pixel outside the strip is not made to look inside it.
+        assert_eq!(
+            frame.titlebar_point((9, 40).into()),
+            vaht_ui::Point::new(-1, 21)
+        );
+    }
+
+    #[test]
     fn the_cut_corner_is_no_part_of_the_frame() {
         let frame = rounded(FrameShape::Open);
         assert_eq!(frame.part_at((9.0, 18.0).into()), None, "cut away");
-        assert!(matches!(
-            frame.part_at((17.0, 18.0).into()),
-            Some(FramePart::Border(_))
-        ));
+        assert!(
+            matches!(
+                frame.part_at((17.0, 18.0).into()),
+                Some(FramePart::Titlebar(_))
+            ),
+            "the line above the titlebar, past the corner, is the titlebar's"
+        );
         assert_eq!(
             frame.titlebar_corners(),
             CornerRadii::of(7, [Corner::TopLeft, Corner::TopRight]),
@@ -1180,11 +1261,8 @@ mod tests {
         assert_eq!(frame.outer, outer, "the inverse of the frame around it");
         assert_eq!(
             frame.part_at((100.0, 20.0).into()),
-            Some(FramePart::Border(ResizeEdges {
-                horizontal: HorizontalEdge::None,
-                vertical: VerticalEdge::None,
-            })),
-            "the line under the titlebar is still a part of the frame"
+            Some(FramePart::Titlebar(vaht_ui::Point::new(100, 19))),
+            "the line under the titlebar is the titlebar's, at its last row"
         );
         assert_eq!(
             frame

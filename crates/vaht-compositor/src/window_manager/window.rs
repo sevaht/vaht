@@ -949,9 +949,10 @@ impl Window {
         self.is_request_pending = true;
     }
 
-    /// Returns global `location` in the titlebar's own pixels.
+    /// Returns global `location` in the titlebar's own pixels; those of its
+    /// lines are the nearest of the titlebar's, so its buttons reach them.
     fn titlebar_point(&self, location: Point<f64, Logical>, metrics: Metrics) -> vaht_ui::Point {
-        let inside = location.to_i32_floor() - self.frame_geometry(metrics).titlebar.loc;
-        vaht_ui::Point::new(inside.x, inside.y)
+        self.frame_geometry(metrics)
+            .titlebar_point(location.to_i32_floor())
     }
 }

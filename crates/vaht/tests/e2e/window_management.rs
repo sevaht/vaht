@@ -617,3 +617,95 @@ fn alt_tab_goes_back_to_a_window_that_was_remade_after_being_left() {
         "back to the game, not on to the terminal"
     );
 }
+
+/// Starts vaht with `settings`, opens a window and drags it by its titlebar to
+/// the top of the screen, where it snaps: its frame's top line is the
+/// screen's top row. Returns the desktop and the window's content.
+fn desktop_with_a_window_at_the_top(settings: &str) -> (Desktop, Bounds) {
+    let mut desktop = Desktop::with_settings(1, settings);
+    let placed = desktop.content().expect("the window is shown");
+    let titlebar = (
+        placed.left + 30,
+        placed.top - 1 - BUILT_IN_METRICS.titlebar_height / 2,
+    );
+    let frame_top = placed.top - BUILT_IN_METRICS.above_content();
+    desktop
+        .client
+        .drag(titlebar, (titlebar.0, titlebar.1 - frame_top), BUTTON_LEFT);
+    let content = desktop.content().expect("the window is shown");
+    assert_eq!(
+        content.top,
+        BUILT_IN_METRICS.above_content(),
+        "the frame's top line is the screen's top row"
+    );
+    (desktop, content)
+}
+
+#[test]
+fn the_top_row_of_a_window_at_the_top_of_the_screen_is_its_titlebar() {
+    // A double click on the frame's top line, on the screen's top row,
+    // maximizes the window like one on the titlebar, and one on the maximized
+    // window's top row, its borders kept, restores it.
+    let (mut desktop, floating) = desktop_with_a_window_at_the_top(
+        "[windows.frame]\nhide_outer_borders_when_maximized = false\n",
+    );
+    let x = floating.left + 30;
+    desktop.client.click(x, 0, BUTTON_LEFT);
+    desktop.client.click(x, 0, BUTTON_LEFT);
+    let maximized = desktop.content().expect("the window is shown");
+    assert_ne!(
+        maximized, floating,
+        "the double click on the top row maximized it"
+    );
+    assert_eq!(
+        maximized.top,
+        BUILT_IN_METRICS.above_content(),
+        "with its borders kept, the top line is still on the screen's top row"
+    );
+    let x = maximized.left + 30;
+    desktop.client.click(x, 0, BUTTON_LEFT);
+    desktop.client.click(x, 0, BUTTON_LEFT);
+    assert_eq!(
+        desktop.content(),
+        Some(floating),
+        "the same double click restored it"
+    );
+}
+
+#[test]
+fn the_line_under_the_titlebar_and_the_sides_beside_it_are_the_titlebar_too() {
+    let mut desktop = Desktop::with_windows(1);
+    let floating = desktop.content().expect("the window is shown");
+    // The line under the titlebar is the row above the content; the side
+    // line beside the titlebar is the column left of the content, a row of
+    // the titlebar's.
+    let under = (floating.left + 30, floating.top - 1);
+    let beside = (
+        floating.left - 1,
+        floating.top - 1 - BUILT_IN_METRICS.titlebar_height / 2,
+    );
+    for (x, y) in [under, beside] {
+        desktop.client.click(x, y, BUTTON_LEFT);
+        desktop.client.click(x, y, BUTTON_LEFT);
+        assert_ne!(
+            desktop.content(),
+            Some(floating),
+            "a double click at ({x}, {y}) maximized it"
+        );
+        desktop.type_chord(&[keys::LEFT_SUPER, keys::DOWN]);
+        assert_eq!(desktop.content(), Some(floating), "restored for the next");
+    }
+}
+
+#[test]
+fn the_corner_pixel_of_a_window_at_the_top_of_the_screen_presses_its_close_button() {
+    // The frame's top right pixel: the line above the titlebar and the line
+    // beside it meet there, and the close button is below and left of it.
+    let (mut desktop, floating) = desktop_with_a_window_at_the_top("");
+    desktop.client.click(floating.right + 1, 0, BUTTON_LEFT);
+    assert_eq!(
+        desktop.client.close_requests(),
+        1,
+        "the window was asked to close"
+    );
+}

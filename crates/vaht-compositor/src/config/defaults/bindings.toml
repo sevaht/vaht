@@ -8,7 +8,10 @@
 # Mouse: [mouse.<context>], where the context is desktop, titlebar, window
 # (anywhere on a window, normally with a modifier), border, taskbar,
 # window-list-entry, handle, grip-left or grip-right. A press on a frame part
-# looks in that part's context first, then in window. Buttons are Left,
+# looks in that part's context first, then in window. The titlebar includes
+# the lines above it and under it, and the sides' lines between them (so the
+# top row of a window at the top of the screen is its titlebar); the border
+# is the lines below that. Buttons are Left,
 # Middle, Right, Back, Forward, ScrollUp and ScrollDown; "Double+" binds a
 # double click, "Drag+" a drag that starts with that button.
 #

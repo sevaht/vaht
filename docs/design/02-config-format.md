@@ -655,6 +655,12 @@ lid-close = "exec swaylock"
 - A `[switches]` binding runs, for the focused window, when a laptop's lid
   or a convertible's tablet mode flips (on the DRM backend, which hears
   switches from libinput).
+- The titlebar is the strip from the line above it to the line under it,
+  the lines at its sides between them included: a press anywhere on it is
+  in the `titlebar` context, and the buttons reach its edge pixels, so a
+  window at the top of the screen can be double clicked, or its close button
+  pressed, on the screen's very top row. The `border` context is the lines
+  below that, at the sides and bottom.
 - Built into the frame, not bindings: titlebar buttons (pressed without
   modifiers), and, for a button the part has no binding for, dragging a
   border moves the window, as Fluxbox's does (`ignoreBorder` off), and
