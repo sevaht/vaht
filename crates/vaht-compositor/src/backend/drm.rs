@@ -54,17 +54,19 @@ use smithay::utils::{DeviceFd, Transform};
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder};
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
+use smithay_drm_extras::drm_scanner::DrmScanResult;
 
 use self::device::{DeviceContext, GpuDevice, GpuOutputManager};
 use self::lease::{Leases, Leasing};
-use self::plan::{GpuQuirks, TopWindow};
+use self::plan::{GpuQuirks, Rescan, TopWindow};
 use self::scanout::Scanout;
 use super::{BackendError, OutputEvent, RenderError, RenderPass};
 use crate::Compositor;
 use crate::capture::{self, CaptureError, CaptureView, CapturedImage, PendingImage};
-use crate::config::{HdrRequest, InputSettings, OutputMode, Vrr};
+use crate::config::{HdrRequest, InputSettings, OutputMode, OutputSettings, Vrr};
 use crate::event_source::{EventSource, Timer};
 use crate::gamma::GammaRamps;
+use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
 use crate::resources::ResourceLedger;
@@ -129,6 +131,11 @@ pub(crate) struct DrmBackend {
     /// Explicit sync (`wp_linux_drm_syncobj_manager_v1`), when the
     /// primary GPU can wait on its timelines.
     syncobj: Option<DrmSyncobjState>,
+    /// What `outputs.toml` says, until the monitors found at start are set
+    /// up (see [`DeviceContext::first_outputs`]).
+    first_outputs: Option<OutputSettings>,
+    /// Where the threads that probe connectors hand back what they found.
+    mailbox: Mailbox,
     /// udev, libinput and the session's events, registered while the
     /// backend lives.
     _sources: Vec<EventSource<Compositor>>,
@@ -146,6 +153,8 @@ impl DrmBackend {
         handle: &LoopHandle<'static, Compositor>,
         display: &DisplayHandle,
         ledger: &ResourceLedger,
+        outputs: &OutputSettings,
+        mailbox: &Mailbox,
     ) -> Result<Self, BackendError> {
         let (session, notifier) =
             LibSeatSession::new().map_err(|error| BackendError::Seat(error.to_string()))?;
@@ -188,6 +197,8 @@ impl DrmBackend {
             input_settings: InputSettings::default(),
             leds: smithay::reexports::input::Led::empty(),
             syncobj: None,
+            first_outputs: Some(outputs.clone()),
+            mailbox: mailbox.clone(),
             _sources: sources,
         };
         // The primary GPU first, so a display-only one can borrow its
@@ -197,6 +208,9 @@ impl DrmBackend {
         for (id, path) in ordered {
             let _ = backend.add_device(id, &path);
         }
+        // Monitors found from now on (plugged in) are arranged by the
+        // compositor as they come.
+        backend.first_outputs = None;
         if backend.devices.is_empty() {
             return Err(BackendError::Gpu("no GPU could be opened".to_owned()));
         }
@@ -441,6 +455,7 @@ impl DrmBackend {
             renderer: &mut renderer,
             nodes: (primary, render_node),
             primary_formats: &primary_formats,
+            first_outputs: self.first_outputs.as_ref(),
         };
         let events = device.scan(&mut context);
         if let Some(leasing) = self.leases.get_mut(&node) {
@@ -450,14 +465,88 @@ impl DrmBackend {
         events
     }
 
+    /// Follows what a rescan found on GPU `node`: the monitors plugged in
+    /// or unplugged since are set up or dropped, and another rescan starts
+    /// if a change was reported while this one ran; returns what changed.
+    pub(crate) fn finish_rescan(
+        &mut self,
+        node: DrmNode,
+        found: std::io::Result<DrmScanResult>,
+    ) -> Vec<OutputEvent> {
+        let primary = self.primary_render_node;
+        let Some(device) = self.devices.get_mut(&node) else {
+            return Vec::new();
+        };
+        let render_node = device.render_node.unwrap_or(primary);
+        let primary_formats = self
+            .gpus
+            .single_renderer(&primary)
+            .map(|renderer| renderer.dmabuf_formats())
+            .unwrap_or_default();
+        let events = match self.gpus.single_renderer(&render_node) {
+            Ok(mut renderer) => {
+                let mut context = DeviceContext {
+                    display: &self.display,
+                    renderer: &mut renderer,
+                    nodes: (primary, render_node),
+                    primary_formats: &primary_formats,
+                    first_outputs: None,
+                };
+                device.apply_scan(found, &mut context)
+            }
+            Err(_) => Vec::new(),
+        };
+        if let Some(leasing) = self.leases.get_mut(&node) {
+            leasing.follow(&device.headsets);
+        }
+        let again = device.rescan.finish();
+        self.schedule_render();
+        if again {
+            self.start_rescan(node);
+        }
+        events
+    }
+
+    /// Has a thread probe GPU `node`'s connectors, which takes a tenth of a
+    /// second or more, and hand what it finds to
+    /// [`Compositor::drm_rescanned`].
+    fn start_rescan(&mut self, node: DrmNode) {
+        let Some(device) = self.devices.get_mut(&node) else {
+            return;
+        };
+        let (scanner, fd) = device.prober();
+        let mailbox = self.mailbox.clone();
+        let spawned = std::thread::Builder::new()
+            .name("connectors".to_owned())
+            .spawn(move || {
+                let found = scanner.lock().expect("not poisoned").scan_connectors(&fd);
+                mailbox.post("the connectors probed", move |compositor| {
+                    compositor.drm_rescanned(node, found);
+                });
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(%error, gpu = %node, "could not probe the connectors on a thread");
+            device.rescan = Rescan::Idle;
+        }
+    }
+
     /// Follows udev: a GPU added, changed (a monitor plugged or
     /// unplugged) or removed; returns what changed in the outputs.
     pub(crate) fn device_event(&mut self, event: UdevEvent) -> Vec<OutputEvent> {
         match event {
             UdevEvent::Added { device_id, path } => self.add_device(device_id, &path),
-            UdevEvent::Changed { device_id } => DrmNode::from_dev_id(device_id)
-                .map(|node| self.scan(node))
-                .unwrap_or_default(),
+            UdevEvent::Changed { device_id } => {
+                // Probing the connectors takes long enough to be felt, so a
+                // thread does it; what it finds comes back to
+                // `finish_rescan`.
+                if let Ok(node) = DrmNode::from_dev_id(device_id)
+                    && let Some(device) = self.devices.get_mut(&node)
+                    && device.rescan.ask()
+                {
+                    self.start_rescan(node);
+                }
+                Vec::new()
+            }
             UdevEvent::Removed { device_id } => {
                 let Ok(node) = DrmNode::from_dev_id(device_id) else {
                     return Vec::new();

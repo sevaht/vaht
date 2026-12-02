@@ -30,8 +30,9 @@ pub(crate) use self::headless::HeadlessBackend;
 pub(crate) use self::winit::WinitBackend;
 use crate::Compositor;
 use crate::capture::{self, CaptureError, CaptureView, CapturedImage};
-use crate::config::OutputMode;
+use crate::config::{OutputMode, OutputSettings};
 use crate::gamma::GammaRamps;
+use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::resources::ResourceLedger;
 use crate::scene::Scene;
@@ -124,7 +125,9 @@ impl PendingCapture {
 }
 
 impl Backend {
-    /// Starts the backend `choice` asks for.
+    /// Starts the backend `choice` asks for. The DRM one sets its monitors
+    /// up in the modes `outputs` wants, and hands what its threads find to
+    /// `mailbox`.
     ///
     /// # Errors
     ///
@@ -135,6 +138,7 @@ impl Backend {
         handle: &LoopHandle<'static, Compositor>,
         display: &DisplayHandle,
         ledger: &ResourceLedger,
+        (outputs, mailbox): (&OutputSettings, &Mailbox),
     ) -> Result<Self, BackendError> {
         match choice {
             BackendChoice::Headless => Ok(Self::Headless(Box::new(HeadlessBackend::new(
@@ -150,7 +154,7 @@ impl Backend {
                 )?)))
             }
             BackendChoice::Drm | BackendChoice::Automatic => Ok(Self::Drm(Box::new(
-                DrmBackend::new(handle, display, ledger)?,
+                DrmBackend::new(handle, display, ledger, outputs, mailbox)?,
             ))),
         }
     }

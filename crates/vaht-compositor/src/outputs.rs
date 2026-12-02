@@ -493,6 +493,31 @@ impl Outputs {
         }
     }
 
+    /// Returns the mode `settings` ask each of `identities` (the outputs a
+    /// backend found) to be in, as [`Self::configure`] will once they are
+    /// connected, for those that have one: a backend that knows it when it
+    /// sets a monitor up puts it in that mode at once, and not in its
+    /// preferred one first. It is a hint: the outputs are arranged as usual
+    /// afterwards, which corrects anything it got wrong (a closed lid, say).
+    pub(crate) fn planned_modes(
+        settings: &OutputSettings,
+        identities: &[OwnedIdentity],
+    ) -> Vec<(String, OutputMode)> {
+        let connected: Vec<OutputIdentity<'_>> =
+            identities.iter().map(OwnedIdentity::as_identity).collect();
+        let profile = settings.automatic_profile(&connected);
+        identities
+            .iter()
+            .filter_map(|identity| {
+                match settings.plan(profile, identity.as_identity()) {
+                    OutputPlan::Follows(entry) if entry.enabled => entry.mode,
+                    OutputPlan::Follows(_) | OutputPlan::Unlisted | OutputPlan::Off => None,
+                }
+                .map(|mode| (identity.connector.clone(), mode))
+            })
+            .collect()
+    }
+
     /// Returns the names of the profiles of `settings` that can be applied
     /// with the outputs connected now, and of those that cannot (an output
     /// one sets up is not connected), each in the order written.
@@ -877,6 +902,52 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
         outputs.disconnect_held(&primary);
         assert_ne!(*outputs.primary(), primary);
         assert_eq!(outputs.iter().count(), 1);
+    }
+
+    #[test]
+    fn the_modes_a_profile_wants_are_known_before_the_outputs_are_arranged() {
+        let settings: OutputSettings = toml::from_str(
+            r#"
+[[profile]]
+name = "office"
+when_connected = [{ connector = "HDMI-A-1" }, { connector = "DP-2" }]
+outputs = [
+    { match = { connector = "HDMI-A-1" }, mode = "1920x1080@60" },
+    { match = { connector = "DP-2" } },
+]
+[[profile]]
+name = "tv alone"
+when_connected = [{ connector = "HDMI-A-1" }]
+outputs = [{ match = { connector = "HDMI-A-1" }, mode = "1280x720" }]
+"#,
+        )
+        .expect("valid");
+        let identity = |connector: &str| OwnedIdentity {
+            connector: connector.to_owned(),
+            make: String::new(),
+            model: String::new(),
+            serial: String::new(),
+        };
+        let mode = |width, height, refresh_millihertz| OutputMode {
+            width,
+            height,
+            refresh_millihertz,
+        };
+        assert_eq!(
+            Outputs::planned_modes(&settings, &[identity("HDMI-A-1"), identity("DP-2")]),
+            [("HDMI-A-1".to_owned(), mode(1920, 1080, Some(60_000)))],
+            "the profile for both says one mode; DP-2 has none, so its preferred"
+        );
+        assert_eq!(
+            Outputs::planned_modes(&settings, &[identity("HDMI-A-1")]),
+            [("HDMI-A-1".to_owned(), mode(1280, 720, None))],
+            "the profile for the television alone applies without the other"
+        );
+        assert_eq!(
+            Outputs::planned_modes(&settings, &[identity("DP-2")]),
+            [],
+            "no profile fits, and nothing is listed"
+        );
     }
 
     #[test]

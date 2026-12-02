@@ -69,6 +69,53 @@ pub(crate) enum TopWindow {
     Other,
 }
 
+/// Where a GPU's connector rescan is. A rescan probes each connector, which
+/// reads the monitor's identity over its cable and takes a tenth of a second
+/// or more, so it runs on a thread, one at a time; a change reported while one
+/// runs is not lost, but asks for one more once it is done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Rescan {
+    /// None runs.
+    #[default]
+    Idle,
+    /// One runs.
+    Running,
+    /// One runs, and another change came after it began.
+    Again,
+}
+
+impl Rescan {
+    /// Notes that a rescan is wanted; returns whether to start one now,
+    /// which is so unless one runs.
+    pub(super) fn ask(&mut self) -> bool {
+        match self {
+            Self::Idle => {
+                *self = Self::Running;
+                true
+            }
+            Self::Running | Self::Again => {
+                *self = Self::Again;
+                false
+            }
+        }
+    }
+
+    /// Notes that the rescan that ran is done; returns whether to start
+    /// another, which is so if one was asked for meanwhile.
+    pub(super) fn finish(&mut self) -> bool {
+        match self {
+            Self::Again => {
+                *self = Self::Running;
+                true
+            }
+            Self::Running | Self::Idle => {
+                *self = Self::Idle;
+                false
+            }
+        }
+    }
+}
+
 /// What one GPU driver needs done differently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GpuQuirks {
@@ -317,6 +364,19 @@ mod tests {
             GpuQuirks::for_driver(name, description).allows_overlay_planes,
             expected
         );
+    }
+
+    #[test]
+    fn a_change_reported_while_a_rescan_runs_asks_for_one_more_once_and_only_one() {
+        let mut rescan = Rescan::default();
+        assert!(rescan.ask(), "none ran: start one");
+        assert!(!rescan.ask(), "one runs: it is asked to run again");
+        assert!(!rescan.ask(), "however many changes came");
+        assert!(rescan.finish(), "the one more starts");
+        assert!(!rescan.finish(), "and when it is done there is no more");
+        assert_eq!(rescan, Rescan::Idle);
+        assert!(!rescan.finish(), "nothing to finish is nothing to start");
+        assert!(rescan.ask(), "and the next change starts one at once");
     }
 
     #[rstest]

@@ -9,6 +9,7 @@
 //! them out.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::format::FormatSet;
@@ -28,19 +29,20 @@ use smithay::reexports::drm::control::{Device as _, Mode, ModeTypeFlags, connect
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay_drm_extras::display_info;
-use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
+use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanResult, DrmScanner};
 
 use super::DrmRenderer;
 use super::hdr::{self, HdrCapability};
 use super::lease::Headset;
-use super::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, TopWindow};
+use super::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, Rescan, TopWindow};
 use super::scanout::Scanout;
 use crate::Compositor;
 use crate::backend::{OutputEvent, RenderError};
 use crate::color::ImageDescription;
-use crate::config::{HdrRequest, OutputMode, Vrr};
+use crate::config::{HdrRequest, OutputMode, OutputSettings, Vrr};
 use crate::event_source::{EventSource, Timer};
 use crate::gamma::GammaRamps;
+use crate::outputs::{Outputs, OwnedIdentity};
 use crate::presentation;
 use crate::scene::SurfaceDmabufFeedback;
 use crate::scene::{self, OutputElement, Scene};
@@ -71,7 +73,9 @@ pub(super) struct GpuDevice {
     /// Drives its outputs.
     pub(super) manager: GpuOutputManager,
     /// Notices connectors plugged and unplugged.
-    scanner: DrmScanner,
+    scanner: Arc<Mutex<DrmScanner>>,
+    /// Where the connector rescan that a change reported starts.
+    pub(super) rescan: Rescan,
     /// What its driver needs done differently.
     quirks: GpuQuirks,
     /// Each monitor's output, by the CRTC driving it.
@@ -160,6 +164,11 @@ pub(super) struct DeviceContext<'context, 'renderer> {
     pub(super) nodes: (DrmNode, DrmNode),
     /// The formats the primary GPU's renderer reads.
     pub(super) primary_formats: &'context FormatSet,
+    /// What `outputs.toml` says, while the first monitors are being set up:
+    /// each is put in the mode a profile wants at once, not in its preferred
+    /// one first, so a monitor is not made to change modes (seconds, on a
+    /// television) before its first frame. None afterwards.
+    pub(super) first_outputs: Option<&'context OutputSettings>,
 }
 
 impl GpuDevice {
@@ -175,7 +184,8 @@ impl GpuDevice {
             node,
             render_node,
             manager,
-            scanner: DrmScanner::new(),
+            scanner: Arc::new(Mutex::new(DrmScanner::new())),
+            rescan: Rescan::default(),
             quirks,
             screens: HashMap::new(),
             headsets: Vec::new(),
@@ -186,13 +196,44 @@ impl GpuDevice {
     /// Scans the connectors again, setting up each monitor plugged in
     /// since and dropping each unplugged; returns what changed.
     pub(super) fn scan(&mut self, context: &mut DeviceContext<'_, '_>) -> Vec<OutputEvent> {
-        let scan = match self.scanner.scan_connectors(self.manager.device()) {
+        let (scanner, device) = self.prober();
+        let found = scanner
+            .lock()
+            .expect("not poisoned")
+            .scan_connectors(&device);
+        self.apply_scan(found, context)
+    }
+
+    /// Returns what probing the connectors takes: the scanner, which
+    /// remembers what the last probe found, and the device to probe. A probe
+    /// reads each monitor's identity over its cable, and may run on any
+    /// thread.
+    pub(super) fn prober(&self) -> (Arc<Mutex<DrmScanner>>, DrmDeviceFd) {
+        (
+            Arc::clone(&self.scanner),
+            self.manager.device().device_fd().clone(),
+        )
+    }
+
+    /// Sets up each monitor plugged in and drops each unplugged, as `found`,
+    /// what a probe found, says; returns what changed.
+    pub(super) fn apply_scan(
+        &mut self,
+        found: std::io::Result<DrmScanResult>,
+        context: &mut DeviceContext<'_, '_>,
+    ) -> Vec<OutputEvent> {
+        let scan = match found {
             Ok(scan) => scan,
             Err(error) => {
                 tracing::warn!(%error, node = %self.node, "could not scan the connectors");
                 return Vec::new();
             }
         };
+        let scan: Vec<DrmScanEvent> = scan.into_iter().collect();
+        let wanted = context
+            .first_outputs
+            .map(|settings| self.planned_modes(&scan, settings))
+            .unwrap_or_default();
         let mut events = Vec::new();
         for event in scan {
             match event {
@@ -200,7 +241,11 @@ impl GpuDevice {
                     connector,
                     crtc: Some(crtc),
                 } => {
-                    if let Some(output) = self.connect(connector, crtc, context) {
+                    let mode = wanted
+                        .iter()
+                        .find(|(name, _)| *name == Screen::connector_name(&connector))
+                        .map(|(_, mode)| *mode);
+                    if let Some(output) = self.connect(connector, crtc, mode, context) {
                         events.push(OutputEvent::Connected(output));
                     }
                 }
@@ -239,6 +284,47 @@ impl GpuDevice {
         events
     }
 
+    /// Returns the mode `settings` want each monitor `scan` finds plugged in
+    /// to be in, for those that have one.
+    fn planned_modes(
+        &self,
+        scan: &[DrmScanEvent],
+        settings: &OutputSettings,
+    ) -> Vec<(String, OutputMode)> {
+        let identities: Vec<OwnedIdentity> = scan
+            .iter()
+            .filter_map(|event| match event {
+                DrmScanEvent::Connected {
+                    connector,
+                    crtc: Some(_),
+                } if !self.is_non_desktop(connector.handle()) => Some(self.identity_of(connector)),
+                DrmScanEvent::Connected { .. }
+                | DrmScanEvent::Disconnected { .. }
+                | DrmScanEvent::Changed { .. } => None,
+            })
+            .collect();
+        Outputs::planned_modes(settings, &identities)
+    }
+
+    /// Returns what identifies the monitor on `connector`: its name, and
+    /// what its EDID says of the display.
+    fn identity_of(&self, connector: &connector::Info) -> OwnedIdentity {
+        let info = display_info::for_connector(self.manager.device(), connector.handle());
+        let (make, model, serial) = info.map_or_else(Default::default, |info| {
+            (
+                info.make().unwrap_or_default(),
+                info.model().unwrap_or_default(),
+                info.serial().unwrap_or_default(),
+            )
+        });
+        OwnedIdentity {
+            connector: Screen::connector_name(connector),
+            make,
+            model,
+            serial,
+        }
+    }
+
     /// Returns every output, for when the device goes away.
     pub(super) fn drain(&mut self, display: &DisplayHandle) -> Vec<OutputEvent> {
         self.screens
@@ -252,12 +338,14 @@ impl GpuDevice {
             .collect()
     }
 
-    /// Sets up the monitor on `connector`, driven by `crtc`; none if it is
-    /// not a desktop monitor or cannot be driven.
+    /// Sets up the monitor on `connector`, driven by `crtc`, in the mode
+    /// nearest `wanted` (its preferred one without it); none if it is not a
+    /// desktop monitor or cannot be driven.
     fn connect(
         &mut self,
         connector: connector::Info,
         crtc: crtc::Handle,
+        wanted: Option<OutputMode>,
         context: &mut DeviceContext<'_, '_>,
     ) -> Option<Output> {
         let name = Screen::connector_name(&connector);
@@ -266,7 +354,7 @@ impl GpuDevice {
             return None;
         }
         let modes = Screen::modes_of(&connector);
-        let Some((index, _)) = plan::choose_mode(&modes, None) else {
+        let Some((index, _)) = plan::choose_mode(&modes, wanted) else {
             tracing::warn!(connector = name, "the monitor offers no mode");
             return None;
         };

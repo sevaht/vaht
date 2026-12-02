@@ -146,6 +146,7 @@ use crate::workspace_pager::{WorkspaceFacts, WorkspaceRequest};
 use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
 use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 use smithay::xwayland::{X11Surface, X11Wm};
+use smithay_drm_extras::drm_scanner::DrmScanResult;
 
 /// Where the autostart programs are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,8 +305,8 @@ pub struct Compositor {
     /// How many more frames are to be drawn before what a client that left
     /// held counts as let go ([`Self::CLEANUP_FRAMES`]).
     cleanup_frames_due: u8,
-    /// The census of descriptors held that is waiting to be taken.
-    reports_due: ReportsDue,
+    /// What waits for a better moment.
+    due_later: DueLater,
     /// The configuration in effect.
     pub(crate) config: Config,
     /// Where the configuration comes from, and when it is read again.
@@ -448,7 +449,7 @@ impl Compositor {
     fn is_idle(&self) -> bool {
         !self.client_cleanup_pending
             && self.cleanup_frames_due == 0
-            && !self.reports_due.after_clients_left
+            && !self.due_later.after_clients_left
             && self.background_work() == 0
             && self.ledger.count(ResourceKind::Client).live == self.connected_clients
     }
@@ -496,18 +497,25 @@ impl Compositor {
             .expect("create_seat adds a keyboard")
             .keymap_file();
         let allows_xwayland = options.allows_xwayland;
-        let mut backend = Backend::start(options.backend, handle, &display_handle, &ledger)?;
+        // Read first: the monitors are set up in the modes it wants.
+        let config_source = ConfigSource::new(options.config_directory);
+        let (config, config_banner) = Self::first_config(&config_source);
+        let (mailbox, mailbox_source) =
+            Mailbox::open(handle, &ledger).map_err(RunError::EventLoop)?;
+        let mut backend = Backend::start(
+            options.backend,
+            handle,
+            &display_handle,
+            &ledger,
+            (&config.outputs, &mailbox),
+        )?;
         protocols.dmabuf_global =
             Self::dmabuf_global(&mut protocols, &mut backend, &display_handle);
 
         let listener = ClientListener::open(handle, display, &ledger)?;
-        let (mailbox, mailbox_source) =
-            Mailbox::open(handle, &ledger).map_err(RunError::EventLoop)?;
         let signals = signals
             .watch(handle, &ledger)
             .map_err(RunError::WatchSignals)?;
-        let config_source = ConfigSource::new(options.config_directory);
-        let (config, config_banner) = Self::first_config(&config_source);
 
         let (outputs, output_changes) = Self::first_outputs(&mut backend, &config);
         let window_manager = WindowManager::new(
@@ -591,9 +599,10 @@ impl Compositor {
             client_cleanup_pending: false,
             connected_clients: 0,
             cleanup_frames_due: 0,
-            reports_due: ReportsDue {
+            due_later: DueLater {
                 at_start: true,
                 after_clients_left: false,
+                fonts_warm: true,
             },
             config,
             config_source,
@@ -628,7 +637,6 @@ impl Compositor {
         self.config_source.watch(&self.loop_handle, &self.ledger);
         self.watch_desktop_entries();
         self.start_taskbar_services();
-        self.warm_fonts();
         self.warm_menu_icons();
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&self.config.settings.input);
@@ -958,6 +966,20 @@ impl Compositor {
     pub(crate) fn drm_device_event(&mut self, event: smithay::backend::udev::UdevEvent) {
         let events = match &mut self.backend {
             Backend::Drm(backend) => backend.device_event(event),
+            Backend::Winit(_) | Backend::Headless(_) => Vec::new(),
+        };
+        self.handle_output_events(events);
+    }
+
+    /// Follows what a thread found probing GPU `node`'s connectors, after
+    /// udev reported a change: monitors plugged in or unplugged.
+    pub(crate) fn drm_rescanned(
+        &mut self,
+        node: smithay::backend::drm::DrmNode,
+        found: io::Result<DrmScanResult>,
+    ) {
+        let events = match &mut self.backend {
+            Backend::Drm(backend) => backend.finish_rescan(node, found),
             Backend::Winit(_) | Backend::Headless(_) => Vec::new(),
         };
         self.handle_output_events(events);
@@ -1941,6 +1963,10 @@ impl Compositor {
         let facts = self.window_facts();
         self.toplevel_management.follow(facts, &self.display_handle);
         tracing::trace!("frame drawn");
+        // The first frame is out: now text is laid out once in each typeface.
+        if std::mem::take(&mut self.due_later.fonts_warm) {
+            self.warm_fonts();
+        }
     }
 
     /// Returns what programs managing windows are told of each placed
@@ -4155,7 +4181,7 @@ impl Compositor {
         }
         self.cleanup_frames_due -= 1;
         if self.cleanup_frames_due == 0 {
-            self.reports_due.after_clients_left = true;
+            self.due_later.after_clients_left = true;
         } else {
             self.schedule_render();
         }
@@ -4167,8 +4193,8 @@ impl Compositor {
     fn report_cleanup(&mut self) {
         // Counted when nothing is being found or painted on a thread: a file
         // one is reading just then is not a descriptor held for good.
-        if self.reports_due.after_clients_left && self.background_work() == 0 {
-            self.reports_due.after_clients_left = false;
+        if self.due_later.after_clients_left && self.background_work() == 0 {
+            self.due_later.after_clients_left = false;
             tracing::debug!("client resources released");
             resources::log_process_usage("after clients left");
         }
@@ -4177,8 +4203,8 @@ impl Compositor {
     /// Reports the descriptors held at start, if that is still due: asked
     /// once nothing is being found or painted on a thread, and at exit.
     fn report_start(&mut self) {
-        if self.reports_due.at_start {
-            self.reports_due.at_start = false;
+        if self.due_later.at_start {
+            self.due_later.at_start = false;
             resources::log_process_usage("at start");
         }
     }
@@ -4968,16 +4994,19 @@ pub struct RunOptions {
     pub log_filter: Option<LogFilterHandle>,
 }
 
-/// Which counts of the descriptors vaht holds are due. Each waits for the
-/// work threads to be done, since a file one is reading at that moment is not
-/// held for good.
+/// Work that waits for a better moment than the one it is asked at.
 #[derive(Debug, Clone, Copy)]
-struct ReportsDue {
-    /// The count at start.
+struct DueLater {
+    /// The count of the descriptors held at start: it waits for the work
+    /// threads to be done, since a file one is reading at that moment is not
+    /// held for good.
     at_start: bool,
-    /// The count after the clients that left were let go of, for the tests
-    /// that wait for it.
+    /// The same count after the clients that left were let go of, for the
+    /// tests that wait for it.
     after_clients_left: bool,
+    /// Laying text out once in each typeface the style uses: it waits for
+    /// the first frame, so that frame, and the monitors showing it, do not.
+    fonts_warm: bool,
 }
 
 /// A screenshot drawn, whose pixels are on their way.
