@@ -15,23 +15,20 @@ unused-allowed-license = "allow"   # the list is policy, not an inventory
 
 [advisories]
 yanked = "deny"
-ignore = [
-    # `paste` is archived (unmaintained, no known vulnerability). It is a
-    # build-time macro reached only through pixman, Smithay's software
-    # renderer. Recheck whenever Smithay is bumped.
-    { id = "RUSTSEC-2024-0436", reason = "build-time only, via pixman; no vulnerability" },
-    # `ttf-parser` is unmaintained. It reaches vaht through fontdb 0.23, which
-    # cosmic-text 0.19 pins; fontdb 0.24 no longer uses it, so the next
-    # cosmic-text release should drop it. vaht only parses installed fonts.
-    { id = "RUSTSEC-2026-0192", reason = "via cosmic-text's fontdb 0.23; fontdb 0.24 dropped it" },
-    # zbus was merged into one crate from version 6 on: zbus_names, zvariant and
-    # zvariant_derive are no longer published separately. They reach only the
-    # settings window, through AccessKit's AT-SPI adapter (accesskit_unix), which
-    # pins zbus 5. Recheck whenever eframe is bumped.
-    { id = "RUSTSEC-2026-0371", reason = "settings window only, via accesskit_unix's zbus 5" },
-    { id = "RUSTSEC-2026-0370", reason = "settings window only, via accesskit_unix's zbus 5" },
-    { id = "RUSTSEC-2026-0372", reason = "settings window only, via accesskit_unix's zbus 5" },
-]
+# cargo-deny reports an unmaintained crate only when a workspace crate depends
+# on it directly (its default), and none of ours does. These are unmaintained
+# crates vaht reaches through other crates, as of 2026-12-02, none with a
+# known vulnerability:
+#   paste (RUSTSEC-2024-0436): build-time macro, via pixman, Smithay's
+#     software renderer.
+#   ttf-parser (RUSTSEC-2026-0192): via cosmic-text's fontdb 0.23; fontdb 0.24
+#     no longer uses it. vaht only parses installed fonts.
+#   zbus_names, zvariant, zvariant_derive (RUSTSEC-2026-0371, -0370, -0372):
+#     the settings window only, via AccessKit's AT-SPI adapter (accesskit_unix),
+#     which pins zbus 5; zbus 6 is one crate.
+# To hear of new ones, add `unmaintained = "all"` here and ignore these five by
+# id until the crates that bring them are updated (recheck when Smithay,
+# cosmic-text or eframe is bumped).
 
 [bans]
 wildcards = "deny"           # no `version = "*"` dependencies
