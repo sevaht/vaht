@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Says which of upstream.md's problems are still there in the sources vaht
+builds with, and, with --main, on the upstream projects' main branches
+(tools/upstream-watch.toml says what to look for).
+
+Run it before updating Smithay, calloop or another library, and now and then:
+a problem that no longer shows means a workaround in vaht may be unnecessary.
+
+  tools/upstream-watch             the sources vaht builds with (offline)
+  tools/upstream-watch --main      and each project's main branch (GitHub)
+  tools/upstream-watch --fail-on-change   exit 1 if anything changed
+
+A pattern that stops matching means the code changed, not that the problem is
+fixed: look at it by hand. ./checks never runs this, so the checks stay
+offline. --main asks GitHub for a few files, anonymously, with a generic
+browser user agent.
+"""
+
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tomllib
+import urllib.error
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+)
+# Where a file is read from on a project's main branch. UPSTREAM_WATCH_RAW
+# replaces it, with a file:// address to try the tool without the network.
+RAW = os.environ.get(
+    "UPSTREAM_WATCH_RAW", "https://raw.githubusercontent.com/{repo}/{branch}/{file}"
+)
+
+
+def packages():
+    """The packages vaht builds with, as cargo knows them (offline)."""
+    out = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline", "--locked"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return json.loads(out)["packages"]
+
+
+def pinned_file(known, check):
+    """The text of the file the check names, in the version vaht builds with,
+    or None if there is no such crate or file."""
+    wanted = check.get("version", "")
+    for package in known:
+        if package["name"] == check["crate"] and package["version"].startswith(wanted):
+            path = pathlib.Path(package["manifest_path"]).parent / check["file"]
+            return path.read_text() if path.exists() else None
+    return None
+
+
+def main_file(check, cache):
+    """The text of the file the check names on the project's main branch, or
+    None if it is not there."""
+    branch = check.get("branch", "master")
+    url = RAW.format(repo=check["repo"], branch=branch, file=check["file"])
+    if url not in cache:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                cache[url] = response.read().decode()
+        except (urllib.error.URLError, FileNotFoundError):
+            cache[url] = None
+    return cache[url]
+
+
+def verdict(text, check):
+    if text is None:
+        return "file missing"
+    return "present" if re.search(check["present"], text, re.S) else "GONE"
+
+
+def main():
+    arguments = sys.argv[1:]
+    unknown = set(arguments) - {"--main", "--fail-on-change", "--help", "-h"}
+    if unknown or "--help" in arguments or "-h" in arguments:
+        print(__doc__)
+        return 2 if unknown else 0
+    ask_main = "--main" in arguments
+    watch = tomllib.loads((ROOT / "tools/upstream-watch.toml").read_text())
+    known = packages()
+    cache = {}
+    changed = False
+    for issue in watch["issue"]:
+        print(f"\n{issue['id']:>2}. {issue['title']}")
+        results = []
+        for check in issue.get("check", []):
+            here = verdict(pinned_file(known, check), check)
+            there = verdict(main_file(check, cache), check) if ask_main else None
+            results.append((check, here, there))
+            where = f"{check['crate']} {check['file']}"
+            line = f"      {where}: vaht builds with it: {here}"
+            if there:
+                line += f"; main: {there}"
+            print(line)
+        moved = [r for r in results if r[1] != "present"]
+        moved_on_main = [r for r in results if r[2] not in (None, "present")]
+        if moved:
+            changed = True
+            print("    CHANGED in the sources vaht builds with: look at it by hand.")
+        if moved_on_main:
+            changed = True
+            print("    CHANGED on main: a fix may be there; the next update brings it.")
+        if moved or moved_on_main:
+            print(f"    workaround: {issue['workaround']}")
+            print(f"    if fixed:   {issue['if_fixed']}")
+        elif results:
+            print("    still there.")
+        if "manual" in issue:
+            print(f"    by hand: {issue['manual']}")
+        if not results and "manual" not in issue:
+            print("    (nothing to check)")
+    print()
+    if changed:
+        print("Something changed. Update upstream.md, and remove the workarounds that are not needed.")
+    else:
+        print("Everything the source shows is as upstream.md says.")
+    return 1 if changed and "--fail-on-change" in arguments else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

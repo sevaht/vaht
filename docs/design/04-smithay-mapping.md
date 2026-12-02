@@ -567,3 +567,11 @@ fails when a protocol vaht serves itself is missing from the list.
 which of vaht's own implementations Smithay now has and how far behind main
 vaht's pinned Smithay is. Run it now and then, and before updating Smithay;
 it asks GitHub's API, so `./checks` does not run it.
+
+`tools/upstream-watch` is its counterpart for problems rather than missing
+features: `upstream.md` lists what vaht works around in Smithay, calloop,
+cosmic-text and the drivers, and `tools/upstream-watch.toml` says, for each,
+what text in the dependency's source shows it is still there. The tool checks
+the sources vaht builds with, and with `--main` each project's main branch, so
+a workaround that is no longer needed is noticed when the dependency is
+updated, not years later.

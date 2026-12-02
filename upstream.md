@@ -8,6 +8,27 @@ under **Status** and leave the entry in place.
 
 Nothing is a guess unless it says **Unverified**.
 
+## Watching for fixes
+
+`tools/upstream-watch` reads `tools/upstream-watch.toml`, which has one entry
+for each issue here (same numbers): the text in the dependency's source that
+shows the problem is still there, the workaround in vaht a fix would make
+unnecessary, and what to do then. Issues the source cannot show (NVIDIA's
+driver, other programs) list how to check by hand.
+
+- `tools/upstream-watch` checks the sources vaht builds with (offline).
+- `tools/upstream-watch --main` also asks each project's main branch (GitHub,
+  a few files), so a fix is known about before the update that brings it.
+- A pattern that stops matching means the code changed, not that it is fixed:
+  look at it by hand.
+
+Run it before updating Smithay, calloop or cosmic-text, and now and then.
+`./checks` never runs it. When an entry is added here, add its entry there;
+when a problem is fixed, take the workaround out and note the version.
+
+Last run on main: 2026-12-02. Every problem the source can show was still
+there (issues 1, 2, 3, 6, 7, 9, 10).
+
 ## Environment
 
 Everything below was seen on one machine unless it says otherwise.

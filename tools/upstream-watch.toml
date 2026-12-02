@@ -1,0 +1,164 @@
+# What tools/upstream-watch looks for: one [[issue]] for each entry of
+# upstream.md (same numbers), with the text in the dependency's source that
+# shows the problem is still there. When a pattern stops matching, the code
+# changed and the entry needs looking at by hand (the tool never says "fixed":
+# a refactor looks the same).
+#
+# [[issue]]
+#   id        the number of the entry in upstream.md
+#   title     what it is, short
+#   workaround what vaht does about it that a fix would make unnecessary
+#   if_fixed  what to do then
+#   manual    how to check by hand, for what the source cannot show (optional)
+#
+# [[issue.check]] (any number)
+#   crate     the crate, as in Cargo.lock
+#   version   a prefix of the version vaht builds with (optional)
+#   repo      "owner/name" on GitHub, for --main
+#   branch    the branch --main reads (default "master")
+#   file      the path inside the crate, the same in the repository
+#   present   a regular expression (dot matches newlines) that matches while
+#             the problem is there
+
+[[issue]]
+id = 1
+title = "calloop: removing a source that returned PostAction::Disable warns"
+workaround = "none for Xwayland (harmless); vaht's own sources return PostAction::Remove"
+if_fixed = "nothing to remove; delete the entry's note about the terminal warning"
+
+  [[issue.check]]
+  crate = "calloop"
+  version = "0.14"
+  repo = "Smithay/calloop"
+  file = "src/loop_logic.rs"
+  present = 'if let Some\(source\) = source\.take\(\) \{\s*trace!\(source = entry_token\.get_id\(\), "Removing source"\);\s*if let Err\(e\) = source\.unregister\('
+
+  [[issue.check]]
+  crate = "calloop"
+  version = "0.14"
+  repo = "Smithay/calloop"
+  file = "src/sources/generic.rs"
+  present = 'fn unregister\(&mut self, poll: &mut Poll\) -> crate::Result<\(\)> \{\s*poll\.unregister\(&self\.file\.as_ref\(\)\.unwrap\(\)\.0\)\?;'
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/xwayland/xserver.rs"
+  present = 'XWaylandEvent::Ready \{.*?\},\s*&mut \(\),\s*\);\s*Ok\(calloop::PostAction::Disable\)'
+
+[[issue]]
+id = 2
+title = "smithay GLES: copy_framebuffer reads into a STREAM_DRAW buffer, so map_texture stalls on NVIDIA"
+workaround = "crates/vaht-compositor/src/readback.rs reads with STREAM_READ and its own fence; capture.rs falls back to ExportMem for renderers without GL"
+if_fixed = "drop readback.rs's raw GL path and use ExportMem again (keep the fence from an empty frame, or smithay's own if it has one now); remove GlAccess/GlTarget"
+manual = "cargo test -p vaht-compositor --lib readback -- --ignored --nocapture (needs a GPU; compares smithay's readback with ours and times both)"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/renderer/gles/mod.rs"
+  present = '\.BufferData\(ffi::PIXEL_PACK_BUFFER, size, ptr::null\(\), ffi::STREAM_DRAW\)'
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/renderer/gles/mod.rs"
+  # While this is private there is no fence for "the readback is done".
+  present = '\n    fn export_sync_point\(&self\) -> Option<SyncPoint>'
+
+[[issue]]
+id = 3
+title = "smithay DRM: restoring the display state at drop fails with EINVAL on NVIDIA and logs ERROR"
+workaround = "GpuQuirks::restores_state_at_exit and GpuDevice::prepare_to_let_go pause the device first on NVIDIA"
+if_fixed = "remove the quirk and prepare_to_let_go's pause; check the exit log is clean on NVIDIA"
+manual = "exit vaht on the NVIDIA machine with the pause removed and look for 'Failed to restore previous state' in the log"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/drm/device/atomic.rs"
+  present = 'error!\("Failed to restore previous state\. Error: \{\}", err\)'
+
+[[issue]]
+id = 4
+title = "NVIDIA kernel driver: Flip event timeout at compositor exit"
+workaround = "none (issue 3's workaround avoids the commit that waits)"
+if_fixed = "nothing; note the driver version that fixed it"
+manual = "journalctl -k | grep 'Flip event timeout'; the driver recorded is 620.73.04 (nvidia-smi --query-gpu=driver_version --format=csv,noheader)"
+
+[[issue]]
+id = 5
+title = "wdisplays survived its compositor, stuck in drm_syncobj_array_wait"
+workaround = "none"
+if_fixed = "nothing"
+manual = "after a vaht session ends: ps -eo pid,ppid,stat,wchan:20,cmd | grep wdisplays"
+
+[[issue]]
+id = 6
+title = "smithay XWM: BadWindow errors logged at INFO in bursts"
+workaround = "none"
+if_fixed = "nothing"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/xwayland/xwm/mod.rs"
+  present = 'info!\(\?err, "Got X11 Error"\)'
+
+[[issue]]
+id = 7
+title = "smithay DRM: Failed to destroy old mode property blob at mode set"
+workaround = "none"
+if_fixed = "nothing"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/drm/surface/atomic.rs"
+  present = 'warn!\("Failed to destroy old mode property blob: \{\}", err\)'
+
+[[issue]]
+id = 8
+title = "smithay winit backend on NVIDIA: EGL errors every frame when nested"
+workaround = "none"
+if_fixed = "nothing"
+manual = "run vaht nested inside another Wayland session and look for 'BAD_SURFACE' and 'Erroneous EGL call' in its log"
+
+[[issue]]
+id = 9
+title = "smithay MultiRenderer: AsMut gives the render renderer, offscreen buffers may be on the target's"
+workaround = "readback.rs's GlAccess for MultiRenderer assumes render == target (single_renderer)"
+if_fixed = "use the accessor smithay provides, and drop the assumption"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/renderer/multigpu/mod.rs"
+  present = 'AsMut<<R::Device as ApiDevice>::Renderer>\s*for MultiRenderer<\x27_, \x27_, R, T>\s*\{\s*fn as_mut\(&mut self\) -> &mut <R::Device as ApiDevice>::Renderer \{\s*self\.render\.renderer_mut\(\)'
+
+[[issue]]
+id = 10
+title = "cosmic-text: debug line on every layout when no default sans font matches"
+workaround = "none"
+if_fixed = "nothing"
+
+  [[issue.check]]
+  crate = "cosmic-text"
+  version = "0.19"
+  repo = "pop-os/cosmic-text"
+  file = "src/font/fallback/mod.rs"
+  present = 'No default font match for \{:\?\} at weight \{\}'
+
+[[issue]]
+id = 11
+title = "NVIDIA proprietary driver: overlay planes show windows wrongly"
+workaround = "GpuQuirks::allows_overlay_planes is false for NVIDIA"
+if_fixed = "set it true for NVIDIA (after recording what was wrong, see upstream.md)"
+manual = "enable overlay planes on NVIDIA in plan.rs and look at windows and the console"
+
+[[issue]]
+id = 12
+title = "Steam overlay and MangoHud do not draw on native Wayland games"
+workaround = "SDL_VIDEODRIVER=x11 in the game's launch options for the Steam overlay"
+if_fixed = "drop the launch option"
+manual = "launch the game natively with the Steam overlay (Shift+Tab) and with mangohud %command%"
