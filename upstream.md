@@ -1,0 +1,382 @@
+# Upstream issues
+
+Problems found while building vaht that belong to another project, kept here
+until they are filed. Each entry says where it belongs, what happens, how to
+see it, what is known about the cause, a fix if one is known, and what vaht
+does meanwhile. Nothing here is filed yet. When one is filed, put its link
+under **Status** and leave the entry in place.
+
+Nothing is a guess unless it says **Unverified**.
+
+## Environment
+
+Everything below was seen on one machine unless it says otherwise.
+
+| | |
+|---|---|
+| Machine | Lenovo Legion laptop, Ryzen 9 5900HX, RTX 3080 Laptop GPU (the only GPU `/dev/dri` shows: `card1`, `renderD128`) |
+| Displays | HDMI-A-1 and DP-2, both 1920x1080, both on the NVIDIA GPU |
+| Driver | NVIDIA 620.73.04 (`nvidia_drm`, `nvidia_modeset`; kernel taint `OE`) |
+| Kernel | 6.18.65-1-lts (Arch Linux) |
+| Rust | 1.99.1 |
+| smithay | git rev `ae6921bbbf464ae90122f0c184e95e89093a4257` (workspace `Cargo.toml`) |
+| calloop | 0.14.5 (also 0.13.0 in `Cargo.lock`, for other crates) |
+| vaht | `443f6cd` (own readback) through `cf638ea`, plus the commit that adds this file |
+
+Paths into smithay are in `~/.cargo/git/checkouts/smithay-*/ae6921b/`.
+
+---
+
+## 1. calloop: removing a source that returned `PostAction::Disable` warns
+
+- **Project:** calloop (`src/loop_logic.rs`, `src/sources/generic.rs`)
+- **Status:** not filed
+
+**Symptom.** A WARN, once per Xwayland server, when it is dropped (at exit, and
+whenever an Xwayland instance is replaced):
+
+```
+WARN calloop::loop_logic: Failed to unregister source from the polling system: IoError(Os { code: 2, kind: NotFound, message: "No such file or directory" })
+```
+
+vaht users see it in the terminal at every exit and take it for a failure.
+(The same warning also came from vaht's own code every time a dialog closed,
+which made it look like it happened mid-session; that was vaht's bug and is
+fixed, see **vaht** below.)
+
+**Cause.** Smithay's `XWayland` source returns `PostAction::Disable` once the
+server is ready (`src/xwayland/xserver.rs`, `process_events`), after which
+calloop has already unregistered its descriptor from epoll. Later,
+`LoopHandle::remove` (`loop_logic.rs`, `fn remove`) calls `source.unregister`
+unconditionally, which reaches `Generic::unregister` (`generic.rs`:
+`poll.unregister(&self.file.as_ref().unwrap().0)?`) and fails with `ENOENT`
+because the descriptor is no longer registered. The warning is logged at
+`loop_logic.rs`, in `remove`.
+
+**How to see it.** Run any compositor that inserts `smithay::xwayland::XWayland`
+as a calloop source, let Xwayland become ready, then drop the source. In vaht:
+run it nested inside another Wayland session with Xwayland enabled (the
+default), start any X11 program (`xterm`), stop vaht with SIGTERM. The warning is logged right after `stopping` and before smithay's
+`Cleaning up X11 lock.` An instrumented build confirmed it comes after every
+field of vaht's own Xwayland state is dropped, at the drop of the `XWayland`
+source itself.
+
+**Not isolated.** There is no standalone calloop reproduction yet. Expected to
+reproduce with a `Generic` source whose callback returns `PostAction::Disable`,
+followed by `handle.remove(token)`.
+
+**Fix (likely).** Either calloop's `remove` should skip `unregister` for a
+source already disabled (it tracks enabled/disabled for `PostAction`), or
+`Generic::unregister` should tolerate a descriptor that is not registered.
+
+**vaht.** Harmless; nothing to do for the Xwayland case. vaht itself had the
+same bug once: the reader of a dialog's error output (`launcher.rs`,
+`read_errors`) returned `PostAction::Disable` when the dialog ended and was
+dropped afterwards, so every closed dialog (the Run dialog, settings) logged the
+warning. It now returns `PostAction::Remove`, and the test
+`a_dialog_that_closes_leaves_no_warning_from_the_event_loop` fails with the old
+behavior. Any source that returns `Disable` and is later dropped will trigger
+it.
+
+---
+
+## 2. smithay (GLES): reading a frame back stalls in `map_texture` on NVIDIA
+
+- **Project:** smithay (`src/backend/renderer/gles/mod.rs`: `copy_framebuffer`,
+  `copy_texture`, `map_texture`); possibly also NVIDIA's driver
+- **Status:** not filed
+
+**Symptom.** After `ExportMem::copy_framebuffer`, the call to `map_texture`
+blocks for the readback: about 1.25 ms for a 1920x1080 frame on an idle GPU,
+and 15–22 ms while other programs (a video, OBS, wdisplays) keep the GPU
+busy. In vaht it held up the compositor's thread at every screenshot and every
+screen-sharing frame (`reading a capture's pixels was slow ... mapping_ms=22`).
+A fence made after `copy_framebuffer` does not help: it is reached at once,
+before the copy has finished.
+
+**Cause.** `copy_framebuffer` (and `copy_texture`) create the pixel-pack buffer
+with `BufferData(PIXEL_PACK_BUFFER, size, NULL, STREAM_DRAW)`. `STREAM_DRAW` is
+the hint for data the CPU writes and the GPU reads; a buffer the GPU writes and
+the CPU reads wants `STREAM_READ`. On this driver the copy into a `STREAM_DRAW`
+buffer is not ordered with the GL command stream's fences, so the wait happens in
+`MapBufferRange`.
+
+**Measurements** (RTX 3080 Laptop, driver 620.73.04, 1920x1080 BGRA, idle GPU,
+one `ReadPixels` into a pack buffer, then `FenceSync` and `ClientWaitSync`, then
+`MapBufferRange`, then a copy of the bytes out; six rounds each, steady values):
+
+| usage hint | fence reached after | map | copy out |
+|---|---|---|---|
+| `STREAM_DRAW` (smithay's) | 0.09 ms | 1.25 ms | 1.2 ms |
+| `STREAM_READ` | 1.3 ms | 0.00 ms | 1.5 ms |
+| `DYNAMIC_READ` | 1.4 ms | 0.00 ms | 1.4 ms |
+| `STATIC_READ` | 1.3–2.5 ms | 0.00 ms | 1.7 ms |
+
+`ReadPixels` straight into client memory: about 1.5 ms. With `STREAM_READ` the
+fence covers the readback, and mapping afterwards waits for nothing.
+
+**Reproduce.** The two ignored tests in `crates/vaht-compositor/src/readback.rs`
+(`cargo test -p vaht-compositor --lib readback -- --ignored`) render on the
+machine's first render node and compare smithay's readback with the
+`STREAM_READ` one byte for byte, and time both after a fence. They need a GPU.
+Other drivers are untested; Mesa may not care about the hint.
+
+**Fix.** Use `STREAM_READ` for the pack buffer in `copy_framebuffer` and
+`copy_texture`. Also document that `map_texture` may block until the GPU is done.
+
+**Related gap (same area).** There is no public way to get a fence for "the
+readback is done": `GlesRenderer::export_sync_point` is private, and
+`ExportMem` has no asynchronous variant. vaht gets one by rendering an empty
+frame on the same framebuffer and calling `Frame::finish()`, whose
+`SyncPoint` is created after the commands already issued. A public
+`create_sync_point` (or a `copy_framebuffer` that returns one) would remove
+that trick.
+
+**vaht.** Does its own readback in `readback.rs` (raw GL through
+`GlesRenderer::with_context`, `STREAM_READ`, an `ExportMem` fallback for
+renderers without GL), and waits on the fence from the event loop.
+
+---
+
+## 3. smithay (DRM): restoring the display state at drop fails, logs ERROR, and can block 3 s
+
+- **Project:** smithay (`src/backend/drm/device/atomic.rs`,
+  `impl Drop for AtomicDrmDevice`)
+- **Status:** not filed
+
+**Symptom.** At every exit on NVIDIA, an ERROR line:
+
+```
+ERROR drm_atomic: smithay::backend::drm::device::atomic: Failed to restore previous state. Error: Invalid argument (os error 22)
+```
+
+It appeared in every ended session log vaht had kept (four of four). In some
+exits the commit also waited about 3 seconds first (see issue 4), so the
+monitors sat on the last frame for that long.
+
+**Cause.** The drop path builds an atomic request from every property captured
+when the device was opened (`old_state`) and commits it with `ALLOW_MODESET`
+(`atomic.rs`, lines about 243–275). On NVIDIA that request is refused with
+`EINVAL` every time. Why is **not known**: the request is logged at `trace`
+(`Previous state: ...`) and was not inspected. Suspects: properties that are
+immutable or read-only, a framebuffer or blob id owned by the earlier DRM
+master (the console), or a connector state that no longer matches. The console
+still comes back afterwards, so the kernel's own fbdev restore does the job.
+
+**Suggestions for the maintainers.**
+- Skip properties that cannot be set (`IMMUTABLE`), and commit per CRTC so one
+  refusal does not lose the rest.
+- Wait for any pending page flip before the restore commit (the 3 s wait).
+- Log a refusal at `warn`/`debug` once instead of ERROR on every exit, or let
+  the owner opt out.
+
+**vaht.** `GpuDevice::prepare_to_let_go` calls `DrmDevice::pause()` (which
+marks the device inactive, so `Drop` skips the restore, and drops master)
+before letting go, for drivers whose quirk says the restore is refused
+(`GpuQuirks::restores_state_at_exit`, false for NVIDIA). Not yet seen working on
+real hardware; check the exit log for `let go of the outputs and the GPU`.
+
+---
+
+## 4. NVIDIA kernel driver (`nvidia-drm`): "Flip event timeout" at compositor exit
+
+- **Project:** NVIDIA (`nvidia-drm`; the open kernel modules repository or the
+  NVIDIA developer forum). The module flavor on this machine was not recorded.
+- **Status:** not filed
+
+**Symptom.** Kernel log, at some compositor exits:
+
+```
+kernel: [drm:nv_drm_atomic_commit [nvidia_drm]] *ERROR* [nvidia-drm] [GPU ID 0x00000100] Flip event timeout on head 0
+kernel: WARNING: CPU: 10 PID: 281 at nvidia-drm/nvidia-drm-crtc.h:371 __nv_drm_handle_flip_event+0x1f8/0x210 [nvidia_drm]
+```
+
+with a stack through `nv_drm_event_callback`, `nvKmsKapiHandleEventQueueChange`
+and `_main_loop` in `nvidia_modeset`. Occurrences (local time, MST):
+Nov 30 15:05:34 (head 1), Nov 30 20:50:17 (head 0), Nov 30 23:53:04 (head 0),
+Dec 1 18:30:33 (head 0). Only the last is matched to a vaht log, which has
+`stopping` at 18:30:30, then the smithay ERROR from issue 3 at 18:30:33; the
+earlier logs were rotated away, so those three are not known to be exits.
+
+**Cause (partly known).** The `ALLOW_MODESET` commit smithay makes at drop
+(issue 3) arrives while the previous page flip's event has not completed, and
+`nv_drm_atomic_commit` waits for it, 3 s, then gives up with this message and
+`EINVAL`. Why the flip never completes is **unknown**. On the Dec 1 occurrence
+OBS, wdisplays and a video were running in the session.
+
+**To gather next time.** Does it need a client capturing? Does it happen when
+the compositor first waits for `frame_submitted` on every output? vaht now logs
+`a frame is still on its way to a monitor as vaht lets go of it` at exit.
+
+---
+
+## 5. wdisplays (and/or Mesa/NVIDIA EGL): a client survived its compositor, stuck in the kernel
+
+- **Project:** wdisplays (or the driver); needs more data first
+- **Status:** not filed; **Unverified** which project owns it
+
+**Symptom.** After a vaht session ended, a `wdisplays` started in it was still
+running 1h38m later: state `Sl`, parent PID 1, `wchan` =
+`drm_syncobj_array_wait`, environment `WAYLAND_DISPLAY=wayland-1` and
+`VAHT_SOCKET` of the old session. It never noticed the compositor was gone.
+Because wdisplays is a single-instance `GApplication` (it uses
+`g_application_register`, `g_application_get_is_remote`), every later launch
+handed its request to the stuck copy and exited silently: "wdisplays does not
+open". Killing it fixed that.
+
+**What is known.** It was blocked in a DRM sync object wait, so it was waiting
+on a GPU fence that was not signaled. wdisplays copies the screen with
+`wlr-screencopy` (shared-memory buffers, per vaht's log) and draws with GTK3
+and OpenGL. The vaht session it belonged to ended with the flip timeout of
+issue 4.
+
+**What is not.** Whether vaht ever left a fence unsignaled, whether the NVIDIA
+driver stopped signaling fences when the compositor's DRM master went away, or
+whether this is wdisplays' own wait. To gather next time, before killing it:
+`cat /proc/<pid>/wchan`, `sudo cat /proc/<pid>/stack`, `journalctl -k`, and
+which of the compositor's buffers it was waiting on.
+
+---
+
+## 6. smithay (XWM): bursts of `BadWindow` X11 errors at INFO
+
+- **Project:** smithay (`src/xwayland/xwm`)
+- **Status:** not filed
+
+**Symptom.** Bursts of lines like
+
+```
+INFO smithay::xwayland::xwm: Got X11 Error err=X11Error { error_kind: Window, error_code: 3, sequence: 969, bad_value: 35651659, minor_opcode: 0, major_opcode: 18, extension_name: None, request_name: Some("ChangeProperty") }
+```
+
+20–40 lines within a second or two when X11 programs start, at INFO, in the
+journal and the terminal. Seen in sessions with Steam, Brave and OBS running;
+no single client was identified. The sequence numbers advance by about 40
+between lines and the `bad_value` window ids by about 14, so one request is
+sent per window as windows are created and destroyed in quick succession.
+
+**Cause (likely, unverified).** The window manager sets a property
+(`ChangeProperty`, opcode 18) on a window the client has already destroyed;
+`BadWindow` is expected for that race.
+
+**Fix.** Ignore `BadWindow` for requests on windows known to be destroyed, or
+log those errors at `debug`.
+
+---
+
+## 7. smithay (DRM): `Failed to destroy old mode property blob` at mode set
+
+- **Project:** smithay (`src/backend/drm/surface/atomic.rs`)
+- **Status:** not filed; minor
+
+**Symptom.** After `Adding connector: HDMIA` / `Setting new mode: "1920x1080"`:
+
+```
+WARN smithay::backend::drm::surface::atomic: Failed to destroy old mode property blob: No such file or directory (os error 2)
+```
+
+Seen at the mode set that follows an output being rearranged (profile applied),
+once or a few times per session log (1, 1 and 4 in three of five logs).
+
+**Cause.** Not investigated. `ENOENT` suggests the blob id was already
+destroyed (twice, or by the kernel with the previous state).
+
+---
+
+## 8. smithay (winit backend) on NVIDIA: EGL errors every frame when nested
+
+- **Project:** smithay (`src/backend/egl`, winit backend), or NVIDIA's EGL
+- **Status:** not filed; **Unverified** which project owns it
+
+**Symptom.** Running a smithay compositor with the winit backend (nested in
+another Wayland compositor) on this machine logs, at startup and again about
+once per frame afterwards:
+
+```
+WARN  ...egl_context: smithay::backend::egl::error: Erroneous EGL call didn't set EGLError
+ERROR smithay::backend::egl::ffi: [EGL] 0x300d (BAD_SURFACE) eglQuerySurface: EGL_BAD_SURFACE error: In internal function: Additional INFO may be available
+```
+
+(EGL platform `PLATFORM_WAYLAND_KHR`, version (1, 5).) The picture is correct;
+only the log is affected. Also seen: the first winit event loop dispatch takes
+60–100 ms. Only a development setup, so low priority.
+
+**To do.** Check whether the error is smithay querying a surface before it
+exists (resize/startup) or the driver.
+
+---
+
+## 9. smithay (multi-GPU): `MultiRenderer` offers no way to reach the renderer that holds offscreen buffers
+
+- **Project:** smithay (`src/backend/renderer/multigpu/mod.rs`)
+- **Status:** not filed; API request
+
+`MultiRenderer: AsMut<<R::Device as ApiDevice>::Renderer>` returns the *render*
+device's renderer, while `Offscreen::create_buffer` creates the buffer on the
+*target* device when one is set (`self.target`). A caller that wants raw access
+to the renderer that owns an offscreen texture (as vaht's `readback.rs` does,
+to read it with its own GL calls) cannot tell which it is. vaht only uses
+`single_renderer(...)`, where there is no separate target, so `AsMut` is
+correct today. With render and display on different GPUs it would address the
+wrong one. A `with_context`-style accessor for the target-side renderer, or
+documenting that `AsMut` is the render side, would settle it.
+
+---
+
+## 10. cosmic-text: debug-log line on every layout when no default sans font matches
+
+- **Project:** cosmic-text (`font::fallback`)
+- **Status:** not filed; minor
+
+`DEBUG cosmic_text::font::fallback: No default font match for SansSerif at
+weight 400` is logged once per shaped line (about 25 lines each time a menu
+opens) in vaht's headless test logs. Why no default sans font matches there was
+not investigated (the tests run with a private data directory). It drowns
+everything else at `debug`. Logging it once per font, or at `trace`, would be
+enough.
+
+---
+
+## 11. NVIDIA proprietary driver: overlay planes show windows wrongly
+
+- **Project:** NVIDIA; also noted in smithay's anvil, which does the same
+- **Status:** not filed; **the symptom was not recorded**
+
+vaht does not put windows on overlay planes on NVIDIA
+(`GpuQuirks::allows_overlay_planes`, `backend/drm/plan.rs`), because the
+driver "shows them wrongly" (`docs/design/04-smithay-mapping.md`); anvil
+avoids them for the same reason. The repository does not say what the wrong
+picture looks like. Before filing, enable them once on this machine
+(`allows_overlay_planes: true` for NVIDIA), record what happens (wrong colors,
+position, tearing, flicker?) with a screenshot or a photograph of the screen,
+and the driver's version. They would also give direct scanout of more windows,
+which matters for games.
+
+---
+
+## 12. Steam overlay and MangoHud do not draw on native Wayland games
+
+- **Project:** Valve (Steam overlay, `gameoverlayrenderer.so`) and MangoHud
+  (flightlessmango/MangoHud). Not a compositor bug; recorded because vaht's
+  owner wants native Wayland, not Xwayland, to work for games.
+- **Status:** not filed
+
+**Symptom.** Golf With Your Friends (native Linux build) on vaht, running as a
+native Wayland client:
+- The Steam overlay does not appear. With `SDL_VIDEODRIVER=x11 %command%` (the
+  game under Xwayland) the overlay works.
+- `mangohud %command%` starts the game with no HUD. `MANGOHUD_DLSYM=1` made no
+  difference.
+
+**What is known.** As understood when this was looked at (not re-verified):
+both overlays hook X11/GLX, and a game on Wayland draws through EGL, so there
+is nothing for them to hook. It is a limitation of those programs, not of
+vaht; the same setup on another Wayland compositor is expected to behave the
+same, but that was not tried.
+
+**To gather before filing.** The game's renderer (OpenGL via EGL, or Vulkan?),
+the MangoHud version and whether `MANGOHUD_CONFIG`/`mangohud --dlsym` or the
+Vulkan layer path is the supported one for it; whether the Steam overlay works
+for a Vulkan/Wayland game. The frame-pacing finding from the same session
+(frame callbacks on every render pass made a game draw too much) was vaht's
+own and is fixed.
