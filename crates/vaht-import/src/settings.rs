@@ -859,7 +859,7 @@ impl InitFile {
         };
         let sample = jiff::civil::date(2026, 1, 1)
             .at(12, 0, 0, 0)
-            .to_zoned(jiff::tz::TimeZone::UTC);
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC);
         let is_readable =
             sample.is_ok_and(|sample| jiff::fmt::strtime::format(&format.value, &sample).is_ok());
         if is_readable {

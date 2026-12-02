@@ -5,7 +5,7 @@ use std::fmt;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use serde::de::{self, Deserializer};
@@ -762,7 +762,7 @@ pub(crate) struct ClockFormat(String);
 
 impl ClockFormat {
     /// Returns `time` in this format.
-    pub(crate) fn format(&self, time: &Zoned) -> String {
+    pub(crate) fn format(&self, time: &ZonedDateTime) -> String {
         jiff::fmt::strtime::format(&self.0, time).unwrap_or_else(|error| format!("{error}"))
     }
 
@@ -772,7 +772,7 @@ impl ClockFormat {
         let at = |second| {
             date(2026, 1, 1)
                 .at(12, 0, second, 0)
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .map(|time| self.format(&time))
                 .ok()
         };
@@ -814,7 +814,7 @@ impl<'de> serde::Deserialize<'de> for ClockFormat {
         let format = String::deserialize(deserializer)?;
         let sample = date(2026, 1, 1)
             .at(12, 0, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .map_err(de::Error::custom)?;
         jiff::fmt::strtime::format(&format, &sample).map_err(|error| {
             de::Error::custom(format!(
@@ -876,7 +876,7 @@ mod tests {
         let format = ClockFormat("%k:%M".to_owned());
         let time = date(2026, 3, 4)
             .at(7, 5, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .expect("a valid time");
         assert_eq!(format.format(&time), " 7:05");
     }

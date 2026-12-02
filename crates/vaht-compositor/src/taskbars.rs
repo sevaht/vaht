@@ -9,7 +9,7 @@
 
 use std::num::NonZeroUsize;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point};
 use vaht_ui::{IconStore, Style, Typesetter};
@@ -111,7 +111,7 @@ impl Taskbars {
     ) -> bool {
         let (window_manager, settings) = state;
         let (typesetter, icons) = tools;
-        let now = Zoned::now();
+        let now = ZonedDateTime::now();
         let Self { bars, tray, .. } = self;
         let mut has_resized = false;
         for bar in bars {
@@ -245,7 +245,7 @@ impl Taskbars {
     /// minute; not at all while none shows.
     pub(crate) fn schedule_clock(
         &mut self,
-        now: &Zoned,
+        now: &ZonedDateTime,
         event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
     ) {
         let clocks: Vec<bool> = self

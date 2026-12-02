@@ -310,7 +310,7 @@ impl Screenshot {
 
     /// Returns the file name for a screenshot taken at `time`:
     /// `vaht-2026-11-29-143005.png`.
-    pub(crate) fn file_name(time: &jiff::Zoned) -> String {
+    pub(crate) fn file_name(time: &jiff::ZonedDateTime) -> String {
         time.strftime("vaht-%Y-%m-%d-%H%M%S.png").to_string()
     }
 
@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn the_file_is_named_for_when_it_was_taken() {
-        let time: jiff::Zoned = "2026-11-29T14:30:05[UTC]".parse().expect("a timestamp");
+        let time: jiff::ZonedDateTime = "2026-11-29T14:30:05[UTC]".parse().expect("a timestamp");
         assert_eq!(Screenshot::file_name(&time), "vaht-2026-11-29-143005.png");
     }
 

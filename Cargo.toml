@@ -35,7 +35,7 @@ eframe = { version = "0.38", default-features = false, features = ["accesskit", 
 # Tests the window without a display, through AccessKit's tree.
 egui_kittest = { version = "0.38", features = ["snapshot"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
-jiff = "0.2"
+jiff = "1"
 # What cosmic-text logs through; the upstream probes read it.
 log = "0.4"
 nix = { version = "0.31", features = ["inotify", "poll", "process", "signal", "socket", "time"] }

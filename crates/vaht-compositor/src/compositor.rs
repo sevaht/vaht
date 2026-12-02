@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, ButtonState, Event, InputBackend, InputEvent, InputTime, KeyState,
     KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, Switch,
@@ -2864,7 +2864,7 @@ impl Compositor {
     /// Wakes vaht when a taskbar's clock next changes, if one shows.
     pub(crate) fn schedule_clock(&mut self) {
         self.taskbars
-            .schedule_clock(&Zoned::now(), (&self.loop_handle, &self.ledger));
+            .schedule_clock(&ZonedDateTime::now(), (&self.loop_handle, &self.ledger));
     }
 
     /// Hands a wheel turn of `steps` (in 120ths of a notch, positive down)
@@ -4357,7 +4357,7 @@ impl Compositor {
             || Self::default_screenshot_directory(&home),
             |given| Screenshot::directory_named(given, &home),
         );
-        let file_name = Screenshot::file_name(&Zoned::now());
+        let file_name = Screenshot::file_name(&ZonedDateTime::now());
         let job = ScreenshotJob {
             target,
             bounds,

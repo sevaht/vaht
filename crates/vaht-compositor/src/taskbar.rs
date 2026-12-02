@@ -27,7 +27,7 @@
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
-use jiff::{RoundMode, Timestamp, ToSpan, Unit, Zoned, ZonedRound};
+use jiff::{RoundMode, Timestamp, ToSpan, Unit, ZonedDateTime, ZonedDateTimeRound};
 use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point, Rectangle, Scale};
@@ -528,14 +528,18 @@ impl Taskbar {
 
     /// Returns when a clock's text next changes after `now`: at the next
     /// whole second if it `shows_seconds`, else at the next whole minute.
-    pub(crate) fn next_clock_change(now: &Zoned, shows_seconds: bool) -> Timestamp {
+    pub(crate) fn next_clock_change(now: &ZonedDateTime, shows_seconds: bool) -> Timestamp {
         let unit = if shows_seconds {
             Unit::Second
         } else {
             Unit::Minute
         };
         let start = now
-            .round(ZonedRound::new().smallest(unit).mode(RoundMode::Trunc))
+            .round(
+                ZonedDateTimeRound::new()
+                    .smallest(unit)
+                    .mode(RoundMode::Trunc),
+            )
             .expect("truncating a time to a whole minute or second stays in range");
         let next = if shows_seconds {
             start.checked_add(1.second())
@@ -562,7 +566,7 @@ pub(crate) struct TaskbarView<'state> {
     /// The output's area.
     pub(crate) whole: Area,
     /// The time.
-    pub(crate) now: &'state Zoned,
+    pub(crate) now: &'state ZonedDateTime,
     /// The tray, if it started.
     pub(crate) tray: Option<&'state Tray<Compositor>>,
 }
@@ -1161,7 +1165,7 @@ mod tests {
     ) {
         let now = jiff::civil::date(2026, 11, 13)
             .at(9, 41, 42, 250_000_000)
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("a valid time");
         assert_eq!(
             Taskbar::next_clock_change(&now, shows_seconds),
