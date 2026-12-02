@@ -1040,7 +1040,9 @@ mod tests {
         world.start_tray();
         assert_eq!(world.role(), Some(TrayRole::Watcher));
         world.start_item("Music");
-        world.dispatch_until(|probe| World::titles(probe) == ["Music"]);
+        // The tray hears the registration, and the test is handed the item's
+        // connection: two events, in either order.
+        world.dispatch_until(|probe| World::titles(probe) == ["Music"] && probe.item.is_some());
         assert_eq!(World::titles(&world.probe), ["Music"]);
         let tray = world.probe.tray.as_ref().expect("started");
         let item = tray.ordered(&[], &[])[0];
