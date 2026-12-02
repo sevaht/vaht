@@ -310,7 +310,7 @@ impl Backend {
                     capture::begin_capture::<_, GlesTexture>(backend.renderer(), scene, view)?;
                 let drawn = pending.drawn();
                 Ok(PendingCapture::new(drawn, move |backend| match backend {
-                    Self::Winit(backend) => capture::finish_capture(backend.renderer(), &pending),
+                    Self::Winit(backend) => capture::finish_capture(backend.renderer(), pending),
                     Self::Headless(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
                 }))
             }
@@ -322,9 +322,7 @@ impl Backend {
                 )?;
                 let drawn = pending.drawn();
                 Ok(PendingCapture::new(drawn, move |backend| match backend {
-                    Self::Headless(backend) => {
-                        capture::finish_capture(backend.renderer(), &pending)
-                    }
+                    Self::Headless(backend) => capture::finish_capture(backend.renderer(), pending),
                     Self::Winit(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
                 }))
             }
@@ -332,7 +330,7 @@ impl Backend {
                 let pending = backend.begin_capture(scene, view)?;
                 let drawn = pending.drawn();
                 Ok(PendingCapture::new(drawn, move |backend| match backend {
-                    Self::Drm(backend) => backend.finish_capture(&pending),
+                    Self::Drm(backend) => backend.finish_capture(pending),
                     Self::Winit(_) | Self::Headless(_) => Err(CaptureError::BackendChanged),
                 }))
             }

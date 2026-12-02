@@ -34,6 +34,7 @@ use smithay::wayland::image_copy_capture::{
 use crate::Compositor;
 use crate::color::ImageDescription;
 use crate::layers::LayerMaps;
+use crate::readback::{GlAccess, GlTarget, PixelBuffer};
 use crate::resources::{ResourceKind, Tracked};
 use crate::scene::{self, Drawn, OutputElement, Scene, SceneRenderer, WindowPart};
 use crate::shared_memory::{self, SharedMemoryError};
@@ -134,18 +135,28 @@ pub(crate) struct CapturedImage {
 /// before it is done would make the caller wait for it.
 pub(crate) struct PendingImage<Mapping> {
     /// Where the pixels arrive.
-    mapping: Mapping,
+    read: Read<Mapping>,
     /// Its width, in pixels.
     width: usize,
     /// Its height, in pixels.
     height: usize,
-    /// When the GPU has drawn it.
+    /// When the GPU has drawn it and copied its pixels.
     drawn: SyncPoint,
 }
 
+/// How a capture's pixels are on their way.
+enum Read<Mapping> {
+    /// In a buffer of ours, which the GPU reads into in order with its
+    /// other work (see [`crate::readback`]).
+    Buffer(PixelBuffer),
+    /// In smithay's mapping, for a renderer that does not draw with OpenGL
+    /// ES.
+    Mapping(Mapping),
+}
+
 impl<Mapping> PendingImage<Mapping> {
-    /// Returns when the GPU has drawn the image: reading its pixels then
-    /// waits for little or nothing.
+    /// Returns when the GPU has drawn the image and copied its pixels:
+    /// reading them then waits for nothing.
     pub(crate) fn drawn(&self) -> SyncPoint {
         self.drawn.clone()
     }
@@ -165,7 +176,8 @@ pub(crate) fn begin_capture<R, Target>(
     view: &CaptureView,
 ) -> Result<PendingImage<R::TextureMapping>, CaptureError>
 where
-    R: SceneRenderer + Offscreen<Target> + Bind<Target> + ExportMem,
+    R: SceneRenderer + Offscreen<Target> + Bind<Target> + ExportMem + GlAccess,
+    Target: GlTarget,
     R::TextureId: Send + Clone + 'static,
     R::Error: Send + Sync + 'static,
 {
@@ -176,23 +188,38 @@ where
     let mut target = renderer
         .create_buffer(Fourcc::Argb8888, buffer_size)
         .map_err(CaptureError::renderer)?;
+    let texture = target.gl_name();
     let elements = view.elements(scene, renderer);
     let mut framebuffer = renderer.bind(&mut target).map_err(CaptureError::renderer)?;
     let _drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
-    let region = Rectangle::from_size((size.w, size.h).into());
-    let mapping = renderer
-        .copy_framebuffer(&framebuffer, region, Fourcc::Argb8888)
-        .map_err(CaptureError::renderer)?;
+    let buffer = texture.and_then(|texture| {
+        renderer
+            .with_gl(|gl| PixelBuffer::start(gl, texture, (size.w, size.h)))?
+            .inspect_err(|reason| {
+                tracing::debug!(reason, "reading a capture back the usual way");
+            })
+            .ok()
+    });
+    let read = if let Some(buffer) = buffer {
+        Read::Buffer(buffer)
+    } else {
+        let region = Rectangle::from_size((size.w, size.h).into());
+        Read::Mapping(
+            renderer
+                .copy_framebuffer(&framebuffer, region, Fourcc::Argb8888)
+                .map_err(CaptureError::renderer)?,
+        )
+    };
     // The point the drawing ends at is not the one wanted: the copy to the
-    // pixels' buffer comes after it, and reading them waits for it. An
-    // empty frame, finished, ends after the copy.
+    // pixels' buffer comes after it. An empty frame, finished, ends after
+    // the copy.
     let drawn = renderer
         .render(&mut framebuffer, size, Transform::Normal)
         .map_err(CaptureError::renderer)?
         .finish()
         .map_err(CaptureError::renderer)?;
     Ok(PendingImage {
-        mapping,
+        read,
         width,
         height,
         drawn,
@@ -200,39 +227,44 @@ where
 }
 
 /// Returns the image [`begin_capture`] asked for. Waits for the GPU if it
-/// is not done with it, so call this a frame or so later.
+/// is not done with it, so call this once [`PendingImage::drawn`] is
+/// reached.
 ///
 /// # Errors
 ///
 /// Returns an error if the pixels could not be read.
-pub(crate) fn finish_capture<R: ExportMem>(
+pub(crate) fn finish_capture<R: ExportMem + GlAccess>(
     renderer: &mut R,
-    pending: &PendingImage<R::TextureMapping>,
+    pending: PendingImage<R::TextureMapping>,
 ) -> Result<CapturedImage, CaptureError>
 where
     R::Error: Send + Sync + 'static,
 {
     let started = Instant::now();
-    let mapped = renderer
-        .map_texture(&pending.mapping)
-        .map_err(CaptureError::renderer)?;
-    let mapping_took = started.elapsed();
-    let pixels = mapped.to_vec();
+    let (width, height) = (pending.width, pending.height);
+    let pixels = match pending.read {
+        Read::Buffer(buffer) => renderer
+            .with_gl(|gl| buffer.take(gl))
+            .ok_or_else(|| CaptureError::Draw("the renderer lost its OpenGL ES".to_owned()))?
+            .map_err(CaptureError::Draw)?,
+        Read::Mapping(mapping) => renderer
+            .map_texture(&mapping)
+            .map_err(CaptureError::renderer)?
+            .to_vec(),
+    };
     let took = started.elapsed();
     if took >= crate::event_source::hold::LIMIT {
         tracing::warn!(
-            width = pending.width,
-            height = pending.height,
-            mapping_ms = u64::try_from(mapping_took.as_millis()).unwrap_or(u64::MAX),
-            copying_ms =
-                u64::try_from(took.saturating_sub(mapping_took).as_millis()).unwrap_or(u64::MAX),
+            width,
+            height,
+            took_ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
             "reading a capture's pixels was slow"
         );
     }
     Ok(CapturedImage {
         pixels,
-        width: pending.width,
-        height: pending.height,
+        width,
+        height,
     })
 }
 

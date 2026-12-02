@@ -265,8 +265,18 @@ a menu opens with them. A thread hands what it made back through the
 compositor's thread. How much is still on its way is `background_work` in
 the IPC diagnostics, which the tests wait on before looking at a picture.
 
+Reading a frame back is done with a buffer the driver keeps for reading
+(`readback.rs`): smithay's own asks for one to write, which on the NVIDIA
+driver puts the wait for the copy in the call that maps the buffer (a few
+milliseconds idle, tens when the GPU is busy) and leaves any fence reached
+before the copy is done. With a buffer to read, a fence after the copy is
+reached when the pixels are there and taking them waits for nothing. The
+tests `--ignored` in `readback.rs` compare it with smithay's byte for byte
+on a GPU.
+
 What remains on the thread is the copy of a finished screenshot's or
-recording frame's pixels out of the GPU's buffer (a memory copy), the
+recording frame's pixels out of that buffer (a memory copy, about a
+millisecond a 1080p frame), the
 startup (fonts, configuration), and reading and parsing configuration files
 on a reload, all small and none per frame.
 

@@ -911,7 +911,7 @@ impl DrmBackend {
     /// Returns why they could not be read.
     pub(crate) fn finish_capture(
         &mut self,
-        pending: &PendingImage<<DrmRenderer<'static> as ExportMem>::TextureMapping>,
+        pending: PendingImage<<DrmRenderer<'static> as ExportMem>::TextureMapping>,
     ) -> Result<CapturedImage, CaptureError> {
         let mut renderer = self
             .renderer()
