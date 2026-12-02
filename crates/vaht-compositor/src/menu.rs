@@ -621,8 +621,13 @@ impl MenuStack {
         });
         let origin = Self::fitted(wanted, (width, height), self.bounds);
         let geometry = MenuGeometry::at(origin, size, &content);
+        // Where the items are is found as the panel is painted: painted
+        // now, a click that comes before the next frame finds them.
+        let mut panel = Panel::new(content, size);
+        panel.set_corners(geometry.panel_corners());
+        panel.paint(style, typesetter);
         self.menus.push(OpenMenu {
-            panel: Panel::new(content, size),
+            panel,
             geometry,
             texture: MenuTexture::new(),
             moved: None,
@@ -917,7 +922,7 @@ mod tests {
     }
 
     #[test]
-    fn releasing_on_an_item_chooses_it() {
+    fn releasing_on_an_item_chooses_it_even_before_a_frame_was_drawn() {
         let (style, mut typesetter) = style();
         let mut stack = MenuStack::default();
         stack.open(
@@ -933,8 +938,9 @@ mod tests {
             corner.y + f64::from(menu.panel.content().row_top(0)) + 5.0,
         )
             .into();
-        // The panel lays out as it paints.
-        stack.prepare(&style, &mut typesetter);
+        // No frame was drawn since the menu opened, as when a click comes
+        // in the same moment as the press that opened it: the items are
+        // found already.
         let chosen = stack.release(first_row, (&style, &mut typesetter), false);
         assert_eq!(
             chosen,
