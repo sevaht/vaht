@@ -43,7 +43,7 @@ procfs = { version = "0.18", default-features = false }
 proptest = "1"
 regex = "1"
 reis = { version = "0.7", features = ["calloop"] }
-rstest = { version = "0.28", default-features = false }
+rstest = { version = "0.29", default-features = false }
 # The IPC protocol's JSON Schema, from its message types.
 # preserve_order: a schema lists its properties as the code declares them, which
 # is the order the settings window shows them in.
