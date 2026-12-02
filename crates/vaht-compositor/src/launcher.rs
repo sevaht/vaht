@@ -337,7 +337,7 @@ impl Launcher {
                     tracing::warn!(dialog = name, "{}", String::from_utf8_lossy(&pending));
                 }
                 compositor.launcher.ended_outputs.push(key);
-                Ok(PostAction::Disable)
+                Ok(PostAction::Remove)
             },
         );
         match inserted {

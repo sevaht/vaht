@@ -673,3 +673,41 @@ fn what_msg_config_get_prints_is_a_line_per_setting() {
         "{text}"
     );
 }
+
+/// Waits until vaht lists `count` windows.
+fn wait_for_windows(vaht: &HeadlessVaht, count: usize) -> Vec<WindowInfo> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let listed = windows(vaht);
+        if listed.len() == count {
+            return listed;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "vaht never listed {count} windows: {listed:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_dialog_that_closes_leaves_no_warning_from_the_event_loop() {
+    // The reader of a dialog's error output removes itself when the dialog
+    // ends; removing a source that was only disabled makes calloop warn.
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    assert!(message(&vaht, &["run", "run-dialog"]).status.success());
+    let dialog = wait_for_windows(&vaht, 1).remove(0);
+    assert!(
+        message(&vaht, &["run", "--window", &dialog.id.to_string(), "close"])
+            .status
+            .success()
+    );
+    wait_for_windows(&vaht, 0);
+    vaht.wait_for_ipc_disconnections(4);
+    let report = vaht.stop();
+    assert_eq!(
+        report.log_count("Failed to unregister source"),
+        0,
+        "calloop warned about a source"
+    );
+}
