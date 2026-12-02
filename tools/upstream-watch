@@ -1,27 +1,47 @@
 #!/usr/bin/env python3
-"""Says which of upstream.md's problems are still there in the sources vaht
-builds with, and, with --main, on the upstream projects' main branches
-(tools/upstream-watch.toml says what to look for).
+"""Says which of upstream.md's problems are still there, and so which of
+vaht's workarounds are still needed. Three ways, from cheapest:
 
-Run it before updating Smithay, calloop or another library, and now and then:
-a problem that no longer shows means a workaround in vaht may be unnecessary.
+  tools/upstream-watch            read the dependencies' source vaht builds
+                                  with for the code that causes each problem
+                                  (offline)
+  tools/upstream-watch --main     and the same on each project's main branch
+                                  (GitHub), to know of a fix before updating
+  tools/upstream-watch --probe    reproduce the problems against what is built:
+                                  tests that cause each one and see whether it
+                                  happens (crates/vaht/tests/upstream). Needs a
+                                  GPU, Xwayland, and a Wayland session to nest
+                                  vaht in; runs for a minute or so, and a vaht
+                                  window flashes up in the session
+  tools/upstream-watch --drm [VAHT]
+                                  reproduce the problems that need a real
+                                  display (3, 4, 7): run it from a text console
+                                  (Ctrl+Alt+F3) with no session running; it
+                                  starts VAHT (default /usr/bin/vaht, the
+                                  installed one) on the display for ten seconds
+                                  and stops it
 
-  tools/upstream-watch             the sources vaht builds with (offline)
-  tools/upstream-watch --main      and each project's main branch (GitHub)
-  tools/upstream-watch --fail-on-change   exit 1 if anything changed
+  --fail-on-change                exit 1 if anything changed
 
-A pattern that stops matching means the code changed, not that the problem is
-fixed: look at it by hand. ./checks never runs this, so the checks stay
-offline. --main asks GitHub for a few files, anonymously, with a generic
-browser user agent.
+A probe prints reproduced (the problem is still there), gone (it did not show
+where it is known to, and a control showed the probe could see it) or
+inconclusive (this machine cannot tell, and why). A source pattern that stops
+matching means the code changed, not that the problem is fixed: look by hand.
+./checks never runs this, so the checks stay offline. --main asks GitHub for a
+few files, anonymously, with a generic browser user agent.
 """
 
+import datetime
 import json
 import os
 import pathlib
 import re
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -36,6 +56,7 @@ USER_AGENT = (
 RAW = os.environ.get(
     "UPSTREAM_WATCH_RAW", "https://raw.githubusercontent.com/{repo}/{branch}/{file}"
 )
+OPTIONS = {"--main", "--probe", "--drm", "--fail-on-change", "--analyze-drm"}
 
 
 def packages():
@@ -76,20 +97,147 @@ def main_file(check, cache):
     return cache[url]
 
 
-def verdict(text, check):
+def source_verdict(text, check):
     if text is None:
         return "file missing"
     return "present" if re.search(check["present"], text, re.S) else "GONE"
 
 
+def run_probes():
+    """Runs the probes in crates/vaht/tests/upstream, and returns what they
+    printed as {issue: [(verdict, what was seen)]}, or None with a message if
+    they did not run."""
+    print("Running the probes (this builds the tests, then runs for a minute)...", flush=True)
+    done = subprocess.run(
+        [
+            "cargo", "test", "--frozen", "-p", "vaht", "--test", "upstream", "--",
+            "--ignored", "--nocapture", "--test-threads=1",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    found = {}
+    for line in done.stdout.splitlines():
+        match = re.search(r"PROBE (\d+) (reproduced|gone|inconclusive) (.*)", line)
+        if match:
+            found.setdefault(int(match[1]), []).append((match[2], match[3]))
+    if done.returncode != 0:
+        tail = "\n".join((done.stdout + done.stderr).splitlines()[-25:])
+        return found, f"a probe failed to run (a bug in the probe, not news about upstream):\n{tail}"
+    return found, None
+
+
+def analyze_drm(log, kernel):
+    """What a vaht run on a real display, stopped with SIGTERM, shows about
+    issues 3, 4 and 7: {issue: (verdict, what was seen)}."""
+    started = "accepting clients" in log
+    letting_go = re.search(r"let go of the outputs and the GPU took_ms=(\d+)", log)
+    found = {}
+    if not started or not letting_go:
+        found[3] = ("inconclusive", "vaht did not start on the display and stop cleanly")
+    elif "Failed to restore previous state" in log:
+        refused = re.search(r"Failed to restore previous state\. Error: ([^\n]*)", log)
+        found[3] = (
+            "reproduced",
+            f"the restore at exit was refused ({refused[1] if refused else '?'}); "
+            f"letting go took {letting_go[1]} ms",
+        )
+    else:
+        found[3] = (
+            "gone",
+            f"the restore at exit made no error; letting go took {letting_go[1]} ms",
+        )
+    timeouts = len(re.findall(r"Flip event timeout", kernel))
+    found[4] = (
+        ("reproduced", f"{timeouts} 'Flip event timeout' in the kernel log")
+        if timeouts
+        else ("inconclusive", "no flip timeout this run; it is intermittent")
+    )
+    blobs = len(re.findall(r"Failed to destroy old mode property blob", log))
+    found[7] = (
+        ("reproduced", f"{blobs} blob warnings at mode sets")
+        if blobs
+        else ("inconclusive", "no blob warning this run (it needs a mode set)")
+    )
+    return found
+
+
+def drm_probe(vaht):
+    """Runs vaht on the real display for a few seconds, from a text console,
+    and returns what it showed, or None with a message."""
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
+        return None, "run --drm from a text console (Ctrl+Alt+F3) with no session running"
+    if not pathlib.Path(vaht).exists():
+        return None, f"{vaht} does not exist"
+    work = pathlib.Path(tempfile.mkdtemp(prefix="upstream-watch-"))
+    config, state = work / "config", work / "state"
+    config.mkdir()
+    # The outputs the user's profiles arrange, so a mode set happens; nothing
+    # else of the configuration (no autostart programs).
+    outputs = pathlib.Path.home() / ".config/vaht/outputs.toml"
+    if outputs.exists():
+        shutil.copy(outputs, config / "outputs.toml")
+    started = datetime.datetime.now()
+    environment = dict(
+        os.environ, XDG_STATE_HOME=str(state), VAHT_PROBE_RESTORE_STATE="1"
+    )
+    process = subprocess.Popen(
+        [vaht, "--no-xwayland", "--journald", "off", "--log", "info",
+         "--config-directory", str(config)],
+        env=environment,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    print("vaht is running on the display for ten seconds...", flush=True)
+    time.sleep(8)
+    # A profile change is a mode set, which is when the blob warning shows.
+    subprocess.run([vaht, "run", "cycle-profile"], env=environment, capture_output=True)
+    time.sleep(2)
+    process.send_signal(signal.SIGTERM)
+    try:
+        process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        process.kill()
+    log_file = state / "vaht/vaht.log"
+    log = log_file.read_text() if log_file.exists() else ""
+    kernel = subprocess.run(
+        ["journalctl", "-k", "--no-pager", "--since", started.strftime("%Y-%m-%d %H:%M:%S")],
+        capture_output=True,
+        text=True,
+    ).stdout
+    shutil.rmtree(work, ignore_errors=True)
+    return analyze_drm(log, kernel), None
+
+
 def main():
     arguments = sys.argv[1:]
-    unknown = set(arguments) - {"--main", "--fail-on-change", "--help", "-h"}
-    if unknown or "--help" in arguments or "-h" in arguments:
+    flags = [argument for argument in arguments if argument.startswith("-")]
+    if "--help" in flags or "-h" in flags or set(flags) - OPTIONS:
         print(__doc__)
-        return 2 if unknown else 0
-    ask_main = "--main" in arguments
+        return 0 if "--help" in flags or "-h" in flags else 2
+    values = [argument for argument in arguments if not argument.startswith("-")]
     watch = tomllib.loads((ROOT / "tools/upstream-watch.toml").read_text())
+    behavior = {}
+    notes = []
+    if "--analyze-drm" in flags:
+        # For trying the analysis on logs kept from earlier: LOG [KERNEL-LOG].
+        log = pathlib.Path(values[0]).read_text()
+        kernel = pathlib.Path(values[1]).read_text() if len(values) > 1 else ""
+        behavior = {n: [v] for n, v in analyze_drm(log, kernel).items()}
+    elif "--drm" in flags:
+        found, problem = drm_probe(values[0] if values else "/usr/bin/vaht")
+        if problem:
+            print(problem)
+            return 2
+        behavior = {n: [v] for n, v in found.items()}
+    if "--probe" in flags:
+        found, problem = run_probes()
+        for number, results in found.items():
+            behavior.setdefault(number, []).extend(results)
+        if problem:
+            notes.append(problem)
+    ask_main = "--main" in flags
     known = packages()
     cache = {}
     changed = False
@@ -97,37 +245,44 @@ def main():
         print(f"\n{issue['id']:>2}. {issue['title']}")
         results = []
         for check in issue.get("check", []):
-            here = verdict(pinned_file(known, check), check)
-            there = verdict(main_file(check, cache), check) if ask_main else None
+            here = source_verdict(pinned_file(known, check), check)
+            there = source_verdict(main_file(check, cache), check) if ask_main else None
             results.append((check, here, there))
-            where = f"{check['crate']} {check['file']}"
-            line = f"      {where}: vaht builds with it: {here}"
+            line = f"      source: {check['crate']} {check['file']}: vaht builds with it: {here}"
             if there:
                 line += f"; main: {there}"
             print(line)
+        probes = behavior.get(issue["id"], [])
+        for verdict, seen in probes:
+            print(f"      probe: {verdict.upper()}: {seen}")
         moved = [r for r in results if r[1] != "present"]
         moved_on_main = [r for r in results if r[2] not in (None, "present")]
+        gone = [p for p in probes if p[0] == "gone"]
         if moved:
-            changed = True
             print("    CHANGED in the sources vaht builds with: look at it by hand.")
         if moved_on_main:
-            changed = True
             print("    CHANGED on main: a fix may be there; the next update brings it.")
-        if moved or moved_on_main:
+        if gone:
+            print("    GONE by reproduction: the problem did not show. The workaround can be looked at.")
+        if moved or moved_on_main or gone:
+            changed = True
             print(f"    workaround: {issue['workaround']}")
             print(f"    if fixed:   {issue['if_fixed']}")
-        elif results:
-            print("    still there.")
+        elif results or probes:
+            print("    still there." if all(p[0] != "inconclusive" for p in probes) else "    nothing changed.")
         if "manual" in issue:
             print(f"    by hand: {issue['manual']}")
-        if not results and "manual" not in issue:
+        if not results and not probes and "manual" not in issue:
             print("    (nothing to check)")
     print()
+    for note in notes:
+        print(note)
+        print()
     if changed:
         print("Something changed. Update upstream.md, and remove the workarounds that are not needed.")
     else:
-        print("Everything the source shows is as upstream.md says.")
-    return 1 if changed and "--fail-on-change" in arguments else 0
+        print("Everything checked is as upstream.md says.")
+    return 1 if changed and "--fail-on-change" in flags else 0
 
 
 if __name__ == "__main__":

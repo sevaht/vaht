@@ -51,7 +51,7 @@ id = 2
 title = "smithay GLES: copy_framebuffer reads into a STREAM_DRAW buffer, so map_texture stalls on NVIDIA"
 workaround = "crates/vaht-compositor/src/readback.rs reads with STREAM_READ and its own fence; capture.rs falls back to ExportMem for renderers without GL"
 if_fixed = "drop readback.rs's raw GL path and use ExportMem again (keep the fence from an empty frame, or smithay's own if it has one now); remove GlAccess/GlTarget"
-manual = "cargo test -p vaht-compositor --lib readback -- --ignored --nocapture (needs a GPU; compares smithay's readback with ours and times both)"
+manual = "tools/upstream-watch --probe times it (Smithay's copy against the same copy by hand with each buffer hint); cargo test -p vaht-compositor --lib readback -- --ignored also compares the bytes"
 
   [[issue.check]]
   crate = "smithay"
@@ -71,7 +71,7 @@ id = 3
 title = "smithay DRM: restoring the display state at drop fails with EINVAL on NVIDIA and logs ERROR"
 workaround = "GpuQuirks::restores_state_at_exit and GpuDevice::prepare_to_let_go pause the device first on NVIDIA"
 if_fixed = "remove the quirk and prepare_to_let_go's pause; check the exit log is clean on NVIDIA"
-manual = "exit vaht on the NVIDIA machine with the pause removed and look for 'Failed to restore previous state' in the log"
+manual = "tools/upstream-watch --drm from a text console (it keeps the restore attempt that vaht skips on NVIDIA, and reads the log)"
 
   [[issue.check]]
   crate = "smithay"
@@ -84,7 +84,7 @@ id = 4
 title = "NVIDIA kernel driver: Flip event timeout at compositor exit"
 workaround = "none (issue 3's workaround avoids the commit that waits)"
 if_fixed = "nothing; note the driver version that fixed it"
-manual = "journalctl -k | grep 'Flip event timeout'; the driver recorded is 620.73.04 (nvidia-smi --query-gpu=driver_version --format=csv,noheader)"
+manual = "tools/upstream-watch --drm looks for it after a run, but it is intermittent: also journalctl -k | grep 'Flip event timeout' after ordinary exits; the driver recorded is 620.73.04 (nvidia-smi --query-gpu=driver_version --format=csv,noheader)"
 
 [[issue]]
 id = 5
@@ -110,6 +110,7 @@ id = 7
 title = "smithay DRM: Failed to destroy old mode property blob at mode set"
 workaround = "none"
 if_fixed = "nothing"
+manual = "tools/upstream-watch --drm from a text console (it cycles the output profile, a mode set, and reads the log)"
 
   [[issue.check]]
   crate = "smithay"
@@ -122,7 +123,7 @@ id = 8
 title = "smithay winit backend on NVIDIA: EGL errors every frame when nested"
 workaround = "none"
 if_fixed = "nothing"
-manual = "run vaht nested inside another Wayland session and look for 'BAD_SURFACE' and 'Erroneous EGL call' in its log"
+manual = "tools/upstream-watch --probe does it: runs vaht nested for eight seconds and reads its log"
 
 [[issue]]
 id = 9

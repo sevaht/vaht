@@ -36,6 +36,8 @@ eframe = { version = "0.37", default-features = false, features = ["accesskit", 
 egui_kittest = { version = "0.37", features = ["snapshot"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 jiff = "0.2"
+# What cosmic-text logs through; the upstream probes read it.
+log = "0.4"
 nix = { version = "0.31", features = ["inotify", "poll", "process", "signal", "socket", "time"] }
 procfs = { version = "0.18", default-features = false }
 proptest = "1"

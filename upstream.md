@@ -10,24 +10,53 @@ Nothing is a guess unless it says **Unverified**.
 
 ## Watching for fixes
 
-`tools/upstream-watch` reads `tools/upstream-watch.toml`, which has one entry
-for each issue here (same numbers): the text in the dependency's source that
-shows the problem is still there, the workaround in vaht a fix would make
-unnecessary, and what to do then. Issues the source cannot show (NVIDIA's
-driver, other programs) list how to check by hand.
+`tools/upstream-watch` finds out which of these problems are still there, in
+three ways, from cheapest. `tools/upstream-watch.toml` has one entry for each
+issue here (same numbers) with what to look for, the workaround in vaht a fix
+would make unnecessary, and what to do then.
 
-- `tools/upstream-watch` checks the sources vaht builds with (offline).
-- `tools/upstream-watch --main` also asks each project's main branch (GitHub,
-  a few files), so a fix is known about before the update that brings it.
-- A pattern that stops matching means the code changed, not that it is fixed:
-  look at it by hand.
+1. **Source** (`tools/upstream-watch`, offline; `--main` also reads each
+   project's main branch on GitHub): looks for the code that causes the problem.
+   A pattern that stops matching means the code changed, not that it is fixed:
+   look by hand. It is the only way to know of a fix on main before updating.
+2. **Reproduction, in a session** (`tools/upstream-watch --probe`): the tests in
+   `crates/vaht/tests/upstream` cause each problem and see whether it happens.
+   Each prints `reproduced` (still there), `gone` (it did not show where it is
+   known to, and a control showed the probe could see it: the workaround can be
+   looked at) or `inconclusive` (and why). They are all `#[ignore]`, so
+   `cargo test` never runs them. They need a GPU, Xwayland, and a Wayland
+   session to nest vaht in; a vaht window flashes up for eight seconds, and the
+   run takes about a minute.
+3. **Reproduction, on the display** (`tools/upstream-watch --drm`): from a text
+   console (Ctrl+Alt+F3) with no session running, starts the installed vaht on
+   the display for ten seconds with `VAHT_PROBE_RESTORE_STATE=1` (which keeps
+   the restore attempt vaht skips on NVIDIA), cycles the output profile, stops
+   it, and reads its log and the kernel's.
+
+| Issue | Source | `--probe` | `--drm` | By hand |
+|---|---|---|---|---|
+| 1 calloop warning | yes | yes: calloop alone, and Xwayland's teardown in vaht | | |
+| 2 GL readback | yes | yes: Smithay's copy against the same copy by hand with each buffer hint, so "Smithay fixed it" and "the driver fixed it" are told apart | | bytes: `cargo test -p vaht-compositor --lib readback -- --ignored` |
+| 3 DRM restore | yes | | yes | |
+| 4 flip timeout | | | looks, but it is intermittent: no timeout in one run proves nothing | `journalctl -k` after ordinary exits |
+| 5 stuck wdisplays | | | | `ps` after a session ends |
+| 6 BadWindow noise | yes | yes: 200 X11 windows opened and dropped together | | |
+| 7 mode blob | yes | | yes (needs the mode set) | |
+| 8 nested EGL errors | | yes | | |
+| 9 `MultiRenderer` API | yes | | | an API gap cannot be reproduced |
+| 10 cosmic-text log | yes | yes | | |
+| 11 overlay planes | | | | enable them on NVIDIA and look |
+| 12 Steam, MangoHud | | | | launch a game |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
-`./checks` never runs it. When an entry is added here, add its entry there;
-when a problem is fixed, take the workaround out and note the version.
+`./checks` never runs it. When an entry is added here, add its entry to the
+manifest, and a probe if one can be written; when a problem is fixed, take the
+workaround out and note the version.
 
-Last run on main: 2026-12-02. Every problem the source can show was still
-there (issues 1, 2, 3, 6, 7, 9, 10).
+Last run on 2026-12-02 (`--probe` on this machine, source checks also on main):
+every problem it can see was still there (issues 1, 2, 6, 8 and 10 reproduced;
+3, 7 and 9 as source; 3 and 4 were seen in the exit log of Dec 1, and
+`--drm` has not been run yet).
 
 ## Environment
 

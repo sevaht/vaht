@@ -621,7 +621,10 @@ impl GpuDevice {
     /// holder of the device closes it, as it does after a failed commit.
     pub(super) fn prepare_to_let_go(&mut self) {
         self.leave_hdr();
-        if !self.quirks.restores_state_at_exit {
+        // `tools/upstream-watch --drm` sets this to see whether the driver
+        // still refuses the restore (upstream.md, issue 3).
+        let is_probing = std::env::var_os("VAHT_PROBE_RESTORE_STATE").is_some();
+        if !self.quirks.restores_state_at_exit && !is_probing {
             tracing::debug!(node = %self.node, "not putting the display state back: the driver refuses it");
             self.manager.pause();
         }

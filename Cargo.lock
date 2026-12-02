@@ -4608,10 +4608,14 @@ name = "vaht"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "calloop 0.14.5",
  "clap",
  "clap_complete",
  "clap_mangen",
+ "cosmic-text",
+ "log",
  "serde_json",
+ "smithay",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",

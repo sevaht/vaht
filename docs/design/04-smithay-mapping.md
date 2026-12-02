@@ -570,8 +570,12 @@ it asks GitHub's API, so `./checks` does not run it.
 
 `tools/upstream-watch` is its counterpart for problems rather than missing
 features: `upstream.md` lists what vaht works around in Smithay, calloop,
-cosmic-text and the drivers, and `tools/upstream-watch.toml` says, for each,
-what text in the dependency's source shows it is still there. The tool checks
-the sources vaht builds with, and with `--main` each project's main branch, so
-a workaround that is no longer needed is noticed when the dependency is
-updated, not years later.
+cosmic-text and the drivers, and the tool finds out which are still there. It
+reads the dependencies' source for the code that causes each (offline, or on
+each project's main branch with `--main`); with `--probe` it runs the tests in
+`crates/vaht/tests/upstream`, which reproduce each problem and say whether it
+still happens (they are ignored, so `cargo test` skips them, and need a GPU,
+Xwayland and a session to nest in); with `--drm`, run from a text console, it
+runs vaht on the display to see the problems only a real display shows. So a
+workaround that is no longer needed is noticed when the dependency is updated,
+not years later.

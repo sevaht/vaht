@@ -32,7 +32,12 @@ vaht-ui.workspace = true
 xdg.workspace = true
 
 [dev-dependencies]
+# The upstream probes (tests/upstream) reproduce problems in these.
+calloop.workspace = true
+cosmic-text.workspace = true
+log.workspace = true
 serde_json.workspace = true
+smithay.workspace = true
 tempfile.workspace = true
 vaht-settings-model = { path = "../vaht-settings-model" }
 vaht-test-support.workspace = true
