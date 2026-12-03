@@ -1925,20 +1925,6 @@ impl Compositor {
         if draws_pointer && self.cursor.is_animated() {
             self.schedule_render();
         }
-        if started.elapsed() >= event_source::hold::LIMIT {
-            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
-            tracing::warn!(
-                preparing_ms = millis(prepared),
-                backend_ms = millis(backend_took),
-                after_ms = millis(
-                    started
-                        .elapsed()
-                        .saturating_sub(prepared)
-                        .saturating_sub(backend_took)
-                ),
-                "a frame took long to prepare, draw and follow up"
-            );
-        }
         // A monitor refreshes when its page flips; other outputs refresh as
         // soon as they are drawn.
         if !matches!(self.backend, Backend::Drm(_)) {
@@ -1948,7 +1934,9 @@ impl Compositor {
         }
         self.follow_timed_frames();
         // Screen copies waiting for vaht to draw.
+        let before_copies = Instant::now();
         self.copy_waiting_screens();
+        let copying = before_copies.elapsed();
         // Windows opened, renamed or closed are announced as they show.
         let windows = self
             .window_manager
@@ -1963,6 +1951,22 @@ impl Compositor {
         let facts = self.window_facts();
         self.toplevel_management.follow(facts, &self.display_handle);
         tracing::trace!("frame drawn");
+        let total = started.elapsed();
+        if total >= event_source::hold::LIMIT {
+            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+            tracing::warn!(
+                preparing_ms = millis(prepared),
+                backend_ms = millis(backend_took),
+                copying_ms = millis(copying),
+                other_ms = millis(
+                    total
+                        .saturating_sub(prepared)
+                        .saturating_sub(backend_took)
+                        .saturating_sub(copying)
+                ),
+                "a frame took long to prepare, draw and follow up"
+            );
+        }
         // The first frame is out: now text is laid out once in each typeface.
         if std::mem::take(&mut self.due_later.fonts_warm) {
             self.warm_fonts();
