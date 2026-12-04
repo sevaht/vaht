@@ -465,3 +465,35 @@ lower level with the client's id.
 
 **What vaht does.** `note_buffer_without_toplevel` (protocols/surfaces.rs) names
 the client in a warning, which Smithay's line does not.
+
+## 14. NVIDIA proprietary driver: other processes' GPU calls wait ~100-300 ms while a game exits
+
+- **Project:** NVIDIA's proprietary kernel driver (`nvidia.ko`, driver 620.73.04
+  on kernel 6.18 LTS, RTX 3080 Laptop).
+- **Status:** not filed
+
+**Symptom.** When a game closes, the compositor's main thread is blocked for
+100-300 ms in whatever GPU call it makes next, so both monitors stop updating
+for that long: a frame's draw (147 ms and 303 ms seen, in `render_frame`) or
+the handling of a screen-capture request (113 ms, from the desktop portal OBS
+captures through). Seen at four game exits (Dark Souls Remastered under
+Proton, Arc Raiders); not otherwise.
+
+**What is known.** At the 18:06:25 UTC exit (the user closed Dark Souls from
+its main menu) `tools/stall-watch` sampled vaht's main thread for 126 ms:
+37 of 39 samples in state `D` (uninterruptible sleep) in the kernel function
+`os_acquire_rwlock_read`, which is a lock inside NVIDIA's driver, so the
+thread was waiting, not computing, and vaht's own log put the time in a
+request the portal sent (113 ms), a GPU call. Who holds the lock is
+**unverified**; the timing (every time at a game's exit, the moment its window
+goes) makes the game's GPU contexts being torn down the likely holder.
+
+**To gather before filing.** The lock's holder (a kernel stack of the game's
+process at exit, which needs root: `/proc/PID/stack`), whether it happens with
+a simple GPU program in place of a game (a Vulkan or GL demo that is started
+and closed), and whether newer drivers do it.
+
+**What vaht does.** Nothing it can: a compositor's GPU calls belong on its
+main thread, so they wait as any process's would. Each such stall is logged
+with where it was (`a frame took long to compose and send to the monitor`,
+`the work after a wait for events took long` with the client named).

@@ -176,3 +176,10 @@ manual = "tools/upstream-watch --probe reproduces it with a headless vaht and a 
   repo = "Smithay/smithay"
   file = "src/wayland/shell/xdg/mod.rs"
   present = 'error!\("surface missing from known toplevels"\)'
+
+[[issue]]
+id = 14
+title = "NVIDIA driver: other processes' GPU calls wait 100-300 ms while a game exits"
+workaround = "none (a compositor's GPU calls stay on its main thread)"
+if_fixed = "nothing; note the driver version that fixed it"
+manual = "tools/stall-watch while vaht runs, then close a game: a stall at the exit asleep (D) in os_acquire_rwlock_read is the problem; the driver now is nvidia-smi --query-gpu=driver_version --format=csv,noheader"
