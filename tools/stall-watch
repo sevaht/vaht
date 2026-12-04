@@ -7,8 +7,12 @@ vaht waits in do_epoll_wait; a run of samples that is anything else for at
 least --limit milliseconds is a stall, and one line says how long it was and
 what the samples were:
 
-  STALL 147 ms: 41 x R(running) [in user space, or in the kernel without
-  sleeping], 3 x S drm_syncobj_array_wait
+  STALL 147 ms [on a CPU 20 ms, waiting for one 118 ms]: 41 x R(running) ...
+
+"R" means runnable: running, or ready and waiting for a CPU. The brackets,
+from the kernel's scheduler counters (/proc/PID/task/TID/schedstat), say
+which: a thread that waited long for a CPU was starved by other programs
+(a game compiling shaders on every core), not slow itself.
 
 A thread that is running was busy on the CPU (drawing, copying); one asleep in a
 kernel function was waiting for it (a GPU fence, a lock, a file). Use it with
@@ -52,6 +56,15 @@ def sample(task):
     return state, wchan
 
 
+def scheduled(task):
+    """(nanoseconds on a CPU, nanoseconds waiting for one) so far, or None."""
+    try:
+        fields = (task / "schedstat").read_text().split()
+        return int(fields[0]), int(fields[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pid", type=int)
@@ -65,6 +78,7 @@ def main():
     task = pathlib.Path(f"/proc/{pid}/task/{pid}")
     print(f"watching vaht {pid}: stalls of {options.limit:g} ms or more", flush=True)
     began = None
+    began_stat = None
     seen = collections.Counter()
     while True:
         now = time.monotonic()
@@ -77,18 +91,25 @@ def main():
             if began is not None:
                 took = (now - began) * 1000
                 if took >= options.limit:
+                    ended_stat = scheduled(task)
+                    split = ""
+                    if began_stat and ended_stat:
+                        on_cpu = (ended_stat[0] - began_stat[0]) / 1e6
+                        waited = (ended_stat[1] - began_stat[1]) / 1e6
+                        split = f" [on a CPU {on_cpu:.0f} ms, waiting for one {waited:.0f} ms]"
                     stamp = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
                     parts = ", ".join(
                         f"{count} x {state}{'(running)' if state == 'R' else ''} "
                         f"{wchan if wchan != '0' else ''}".rstrip()
                         for (state, wchan), count in seen.most_common(6)
                     )
-                    print(f"{stamp} STALL {took:.0f} ms: {parts}", flush=True)
+                    print(f"{stamp} STALL {took:.0f} ms{split}: {parts}", flush=True)
                 began = None
                 seen.clear()
         else:
             if began is None:
                 began = now
+                began_stat = scheduled(task)
             seen[current] += 1
         time.sleep(options.interval / 1000)
 
