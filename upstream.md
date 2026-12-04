@@ -430,3 +430,30 @@ Vulkan layer path is the supported one for it; whether the Steam overlay works
 for a Vulkan/Wayland game. The frame-pacing finding from the same session
 (frame callbacks on every render pass made a game draw too much) was vaht's
 own and is fixed.
+
+## 13. smithay (xdg-shell): `surface missing from known toplevels` logged at ERROR
+
+- **Project:** Smithay/smithay, `src/wayland/shell/xdg/mod.rs`
+  (`ToplevelSurface::pre_commit_hook`).
+- **Status:** not filed
+
+**Symptom.** vaht's log has `ERROR smithay::wayland::shell::xdg: surface
+missing from known toplevels`, once every minute or two while Dark Souls,
+Steam and OBS were open (four times in one session of ten minutes).
+
+**What is known.** Read from the source: the hook finds that a commit
+attached a buffer before the initial configure was acked
+(`UnconfiguredBuffer`, a protocol violation by the client) and goes to post
+that error on the toplevel's `xdg_surface`, but looks the toplevel up in
+`known_toplevels` and does not find it, so it logs and posts nothing. A
+toplevel is missing from that list once the client destroyed it, so the
+client committed a buffer on a surface whose `xdg_toplevel` it had already
+destroyed (and whose `xdg_surface` it had not). Which client does it is
+**unverified**: the log does not say, and four windows were open (Steam, its
+friends list, OBS, the game).
+
+**Fix.** Post the error through the surface's `xdg_surface` (the hook knows
+it) instead of requiring the toplevel, so the client is told, or log at a
+lower level with the client's id.
+
+**What vaht does.** Nothing; it is a log line.

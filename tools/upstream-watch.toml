@@ -163,3 +163,15 @@ title = "Steam overlay and MangoHud do not draw on native Wayland games"
 workaround = "SDL_VIDEODRIVER=x11 in the game's launch options for the Steam overlay"
 if_fixed = "drop the launch option"
 manual = "launch the game natively with the Steam overlay (Shift+Tab) and with mangohud %command%"
+
+[[issue]]
+id = 13
+title = "smithay xdg-shell: surface missing from known toplevels logged at ERROR"
+workaround = "none"
+if_fixed = "nothing"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/wayland/shell/xdg/mod.rs"
+  present = 'error!\("surface missing from known toplevels"\)'
