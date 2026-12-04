@@ -28,7 +28,6 @@ use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use jiff::{RoundMode, Timestamp, ToSpan, Unit, ZonedDateTime, ZonedDateTimeRound};
-use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point, Rectangle, Scale};
 use vaht_ui::{
@@ -43,6 +42,7 @@ use crate::config::{
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
 use crate::scene::{PanelTexture, SceneElement};
+use crate::scene::{Realizer, SceneRenderer};
 use crate::tray::{ItemIcon, Tray, TrayItem, TrayItemKey};
 use crate::window_manager::{Area, Exemption, Window, WindowId, WindowManager};
 
@@ -515,15 +515,15 @@ impl Taskbar {
     /// Returns the element that draws the taskbar.
     pub(crate) fn render_element<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Option<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         self.texture
-            .render_element(renderer, self.area.loc, scale, self.opacity)
+            .render_element(realizer, self.area.loc, scale, self.opacity)
     }
 
     /// Returns when a clock's text next changes after `now`: at the next

@@ -46,7 +46,7 @@ use crate::gamma::GammaRamps;
 use crate::outputs::{Outputs, OwnedIdentity};
 use crate::presentation;
 use crate::scene::SurfaceDmabufFeedback;
-use crate::scene::{self, OutputElement, Realizer, Scene, SurfaceTextures};
+use crate::scene::{self, OutputElement, Realizer, RenderCaches, Scene};
 
 /// How a GPU's outputs are driven.
 pub(super) type GpuOutputManager = DrmOutputManager<
@@ -144,7 +144,7 @@ pub(super) struct Screen {
     /// scanned out or composited.
     dmabuf_feedback: Option<SurfaceDmabufFeedback>,
     /// The textures of the surfaces it shows.
-    textures: SurfaceTextures<MultiTexture>,
+    textures: RenderCaches<MultiTexture>,
     /// How the last frame that changed anything reached the monitor.
     scanout: Scanout,
 }
@@ -451,7 +451,7 @@ impl GpuDevice {
                 hdr: HdrMode::Sdr,
                 hdr_refused: None,
                 dmabuf_feedback,
-                textures: SurfaceTextures::default(),
+                textures: RenderCaches::default(),
                 scanout: Scanout::default(),
             },
         );

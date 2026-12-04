@@ -7,11 +7,11 @@
 
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
-use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::{Color, Corner, CornerArc, Panel, Style, StyleElement, WidgetState};
 
 use super::{CornerTexture, PanelTexture, SceneElement};
+use super::{Realizer, SceneRenderer};
 use crate::menu::{MenuContent, MenuGeometry};
 
 /// One open menu's buffers.
@@ -84,11 +84,11 @@ impl MenuTexture {
     pub(crate) fn render_elements<R>(
         &self,
         geometry: &MenuGeometry,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         let mut elements: Vec<SceneElement<R>> = self
@@ -97,7 +97,7 @@ impl MenuTexture {
             .zip(<Corner as strum::IntoEnumIterator>::iter())
             .filter_map(|(texture, corner)| {
                 texture.render_element(
-                    renderer,
+                    realizer,
                     geometry.corner_square(corner),
                     scale,
                     self.opacity,
@@ -123,7 +123,7 @@ impl MenuTexture {
                 .filter_map(|(buffer, line)| solid(buffer, line)),
         );
         elements.extend(self.panel.render_element(
-            renderer,
+            realizer,
             geometry.panel.loc,
             scale,
             self.opacity,

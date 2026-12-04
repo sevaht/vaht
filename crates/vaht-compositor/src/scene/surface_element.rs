@@ -24,7 +24,7 @@ use smithay::backend::renderer::utils::{
     SurfaceView,
 };
 use smithay::backend::renderer::{
-    Color32F, Frame, ImportAll, Renderer, Texture, buffer_dimensions,
+    Color32F, Frame, ImportAll, ImportMem, Renderer, Texture, buffer_dimensions,
 };
 use smithay::desktop::{LayerSurface, PopupManager};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -36,6 +36,8 @@ use smithay::utils::{
 use smithay::wayland::alpha_modifier::AlphaModifierSurfaceCachedState;
 use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 use smithay::wayland::single_pixel_buffer::get_single_pixel_buffer;
+
+use super::{PanelPlacement, RenderCaches, SceneElement};
 
 /// What one surface of a client's tree shows, at the moment it was taken.
 #[derive(Debug, Clone)]
@@ -400,7 +402,7 @@ pub(crate) struct Realizer<'frame, R: Renderer> {
     /// What imports.
     renderer: &'frame mut R,
     /// What was imported.
-    textures: &'frame mut SurfaceTextures<R::TextureId>,
+    caches: &'frame mut RenderCaches<R::TextureId>,
 }
 
 impl<'frame, R> Realizer<'frame, R>
@@ -412,26 +414,30 @@ where
     /// textures in `textures`.
     pub(crate) fn new(
         renderer: &'frame mut R,
-        textures: &'frame mut SurfaceTextures<R::TextureId>,
+        caches: &'frame mut RenderCaches<R::TextureId>,
     ) -> Self {
-        textures.begin_frame();
-        Self { renderer, textures }
+        caches.begin_frame();
+        Self { renderer, caches }
     }
 
-    /// Returns the renderer, for what vaht draws itself.
-    pub(crate) fn renderer(&mut self) -> &mut R {
-        self.renderer
+    /// Returns the element that draws `placement`.
+    pub(crate) fn panel(&mut self, placement: &PanelPlacement) -> Option<SceneElement<R>>
+    where
+        R: ImportMem,
+        R::TextureId: Send + 'static,
+    {
+        self.caches.panels.element(self.renderer, placement)
     }
 
     /// Returns the elements that draw `snapshots`.
     pub(crate) fn surfaces(&mut self, snapshots: Vec<SurfaceSnapshot>) -> Vec<SurfaceElement<R>> {
-        self.textures.elements(self.renderer, snapshots)
+        self.caches.surfaces.elements(self.renderer, snapshots)
     }
 }
 
 impl<R: Renderer> Drop for Realizer<'_, R> {
     fn drop(&mut self) {
-        self.textures.finish_frame();
+        self.caches.finish_frame();
     }
 }
 

@@ -74,7 +74,7 @@ use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
 use crate::resources::ResourceLedger;
-use crate::scene::{Scene, SurfaceTextures};
+use crate::scene::{RenderCaches, Scene};
 
 /// The renderers of every GPU.
 type GpuRenderers = GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>;
@@ -114,7 +114,7 @@ pub(crate) struct DrmBackend {
     /// by [`Self::new`] once the renderer exists, so none only until then.
     capabilities: Option<RenderCapabilities>,
     /// The textures of the surfaces captures draw, for the primary GPU.
-    capture_textures: SurfaceTextures<MultiTexture>,
+    capture_textures: RenderCaches<MultiTexture>,
     /// Every GPU's headsets offered for lease, kept while vaht runs.
     leases: Leases,
     /// The input devices.
@@ -196,7 +196,7 @@ impl DrmBackend {
             gpus,
             devices: HashMap::new(),
             capabilities: None,
-            capture_textures: SurfaceTextures::default(),
+            capture_textures: RenderCaches::default(),
             leases: Leases::new(),
             libinput,
             display: display.clone(),
@@ -925,7 +925,7 @@ impl DrmBackend {
     /// captures draw.
     fn capture_target(
         &mut self,
-    ) -> Result<(DrmRenderer<'_>, &mut SurfaceTextures<MultiTexture>), RenderError> {
+    ) -> Result<(DrmRenderer<'_>, &mut RenderCaches<MultiTexture>), RenderError> {
         let renderer = self
             .gpus
             .single_renderer(&self.primary_render_node)

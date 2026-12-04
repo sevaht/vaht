@@ -11,6 +11,7 @@ use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRen
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::{Corner, CornerArc, CornerRadii, Style, StyleElement, WidgetState};
 
+use super::Realizer;
 use super::{CornerTexture, SceneElement, SceneRenderer};
 use crate::window_manager::Area;
 
@@ -169,7 +170,7 @@ impl Outline {
     /// opaque (1.0 for wholly).
     pub(crate) fn render_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
         opacity: f32,
     ) -> Vec<SceneElement<R>>
@@ -191,7 +192,7 @@ impl Outline {
             .zip(<Corner as strum::IntoEnumIterator>::iter())
             .filter_map(|(texture, corner)| {
                 texture.render_element(
-                    renderer,
+                    realizer,
                     Self::corner_square(*area, corner, *corners),
                     scale,
                     opacity,

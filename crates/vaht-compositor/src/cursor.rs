@@ -12,19 +12,18 @@
 //! is used, are worked out from plain values ([`CursorFrames`]).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
-use smithay::backend::allocator::Fourcc;
-use smithay::backend::renderer::element::Kind;
-use smithay::backend::renderer::element::memory::{
-    MemoryRenderBuffer, MemoryRenderBufferRenderElement,
-};
+use smithay::backend::renderer::element::{Id, Kind};
 use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
 use smithay::reexports::wayland_server::Resource as _;
-use smithay::utils::{Logical, Physical, Point, Scale, Transform};
+use smithay::utils::{Logical, Physical, Point, Scale};
 use smithay::wayland::compositor::with_states;
 
-use crate::scene::{Realizer, SceneElement, SceneRenderer, SurfaceSnapshot, TreeLook};
+use crate::scene::{
+    PanelImage, PanelPlacement, Realizer, SceneElement, SceneRenderer, SurfaceSnapshot, TreeLook,
+};
 
 /// One picture of a cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,10 +66,10 @@ pub(crate) struct Cursor {
     /// Where named cursors come from.
     theme: CursorTheme,
     /// Each named cursor picture, as the renderer takes it.
-    buffers: HashMap<(CursorIcon, usize), MemoryRenderBuffer>,
+    images: HashMap<(CursorIcon, usize), PanelImage>,
     /// The named cursor picture showing now, and its hotspot, as
     /// [`Cursor::prepare`] chose it.
-    showing: Option<(MemoryRenderBuffer, Point<f64, Logical>)>,
+    showing: Option<(PanelImage, Point<f64, Logical>)>,
 }
 
 impl CursorFrames {
@@ -266,7 +265,7 @@ impl Cursor {
         Self {
             status: CursorImageStatus::default_named(),
             theme: CursorTheme::from_environment(),
-            buffers: HashMap::new(),
+            images: HashMap::new(),
             showing: None,
         }
     }
@@ -314,21 +313,19 @@ impl Cursor {
                     i32::try_from(frame.size.1).unwrap_or(1),
                 );
                 let pixels = &frame.pixels;
-                let buffer = self
-                    .buffers
+                let image = self
+                    .images
                     .entry((icon, index))
                     .or_insert_with(|| {
-                        MemoryRenderBuffer::from_slice(
-                            pixels,
-                            Fourcc::Argb8888,
-                            size,
-                            1,
-                            Transform::Normal,
-                            None,
+                        PanelImage::from_bytes(
+                            &Id::new(),
+                            0,
+                            size.into(),
+                            Arc::from(pixels.as_slice()),
                         )
                     })
                     .clone();
-                Some((buffer, hotspot))
+                Some((image, hotspot))
             }
             CursorImageStatus::Hidden | CursorImageStatus::Surface(_) => None,
         };
@@ -349,23 +346,20 @@ impl Cursor {
         match &self.status {
             CursorImageStatus::Hidden => Vec::new(),
             CursorImageStatus::Named(_) => {
-                let Some((buffer, hotspot)) = &self.showing else {
+                let Some((image, hotspot)) = &self.showing else {
                     return Vec::new();
                 };
-                MemoryRenderBufferRenderElement::from_buffer(
-                    realizer.renderer(),
-                    (location - *hotspot).to_physical(scale),
-                    buffer,
-                    None,
-                    None,
-                    None,
-                    Kind::Cursor,
-                )
-                .inspect_err(|error| tracing::warn!(?error, "could not draw the pointer"))
-                .ok()
-                .map(SceneElement::Panel)
-                .into_iter()
-                .collect()
+                realizer
+                    .panel(&PanelPlacement {
+                        image: image.clone(),
+                        location: (location - *hotspot).to_physical(scale),
+                        alpha: None,
+                        src: None,
+                        size: None,
+                        kind: Kind::Cursor,
+                    })
+                    .into_iter()
+                    .collect()
             }
             CursorImageStatus::Surface(surface) => {
                 let hotspot = with_states(surface, |states| {

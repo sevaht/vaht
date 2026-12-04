@@ -19,6 +19,7 @@ use vaht_ui::{
 use crate::Compositor;
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
+use crate::scene::Realizer;
 use crate::scene::{Outline, PanelTexture, SceneElement, SceneRenderer};
 use crate::window_manager::Area;
 
@@ -210,7 +211,7 @@ impl Tooltip {
     /// while none shows.
     pub(crate) fn render_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
     where
@@ -222,12 +223,12 @@ impl Tooltip {
         };
         let mut elements = shown
             .outline
-            .render_elements(renderer, scale, shown.opacity);
+            .render_elements(realizer, scale, shown.opacity);
         let inside = shown.area.loc + Point::from((shown.border, shown.border));
         elements.extend(
             shown
                 .texture
-                .render_element(renderer, inside, scale, shown.opacity),
+                .render_element(realizer, inside, scale, shown.opacity),
         );
         elements
     }

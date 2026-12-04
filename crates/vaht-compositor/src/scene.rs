@@ -20,7 +20,9 @@ mod corner_texture;
 mod frame_textures;
 mod menu_texture;
 mod outline;
+mod panel_image;
 mod panel_texture;
+mod render_caches;
 mod shaped_element;
 mod snap_overlay;
 mod surface_element;
@@ -58,7 +60,9 @@ pub(crate) use self::corner_texture::CornerTexture;
 pub(crate) use self::frame_textures::FrameTextures;
 pub(crate) use self::menu_texture::MenuTexture;
 pub(crate) use self::outline::Outline;
+pub(crate) use self::panel_image::{PanelImage, PanelImages, PanelPlacement};
 pub(crate) use self::panel_texture::PanelTexture;
+pub(crate) use self::render_caches::RenderCaches;
 pub(crate) use self::shaped_element::ShapedElement;
 pub(crate) use self::snap_overlay::SnapOverlay;
 pub(crate) use self::surface_element::{
@@ -484,13 +488,12 @@ impl<'state> Scene<'state> {
             .pointer
             .map(|(cursor, location)| cursor.render_elements(realizer, location, scale))
             .unwrap_or_default();
-        let renderer = realizer.renderer();
-        elements.extend(self.drawn.tooltip.render_elements(renderer, scale));
-        elements.extend(self.drawn.level_indicator.render_elements(renderer, scale));
-        elements.extend(self.drawn.config_banner.render_elements(renderer, scale));
-        elements.extend(self.drawn.menus.render_elements(renderer, scale));
-        elements.extend(self.drawn.outline.render_elements(renderer, scale, 1.0));
-        elements.extend(self.drawn.snap.picker_element(renderer, scale));
+        elements.extend(self.drawn.tooltip.render_elements(realizer, scale));
+        elements.extend(self.drawn.level_indicator.render_elements(realizer, scale));
+        elements.extend(self.drawn.config_banner.render_elements(realizer, scale));
+        elements.extend(self.drawn.menus.render_elements(realizer, scale));
+        elements.extend(self.drawn.outline.render_elements(realizer, scale, 1.0));
+        elements.extend(self.drawn.snap.picker_element(realizer, scale));
         // An X program's menus and tooltips are over every window.
         for window in self
             .drawn
@@ -521,15 +524,11 @@ impl<'state> Scene<'state> {
         self.push_windows(&mut elements, realizer, scale, true);
         elements.extend(
             self.shown_taskbars()
-                .filter_map(|taskbar| taskbar.render_element(realizer.renderer(), scale)),
+                .filter_map(|taskbar| taskbar.render_element(realizer, scale)),
         );
         self.push_windows(&mut elements, realizer, scale, false);
         self.push_layers(&mut elements, realizer, |_| &BELOW_WINDOWS, scale);
-        elements.extend(
-            self.drawn
-                .backdrop
-                .render_elements(realizer.renderer(), scale),
-        );
+        elements.extend(self.drawn.backdrop.render_elements(realizer, scale));
         elements
     }
 
@@ -705,7 +704,7 @@ impl<'state> Scene<'state> {
             elements.extend(self.drawn.frames.render_elements(
                 window.id(),
                 &window.frame_geometry(metrics),
-                realizer.renderer(),
+                realizer,
                 scale,
             ));
         }
@@ -805,18 +804,18 @@ impl<'state> Scene<'state> {
                         })
                         .map(SceneElement::Blur),
                 );
-                elements.extend(self.drawn.backdrop.piece_element(
-                    window.id(),
-                    realizer.renderer(),
-                    scale,
-                ));
+                elements.extend(
+                    self.drawn
+                        .backdrop
+                        .piece_element(window.id(), realizer, scale),
+                );
             }
             if window.has_frame() {
                 let geometry = window.frame_geometry(metrics);
                 elements.extend(self.drawn.frames.render_elements(
                     window.id(),
                     &geometry,
-                    realizer.renderer(),
+                    realizer,
                     scale,
                 ));
             }

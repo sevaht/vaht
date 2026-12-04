@@ -11,11 +11,11 @@ use std::collections::HashMap;
 
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
-use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::utils::Scale;
 use vaht_ui::{Color, Corner, CornerArc, Style, StyleElement};
 
 use super::{CornerTexture, PanelTexture, SceneElement};
+use super::{Realizer, SceneRenderer};
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::window_manager::{FrameGeometry, Window, WindowId, WindowManager};
 
@@ -57,16 +57,16 @@ impl FrameTextures {
         &self,
         window: WindowId,
         geometry: &FrameGeometry,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         self.by_window
             .get(&window)
-            .map(|texture| texture.render_elements(geometry, renderer, scale))
+            .map(|texture| texture.render_elements(geometry, realizer, scale))
             .unwrap_or_default()
     }
 }
@@ -138,11 +138,11 @@ impl FrameTexture {
     fn render_elements<R>(
         &self,
         geometry: &FrameGeometry,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         let mut elements: Vec<SceneElement<R>> = self
@@ -151,7 +151,7 @@ impl FrameTexture {
             .zip(<Corner as strum::IntoEnumIterator>::iter())
             .filter_map(|(texture, corner)| {
                 texture.render_element(
-                    renderer,
+                    realizer,
                     geometry.corner_square(corner),
                     scale,
                     self.opacity,
@@ -171,14 +171,14 @@ impl FrameTexture {
         }
         // Below the lines: the grips' lines are drawn over the handle.
         elements.extend(self.titlebar.render_element(
-            renderer,
+            realizer,
             geometry.titlebar.loc,
             scale,
             self.opacity,
         ));
         if !geometry.handle.is_empty() {
             elements.extend(self.handle.render_element(
-                renderer,
+                realizer,
                 geometry.handle.loc,
                 scale,
                 self.opacity,

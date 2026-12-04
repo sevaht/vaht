@@ -37,7 +37,7 @@ use crate::layers::LayerMaps;
 use crate::readback::{GlAccess, GlTarget, PixelBuffer};
 use crate::resources::{ResourceKind, Tracked};
 use crate::scene::{
-    self, Drawn, OutputElement, Realizer, Scene, SceneRenderer, SurfaceTextures, WindowPart,
+    self, Drawn, OutputElement, Realizer, RenderCaches, Scene, SceneRenderer, WindowPart,
 };
 use crate::shared_memory::{self, SharedMemoryError};
 use crate::window_manager::WindowId;
@@ -177,7 +177,7 @@ impl<Mapping> PendingImage<Mapping> {
 /// Returns an error if the output has no mode, or the scene could not be
 /// drawn or read back.
 pub(crate) fn begin_capture<R, Target>(
-    (renderer, textures): (&mut R, &mut SurfaceTextures<R::TextureId>),
+    (renderer, textures): (&mut R, &mut RenderCaches<R::TextureId>),
     scene: &Scene<'_>,
     view: &CaptureView,
 ) -> Result<PendingImage<R::TextureMapping>, CaptureError>
@@ -285,7 +285,7 @@ where
 /// Returns an error if the output has no mode, or the scene could not be
 /// drawn into the buffer.
 pub(crate) fn draw_capture_into<R, Target>(
-    (renderer, textures): (&mut R, &mut SurfaceTextures<R::TextureId>),
+    (renderer, textures): (&mut R, &mut RenderCaches<R::TextureId>),
     scene: &Scene<'_>,
     view: &CaptureView,
     target: &mut Target,

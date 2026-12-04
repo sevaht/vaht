@@ -20,7 +20,6 @@ mod pipe;
 
 use std::time::Duration;
 
-use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::input::keyboard::xkb::Keysym;
 use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point, Scale};
@@ -34,6 +33,7 @@ use crate::config::{MenuRequest, MenuSearch};
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
 use crate::scene::{MenuTexture, SceneElement};
+use crate::scene::{Realizer, SceneRenderer};
 use crate::window_manager::{Area, WindowId};
 
 /// A key a menu acts on.
@@ -573,11 +573,11 @@ impl MenuStack {
     /// Returns the elements that draw the menus, topmost first.
     pub(crate) fn render_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         self.menus
@@ -585,7 +585,7 @@ impl MenuStack {
             .rev()
             .flat_map(|menu| {
                 menu.texture
-                    .render_elements(&menu.geometry, renderer, scale)
+                    .render_elements(&menu.geometry, realizer, scale)
             })
             .collect()
     }

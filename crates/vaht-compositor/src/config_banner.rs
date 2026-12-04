@@ -11,6 +11,7 @@ use smithay::utils::{Logical, Point, Rectangle, Scale};
 use vaht_ui::{Panel, Style, StyleElement, Typesetter, WidgetState};
 
 use crate::config::ConfigProblem;
+use crate::scene::Realizer;
 use crate::scene::{Outline, PanelTexture, SceneElement, SceneRenderer};
 use crate::tooltip::Lines;
 use crate::window_manager::Area;
@@ -229,7 +230,7 @@ impl ConfigBanner {
     /// Returns the elements that draw the banners, topmost first.
     pub(crate) fn render_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
     where
@@ -238,9 +239,9 @@ impl ConfigBanner {
     {
         let mut elements = Vec::new();
         for shown in &self.shown {
-            elements.extend(shown.outline.render_elements(renderer, scale, 1.0));
+            elements.extend(shown.outline.render_elements(realizer, scale, 1.0));
             let inside = shown.area.loc + Point::from((shown.border, shown.border));
-            elements.extend(shown.texture.render_element(renderer, inside, scale, 1.0));
+            elements.extend(shown.texture.render_element(realizer, inside, scale, 1.0));
         }
         elements
     }

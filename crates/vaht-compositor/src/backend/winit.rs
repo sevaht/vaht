@@ -21,7 +21,7 @@ use crate::event_source::EventSource;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::FrameCounter;
 use crate::resources::ResourceLedger;
-use crate::scene::{self, Realizer, Scene, SurfaceTextures};
+use crate::scene::{self, Realizer, RenderCaches, Scene};
 
 /// A window in a host compositor, shown to vaht's clients as one output.
 pub(crate) struct WinitBackend {
@@ -32,9 +32,9 @@ pub(crate) struct WinitBackend {
     /// Knows what changed since earlier frames, to redraw only that.
     damage_tracker: OutputDamageTracker,
     /// The textures of the surfaces it shows.
-    textures: SurfaceTextures<GlesTexture>,
+    textures: RenderCaches<GlesTexture>,
     /// The textures of the surfaces captures draw.
-    capture_textures: SurfaceTextures<GlesTexture>,
+    capture_textures: RenderCaches<GlesTexture>,
     /// The frames shown, which number their presentations.
     shown: FrameCounter,
     /// The host window's events, registered for as long as the backend lives.
@@ -105,8 +105,8 @@ impl WinitBackend {
             graphics,
             output,
             damage_tracker,
-            textures: SurfaceTextures::default(),
-            capture_textures: SurfaceTextures::default(),
+            textures: RenderCaches::default(),
+            capture_textures: RenderCaches::default(),
             shown: FrameCounter::default(),
             _events: events,
         })
@@ -197,9 +197,7 @@ impl WinitBackend {
     }
 
     /// Returns the renderer and the textures of the surfaces captures draw.
-    pub(crate) fn capture_target(
-        &mut self,
-    ) -> (&mut GlesRenderer, &mut SurfaceTextures<GlesTexture>) {
+    pub(crate) fn capture_target(&mut self) -> (&mut GlesRenderer, &mut RenderCaches<GlesTexture>) {
         (self.graphics.renderer(), &mut self.capture_textures)
     }
 

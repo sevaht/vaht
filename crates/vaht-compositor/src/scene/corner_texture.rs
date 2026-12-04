@@ -5,11 +5,11 @@
 //! [`CornerTexture`] paints its corner's arc when it changes, and makes the
 //! element that draws it.
 
-use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::CornerArc;
 
 use super::{PanelTexture, SceneElement};
+use super::{Realizer, SceneRenderer};
 
 /// One corner's arc, painted when it changes.
 #[derive(Debug)]
@@ -59,19 +59,19 @@ impl CornerTexture {
     /// `alpha`; none for a square corner.
     pub(crate) fn render_element<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         square: Rectangle<i32, Logical>,
         scale: Scale<f64>,
         alpha: f32,
     ) -> Option<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         if square.is_empty() {
             return None;
         }
         self.texture
-            .render_element(renderer, square.loc, scale, alpha)
+            .render_element(realizer, square.loc, scale, alpha)
     }
 }

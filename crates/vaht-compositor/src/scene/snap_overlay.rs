@@ -13,6 +13,7 @@ use smithay::utils::{Logical, Rectangle, Scale};
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Rect as SkiaRect, Stroke, Transform};
 use vaht_ui::CornerRadii;
 
+use super::Realizer;
 use super::{Outline, PanelTexture, SceneElement, SceneRenderer};
 use crate::window_manager::{Area, ShownPicker, WindowId, WindowManager};
 
@@ -116,7 +117,7 @@ impl SnapOverlay {
     /// Returns the element that draws the picker, if it shows.
     pub(crate) fn picker_element<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Option<SceneElement<R>>
     where
@@ -126,7 +127,7 @@ impl SnapOverlay {
         let (panel, _) = self.picker.as_ref()?;
         self.picker_texture
             .as_ref()?
-            .render_element(renderer, panel.loc, scale, 1.0)
+            .render_element(realizer, panel.loc, scale, 1.0)
     }
 
     /// Returns the preview's blue at opacity `alpha`, premultiplied.

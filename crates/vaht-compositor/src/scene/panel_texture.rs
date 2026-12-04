@@ -1,49 +1,40 @@
 //! One panel's pixels, as the renderer takes them.
 //!
-//! A [`Panel`] paints into its own pixmap; [`PanelTexture`] copies the
-//! pixels into a buffer the renderer draws, only when the panel painted
-//! anew, and makes the render element that draws it. Any other pixmap vaht
-//! paints (a frame's corner arc) goes through it the same way.
+//! A [`Panel`] paints into its own pixmap; [`PanelTexture`] takes the
+//! pixels as an owned [`PanelImage`], only when the panel painted anew, and
+//! says where the renderer is to draw it. Any other pixmap vaht paints (a
+//! frame's corner arc) goes through it the same way.
 
-use smithay::backend::allocator::Fourcc;
-use smithay::backend::renderer::element::Kind;
-use smithay::backend::renderer::element::memory::{
-    MemoryRenderBuffer, MemoryRenderBufferRenderElement,
-};
-use smithay::backend::renderer::{ImportMem, Renderer};
-use smithay::utils::{
-    Buffer as BufferCoordinates, Logical, Physical, Point, Rectangle, Scale, Size, Transform,
-};
+use smithay::backend::renderer::ImportMem;
+use smithay::backend::renderer::element::{Id, Kind};
+use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size};
 use vaht_ui::{Panel, PanelContent, Pixmap};
 
-use super::SceneElement;
+use super::{PanelImage, PanelPlacement, Realizer, SceneElement, SceneRenderer};
 
-/// A panel's pixels in a buffer the renderer draws.
+/// A panel's pixels, owned, and where they are drawn.
 #[derive(Debug)]
 pub(crate) struct PanelTexture {
-    /// The pixels as the renderer takes them.
-    buffer: MemoryRenderBuffer,
-    /// The panel generation last copied into `buffer`.
-    uploaded_generation: Option<u64>,
+    /// What the renderer knows the panel by.
+    id: Id,
+    /// The pixels, once the panel has painted.
+    image: Option<PanelImage>,
     /// The size the pixels are drawn at, in logical pixels: a panel painted
     /// at a larger scale has more pixels than that, and is drawn at its size.
     logical_size: Size<i32, Logical>,
-    /// The size of the pixels, as the buffer holds them.
-    buffer_size: Size<i32, Logical>,
 }
 
 impl PanelTexture {
     /// Creates an empty texture.
     pub(crate) fn new() -> Self {
         Self {
-            buffer: MemoryRenderBuffer::new(Fourcc::Argb8888, (1, 1), 1, Transform::Normal, None),
-            uploaded_generation: None,
+            id: Id::new(),
+            image: None,
             logical_size: Size::from((1, 1)),
-            buffer_size: Size::from((1, 1)),
         }
     }
 
-    /// Copies `panel`'s pixels if they are newer than the last copy; they
+    /// Takes `panel`'s pixels if they are newer than the last taken; they
     /// are drawn at the panel's size, whatever scale they were painted at.
     pub(crate) fn upload<Content: PanelContent>(&mut self, panel: &Panel<Content>) {
         if let Some(pixels) = panel.pixels() {
@@ -56,8 +47,8 @@ impl PanelTexture {
         }
     }
 
-    /// Copies `pixels`, of `generation`, unless that generation is the last
-    /// one copied; they are drawn a pixel to a logical pixel.
+    /// Takes `pixels`, of `generation`, unless that generation is the last
+    /// one taken; they are drawn a pixel to a logical pixel.
     pub(crate) fn upload_pixels(&mut self, pixels: &Pixmap, generation: u64) {
         let logical = (
             i32::try_from(pixels.width()).expect("a pixmap is far narrower than i32::MAX"),
@@ -66,8 +57,8 @@ impl PanelTexture {
         self.upload_sized(pixels, logical.into(), generation);
     }
 
-    /// Copies `pixels`, of `generation`, to be drawn `logical` large, unless
-    /// that generation is the last one copied.
+    /// Takes `pixels`, of `generation`, to be drawn `logical` large, unless
+    /// that generation is the last one taken.
     pub(crate) fn upload_sized(
         &mut self,
         pixels: &Pixmap,
@@ -75,30 +66,42 @@ impl PanelTexture {
         generation: u64,
     ) {
         self.logical_size = logical;
-        if self.uploaded_generation == Some(generation) {
+        if self.is_taken(generation) {
             return;
         }
-        let size: Size<i32, BufferCoordinates> = (
-            i32::try_from(pixels.width()).expect("a panel is far narrower than i32::MAX"),
-            i32::try_from(pixels.height()).expect("a panel is far shorter than i32::MAX"),
-        )
-            .into();
-        self.buffer_size = (size.w, size.h).into();
-        let mut context = self.buffer.render();
-        context.resize(size);
-        let drawn: Result<(), std::convert::Infallible> = context.draw(|memory| {
-            // tiny-skia is premultiplied RGBA; Wayland's ARGB8888 is
-            // premultiplied BGRA in memory.
-            let (targets, _) = memory.as_chunks_mut::<4>();
-            for (target, source) in targets.iter_mut().zip(pixels.pixels()) {
-                *target = [source.blue(), source.green(), source.red(), source.alpha()];
-            }
-            Ok(vec![Rectangle::from_size(size)])
-        });
-        match drawn {
-            Ok(()) => self.uploaded_generation = Some(generation),
-            Err(never) => match never {},
-        }
+        self.image = Some(PanelImage::from_pixmap(&self.id, generation, pixels));
+    }
+
+    /// Returns whether the pixels of `generation` are the ones held.
+    fn is_taken(&self, generation: u64) -> bool {
+        self.image
+            .as_ref()
+            .is_some_and(|image| image.generation() == generation)
+    }
+
+    /// Returns where the pixels are drawn with their top-left corner at
+    /// `location`, at opacity `alpha` (0.0 to 1.0); none before the first
+    /// upload.
+    pub(crate) fn placement(
+        &self,
+        location: Point<i32, Logical>,
+        scale: Scale<f64>,
+        alpha: f32,
+    ) -> Option<PanelPlacement> {
+        let image = self.image.clone()?;
+        let location: Point<i32, Physical> = location.to_physical_precise_round(scale);
+        let pixels = image.size();
+        Some(PanelPlacement {
+            image,
+            location: location.to_f64(),
+            alpha: Some(alpha),
+            // All of the pixels, drawn the size they are meant to be.
+            src: Some(Rectangle::from_size(
+                Size::<i32, Logical>::from((pixels.w, pixels.h)).to_f64(),
+            )),
+            size: Some(self.logical_size),
+            kind: Kind::Unspecified,
+        })
     }
 
     /// Returns the element that draws the pixels with their top-left corner
@@ -106,32 +109,15 @@ impl PanelTexture {
     /// upload.
     pub(crate) fn render_element<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         location: Point<i32, Logical>,
         scale: Scale<f64>,
         alpha: f32,
     ) -> Option<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer + ImportMem,
         R::TextureId: Send + Clone + 'static,
     {
-        self.uploaded_generation?;
-        let location: Point<i32, Physical> = location.to_physical_precise_round(scale);
-        match MemoryRenderBufferRenderElement::from_buffer(
-            renderer,
-            location.to_f64(),
-            &self.buffer,
-            Some(alpha),
-            // All of the pixels, drawn the size they are meant to be.
-            Some(Rectangle::from_size(self.buffer_size.to_f64())),
-            Some(self.logical_size),
-            Kind::Unspecified,
-        ) {
-            Ok(element) => Some(SceneElement::Panel(element)),
-            Err(error) => {
-                tracing::warn!(?error, "could not draw a panel");
-                None
-            }
-        }
+        realizer.panel(&self.placement(location, scale, alpha)?)
     }
 }

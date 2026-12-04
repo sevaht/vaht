@@ -31,14 +31,14 @@ use crate::event_source::Timer;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::FrameCounter;
 use crate::resources::ResourceLedger;
-use crate::scene::{self, Realizer, Scene, SurfaceTextures};
+use crate::scene::{self, Realizer, RenderCaches, Scene};
 
 /// Outputs that exist only in memory.
 pub(crate) struct HeadlessBackend {
     /// The software renderer.
     renderer: PixmanRenderer,
     /// The textures of the surfaces captures draw.
-    capture_textures: SurfaceTextures<PixmanTexture>,
+    capture_textures: RenderCaches<PixmanTexture>,
     /// The outputs, in the order found; at least one at start.
     screens: Vec<Screen>,
     /// The watch on the outputs file, when one names the outputs.
@@ -64,7 +64,7 @@ struct Screen {
     /// Knows what changed since its earlier frames, to redraw only that.
     damage_tracker: OutputDamageTracker,
     /// The textures of the surfaces it shows.
-    textures: SurfaceTextures<PixmanTexture>,
+    textures: RenderCaches<PixmanTexture>,
     /// Its global while it is on: clients see it, and it is drawn.
     global: Option<GlobalId>,
     /// The frames it has shown, which number their presentations.
@@ -136,7 +136,7 @@ impl HeadlessBackend {
         });
         Ok(Self {
             renderer,
-            capture_textures: SurfaceTextures::default(),
+            capture_textures: RenderCaches::default(),
             screens,
             _output_file: output_file,
             loop_handle: handle.clone(),
@@ -260,7 +260,7 @@ impl HeadlessBackend {
     /// Returns the renderer and the textures of the surfaces captures draw.
     pub(crate) const fn capture_target(
         &mut self,
-    ) -> (&mut PixmanRenderer, &mut SurfaceTextures<PixmanTexture>) {
+    ) -> (&mut PixmanRenderer, &mut RenderCaches<PixmanTexture>) {
         (&mut self.renderer, &mut self.capture_textures)
     }
 
@@ -411,7 +411,7 @@ impl Screen {
             preferred: size,
             target,
             damage_tracker,
-            textures: SurfaceTextures::default(),
+            textures: RenderCaches::default(),
             global: Some(global),
             shown: FrameCounter::default(),
             is_powered: true,

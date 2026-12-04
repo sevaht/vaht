@@ -22,11 +22,11 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::{Color, Pixmap, Wallpaper};
 
 use super::{PanelTexture, SceneElement};
+use super::{Realizer, SceneRenderer};
 use crate::config::WallpaperSettings;
 use crate::mailbox::Mailbox;
 use crate::window_manager::{Window, WindowId, WindowManager};
@@ -429,18 +429,18 @@ impl Backdrop {
     /// without one.
     pub(crate) fn render_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         Self::shown_in(&self.paintings, self.shown)
             .filter_map(|painting| {
                 painting
                     .texture
-                    .render_element(renderer, painting.area.loc, scale, 1.0)
+                    .render_element(realizer, painting.area.loc, scale, 1.0)
             })
             .collect()
     }
@@ -461,17 +461,17 @@ impl Backdrop {
     pub(crate) fn piece_element<R>(
         &self,
         window: WindowId,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
     ) -> Option<SceneElement<R>>
     where
-        R: Renderer + ImportMem,
+        R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
     {
         let piece = self.pieces.get(&window)?;
         piece
             .texture
-            .render_element(renderer, piece.area.loc, scale, 1.0)
+            .render_element(realizer, piece.area.loc, scale, 1.0)
     }
 
     /// Reads the image at `path`; none without a path, or, with a warning,
