@@ -11,8 +11,7 @@ use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRen
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::{Corner, CornerArc, CornerRadii, Style, StyleElement, WidgetState};
 
-use super::Realizer;
-use super::{CornerTexture, SceneElement, SceneRenderer};
+use super::{CornerTexture, SceneItem};
 use crate::window_manager::Area;
 
 /// The outline's lines and arcs, as the renderer takes them.
@@ -168,16 +167,7 @@ impl Outline {
 
     /// Returns the elements that draw the outline, if one shows, `opacity`
     /// opaque (1.0 for wholly).
-    pub(crate) fn render_elements<R>(
-        &self,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-        opacity: f32,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    pub(crate) fn render_elements(&self, scale: Scale<f64>, opacity: f32) -> Vec<SceneItem> {
         let Some(Outlined {
             area,
             corners,
@@ -186,17 +176,12 @@ impl Outline {
         else {
             return Vec::new();
         };
-        let mut elements: Vec<SceneElement<R>> = self
+        let mut elements: Vec<SceneItem> = self
             .arcs
             .iter()
             .zip(<Corner as strum::IntoEnumIterator>::iter())
             .filter_map(|(texture, corner)| {
-                texture.render_element(
-                    realizer,
-                    Self::corner_square(*area, corner, *corners),
-                    scale,
-                    opacity,
-                )
+                texture.item(Self::corner_square(*area, corner, *corners), scale, opacity)
             })
             .collect();
         elements.extend(
@@ -205,7 +190,7 @@ impl Outline {
                 .zip(lines)
                 .filter(|(_, line)| !line.is_empty())
                 .map(|(buffer, line)| {
-                    SceneElement::Solid(SolidColorRenderElement::from_buffer(
+                    SceneItem::Solid(SolidColorRenderElement::from_buffer(
                         buffer,
                         line.loc.to_physical_precise_round(scale),
                         scale,

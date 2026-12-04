@@ -465,11 +465,12 @@ impl Screen {
         let mut framebuffer = renderer
             .bind(&mut self.target)
             .map_err(RenderError::BindSoftware)?;
-        let elements = scene.output_elements(
-            &mut Realizer::new(renderer, &mut self.textures),
-            &self.output,
-            crate::color::ImageDescription::of_output(&self.output),
-        );
+        let elements = scene
+            .output_picture(
+                &self.output,
+                crate::color::ImageDescription::of_output(&self.output),
+            )
+            .realize(&mut Realizer::new(renderer, &mut self.textures));
         let drawn = self
             .damage_tracker
             .render_output(

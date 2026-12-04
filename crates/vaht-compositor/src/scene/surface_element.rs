@@ -181,6 +181,11 @@ impl SurfaceSnapshot {
         taken
     }
 
+    /// Returns what the renderer knows the surface by.
+    pub(crate) const fn id(&self) -> &Id {
+        &self.id
+    }
+
     /// Returns what the surface draws as one color, if its buffer is one
     /// pixel (a single-pixel buffer): nothing to import.
     fn solid_color(&self) -> Option<Color32F> {
@@ -429,9 +434,9 @@ where
         self.caches.panels.element(self.renderer, placement)
     }
 
-    /// Returns the elements that draw `snapshots`.
-    pub(crate) fn surfaces(&mut self, snapshots: Vec<SurfaceSnapshot>) -> Vec<SurfaceElement<R>> {
-        self.caches.surfaces.elements(self.renderer, snapshots)
+    /// Returns the element that draws `snapshot`.
+    pub(crate) fn surface(&mut self, snapshot: SurfaceSnapshot) -> Option<SurfaceElement<R>> {
+        self.caches.surfaces.element(self.renderer, snapshot)
     }
 }
 
@@ -498,27 +503,21 @@ impl<Texture> SurfaceTextures<Texture> {
 }
 
 impl<Texture: Clone> SurfaceTextures<Texture> {
-    /// Returns the elements that draw `snapshots`, importing the buffer of
-    /// each that has a new commit since its texture was; a surface whose
-    /// buffer cannot be imported is left out.
-    pub(crate) fn elements<R>(
+    /// Returns the element that draws `snapshot`, importing its buffer if
+    /// its commit is new; none if the buffer cannot be imported.
+    pub(crate) fn element<R>(
         &mut self,
         renderer: &mut R,
-        snapshots: Vec<SurfaceSnapshot>,
-    ) -> Vec<SurfaceElement<R>>
+        snapshot: SurfaceSnapshot,
+    ) -> Option<SurfaceElement<R>>
     where
         R: Renderer<TextureId = Texture> + ImportAll,
     {
-        snapshots
-            .into_iter()
-            .filter_map(|snapshot| {
-                let drawn = match snapshot.solid_color() {
-                    Some(color) => Drawn::Color(color),
-                    None => Drawn::Texture(self.texture_of(renderer, &snapshot)?),
-                };
-                Some(SurfaceElement { snapshot, drawn })
-            })
-            .collect()
+        let drawn = match snapshot.solid_color() {
+            Some(color) => Drawn::Color(color),
+            None => Drawn::Texture(self.texture_of(renderer, &snapshot)?),
+        };
+        Some(SurfaceElement { snapshot, drawn })
     }
 
     /// Returns the texture of `snapshot`'s buffer, imported if the one kept

@@ -41,8 +41,7 @@ use crate::config::{
 };
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
-use crate::scene::{PanelTexture, SceneElement};
-use crate::scene::{Realizer, SceneRenderer};
+use crate::scene::{PanelTexture, SceneItem};
 use crate::tray::{ItemIcon, Tray, TrayItem, TrayItemKey};
 use crate::window_manager::{Area, Exemption, Window, WindowId, WindowManager};
 
@@ -513,17 +512,8 @@ impl Taskbar {
     }
 
     /// Returns the element that draws the taskbar.
-    pub(crate) fn render_element<R>(
-        &self,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-    ) -> Option<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
-        self.texture
-            .render_element(realizer, self.area.loc, scale, self.opacity)
+    pub(crate) fn item(&self, scale: Scale<f64>) -> Option<SceneItem> {
+        self.texture.item(self.area.loc, scale, self.opacity)
     }
 
     /// Returns when a clock's text next changes after `now`: at the next

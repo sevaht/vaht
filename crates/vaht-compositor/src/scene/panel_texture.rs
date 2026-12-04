@@ -5,12 +5,11 @@
 //! says where the renderer is to draw it. Any other pixmap vaht paints (a
 //! frame's corner arc) goes through it the same way.
 
-use smithay::backend::renderer::ImportMem;
 use smithay::backend::renderer::element::{Id, Kind};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size};
 use vaht_ui::{Panel, PanelContent, Pixmap};
 
-use super::{PanelImage, PanelPlacement, Realizer, SceneElement, SceneRenderer};
+use super::{PanelImage, PanelPlacement, SceneItem};
 
 /// A panel's pixels, owned, and where they are drawn.
 #[derive(Debug)]
@@ -104,20 +103,15 @@ impl PanelTexture {
         })
     }
 
-    /// Returns the element that draws the pixels with their top-left corner
-    /// at `location`, at opacity `alpha` (0.0 to 1.0); none before the first
+    /// Returns the item that draws the pixels with their top-left corner at
+    /// `location`, at opacity `alpha` (0.0 to 1.0); none before the first
     /// upload.
-    pub(crate) fn render_element<R>(
+    pub(crate) fn item(
         &self,
-        realizer: &mut Realizer<'_, R>,
         location: Point<i32, Logical>,
         scale: Scale<f64>,
         alpha: f32,
-    ) -> Option<SceneElement<R>>
-    where
-        R: SceneRenderer + ImportMem,
-        R::TextureId: Send + Clone + 'static,
-    {
-        realizer.panel(&self.placement(location, scale, alpha)?)
+    ) -> Option<SceneItem> {
+        self.placement(location, scale, alpha).map(SceneItem::Panel)
     }
 }

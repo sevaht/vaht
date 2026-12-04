@@ -13,8 +13,7 @@ use smithay::utils::{Logical, Rectangle, Scale};
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Rect as SkiaRect, Stroke, Transform};
 use vaht_ui::CornerRadii;
 
-use super::Realizer;
-use super::{Outline, PanelTexture, SceneElement, SceneRenderer};
+use super::{Outline, PanelTexture, SceneItem};
 use crate::window_manager::{Area, ShownPicker, WindowId, WindowManager};
 
 /// The snap preview's and the layout picker's buffers.
@@ -81,15 +80,7 @@ impl SnapOverlay {
 
     /// Returns the elements of the preview for `window`, to go just under
     /// it; none unless it is the window being moved and would snap.
-    pub(crate) fn preview_elements<R>(
-        &self,
-        window: WindowId,
-        scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    pub(crate) fn preview_elements(&self, window: WindowId, scale: Scale<f64>) -> Vec<SceneItem> {
         let Some((moved, area)) = self.preview else {
             return Vec::new();
         };
@@ -98,7 +89,7 @@ impl SnapOverlay {
         }
         let lines = Outline::lines_around(area, Self::OUTLINE, CornerRadii::SQUARE);
         let solid = |buffer: &SolidColorBuffer, rectangle: Rectangle<i32, Logical>| {
-            SceneElement::Solid(SolidColorRenderElement::from_buffer(
+            SceneItem::Solid(SolidColorRenderElement::from_buffer(
                 buffer,
                 rectangle.loc.to_physical_precise_round(scale),
                 scale,
@@ -115,19 +106,9 @@ impl SnapOverlay {
     }
 
     /// Returns the element that draws the picker, if it shows.
-    pub(crate) fn picker_element<R>(
-        &self,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-    ) -> Option<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    pub(crate) fn picker_element(&self, scale: Scale<f64>) -> Option<SceneItem> {
         let (panel, _) = self.picker.as_ref()?;
-        self.picker_texture
-            .as_ref()?
-            .render_element(realizer, panel.loc, scale, 1.0)
+        self.picker_texture.as_ref()?.item(panel.loc, scale, 1.0)
     }
 
     /// Returns the preview's blue at opacity `alpha`, premultiplied.

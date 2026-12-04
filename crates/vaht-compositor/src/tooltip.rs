@@ -19,8 +19,7 @@ use vaht_ui::{
 use crate::Compositor;
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
-use crate::scene::Realizer;
-use crate::scene::{Outline, PanelTexture, SceneElement, SceneRenderer};
+use crate::scene::{Outline, PanelTexture, SceneItem};
 use crate::window_manager::Area;
 
 /// The tooltip: what it is to say, and whether it shows.
@@ -209,27 +208,13 @@ impl Tooltip {
 
     /// Returns the elements that draw the tooltip, topmost first; none
     /// while none shows.
-    pub(crate) fn render_elements<R>(
-        &self,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    pub(crate) fn render_elements(&self, scale: Scale<f64>) -> Vec<SceneItem> {
         let Some(shown) = &self.shown else {
             return Vec::new();
         };
-        let mut elements = shown
-            .outline
-            .render_elements(realizer, scale, shown.opacity);
+        let mut elements = shown.outline.render_elements(scale, shown.opacity);
         let inside = shown.area.loc + Point::from((shown.border, shown.border));
-        elements.extend(
-            shown
-                .texture
-                .render_element(realizer, inside, scale, shown.opacity),
-        );
+        elements.extend(shown.texture.item(inside, scale, shown.opacity));
         elements
     }
 }

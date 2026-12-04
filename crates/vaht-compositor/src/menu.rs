@@ -32,8 +32,7 @@ use crate::Compositor;
 use crate::config::{MenuRequest, MenuSearch};
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
-use crate::scene::{MenuTexture, SceneElement};
-use crate::scene::{Realizer, SceneRenderer};
+use crate::scene::{MenuTexture, SceneItem};
 use crate::window_manager::{Area, WindowId};
 
 /// A key a menu acts on.
@@ -571,22 +570,11 @@ impl MenuStack {
     }
 
     /// Returns the elements that draw the menus, topmost first.
-    pub(crate) fn render_elements<R>(
-        &self,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    pub(crate) fn render_elements(&self, scale: Scale<f64>) -> Vec<SceneItem> {
         self.menus
             .iter()
             .rev()
-            .flat_map(|menu| {
-                menu.texture
-                    .render_elements(&menu.geometry, realizer, scale)
-            })
+            .flat_map(|menu| menu.texture.render_elements(&menu.geometry, scale))
             .collect()
     }
 

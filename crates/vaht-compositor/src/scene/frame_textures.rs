@@ -14,8 +14,7 @@ use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRen
 use smithay::utils::Scale;
 use vaht_ui::{Color, Corner, CornerArc, Style, StyleElement};
 
-use super::{CornerTexture, PanelTexture, SceneElement};
-use super::{Realizer, SceneRenderer};
+use super::{CornerTexture, PanelTexture, SceneItem};
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::window_manager::{FrameGeometry, Window, WindowId, WindowManager};
 
@@ -53,20 +52,15 @@ impl FrameTextures {
 
     /// Returns the elements that draw the frame of `window` at `geometry`,
     /// topmost first; none before its buffers were first updated.
-    pub(crate) fn render_elements<R>(
+    pub(crate) fn render_elements(
         &self,
         window: WindowId,
         geometry: &FrameGeometry,
-        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    ) -> Vec<SceneItem> {
         self.by_window
             .get(&window)
-            .map(|texture| texture.render_elements(geometry, realizer, scale))
+            .map(|texture| texture.render_elements(geometry, scale))
             .unwrap_or_default()
     }
 }
@@ -135,32 +129,18 @@ impl FrameTexture {
 
     /// Returns the elements that draw the frame at `geometry`, topmost
     /// first.
-    fn render_elements<R>(
-        &self,
-        geometry: &FrameGeometry,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
-        let mut elements: Vec<SceneElement<R>> = self
+    fn render_elements(&self, geometry: &FrameGeometry, scale: Scale<f64>) -> Vec<SceneItem> {
+        let mut elements: Vec<SceneItem> = self
             .corners
             .iter()
             .zip(<Corner as strum::IntoEnumIterator>::iter())
             .filter_map(|(texture, corner)| {
-                texture.render_element(
-                    realizer,
-                    geometry.corner_square(corner),
-                    scale,
-                    self.opacity,
-                )
+                texture.item(geometry.corner_square(corner), scale, self.opacity)
             })
             .collect();
         for (buffer, rectangle) in self.borders.iter().zip(geometry.borders) {
             if !rectangle.is_empty() {
-                elements.push(SceneElement::Solid(SolidColorRenderElement::from_buffer(
+                elements.push(SceneItem::Solid(SolidColorRenderElement::from_buffer(
                     buffer,
                     rectangle.loc.to_physical_precise_round(scale),
                     scale,
@@ -170,19 +150,12 @@ impl FrameTexture {
             }
         }
         // Below the lines: the grips' lines are drawn over the handle.
-        elements.extend(self.titlebar.render_element(
-            realizer,
-            geometry.titlebar.loc,
-            scale,
-            self.opacity,
-        ));
+        elements.extend(
+            self.titlebar
+                .item(geometry.titlebar.loc, scale, self.opacity),
+        );
         if !geometry.handle.is_empty() {
-            elements.extend(self.handle.render_element(
-                realizer,
-                geometry.handle.loc,
-                scale,
-                self.opacity,
-            ));
+            elements.extend(self.handle.item(geometry.handle.loc, scale, self.opacity));
         }
         elements
     }

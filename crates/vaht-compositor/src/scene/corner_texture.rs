@@ -8,8 +8,7 @@
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::CornerArc;
 
-use super::{PanelTexture, SceneElement};
-use super::{Realizer, SceneRenderer};
+use super::{PanelTexture, SceneItem};
 
 /// One corner's arc, painted when it changes.
 #[derive(Debug)]
@@ -57,21 +56,15 @@ impl CornerTexture {
 
     /// Returns the element that draws the arc in `square` at opacity
     /// `alpha`; none for a square corner.
-    pub(crate) fn render_element<R>(
+    pub(crate) fn item(
         &self,
-        realizer: &mut Realizer<'_, R>,
         square: Rectangle<i32, Logical>,
         scale: Scale<f64>,
         alpha: f32,
-    ) -> Option<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    ) -> Option<SceneItem> {
         if square.is_empty() {
             return None;
         }
-        self.texture
-            .render_element(realizer, square.loc, scale, alpha)
+        self.texture.item(square.loc, scale, alpha)
     }
 }

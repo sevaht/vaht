@@ -25,8 +25,7 @@ use std::sync::Arc;
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::{Color, Pixmap, Wallpaper};
 
-use super::{PanelTexture, SceneElement};
-use super::{Realizer, SceneRenderer};
+use super::{PanelTexture, SceneItem};
 use crate::config::WallpaperSettings;
 use crate::mailbox::Mailbox;
 use crate::window_manager::{Window, WindowId, WindowManager};
@@ -427,21 +426,9 @@ impl Backdrop {
 
     /// Returns the elements that draw the wallpaper on each output; none
     /// without one.
-    pub(crate) fn render_elements<R>(
-        &self,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    pub(crate) fn render_elements(&self, scale: Scale<f64>) -> Vec<SceneItem> {
         Self::shown_in(&self.paintings, self.shown)
-            .filter_map(|painting| {
-                painting
-                    .texture
-                    .render_element(realizer, painting.area.loc, scale, 1.0)
-            })
+            .filter_map(|painting| painting.texture.item(painting.area.loc, scale, 1.0))
             .collect()
     }
 
@@ -458,20 +445,9 @@ impl Backdrop {
 
     /// Returns the element that draws the wallpaper under `window`, if it
     /// is pseudo-transparent and there is a wallpaper.
-    pub(crate) fn piece_element<R>(
-        &self,
-        window: WindowId,
-        realizer: &mut Realizer<'_, R>,
-        scale: Scale<f64>,
-    ) -> Option<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    pub(crate) fn piece_element(&self, window: WindowId, scale: Scale<f64>) -> Option<SceneItem> {
         let piece = self.pieces.get(&window)?;
-        piece
-            .texture
-            .render_element(realizer, piece.area.loc, scale, 1.0)
+        piece.texture.item(piece.area.loc, scale, 1.0)
     }
 
     /// Reads the image at `path`; none without a path, or, with a warning,

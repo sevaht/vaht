@@ -1,0 +1,153 @@
+//! What one output, or one captured window, shows, as owned data.
+//!
+//! A [`Scene`](super::Scene) is built from the state of the compositor's
+//! control thread, and reading a client's surface for it takes that
+//! surface's lock. A [`Picture`] is what the scene reads, copied: every
+//! part of a frame as a [`SceneItem`] that needs no renderer and shares no
+//! lock, in the order they are drawn. Realizing it, with the renderer, makes
+//! the elements the damage tracker draws; that is the only step that talks
+//! to the GPU, so it can happen elsewhere than where the scene was read.
+
+use std::collections::HashMap;
+
+use smithay::backend::renderer::element::solid::SolidColorRenderElement;
+use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement};
+use smithay::backend::renderer::element::{Element as _, Id};
+use smithay::utils::{Physical, Point, Rectangle, Scale};
+
+use super::color_element::{self, ColorElement};
+use super::{
+    BlurElement, OutputElement, PanelPlacement, Realizer, SceneElement, SceneRenderer,
+    ShapedElement, SurfaceSnapshot,
+};
+use crate::color::{Conversion, ImageDescription};
+
+/// One drawable part of a frame, before any renderer has seen it.
+#[derive(Debug)]
+pub(crate) enum SceneItem {
+    /// A client surface: a window, one of its subsurfaces, or a popup.
+    Surface(SurfaceSnapshot),
+    /// A picture vaht painted itself, such as a titlebar.
+    Panel(PanelPlacement),
+    /// A plain colored rectangle, such as a border line.
+    Solid(SolidColorRenderElement),
+    /// A client surface drawn only inside its window's shape (an X11
+    /// window's X Shape).
+    Shaped {
+        /// The surface.
+        surface: SurfaceSnapshot,
+        /// The shape's rectangles, relative to the window.
+        clip: Vec<Rectangle<i32, Physical>>,
+        /// Where the window's top left corner is.
+        window_corner: Point<i32, Physical>,
+        /// What the renderer knows the clipped surface by: the shape's.
+        id: Id,
+        /// How much larger than logical sizes it is drawn.
+        scale: Scale<f64>,
+    },
+    /// What is behind part of a surface, blurred, as its program asks.
+    Blur(BlurElement),
+}
+
+impl SceneItem {
+    /// Returns the element that draws this; none for a surface whose buffer
+    /// could not be imported.
+    fn realize<R>(self, realizer: &mut Realizer<'_, R>) -> Option<SceneElement<R>>
+    where
+        R: SceneRenderer,
+        R::TextureId: Send + Clone + 'static,
+    {
+        match self {
+            Self::Surface(surface) => realizer.surface(surface).map(SceneElement::Surface),
+            Self::Panel(placement) => realizer.panel(&placement),
+            Self::Solid(solid) => Some(SceneElement::Solid(solid)),
+            Self::Shaped {
+                surface,
+                clip,
+                window_corner,
+                id,
+                scale,
+            } => realizer.surface(surface).map(|element| {
+                SceneElement::Shaped(ShapedElement::new(
+                    element,
+                    &clip,
+                    window_corner,
+                    (id, scale),
+                ))
+            }),
+            Self::Blur(blur) => Some(SceneElement::Blur(blur)),
+        }
+    }
+}
+
+/// What one output or window shows, topmost first, and how its colors and
+/// place are to be turned into the target's.
+#[derive(Debug)]
+pub(crate) struct Picture {
+    /// The parts, topmost first, as damage tracking expects.
+    pub(crate) items: Vec<SceneItem>,
+    /// What the surfaces shown said their pixels mean, by their ids: only
+    /// those that said something other than sRGB.
+    pub(crate) described: HashMap<Id, ImageDescription>,
+    /// The colors the picture is drawn in.
+    pub(crate) target: ImageDescription,
+    /// How far everything is moved: to be relative to the target's corner.
+    pub(crate) offset: Point<i32, Physical>,
+    /// How much larger than logical sizes it is drawn.
+    pub(crate) scale: Scale<f64>,
+}
+
+impl Picture {
+    /// Returns the elements that draw it, moved by its offset and in its
+    /// target's colors: each surface's from what it said its pixels mean,
+    /// everything else from sRGB.
+    pub(crate) fn realize<R>(self, realizer: &mut Realizer<'_, R>) -> Vec<OutputElement<R>>
+    where
+        R: SceneRenderer,
+        R::TextureId: Send + Clone + 'static,
+    {
+        let from_srgb = Conversion::new(ImageDescription::SRGB, self.target);
+        let (offset, scale, target) = (self.offset, self.scale, self.target);
+        let moved =
+            |element| RelocateRenderElement::from_element(element, offset, Relocate::Relative);
+        self.items
+            .into_iter()
+            .filter_map(|item| item.realize(realizer))
+            .map(|element| match element {
+                // A blur copies what is drawn: it is in the output's
+                // colours already.
+                SceneElement::Blur(_) => ColorElement::unconverted(moved(element)),
+                // A solid colour is drawn without a texture: converted now.
+                SceneElement::Solid(solid) if !from_srgb.is_identity() => {
+                    ColorElement::unconverted(moved(SceneElement::Solid(
+                        color_element::convert_solid(&solid, &from_srgb, scale),
+                    )))
+                }
+                SceneElement::Surface(ref surface) => {
+                    let conversion = self
+                        .described
+                        .get(surface.id())
+                        .map_or(from_srgb, |source| Conversion::new(*source, target));
+                    ColorElement::new(moved(element), &conversion)
+                }
+                other @ (SceneElement::Panel(_)
+                | SceneElement::Solid(_)
+                | SceneElement::Shaped(_)
+                | SceneElement::_GenericCatcher(_)) => ColorElement::new(moved(other), &from_srgb),
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fails to compile unless `T` may move to another thread.
+    const fn is_send<T: Send>() {}
+
+    #[test]
+    fn a_picture_may_move_to_the_thread_that_draws_it() {
+        is_send::<Picture>();
+    }
+}

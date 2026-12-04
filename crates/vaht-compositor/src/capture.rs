@@ -117,10 +117,12 @@ impl CaptureView {
         match self {
             // Captures are sRGB, as screenshots and streams are viewed,
             // whether or not the output is in HDR.
-            Self::Output(output) => scene.output_elements(realizer, output, ImageDescription::SRGB),
-            Self::Window { window, part, .. } => {
-                scene.window_elements(realizer, *window, *part, self.scale())
-            }
+            Self::Output(output) => scene
+                .output_picture(output, ImageDescription::SRGB)
+                .realize(realizer),
+            Self::Window { window, part, .. } => scene
+                .window_picture(*window, *part, self.scale())
+                .realize(realizer),
         }
     }
 }

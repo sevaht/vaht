@@ -21,9 +21,7 @@ use smithay::reexports::wayland_server::Resource as _;
 use smithay::utils::{Logical, Physical, Point, Scale};
 use smithay::wayland::compositor::with_states;
 
-use crate::scene::{
-    PanelImage, PanelPlacement, Realizer, SceneElement, SceneRenderer, SurfaceSnapshot, TreeLook,
-};
+use crate::scene::{PanelImage, PanelPlacement, SceneItem, SurfaceSnapshot, TreeLook};
 
 /// One picture of a cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -333,33 +331,25 @@ impl Cursor {
 
     /// Returns the elements that draw the pointer at `location` (global
     /// coordinates) at `scale`, as last prepared.
-    pub(crate) fn render_elements<R>(
+    pub(crate) fn render_elements(
         &self,
-        realizer: &mut Realizer<'_, R>,
         location: Point<f64, Logical>,
         scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    ) -> Vec<SceneItem> {
         match &self.status {
             CursorImageStatus::Hidden => Vec::new(),
             CursorImageStatus::Named(_) => {
                 let Some((image, hotspot)) = &self.showing else {
                     return Vec::new();
                 };
-                realizer
-                    .panel(&PanelPlacement {
-                        image: image.clone(),
-                        location: (location - *hotspot).to_physical(scale),
-                        alpha: None,
-                        src: None,
-                        size: None,
-                        kind: Kind::Cursor,
-                    })
-                    .into_iter()
-                    .collect()
+                vec![SceneItem::Panel(PanelPlacement {
+                    image: image.clone(),
+                    location: (location - *hotspot).to_physical(scale),
+                    alpha: None,
+                    src: None,
+                    size: None,
+                    kind: Kind::Cursor,
+                })]
             }
             CursorImageStatus::Surface(surface) => {
                 let hotspot = with_states(surface, |states| {
@@ -379,10 +369,9 @@ impl Cursor {
                     alpha: 1.0,
                     kind: Kind::Cursor,
                 };
-                realizer
-                    .surfaces(SurfaceSnapshot::tree(surface, corner, look))
+                SurfaceSnapshot::tree(surface, corner, look)
                     .into_iter()
-                    .map(SceneElement::Surface)
+                    .map(SceneItem::Surface)
                     .collect()
             }
         }

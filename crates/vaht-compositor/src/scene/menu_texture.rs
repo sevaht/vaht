@@ -10,8 +10,7 @@ use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRen
 use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::{Color, Corner, CornerArc, Panel, Style, StyleElement, WidgetState};
 
-use super::{CornerTexture, PanelTexture, SceneElement};
-use super::{Realizer, SceneRenderer};
+use super::{CornerTexture, PanelTexture, SceneItem};
 use crate::menu::{MenuContent, MenuGeometry};
 
 /// One open menu's buffers.
@@ -81,32 +80,22 @@ impl MenuTexture {
 
     /// Returns the elements that draw the menu at `geometry`, topmost
     /// first.
-    pub(crate) fn render_elements<R>(
+    pub(crate) fn render_elements(
         &self,
         geometry: &MenuGeometry,
-        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
-    ) -> Vec<SceneElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
-        let mut elements: Vec<SceneElement<R>> = self
+    ) -> Vec<SceneItem> {
+        let mut elements: Vec<SceneItem> = self
             .corners
             .iter()
             .zip(<Corner as strum::IntoEnumIterator>::iter())
             .filter_map(|(texture, corner)| {
-                texture.render_element(
-                    realizer,
-                    geometry.corner_square(corner),
-                    scale,
-                    self.opacity,
-                )
+                texture.item(geometry.corner_square(corner), scale, self.opacity)
             })
             .collect();
         let solid = |buffer: &SolidColorBuffer, line: &Rectangle<i32, Logical>| {
             (!line.is_empty()).then(|| {
-                SceneElement::Solid(SolidColorRenderElement::from_buffer(
+                SceneItem::Solid(SolidColorRenderElement::from_buffer(
                     buffer,
                     line.loc.to_physical_precise_round(scale),
                     scale,
@@ -122,12 +111,7 @@ impl MenuTexture {
                 .chain(self.separators.iter().zip(&geometry.separators))
                 .filter_map(|(buffer, line)| solid(buffer, line)),
         );
-        elements.extend(self.panel.render_element(
-            realizer,
-            geometry.panel.loc,
-            scale,
-            self.opacity,
-        ));
+        elements.extend(self.panel.item(geometry.panel.loc, scale, self.opacity));
         elements
     }
 

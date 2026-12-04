@@ -139,11 +139,12 @@ impl WinitBackend {
         let age = self.graphics.buffer_age().unwrap_or(0);
         let (damage, feedback) = {
             let (renderer, mut framebuffer) = self.graphics.bind().map_err(RenderError::Bind)?;
-            let elements = scene.output_elements(
-                &mut Realizer::new(renderer, &mut self.textures),
-                &self.output,
-                crate::color::ImageDescription::of_output(&self.output),
-            );
+            let elements = scene
+                .output_picture(
+                    &self.output,
+                    crate::color::ImageDescription::of_output(&self.output),
+                )
+                .realize(&mut Realizer::new(renderer, &mut self.textures));
             let drawn = self
                 .damage_tracker
                 .render_output(

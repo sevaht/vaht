@@ -1006,11 +1006,9 @@ impl Screen {
         scene: &Scene<'_>,
     ) -> Result<bool, RenderError> {
         let started = Instant::now();
-        let elements = scene.output_elements(
-            &mut Realizer::new(renderer, &mut self.textures),
-            &self.output,
-            ImageDescription::of_output(&self.output),
-        );
+        let elements = scene
+            .output_picture(&self.output, ImageDescription::of_output(&self.output))
+            .realize(&mut Realizer::new(renderer, &mut self.textures));
         let gathered = started.elapsed();
         let result = self
             .drm_output
