@@ -123,6 +123,9 @@ pub struct EventSource<State: 'static> {
     name: &'static str,
     /// Where in vaht the source was registered.
     origin: &'static Location<'static>,
+    /// Whether removal waits until the loop has handled the events it
+    /// already has (see [`Self::remove_after_events`]).
+    deferred: bool,
     /// Counts the registration while it exists.
     _tracked: Tracked,
 }
@@ -194,8 +197,23 @@ impl<State: 'static> EventSource<State> {
             token,
             name,
             origin,
+            deferred: false,
             _tracked: ledger.track(ResourceKind::EventSource),
         })
+    }
+}
+
+impl<State: 'static> EventSource<State> {
+    /// Makes dropping this source remove it only once the loop has handled
+    /// the events it already holds, not at once.
+    ///
+    /// Removing a source whose event is already waiting in the loop's
+    /// current batch makes calloop warn that the event is for a
+    /// non-existent source. Only for a source whose callback does nothing
+    /// once its owner is gone (a [`Timer`] sees to that), since it may
+    /// still be called until then.
+    fn remove_after_events(&mut self) {
+        self.deferred = true;
     }
 }
 
@@ -204,7 +222,12 @@ impl<State: 'static> Drop for EventSource<State> {
         // Removing a source that already removed itself (a timer that fired
         // with TimeoutAction::Drop) is a no-op in calloop.
         removal::note(self.name, self.origin, self.token);
-        self.handle.remove(self.token);
+        if self.deferred {
+            let (handle, token) = (self.handle.clone(), self.token);
+            self.handle.insert_idle(move |_| handle.remove(token));
+        } else {
+            self.handle.remove(self.token);
+        }
     }
 }
 
@@ -224,6 +247,15 @@ pub struct Timer<State: 'static> {
     _source: EventSource<State>,
     /// Set once the timer has fired; calloop has removed it by then.
     fired: Rc<Cell<bool>>,
+    /// Set when the timer is dropped, so that its callback, called once
+    /// more if its event was already waiting, does nothing.
+    cancelled: Rc<Cell<bool>>,
+}
+
+impl<State: 'static> Drop for Timer<State> {
+    fn drop(&mut self) {
+        self.cancelled.set(true);
+    }
 }
 
 impl<State: 'static> Timer<State> {
@@ -242,11 +274,16 @@ impl<State: 'static> Timer<State> {
         let mut callback = Some(callback);
         let fired = Rc::new(Cell::new(false));
         let fired_in_callback = Rc::clone(&fired);
-        let source = EventSource::insert(
+        let cancelled = Rc::new(Cell::new(false));
+        let cancelled_in_callback = Rc::clone(&cancelled);
+        let mut source = EventSource::insert(
             handle,
             ledger,
             LoopTimer::from_duration(delay),
             move |_deadline, (), state| {
+                if cancelled_in_callback.get() {
+                    return TimeoutAction::Drop;
+                }
                 fired_in_callback.set(true);
                 if let Some(callback) = callback.take() {
                     callback(state);
@@ -255,9 +292,11 @@ impl<State: 'static> Timer<State> {
             },
         )
         .map_err(|error| error.error)?;
+        source.remove_after_events();
         Ok(Self {
             _source: source,
             fired,
+            cancelled,
         })
     }
 
@@ -840,6 +879,44 @@ mod tests {
         assert!(timer.has_fired());
         drop(timer);
         assert_eq!(ledger.count(ResourceKind::EventSource).live, 0);
+    }
+
+    #[test]
+    fn a_timer_dropped_while_its_event_waits_never_fires() {
+        let mut event_loop: EventLoop<'static, Events> =
+            EventLoop::try_new().expect("an event loop");
+        let ledger = ResourceLedger::new();
+        let handle = event_loop.handle();
+        let victim: Rc<std::cell::RefCell<Option<Timer<Events>>>> = Rc::default();
+        let victim_in_callback = Rc::clone(&victim);
+        let first = Timer::once(
+            &handle,
+            &ledger,
+            Duration::ZERO,
+            move |events: &mut Events| {
+                events.push("first");
+                victim_in_callback.borrow_mut().take();
+            },
+        )
+        .expect("the timer registers");
+        *victim.borrow_mut() = Some(
+            Timer::once(&handle, &ledger, Duration::ZERO, |events: &mut Events| {
+                events.push("second");
+            })
+            .expect("the timer registers"),
+        );
+        let mut events = Events::new();
+        for _ in 0..3 {
+            event_loop
+                .dispatch(TIMER_WAIT, &mut events)
+                .expect("dispatch");
+        }
+        // Whichever event the loop handles first, a timer dropped before
+        // its own was handled does not run.
+        if events.first() == Some(&"first") {
+            assert_eq!(events, ["first"]);
+        }
+        assert!(first.has_fired() || events.contains(&"second"));
     }
 
     #[test]
