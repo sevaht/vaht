@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Says what vaht's main thread is doing while it is stalled, from outside.
+
+Samples the main thread's state and kernel wait point (/proc/PID/task/TID/stat
+and wchan, which need no special permission) every few milliseconds. Idle,
+vaht waits in do_epoll_wait; a run of samples that is anything else for at
+least --limit milliseconds is a stall, and one line says how long it was and
+what the samples were:
+
+  STALL 147 ms: 41 x R(running) [in user space, or in the kernel without
+  sleeping], 3 x S drm_syncobj_array_wait
+
+A thread that is running was busy on the CPU (drawing, copying); one asleep in a
+kernel function was waiting for it (a GPU fence, a lock, a file). Use it with
+the logs: the stall's time matches a warning in vaht.log.
+
+  tools/stall-watch [--pid PID] [--limit MS] [--interval MS]
+
+Costs about a tenth of a percent of a core; run it for a play session, not
+always. Prints one line per stall, to stdout, flushed.
+"""
+
+import argparse
+import collections
+import datetime
+import pathlib
+import subprocess
+import sys
+import time
+
+IDLE = "do_epoll_wait"
+
+
+def find_vaht():
+    """The process id of the running compositor: the oldest process named
+    vaht (`vaht run` and the like are short-lived and newer)."""
+    out = subprocess.run(
+        ["pgrep", "-xo", "vaht"], capture_output=True, text=True, check=False
+    ).stdout.split()
+    return int(out[0]) if out else None
+
+
+def sample(task):
+    """The thread's (state, wait point), or None if it is gone."""
+    try:
+        stat = (task / "stat").read_text()
+        wchan = (task / "wchan").read_text().strip()
+    except OSError:
+        return None
+    # The state follows the command in parentheses, which may hold anything.
+    state = stat[stat.rindex(")") + 2]
+    return state, wchan
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--pid", type=int)
+    parser.add_argument("--limit", type=float, default=40, help="ms (default 40)")
+    parser.add_argument("--interval", type=float, default=3, help="ms (default 3)")
+    options = parser.parse_args()
+    pid = options.pid or find_vaht()
+    if pid is None:
+        print("vaht is not running", file=sys.stderr)
+        return 1
+    task = pathlib.Path(f"/proc/{pid}/task/{pid}")
+    print(f"watching vaht {pid}: stalls of {options.limit:g} ms or more", flush=True)
+    began = None
+    seen = collections.Counter()
+    while True:
+        now = time.monotonic()
+        current = sample(task)
+        if current is None:
+            print("vaht has gone", flush=True)
+            return 0
+        is_idle = current[1] == IDLE
+        if is_idle:
+            if began is not None:
+                took = (now - began) * 1000
+                if took >= options.limit:
+                    stamp = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+                    parts = ", ".join(
+                        f"{count} x {state}{'(running)' if state == 'R' else ''} "
+                        f"{wchan if wchan != '0' else ''}".rstrip()
+                        for (state, wchan), count in seen.most_common(6)
+                    )
+                    print(f"{stamp} STALL {took:.0f} ms: {parts}", flush=True)
+                began = None
+                seen.clear()
+        else:
+            if began is None:
+                began = now
+            seen[current] += 1
+        time.sleep(options.interval / 1000)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

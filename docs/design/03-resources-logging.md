@@ -213,6 +213,11 @@ builds skip these checks.
   clients' requests, releasing what gone clients held, and the rest took, and
   which client's requests took longest (its name and pid; vaht handles each
   connected client's requests on their own to know).
+- **What a stall waited on** is not in the log: from outside, `tools/stall-watch`
+  samples the main thread's state and kernel wait point (`wchan`, readable
+  without any permission, unlike a tracer, which Yama refuses) and prints one
+  line per stall of 40 ms or more: running on the CPU, or asleep in, say, a
+  GPU fence wait. Its times match the warnings in the log.
 - **Privacy:** window titles are never logged: they name documents, pages
   and people, and an application id identifies a window as well for
   debugging. Command lines appear only at `debug` and below. Old log files
