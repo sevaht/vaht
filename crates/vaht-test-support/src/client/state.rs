@@ -204,6 +204,9 @@ pub(super) struct ClientState {
     /// The keys pressed while the client had the keyboard, as Linux key
     /// codes, in order.
     pub(super) received_keys: Vec<u32>,
+    /// The key repeat vaht last told the keyboard: the rate per second and
+    /// the delay in milliseconds.
+    pub(super) repeat_info: Option<(i32, i32)>,
     /// Whether vaht says the session is idle, once it has said.
     pub(super) is_idle: Option<bool>,
     /// Whether vaht says the session is locked for the client, once it has
@@ -284,6 +287,7 @@ impl ClientState {
             capture_result: None,
             capture_transform: wl_output::Transform::Normal,
             keyboard_focus: None,
+            repeat_info: None,
             drag_end: super::DragEnd::Pending,
             relative_motion: (0.0, 0.0),
             is_pointer_locked: false,
@@ -529,6 +533,9 @@ impl Dispatch2<wl_keyboard::WlKeyboard, ClientState> for KeyboardEvents {
         match event {
             wl_keyboard::Event::Enter { surface, .. } => state.keyboard_focus = Some(surface),
             wl_keyboard::Event::Leave { .. } => state.keyboard_focus = None,
+            wl_keyboard::Event::RepeatInfo { rate, delay } => {
+                state.repeat_info = Some((rate, delay));
+            }
             wl_keyboard::Event::Key {
                 key,
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),

@@ -59,9 +59,9 @@ pub(crate) use self::overrides::{SettingChange, SettingOverrides};
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::settings::{
     AccelProfile, AccelSpeed, BlurSettings, ClickMethod, DeviceSettings, FileCount, FocusModel,
-    FrameSettings, InputSettings, LoggingSettings, MenuSearch, ScrollMethod, SendEvents, Settings,
-    SnapSettings, TapButtonMap, TaskbarAlign, TaskbarEdge, TaskbarSettings, TaskbarWidget,
-    WallpaperSettings, WidthPercent, WindowListScope,
+    FrameSettings, InputSettings, KeyboardSettings, LoggingSettings, MenuSearch, ScrollMethod,
+    SendEvents, Settings, SnapSettings, TapButtonMap, TaskbarAlign, TaskbarEdge, TaskbarSettings,
+    TaskbarWidget, WallpaperSettings, WidthPercent, WindowListScope,
 };
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;

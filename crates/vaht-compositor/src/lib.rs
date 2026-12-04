@@ -36,6 +36,7 @@ mod grab;
 mod idle;
 mod input;
 mod input_emulation;
+mod input_latency;
 mod ipc;
 mod key_chain;
 mod launcher;

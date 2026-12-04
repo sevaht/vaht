@@ -13,7 +13,7 @@ mod logging;
 mod taskbar;
 
 use std::collections::BTreeMap;
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -75,6 +75,8 @@ pub(crate) struct Settings {
     pub(crate) menus: MenuSettings,
     /// How pointing devices behave.
     pub(crate) input: InputSettings,
+    /// How a held key repeats.
+    pub(crate) keyboard: KeyboardSettings,
     /// Starting the session.
     pub(crate) session: SessionSettings,
     /// What happens while the session is locked: screens going to sleep,
@@ -607,6 +609,31 @@ impl Default for IpcSettings {
     fn default() -> Self {
         Self {
             allow_commands: true,
+        }
+    }
+}
+
+/// How a held key repeats: told to clients, which repeat it by their own
+/// clocks, and used for repeating key bindings.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct KeyboardSettings {
+    /// How many milliseconds a held key waits before it repeats. Clients
+    /// repeat it until they see it released, so a delay shorter than a
+    /// moment vaht or the client is held up (a game's exit, for the GPU
+    /// driver's lock) repeats keys that were only tapped.
+    pub(crate) repeat_delay_ms: u32,
+    /// How many times a second a held key repeats once it has begun.
+    pub(crate) repeat_rate: NonZeroU32,
+}
+
+impl Default for KeyboardSettings {
+    fn default() -> Self {
+        Self {
+            repeat_delay_ms: 600,
+            repeat_rate: NonZeroU32::new(25).expect("25 is not zero"),
         }
     }
 }

@@ -7,7 +7,6 @@
 //! compositor carries them out through the seat (01 §7).
 
 use std::collections::HashSet;
-use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
 use smithay::backend::input::{
@@ -21,7 +20,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 
 use crate::Compositor;
 use crate::config::{
-    Bindings, Command, Config, KeyChord, KeyModeSwitch, Modifiers, MouseButton, MouseContext,
+    Bindings, Command, Config, KeyChord, KeyModeSwitch, KeyboardSettings, Modifiers, MouseButton,
+    MouseContext,
 };
 use crate::event_source::{RepeatingTimer, Timer};
 use crate::execution::ExecutionContext;
@@ -215,15 +215,6 @@ impl Input {
     /// The left button's Linux input code.
     const BUTTON_LEFT: u32 = 0x110;
 
-    /// How long a held key waits before repeating; repeating key bindings
-    /// use it too.
-    pub(crate) const KEY_REPEAT_DELAY: Duration = Duration::from_millis(200);
-
-    /// How often a held key repeats, per second; repeating key bindings
-    /// use it too, unless they set their own rate.
-    pub(crate) const KEY_REPEAT_RATE: NonZeroU32 =
-        NonZeroU32::new(25).expect("the key repeat rate is not zero");
-
     /// Switches to the key mode `switch` of `bindings`.
     pub(crate) fn switch_key_mode(&mut self, switch: &KeyModeSwitch, bindings: &Bindings) {
         self.key_chain.switch_mode(switch, bindings);
@@ -356,15 +347,15 @@ impl Input {
         &mut self,
         keycode: Keycode,
         command: Command,
-        rate: Option<NonZeroU32>,
+        keyboard: KeyboardSettings,
         event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
     ) {
         let (handle, ledger) = event_loop;
-        let interval = Duration::from_secs(1) / rate.unwrap_or(Self::KEY_REPEAT_RATE).get();
+        let interval = Duration::from_secs(1) / keyboard.repeat_rate.get();
         let started = RepeatingTimer::start(
             handle,
             ledger,
-            Self::KEY_REPEAT_DELAY,
+            Duration::from_millis(u64::from(keyboard.repeat_delay_ms)),
             interval,
             move |compositor: &mut Compositor| {
                 let window = compositor.window_manager.focused();

@@ -233,6 +233,15 @@ default = "ask"
 allow = []
 deny = []
 
+[keyboard]
+# How a held key repeats: told to clients, which repeat it by their own
+# clocks until they see the key released, and used for repeating key
+# bindings. A delay shorter than a moment vaht or the client is held up (a
+# game exiting holds the GPU driver's lock for a third of a second) makes a
+# tapped key repeat.
+repeat_delay_ms = 600
+repeat_rate = 25
+
 [input]
 # How pointing devices behave, as libinput sets them; a setting set
 # nowhere keeps libinput's default. Settings go in scopes, the more

@@ -83,7 +83,7 @@ use crate::config::{
     Loaded, MenuGenerator, MenuRequest, Menus, Modifiers, ResizeFrom, SettingChange,
     SettingOverrides, StyleFile, WindowManagerAction,
 };
-use crate::config::{CycleOrder, WindowCycle};
+use crate::config::{CycleOrder, KeyboardSettings, WindowCycle};
 use crate::config::{
     FocusStealing, InferredIcon, MenuEntry, OutputEntry, OutputMode, OutputScale, OutputTransform,
     SwitchFlip, SwitchKind, TaskbarAction, TaskbarOutput,
@@ -700,6 +700,7 @@ impl Compositor {
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&self.config.settings.input);
         }
+        self.apply_keyboard_settings(self.config.settings.keyboard);
         self.start_xwayland(allows_xwayland);
         self.activation = if self.exports_activation_environment() {
             Activation::Exported
@@ -1007,6 +1008,7 @@ impl Compositor {
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&config.settings.input);
         }
+        self.apply_keyboard_settings(config.settings.keyboard);
         // A reload is when icons installed or changed since show.
         self.forget_desktop_entries();
         self.input.bindings_changed(&config.bindings);
@@ -2487,6 +2489,12 @@ impl Compositor {
         )]
         match event {
             InputEvent::Keyboard { event } => {
+                crate::input_latency::note(
+                    "key",
+                    event.key_code().raw(),
+                    event.state() == KeyState::Pressed,
+                    event.time(),
+                );
                 self.activate_keymap(None);
                 self.press_key(
                     KeyboardSource::Physical,
@@ -4156,11 +4164,15 @@ impl Compositor {
         let focused = self.window_manager.focused();
         self.execute(&command, &mut ExecutionContext::for_window(focused));
         if let Command::Repeat { rate, .. } = &command {
-            let rate = *rate;
+            // The binding's own rate, if it has one, over the setting's.
+            let keyboard = KeyboardSettings {
+                repeat_rate: rate.unwrap_or(self.config.settings.keyboard.repeat_rate),
+                ..self.config.settings.keyboard
+            };
             self.input.repeat_key_binding(
                 keycode,
                 command,
-                rate,
+                keyboard,
                 (&self.loop_handle, &self.ledger),
             );
         }
@@ -4797,6 +4809,12 @@ impl Compositor {
 
     /// Presses or releases a pointer button.
     fn handle_pointer_button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
+        crate::input_latency::note(
+            "button",
+            event.button_code(),
+            event.state() == ButtonState::Pressed,
+            event.time(),
+        );
         self.pointer_button(event.button_code(), event.state(), event.time());
     }
 
@@ -5008,6 +5026,13 @@ impl Compositor {
         true
     }
 
+    /// Tells clients how a held key repeats, as `settings` say.
+    fn apply_keyboard_settings(&self, settings: KeyboardSettings) {
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.change_repeat_info(repeat_rate(settings), repeat_delay(settings));
+        }
+    }
+
     /// Creates the seat with its keyboard and pointer.
     fn create_seat(
         state: &mut SeatState<Self>,
@@ -5016,8 +5041,8 @@ impl Compositor {
         let mut seat = state.new_wl_seat(display, "seat0");
         seat.add_keyboard(
             XkbConfig::default(),
-            i32::try_from(Input::KEY_REPEAT_DELAY.as_millis()).expect("the delay is short"),
-            i32::try_from(Input::KEY_REPEAT_RATE.get()).expect("the rate is small"),
+            repeat_delay(KeyboardSettings::default()),
+            repeat_rate(KeyboardSettings::default()),
         )
         .map_err(RunError::Keyboard)?;
         seat.add_pointer();
@@ -5164,4 +5189,14 @@ pub enum RunError {
     /// Reading from clients failed.
     #[error("could not read from clients")]
     DispatchClients(#[source] io::Error),
+}
+
+/// Returns `settings`' repeat delay as the protocol sends it, in milliseconds.
+fn repeat_delay(settings: KeyboardSettings) -> i32 {
+    i32::try_from(settings.repeat_delay_ms).unwrap_or(i32::MAX)
+}
+
+/// Returns `settings`' repeat rate as the protocol sends it, per second.
+fn repeat_rate(settings: KeyboardSettings) -> i32 {
+    i32::try_from(settings.repeat_rate.get()).unwrap_or(i32::MAX)
 }

@@ -213,6 +213,11 @@ builds skip these checks.
   clients' requests, releasing what gone clients held, and the rest took, and
   which client's requests took longest (its name and pid; vaht handles each
   connected client's requests on their own to know).
+- **Input that waited** is warned of: a key or button the kernel saw 50 ms or
+  more before vaht took it up is `input waited for vaht` (at most once a
+  second), which is a held-up loop as the input saw it. The trace of every key
+  and button as it is taken up, with how long each waited, is behind
+  `vaht log-filter "info,vaht_compositor::input_latency::trace=debug"`.
 - **What a stall waited on** is not in the log: from outside, `tools/stall-watch`
   samples the main thread's state and kernel wait point (`wchan`, readable
   without any permission, unlike a tracer, which Yama refuses) and prints one

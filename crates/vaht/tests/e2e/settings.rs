@@ -219,3 +219,19 @@ fn with_strict_sloppy_focus_a_window_moved_under_the_pointer_does_not_take_focus
         "strict: the one the pointer entered"
     );
 }
+
+#[test]
+fn a_held_key_waits_a_typical_moment_before_it_repeats() {
+    // Clients repeat a held key by their own clocks until they see it
+    // released, so a short delay turns a moment's hold-up into repeated keys.
+    let (_vaht, mut client) = start("");
+    client.open_windows(1);
+    assert_eq!(client.key_repeat_info(), Some((25, 600)));
+}
+
+#[test]
+fn the_keyboard_section_sets_how_a_held_key_repeats() {
+    let (_vaht, mut client) = start("[keyboard]\nrepeat_delay_ms = 450\nrepeat_rate = 30\n");
+    client.open_windows(1);
+    assert_eq!(client.key_repeat_info(), Some((30, 450)));
+}

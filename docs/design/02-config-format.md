@@ -335,6 +335,12 @@ rest by name, so a setting never silently does nothing:
   hourly; `vaht.log` itself is never deleted. There is no rotation by
   time: a session's log stays one file, which is what is wanted after a
   crash.
+- `[keyboard]`: `repeat_delay_ms` (default 600) and `repeat_rate` (default 25 a
+  second), how a held key repeats. Clients repeat a held key by their own
+  clocks until they see it released, so a delay shorter than a moment vaht or
+  the client is held up (a game exiting holds the GPU driver's lock for a
+  third of a second) repeats keys that were only tapped; the delay is also
+  the one repeating key bindings wait. Applied as settings reload.
 - `[input]` (fluxland's `session.input.*`, which `vaht import` converts):
   libinput settings for pointing devices, in four scopes, the more specific
   winning: `[input.all]`, `[input.touchpad]` or `[input.pointer]` (mice,

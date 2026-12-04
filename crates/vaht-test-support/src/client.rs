@@ -241,7 +241,10 @@ impl TestClient {
         let (globals, mut queue) =
             registry_queue_init(&connection).expect("vaht lists its globals");
         let handle = queue.handle();
-        let seat: wl_seat::WlSeat = bind(&globals, &handle, "wl_seat");
+        // Version 4 is the first to tell the keyboard how keys repeat.
+        let seat: wl_seat::WlSeat = globals
+            .bind(&handle, 4..=4, NoEvents)
+            .expect("vaht offers wl_seat 4");
         let input = VirtualInput::bind(&globals, &handle, &seat);
         let seat_keyboard = seat.get_keyboard(&handle, KeyboardEvents);
         let seat_pointer = seat.get_pointer(&handle, PointerEvents);
@@ -1291,6 +1294,17 @@ impl TestClient {
     pub fn received_keys(&mut self) -> Vec<u32> {
         self.roundtrip();
         self.state.received_keys.clone()
+    }
+
+    /// Returns the key repeat vaht last told the client's keyboard, as the
+    /// rate per second and the delay in milliseconds, if it has told.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn key_repeat_info(&mut self) -> Option<(i32, i32)> {
+        self.roundtrip();
+        self.state.repeat_info
     }
 
     /// Returns whether vaht holds the pointer locked for the client now.
