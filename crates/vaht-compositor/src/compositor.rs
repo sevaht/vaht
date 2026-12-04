@@ -366,13 +366,7 @@ impl Compositor {
             event_loop
                 .dispatch(None, &mut compositor)
                 .map_err(RunError::WaitForEvents)?;
-            let started = Instant::now();
             compositor.finish_pass(&mut display)?;
-            event_source::hold::note(
-                "the work after each wait for events",
-                None,
-                started.elapsed(),
-            );
         }
         compositor.report_start();
         compositor.quiesce(&mut event_loop, &mut display)?;
@@ -407,6 +401,7 @@ impl Compositor {
     ///
     /// Returns an error if clients cannot be dispatched.
     fn finish_pass(&mut self, display: &mut Display<Self>) -> Result<(), RunError> {
+        let started = Instant::now();
         if let Some(ipc) = &mut self.ipc {
             ipc.release_ended();
         }
@@ -414,14 +409,18 @@ impl Compositor {
         self.follow_input_emulation_question();
         self.follow_pick();
         self.settle();
+        let before_clients = Instant::now();
         display
             .dispatch_clients(self)
             .map_err(RunError::DispatchClients)?;
+        let clients_dispatched = before_clients.elapsed();
         self.popups.cleanup();
         // Settled first, so nothing vaht holds for a gone client stays
         // referenced while its resources are released.
         self.settle();
+        let before_release = Instant::now();
         self.release_dead_client_resources();
+        let released = before_release.elapsed();
         if self.background_work() == 0 {
             self.report_start();
         }
@@ -435,6 +434,21 @@ impl Compositor {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,
                 "could not send to clients"
+            );
+        }
+        let total = started.elapsed();
+        if total >= event_source::hold::LIMIT {
+            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+            tracing::warn!(
+                total_ms = millis(total),
+                clients_ms = millis(clients_dispatched),
+                releasing_ms = millis(released),
+                other_ms = millis(
+                    total
+                        .saturating_sub(clients_dispatched)
+                        .saturating_sub(released)
+                ),
+                "the work after a wait for events took long"
             );
         }
         Ok(())
