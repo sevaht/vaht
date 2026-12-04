@@ -128,6 +128,9 @@ pub(super) struct Screen {
     queued_at: Option<Instant>,
     /// Whether its monitor is awake (`zwlr_output_power_v1`).
     is_powered: bool,
+    /// How many values each of its gamma ramps has, if it has any: a fact
+    /// of the CRTC, read once so asking never reaches the kernel.
+    gamma_size: Option<u32>,
     /// The colors a night-light tool set, if one did.
     gamma: Option<GammaRamps>,
     /// What its monitor can show in HDR, if it can.
@@ -427,6 +430,7 @@ impl GpuDevice {
         let dmabuf_feedback = drm_output
             .with_compositor(|compositor| Self::dmabuf_feedback(context, compositor.surface()));
         let global = output.create_global::<Compositor>(context.display);
+        let gamma_size = Self::read_gamma_size(&self.manager, crtc);
         tracing::info!(connector = name, mode = ?output_mode, "monitor set up");
         self.screens.insert(
             crtc,
@@ -439,6 +443,7 @@ impl GpuDevice {
                 throttle: None,
                 queued_at: None,
                 is_powered: true,
+                gamma_size,
                 gamma: None,
                 hdr_capability,
                 hdr: HdrMode::Sdr,
@@ -598,12 +603,10 @@ impl GpuDevice {
     /// Returns how many values each of `output`'s gamma ramps has, if it
     /// is on this device.
     pub(super) fn gamma_size(&self, output: &Output) -> Option<u32> {
-        let (crtc, _) = self
-            .screens
-            .iter()
-            .find(|(_, screen)| screen.output == *output)?;
-        let size = self.manager.device().get_crtc(*crtc).ok()?.gamma_length();
-        (size > 0).then_some(size)
+        self.screens
+            .values()
+            .find(|screen| screen.output == *output)?
+            .gamma_size
     }
 
     /// Changes `output`'s colors by `ramps`, or back to normal without.
@@ -716,6 +719,12 @@ impl GpuDevice {
             tracing::debug!(node = %self.node, "not putting the display state back: the driver refuses it");
             self.manager.pause();
         }
+    }
+
+    /// Reads how many values each of `crtc`'s gamma ramps has, if it has any.
+    fn read_gamma_size(manager: &GpuOutputManager, crtc: crtc::Handle) -> Option<u32> {
+        let size = manager.device().get_crtc(crtc).ok()?.gamma_length();
+        (size > 0).then_some(size)
     }
 
     /// Sets `crtc`'s gamma ramps to `ramps`.

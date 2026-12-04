@@ -97,6 +97,7 @@ use crate::focus_target::FocusTarget;
 use crate::frame_pacing::FramePacing;
 use crate::gestures;
 use crate::grab::{GrabKind, WindowGrab};
+use crate::icon_reader::IconReader;
 use crate::idle::IdleInhibitors;
 use crate::input::{self, AfterClick, ButtonPress, Input, KeyPress, PressOutcome};
 use crate::input_emulation::{DeviceSetup, Emulated, InputEmulation};
@@ -220,6 +221,8 @@ pub struct Compositor {
     pub(crate) log_filter: Option<LogFilterHandle>,
     /// The deliberate misbehaviors tests and hardware runs may ask for.
     pub(crate) debug_hooks: DebugHooks,
+    /// Reads windows' icons out of their clients' memory, on the CPU.
+    icon_reader: IconReader,
     /// Delayed commands waiting to run.
     delays: Vec<(Delay, Timer<Self>)>,
     /// Where windows were on outputs that left, to go back to them.
@@ -619,6 +622,7 @@ impl Compositor {
             log_rotation: options.log_rotation,
             log_filter: options.log_filter,
             debug_hooks: DebugHooks::from_environment(),
+            icon_reader: IconReader::new(),
             delays: Vec::new(),
             output_memory: OutputMemory::default(),
             input_emulation: None,
@@ -3471,8 +3475,8 @@ impl Compositor {
             return;
         };
         let (parent, is_modal) = toplevel.family();
-        let backend = &mut self.backend;
-        let mut committed = toplevel.committed_state(|buffer| backend.read_icon(buffer));
+        let icons = &mut self.icon_reader;
+        let mut committed = toplevel.committed_state(|buffer| icons.read(buffer));
         // An X program's icon is a property of its window, which vaht
         // reads over its own connection.
         if let Some(surface) = toplevel.x11()

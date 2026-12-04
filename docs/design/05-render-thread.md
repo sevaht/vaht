@@ -87,7 +87,7 @@ typing.
 | Phase | What | Status |
 |---|---|---|
 | 0 | Thread names in stall warnings; `stall-watch --thread`; `render-metrics`; the stall hook and the failing test | **done** |
-| 1 | Icons read on the CPU; formats, feedback, capture constraints and gamma size cached, so no protocol handler asks the GPU | planned |
+| 1 | Icons read on the CPU; formats, feedback, capture constraints and gamma size cached, so no protocol handler asks the GPU | **done** (dmabuf import and captures remain: Phases 3 and 4) |
 | 2 | The scene as an owned snapshot, realized into elements by the renderer's side (still one thread) | planned |
 | 3 | The message protocol and `RenderState`, executed inline (asynchronous semantics, one thread) | planned |
 | 4 | `RenderThread` for headless, then DRM; the invariant test enabled | planned |

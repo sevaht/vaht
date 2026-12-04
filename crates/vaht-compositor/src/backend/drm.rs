@@ -11,6 +11,7 @@
 //! blank ([`plan::FrameState`]). The decisions are in [`plan`], tested
 //! without hardware; this module carries them out.
 
+mod capabilities;
 mod device;
 mod hdr;
 mod input_device;
@@ -23,10 +24,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::format::FormatSet;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
-use smithay::backend::allocator::{Fourcc, Modifier};
 use smithay::backend::drm::exporter::gbm::GbmFramebufferExporter;
 use smithay::backend::drm::{
     DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmNode, NodeType,
@@ -39,7 +40,7 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::multigpu::gbm::GbmGlesBackend;
 use smithay::backend::renderer::multigpu::{GpuManager, MultiRenderer};
 use smithay::backend::renderer::sync::SyncPoint;
-use smithay::backend::renderer::{Bind, ImportDma as _, Renderer as _};
+use smithay::backend::renderer::{ImportDma as _, Renderer as _};
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session as _};
 use smithay::backend::udev::{self, UdevBackend, UdevEvent};
@@ -52,11 +53,12 @@ use smithay::reexports::input::Libinput;
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{DeviceFd, Transform};
-use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder};
+use smithay::wayland::dmabuf::DmabufFeedback;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
 use smithay_drm_extras::drm_scanner::DrmScanResult;
 
+use self::capabilities::RenderCapabilities;
 use self::device::{DeviceContext, GpuDevice, GpuOutputManager};
 use self::lease::{Leases, Leasing};
 use self::plan::{GpuQuirks, Rescan, TopWindow};
@@ -108,6 +110,9 @@ pub(crate) struct DrmBackend {
     gpus: GpuRenderers,
     /// Every GPU's display side.
     devices: HashMap<DrmNode, GpuDevice>,
+    /// What the primary GPU's renderer can do that clients ask about: read
+    /// by [`Self::new`] once the renderer exists, so none only until then.
+    capabilities: Option<RenderCapabilities>,
     /// Every GPU's headsets offered for lease, kept while vaht runs.
     leases: Leases,
     /// The input devices.
@@ -188,6 +193,7 @@ impl DrmBackend {
             primary_render_node,
             gpus,
             devices: HashMap::new(),
+            capabilities: None,
             leases: Leases::new(),
             libinput,
             display: display.clone(),
@@ -219,10 +225,18 @@ impl DrmBackend {
         }
         // Without the primary GPU's renderer no frame is ever drawn: fail
         // plainly rather than show a black screen.
-        if let Err(error) = backend.renderer() {
-            return Err(BackendError::Gpu(format!(
-                "the primary GPU ({primary_gpu}) has no renderer: {error}"
-            )));
+        let render_node = backend.primary_render_node;
+        match backend.renderer() {
+            Ok(renderer) => {
+                let capabilities = RenderCapabilities::read(&renderer, render_node);
+                drop(renderer);
+                backend.capabilities = Some(capabilities);
+            }
+            Err(error) => {
+                return Err(BackendError::Gpu(format!(
+                    "the primary GPU ({primary_gpu}) has no renderer: {error}"
+                )));
+            }
         }
         Ok(backend)
     }
@@ -913,19 +927,17 @@ impl DrmBackend {
 
     /// Returns the `linux-dmabuf` feedback every client starts from: the
     /// primary GPU, and the formats its renderer reads.
-    pub(crate) fn dmabuf_default_feedback(&mut self) -> Option<DmabufFeedback> {
-        let primary = self.primary_render_node;
-        let formats = self.renderer().ok()?.dmabuf_formats();
-        DmabufFeedbackBuilder::new(primary.dev_id(), formats)
-            .build()
-            .inspect_err(|error| tracing::warn!(%error, "no dmabuf feedback"))
-            .ok()
+    pub(crate) fn dmabuf_default_feedback(&self) -> Option<DmabufFeedback> {
+        self.capabilities
+            .as_ref()
+            .and_then(RenderCapabilities::dmabuf_default_feedback)
     }
 
     /// Returns the GPU buffer formats the primary GPU can import.
-    pub(crate) fn dmabuf_formats(&mut self) -> Vec<smithay::backend::allocator::Format> {
-        self.renderer()
-            .map(|renderer| renderer.dmabuf_formats().into_iter().collect())
+    pub(crate) fn dmabuf_formats(&self) -> Vec<smithay::backend::allocator::Format> {
+        self.capabilities
+            .as_ref()
+            .map(RenderCapabilities::dmabuf_formats)
             .unwrap_or_default()
     }
 
@@ -946,22 +958,11 @@ impl DrmBackend {
 
     /// Returns what GPU buffers a capture may be drawn into: allocated on
     /// the primary GPU's render node, in a format and modifier its
-    /// renderer draws into.
-    pub(crate) fn capture_dmabuf_constraints(&mut self) -> Option<DmabufConstraints> {
-        let node = self.primary_render_node;
-        let renderer = self.renderer().ok()?;
-        let formats = Bind::<Dmabuf>::supported_formats(&renderer)?;
-        let mut grouped: Vec<(Fourcc, Vec<Modifier>)> = Vec::new();
-        for format in formats.iter() {
-            match grouped.iter_mut().find(|(code, _)| *code == format.code) {
-                Some((_, modifiers)) => modifiers.push(format.modifier),
-                None => grouped.push((format.code, vec![format.modifier])),
-            }
-        }
-        Some(DmabufConstraints {
-            node,
-            formats: grouped,
-        })
+    /// renderer can draw into.
+    pub(crate) fn capture_dmabuf_constraints(&self) -> Option<DmabufConstraints> {
+        self.capabilities
+            .as_ref()
+            .and_then(RenderCapabilities::capture_constraints)
     }
 
     /// Draws what `scene` shows on `output` straight into `dmabuf`, a
