@@ -123,7 +123,7 @@ use crate::picker::Pick;
 use crate::pointer_lock::{self, PointerHold};
 use crate::presentation::{PresentationQueue, PresentationTicket};
 use crate::protocols::{OutputControls, ProtocolStates};
-use crate::render::RenderEvent;
+use crate::render::{OutputKey, RenderEvent};
 use crate::render_failures::{FailureResponse, RenderFailures};
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{
@@ -153,7 +153,6 @@ use crate::workspace_pager::{WorkspaceFacts, WorkspaceRequest};
 use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
 use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 use smithay::xwayland::{X11Surface, X11Wm};
-use smithay_drm_extras::drm_scanner::DrmScanResult;
 
 /// Where the autostart programs are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1042,72 +1041,22 @@ impl Compositor {
     }
 
     /// Follows udev's news of a GPU on the DRM backend: added, changed (a
-    /// monitor plugged or unplugged) or removed.
+    /// monitor plugged or unplugged) or removed. The render thread says what
+    /// that did to the outputs.
     pub(crate) fn drm_device_event(&mut self, event: smithay::backend::udev::UdevEvent) {
-        let events = match &mut self.backend {
-            Backend::Drm(backend) => backend.device_event(event),
-            Backend::Winit(_) | Backend::Headless(_) => Vec::new(),
-        };
-        self.handle_output_events(events);
-    }
-
-    /// Follows what a thread found probing GPU `node`'s connectors, after
-    /// udev reported a change: monitors plugged in or unplugged.
-    pub(crate) fn drm_rescanned(
-        &mut self,
-        node: smithay::backend::drm::DrmNode,
-        found: io::Result<DrmScanResult>,
-    ) {
-        let events = match &mut self.backend {
-            Backend::Drm(backend) => backend.finish_rescan(node, found),
-            Backend::Winit(_) | Backend::Headless(_) => Vec::new(),
-        };
-        self.handle_output_events(events);
+        if let Backend::Drm(backend) = &mut self.backend {
+            backend.device_event(event);
+        }
     }
 
     /// Follows the seat taking the devices away (`is_active` false: another
     /// terminal is shown) or giving them back.
     pub(crate) fn drm_session(&mut self, is_active: bool) {
-        let events = match &mut self.backend {
-            Backend::Drm(backend) if is_active => backend.resume(),
-            Backend::Drm(backend) => {
+        if let Backend::Drm(backend) = &mut self.backend {
+            if is_active {
+                backend.resume();
+            } else {
                 backend.pause();
-                Vec::new()
-            }
-            Backend::Winit(_) | Backend::Headless(_) => Vec::new(),
-        };
-        self.handle_output_events(events);
-    }
-
-    /// Follows a monitor showing its frame on GPU `node`'s CRTC `crtc`, as
-    /// its page flip's `metadata` says.
-    pub(crate) fn drm_frame_shown(
-        &mut self,
-        node: smithay::backend::drm::DrmNode,
-        crtc: smithay::reexports::drm::control::crtc::Handle,
-        metadata: Option<&smithay::backend::drm::DrmEventMetadata>,
-    ) {
-        if let Backend::Drm(backend) = &mut self.backend {
-            if let Some(shown) = backend.frame_shown(node, crtc, metadata) {
-                self.presentation.report(shown);
-            }
-            if let Some(output) = backend.output_on(node, crtc) {
-                self.output_refreshed(&output);
-            }
-        }
-    }
-
-    /// Follows a monitor's wait after an unchanged frame ending, on GPU
-    /// `node`'s CRTC `crtc`.
-    pub(crate) fn drm_wait_over(
-        &mut self,
-        node: smithay::backend::drm::DrmNode,
-        crtc: smithay::reexports::drm::control::crtc::Handle,
-    ) {
-        if let Backend::Drm(backend) = &mut self.backend {
-            backend.wait_over(node, crtc);
-            if let Some(output) = backend.output_on(node, crtc) {
-                self.output_refreshed(&output);
             }
         }
     }
@@ -2103,24 +2052,63 @@ impl Compositor {
     pub(crate) fn follow_render_event(&mut self, event: RenderEvent) {
         match event {
             RenderEvent::SnapshotWanted { frame, outputs } => {
-                if let Backend::Headless(backend) = &mut self.backend {
-                    backend.pictures_wanted(frame, outputs);
-                    self.render();
-                }
+                self.backend.pictures_wanted(frame, outputs);
+                self.render();
             }
             RenderEvent::FrameDrawn(done) => {
                 let started = Instant::now();
-                if let Backend::Headless(backend) = &mut self.backend {
-                    let pass = backend.drawn(*done);
-                    self.complete_frame(pass, (started, Duration::ZERO, Duration::ZERO));
-                }
+                let pass = self.backend.drawn(*done);
+                self.complete_frame(pass, (started, Duration::ZERO, Duration::ZERO));
             }
             RenderEvent::CaptureDone { ticket, result } => {
-                if let Backend::Headless(backend) = &mut self.backend {
-                    backend.capture_done(ticket, result);
+                self.backend.capture_done(ticket, result);
+                self.run_capture_waiter(ticket);
+            }
+            RenderEvent::CaptureIntoDone { ticket, result } => {
+                if let Backend::Drm(backend) = &mut self.backend {
+                    backend.capture_into_done(ticket, result);
                 }
-                if let Some(then) = self.capture_waiters.remove(&ticket) {
-                    then(self);
+                self.run_capture_waiter(ticket);
+            }
+            RenderEvent::Outputs(events) => {
+                if let Backend::Drm(backend) = &mut self.backend {
+                    backend.note_outputs(&events);
+                }
+                self.handle_output_events(events);
+            }
+            RenderEvent::FrameShown { key, shown } => {
+                if let Some(shown) = shown {
+                    self.presentation.report(shown);
+                }
+                self.refresh_output_known_as(key);
+            }
+            RenderEvent::WaitOver(key) => self.refresh_output_known_as(key),
+            RenderEvent::ModeRefused { key, mode } => self.follow_mode_refused(key, mode),
+            RenderEvent::HdrChanged(key) => {
+                if let Some(output) = self.drm_output_known_as(key) {
+                    self.protocols.color_management.output_changed(&output);
+                }
+            }
+            RenderEvent::DmabufImported {
+                ticket,
+                is_imported,
+            } => {
+                if let Backend::Drm(backend) = &mut self.backend {
+                    backend.dmabuf_imported(ticket, is_imported);
+                }
+            }
+            RenderEvent::Headsets { node, headsets } => {
+                if let Backend::Drm(backend) = &mut self.backend {
+                    backend.headsets(node, &headsets);
+                }
+            }
+            RenderEvent::LeaseReady {
+                node,
+                connector,
+                builder,
+            } => {
+                if let Backend::Drm(backend) = &mut self.backend {
+                    backend.lease_ready(node, connector, builder);
                 }
             }
             RenderEvent::Stopped => {
@@ -2130,6 +2118,44 @@ impl Compositor {
                 }
             }
         }
+    }
+
+    /// Runs what waits for capture `ticket`, if anything does.
+    fn run_capture_waiter(&mut self, ticket: u64) {
+        if let Some(then) = self.capture_waiters.remove(&ticket) {
+            then(self);
+        }
+    }
+
+    /// Returns the output the DRM backend's render thread knows as `key`.
+    fn drm_output_known_as(&self, key: OutputKey) -> Option<Output> {
+        match &self.backend {
+            Backend::Drm(backend) => backend.output_for(key),
+            Backend::Winit(_) | Backend::Headless(_) => None,
+        }
+    }
+
+    /// Follows the output known as `key` refreshing.
+    fn refresh_output_known_as(&mut self, key: OutputKey) {
+        if let Some(output) = self.drm_output_known_as(key) {
+            self.output_refreshed(&output);
+        }
+    }
+
+    /// Follows a monitor that would not take the mode the output was given:
+    /// the output goes back to the mode it is in, and the layout follows.
+    fn follow_mode_refused(&mut self, key: OutputKey, mode: smithay::output::Mode) {
+        let Some(output) = self.drm_output_known_as(key) else {
+            return;
+        };
+        tracing::warn!(output = output.name(), ?mode, "the monitor kept its mode");
+        output.change_current_state(Some(mode), None, None, None);
+        // The layout is made again with the mode the monitor has; asking
+        // for the refused one again would only be refused again.
+        let changes = self
+            .outputs
+            .configure(&self.config.outputs, &mut crate::outputs::LayoutOnly);
+        self.follow_output_changes(&changes);
     }
 
     /// Runs `then` once capture `pending` is ready to be taken: once the
@@ -2225,9 +2251,7 @@ impl Compositor {
         };
         for output in self.outputs.iter() {
             let request = self.outputs.hdr_of(output, &self.config.outputs);
-            if backend.set_hdr(output, request) {
-                self.protocols.color_management.output_changed(output);
-            }
+            backend.set_hdr(output, request);
         }
     }
 

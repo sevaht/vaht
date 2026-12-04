@@ -29,7 +29,7 @@ use smithay::reexports::wayland_server::{
 use smithay::utils::{Physical, Rectangle, Size, Transform};
 
 use crate::Compositor;
-use crate::backend::PendingCapture;
+use crate::backend::{PendingCapture, Readiness};
 use crate::capture::{CaptureError, CaptureView, CapturedImage};
 use crate::client::ClientState;
 
@@ -280,15 +280,17 @@ impl Compositor {
                 )));
                 return;
             }
-            let mut dmabuf = dmabuf.clone();
+            let dmabuf = dmabuf.clone();
             let drawn = self.with_capture_scene(data.draws_pointer, |backend, scene| {
-                backend.capture_into(scene, &view, &mut dmabuf)
+                backend.capture_into(scene, &view, &dmabuf)
             });
             match drawn {
-                Ok(point) => {
-                    self.when_gpu_done("a screen copy (GPU buffer)", &point, move |_state| {
-                        report(Ok(()));
-                    });
+                Ok(ticket) => {
+                    self.when_capture_done(
+                        "a screen copy (GPU buffer)",
+                        Readiness::Remote(ticket),
+                        move |state| report(state.backend.take_capture_into(ticket)),
+                    );
                 }
                 Err(error) => report(Err(error)),
             }

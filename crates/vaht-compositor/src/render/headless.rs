@@ -222,8 +222,9 @@ impl HeadlessRenderer {
         Ok(Some(DrawnOutput {
             key: input.key,
             states: drawn.states,
-            ticket,
-            shown,
+            ticket: Some(ticket),
+            shown: Some(shown),
+            dmabuf_feedback: None,
         }))
     }
 
@@ -327,6 +328,21 @@ impl RenderWork for HeadlessRenderer {
             }
             RenderRequest::Capture(request) => self.capture(*request),
             RenderRequest::Stall(duration) => self.stall = Some(duration),
+            RenderRequest::AddGpu { .. }
+            | RenderRequest::RescanGpu(_)
+            | RenderRequest::Rescanned { .. }
+            | RenderRequest::RemoveGpu(_)
+            | RenderRequest::Settle(_)
+            | RenderRequest::Pause
+            | RenderRequest::Resume
+            | RenderRequest::SetMode { .. }
+            | RenderRequest::SetGamma { .. }
+            | RenderRequest::SetVrr { .. }
+            | RenderRequest::SetHdr { .. }
+            | RenderRequest::ImportDmabuf { .. }
+            | RenderRequest::CaptureInto { .. }
+            | RenderRequest::PrepareLeases { .. }
+            | RenderRequest::PrepareToLetGo => {}
             RenderRequest::Shutdown => return false,
         }
         true

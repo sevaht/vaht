@@ -6,7 +6,7 @@
 //! without any screen for tests ([`HeadlessBackend`]). The rest of the
 //! compositor never knows which one it has.
 
-mod drm;
+pub(crate) mod drm;
 mod headless;
 mod winit;
 
@@ -21,7 +21,7 @@ use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::Transform;
-use smithay::wayland::dmabuf::DmabufFeedback;
+use smithay::wayland::dmabuf::{DmabufFeedback, ImportNotifier};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
 
 pub(crate) use self::drm::plan::{TopWindow, virtual_terminal};
@@ -35,6 +35,7 @@ use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameShown, PresentationTicket};
+use crate::render::{FrameDone, FrameId, OutputKey};
 use crate::resources::ResourceLedger;
 use crate::scene::{Picture, PictureSource, SurfaceDmabufFeedback};
 
@@ -83,6 +84,51 @@ pub(crate) struct RenderPass {
     pub(crate) shown: Vec<FrameShown>,
     /// The first failure, if any output could not be drawn or shown.
     pub(crate) result: Result<(), RenderError>,
+}
+
+impl RenderPass {
+    /// A pass that drew nothing.
+    pub(crate) const fn none() -> Self {
+        Self {
+            drawn: Vec::new(),
+            reports: Vec::new(),
+            shown: Vec::new(),
+            result: Ok(()),
+        }
+    }
+
+    /// The pass the render thread's `done` says it made; `output_of` finds
+    /// the output the render thread knows as a key.
+    pub(crate) fn of(done: FrameDone, output_of: impl Fn(OutputKey) -> Option<Output>) -> Self {
+        let mut pass = Self::none();
+        for drawn in done.outputs {
+            let Some(output) = output_of(drawn.key) else {
+                continue;
+            };
+            pass.drawn.push(output.clone());
+            pass.reports.push(FrameReport {
+                output,
+                states: drawn.states,
+                ticket: drawn.ticket,
+                dmabuf_feedback: drawn.dmabuf_feedback,
+            });
+            pass.shown.extend(drawn.shown);
+        }
+        pass.result = done
+            .failure
+            .map_or(Ok(()), |message| Err(RenderError::Hardware(message)));
+        pass
+    }
+}
+
+/// Tells a client whether its GPU buffer can be drawn.
+pub(crate) fn answer_import(notifier: ImportNotifier, is_imported: bool) {
+    if is_imported {
+        // Dropping the token without failing reports success.
+        let _ = notifier.successful::<Compositor>();
+    } else {
+        notifier.failed();
+    }
 }
 
 /// What an output says of a frame it drew, for the scene's side to act on:
@@ -232,9 +278,7 @@ impl Backend {
     pub(crate) fn is_scanned_out(&self, output: &Output) -> bool {
         match self {
             Self::Winit(_) | Self::Headless(_) => false,
-            Self::Drm(backend) => backend
-                .scanout(output)
-                .is_some_and(|scanout| scanout.is_direct()),
+            Self::Drm(_) => DrmBackend::scanout(output).is_some_and(|scanout| scanout.is_direct()),
         }
     }
 
@@ -244,7 +288,7 @@ impl Backend {
         match self {
             Self::Winit(_) => None,
             Self::Headless(_) => Some(HeadlessBackend::GAMMA_SIZE),
-            Self::Drm(backend) => backend.gamma_size(output),
+            Self::Drm(_) => DrmBackend::gamma_size(output),
         }
     }
 
@@ -300,13 +344,53 @@ impl Backend {
         }
     }
 
-    /// Imports a client's GPU buffer; returns whether the renderer can use
-    /// it.
-    pub(crate) fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
+    /// Imports a client's GPU buffer, and tells `notifier` whether the
+    /// renderer can use it: at once, or when the render thread has tried.
+    pub(crate) fn import_dmabuf(&mut self, dmabuf: Dmabuf, notifier: ImportNotifier) {
         match self {
-            Self::Winit(backend) => backend.import_dmabuf(dmabuf),
-            Self::Drm(backend) => backend.import_dmabuf(dmabuf),
-            Self::Headless(_) => false,
+            Self::Winit(backend) => answer_import(notifier, backend.import_dmabuf(&dmabuf)),
+            Self::Drm(backend) => backend.import_dmabuf(dmabuf, notifier),
+            Self::Headless(_) => notifier.failed(),
+        }
+    }
+
+    /// Notes that the render thread wants the pictures of `frame`, for
+    /// `outputs`.
+    pub(crate) fn pictures_wanted(&mut self, frame: FrameId, outputs: Vec<OutputKey>) {
+        match self {
+            Self::Headless(backend) => backend.pictures_wanted(frame, outputs),
+            Self::Drm(backend) => backend.pictures_wanted(frame, outputs),
+            Self::Winit(_) => {}
+        }
+    }
+
+    /// Returns what the render thread's report of a frame says, as a pass.
+    pub(crate) fn drawn(&self, done: FrameDone) -> RenderPass {
+        match self {
+            Self::Headless(backend) => backend.drawn(done),
+            Self::Drm(backend) => backend.drawn(done),
+            Self::Winit(_) => RenderPass::none(),
+        }
+    }
+
+    /// Returns the result of the capture into a GPU buffer `ticket`.
+    pub(crate) fn take_capture_into(&mut self, ticket: u64) -> Result<(), CaptureError> {
+        match self {
+            Self::Drm(backend) => backend.take_capture_into(ticket),
+            Self::Winit(_) | Self::Headless(_) => Err(CaptureError::BackendChanged),
+        }
+    }
+
+    /// Keeps the image of capture `ticket`, drawn by the render thread.
+    pub(crate) fn capture_done(
+        &mut self,
+        ticket: u64,
+        result: Result<CapturedImage, CaptureError>,
+    ) {
+        match self {
+            Self::Headless(backend) => backend.capture_done(ticket, result),
+            Self::Drm(backend) => backend.capture_done(ticket, result),
+            Self::Winit(_) => {}
         }
     }
 
@@ -356,14 +440,7 @@ impl Backend {
                 }))
             }
             Self::Headless(backend) => backend.begin_capture(source, view),
-            Self::Drm(backend) => {
-                let pending = backend.begin_capture(source, view)?;
-                let drawn = pending.drawn();
-                Ok(PendingCapture::new(drawn, move |backend| match backend {
-                    Self::Drm(backend) => backend.finish_capture(pending),
-                    Self::Winit(_) | Self::Headless(_) => Err(CaptureError::BackendChanged),
-                }))
-            }
+            Self::Drm(backend) => backend.begin_capture(source, view),
         }
     }
 
@@ -381,7 +458,8 @@ impl Backend {
             PendingCapture::Local { finish, .. } => finish(self),
             PendingCapture::Remote(ticket) => match self {
                 Self::Headless(backend) => backend.take_capture(ticket),
-                Self::Winit(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
+                Self::Drm(backend) => backend.take_capture(ticket),
+                Self::Winit(_) => Err(CaptureError::BackendChanged),
             },
         }
     }
@@ -389,7 +467,7 @@ impl Backend {
     /// Returns whether frames are drawn by another thread, which tells when
     /// they are: drawing one is asked for, not waited for.
     pub(crate) const fn draws_on_its_own(&self) -> bool {
-        matches!(self, Self::Headless(_))
+        matches!(self, Self::Headless(_) | Self::Drm(_))
     }
 
     /// Has the render thread stall for `duration`, if there is one.
@@ -399,7 +477,11 @@ impl Backend {
                 backend.stall_render(duration);
                 true
             }
-            Self::Winit(_) | Self::Drm(_) => false,
+            Self::Drm(backend) => {
+                backend.stall_render(duration);
+                true
+            }
+            Self::Winit(_) => false,
         }
     }
 
@@ -450,10 +532,10 @@ impl Backend {
         &mut self,
         source: &dyn PictureSource,
         view: &CaptureView,
-        dmabuf: &mut Dmabuf,
-    ) -> Result<SyncPoint, CaptureError> {
+        dmabuf: &Dmabuf,
+    ) -> Result<u64, CaptureError> {
         match self {
-            Self::Drm(backend) => backend.capture_into(source, view, dmabuf),
+            Self::Drm(backend) => backend.capture_into(source, view, dmabuf.clone()),
             Self::Winit(_) | Self::Headless(_) => Err(CaptureError::Draw(
                 "GPU buffers are offered on the DRM backend alone".to_owned(),
             )),
@@ -574,4 +656,73 @@ pub enum RenderError {
     /// Drawing on a GPU for a monitor failed.
     #[error("could not draw on the monitor: {0}")]
     Hardware(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use smithay::output::{PhysicalProperties, Subpixel};
+
+    use super::*;
+    use crate::render::DrawnOutput;
+
+    fn output(name: &str) -> Output {
+        Output::new(
+            name.to_owned(),
+            PhysicalProperties {
+                size: (0, 0).into(),
+                subpixel: Subpixel::Unknown,
+                make: String::new(),
+                model: String::new(),
+                serial_number: String::new(),
+            },
+        )
+    }
+
+    fn drawn(key: u32, ticket: Option<PresentationTicket>) -> DrawnOutput {
+        DrawnOutput {
+            key: OutputKey::new(key),
+            states: RenderElementStates::default(),
+            ticket,
+            shown: None,
+            dmabuf_feedback: None,
+        }
+    }
+
+    #[test]
+    fn a_pass_has_the_outputs_the_render_thread_drew_that_still_exist() {
+        let (first, second) = (output("DP-1"), output("DP-2"));
+        let mut tickets = crate::presentation::PresentationTickets::default();
+        let ticket = tickets.issue();
+        let done = FrameDone {
+            outputs: vec![drawn(1, Some(ticket)), drawn(7, None), drawn(2, None)],
+            failure: None,
+        };
+        let pass = RenderPass::of(done, |key| {
+            [(OutputKey::new(1), &first), (OutputKey::new(2), &second)]
+                .into_iter()
+                .find(|(known, _)| *known == key)
+                .map(|(_, output)| output.clone())
+        });
+        assert_eq!(pass.drawn, [first.clone(), second.clone()]);
+        assert_eq!(
+            pass.reports
+                .iter()
+                .map(|report| report.ticket)
+                .collect::<Vec<_>>(),
+            [Some(ticket), None]
+        );
+        assert!(pass.result.is_ok());
+    }
+
+    #[test]
+    fn a_failure_the_render_thread_reports_fails_the_pass() {
+        let done = FrameDone {
+            outputs: Vec::new(),
+            failure: Some("the GPU reset".to_owned()),
+        };
+        let pass = RenderPass::of(done, |_| None);
+        assert!(
+            matches!(pass.result, Err(RenderError::Hardware(message)) if message == "the GPU reset")
+        );
+    }
 }

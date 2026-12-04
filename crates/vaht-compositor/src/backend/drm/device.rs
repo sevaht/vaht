@@ -32,12 +32,13 @@ use smithay_drm_extras::display_info;
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanResult, DrmScanner};
 
 use super::DrmRenderer;
+use super::facts::DrmOutputFacts;
+use super::gpu::DrmGpu;
 use super::hdr::{self, HdrCapability};
 use super::lease::Headset;
 use super::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, Rescan, TopWindow};
 use super::scanout::Scanout;
 use crate::Compositor;
-use crate::backend::FrameReport;
 use crate::backend::{OutputEvent, RenderError};
 use crate::color::ImageDescription;
 use crate::config::{HdrRequest, OutputMode, OutputSettings, Vrr};
@@ -45,8 +46,9 @@ use crate::event_source::{EventSource, Timer};
 use crate::gamma::GammaRamps;
 use crate::outputs::{Outputs, OwnedIdentity};
 use crate::presentation::{self, FrameShown, PresentationTicket, PresentationTickets};
+use crate::render::{DrawnOutput, OutputKey};
 use crate::scene::SurfaceDmabufFeedback;
-use crate::scene::{self, OutputElement, PictureSource, Realizer, RenderCaches};
+use crate::scene::{self, OutputElement, Picture, Realizer, RenderCaches};
 
 /// How a GPU's outputs are driven.
 pub(super) type GpuOutputManager = DrmOutputManager<
@@ -84,7 +86,7 @@ pub(super) struct GpuDevice {
     /// The headsets plugged in, left dark for programs to lease.
     pub(super) headsets: Vec<Headset>,
     /// Its vertical blank events, registered while it lives.
-    pub(super) _events: EventSource<Compositor>,
+    pub(super) _events: EventSource<DrmGpu>,
 }
 
 /// Whether a monitor is in HDR, and how.
@@ -112,6 +114,13 @@ impl Drop for GpuDevice {
 
 /// One monitor's output.
 pub(super) struct Screen {
+    /// What the control thread knows the output by.
+    pub(super) key: OutputKey,
+    /// What the control thread may read of it.
+    facts: Arc<DrmOutputFacts>,
+    /// The mode its monitor is in, which the output's state may be ahead of
+    /// while a change is on its way.
+    applied_mode: OutputModeInfo,
     /// The output clients see.
     pub(super) output: Output,
     /// The connector it is on.
@@ -123,7 +132,7 @@ pub(super) struct Screen {
     /// Where its frames are.
     pub(super) frames: FrameState,
     /// The wait after a frame that changed nothing.
-    pub(super) throttle: Option<Timer<Compositor>>,
+    pub(super) throttle: Option<Timer<DrmGpu>>,
     /// When the frame on its way went to the monitor, for the trace of
     /// how long the monitor took to show it.
     queued_at: Option<Instant>,
@@ -152,12 +161,10 @@ pub(super) struct Screen {
 /// What one pass drew on a device's outputs.
 #[derive(Debug, Default)]
 pub(super) struct DeviceFrames {
-    /// The outputs drawn, or found unchanged.
-    pub(super) drawn: Vec<Output>,
     /// The CRTCs of the outputs whose frame changed nothing.
     pub(super) unchanged: Vec<crtc::Handle>,
-    /// What each output says of its frame.
-    pub(super) reports: Vec<FrameReport>,
+    /// What each output drawn says of its frame.
+    pub(super) drawn: Vec<DrawnOutput>,
 }
 
 /// What a GPU device needs from the rest of the backend to change its
@@ -177,6 +184,8 @@ pub(super) struct DeviceContext<'context, 'renderer> {
     /// one first, so a monitor is not made to change modes (seconds, on a
     /// television) before its first frame. None afterwards.
     pub(super) first_outputs: Option<&'context OutputSettings>,
+    /// The number the next output is known by.
+    pub(super) next_key: &'context mut u32,
 }
 
 impl GpuDevice {
@@ -186,7 +195,7 @@ impl GpuDevice {
         render_node: Option<DrmNode>,
         manager: GpuOutputManager,
         quirks: GpuQuirks,
-        events: EventSource<Compositor>,
+        events: EventSource<DrmGpu>,
     ) -> Self {
         Self {
             node,
@@ -387,20 +396,10 @@ impl GpuDevice {
                 info.serial().unwrap_or_default(),
             )
         });
-        let (width, height) = connector.size().unwrap_or((0, 0));
-        let output = Output::new(
+        let output = Screen::new_output(
             name.clone(),
-            PhysicalProperties {
-                size: (
-                    i32::try_from(width).unwrap_or_default(),
-                    i32::try_from(height).unwrap_or_default(),
-                )
-                    .into(),
-                subpixel: connector.subpixel().into(),
-                make,
-                model: display_model,
-                serial_number,
-            },
+            &connector,
+            (make, display_model, serial_number),
         );
         let output_mode = OutputModeInfo::from(mode);
         // Every mode the monitor offers, so a program that arranges outputs
@@ -434,11 +433,21 @@ impl GpuDevice {
         };
         let dmabuf_feedback = drm_output
             .with_compositor(|compositor| Self::dmabuf_feedback(context, compositor.surface()));
+        let key = OutputKey::new(*context.next_key);
+        *context.next_key += 1;
+        let gamma_size = Self::read_gamma_size(&self.manager, crtc);
+        let facts = Arc::new(DrmOutputFacts::new(key, gamma_size));
+        output
+            .user_data()
+            .insert_if_missing_threadsafe(|| Arc::clone(&facts));
         let global = output.create_global::<Compositor>(context.display);
         tracing::info!(connector = name, mode = ?output_mode, "monitor set up");
         self.screens.insert(
             crtc,
             Screen {
+                key,
+                facts,
+                applied_mode: output_mode,
                 output: output.clone(),
                 connector,
                 drm_output,
@@ -447,7 +456,7 @@ impl GpuDevice {
                 throttle: None,
                 queued_at: None,
                 is_powered: true,
-                gamma_size: Self::read_gamma_size(&self.manager, crtc),
+                gamma_size,
                 gamma: None,
                 hdr_capability,
                 hdr: HdrMode::Sdr,
@@ -589,20 +598,9 @@ impl GpuDevice {
         })
     }
 
-    /// Returns the screen showing `output`.
-    pub(super) fn screen_mut(&mut self, output: &Output) -> Option<&mut Screen> {
-        self.screens
-            .values_mut()
-            .find(|screen| screen.output == *output)
-    }
-
-    /// Returns how `output`'s last changed frame reached its monitor, if it
-    /// is on this device.
-    pub(super) fn scanout(&self, output: &Output) -> Option<Scanout> {
-        self.screens
-            .values()
-            .find(|screen| screen.output == *output)
-            .map(|screen| screen.scanout)
+    /// Returns the screen known as `key`.
+    pub(super) fn screen_mut(&mut self, key: OutputKey) -> Option<&mut Screen> {
+        self.screens.values_mut().find(|screen| screen.key == key)
     }
 
     /// Drops the textures of surfaces that are gone from every screen's.
@@ -612,25 +610,17 @@ impl GpuDevice {
         }
     }
 
-    /// Returns how many values each of `output`'s gamma ramps has, if it
-    /// is on this device.
-    pub(super) fn gamma_size(&self, output: &Output) -> Option<u32> {
-        self.screens
-            .values()
-            .find(|screen| screen.output == *output)?
-            .gamma_size
-    }
-
-    /// Changes `output`'s colors by `ramps`, or back to normal without.
-    pub(super) fn set_gamma(&mut self, output: &Output, ramps: Option<&GammaRamps>) {
-        let Some(size) = self.gamma_size(output) else {
-            return;
-        };
+    /// Changes the colors of the output `key` by `ramps`, or back to normal
+    /// without, if it is on this device.
+    pub(super) fn set_gamma(&mut self, key: OutputKey, ramps: Option<&GammaRamps>) {
         let Some((crtc, screen)) = self
             .screens
             .iter_mut()
-            .find(|(_, screen)| screen.output == *output)
+            .find(|(_, screen)| screen.key == key)
         else {
+            return;
+        };
+        let Some(size) = screen.gamma_size else {
             return;
         };
         screen.gamma = ramps.cloned();
@@ -648,16 +638,12 @@ impl GpuDevice {
         }
     }
 
-    /// Puts `output`'s monitor, if it is this device's, into HDR as
-    /// `request` says, or out of it with none or when it cannot; returns
-    /// whether that changed what it shows.
-    pub(super) fn set_hdr(&mut self, output: &Output, request: Option<HdrRequest>) -> bool {
+    /// Puts the monitor of the output `key`, if it is this device's, into
+    /// HDR as `request` says, or out of it with none or when it cannot;
+    /// returns whether that changed what it shows.
+    pub(super) fn set_hdr(&mut self, key: OutputKey, request: Option<HdrRequest>) -> bool {
         let device = self.manager.device();
-        let Some(screen) = self
-            .screens
-            .values_mut()
-            .find(|screen| screen.output == *output)
-        else {
+        let Some(screen) = self.screens.values_mut().find(|screen| screen.key == key) else {
             return false;
         };
         let wanted =
@@ -755,7 +741,7 @@ impl GpuDevice {
     pub(super) fn render(
         &mut self,
         renderer: &mut DrmRenderer<'_>,
-        source: &dyn PictureSource,
+        pictures: &mut HashMap<OutputKey, Picture>,
         tickets: &mut PresentationTickets,
     ) -> Result<DeviceFrames, RenderError> {
         let mut frames = DeviceFrames::default();
@@ -763,12 +749,14 @@ impl GpuDevice {
             if screen.global.is_none() || !screen.is_powered || !screen.frames.is_due() {
                 continue;
             }
-            let report = screen.render(renderer, source, tickets)?;
-            if report.ticket.is_none() {
+            let Some(picture) = pictures.remove(&screen.key) else {
+                continue;
+            };
+            let drawn = screen.render(renderer, picture, tickets)?;
+            if drawn.ticket.is_none() {
                 frames.unchanged.push(*crtc);
             }
-            frames.reports.push(report);
-            frames.drawn.push(screen.output.clone());
+            frames.drawn.push(drawn);
         }
         Ok(frames)
     }
@@ -813,6 +801,7 @@ impl GpuDevice {
                 None
             }
         };
+        screen.facts.set_frame_on_its_way(false);
         if let Some(queued_at) = screen.queued_at.take() {
             tracing::trace!(
                 output = screen.output.name(),
@@ -825,10 +814,10 @@ impl GpuDevice {
 }
 
 impl Screen {
-    /// Returns whether its last frame was sent to the monitor and has not
-    /// been shown yet.
-    pub(super) const fn has_frame_on_its_way(&self) -> bool {
-        self.queued_at.is_some()
+    /// Returns whether frames are drawn for it: clients see it, and its
+    /// monitor is awake.
+    pub(super) const fn is_drawn(&self) -> bool {
+        self.global.is_some() && self.is_powered
     }
 
     /// Returns the name clients and `outputs.toml` know the connector by,
@@ -838,6 +827,30 @@ impl Screen {
             "{}-{}",
             connector.interface().as_str(),
             connector.interface_id()
+        )
+    }
+
+    /// Makes the output for the monitor on `connector`, which `identity`
+    /// (make, model, serial) says what it is.
+    fn new_output(
+        name: String,
+        connector: &connector::Info,
+        (make, model, serial_number): (String, String, String),
+    ) -> Output {
+        let (width, height) = connector.size().unwrap_or((0, 0));
+        Output::new(
+            name,
+            PhysicalProperties {
+                size: (
+                    i32::try_from(width).unwrap_or_default(),
+                    i32::try_from(height).unwrap_or_default(),
+                )
+                    .into(),
+                subpixel: connector.subpixel().into(),
+                make,
+                model,
+                serial_number,
+            },
         )
     }
 
@@ -929,10 +942,18 @@ impl Screen {
     }
 
     /// Sets the mode nearest `wanted` (the preferred one without it).
-    pub(super) fn set_mode(&mut self, wanted: Option<OutputMode>, renderer: &mut DrmRenderer<'_>) {
+    ///
+    /// # Errors
+    ///
+    /// Returns the mode the monitor stays in if it could not be changed.
+    pub(super) fn set_mode(
+        &mut self,
+        wanted: Option<OutputMode>,
+        renderer: &mut DrmRenderer<'_>,
+    ) -> Result<(), OutputModeInfo> {
         let modes = Self::modes_of(&self.connector);
         let Some((index, fit)) = plan::choose_mode(&modes, wanted) else {
-            return;
+            return Ok(());
         };
         let name = self.output.name();
         match fit {
@@ -950,8 +971,8 @@ impl Screen {
         }
         let mode: Mode = self.connector.modes()[index];
         let output_mode = OutputModeInfo::from(mode);
-        if self.output.current_mode() == Some(output_mode) {
-            return;
+        if self.applied_mode == output_mode {
+            return Ok(());
         }
         match self
             .drm_output
@@ -961,11 +982,14 @@ impl Screen {
                 &DrmOutputRenderElements::default(),
             ) {
             Ok(()) => {
-                self.output
-                    .change_current_state(Some(output_mode), None, None, None);
+                self.applied_mode = output_mode;
                 tracing::info!(output = name, mode = ?output_mode, "mode set");
+                Ok(())
             }
-            Err(error) => tracing::warn!(?error, output = name, "could not set the mode"),
+            Err(error) => {
+                tracing::warn!(?error, output = name, "could not set the mode");
+                Err(self.applied_mode)
+            }
         }
     }
 
@@ -1015,13 +1039,11 @@ impl Screen {
     fn render(
         &mut self,
         renderer: &mut DrmRenderer<'_>,
-        source: &dyn PictureSource,
+        picture: Picture,
         tickets: &mut PresentationTickets,
-    ) -> Result<FrameReport, RenderError> {
+    ) -> Result<DrawnOutput, RenderError> {
         let started = Instant::now();
-        let elements = source
-            .output_picture(&self.output, ImageDescription::of_output(&self.output))
-            .realize(&mut Realizer::new(renderer, &mut self.textures));
+        let elements = picture.realize(&mut Realizer::new(renderer, &mut self.textures));
         let gathered = started.elapsed();
         let result = self
             .drm_output
@@ -1038,6 +1060,7 @@ impl Screen {
         let scanout_before = self.scanout;
         if is_changed {
             self.scanout = Scanout::of(&result);
+            self.facts.set_scanout(self.scanout);
         }
         let ticket = is_changed.then(|| tickets.issue());
         if let Some(ticket) = ticket {
@@ -1047,6 +1070,7 @@ impl Screen {
                 .map_err(|error| RenderError::Hardware(error.to_string()))?;
             queued = before_queue.elapsed();
             self.queued_at = Some(Instant::now());
+            self.facts.set_frame_on_its_way(true);
         }
         if started.elapsed() >= crate::event_source::hold::LIMIT {
             let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
@@ -1073,10 +1097,11 @@ impl Screen {
             "frame composed"
         );
         self.frames.drawn(is_changed);
-        Ok(FrameReport {
-            output: self.output.clone(),
+        Ok(DrawnOutput {
+            key: self.key,
             states: result.states,
             ticket,
+            shown: None,
             dmabuf_feedback: self.dmabuf_feedback.clone(),
         })
     }

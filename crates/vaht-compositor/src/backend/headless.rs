@@ -20,16 +20,14 @@ use smithay::utils::{Physical, Size, Transform};
 
 use self::hotplug::{OutputFileWatch, OutputList};
 use super::OutputEvent;
-use super::{BackendError, FrameReport, PendingCapture, RenderError, RenderPass};
+use super::{BackendError, PendingCapture, RenderPass};
 use crate::Compositor;
 use crate::capture::{CaptureError, CaptureView, CapturedImage};
-use crate::color::ImageDescription;
 use crate::config::OutputMode;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::render::{
-    CaptureRequest, FrameDone, FrameId, FrameInput, HeadlessRenderer, OutputKey, OutputView,
-    RenderRequest, RenderThread,
+    CaptureRequest, FrameDone, FrameId, HeadlessRenderer, OutputKey, RenderRequest, RenderThread,
 };
 use crate::resources::ResourceLedger;
 use crate::scene::PictureSource;
@@ -104,7 +102,7 @@ impl HeadlessBackend {
         ledger: &ResourceLedger,
         mailbox: &Mailbox,
     ) -> Result<Self, BackendError> {
-        let thread = RenderThread::spawn(ledger, mailbox, |handle, ledger, mailbox| {
+        let thread = RenderThread::spawn(ledger, mailbox, |handle, ledger, mailbox, _requests| {
             HeadlessRenderer::new(handle, ledger, mailbox)
         })?;
         let file = std::env::var_os(Self::OUTPUTS_FILE_VARIABLE).map(PathBuf::from);
@@ -283,53 +281,20 @@ impl HeadlessBackend {
             let outputs = keys
                 .into_iter()
                 .filter_map(|key| {
-                    let output = &self.screen_by_key(key)?.output;
-                    let size = output.current_mode()?.size;
-                    Some(FrameInput {
-                        key,
-                        view: OutputView {
-                            size,
-                            scale: output.current_scale().fractional_scale(),
-                            transform: output.current_transform(),
-                        },
-                        picture: source.output_picture(output, ImageDescription::of_output(output)),
-                    })
+                    let screen = self.screen_by_key(key)?;
+                    crate::render::frame_input(source, &screen.output, key)
                 })
                 .collect();
             self.thread.send(RenderRequest::Frame { frame, outputs });
         }
-        RenderPass {
-            drawn: Vec::new(),
-            reports: Vec::new(),
-            shown: Vec::new(),
-            result: Ok(()),
-        }
+        RenderPass::none()
     }
 
     /// Returns what a drawn frame says, as a pass.
     pub(crate) fn drawn(&self, done: FrameDone) -> RenderPass {
-        let (mut drawn, mut reports, mut shown) = (Vec::new(), Vec::new(), Vec::new());
-        for output in done.outputs {
-            let Some(screen) = self.screen_by_key(output.key) else {
-                continue;
-            };
-            drawn.push(screen.output.clone());
-            reports.push(FrameReport {
-                output: screen.output.clone(),
-                states: output.states,
-                ticket: Some(output.ticket),
-                dmabuf_feedback: None,
-            });
-            shown.push(output.shown);
-        }
-        RenderPass {
-            drawn,
-            reports,
-            shown,
-            result: done
-                .failure
-                .map_or(Ok(()), |message| Err(RenderError::Hardware(message))),
-        }
+        RenderPass::of(done, |key| {
+            self.screen_by_key(key).map(|screen| screen.output.clone())
+        })
     }
 
     /// Has the render thread draw `view` for a capture, and tell the

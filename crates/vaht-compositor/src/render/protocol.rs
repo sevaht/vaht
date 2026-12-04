@@ -3,14 +3,28 @@
 //! Every type here is owned, `Send`, and has no part of the renderer or of
 //! a client's state in it.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc;
 use std::time::Duration;
+
+use smithay::backend::allocator::dmabuf::Dmabuf;
+use smithay::backend::drm::{DrmDeviceFd, DrmNode};
+use smithay::output::Mode;
+use smithay::reexports::drm::control::connector;
+use smithay::wayland::drm_lease::DrmLeaseBuilder;
+use smithay_drm_extras::drm_scanner::DrmScanResult;
 
 use smithay::backend::renderer::element::RenderElementStates;
 use smithay::utils::{Physical, Size, Transform};
 
+use crate::backend::OutputEvent;
+use crate::backend::drm::{Headset, RenderCapabilities, TopWindow};
 use crate::capture::{CaptureError, CaptureShape, CapturedImage};
+use crate::config::{HdrRequest, OutputMode, Vrr};
+use crate::gamma::GammaRamps;
 use crate::presentation::{FrameShown, PresentationTicket};
-use crate::scene::Picture;
+use crate::scene::{Picture, SurfaceDmabufFeedback};
 
 /// Which output a message is about. Handed out by the control thread and
 /// never used again.
@@ -120,8 +134,110 @@ pub(crate) enum RenderRequest {
     Capture(Box<CaptureRequest>),
     /// Stall for `Duration`, as a driver lock would (debug hooks only).
     Stall(Duration),
+    /// The seat gave vaht a GPU: its display device, opened by the control
+    /// thread, which holds the seat.
+    AddGpu {
+        /// The GPU.
+        node: DrmNode,
+        /// Its display device, opened through the seat.
+        fd: DrmDeviceFd,
+        /// Where its device node is.
+        path: PathBuf,
+    },
+    /// A GPU's connectors may have changed.
+    RescanGpu(DrmNode),
+    /// What a thread probing a GPU's connectors found.
+    Rescanned {
+        /// The GPU.
+        node: DrmNode,
+        /// What the probe found.
+        found: Box<Probed>,
+    },
+    /// The GPU went away.
+    RemoveGpu(DrmNode),
+    /// Says, once everything asked before it is done, what there is.
+    Settle(mpsc::Sender<Settled>),
+    /// Another terminal is shown: the devices are let go of.
+    Pause,
+    /// vaht's terminal is shown again.
+    Resume,
+    /// Puts an output in the mode nearest `wanted`.
+    SetMode {
+        /// The output.
+        key: OutputKey,
+        /// The mode asked for; the preferred one without.
+        wanted: Option<OutputMode>,
+    },
+    /// Changes an output's colors, or back to normal without ramps.
+    SetGamma {
+        /// The output.
+        key: OutputKey,
+        /// The colors; normal without.
+        ramps: Option<GammaRamps>,
+    },
+    /// Turns variable refresh on an output on or off.
+    SetVrr {
+        /// The output.
+        key: OutputKey,
+        /// The setting.
+        vrr: Vrr,
+        /// What is on top there.
+        top: TopWindow,
+    },
+    /// Puts an output's monitor in or out of HDR.
+    SetHdr {
+        /// The output.
+        key: OutputKey,
+        /// What HDR asks for; none for SDR.
+        request: Option<HdrRequest>,
+    },
+    /// Tries a client's GPU buffer.
+    ImportDmabuf {
+        /// Which one it is.
+        ticket: u64,
+        /// The buffer.
+        dmabuf: Dmabuf,
+    },
+    /// Draws a capture into a client's GPU buffer.
+    CaptureInto {
+        /// Which one it is.
+        ticket: u64,
+        /// What HDR asks for; none for SDR.
+        request: Box<CaptureRequest>,
+        /// The buffer.
+        dmabuf: Dmabuf,
+    },
+    /// Claims what a lease of each of these headsets takes, so a program's
+    /// request for one is answered at once.
+    PrepareLeases {
+        /// The GPU.
+        node: DrmNode,
+        /// The headsets.
+        connectors: Vec<connector::Handle>,
+    },
+    /// Gets the devices ready to be let go of for good.
+    PrepareToLetGo,
     /// Stop.
     Shutdown,
+}
+
+/// What probing a GPU's connectors found.
+pub(crate) struct Probed(pub(crate) std::io::Result<DrmScanResult>);
+
+impl std::fmt::Debug for Probed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Probed")
+    }
+}
+
+/// What the render thread has once everything asked of it before has been
+/// done: the monitors found, and what the renderer can do.
+#[derive(Debug)]
+pub(crate) struct Settled {
+    /// The monitors found.
+    pub(crate) outputs: Vec<OutputEvent>,
+    /// What the primary GPU's renderer can do, if it has one.
+    pub(crate) capabilities: Option<RenderCapabilities>,
 }
 
 /// What an output drew.
@@ -131,10 +247,13 @@ pub(crate) struct DrawnOutput {
     pub(crate) key: OutputKey,
     /// How each element of its frame was drawn.
     pub(crate) states: RenderElementStates,
-    /// What the clients' presentation feedback waits under.
-    pub(crate) ticket: PresentationTicket,
+    /// What the clients' presentation feedback waits under, if the frame
+    /// was sent to the output: one that changed nothing was not.
+    pub(crate) ticket: Option<PresentationTicket>,
     /// When it showed, if it showed as soon as it was drawn.
-    pub(crate) shown: FrameShown,
+    pub(crate) shown: Option<FrameShown>,
+    /// The buffers that suit the output now, if it is to tell clients.
+    pub(crate) dmabuf_feedback: Option<Arc<SurfaceDmabufFeedback>>,
 }
 
 /// How drawing a frame went.
@@ -164,6 +283,57 @@ pub(crate) enum RenderEvent {
         ticket: u64,
         /// Its image, or why not.
         result: Result<CapturedImage, CaptureError>,
+    },
+    /// Monitors came, went or changed.
+    Outputs(Vec<OutputEvent>),
+    /// An output's frame showed, when it was a frame clients wait on.
+    FrameShown {
+        /// The output.
+        key: OutputKey,
+        /// When and how it showed, if clients wait on it.
+        shown: Option<FrameShown>,
+    },
+    /// An output waited out a refresh after a frame that changed nothing.
+    WaitOver(OutputKey),
+    /// An output could not be put in the mode it was told it had; it stays
+    /// in `mode`.
+    ModeRefused {
+        /// The output.
+        key: OutputKey,
+        /// The mode it stays in.
+        mode: Mode,
+    },
+    /// An output went into HDR or out of it.
+    HdrChanged(OutputKey),
+    /// The answer to a client's GPU buffer.
+    DmabufImported {
+        /// Which one it is.
+        ticket: u64,
+        /// Whether it can be drawn.
+        is_imported: bool,
+    },
+    /// A capture into a client's GPU buffer is drawn.
+    CaptureIntoDone {
+        /// Which one it is.
+        ticket: u64,
+        /// How it went.
+        result: Result<(), CaptureError>,
+    },
+    /// A GPU's headsets, and a lease prepared for each.
+    Headsets {
+        /// The GPU.
+        node: DrmNode,
+        /// The headsets plugged in.
+        headsets: Vec<Headset>,
+    },
+    /// What a lease of a headset takes, claimed; none if it could not be.
+    LeaseReady {
+        /// The GPU.
+        node: DrmNode,
+        /// The headset's connector.
+        connector: connector::Handle,
+        /// What a lease takes, if it was claimed.
+        builder: Option<DrmLeaseBuilder>,
     },
     /// The thread stopped.
     Stopped,

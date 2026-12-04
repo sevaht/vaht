@@ -25,12 +25,7 @@ impl DmabufHandler for Compositor {
         dmabuf: Dmabuf,
         notifier: ImportNotifier,
     ) {
-        if self.backend.import_dmabuf(&dmabuf) {
-            // Dropping the token without failing reports success.
-            let _ = notifier.successful::<Self>();
-        } else {
-            notifier.failed();
-        }
+        self.backend.import_dmabuf(dmabuf, notifier);
     }
 }
 

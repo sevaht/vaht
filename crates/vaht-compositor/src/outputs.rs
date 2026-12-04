@@ -34,6 +34,19 @@ pub(crate) trait OutputControl {
     fn set_transform(&mut self, output: &Output, transform: Transform);
 }
 
+/// An [`OutputControl`] that changes nothing: the layout is made again with
+/// the outputs as they are.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LayoutOnly;
+
+impl OutputControl for LayoutOnly {
+    fn set_enabled(&mut self, _output: &Output, _is_enabled: bool) {}
+
+    fn set_mode(&mut self, _output: &Output, _mode: Option<OutputMode>) {}
+
+    fn set_transform(&mut self, _output: &Output, _transform: Transform) {}
+}
+
 /// What changed when the outputs were set up again, for the hooks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct OutputChanges {

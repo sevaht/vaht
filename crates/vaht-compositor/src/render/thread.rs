@@ -61,6 +61,7 @@ impl RenderThread {
                 &LoopHandle<'static, Work>,
                 &ResourceLedger,
                 Mailbox,
+                channel::Sender<RenderRequest>,
             ) -> Result<Work, BackendError>
             + Send
             + 'static,
@@ -69,13 +70,14 @@ impl RenderThread {
         let (ready_sender, ready) = mpsc::channel::<Result<(), BackendError>>();
         let (stopped_sender, stopped) = mpsc::channel::<()>();
         let (thread_ledger, thread_mailbox) = (ledger.clone(), mailbox.clone());
+        let thread_sender = requests.clone();
         let thread = std::thread::Builder::new()
             .name("vaht-render".to_owned())
             .spawn(move || {
                 Self::run(
                     &thread_ledger,
                     &thread_mailbox,
-                    receiver,
+                    (receiver, thread_sender),
                     make,
                     &ready_sender,
                 );
@@ -103,7 +105,7 @@ impl RenderThread {
     fn run<Work, Make>(
         ledger: &ResourceLedger,
         mailbox: &Mailbox,
-        receiver: Channel<RenderRequest>,
+        (receiver, sender): (Channel<RenderRequest>, channel::Sender<RenderRequest>),
         make: Make,
         ready: &mpsc::Sender<Result<(), BackendError>>,
     ) where
@@ -112,6 +114,7 @@ impl RenderThread {
             &LoopHandle<'static, Work>,
             &ResourceLedger,
             Mailbox,
+            channel::Sender<RenderRequest>,
         ) -> Result<Work, BackendError>,
     {
         let mut event_loop = match EventLoop::<Work>::try_new() {
@@ -123,7 +126,7 @@ impl RenderThread {
         };
         let handle = event_loop.handle();
         let signal = event_loop.get_signal();
-        let mut work = match make(&handle, ledger, mailbox.clone()) {
+        let mut work = match make(&handle, ledger, mailbox.clone(), sender) {
             Ok(work) => work,
             Err(error) => {
                 let _ = ready.send(Err(error));
@@ -157,6 +160,7 @@ impl RenderThread {
                 "the render thread's loop failed"
             );
         }
+        drop(work);
         mailbox.post("the render thread stopping", |compositor| {
             compositor.follow_render_event(RenderEvent::Stopped);
         });

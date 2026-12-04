@@ -100,6 +100,12 @@ impl FrameFlow {
     }
 
     /// Returns whether a frame is wanted, asked for or being drawn.
+    /// Gives up waiting for the pictures of `frame`, which never came: the
+    /// next change asks again.
+    pub(crate) fn abandon(&mut self, frame: FrameId) -> Option<FlowAction> {
+        (self.stage == Stage::Awaiting(frame)).then(|| self.frame_finished())
+    }
+
     #[cfg(test)]
     pub(crate) fn is_busy(&self) -> bool {
         self.stage != Stage::Idle
@@ -171,5 +177,25 @@ mod tests {
         flow.pictures_arrived(FrameId::new(1));
         assert_eq!(flow.frame_finished(), FlowAction::Nothing);
         assert!(!flow.is_busy());
+    }
+
+    #[test]
+    fn abandoning_the_frame_awaited_lets_the_next_change_ask_again() {
+        let mut flow = FrameFlow::default();
+        flow.scene_changed();
+        flow.timer_fired();
+        assert_eq!(flow.abandon(FrameId::new(1)), Some(FlowAction::Nothing));
+        assert!(!flow.is_busy());
+        assert_eq!(flow.scene_changed(), FlowAction::ArmTimer);
+    }
+
+    #[test]
+    fn abandoning_a_frame_already_drawn_changes_nothing() {
+        let mut flow = FrameFlow::default();
+        flow.scene_changed();
+        flow.timer_fired();
+        assert!(flow.pictures_arrived(FrameId::new(1)));
+        assert_eq!(flow.abandon(FrameId::new(1)), None);
+        assert!(flow.is_busy());
     }
 }

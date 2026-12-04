@@ -32,6 +32,7 @@ use smithay::wayland::image_copy_capture::{
 };
 
 use crate::Compositor;
+use crate::backend::Readiness;
 use crate::color::ImageDescription;
 use crate::layers::LayerMaps;
 use crate::readback::{GlAccess, GlTarget, PixelBuffer};
@@ -447,17 +448,18 @@ impl ImageCopyCaptureHandler for Compositor {
         };
         let (transform, time) = (view.transform(), self.start_time.elapsed());
         if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(&frame.buffer()) {
-            let mut dmabuf = dmabuf.clone();
+            let dmabuf = dmabuf.clone();
             let drawn = self.with_capture_scene(session.draw_cursor(), |backend, scene| {
-                backend.capture_into(scene, &view, &mut dmabuf)
+                backend.capture_into(scene, &view, &dmabuf)
             });
             match drawn {
                 // The client reads the buffer once the GPU is done with it.
-                Ok(point) => self.when_gpu_done(
+                Ok(ticket) => self.when_capture_done(
                     "a screen sharing frame (GPU buffer)",
-                    &point,
-                    move |_state| {
-                        ScreenCapture::finish(frame, Ok(()), transform, time);
+                    Readiness::Remote(ticket),
+                    move |state| {
+                        let result = state.backend.take_capture_into(ticket);
+                        ScreenCapture::finish(frame, result, transform, time);
                     },
                 ),
                 Err(error) => ScreenCapture::finish(frame, Err(error), transform, time),

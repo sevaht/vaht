@@ -93,8 +93,8 @@ typing.
 | 2c | A frame's contents read into owned, sendable pictures, realized by the renderer's side | **done** |
 | 2d | Presentation feedback queued under tickets, driven by each frame's report | **done** |
 | 2e | Backends and captures ask a `PictureSource` for pictures and never see the scene | **done** |
-| 3 | The message protocol and `RenderState`, executed inline (asynchronous semantics, one thread) | headless done (threaded); winit and DRM pending |
-| 4 | `RenderThread` for headless, then DRM; the invariant test enabled | headless done, invariant test enabled; DRM pending |
+| 3 | The message protocol and `RenderState`, executed inline (asynchronous semantics, one thread) | done for headless and DRM; winit stays inline on the control thread (development only) |
+| 4 | `RenderThread` for headless, then DRM; the invariant test enabled | done; panic handling, the shutdown-during-stall test and the repeated suite runs pending |
 | 5 | Hardware verification, measured mitigations, documentation | planned |
 
 ## 7. Baseline
@@ -125,3 +125,32 @@ What needs a new asynchronous exchange: `import_dmabuf` (ticketed trial
 import), `gamma_size` and HDR/VRR support (read at connect, cached with the
 output), `is_scanned_out` (carried in each frame report), lease offers, and
 the quiesce used by tests.
+
+## Phase 3e as built
+
+`backend/drm.rs` is the control half (seat, libinput, udev, explicit sync,
+lease globals, the monitors' list); `backend/drm/gpu.rs` is the render half
+(`DrmGpu`, which implements `RenderWork`) with `device.rs` and its helpers.
+Where it differs from the plan above:
+
+- Mode changes are optimistic: the control thread gives the output the mode
+  nearest the one asked for (the same planner, over the modes the output
+  advertises) and tells the render thread, which changes the monitor and
+  sends `ModeRefused` if it cannot; the output then goes back and the layout
+  is made again without asking for the refused mode.
+- What the control thread reads of a monitor (gamma size, how the last frame
+  reached it, whether a flip is on its way) is kept with the `Output` as
+  `DrmOutputFacts`.
+- A lease of a headset is claimed ahead by the render thread and kept by the
+  control thread, so a program's request is answered at once. Only a request
+  for exactly one headset can be answered this way; a request naming several
+  is refused with a warning.
+- Dmabuf imports and captures into GPU buffers are asynchronous (tickets);
+  pending imports are failed when the backend is dropped.
+- The render thread gives up on a snapshot whose pictures never come after
+  two seconds, so rendering cannot stop for good on a lost answer.
+- Startup waits (up to two minutes) for the render thread to say, through
+  `Settle`, which monitors it found and what the renderer can do.
+
+None of this can be exercised without a seat, so the hardware checklist in
+the plan is what verifies it.
