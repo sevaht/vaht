@@ -30,6 +30,7 @@ mod calloop_disable;
 mod cosmic_text_log;
 mod nested_egl;
 mod readback;
+mod xdg_toplevel;
 mod xwayland;
 
 /// What a probe found out.

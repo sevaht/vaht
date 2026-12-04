@@ -441,19 +441,27 @@ own and is fixed.
 missing from known toplevels`, once every minute or two while Dark Souls,
 Steam and OBS were open (four times in one session of ten minutes).
 
-**What is known.** Read from the source: the hook finds that a commit
-attached a buffer before the initial configure was acked
-(`UnconfiguredBuffer`, a protocol violation by the client) and goes to post
-that error on the toplevel's `xdg_surface`, but looks the toplevel up in
-`known_toplevels` and does not find it, so it logs and posts nothing. A
-toplevel is missing from that list once the client destroyed it, so the
-client committed a buffer on a surface whose `xdg_toplevel` it had already
-destroyed (and whose `xdg_surface` it had not). Which client does it is
-**unverified**: the log does not say, and four windows were open (Steam, its
-friends list, OBS, the game).
+**What is known.** Reproduced (probe 13, `tools/upstream-watch --probe`; a
+headless vaht and a client that makes an `xdg_surface` and `xdg_toplevel`,
+destroys the toplevel before acknowledging the first configure, then attaches
+a buffer and commits): the client commits a buffer without acknowledging a
+configure, which is `xdg_surface.unconfigured_buffer`, a protocol violation by
+the client. With the toplevel alive Smithay ends the connection with that
+error and logs nothing (the probe's control). With the toplevel destroyed, the
+hook goes to post the error on the toplevel's `xdg_surface`, but looks the
+toplevel up in `known_toplevels` and does not find it, so it logs this line,
+posts nothing, and the client carries on. So it is the client's violation plus
+a gap in Smithay; vaht's own part is nothing (the sequence needs no vaht
+behavior). Dark Souls' window replacement and Wine's role recreation, tried
+as the test client's `replace_window_after_closing_it` and
+`recreate_window_role`, do **not** cause it. Which program causes it in the
+real session was **unverified** when this was written; vaht now warns with the
+client's pid and app id (`a client attached a buffer to a surface whose
+toplevel it destroyed`), once in ten seconds.
 
 **Fix.** Post the error through the surface's `xdg_surface` (the hook knows
 it) instead of requiring the toplevel, so the client is told, or log at a
 lower level with the client's id.
 
-**What vaht does.** Nothing; it is a log line.
+**What vaht does.** `note_buffer_without_toplevel` (protocols/surfaces.rs) names
+the client in a warning, which Smithay's line does not.

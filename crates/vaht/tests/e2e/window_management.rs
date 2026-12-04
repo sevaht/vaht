@@ -709,3 +709,27 @@ fn the_corner_pixel_of_a_window_at_the_top_of_the_screen_presses_its_close_butto
         "the window was asked to close"
     );
 }
+
+#[test]
+fn a_client_that_commits_a_buffer_on_a_destroyed_toplevel_is_named_in_the_log() {
+    let told = "a client attached a buffer to a surface whose toplevel it destroyed";
+    // The protocol violation Smithay logs without a word about who did it.
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    assert!(
+        client.commit_a_buffer_before_acknowledging(true),
+        "the client is not disconnected: there is no toplevel to tell"
+    );
+    drop(client);
+    assert_eq!(vaht.stop().log_count(told), 1);
+    // With the toplevel there, Smithay ends the connection itself, and
+    // vaht has nothing to add.
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    assert!(
+        !client.commit_a_buffer_before_acknowledging(false),
+        "the client is disconnected with the protocol error"
+    );
+    drop(client);
+    assert_eq!(vaht.stop().log_count(told), 0);
+}

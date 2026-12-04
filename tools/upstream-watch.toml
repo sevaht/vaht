@@ -167,8 +167,9 @@ manual = "launch the game natively with the Steam overlay (Shift+Tab) and with m
 [[issue]]
 id = 13
 title = "smithay xdg-shell: surface missing from known toplevels logged at ERROR"
-workaround = "none"
-if_fixed = "nothing"
+workaround = "protocols/surfaces.rs note_buffer_without_toplevel warns, naming the client (pid, app id), since Smithay does not"
+if_fixed = "Smithay tells the client itself: drop note_buffer_without_toplevel, its end-to-end test, and the probe"
+manual = "tools/upstream-watch --probe reproduces it with a headless vaht and a client that destroys its toplevel before acknowledging a configure"
 
   [[issue.check]]
   crate = "smithay"

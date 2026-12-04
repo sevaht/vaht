@@ -778,6 +778,31 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Has a new surface get an xdg surface and toplevel, then (if
+    /// `destroys_the_toplevel`) destroy the toplevel, and attach a buffer
+    /// and commit before acknowledging the first configure: a protocol
+    /// violation either way (`unconfigured_buffer`), for finding out what a
+    /// compositor does with it. Returns whether the connection to vaht
+    /// survived: Smithay ends it with the protocol error when the toplevel
+    /// is still there, and with the toplevel gone has no one to tell.
+    pub fn commit_a_buffer_before_acknowledging(&mut self, destroys_the_toplevel: bool) -> bool {
+        let handle = self.queue.handle();
+        let surface = self.state.compositor.create_surface(&handle);
+        let wm_base: XdgWmBase =
+            ProvidesBoundGlobal::<XdgWmBase, 5>::bound_global(&self.state.xdg_shell)
+                .expect("vaht offers xdg_wm_base");
+        let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, HandMadeRole);
+        let toplevel = xdg_surface.get_toplevel(&handle, HandMadeRole);
+        surface.commit();
+        if destroys_the_toplevel {
+            toplevel.destroy();
+        }
+        let buffer = self.state.icon_buffer(64, WINDOW_COLOR);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        self.queue.roundtrip(&mut self.state).is_ok()
+    }
+
     /// Asks vaht to make window `index` fullscreen, as a game starting up
     /// does, without moving the pointer.
     ///

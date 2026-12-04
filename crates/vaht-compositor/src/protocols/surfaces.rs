@@ -10,12 +10,14 @@ use smithay::reexports::wayland_server::{Client, Resource as _};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::commit_timing::CommitTimerStateUserData;
 use smithay::wayland::compositor::{
-    CompositorClientState, CompositorHandler, CompositorState, TraversalAction,
-    add_pre_commit_hook, send_surface_state, with_states, with_surface_tree_downward,
+    BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
+    TraversalAction, add_pre_commit_hook, send_surface_state, with_states,
+    with_surface_tree_downward,
 };
 use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional_scale};
 use smithay::wayland::shm::{ShmHandler, ShmState};
 
+use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::xwayland::XWaylandClientData;
 
 use crate::Compositor;
@@ -47,6 +49,7 @@ impl CompositorHandler for Compositor {
             compositor
                 .fence_waits
                 .hold_until_drawn(surface, (&compositor.loop_handle, &compositor.ledger));
+            compositor.note_buffer_without_toplevel(surface);
             let is_timed = with_states(surface, |states| {
                 states.data_map.get::<CommitTimerStateUserData>().is_some()
             });
@@ -68,6 +71,87 @@ impl CompositorHandler for Compositor {
         tracing::trace!(surface = ?surface.id(), "surface committed");
         on_commit_buffer_handler::<Self>(surface);
         self.handle_commit(surface);
+    }
+}
+
+impl Compositor {
+    /// Warns, naming the client, when a commit attaches a buffer to a
+    /// surface whose `xdg_toplevel` the client destroyed, before it
+    /// acknowledged a configure.
+    ///
+    /// That breaks the protocol (`unconfigured_buffer`); Smithay then finds
+    /// no toplevel to post the error on and logs "surface missing from
+    /// known toplevels" at error level, with no hint of the client
+    /// (`upstream.md`, 13). This runs before Smithay's own hook, and asks
+    /// what it asks. Told at most once in ten seconds, as such a client may
+    /// do it every frame.
+    fn note_buffer_without_toplevel(&self, surface: &WlSurface) {
+        thread_local! {
+            /// When one was last told.
+            static LAST: std::cell::Cell<Option<std::time::Instant>> =
+                const { std::cell::Cell::new(None) };
+        }
+        const EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+        let is_unconfigured_buffer = with_states(surface, |states| {
+            let attaches_buffer = matches!(
+                states
+                    .cached_state
+                    .get::<SurfaceAttributes>()
+                    .pending()
+                    .buffer,
+                Some(BufferAssignment::NewBuffer(_))
+            );
+            attaches_buffer
+                && states
+                    .data_map
+                    .get::<XdgToplevelSurfaceData>()
+                    .is_some_and(|data| {
+                        data.lock()
+                            .expect("no thread panics while holding toplevel attributes")
+                            .last_acked
+                            .is_none()
+                    })
+        });
+        if !is_unconfigured_buffer
+            || self
+                .protocols
+                .xdg_shell
+                .toplevel_surfaces()
+                .iter()
+                .any(|toplevel| toplevel.wl_surface() == surface)
+        {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if LAST.with(|last| {
+            last.get()
+                .is_some_and(|then| now.duration_since(then) < EVERY)
+        }) {
+            return;
+        }
+        LAST.with(|last| last.set(Some(now)));
+        let pid = self
+            .display_handle
+            .get_client(surface.id())
+            .ok()
+            .and_then(|client| client.get_credentials(&self.display_handle).ok())
+            .map(|credentials| credentials.pid);
+        let app_id = with_states(surface, |states| {
+            states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()
+                .and_then(|data| {
+                    data.lock()
+                        .expect("no thread panics while holding toplevel attributes")
+                        .app_id
+                        .clone()
+                })
+        });
+        tracing::warn!(
+            ?pid,
+            ?app_id,
+            "a client attached a buffer to a surface whose toplevel it destroyed"
+        );
     }
 }
 
