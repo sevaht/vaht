@@ -218,11 +218,23 @@ builds skip these checks.
   second), which is a held-up loop as the input saw it. The trace of every key
   and button as it is taken up, with how long each waited, is behind
   `vaht log-filter "info,vaht_compositor::input_latency::trace=debug"`.
+- **Which thread** a stall or late input was on is the warning's `thread`
+  field (`main` is the thread that reads input and talks to clients).
 - **What a stall waited on** is not in the log: from outside, `tools/stall-watch`
-  samples the main thread's state and kernel wait point (`wchan`, readable
+  samples a thread's state (the main thread's, or with `--thread NAME` another's) and kernel wait point (`wchan`, readable
   without any permission, unlike a tracer, which Yama refuses) and prints one
   line per stall of 40 ms or more: running on the CPU, or asleep in, say, a
   GPU fence wait. Its times match the warnings in the log.
+- **Stalls on purpose:** with `VAHT_DEBUG_HOOKS=1` in vaht's environment,
+  `vaht stall-render 300` makes the next frame sleep for 300 ms, as a driver
+  lock does, logging `render stall begun` and `render stall ended`. It is
+  how the claim that a stuck frame delays nothing but the picture is tried,
+  in the end-to-end tests and on real hardware (see 05). Without the
+  variable the request is refused.
+  `tools/render-metrics` reports each thread's share of a CPU, memory,
+  descriptors and `frame composed` times (the `trace` events of
+  `vaht_compositor::backend::drm::device`), to compare before and after a
+  change to how rendering is threaded.
 - **Privacy:** window titles are never logged: they name documents, pages
   and people, and an application id identifies a window as well for
   debugging. Command lines appear only at `debug` and below. Old log files

@@ -44,7 +44,8 @@ fn run_live(command: &LiveCommand, json: bool) -> ExitCode {
         | LiveCommand::Windows
         | LiveCommand::Workspaces
         | LiveCommand::Outputs
-        | LiveCommand::LogFilter { .. } => vaht::message::send(&command.to_request(), json),
+        | LiveCommand::LogFilter { .. }
+        | LiveCommand::StallRender { .. } => vaht::message::send(&command.to_request(), json),
     }
 }
 

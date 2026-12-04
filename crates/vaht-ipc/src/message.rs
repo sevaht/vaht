@@ -49,6 +49,13 @@ pub enum Request {
         /// The lists.
         events: Vec<EventKind>,
     },
+    /// Stalls vaht's next frame for `milliseconds`, as a driver lock
+    /// would, to see whether input and clients keep up. Answered `Done`, or
+    /// an error unless vaht started with `VAHT_DEBUG_HOOKS=1`.
+    StallRender {
+        /// How long the frame stalls.
+        milliseconds: u32,
+    },
     /// Which events vaht records, as tracing filter directives: changed to
     /// `directives` if given, back to the filter vaht started with if
     /// `reset`, else just told. Answered with the filter in effect.

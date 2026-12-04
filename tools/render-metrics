@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Measures what moving rendering to its own thread costs, before and after.
+
+Over --seconds, reports for the running vaht: each thread's share of a CPU
+(from /proc/PID/task/*/stat), its resident memory and open file descriptors,
+and, if the log holds `frame composed` lines from that time (switch them on
+with `vaht log-filter info,vaht_compositor::backend::drm::device=trace`),
+the median and 99th percentile of how long a frame took to compose.
+
+  tools/render-metrics [--pid PID] [--seconds N] [--log FILE]
+
+Run it at idle, while scrolling a large client, and during a game, once on
+each side of the change, and compare. Prints to stdout.
+"""
+
+import argparse
+import os
+import pathlib
+import re
+import statistics
+import subprocess
+import sys
+import time
+
+UNITS = {"ns": 1e-6, "µs": 1e-3, "us": 1e-3, "ms": 1.0, "s": 1000.0}
+TOTAL = re.compile(r"total=(\d+(?:\.\d+)?)(ns|µs|us|ms|s)\b")
+
+
+def find_vaht():
+    """The process id of the running compositor: the oldest one named vaht."""
+    out = subprocess.run(
+        ["pgrep", "-xo", "vaht"], capture_output=True, text=True, check=False
+    ).stdout.split()
+    return int(out[0]) if out else None
+
+
+def thread_ticks(pid):
+    """{thread name: CPU clock ticks used so far} for each thread of `pid`."""
+    ticks = {}
+    for task in pathlib.Path(f"/proc/{pid}/task").iterdir():
+        try:
+            stat = (task / "stat").read_text()
+            name = (task / "comm").read_text().strip()
+        except OSError:
+            continue
+        fields = stat[stat.rindex(")") + 2 :].split()
+        # utime and stime are the 14th and 15th fields of the whole line.
+        ticks[f"{name}/{task.name}"] = int(fields[11]) + int(fields[12])
+    return ticks
+
+
+def resident_kib(pid):
+    """The resident memory of `pid`, in KiB."""
+    for line in pathlib.Path(f"/proc/{pid}/status").read_text().splitlines():
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1])
+    return 0
+
+
+def composed_times(log, since):
+    """The milliseconds each `frame composed` line after `since` reports."""
+    times = []
+    for line in log.read_text(errors="replace").splitlines():
+        if "frame composed" not in line or line[:19] < since:
+            continue
+        match = TOTAL.search(line)
+        if match:
+            times.append(float(match.group(1)) * UNITS[match.group(2)])
+    return times
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--pid", type=int)
+    parser.add_argument("--seconds", type=float, default=30)
+    parser.add_argument(
+        "--log", type=pathlib.Path, default=pathlib.Path.home() / ".local/state/vaht/vaht.log"
+    )
+    options = parser.parse_args()
+    pid = options.pid or find_vaht()
+    if pid is None:
+        print("vaht is not running", file=sys.stderr)
+        return 1
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+    before = thread_ticks(pid)
+    time.sleep(options.seconds)
+    after = thread_ticks(pid)
+    ticks_per_second = os.sysconf("SC_CLK_TCK")
+    print(f"vaht {pid} over {options.seconds:g} s")
+    for name, used in sorted(after.items(), key=lambda item: -(item[1] - before.get(item[0], 0))):
+        share = (used - before.get(name, 0)) / ticks_per_second / options.seconds * 100
+        if share >= 0.05:
+            print(f"  {share:5.1f}% of a CPU  {name}")
+    print(f"  resident {resident_kib(pid) / 1024:.0f} MiB, {len(os.listdir(f'/proc/{pid}/fd'))} descriptors")
+    if options.log.exists():
+        times = composed_times(options.log, since)
+        if times:
+            times.sort()
+            p99 = times[min(len(times) - 1, int(len(times) * 0.99))]
+            print(
+                f"  frame composed: {len(times)} frames, "
+                f"median {statistics.median(times):.2f} ms, p99 {p99:.2f} ms"
+            )
+        else:
+            print("  frame composed: none in the log (trace is off, or vaht drew nothing)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

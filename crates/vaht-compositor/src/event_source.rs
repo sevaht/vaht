@@ -74,6 +74,7 @@ pub(crate) mod hold {
         if let Some(skipped) = skipped {
             tracing::warn!(
                 what,
+                thread = std::thread::current().name(),
                 at = at.map(tracing::field::display),
                 took_ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
                 also_slow_since_last = skipped,

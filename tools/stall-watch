@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Says what vaht's main thread is doing while it is stalled, from outside.
+"""Says what one of vaht's threads is doing while it is stalled, from outside.
 
-Samples the main thread's state and kernel wait point (/proc/PID/task/TID/stat
+Samples the thread's state (the main one, which reads input and talks to
+clients, unless --thread names another, such as the render thread) and kernel wait point (/proc/PID/task/TID/stat
 and wchan, which need no special permission) every few milliseconds. Idle,
 vaht waits in do_epoll_wait; a run of samples that is anything else for at
 least --limit milliseconds is a stall, and one line says how long it was and
@@ -18,7 +19,11 @@ A thread that is running was busy on the CPU (drawing, copying); one asleep in a
 kernel function was waiting for it (a GPU fence, a lock, a file). Use it with
 the logs: the stall's time matches a warning in vaht.log.
 
-  tools/stall-watch [--pid PID] [--limit MS] [--interval MS]
+  tools/stall-watch [--pid PID] [--thread NAME] [--limit MS] [--interval MS]
+
+--thread NAME watches the thread whose name (the one `ps -L` and top -H show)
+is NAME, such as vaht-render; every thread but the main one is named for what
+it does. Without it, the main thread is watched.
 
 Costs about a tenth of a percent of a core; run it for a play session, not
 always. Prints one line per stall, to stdout, flushed.
@@ -42,6 +47,18 @@ def find_vaht():
         ["pgrep", "-xo", "vaht"], capture_output=True, text=True, check=False
     ).stdout.split()
     return int(out[0]) if out else None
+
+
+def find_thread(pid, name):
+    """The /proc directory of the thread of process `pid` named `name`, or
+    None if it has none. The main thread is named for the program."""
+    for task in pathlib.Path(f"/proc/{pid}/task").iterdir():
+        try:
+            if (task / "comm").read_text().strip() == name:
+                return task
+        except OSError:
+            continue
+    return None
 
 
 def sample(task):
@@ -68,6 +85,7 @@ def scheduled(task):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pid", type=int)
+    parser.add_argument("--thread", help="the thread's name (default: the main thread)")
     parser.add_argument("--limit", type=float, default=40, help="ms (default 40)")
     parser.add_argument("--interval", type=float, default=3, help="ms (default 3)")
     options = parser.parse_args()
@@ -75,8 +93,15 @@ def main():
     if pid is None:
         print("vaht is not running", file=sys.stderr)
         return 1
-    task = pathlib.Path(f"/proc/{pid}/task/{pid}")
-    print(f"watching vaht {pid}: stalls of {options.limit:g} ms or more", flush=True)
+    if options.thread:
+        task = find_thread(pid, options.thread)
+        if task is None:
+            print(f"vaht {pid} has no thread named {options.thread}", file=sys.stderr)
+            return 1
+    else:
+        task = pathlib.Path(f"/proc/{pid}/task/{pid}")
+    watched = f"thread {options.thread} of vaht" if options.thread else "vaht"
+    print(f"watching {watched} {pid}: stalls of {options.limit:g} ms or more", flush=True)
     began = None
     began_stat = None
     seen = collections.Counter()

@@ -5,6 +5,8 @@ use vaht_ipc::{
     Reply, Request, StyleOptionInfo, WindowInfo, WorkspaceInfo,
 };
 
+use std::time::Duration;
+
 use super::{Answer, IpcClient, IpcHandler, IpcServer};
 use crate::Compositor;
 use crate::WindowId;
@@ -92,6 +94,18 @@ impl Compositor {
             .iter()
             .map(ToString::to_string)
             .collect()
+    }
+
+    /// Answers a request to stall the next frame, if the debug hooks allow.
+    fn stall_render(&mut self, milliseconds: u32) -> Reply {
+        let stall = Duration::from_millis(u64::from(milliseconds));
+        match self.debug_hooks.ask_for_stall(stall) {
+            Ok(()) => {
+                self.schedule_render();
+                Reply::Done {}
+            }
+            Err(message) => Reply::Error { message },
+        }
     }
 
     /// Returns the error for a file that cannot be described yet.
@@ -198,6 +212,7 @@ impl Compositor {
                     message: "this vaht has no log filter to change".to_owned(),
                 },
             },
+            Request::StallRender { milliseconds } => self.stall_render(milliseconds),
             Request::ConfigFiles {} => self.config_files(),
             Request::ConfigSchema { file } => match schema::schema_of(file) {
                 Some(schema) => Reply::ConfigSchema { schema },

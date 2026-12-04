@@ -1,0 +1,66 @@
+//! The rendering invariant: a frame stuck in the GPU driver delays the
+//! picture and nothing else. Input and clients keep their pace while it is.
+
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use vaht_test_support::{HeadlessVaht, TestClient, keys};
+
+/// The executable cargo built for these tests.
+const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
+
+/// How long the frame is stalled for: longer than any NVIDIA lock seen.
+const STALL: Duration = Duration::from_millis(1000);
+
+/// The most all the work done during the stall may take: far less than the
+/// stall, far more than the work needs.
+const BUDGET: Duration = Duration::from_millis(250);
+
+/// The round trips made during the stall.
+const ROUND_TRIPS: usize = 20;
+
+#[test]
+#[ignore = "passes once rendering runs on its own thread"]
+fn a_stalled_frame_does_not_delay_input_or_round_trips() {
+    let vaht = HeadlessVaht::start_with_environment(
+        Path::new(EXECUTABLE),
+        &[],
+        &[("VAHT_DEBUG_HOOKS", "1")],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    client.wait_for_background_work();
+    let asked = Command::new(EXECUTABLE)
+        .args(["stall-render", &STALL.as_millis().to_string()])
+        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
+        .output()
+        .expect("vaht runs");
+    assert!(asked.status.success(), "{asked:?}");
+    vaht.wait_for_logged("render stall begun", 1);
+
+    let started = Instant::now();
+    for _ in 0..ROUND_TRIPS {
+        client.received_keys();
+    }
+    client.press_key(keys::LETTER_T);
+    client.release_key(keys::LETTER_T);
+    let took = started.elapsed();
+
+    assert_eq!(
+        vaht.logged_count("render stall ended"),
+        0,
+        "the work must be done while the frame is still stalled"
+    );
+    assert!(
+        took < BUDGET,
+        "round trips and a key took {took:?} during the stall"
+    );
+    vaht.wait_for_logged("render stall ended", 1);
+    assert_eq!(vaht.logged_count("input waited for vaht"), 0);
+    assert_eq!(
+        vaht.logged_count("thread=\"main\""),
+        0,
+        "the control thread was held up"
+    );
+}

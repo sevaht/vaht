@@ -23,6 +23,7 @@ mod menus;
 mod outputs;
 mod pointer;
 mod presentation;
+mod render_stall;
 mod rules;
 mod sandbox;
 mod settings;

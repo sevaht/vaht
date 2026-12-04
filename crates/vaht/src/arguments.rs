@@ -212,6 +212,13 @@ pub enum LiveCommand {
         /// Tracing filter directives, or `reset`; none prints the filter.
         directives: Option<String>,
     },
+    /// Stalls vaht's next frame, as a GPU driver lock would, to see whether
+    /// input and clients keep up: `vaht stall-render 300`. Needs vaht
+    /// started with `VAHT_DEBUG_HOOKS=1`.
+    StallRender {
+        /// How long the frame stalls, in milliseconds.
+        milliseconds: u32,
+    },
     /// Shows the lines read from standard input as a vaht menu at the
     /// pointer and prints the one the user chooses; exits with 1, printing
     /// nothing, if they close the menu. A dmenu-style chooser: the
@@ -410,6 +417,9 @@ impl LiveCommand {
                     reset,
                 }
             }
+            Self::StallRender { milliseconds } => vaht_ipc::Request::StallRender {
+                milliseconds: *milliseconds,
+            },
             // The items come from standard input ([`crate::message::pick`]).
             Self::Pick { title } => vaht_ipc::Request::Pick {
                 title: title.clone(),

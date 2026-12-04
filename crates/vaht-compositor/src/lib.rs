@@ -25,6 +25,7 @@ mod compositor;
 mod config;
 mod config_banner;
 mod cursor;
+mod debug_hooks;
 mod entry_watch;
 pub mod event_source;
 mod execution;

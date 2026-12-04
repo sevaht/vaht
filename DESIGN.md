@@ -11,6 +11,7 @@ repeating them.
 | [02 Configuration format](docs/design/02-config-format.md) | The TOML files, commands, matchers, bindings, rules, menus, outputs, styles, `vaht import` |
 | [03 Resources and logging](docs/design/03-resources-logging.md) | Ownership guarantees, leak detection, logging and rotation |
 | [04 Smithay mapping](docs/design/04-smithay-mapping.md) | What Smithay provides, what vaht implements, games and media, spike results |
+| [05 Render thread](docs/design/05-render-thread.md) | Why rendering and KMS run on their own thread, the invariant that keeps input and clients from waiting on the GPU, and how it is tested |
 
 ## Workspace
 

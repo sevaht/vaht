@@ -90,6 +90,7 @@ use crate::config::{
 };
 use crate::config_banner::ConfigBanner;
 use crate::cursor::Cursor;
+use crate::debug_hooks::DebugHooks;
 use crate::event_source::{self, EndingSource, EventSource, GpuWait, Timer};
 use crate::execution::{ExecutionContext, Press};
 use crate::focus_target::FocusTarget;
@@ -217,6 +218,8 @@ pub struct Compositor {
     log_rotation: Option<LogRotation>,
     /// Which events are recorded, changed over IPC.
     pub(crate) log_filter: Option<LogFilterHandle>,
+    /// The deliberate misbehaviors tests and hardware runs may ask for.
+    pub(crate) debug_hooks: DebugHooks,
     /// Delayed commands waiting to run.
     delays: Vec<(Delay, Timer<Self>)>,
     /// Where windows were on outputs that left, to go back to them.
@@ -615,6 +618,7 @@ impl Compositor {
             autostart: Autostart::Started,
             log_rotation: options.log_rotation,
             log_filter: options.log_filter,
+            debug_hooks: DebugHooks::from_environment(),
             delays: Vec::new(),
             output_memory: OutputMemory::default(),
             input_emulation: None,
@@ -1918,6 +1922,23 @@ impl Compositor {
         self.backend.schedule_render();
     }
 
+    /// A frame showing nothing of the session went out: the locker hears
+    /// the session is locked, and its surfaces on the outputs `drawn` get
+    /// their frame callbacks.
+    fn confirm_session_lock(&mut self, drawn: &[Output], time: Duration) {
+        if !self.session_lock.is_locked() {
+            return;
+        }
+        self.session_lock.confirm();
+        for (output, surface) in self.session_lock.surfaces() {
+            if drawn.contains(output) {
+                send_frames_surface_tree(surface, output, time, Some(Duration::ZERO), |_, _| {
+                    Some(output.clone())
+                });
+            }
+        }
+    }
+
     /// Draws a frame, then tells the windows and layer surfaces in it that
     /// they were shown; hidden windows get no frame callbacks, so they stop
     /// drawing.
@@ -1960,28 +1981,14 @@ impl Compositor {
         let before_backend = Instant::now();
         let pass = self.backend.render(&scene);
         let backend_took = before_backend.elapsed();
+        self.debug_hooks.stall_if_asked();
         let time = self.start_time.elapsed();
         self.tell_frames_drawn(&scene, &pass.drawn, time);
         self.follow_render_result(pass.result);
         self.note_cleanup_frame();
         // What shows changed, and with it whether idle is inhibited.
         self.refresh_idle_inhibition();
-        // A frame showing nothing of the session went out: the locker
-        // hears the session is locked.
-        if self.session_lock.is_locked() {
-            self.session_lock.confirm();
-            for (output, surface) in self.session_lock.surfaces() {
-                if pass.drawn.contains(output) {
-                    send_frames_surface_tree(
-                        surface,
-                        output,
-                        time,
-                        Some(Duration::ZERO),
-                        |_, _| Some(output.clone()),
-                    );
-                }
-            }
-        }
+        self.confirm_session_lock(&pass.drawn, time);
         // An animated pointer moves on by itself.
         if draws_pointer && self.cursor.is_animated() {
             self.schedule_render();

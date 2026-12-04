@@ -1,0 +1,104 @@
+# 05 — The render thread
+
+*Status: **in progress**. Phase 0 (below) is done; the rest is the plan this
+document records, to be rewritten as each phase lands so that it describes
+what vaht does, not what it will.*
+
+## 1. Why
+
+vaht ran everything on one thread: libinput, Wayland dispatch, window
+management, building the scene (which imports clients' textures with a live
+renderer), the atomic KMS commit, page flips, captures, dmabuf import checks,
+and gamma, mode, VRR and HDR commits. On NVIDIA's proprietary driver (620.73),
+when a game starts or exits the driver holds an internal rwlock (`D` state in
+`os_acquire_rwlock_read`) for 100–300 ms, so every GPU or driver call blocks
+that long, and with it input. A key's *release* then reaches clients late,
+and a client repeating the key by its own clock (kitty typing `gggggame`)
+repeats it. Stalls found one by one were fixed one by one (fences, worker
+threads, closing input devices on a thread); what is left is structural.
+
+## 2. The invariant
+
+> **The control thread never makes a call that can wait on the GPU driver or
+> KMS.** If the driver freezes rendering for 300 ms the screen may stop
+> updating, but input and client round trips continue with no added latency.
+
+The **control thread** (the process's main thread) owns libinput, libseat, udev,
+the Wayland display and every global (the smithay `Output`s included), window
+management, configuration, IPC, CPU painting of panels, and the *scene as data*.
+The **render thread** (`vaht-render`) owns the renderers (`GpuManager` with all
+GPUs: `GlesRenderer` is `!Send`, so it is created there), every `DrmOutput`,
+vblank sources, frame state and throttling, texture caches, captures, dmabuf
+trial imports, and HDR/VRR/gamma/power/mode commits. One thread serves all
+GPUs: cross-GPU copies need one `GpuManager`, and the driver's lock is
+device-wide, so more threads would protect input no better.
+
+The threads talk by typed one-way messages; the control thread waits on the
+render thread only at startup (`Ready`) and shutdown (a bounded join).
+Winit (development, nested) runs the same render code inline on the control
+thread: a documented exception, since its window and EGL surface are bound to
+it.
+
+## 3. How a frame crosses
+
+1. The control thread marks the scene dirty and sends `SceneChanged` once.
+2. When an output is due, the render thread asks for a snapshot
+   (`SnapshotWanted`): a *pull*, so at most one snapshot is in flight and
+   nothing queues during a stall.
+3. The control thread paints panels, takes each surface's render state (its
+   `Buffer`, view, damage, opaque regions, transform, alpha) and each surface's
+   presentation-feedback callbacks into an owned `SceneSnapshot`, and sends it.
+   Geometry and buffer state are read in the same instant, so they agree.
+4. The render thread builds vaht's own elements from the snapshot, imports
+   textures, draws and queues the frame, and reports (`FrameDrawn`, then
+   `FrameShown` at the page flip). The control thread sends every Wayland event
+   in answer (frame callbacks, presentation, dmabuf feedback), except
+   `wl_buffer.release`, sent when the last `Buffer` is dropped wherever that is.
+
+Smithay's `from_surface` is not used on the render thread: it holds the
+surface's mutex across the GPU import, so a stalled import would block the
+control thread's next commit. vaht's own element returns the same
+`UnderlyingStorage::Wayland(&Buffer)`, so direct scanout is kept.
+
+## 4. Shared locks, and how the invariant is checked
+
+| Lock | Can the control thread wait long on it? | Decision |
+|---|---|---|
+| Surface data mutex | no, the render thread never takes it | snapshot on control; `clippy.toml` forbids smithay's importing helpers; a test scans the sources |
+| `MemoryRenderBuffer` mutex | no, never shared | panels cross as immutable pixel data |
+| wayland-backend state mutex | microseconds (`wl_buffer.release`) | accepted |
+| shm pool `RwLock` (held across the GL upload) | only if a client resizes a pool mid-stall | measured on hardware, mitigation ready |
+
+## 5. Testing the invariant
+
+`VAHT_DEBUG_HOOKS=1` allows `vaht stall-render <ms>`, which stalls the next
+frame and logs `render stall begun`/`ended`. The end-to-end test
+`a_stalled_frame_does_not_delay_input_or_round_trips` stalls a frame for a
+second and requires 20 round trips and a key press and release to finish in a
+quarter of that, with no `input waited for vaht` warning and no warning on the
+`main` thread. It is `#[ignore]`d until rendering is on its own thread; it was
+run once before the work and fails, as it must: the round trips wait out the
+stall. On hardware: `tools/stall-watch --thread vaht` and `--thread
+vaht-render`, `tools/render-metrics`, and starting and exiting a game while
+typing.
+
+## 6. Phases
+
+| Phase | What | Status |
+|---|---|---|
+| 0 | Thread names in stall warnings; `stall-watch --thread`; `render-metrics`; the stall hook and the failing test | **done** |
+| 1 | Icons read on the CPU; formats, feedback, capture constraints and gamma size cached, so no protocol handler asks the GPU | planned |
+| 2 | The scene as an owned snapshot, realized into elements by the renderer's side (still one thread) | planned |
+| 3 | The message protocol and `RenderState`, executed inline (asynchronous semantics, one thread) | planned |
+| 4 | `RenderThread` for headless, then DRM; the invariant test enabled | planned |
+| 5 | Hardware verification, measured mitigations, documentation | planned |
+
+## 7. Baseline
+
+Recorded before the change, to compare against (hardware figures are taken
+by the user's session, not by the end-to-end tests):
+
+- Whole test suite (`cargo nextest run --workspace`, 1524 tests, built): 22.9 s.
+- On the NVIDIA machine, game start and exit with OBS capturing: stalls of
+  43–303 ms on the main thread, `input waited for vaht` warnings, and the
+  repeated keys above (see `upstream.md` issue 14).
