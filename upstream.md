@@ -474,19 +474,20 @@ the client in a warning, which Smithay's line does not.
 
 **Symptom.** When a game closes, the compositor's main thread is blocked for
 100-300 ms in whatever GPU call it makes next, so both monitors stop updating
-for that long: a frame's draw (147 ms and 303 ms seen, in `render_frame`) or
+for that long: a frame's draw (113, 147 and 303 ms seen, in `render_frame`) or
 the handling of a screen-capture request (113 ms, from the desktop portal OBS
-captures through). Seen at four game exits (Dark Souls Remastered under
-Proton, Arc Raiders); not otherwise.
+captures through). Dark Souls Remastered under Proton and Arc Raiders; the
+user confirmed the timing at two exits ("the moment I exited").
 
-**What is known.** At the 18:06:25 UTC exit (the user closed Dark Souls from
-its main menu) `tools/stall-watch` sampled vaht's main thread for 126 ms:
-37 of 39 samples in state `D` (uninterruptible sleep) in the kernel function
-`os_acquire_rwlock_read`, which is a lock inside NVIDIA's driver, so the
-thread was waiting, not computing, and vaht's own log put the time in a
-request the portal sent (113 ms), a GPU call. Who holds the lock is
-**unverified**; the timing (every time at a game's exit, the moment its window
-goes) makes the game's GPU contexts being torn down the likely holder.
+**What is known.** `tools/stall-watch` sampled vaht's main thread at two of
+the exits, 126 ms each, once while handling the portal's request and once
+inside a frame's draw: 37 of 39 and 38 of 39 samples in state `D`
+(uninterruptible sleep) in the kernel function `os_acquire_rwlock_read`, a lock
+inside NVIDIA's driver, so the thread was waiting, not computing. The other
+spikes (147 ms, 303 ms) were seen by vaht's own timing at exits before the
+sampler existed, and are the same kind but not sampled. Who holds the lock is
+**unverified**; the timing makes the game's GPU contexts being torn down the
+likely holder.
 
 **To gather before filing.** The lock's holder (a kernel stack of the game's
 process at exit, which needs root: `/proc/PID/stack`), whether it happens with
