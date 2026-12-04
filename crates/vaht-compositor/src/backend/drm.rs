@@ -16,6 +16,7 @@ mod hdr;
 mod input_device;
 mod lease;
 pub(crate) mod plan;
+mod quick_close;
 mod scanout;
 
 use std::collections::HashMap;
@@ -59,6 +60,7 @@ use smithay_drm_extras::drm_scanner::DrmScanResult;
 use self::device::{DeviceContext, GpuDevice, GpuOutputManager};
 use self::lease::{Leases, Leasing};
 use self::plan::{GpuQuirks, Rescan, TopWindow};
+use self::quick_close::QuickClose;
 use self::scanout::Scanout;
 use super::{BackendError, OutputEvent, RenderError, RenderPass};
 use crate::Compositor;
@@ -166,9 +168,10 @@ impl DrmBackend {
         // needs no unsafe code for them (R-X3).
         let gpus = GpuManager::new(GbmGlesBackend::with_context_priority(ContextPriority::High))
             .map_err(|error| BackendError::Gpu(error.to_string()))?;
-        let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
-            session.clone().into(),
-        );
+        let mut libinput =
+            Libinput::new_with_udev(QuickClose::new(
+                LibinputSessionInterface::<LibSeatSession>::from(session.clone()),
+            ));
         libinput
             .udev_assign_seat(&seat)
             .map_err(|()| BackendError::Seat(format!("libinput cannot use seat {seat}")))?;
