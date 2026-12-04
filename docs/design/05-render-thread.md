@@ -106,3 +106,22 @@ by the user's session, not by the end-to-end tests):
 - On the NVIDIA machine, game start and exit with OBS capturing: stalls of
   43–303 ms on the main thread, `input waited for vaht` warnings, and the
   repeated keys above (see `upstream.md` issue 14).
+
+## Phase 3e design note: the render thread may hold `Output`s
+
+`Output`, `DisplayHandle` and `DrmDeviceFd` are `Send` (checked by a test in
+`render.rs`). The DRM move therefore does not need the facts-and-registry
+protocol first drawn up: the render thread scans connectors, makes each
+`Output` and its global, and hands the `Output` to the control thread through
+the mailbox as an `OutputEvent`. It still never reads or writes an `Output`'s
+state after that; transform, scale and mode reach it in each frame's
+`OutputView`, so the control thread stays the only writer.
+
+What stays on the control thread: the seat session, libinput and its LEDs,
+udev events (forwarded as `AddGpu`/`RescanGpu`/`RemoveGpu` with fds the
+control thread opened), explicit sync, and the lease globals.
+
+What needs a new asynchronous exchange: `import_dmabuf` (ticketed trial
+import), `gamma_size` and HDR/VRR support (read at connect, cached with the
+output), `is_scanned_out` (carried in each frame report), lease offers, and
+the quiesce used by tests.

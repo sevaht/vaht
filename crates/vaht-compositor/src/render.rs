@@ -27,3 +27,17 @@ pub(crate) use self::protocol::{
     RenderEvent, RenderRequest,
 };
 pub(crate) use self::thread::RenderThread;
+
+#[cfg(test)]
+mod send_checks {
+    //! What the render thread may hold of the control thread's world.
+
+    const fn is_send<T: Send>() {}
+
+    #[test]
+    fn outputs_and_the_display_handle_can_be_sent_to_the_render_thread() {
+        is_send::<smithay::output::Output>();
+        is_send::<smithay::reexports::wayland_server::DisplayHandle>();
+        is_send::<smithay::backend::drm::DrmDeviceFd>();
+    }
+}
