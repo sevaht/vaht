@@ -92,7 +92,7 @@ typing.
 | 2b | Panels, the pointer and corners as owned pictures, buffered on the renderer's side | **done** |
 | 2c | A frame's contents read into owned, sendable pictures, realized by the renderer's side | **done** |
 | 2d | Presentation feedback queued under tickets, driven by each frame's report | **done** |
-| 2e | Backends take pictures, not the scene (the request side of the protocol) | planned |
+| 2e | Backends and captures ask a `PictureSource` for pictures and never see the scene | **done** |
 | 3 | The message protocol and `RenderState`, executed inline (asynchronous semantics, one thread) | planned |
 | 4 | `RenderThread` for headless, then DRM; the invariant test enabled | planned |
 | 5 | Hardware verification, measured mitigations, documentation | planned |

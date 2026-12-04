@@ -37,7 +37,8 @@ use crate::layers::LayerMaps;
 use crate::readback::{GlAccess, GlTarget, PixelBuffer};
 use crate::resources::{ResourceKind, Tracked};
 use crate::scene::{
-    self, Drawn, OutputElement, Realizer, RenderCaches, Scene, SceneRenderer, WindowPart,
+    self, Drawn, OutputElement, PictureSource, Realizer, RenderCaches, Scene, SceneRenderer,
+    WindowPart,
 };
 use crate::shared_memory::{self, SharedMemoryError};
 use crate::window_manager::WindowId;
@@ -104,10 +105,10 @@ impl CaptureView {
         }
     }
 
-    /// Returns what `scene` shows of this, drawn with `renderer`.
+    /// Returns what `source` shows of this, drawn with `realizer`.
     fn elements<R>(
         &self,
-        scene: &Scene<'_>,
+        source: &dyn PictureSource,
         realizer: &mut Realizer<'_, R>,
     ) -> Vec<OutputElement<R>>
     where
@@ -117,10 +118,10 @@ impl CaptureView {
         match self {
             // Captures are sRGB, as screenshots and streams are viewed,
             // whether or not the output is in HDR.
-            Self::Output(output) => scene
+            Self::Output(output) => source
                 .output_picture(output, ImageDescription::SRGB)
                 .realize(realizer),
-            Self::Window { window, part, .. } => scene
+            Self::Window { window, part, .. } => source
                 .window_picture(*window, *part, self.scale())
                 .realize(realizer),
         }
@@ -180,7 +181,7 @@ impl<Mapping> PendingImage<Mapping> {
 /// drawn or read back.
 pub(crate) fn begin_capture<R, Target>(
     (renderer, textures): (&mut R, &mut RenderCaches<R::TextureId>),
-    scene: &Scene<'_>,
+    source: &dyn PictureSource,
     view: &CaptureView,
 ) -> Result<PendingImage<R::TextureMapping>, CaptureError>
 where
@@ -197,7 +198,7 @@ where
         .create_buffer(Fourcc::Argb8888, buffer_size)
         .map_err(CaptureError::renderer)?;
     let texture = target.gl_name();
-    let elements = view.elements(scene, &mut Realizer::new(renderer, textures));
+    let elements = view.elements(source, &mut Realizer::new(renderer, textures));
     let mut framebuffer = renderer.bind(&mut target).map_err(CaptureError::renderer)?;
     let _drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
     let buffer = texture.and_then(|texture| {
@@ -288,7 +289,7 @@ where
 /// drawn into the buffer.
 pub(crate) fn draw_capture_into<R, Target>(
     (renderer, textures): (&mut R, &mut RenderCaches<R::TextureId>),
-    scene: &Scene<'_>,
+    source: &dyn PictureSource,
     view: &CaptureView,
     target: &mut Target,
 ) -> Result<SyncPoint, CaptureError>
@@ -297,7 +298,7 @@ where
     R::TextureId: Send + Clone + 'static,
     R::Error: Send + Sync + 'static,
 {
-    let elements = view.elements(scene, &mut Realizer::new(renderer, textures));
+    let elements = view.elements(source, &mut Realizer::new(renderer, textures));
     let mut framebuffer = renderer.bind(target).map_err(CaptureError::renderer)?;
     render_view(renderer, &mut framebuffer, &elements, view)
 }
@@ -479,7 +480,7 @@ impl Compositor {
     pub(crate) fn with_capture_scene<T>(
         &mut self,
         draws_pointer: bool,
-        draw: impl FnOnce(&mut crate::backend::Backend, &Scene<'_>) -> T,
+        draw: impl FnOnce(&mut crate::backend::Backend, &dyn PictureSource) -> T,
     ) -> T {
         self.prepare_frames();
         let scene = Scene::new(

@@ -118,6 +118,28 @@ impl<R: Renderer + ImportAll + ImportMem + BlurRenderer + ColorRenderer> SceneRe
 /// it is on one output, in that output's colours.
 pub(crate) type OutputElement<R> = ColorElement<RelocateRenderElement<SceneElement<R>>>;
 
+/// Where renderers get what an output or a window shows, as owned data:
+/// they never read the scene's surfaces themselves.
+pub(crate) trait PictureSource {
+    /// Returns what `output` shows, topmost first, relative to its top left
+    /// corner, in `target`'s colors.
+    fn output_picture(&self, output: &Output, target: ImageDescription) -> Picture;
+
+    /// Returns what window `id` draws itself, at `scale`, as `part` says,
+    /// in sRGB, with the corner of what is shown at the origin.
+    fn window_picture(&self, id: WindowId, part: WindowPart, scale: Scale<f64>) -> Picture;
+}
+
+impl PictureSource for Scene<'_> {
+    fn output_picture(&self, output: &Output, target: ImageDescription) -> Picture {
+        self.output_picture_of(output, target)
+    }
+
+    fn window_picture(&self, id: WindowId, part: WindowPart, scale: Scale<f64>) -> Picture {
+        self.window_picture_of(id, part, scale)
+    }
+}
+
 /// How much of a window a capture of it shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WindowPart {
@@ -522,7 +544,7 @@ impl<'state> Scene<'state> {
 
     /// Returns what `output` shows, topmost first, at its scale and
     /// relative to its top left corner, in `target`'s colors.
-    pub(crate) fn output_picture(&self, output: &Output, target: ImageDescription) -> Picture {
+    fn output_picture_of(&self, output: &Output, target: ImageDescription) -> Picture {
         let scale = output.current_scale().fractional_scale().into();
         let corner: Point<i32, Physical> = Outputs::geometry(output)
             .loc
@@ -590,12 +612,7 @@ impl<'state> Scene<'state> {
     /// Returns what window `id` draws itself, at `scale`, with the corner
     /// of its content at the origin: no frame, nor anything over it, as a
     /// window shared to a stream shows. Nothing for a window not there.
-    pub(crate) fn window_picture(
-        &self,
-        id: WindowId,
-        part: WindowPart,
-        scale: Scale<f64>,
-    ) -> Picture {
+    fn window_picture_of(&self, id: WindowId, part: WindowPart, scale: Scale<f64>) -> Picture {
         let (Some(window), Some(toplevel)) =
             (self.window_manager.window(id), self.toplevels.get(id))
         else {

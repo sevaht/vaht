@@ -21,7 +21,7 @@ use crate::event_source::EventSource;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameCounter, FrameShown, PresentationTickets};
 use crate::resources::ResourceLedger;
-use crate::scene::{self, Realizer, RenderCaches, Scene};
+use crate::scene::{self, PictureSource, Realizer, RenderCaches};
 
 /// A window in a host compositor, shown to vaht's clients as one output.
 pub(crate) struct WinitBackend {
@@ -126,9 +126,9 @@ impl WinitBackend {
     }
 
     /// Draws `scene` into the host window's one output.
-    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
+    pub(crate) fn render(&mut self, source: &dyn PictureSource) -> RenderPass {
         let (mut reports, mut shown) = (Vec::new(), Vec::new());
-        let result = self.draw(scene).map(|(report, frame)| {
+        let result = self.draw(source).map(|(report, frame)| {
             reports.push(report);
             shown.push(frame);
         });
@@ -145,11 +145,14 @@ impl WinitBackend {
     /// # Errors
     ///
     /// Returns an error if the frame could not be drawn or shown.
-    fn draw(&mut self, scene: &Scene<'_>) -> Result<(FrameReport, FrameShown), RenderError> {
+    fn draw(
+        &mut self,
+        source: &dyn PictureSource,
+    ) -> Result<(FrameReport, FrameShown), RenderError> {
         let age = self.graphics.buffer_age().unwrap_or(0);
         let (damage, states) = {
             let (renderer, mut framebuffer) = self.graphics.bind().map_err(RenderError::Bind)?;
-            let elements = scene
+            let elements = source
                 .output_picture(
                     &self.output,
                     crate::color::ImageDescription::of_output(&self.output),

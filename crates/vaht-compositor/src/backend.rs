@@ -37,7 +37,7 @@ use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameShown, PresentationTicket};
 use crate::resources::ResourceLedger;
-use crate::scene::{Scene, SurfaceDmabufFeedback};
+use crate::scene::{PictureSource, SurfaceDmabufFeedback};
 
 /// The environment variables whose presence means a host compositor is
 /// running, so vaht can open a window in it.
@@ -293,11 +293,11 @@ impl Backend {
 
     /// Draws a frame of `scene` on each output that is due, and says which
     /// those were and whether any failed.
-    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
+    pub(crate) fn render(&mut self, source: &dyn PictureSource) -> RenderPass {
         match self {
-            Self::Winit(backend) => backend.render(scene),
-            Self::Headless(backend) => backend.render(scene),
-            Self::Drm(backend) => backend.render(scene),
+            Self::Winit(backend) => backend.render(source),
+            Self::Headless(backend) => backend.render(source),
+            Self::Drm(backend) => backend.render(source),
         }
     }
 
@@ -310,14 +310,14 @@ impl Backend {
     /// Returns why the image could not be made.
     pub(crate) fn begin_capture(
         &mut self,
-        scene: &Scene<'_>,
+        source: &dyn PictureSource,
         view: &CaptureView,
     ) -> Result<PendingCapture, CaptureError> {
         match self {
             Self::Winit(backend) => {
                 let pending = capture::begin_capture::<_, GlesTexture>(
                     backend.capture_target(),
-                    scene,
+                    source,
                     view,
                 )?;
                 let drawn = pending.drawn();
@@ -329,7 +329,7 @@ impl Backend {
             Self::Headless(backend) => {
                 let pending = capture::begin_capture::<_, Image<'static, 'static>>(
                     backend.capture_target(),
-                    scene,
+                    source,
                     view,
                 )?;
                 let drawn = pending.drawn();
@@ -339,7 +339,7 @@ impl Backend {
                 }))
             }
             Self::Drm(backend) => {
-                let pending = backend.begin_capture(scene, view)?;
+                let pending = backend.begin_capture(source, view)?;
                 let drawn = pending.drawn();
                 Ok(PendingCapture::new(drawn, move |backend| match backend {
                     Self::Drm(backend) => backend.finish_capture(pending),
@@ -407,12 +407,12 @@ impl Backend {
     /// buffers.
     pub(crate) fn capture_into(
         &mut self,
-        scene: &Scene<'_>,
+        source: &dyn PictureSource,
         view: &CaptureView,
         dmabuf: &mut Dmabuf,
     ) -> Result<SyncPoint, CaptureError> {
         match self {
-            Self::Drm(backend) => backend.capture_into(scene, view, dmabuf),
+            Self::Drm(backend) => backend.capture_into(source, view, dmabuf),
             Self::Winit(_) | Self::Headless(_) => Err(CaptureError::Draw(
                 "GPU buffers are offered on the DRM backend alone".to_owned(),
             )),

@@ -75,7 +75,7 @@ use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
 use crate::presentation::{FrameShown, PresentationTickets};
 use crate::resources::ResourceLedger;
-use crate::scene::{RenderCaches, Scene};
+use crate::scene::{PictureSource, RenderCaches};
 
 /// The renderers of every GPU.
 type GpuRenderers = GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>;
@@ -809,7 +809,7 @@ impl DrmBackend {
     /// # Errors
     ///
     /// The first error is in the pass; the other outputs are still drawn.
-    pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
+    pub(crate) fn render(&mut self, source: &dyn PictureSource) -> RenderPass {
         let mut drawn = Vec::new();
         let mut reports = Vec::new();
         if !self.is_active {
@@ -840,7 +840,7 @@ impl DrmBackend {
                     continue;
                 }
             };
-            match device.render(&mut renderer, scene, &mut self.tickets) {
+            match device.render(&mut renderer, source, &mut self.tickets) {
                 Ok(frames) => {
                     drawn.extend(frames.drawn);
                     reports.extend(frames.reports);
@@ -1007,14 +1007,14 @@ impl DrmBackend {
     /// Returns why it could not be drawn.
     pub(crate) fn capture_into(
         &mut self,
-        scene: &Scene<'_>,
+        source: &dyn PictureSource,
         view: &CaptureView,
         dmabuf: &mut Dmabuf,
     ) -> Result<SyncPoint, CaptureError> {
         let (mut renderer, textures) = self
             .capture_target()
             .map_err(|error| CaptureError::Draw(error.to_string()))?;
-        capture::draw_capture_into((&mut renderer, textures), scene, view, dmabuf)
+        capture::draw_capture_into((&mut renderer, textures), source, view, dmabuf)
     }
 
     /// Draws `scene` as `output` shows it, for a screenshot, and asks the
@@ -1025,7 +1025,7 @@ impl DrmBackend {
     /// Returns why the image could not be made.
     pub(crate) fn begin_capture(
         &mut self,
-        scene: &Scene<'_>,
+        source: &dyn PictureSource,
         view: &CaptureView,
     ) -> Result<PendingImage<<DrmRenderer<'static> as ExportMem>::TextureMapping>, CaptureError>
     {
@@ -1034,7 +1034,7 @@ impl DrmBackend {
             .map_err(|error| CaptureError::Draw(error.to_string()))?;
         capture::begin_capture::<_, smithay::backend::renderer::gles::GlesTexture>(
             (&mut renderer, textures),
-            scene,
+            source,
             view,
         )
     }

@@ -46,7 +46,7 @@ use crate::gamma::GammaRamps;
 use crate::outputs::{Outputs, OwnedIdentity};
 use crate::presentation::{self, FrameShown, PresentationTicket, PresentationTickets};
 use crate::scene::SurfaceDmabufFeedback;
-use crate::scene::{self, OutputElement, Realizer, RenderCaches, Scene};
+use crate::scene::{self, OutputElement, PictureSource, Realizer, RenderCaches};
 
 /// How a GPU's outputs are driven.
 pub(super) type GpuOutputManager = DrmOutputManager<
@@ -755,7 +755,7 @@ impl GpuDevice {
     pub(super) fn render(
         &mut self,
         renderer: &mut DrmRenderer<'_>,
-        scene: &Scene<'_>,
+        source: &dyn PictureSource,
         tickets: &mut PresentationTickets,
     ) -> Result<DeviceFrames, RenderError> {
         let mut frames = DeviceFrames::default();
@@ -763,7 +763,7 @@ impl GpuDevice {
             if screen.global.is_none() || !screen.is_powered || !screen.frames.is_due() {
                 continue;
             }
-            let report = screen.render(renderer, scene, tickets)?;
+            let report = screen.render(renderer, source, tickets)?;
             if report.ticket.is_none() {
                 frames.unchanged.push(*crtc);
             }
@@ -1015,11 +1015,11 @@ impl Screen {
     fn render(
         &mut self,
         renderer: &mut DrmRenderer<'_>,
-        scene: &Scene<'_>,
+        source: &dyn PictureSource,
         tickets: &mut PresentationTickets,
     ) -> Result<FrameReport, RenderError> {
         let started = Instant::now();
-        let elements = scene
+        let elements = source
             .output_picture(&self.output, ImageDescription::of_output(&self.output))
             .realize(&mut Realizer::new(renderer, &mut self.textures));
         let gathered = started.elapsed();
