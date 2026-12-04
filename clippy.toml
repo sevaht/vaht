@@ -29,4 +29,12 @@ allow-renamed-params-for = [
 # Registrations that bypass vaht's guards would leak (03 §2).
 disallowed-methods = [
     { path = "calloop::LoopHandle::insert_source", reason = "register through vaht_compositor::event_source::EventSource, which unregisters on drop" },
+    # Importing a texture inside Smithay's surface helpers holds the surface's
+    # lock across the GPU call, so a stalled driver stalls every commit the
+    # client makes (docs/design/05-render-thread.md).
+    { path = "smithay::backend::renderer::element::surface::render_elements_from_surface_tree", reason = "takes the surface lock across a GPU import: take a SurfaceSnapshot and import it with a Realizer" },
+    { path = "smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement::from_surface", reason = "takes the surface lock across a GPU import: take a SurfaceSnapshot and import it with a Realizer" },
+    { path = "smithay::backend::renderer::utils::import_surface", reason = "takes the surface lock across a GPU import: take a SurfaceSnapshot and import it with a Realizer" },
+    { path = "smithay::backend::renderer::utils::import_surface_tree", reason = "takes the surface lock across a GPU import: take a SurfaceSnapshot and import it with a Realizer" },
+    { path = "smithay::backend::renderer::element::AsRenderElements::render_elements", reason = "windows, layers and X11 surfaces import under the surface lock: take a SurfaceSnapshot and import it with a Realizer" },
 ]

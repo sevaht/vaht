@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use smithay::backend::renderer::damage::OutputDamageTracker;
-use smithay::backend::renderer::pixman::PixmanRenderer;
+use smithay::backend::renderer::pixman::{PixmanRenderer, PixmanTexture};
 use smithay::backend::renderer::{Bind as _, Renderer as _};
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::calloop::LoopHandle;
@@ -31,12 +31,14 @@ use crate::event_source::Timer;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::FrameCounter;
 use crate::resources::ResourceLedger;
-use crate::scene::{self, Scene};
+use crate::scene::{self, Realizer, Scene, SurfaceTextures};
 
 /// Outputs that exist only in memory.
 pub(crate) struct HeadlessBackend {
     /// The software renderer.
     renderer: PixmanRenderer,
+    /// The textures of the surfaces captures draw.
+    capture_textures: SurfaceTextures<PixmanTexture>,
     /// The outputs, in the order found; at least one at start.
     screens: Vec<Screen>,
     /// The watch on the outputs file, when one names the outputs.
@@ -61,6 +63,8 @@ struct Screen {
     target: Image<'static, 'static>,
     /// Knows what changed since its earlier frames, to redraw only that.
     damage_tracker: OutputDamageTracker,
+    /// The textures of the surfaces it shows.
+    textures: SurfaceTextures<PixmanTexture>,
     /// Its global while it is on: clients see it, and it is drawn.
     global: Option<GlobalId>,
     /// The frames it has shown, which number their presentations.
@@ -132,6 +136,7 @@ impl HeadlessBackend {
         });
         Ok(Self {
             renderer,
+            capture_textures: SurfaceTextures::default(),
             screens,
             _output_file: output_file,
             loop_handle: handle.clone(),
@@ -252,6 +257,13 @@ impl HeadlessBackend {
         &mut self.renderer
     }
 
+    /// Returns the renderer and the textures of the surfaces captures draw.
+    pub(crate) const fn capture_target(
+        &mut self,
+    ) -> (&mut PixmanRenderer, &mut SurfaceTextures<PixmanTexture>) {
+        (&mut self.renderer, &mut self.capture_textures)
+    }
+
     /// Schedules the next frame one refresh interval from now, unless one is
     /// already scheduled.
     pub(crate) fn schedule_render(&mut self) {
@@ -280,6 +292,10 @@ impl HeadlessBackend {
 
     /// Frees textures cached for client buffers that no longer exist.
     pub(crate) fn release_unused_textures(&mut self) {
+        self.capture_textures.drop_dead();
+        for screen in &mut self.screens {
+            screen.textures.drop_dead();
+        }
         if let Err(error) = self.renderer.cleanup_texture_cache() {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,
@@ -395,6 +411,7 @@ impl Screen {
             preferred: size,
             target,
             damage_tracker,
+            textures: SurfaceTextures::default(),
             global: Some(global),
             shown: FrameCounter::default(),
             is_powered: true,
@@ -449,7 +466,7 @@ impl Screen {
             .bind(&mut self.target)
             .map_err(RenderError::BindSoftware)?;
         let elements = scene.output_elements(
-            renderer,
+            &mut Realizer::new(renderer, &mut self.textures),
             &self.output,
             crate::color::ImageDescription::of_output(&self.output),
         );

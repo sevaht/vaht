@@ -23,16 +23,15 @@ mod outline;
 mod panel_texture;
 mod shaped_element;
 mod snap_overlay;
+mod surface_element;
 
 use std::collections::HashMap;
 
+use smithay::backend::renderer::element::Element as _;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
-use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
-use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement};
-use smithay::backend::renderer::element::{AsRenderElements as _, Element as _};
 use smithay::backend::renderer::element::{
     Id, RenderElementStates, default_primary_scanout_output_compare,
 };
@@ -62,6 +61,9 @@ pub(crate) use self::outline::Outline;
 pub(crate) use self::panel_texture::PanelTexture;
 pub(crate) use self::shaped_element::ShapedElement;
 pub(crate) use self::snap_overlay::SnapOverlay;
+pub(crate) use self::surface_element::{
+    Realizer, SurfaceElement, SurfaceSnapshot, SurfaceTextures, TreeLook,
+};
 use crate::color::{Conversion, ImageDescription};
 use crate::config::BlurSettings;
 use crate::config_banner::ConfigBanner;
@@ -86,14 +88,14 @@ smithay::backend::renderer::element::render_elements! {
     /// One drawable part of a frame.
     pub(crate) SceneElement<R> where R: ImportAll + ImportMem + BlurRenderer;
     /// A client surface: a window, one of its subsurfaces, or a popup.
-    Surface = WaylandSurfaceRenderElement<R>,
+    Surface = SurfaceElement<R>,
     /// A panel vaht drew itself, such as a titlebar.
     Panel = MemoryRenderBufferRenderElement<R>,
     /// A plain colored rectangle, such as a border line.
     Solid = SolidColorRenderElement,
     /// A client surface drawn only inside its window's shape (an X11
     /// window's X Shape).
-    Shaped = ShapedElement<WaylandSurfaceRenderElement<R>>,
+    Shaped = ShapedElement<SurfaceElement<R>>,
     /// What is behind part of a surface, blurred, as its program asks.
     Blur = BlurElement,
 }
@@ -332,6 +334,16 @@ impl<'state> Scene<'state> {
         self
     }
 
+    /// Returns how client surfaces are taken at `scale`, as translucent as
+    /// `alpha`.
+    const fn look(scale: Scale<f64>, alpha: f32) -> TreeLook {
+        TreeLook {
+            scale,
+            alpha,
+            kind: Kind::Unspecified,
+        }
+    }
+
     /// Returns the windows shown, from top to bottom, with their toplevels.
     pub(crate) fn windows(
         &self,
@@ -461,7 +473,7 @@ impl<'state> Scene<'state> {
 
     /// Returns the elements to draw at `scale`, topmost first, as damage
     /// tracking expects.
-    fn elements<R>(&self, renderer: &mut R, scale: Scale<f64>) -> Vec<SceneElement<R>>
+    fn elements<R>(&self, realizer: &mut Realizer<'_, R>, scale: Scale<f64>) -> Vec<SceneElement<R>>
     where
         R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
@@ -470,8 +482,9 @@ impl<'state> Scene<'state> {
         // overlay layer.
         let mut elements = self
             .pointer
-            .map(|(cursor, location)| cursor.render_elements(renderer, location, scale))
+            .map(|(cursor, location)| cursor.render_elements(realizer, location, scale))
             .unwrap_or_default();
+        let renderer = realizer.renderer();
         elements.extend(self.drawn.tooltip.render_elements(renderer, scale));
         elements.extend(self.drawn.level_indicator.render_elements(renderer, scale));
         elements.extend(self.drawn.config_banner.render_elements(renderer, scale));
@@ -488,8 +501,11 @@ impl<'state> Scene<'state> {
             // Its geometry is its own; where it is on screen is where X
             // last placed it.
             let origin = window.last_configure().loc.to_physical_precise_round(scale);
-            let surface_elements: Vec<WaylandSurfaceRenderElement<R>> =
-                window.render_elements(renderer, origin, scale, 1.0);
+            let surface_elements = realizer.surfaces(Toplevel::x11_snapshots(
+                window,
+                origin,
+                Self::look(scale, 1.0),
+            ));
             let shape = self
                 .drawn
                 .xwayland
@@ -498,18 +514,22 @@ impl<'state> Scene<'state> {
         }
         self.push_layers(
             &mut elements,
-            renderer,
+            realizer,
             |whole| self.layers_above_windows(whole),
             scale,
         );
-        self.push_windows(&mut elements, renderer, scale, true);
+        self.push_windows(&mut elements, realizer, scale, true);
         elements.extend(
             self.shown_taskbars()
-                .filter_map(|taskbar| taskbar.render_element(renderer, scale)),
+                .filter_map(|taskbar| taskbar.render_element(realizer.renderer(), scale)),
         );
-        self.push_windows(&mut elements, renderer, scale, false);
-        self.push_layers(&mut elements, renderer, |_| &BELOW_WINDOWS, scale);
-        elements.extend(self.drawn.backdrop.render_elements(renderer, scale));
+        self.push_windows(&mut elements, realizer, scale, false);
+        self.push_layers(&mut elements, realizer, |_| &BELOW_WINDOWS, scale);
+        elements.extend(
+            self.drawn
+                .backdrop
+                .render_elements(realizer.renderer(), scale),
+        );
         elements
     }
 
@@ -517,7 +537,7 @@ impl<'state> Scene<'state> {
     /// and relative to its top left corner.
     pub(crate) fn output_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         output: &Output,
         target: ImageDescription,
     ) -> Vec<OutputElement<R>>
@@ -531,9 +551,9 @@ impl<'state> Scene<'state> {
             .to_physical_precise_round(scale);
         let toward_origin = Point::from((-corner.x, -corner.y));
         let elements = if self.drawn.lock.is_locked() {
-            self.lock_elements(renderer, output, corner, scale)
+            self.lock_elements(realizer, output, corner, scale)
         } else {
-            self.elements(renderer, scale)
+            self.elements(realizer, scale)
         };
         self.in_colors_of(elements, target, (toward_origin, scale))
     }
@@ -619,7 +639,7 @@ impl<'state> Scene<'state> {
     /// window shared to a stream shows. None for a window not there.
     pub(crate) fn window_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         id: WindowId,
         part: WindowPart,
         scale: Scale<f64>,
@@ -634,17 +654,17 @@ impl<'state> Scene<'state> {
             return Vec::new();
         };
         if part == WindowPart::Framed {
-            return self.framed_window_elements(renderer, window, toplevel, scale);
+            return self.framed_window_elements(realizer, window, toplevel, scale);
         }
         let offset = window.surface_origin() - window.content_area().loc;
         let origin = offset.to_physical_precise_round(scale);
         // No clip to the window geometry is needed: the capture is the
         // content rectangle, which has the window's geometry at its origin,
         // so whatever lies outside the geometry is outside the capture.
-        let (popups, own) = toplevel.render_elements_apart(renderer, origin, scale, 1.0);
-        let elements: Vec<SceneElement<R>> = popups
+        let (popups, own) = toplevel.surface_snapshots(origin, Self::look(scale, 1.0));
+        let elements: Vec<SceneElement<R>> = realizer
+            .surfaces(popups.into_iter().chain(own).collect())
             .into_iter()
-            .chain(own)
             .map(SceneElement::Surface)
             .collect();
         // A shared window is shown in sRGB, as a stream's viewers see it.
@@ -656,7 +676,7 @@ impl<'state> Scene<'state> {
     /// outer corner is at the origin; in sRGB.
     fn framed_window_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         window: &Window,
         toplevel: &Toplevel,
         scale: Scale<f64>,
@@ -669,11 +689,14 @@ impl<'state> Scene<'state> {
         let origin = window.surface_origin().to_physical_precise_round(scale);
         // As on an output: the window's own surfaces only inside its shape,
         // popups wherever they are, the frame beneath.
-        let (popups, own) = toplevel.render_elements_apart(renderer, origin, scale, 1.0);
-        let mut elements: Vec<SceneElement<R>> =
-            popups.into_iter().map(SceneElement::Surface).collect();
+        let (popups, own) = toplevel.surface_snapshots(origin, Self::look(scale, 1.0));
+        let mut elements: Vec<SceneElement<R>> = realizer
+            .surfaces(popups)
+            .into_iter()
+            .map(SceneElement::Surface)
+            .collect();
         elements.extend(Self::clipped(
-            own,
+            realizer.surfaces(own),
             toplevel.geometry_shape().as_ref(),
             origin,
             scale,
@@ -682,7 +705,7 @@ impl<'state> Scene<'state> {
             elements.extend(self.drawn.frames.render_elements(
                 window.id(),
                 &window.frame_geometry(metrics),
-                renderer,
+                realizer.renderer(),
                 scale,
             ));
         }
@@ -702,7 +725,7 @@ impl<'state> Scene<'state> {
     /// until the locker gives one.
     fn lock_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         output: &Output,
         corner: Point<i32, Physical>,
         scale: Scale<f64>,
@@ -713,19 +736,16 @@ impl<'state> Scene<'state> {
     {
         let mut elements = self
             .pointer
-            .map(|(cursor, location)| cursor.render_elements(renderer, location, scale))
+            .map(|(cursor, location)| cursor.render_elements(realizer, location, scale))
             .unwrap_or_default();
         if let Some(surface) = self.drawn.lock.surface_on(output) {
-            let surface_elements: Vec<WaylandSurfaceRenderElement<R>> =
-                render_elements_from_surface_tree(
-                    renderer,
-                    surface,
-                    corner,
-                    scale,
-                    1.0,
-                    Kind::Unspecified,
-                );
-            elements.extend(surface_elements.into_iter().map(SceneElement::Surface));
+            let snapshots = SurfaceSnapshot::tree(surface, corner, Self::look(scale, 1.0));
+            elements.extend(
+                realizer
+                    .surfaces(snapshots)
+                    .into_iter()
+                    .map(SceneElement::Surface),
+            );
         }
         elements
     }
@@ -736,7 +756,7 @@ impl<'state> Scene<'state> {
     fn push_windows<R>(
         &self,
         elements: &mut Vec<SceneElement<R>>,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         scale: Scale<f64>,
         is_above_dock: bool,
     ) where
@@ -755,13 +775,16 @@ impl<'state> Scene<'state> {
                 // shape): what a client draws outside it, a shadow or a part
                 // of its interface laid out past the size it was given, is
                 // not part of the window.
-                let (popups, surface_elements) = toplevel.render_elements_apart(
-                    renderer,
+                let (popups, surface_snapshots) = toplevel.surface_snapshots(
                     origin,
-                    scale,
-                    self.window_manager.opacity(window),
+                    Self::look(scale, self.window_manager.opacity(window)),
                 );
-                elements.extend(popups.into_iter().map(SceneElement::Surface));
+                elements.extend(
+                    realizer
+                        .surfaces(popups)
+                        .into_iter()
+                        .map(SceneElement::Surface),
+                );
                 let shape = toplevel
                     .x11()
                     .zip(self.drawn.xwayland)
@@ -769,7 +792,7 @@ impl<'state> Scene<'state> {
                     .cloned()
                     .or_else(|| toplevel.geometry_shape());
                 elements.extend(Self::clipped(
-                    surface_elements,
+                    realizer.surfaces(surface_snapshots),
                     shape.as_ref(),
                     origin,
                     scale,
@@ -782,18 +805,18 @@ impl<'state> Scene<'state> {
                         })
                         .map(SceneElement::Blur),
                 );
-                elements.extend(
-                    self.drawn
-                        .backdrop
-                        .piece_element(window.id(), renderer, scale),
-                );
+                elements.extend(self.drawn.backdrop.piece_element(
+                    window.id(),
+                    realizer.renderer(),
+                    scale,
+                ));
             }
             if window.has_frame() {
                 let geometry = window.frame_geometry(metrics);
                 elements.extend(self.drawn.frames.render_elements(
                     window.id(),
                     &geometry,
-                    renderer,
+                    realizer.renderer(),
                     scale,
                 ));
             }
@@ -806,7 +829,7 @@ impl<'state> Scene<'state> {
     /// (relative to the window, whose corner is at `corner`) if the window
     /// is shaped.
     fn clipped<R>(
-        surface_elements: Vec<WaylandSurfaceRenderElement<R>>,
+        surface_elements: Vec<SurfaceElement<R>>,
         shape: Option<&WindowShape>,
         corner: Point<i32, Physical>,
         scale: Scale<f64>,
@@ -968,7 +991,7 @@ impl<'state> Scene<'state> {
     fn push_layers<R>(
         &self,
         elements: &mut Vec<SceneElement<R>>,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         layers_for: impl Fn(Rectangle<i32, Logical>) -> &'static [Layer],
         scale: Scale<f64>,
     ) where
@@ -977,9 +1000,13 @@ impl<'state> Scene<'state> {
     {
         self.layers.each_by_output(layers_for, |surface, origin| {
             let origin = origin.to_physical_precise_round(scale);
-            let surface_elements: Vec<WaylandSurfaceRenderElement<R>> =
-                surface.render_elements(renderer, origin, scale, 1.0);
-            elements.extend(surface_elements.into_iter().map(SceneElement::Surface));
+            let snapshots = SurfaceSnapshot::layer(surface, origin, Self::look(scale, 1.0));
+            elements.extend(
+                realizer
+                    .surfaces(snapshots)
+                    .into_iter()
+                    .map(SceneElement::Surface),
+            );
             elements.extend(
                 BlurElement::beneath(surface.wl_surface(), origin, scale, self.drawn.blur)
                     .map(SceneElement::Blur),

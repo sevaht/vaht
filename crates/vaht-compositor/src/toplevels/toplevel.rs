@@ -13,10 +13,6 @@ use std::time::Duration;
 
 use nix::sys::signal::{self, Signal};
 use nix::unistd::Pid;
-use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
-use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
-use smithay::backend::renderer::element::{AsRenderElements, Kind};
-use smithay::backend::renderer::{ImportAll, Renderer};
 use smithay::desktop::space::SpaceElement as _;
 use smithay::desktop::{PopupManager, Window as SurfaceWindow, WindowSurface, WindowSurfaceType};
 use smithay::output::Output;
@@ -25,7 +21,7 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource as _};
-use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
+use smithay::utils::{Logical, Physical, Point, Rectangle};
 use smithay::wayland::compositor::{get_parent, with_states};
 use smithay::wayland::seat::WaylandFocus as _;
 use smithay::wayland::shell::xdg::dialog::ToplevelDialogHint;
@@ -35,6 +31,7 @@ use smithay::xwayland::X11Surface;
 
 use crate::focus_target::FocusTarget;
 use crate::outputs::Outputs;
+use crate::scene::{SurfaceSnapshot, TreeLook};
 use crate::window_manager::{
     Axes, ClientIcon, CommittedState, Ending, PlacementKind, RequestedState, SizeLimits,
 };
@@ -318,24 +315,14 @@ impl Toplevel {
         is_popup || shape.contains(point)
     }
 
-    /// Returns the elements that draw the window's popups, and, apart, those
-    /// that draw its own surfaces, with the surface origin at `origin`, at
-    /// opacity `alpha`: the popups may lie anywhere, the rest only show
-    /// inside [`Toplevel::geometry_shape`].
-    pub(crate) fn render_elements_apart<R>(
+    /// Takes the window's popups and, apart, its own surfaces, with the
+    /// surface origin at `origin`, as `look` says: the popups may lie
+    /// anywhere, the rest only show inside [`Toplevel::geometry_shape`].
+    pub(crate) fn surface_snapshots(
         &self,
-        renderer: &mut R,
         origin: Point<i32, Physical>,
-        scale: Scale<f64>,
-        alpha: f32,
-    ) -> (
-        Vec<WaylandSurfaceRenderElement<R>>,
-        Vec<WaylandSurfaceRenderElement<R>>,
-    )
-    where
-        R: Renderer + ImportAll,
-        R::TextureId: Clone + 'static,
-    {
+        look: TreeLook,
+    ) -> (Vec<SurfaceSnapshot>, Vec<SurfaceSnapshot>) {
         match self.window.underlying_surface() {
             WindowSurface::Wayland(toplevel) => {
                 let surface = toplevel.wl_surface();
@@ -343,32 +330,35 @@ impl Toplevel {
                     .flat_map(|(popup, popup_offset)| {
                         let offset = (self.window.geometry().loc + popup_offset
                             - popup.geometry().loc)
-                            .to_physical_precise_round(scale);
-                        render_elements_from_surface_tree(
-                            renderer,
-                            popup.wl_surface(),
-                            origin + offset,
-                            scale,
-                            alpha,
-                            Kind::Unspecified,
-                        )
+                            .to_physical_precise_round(look.scale);
+                        SurfaceSnapshot::tree(popup.wl_surface(), origin + offset, look)
                     })
                     .collect();
-                let own = render_elements_from_surface_tree(
-                    renderer,
-                    surface,
-                    origin,
-                    scale,
-                    alpha,
-                    Kind::Unspecified,
-                );
-                (popups, own)
+                (popups, SurfaceSnapshot::tree(surface, origin, look))
             }
-            WindowSurface::X11(_) => (
-                Vec::new(),
-                self.window.render_elements(renderer, origin, scale, alpha),
-            ),
+            WindowSurface::X11(surface) => (Vec::new(), Self::x11_snapshots(surface, origin, look)),
         }
+    }
+
+    /// Takes an X11 window's surfaces, as translucent as its program asks
+    /// (`_NET_WM_WINDOW_OPACITY`) on top of `look`.
+    pub(crate) fn x11_snapshots(
+        surface: &X11Surface,
+        origin: Point<i32, Physical>,
+        mut look: TreeLook,
+    ) -> Vec<SurfaceSnapshot> {
+        let Some(root) = surface.wl_surface() else {
+            return Vec::new();
+        };
+        if let Some(opacity) = surface.opacity() {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a fraction of one fits f32"
+            )]
+            let fraction = (f64::from(opacity) / f64::from(u32::MAX)) as f32;
+            look.alpha *= fraction;
+        }
+        SurfaceSnapshot::tree(&root, origin, look)
     }
 
     /// Lets the client know a frame including it was shown on `output`.

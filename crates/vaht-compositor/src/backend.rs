@@ -291,8 +291,11 @@ impl Backend {
     ) -> Result<PendingCapture, CaptureError> {
         match self {
             Self::Winit(backend) => {
-                let pending =
-                    capture::begin_capture::<_, GlesTexture>(backend.renderer(), scene, view)?;
+                let pending = capture::begin_capture::<_, GlesTexture>(
+                    backend.capture_target(),
+                    scene,
+                    view,
+                )?;
                 let drawn = pending.drawn();
                 Ok(PendingCapture::new(drawn, move |backend| match backend {
                     Self::Winit(backend) => capture::finish_capture(backend.renderer(), pending),
@@ -301,7 +304,7 @@ impl Backend {
             }
             Self::Headless(backend) => {
                 let pending = capture::begin_capture::<_, Image<'static, 'static>>(
-                    backend.renderer(),
+                    backend.capture_target(),
                     scene,
                     view,
                 )?;

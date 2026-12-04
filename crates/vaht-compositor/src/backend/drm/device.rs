@@ -21,6 +21,7 @@ use smithay::backend::drm::{
     DrmDeviceFd, DrmEventMetadata, DrmNode, DrmSurface, NodeType, VrrSupport,
 };
 use smithay::backend::renderer::ImportDma as _;
+use smithay::backend::renderer::multigpu::MultiTexture;
 use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
 use smithay::wayland::dmabuf::DmabufFeedbackBuilder;
 use smithay::desktop::utils::OutputPresentationFeedback;
@@ -45,7 +46,7 @@ use crate::gamma::GammaRamps;
 use crate::outputs::{Outputs, OwnedIdentity};
 use crate::presentation;
 use crate::scene::SurfaceDmabufFeedback;
-use crate::scene::{self, OutputElement, Scene};
+use crate::scene::{self, OutputElement, Realizer, Scene, SurfaceTextures};
 
 /// How a GPU's outputs are driven.
 pub(super) type GpuOutputManager = DrmOutputManager<
@@ -142,6 +143,8 @@ pub(super) struct Screen {
     /// What clients on it are told of buffers, as their surfaces are
     /// scanned out or composited.
     dmabuf_feedback: Option<SurfaceDmabufFeedback>,
+    /// The textures of the surfaces it shows.
+    textures: SurfaceTextures<MultiTexture>,
     /// How the last frame that changed anything reached the monitor.
     scanout: Scanout,
 }
@@ -430,7 +433,6 @@ impl GpuDevice {
         let dmabuf_feedback = drm_output
             .with_compositor(|compositor| Self::dmabuf_feedback(context, compositor.surface()));
         let global = output.create_global::<Compositor>(context.display);
-        let gamma_size = Self::read_gamma_size(&self.manager, crtc);
         tracing::info!(connector = name, mode = ?output_mode, "monitor set up");
         self.screens.insert(
             crtc,
@@ -443,12 +445,13 @@ impl GpuDevice {
                 throttle: None,
                 queued_at: None,
                 is_powered: true,
-                gamma_size,
+                gamma_size: Self::read_gamma_size(&self.manager, crtc),
                 gamma: None,
                 hdr_capability,
                 hdr: HdrMode::Sdr,
                 hdr_refused: None,
                 dmabuf_feedback,
+                textures: SurfaceTextures::default(),
                 scanout: Scanout::default(),
             },
         );
@@ -598,6 +601,13 @@ impl GpuDevice {
             .values()
             .find(|screen| screen.output == *output)
             .map(|screen| screen.scanout)
+    }
+
+    /// Drops the textures of surfaces that are gone from every screen's.
+    pub(super) fn drop_dead_textures(&mut self) {
+        for screen in self.screens.values_mut() {
+            screen.textures.drop_dead();
+        }
     }
 
     /// Returns how many values each of `output`'s gamma ramps has, if it
@@ -997,7 +1007,7 @@ impl Screen {
     ) -> Result<bool, RenderError> {
         let started = Instant::now();
         let elements = scene.output_elements(
-            renderer,
+            &mut Realizer::new(renderer, &mut self.textures),
             &self.output,
             ImageDescription::of_output(&self.output),
         );

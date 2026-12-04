@@ -6,7 +6,7 @@ use std::fmt;
 use smithay::backend::allocator::Format;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::damage::OutputDamageTracker;
-use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{ImportDma as _, Renderer as _};
 use smithay::backend::winit::{self as host_window, WinitEvent, WinitGraphicsBackend};
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
@@ -21,7 +21,7 @@ use crate::event_source::EventSource;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::FrameCounter;
 use crate::resources::ResourceLedger;
-use crate::scene::{self, Scene};
+use crate::scene::{self, Realizer, Scene, SurfaceTextures};
 
 /// A window in a host compositor, shown to vaht's clients as one output.
 pub(crate) struct WinitBackend {
@@ -31,6 +31,10 @@ pub(crate) struct WinitBackend {
     output: Output,
     /// Knows what changed since earlier frames, to redraw only that.
     damage_tracker: OutputDamageTracker,
+    /// The textures of the surfaces it shows.
+    textures: SurfaceTextures<GlesTexture>,
+    /// The textures of the surfaces captures draw.
+    capture_textures: SurfaceTextures<GlesTexture>,
     /// The frames shown, which number their presentations.
     shown: FrameCounter,
     /// The host window's events, registered for as long as the backend lives.
@@ -101,6 +105,8 @@ impl WinitBackend {
             graphics,
             output,
             damage_tracker,
+            textures: SurfaceTextures::default(),
+            capture_textures: SurfaceTextures::default(),
             shown: FrameCounter::default(),
             _events: events,
         })
@@ -134,7 +140,7 @@ impl WinitBackend {
         let (damage, feedback) = {
             let (renderer, mut framebuffer) = self.graphics.bind().map_err(RenderError::Bind)?;
             let elements = scene.output_elements(
-                renderer,
+                &mut Realizer::new(renderer, &mut self.textures),
                 &self.output,
                 crate::color::ImageDescription::of_output(&self.output),
             );
@@ -190,8 +196,17 @@ impl WinitBackend {
         self.graphics.renderer()
     }
 
+    /// Returns the renderer and the textures of the surfaces captures draw.
+    pub(crate) fn capture_target(
+        &mut self,
+    ) -> (&mut GlesRenderer, &mut SurfaceTextures<GlesTexture>) {
+        (self.graphics.renderer(), &mut self.capture_textures)
+    }
+
     /// Frees textures cached for client buffers that no longer exist.
     pub(crate) fn release_unused_textures(&mut self) {
+        self.textures.drop_dead();
+        self.capture_textures.drop_dead();
         if let Err(error) = self.graphics.renderer().cleanup_texture_cache() {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,

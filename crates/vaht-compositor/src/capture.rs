@@ -36,7 +36,9 @@ use crate::color::ImageDescription;
 use crate::layers::LayerMaps;
 use crate::readback::{GlAccess, GlTarget, PixelBuffer};
 use crate::resources::{ResourceKind, Tracked};
-use crate::scene::{self, Drawn, OutputElement, Scene, SceneRenderer, WindowPart};
+use crate::scene::{
+    self, Drawn, OutputElement, Realizer, Scene, SceneRenderer, SurfaceTextures, WindowPart,
+};
 use crate::shared_memory::{self, SharedMemoryError};
 use crate::window_manager::WindowId;
 
@@ -103,7 +105,11 @@ impl CaptureView {
     }
 
     /// Returns what `scene` shows of this, drawn with `renderer`.
-    fn elements<R>(&self, scene: &Scene<'_>, renderer: &mut R) -> Vec<OutputElement<R>>
+    fn elements<R>(
+        &self,
+        scene: &Scene<'_>,
+        realizer: &mut Realizer<'_, R>,
+    ) -> Vec<OutputElement<R>>
     where
         R: SceneRenderer,
         R::TextureId: Send + Clone + 'static,
@@ -111,9 +117,9 @@ impl CaptureView {
         match self {
             // Captures are sRGB, as screenshots and streams are viewed,
             // whether or not the output is in HDR.
-            Self::Output(output) => scene.output_elements(renderer, output, ImageDescription::SRGB),
+            Self::Output(output) => scene.output_elements(realizer, output, ImageDescription::SRGB),
             Self::Window { window, part, .. } => {
-                scene.window_elements(renderer, *window, *part, self.scale())
+                scene.window_elements(realizer, *window, *part, self.scale())
             }
         }
     }
@@ -171,7 +177,7 @@ impl<Mapping> PendingImage<Mapping> {
 /// Returns an error if the output has no mode, or the scene could not be
 /// drawn or read back.
 pub(crate) fn begin_capture<R, Target>(
-    renderer: &mut R,
+    (renderer, textures): (&mut R, &mut SurfaceTextures<R::TextureId>),
     scene: &Scene<'_>,
     view: &CaptureView,
 ) -> Result<PendingImage<R::TextureMapping>, CaptureError>
@@ -189,7 +195,7 @@ where
         .create_buffer(Fourcc::Argb8888, buffer_size)
         .map_err(CaptureError::renderer)?;
     let texture = target.gl_name();
-    let elements = view.elements(scene, renderer);
+    let elements = view.elements(scene, &mut Realizer::new(renderer, textures));
     let mut framebuffer = renderer.bind(&mut target).map_err(CaptureError::renderer)?;
     let _drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
     let buffer = texture.and_then(|texture| {
@@ -279,7 +285,7 @@ where
 /// Returns an error if the output has no mode, or the scene could not be
 /// drawn into the buffer.
 pub(crate) fn draw_capture_into<R, Target>(
-    renderer: &mut R,
+    (renderer, textures): (&mut R, &mut SurfaceTextures<R::TextureId>),
     scene: &Scene<'_>,
     view: &CaptureView,
     target: &mut Target,
@@ -289,7 +295,7 @@ where
     R::TextureId: Send + Clone + 'static,
     R::Error: Send + Sync + 'static,
 {
-    let elements = view.elements(scene, renderer);
+    let elements = view.elements(scene, &mut Realizer::new(renderer, textures));
     let mut framebuffer = renderer.bind(target).map_err(CaptureError::renderer)?;
     render_view(renderer, &mut framebuffer, &elements, view)
 }

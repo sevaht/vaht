@@ -19,13 +19,12 @@ use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::{
     MemoryRenderBuffer, MemoryRenderBufferRenderElement,
 };
-use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::utils::{Logical, Physical, Point, Scale, Transform};
 use smithay::wayland::compositor::with_states;
 
-use crate::scene::{SceneElement, SceneRenderer};
+use crate::scene::{Realizer, SceneElement, SceneRenderer, SurfaceSnapshot, TreeLook};
 
 /// One picture of a cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,7 +338,7 @@ impl Cursor {
     /// coordinates) at `scale`, as last prepared.
     pub(crate) fn render_elements<R>(
         &self,
-        renderer: &mut R,
+        realizer: &mut Realizer<'_, R>,
         location: Point<f64, Logical>,
         scale: Scale<f64>,
     ) -> Vec<SceneElement<R>>
@@ -354,7 +353,7 @@ impl Cursor {
                     return Vec::new();
                 };
                 MemoryRenderBufferRenderElement::from_buffer(
-                    renderer,
+                    realizer.renderer(),
                     (location - *hotspot).to_physical(scale),
                     buffer,
                     None,
@@ -381,17 +380,16 @@ impl Cursor {
                 let corner: Point<i32, Physical> = (location - hotspot.to_f64())
                     .to_physical(scale)
                     .to_i32_round();
-                render_elements_from_surface_tree(
-                    renderer,
-                    surface,
-                    corner,
+                let look = TreeLook {
                     scale,
-                    1.0,
-                    Kind::Cursor,
-                )
-                .into_iter()
-                .map(SceneElement::Surface)
-                .collect()
+                    alpha: 1.0,
+                    kind: Kind::Cursor,
+                };
+                realizer
+                    .surfaces(SurfaceSnapshot::tree(surface, corner, look))
+                    .into_iter()
+                    .map(SceneElement::Surface)
+                    .collect()
             }
         }
     }

@@ -38,7 +38,7 @@ use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface}
 use smithay::backend::renderer::ExportMem;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::multigpu::gbm::GbmGlesBackend;
-use smithay::backend::renderer::multigpu::{GpuManager, MultiRenderer};
+use smithay::backend::renderer::multigpu::{GpuManager, MultiRenderer, MultiTexture};
 use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{ImportDma as _, Renderer as _};
 use smithay::backend::session::libseat::LibSeatSession;
@@ -74,7 +74,7 @@ use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
 use crate::resources::ResourceLedger;
-use crate::scene::Scene;
+use crate::scene::{Scene, SurfaceTextures};
 
 /// The renderers of every GPU.
 type GpuRenderers = GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>;
@@ -113,6 +113,8 @@ pub(crate) struct DrmBackend {
     /// What the primary GPU's renderer can do that clients ask about: read
     /// by [`Self::new`] once the renderer exists, so none only until then.
     capabilities: Option<RenderCapabilities>,
+    /// The textures of the surfaces captures draw, for the primary GPU.
+    capture_textures: SurfaceTextures<MultiTexture>,
     /// Every GPU's headsets offered for lease, kept while vaht runs.
     leases: Leases,
     /// The input devices.
@@ -194,6 +196,7 @@ impl DrmBackend {
             gpus,
             devices: HashMap::new(),
             capabilities: None,
+            capture_textures: SurfaceTextures::default(),
             leases: Leases::new(),
             libinput,
             display: display.clone(),
@@ -918,6 +921,18 @@ impl DrmBackend {
             .any(|device| device.set_hdr(output, request))
     }
 
+    /// Returns the primary GPU's renderer and the textures of the surfaces
+    /// captures draw.
+    fn capture_target(
+        &mut self,
+    ) -> Result<(DrmRenderer<'_>, &mut SurfaceTextures<MultiTexture>), RenderError> {
+        let renderer = self
+            .gpus
+            .single_renderer(&self.primary_render_node)
+            .map_err(|error| RenderError::Hardware(error.to_string()))?;
+        Ok((renderer, &mut self.capture_textures))
+    }
+
     /// Returns the primary GPU's renderer.
     pub(crate) fn renderer(&mut self) -> Result<DrmRenderer<'_>, RenderError> {
         self.gpus
@@ -949,6 +964,10 @@ impl DrmBackend {
 
     /// Frees textures cached for client buffers that no longer exist.
     pub(crate) fn release_unused_textures(&mut self) {
+        self.capture_textures.drop_dead();
+        for device in self.devices.values_mut() {
+            device.drop_dead_textures();
+        }
         if let Ok(mut renderer) = self.renderer()
             && let Err(error) = renderer.cleanup_texture_cache()
         {
@@ -977,10 +996,10 @@ impl DrmBackend {
         view: &CaptureView,
         dmabuf: &mut Dmabuf,
     ) -> Result<SyncPoint, CaptureError> {
-        let mut renderer = self
-            .renderer()
+        let (mut renderer, textures) = self
+            .capture_target()
             .map_err(|error| CaptureError::Draw(error.to_string()))?;
-        capture::draw_capture_into(&mut renderer, scene, view, dmabuf)
+        capture::draw_capture_into((&mut renderer, textures), scene, view, dmabuf)
     }
 
     /// Draws `scene` as `output` shows it, for a screenshot, and asks the
@@ -995,11 +1014,11 @@ impl DrmBackend {
         view: &CaptureView,
     ) -> Result<PendingImage<<DrmRenderer<'static> as ExportMem>::TextureMapping>, CaptureError>
     {
-        let mut renderer = self
-            .renderer()
+        let (mut renderer, textures) = self
+            .capture_target()
             .map_err(|error| CaptureError::Draw(error.to_string()))?;
         capture::begin_capture::<_, smithay::backend::renderer::gles::GlesTexture>(
-            &mut renderer,
+            (&mut renderer, textures),
             scene,
             view,
         )
