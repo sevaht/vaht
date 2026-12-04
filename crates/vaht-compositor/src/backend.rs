@@ -19,7 +19,6 @@ use std::sync::Arc;
 
 use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
-use smithay::reexports::pixman::Image;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::Transform;
 use smithay::wayland::dmabuf::DmabufFeedback;
@@ -30,14 +29,14 @@ pub(crate) use self::drm::{DrmBackend, DrmRenderer};
 pub(crate) use self::headless::HeadlessBackend;
 pub(crate) use self::winit::WinitBackend;
 use crate::Compositor;
-use crate::capture::{self, CaptureError, CaptureView, CapturedImage};
+use crate::capture::{self, CaptureError, CaptureShape, CaptureView, CapturedImage};
 use crate::config::{OutputMode, OutputSettings};
 use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameShown, PresentationTicket};
 use crate::resources::ResourceLedger;
-use crate::scene::{PictureSource, SurfaceDmabufFeedback};
+use crate::scene::{Picture, PictureSource, SurfaceDmabufFeedback};
 
 /// The environment variables whose presence means a host compositor is
 /// running, so vaht can open a window in it.
@@ -119,11 +118,16 @@ pub(crate) enum Backend {
 type FinishCapture = Box<dyn FnOnce(&mut Backend) -> Result<CapturedImage, CaptureError>>;
 
 /// A screenshot drawn, whose pixels the GPU is still delivering.
-pub(crate) struct PendingCapture {
-    /// Takes the pixels from the backend that drew it.
-    finish: FinishCapture,
-    /// When the GPU has drawn it.
-    drawn: SyncPoint,
+pub(crate) enum PendingCapture {
+    /// Drawn here: the GPU is delivering it.
+    Local {
+        /// Takes the pixels from the backend that drew it.
+        finish: FinishCapture,
+        /// When the GPU has drawn it.
+        drawn: SyncPoint,
+    },
+    /// Drawn by the render thread, which says when it is done.
+    Remote(u64),
 }
 
 impl PendingCapture {
@@ -133,17 +137,32 @@ impl PendingCapture {
         drawn: SyncPoint,
         finish: impl FnOnce(&mut Backend) -> Result<CapturedImage, CaptureError> + 'static,
     ) -> Self {
-        Self {
+        Self::Local {
             finish: Box::new(finish),
             drawn,
         }
     }
 
-    /// Returns when the GPU has drawn it: reading its pixels then waits
-    /// for little or nothing.
-    pub(crate) fn drawn(&self) -> SyncPoint {
-        self.drawn.clone()
+    /// Returns capture `ticket`, which the render thread draws.
+    pub(crate) const fn remote(ticket: u64) -> Self {
+        Self::Remote(ticket)
     }
+
+    /// Returns what is waited for before its pixels can be taken.
+    pub(crate) fn readiness(&self) -> Readiness {
+        match self {
+            Self::Local { drawn, .. } => Readiness::Gpu(drawn.clone()),
+            Self::Remote(ticket) => Readiness::Remote(*ticket),
+        }
+    }
+}
+
+/// What a capture is waited for with.
+pub(crate) enum Readiness {
+    /// The GPU reaching a point.
+    Gpu(SyncPoint),
+    /// The render thread saying the capture of this number is done.
+    Remote(u64),
 }
 
 impl Backend {
@@ -164,7 +183,7 @@ impl Backend {
     ) -> Result<Self, BackendError> {
         match choice {
             BackendChoice::Headless => Ok(Self::Headless(Box::new(HeadlessBackend::new(
-                handle, display, ledger,
+                handle, display, ledger, mailbox,
             )?))),
             BackendChoice::Automatic
                 if HOST_DISPLAY_VARIABLES
@@ -301,6 +320,15 @@ impl Backend {
         }
     }
 
+    /// Returns what `view` shows, and how its image is laid out.
+    pub(super) fn captured(
+        source: &dyn PictureSource,
+        view: &CaptureView,
+    ) -> Result<(Picture, CaptureShape), CaptureError> {
+        let shape = view.shape().ok_or(CaptureError::EmptyOutput)?;
+        Ok((view.picture(source), shape))
+    }
+
     /// Draws `scene` as `view` shows it, for a screenshot, and asks for
     /// its pixels without waiting for them: [`Self::finish_capture`] takes
     /// them a frame later, when the GPU is done.
@@ -315,10 +343,11 @@ impl Backend {
     ) -> Result<PendingCapture, CaptureError> {
         match self {
             Self::Winit(backend) => {
+                let (picture, shape) = Self::captured(source, view)?;
                 let pending = capture::begin_capture::<_, GlesTexture>(
                     backend.capture_target(),
-                    source,
-                    view,
+                    picture,
+                    shape,
                 )?;
                 let drawn = pending.drawn();
                 Ok(PendingCapture::new(drawn, move |backend| match backend {
@@ -326,18 +355,7 @@ impl Backend {
                     Self::Headless(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
                 }))
             }
-            Self::Headless(backend) => {
-                let pending = capture::begin_capture::<_, Image<'static, 'static>>(
-                    backend.capture_target(),
-                    source,
-                    view,
-                )?;
-                let drawn = pending.drawn();
-                Ok(PendingCapture::new(drawn, move |backend| match backend {
-                    Self::Headless(backend) => capture::finish_capture(backend.renderer(), pending),
-                    Self::Winit(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
-                }))
-            }
+            Self::Headless(backend) => backend.begin_capture(source, view),
             Self::Drm(backend) => {
                 let pending = backend.begin_capture(source, view)?;
                 let drawn = pending.drawn();
@@ -359,7 +377,30 @@ impl Backend {
         &mut self,
         pending: PendingCapture,
     ) -> Result<CapturedImage, CaptureError> {
-        (pending.finish)(self)
+        match pending {
+            PendingCapture::Local { finish, .. } => finish(self),
+            PendingCapture::Remote(ticket) => match self {
+                Self::Headless(backend) => backend.take_capture(ticket),
+                Self::Winit(_) | Self::Drm(_) => Err(CaptureError::BackendChanged),
+            },
+        }
+    }
+
+    /// Returns whether frames are drawn by another thread, which tells when
+    /// they are: drawing one is asked for, not waited for.
+    pub(crate) const fn draws_on_its_own(&self) -> bool {
+        matches!(self, Self::Headless(_))
+    }
+
+    /// Has the render thread stall for `duration`, if there is one.
+    pub(crate) fn stall_render(&mut self, duration: std::time::Duration) -> bool {
+        match self {
+            Self::Headless(backend) => {
+                backend.stall_render(duration);
+                true
+            }
+            Self::Winit(_) | Self::Drm(_) => false,
+        }
     }
 
     /// Gets ready to be let go of as vaht stops.
@@ -476,6 +517,10 @@ pub enum BackendError {
     /// The in-memory image frames are drawn into could not be created.
     #[error("could not create the in-memory frame image")]
     FrameImage(#[source] smithay::reexports::pixman::CreateFailed),
+
+    /// The render thread could not start.
+    #[error("the render thread could not start: {0}")]
+    RenderThread(String),
 
     /// The window's events could not be registered with the event loop.
     #[error("could not receive the window's events")]

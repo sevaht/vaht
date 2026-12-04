@@ -370,6 +370,16 @@ impl HeadlessVaht {
         self.read_log().matches(text).count()
     }
 
+    /// Returns the lines of vaht's log so far that contain `text`.
+    #[must_use]
+    pub fn logged_lines(&self, text: &str) -> Vec<String> {
+        self.read_log()
+            .lines()
+            .filter(|line| line.contains(text))
+            .map(str::to_owned)
+            .collect()
+    }
+
     /// Waits until vaht has logged `count` client disconnections and then
     /// that it let go of what the clients held ("client resources
     /// released", logged by the frame that drops their last references).

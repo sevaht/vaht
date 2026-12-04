@@ -178,7 +178,9 @@ impl WinitBackend {
         }
         // The host shows the frame when it will; it does not say when.
         let ticket = self.tickets.issue();
-        let shown = self.shown.shown_now(&self.output, ticket);
+        let shown = self
+            .shown
+            .shown_now(crate::presentation::frame_interval(&self.output), ticket);
         let report = FrameReport {
             output: self.output.clone(),
             states,

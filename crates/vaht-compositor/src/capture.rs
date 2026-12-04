@@ -37,8 +37,7 @@ use crate::layers::LayerMaps;
 use crate::readback::{GlAccess, GlTarget, PixelBuffer};
 use crate::resources::{ResourceKind, Tracked};
 use crate::scene::{
-    self, Drawn, OutputElement, PictureSource, Realizer, RenderCaches, Scene, SceneRenderer,
-    WindowPart,
+    self, Drawn, Picture, PictureSource, Realizer, RenderCaches, Scene, SceneRenderer, WindowPart,
 };
 use crate::shared_memory::{self, SharedMemoryError};
 use crate::window_manager::WindowId;
@@ -105,27 +104,39 @@ impl CaptureView {
         }
     }
 
-    /// Returns what `source` shows of this, drawn with `realizer`.
-    fn elements<R>(
-        &self,
-        source: &dyn PictureSource,
-        realizer: &mut Realizer<'_, R>,
-    ) -> Vec<OutputElement<R>>
-    where
-        R: SceneRenderer,
-        R::TextureId: Send + Clone + 'static,
-    {
+    /// Returns how large, how scaled and how turned the image is; none for
+    /// an output with no mode.
+    pub(crate) fn shape(&self) -> Option<CaptureShape> {
+        Some(CaptureShape {
+            size: self.size()?,
+            scale: self.scale(),
+            transform: self.transform(),
+        })
+    }
+
+    /// Returns what `source` shows of this.
+    pub(crate) fn picture(&self, source: &dyn PictureSource) -> Picture {
         match self {
             // Captures are sRGB, as screenshots and streams are viewed,
             // whether or not the output is in HDR.
-            Self::Output(output) => source
-                .output_picture(output, ImageDescription::SRGB)
-                .realize(realizer),
-            Self::Window { window, part, .. } => source
-                .window_picture(*window, *part, self.scale())
-                .realize(realizer),
+            Self::Output(output) => source.output_picture(output, ImageDescription::SRGB),
+            Self::Window { window, part, .. } => {
+                source.window_picture(*window, *part, self.scale())
+            }
         }
     }
+}
+
+/// How a capture's image is laid out: owned, so it can go where the drawing
+/// is done.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CaptureShape {
+    /// Its size, in pixels.
+    pub(crate) size: Size<i32, Physical>,
+    /// How much larger than logical sizes it is drawn.
+    pub(crate) scale: smithay::utils::Scale<f64>,
+    /// How it is turned from upright.
+    pub(crate) transform: Transform,
 }
 
 /// What a capture drew: packed 32-bit rows, ARGB8888 in memory (blue,
@@ -181,8 +192,8 @@ impl<Mapping> PendingImage<Mapping> {
 /// drawn or read back.
 pub(crate) fn begin_capture<R, Target>(
     (renderer, textures): (&mut R, &mut RenderCaches<R::TextureId>),
-    source: &dyn PictureSource,
-    view: &CaptureView,
+    picture: Picture,
+    shape: CaptureShape,
 ) -> Result<PendingImage<R::TextureMapping>, CaptureError>
 where
     R: SceneRenderer + Offscreen<Target> + Bind<Target> + ExportMem + GlAccess,
@@ -190,7 +201,7 @@ where
     R::TextureId: Send + Clone + 'static,
     R::Error: Send + Sync + 'static,
 {
-    let size = view.size().ok_or(CaptureError::EmptyOutput)?;
+    let size = shape.size;
     let width = usize::try_from(size.w).map_err(|_negative| CaptureError::EmptyOutput)?;
     let height = usize::try_from(size.h).map_err(|_negative| CaptureError::EmptyOutput)?;
     let buffer_size: Size<i32, smithay::utils::Buffer> = (size.w, size.h).into();
@@ -198,9 +209,9 @@ where
         .create_buffer(Fourcc::Argb8888, buffer_size)
         .map_err(CaptureError::renderer)?;
     let texture = target.gl_name();
-    let elements = view.elements(source, &mut Realizer::new(renderer, textures));
+    let elements = picture.realize(&mut Realizer::new(renderer, textures));
     let mut framebuffer = renderer.bind(&mut target).map_err(CaptureError::renderer)?;
-    let _drawn = render_view(renderer, &mut framebuffer, &elements, view)?;
+    let _drawn = render_view(renderer, &mut framebuffer, &elements, shape)?;
     let buffer = texture.and_then(|texture| {
         renderer
             .with_gl(|gl| PixelBuffer::start(gl, texture, (size.w, size.h)))?
@@ -289,8 +300,8 @@ where
 /// drawn into the buffer.
 pub(crate) fn draw_capture_into<R, Target>(
     (renderer, textures): (&mut R, &mut RenderCaches<R::TextureId>),
-    source: &dyn PictureSource,
-    view: &CaptureView,
+    picture: Picture,
+    shape: CaptureShape,
     target: &mut Target,
 ) -> Result<SyncPoint, CaptureError>
 where
@@ -298,9 +309,9 @@ where
     R::TextureId: Send + Clone + 'static,
     R::Error: Send + Sync + 'static,
 {
-    let elements = view.elements(source, &mut Realizer::new(renderer, textures));
+    let elements = picture.realize(&mut Realizer::new(renderer, textures));
     let mut framebuffer = renderer.bind(target).map_err(CaptureError::renderer)?;
-    render_view(renderer, &mut framebuffer, &elements, view)
+    render_view(renderer, &mut framebuffer, &elements, shape)
 }
 
 /// Draws `elements` of `view` into `framebuffer`, turned as it is;
@@ -309,14 +320,13 @@ fn render_view<R, Element>(
     renderer: &mut R,
     framebuffer: &mut R::Framebuffer<'_>,
     elements: &[Element],
-    view: &CaptureView,
+    shape: CaptureShape,
 ) -> Result<SyncPoint, CaptureError>
 where
     R: Renderer,
     Element: RenderElement<R>,
 {
-    let size = view.size().ok_or(CaptureError::EmptyOutput)?;
-    let mut tracker = OutputDamageTracker::new(size, view.scale(), view.transform());
+    let mut tracker = OutputDamageTracker::new(shape.size, shape.scale, shape.transform);
     let result = tracker
         .render_output(renderer, framebuffer, 0, elements, scene::BACKGROUND_COLOR)
         .map_err(|error| CaptureError::Draw(error.to_string()))?;
@@ -458,10 +468,10 @@ impl ImageCopyCaptureHandler for Compositor {
             });
             match begun {
                 Ok(pending) => {
-                    let drawn = pending.drawn();
-                    self.when_gpu_done(
+                    let readiness = pending.readiness();
+                    self.when_capture_done(
                         "a screen sharing frame (shared memory)",
-                        &drawn,
+                        readiness,
                         move |state| {
                             let image = state.backend.finish_capture(pending);
                             ScreenCapture::fill(frame, image, transform, time);

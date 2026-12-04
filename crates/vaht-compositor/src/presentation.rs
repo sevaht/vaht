@@ -34,7 +34,7 @@ pub(crate) fn frame_interval(output: &Output) -> Duration {
 }
 
 /// Returns the time between refreshes at `millihertz`.
-fn interval_at(millihertz: u64) -> Duration {
+pub(crate) fn interval_at(millihertz: u64) -> Duration {
     Duration::from_nanos(1_000_000_000_000 / millihertz.max(1))
 }
 
@@ -143,14 +143,19 @@ pub(crate) struct FrameCounter {
 }
 
 impl FrameCounter {
-    /// Returns that the frame of `ticket` showed now on `output`.
-    pub(crate) fn shown_now(&mut self, output: &Output, ticket: PresentationTicket) -> FrameShown {
+    /// Returns that the frame of `ticket` showed now on an output refreshing
+    /// every `interval`.
+    pub(crate) fn shown_now(
+        &mut self,
+        interval: Duration,
+        ticket: PresentationTicket,
+    ) -> FrameShown {
         self.shown = self.shown.wrapping_add(1);
         FrameShown {
             ticket,
             time: now(),
             sequence: self.shown,
-            interval: frame_interval(output),
+            interval,
             is_variable: false,
             kind: Kind::empty(),
         }

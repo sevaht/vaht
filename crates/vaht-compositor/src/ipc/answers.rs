@@ -101,6 +101,11 @@ impl Compositor {
         let stall = Duration::from_millis(u64::from(milliseconds));
         match self.debug_hooks.ask_for_stall(stall) {
             Ok(()) => {
+                if self.backend.draws_on_its_own()
+                    && let Some(stall) = self.debug_hooks.take_stall()
+                {
+                    self.backend.stall_render(stall);
+                }
                 self.schedule_render();
                 Reply::Done {}
             }

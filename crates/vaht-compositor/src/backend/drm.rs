@@ -1014,7 +1014,8 @@ impl DrmBackend {
         let (mut renderer, textures) = self
             .capture_target()
             .map_err(|error| CaptureError::Draw(error.to_string()))?;
-        capture::draw_capture_into((&mut renderer, textures), source, view, dmabuf)
+        let (picture, shape) = super::Backend::captured(source, view)?;
+        capture::draw_capture_into((&mut renderer, textures), picture, shape, dmabuf)
     }
 
     /// Draws `scene` as `output` shows it, for a screenshot, and asks the
@@ -1032,10 +1033,11 @@ impl DrmBackend {
         let (mut renderer, textures) = self
             .capture_target()
             .map_err(|error| CaptureError::Draw(error.to_string()))?;
+        let (picture, shape) = super::Backend::captured(source, view)?;
         capture::begin_capture::<_, smithay::backend::renderer::gles::GlesTexture>(
             (&mut renderer, textures),
-            source,
-            view,
+            picture,
+            shape,
         )
     }
 

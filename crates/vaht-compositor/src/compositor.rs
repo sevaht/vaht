@@ -39,6 +39,7 @@ use smithay::backend::input::{
 };
 use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::utils::with_renderer_surface_state;
+use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::desktop::utils::send_frames_surface_tree;
 use smithay::desktop::{
     PopupKind, PopupManager, find_popup_root_surface, get_popup_toplevel_coords,
@@ -70,7 +71,9 @@ use vaht_ui::Typesetter;
 use crate::backend::{
     Backend, BackendChoice, BackendError, OutputEvent, PendingCapture, TopWindow, virtual_terminal,
 };
-use crate::backend::{FrameReport, RenderError};
+use std::collections::HashMap;
+
+use crate::backend::{FrameReport, Readiness, RenderError, RenderPass};
 use crate::backlight::BrightnessChange;
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
@@ -118,8 +121,9 @@ use crate::output_memory::OutputMemory;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
 use crate::pointer_lock::{self, PointerHold};
-use crate::presentation::PresentationQueue;
+use crate::presentation::{PresentationQueue, PresentationTicket};
 use crate::protocols::{OutputControls, ProtocolStates};
+use crate::render::RenderEvent;
 use crate::render_failures::{FailureResponse, RenderFailures};
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{
@@ -224,6 +228,8 @@ pub struct Compositor {
     pub(crate) debug_hooks: DebugHooks,
     /// The presentation feedback of frames sent to outputs and not shown yet.
     presentation: PresentationQueue,
+    /// What waits for the render thread's captures, by capture.
+    capture_waiters: HashMap<u64, CaptureWaiter>,
     /// Reads windows' icons out of their clients' memory, on the CPU.
     icon_reader: IconReader,
     /// Delayed commands waiting to run.
@@ -626,6 +632,7 @@ impl Compositor {
             log_filter: options.log_filter,
             debug_hooks: DebugHooks::from_environment(),
             presentation: PresentationQueue::default(),
+            capture_waiters: HashMap::new(),
             icon_reader: IconReader::new(),
             delays: Vec::new(),
             output_memory: OutputMemory::default(),
@@ -1936,19 +1943,20 @@ impl Compositor {
     /// buffers suit the output now, and keeps the feedback of the frame sent
     /// to it until the frame shows.
     fn follow_frames_drawn(
-        presentation: &mut PresentationQueue,
         scene: &Scene<'_>,
         reports: Vec<FrameReport>,
-    ) {
+    ) -> Vec<(PresentationTicket, OutputPresentationFeedback)> {
+        let mut waiting = Vec::new();
         for report in reports {
             if let Some(dmabuf_feedback) = &report.dmabuf_feedback {
                 scene.send_dmabuf_feedback(&report.output, dmabuf_feedback);
             }
             if let Some(ticket) = report.ticket {
                 let feedback = scene.presentation_feedback(&report.output, &report.states);
-                presentation.wait(ticket, feedback);
+                waiting.push((ticket, feedback));
             }
         }
+        waiting
     }
 
     /// A frame showing nothing of the session went out: the locker hears
@@ -2010,13 +2018,30 @@ impl Compositor {
         let before_backend = Instant::now();
         let pass = self.backend.render(&scene);
         let backend_took = before_backend.elapsed();
+        if self.backend.draws_on_its_own() {
+            return;
+        }
         self.debug_hooks.stall_if_asked();
+        self.complete_frame(pass, (started, prepared, backend_took));
+    }
+
+    /// Follows a frame the backend drew: tells clients, the monitors' and
+    /// the session lock's followers, and does what is due after a frame.
+    pub(crate) fn complete_frame(
+        &mut self,
+        pass: RenderPass,
+        (started, prepared, backend_took): (Instant, Duration, Duration),
+    ) {
+        let draws_pointer = self.backend.draws_pointer();
         let time = self.start_time.elapsed();
-        Self::follow_frames_drawn(&mut self.presentation, &scene, pass.reports);
+        let waiting = Self::follow_frames_drawn(&self.scene(), pass.reports);
+        for (ticket, feedback) in waiting {
+            self.presentation.wait(ticket, feedback);
+        }
         for shown in pass.shown {
             self.presentation.report(shown);
         }
-        self.tell_frames_drawn(&scene, &pass.drawn, time);
+        self.tell_frames_drawn(&self.scene(), &pass.drawn, time);
         self.follow_render_result(pass.result);
         self.note_cleanup_frame();
         // What shows changed, and with it whether idle is inhibited.
@@ -2071,6 +2096,55 @@ impl Compositor {
         // The first frame is out: now text is laid out once in each typeface.
         if std::mem::take(&mut self.due_later.fonts_warm) {
             self.warm_fonts();
+        }
+    }
+
+    /// Follows what the render thread says.
+    pub(crate) fn follow_render_event(&mut self, event: RenderEvent) {
+        match event {
+            RenderEvent::SnapshotWanted { frame, outputs } => {
+                if let Backend::Headless(backend) = &mut self.backend {
+                    backend.pictures_wanted(frame, outputs);
+                    self.render();
+                }
+            }
+            RenderEvent::FrameDrawn(done) => {
+                let started = Instant::now();
+                if let Backend::Headless(backend) = &mut self.backend {
+                    let pass = backend.drawn(*done);
+                    self.complete_frame(pass, (started, Duration::ZERO, Duration::ZERO));
+                }
+            }
+            RenderEvent::CaptureDone { ticket, result } => {
+                if let Backend::Headless(backend) = &mut self.backend {
+                    backend.capture_done(ticket, result);
+                }
+                if let Some(then) = self.capture_waiters.remove(&ticket) {
+                    then(self);
+                }
+            }
+            RenderEvent::Stopped => {
+                if self.is_running {
+                    tracing::error!("the render thread stopped");
+                    self.is_running = false;
+                }
+            }
+        }
+    }
+
+    /// Runs `then` once capture `pending` is ready to be taken: once the
+    /// GPU has drawn it, or the render thread says it is.
+    pub(crate) fn when_capture_done(
+        &mut self,
+        name: &'static str,
+        readiness: Readiness,
+        then: impl FnOnce(&mut Self) + 'static,
+    ) {
+        match readiness {
+            Readiness::Remote(ticket) => {
+                self.capture_waiters.insert(ticket, Box::new(then));
+            }
+            Readiness::Gpu(point) => self.when_gpu_done(name, &point, then),
         }
     }
 
@@ -3943,9 +4017,9 @@ impl Compositor {
 
     /// Returns each placed window's icon at the size a menu item shows it;
     /// none if the settings want no icons in menus.
-    fn window_icons_for_menus(&mut self) -> std::collections::HashMap<WindowId, vaht_ui::Icon> {
+    fn window_icons_for_menus(&mut self) -> HashMap<WindowId, vaht_ui::Icon> {
         if !self.config.settings.menus.icons || !self.config.settings.menus.window_icons {
-            return std::collections::HashMap::new();
+            return HashMap::new();
         }
         let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
         self.window_manager
@@ -3960,13 +4034,13 @@ impl Compositor {
     fn named_icons_for_menus(
         &mut self,
         (extra, extra_inferred): (&[&str], &[InferredIcon]),
-    ) -> std::collections::HashMap<String, vaht_ui::Icon> {
+    ) -> HashMap<String, vaht_ui::Icon> {
         if !self.config.settings.menus.icons {
-            return std::collections::HashMap::new();
+            return HashMap::new();
         }
         let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
         let directory = self.config_source.directory();
-        let mut found: std::collections::HashMap<String, vaht_ui::Icon> = self
+        let mut found: HashMap<String, vaht_ui::Icon> = self
             .config
             .menus
             .icons()
@@ -4506,8 +4580,8 @@ impl Compositor {
             file_name,
             pending,
         };
-        let drawn = job.pending.drawn();
-        self.when_gpu_done("a screenshot's pixels", &drawn, move |state| {
+        let readiness = job.pending.readiness();
+        self.when_capture_done("a screenshot's pixels", readiness, move |state| {
             state.finish_screenshot(job);
         });
     }
@@ -5137,6 +5211,9 @@ struct DueLater {
     fonts_warm: bool,
 }
 
+/// What runs when the render thread says a capture is done.
+type CaptureWaiter = Box<dyn FnOnce(&mut Compositor)>;
+
 /// A screenshot drawn, whose pixels are on their way.
 enum PendingShots {
     /// A window's.
@@ -5146,14 +5223,15 @@ enum PendingShots {
 }
 
 impl PendingShots {
-    /// Returns when the GPU has drawn all of it: its last part, drawn after
-    /// the others by the same renderer.
-    fn drawn(&self) -> SyncPoint {
+    /// Returns what is waited for before all of it is drawn: its last part,
+    /// drawn after the others by the same renderer.
+    fn readiness(&self) -> Readiness {
         match self {
-            Self::Window(image) => image.drawn(),
-            Self::Outputs(parts) => parts
-                .last()
-                .map_or_else(SyncPoint::signaled, |part| part.image.drawn()),
+            Self::Window(image) => image.readiness(),
+            Self::Outputs(parts) => parts.last().map_or_else(
+                || Readiness::Gpu(SyncPoint::signaled()),
+                |part| part.image.readiness(),
+            ),
         }
     }
 }

@@ -59,6 +59,7 @@ mod pointing_devices;
 mod presentation;
 mod protocols;
 mod readback;
+mod render;
 mod render_failures;
 pub mod resources;
 mod scene;

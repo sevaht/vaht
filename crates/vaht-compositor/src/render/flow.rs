@@ -1,0 +1,175 @@
+//! When the render thread asks for a frame: a model with no thread in it.
+//!
+//! The scene changes (the control thread says so), a frame is asked for one
+//! refresh interval later, and the next is not asked for until the one in
+//! flight has been drawn.
+
+use super::FrameId;
+
+/// What the render thread is to do next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlowAction {
+    /// Nothing.
+    Nothing,
+    /// Wait one refresh interval, then say it is time.
+    ArmTimer,
+    /// Ask the control thread for the pictures of frame `FrameId`.
+    AskForSnapshot(FrameId),
+}
+
+/// Where a frame is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// No frame is wanted.
+    Idle,
+    /// A frame is wanted, and the timer for it runs.
+    Armed,
+    /// The pictures of the frame were asked for, and are not here yet.
+    Awaiting(FrameId),
+    /// The pictures are here, and are being drawn.
+    Drawing(FrameId),
+}
+
+/// The frame being asked for, and whether another is wanted after it.
+#[derive(Debug)]
+pub(crate) struct FrameFlow {
+    /// Where the frame is.
+    stage: Stage,
+    /// Whether the scene changed since the frame in flight was asked for.
+    is_dirty: bool,
+    /// The number of the next frame.
+    next: u64,
+}
+
+impl Default for FrameFlow {
+    fn default() -> Self {
+        Self {
+            stage: Stage::Idle,
+            is_dirty: false,
+            next: 1,
+        }
+    }
+}
+
+impl FrameFlow {
+    /// The scene changed.
+    pub(crate) fn scene_changed(&mut self) -> FlowAction {
+        match self.stage {
+            Stage::Idle => {
+                self.stage = Stage::Armed;
+                FlowAction::ArmTimer
+            }
+            Stage::Armed => FlowAction::Nothing,
+            Stage::Awaiting(_) | Stage::Drawing(_) => {
+                self.is_dirty = true;
+                FlowAction::Nothing
+            }
+        }
+    }
+
+    /// The timer ran out.
+    pub(crate) fn timer_fired(&mut self) -> FlowAction {
+        if self.stage != Stage::Armed {
+            return FlowAction::Nothing;
+        }
+        let frame = FrameId::new(self.next);
+        self.next = self.next.wrapping_add(1);
+        self.stage = Stage::Awaiting(frame);
+        FlowAction::AskForSnapshot(frame)
+    }
+
+    /// The pictures of `frame` arrived; returns whether they are the ones
+    /// asked for (any others are stale, and are dropped).
+    pub(crate) fn pictures_arrived(&mut self, frame: FrameId) -> bool {
+        if self.stage == Stage::Awaiting(frame) {
+            self.stage = Stage::Drawing(frame);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The frame in flight was drawn, or could not be.
+    pub(crate) fn frame_finished(&mut self) -> FlowAction {
+        self.stage = Stage::Idle;
+        if std::mem::take(&mut self.is_dirty) {
+            self.scene_changed()
+        } else {
+            FlowAction::Nothing
+        }
+    }
+
+    /// Returns whether a frame is wanted, asked for or being drawn.
+    #[cfg(test)]
+    pub(crate) fn is_busy(&self) -> bool {
+        self.stage != Stage::Idle
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_arms_the_timer_once() {
+        let mut flow = FrameFlow::default();
+        assert_eq!(flow.scene_changed(), FlowAction::ArmTimer);
+        assert_eq!(flow.scene_changed(), FlowAction::Nothing);
+        assert!(flow.is_busy());
+    }
+
+    #[test]
+    fn the_timer_asks_for_the_next_numbered_frame() {
+        let mut flow = FrameFlow::default();
+        flow.scene_changed();
+        assert_eq!(
+            flow.timer_fired(),
+            FlowAction::AskForSnapshot(FrameId::new(1))
+        );
+        assert!(flow.pictures_arrived(FrameId::new(1)));
+        assert_eq!(flow.frame_finished(), FlowAction::Nothing);
+        flow.scene_changed();
+        assert_eq!(
+            flow.timer_fired(),
+            FlowAction::AskForSnapshot(FrameId::new(2))
+        );
+    }
+
+    #[test]
+    fn a_timer_nobody_wanted_asks_for_nothing() {
+        let mut flow = FrameFlow::default();
+        assert_eq!(flow.timer_fired(), FlowAction::Nothing);
+    }
+
+    #[test]
+    fn pictures_that_were_not_asked_for_are_stale() {
+        let mut flow = FrameFlow::default();
+        flow.scene_changed();
+        flow.timer_fired();
+        assert!(!flow.pictures_arrived(FrameId::new(9)));
+        assert!(flow.pictures_arrived(FrameId::new(1)));
+        assert!(!flow.pictures_arrived(FrameId::new(1)), "and only once");
+    }
+
+    #[test]
+    fn a_change_while_a_frame_is_in_flight_wants_another_after_it() {
+        let mut flow = FrameFlow::default();
+        flow.scene_changed();
+        flow.timer_fired();
+        assert_eq!(flow.scene_changed(), FlowAction::Nothing, "asked for");
+        flow.pictures_arrived(FrameId::new(1));
+        assert_eq!(flow.scene_changed(), FlowAction::Nothing, "drawing");
+        assert_eq!(flow.frame_finished(), FlowAction::ArmTimer);
+        assert!(flow.is_busy());
+    }
+
+    #[test]
+    fn a_finished_frame_with_no_change_leaves_nothing_wanted() {
+        let mut flow = FrameFlow::default();
+        flow.scene_changed();
+        flow.timer_fired();
+        flow.pictures_arrived(FrameId::new(1));
+        assert_eq!(flow.frame_finished(), FlowAction::Nothing);
+        assert!(!flow.is_busy());
+    }
+}

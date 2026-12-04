@@ -303,11 +303,9 @@ impl Compositor {
         match self.shared_memory_picture(&view, data.draws_pointer) {
             Ok(Picture::Kept(image)) => report(write(&image)),
             Ok(Picture::Coming { pending, keep_as }) => {
-                let drawn = pending.drawn();
-                self.when_gpu_done(
-                    "a screen copy (shared memory)",
-                    &drawn,
-                    move |state| match state.backend.finish_capture(pending) {
+                let readiness = pending.readiness();
+                self.when_capture_done("a screen copy (shared memory)", readiness, move |state| {
+                    match state.backend.finish_capture(pending) {
                         Ok(image) => {
                             let image = Arc::new(image);
                             if let Some((name, changes)) = keep_as {
@@ -322,8 +320,8 @@ impl Compositor {
                             report(write(&image));
                         }
                         Err(error) => report(Err(error)),
-                    },
-                );
+                    }
+                });
             }
             Err(error) => report(Err(error)),
         }
