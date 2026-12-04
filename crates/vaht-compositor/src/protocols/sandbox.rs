@@ -29,15 +29,16 @@ impl SecurityContextHandler for Compositor {
             source,
             move |stream, (), compositor: &mut Self| {
                 let state = ClientState::sandboxed(&compositor.ledger, context.clone());
-                if let Err(error) = compositor
+                match compositor
                     .display_handle
                     .clone()
                     .insert_client(stream, std::sync::Arc::new(state))
                 {
-                    tracing::warn!(
+                    Ok(client) => compositor.clients.add(client),
+                    Err(error) => tracing::warn!(
                         error = &error as &dyn std::error::Error,
                         "could not accept a sandboxed client"
-                    );
+                    ),
                 }
             },
         );

@@ -785,6 +785,10 @@ impl TestClient {
     /// compositor does with it. Returns whether the connection to vaht
     /// survived: Smithay ends it with the protocol error when the toplevel
     /// is still there, and with the toplevel gone has no one to tell.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht does not offer `xdg_wm_base`.
     pub fn commit_a_buffer_before_acknowledging(&mut self, destroys_the_toplevel: bool) -> bool {
         let handle = self.queue.handle();
         let surface = self.state.compositor.create_surface(&handle);

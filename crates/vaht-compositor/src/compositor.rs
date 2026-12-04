@@ -302,6 +302,8 @@ pub struct Compositor {
     /// How many clients were connected at the last cleanup; fewer now means
     /// some left, and what they held must be let go.
     connected_clients: usize,
+    /// The connected clients, whose requests are handled one at a time.
+    pub(crate) clients: crate::client::ClientRoster,
     /// How many more frames are to be drawn before what a client that left
     /// held counts as let go ([`Self::CLEANUP_FRAMES`]).
     cleanup_frames_due: u8,
@@ -410,9 +412,18 @@ impl Compositor {
         self.follow_pick();
         self.settle();
         let before_clients = Instant::now();
+        let mut roster = std::mem::take(&mut self.clients);
+        let handled = roster.handle_requests(display, self);
+        // Clients that connected while handling any are in `self.clients`.
+        roster.absorb(std::mem::take(&mut self.clients));
+        self.clients = roster;
+        let mut handled = handled.map_err(RunError::DispatchClients)?;
+        // Clients Smithay accepted itself (Xwayland) are not in the roster.
+        let before_others = Instant::now();
         display
             .dispatch_clients(self)
             .map_err(RunError::DispatchClients)?;
+        handled.others = before_others.elapsed();
         let clients_dispatched = before_clients.elapsed();
         self.popups.cleanup();
         // Settled first, so nothing vaht holds for a gone client stays
@@ -442,6 +453,7 @@ impl Compositor {
             tracing::warn!(
                 total_ms = millis(total),
                 clients_ms = millis(clients_dispatched),
+                slowest_client = %self.describe_slowest_client(handled),
                 releasing_ms = millis(released),
                 other_ms = millis(
                     total
@@ -452,6 +464,34 @@ impl Compositor {
             );
         }
         Ok(())
+    }
+
+    /// Says which client took longest to handle, and how long, for the
+    /// log: its process id and name, which are all vaht knows of it.
+    fn describe_slowest_client(&self, handled: crate::client::Handled) -> String {
+        let Some((id, took)) = handled.slowest else {
+            return "none".to_owned();
+        };
+        if handled.others > took {
+            return format!(
+                "a client vaht does not list, Xwayland among them, {} ms",
+                handled.others.as_millis()
+            );
+        }
+        let pid = self
+            .display_handle
+            .backend_handle()
+            .get_client_credentials(id)
+            .ok()
+            .map(|credentials| credentials.pid);
+        let name = pid
+            .and_then(|pid| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok())
+            .map_or_else(|| "?".to_owned(), |name| name.trim().to_owned());
+        format!(
+            "{name} (pid {}), {} ms",
+            pid.map_or_else(|| "?".to_owned(), |pid| pid.to_string()),
+            took.as_millis()
+        )
     }
 
     /// How long one wait for events lasts while vaht finishes before it
@@ -616,6 +656,7 @@ impl Compositor {
             input: Input::default(),
             client_cleanup_pending: false,
             connected_clients: 0,
+            clients: crate::client::ClientRoster::default(),
             cleanup_frames_due: 0,
             due_later: DueLater {
                 at_start: true,

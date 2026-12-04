@@ -208,7 +208,11 @@ builds skip these checks.
   `vaht log-filter "info,vaht_compositor::event_source::removal=debug"`,
   match the token to the warning, and `vaht log-filter reset`. A stall's
   warning (`work held the event loop up`) carries `at`, the file and line
-  that registered the source.
+  that registered the source. A slow pass of the work after each wait
+  (`the work after a wait for events took long`) says how long handling
+  clients' requests, releasing what gone clients held, and the rest took, and
+  which client's requests took longest (its name and pid; vaht handles each
+  connected client's requests on their own to know).
 - **Privacy:** window titles are never logged: they name documents, pages
   and people, and an application id identifies a window as well for
   debugging. Command lines appear only at `debug` and below. Old log files

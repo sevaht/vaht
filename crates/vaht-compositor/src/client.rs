@@ -14,6 +14,7 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::fd::AsFd as _;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
@@ -38,6 +39,78 @@ pub(crate) struct ClientListener {
     _display_wakeup: EventSource<Compositor>,
 }
 
+/// The clients that are connected, so each one's requests are handled and
+/// timed on their own: the one that holds vaht up is named.
+#[derive(Debug, Default)]
+pub(crate) struct ClientRoster {
+    /// The connected clients, oldest first (some may have gone since).
+    clients: Vec<Client>,
+}
+
+/// What handling the clients' requests took.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Handled {
+    /// The client that took the longest, and for how long.
+    pub(crate) slowest: Option<(ClientId, Duration)>,
+    /// How long the clients Smithay accepted itself (Xwayland) took.
+    pub(crate) others: Duration,
+}
+
+impl ClientRoster {
+    /// Takes in `others`, clients that connected meanwhile.
+    pub(crate) fn absorb(&mut self, mut others: Self) {
+        self.clients.append(&mut others.clients);
+    }
+
+    /// Notes a client that connected.
+    pub(crate) fn add(&mut self, client: Client) {
+        self.clients.push(client);
+    }
+
+    /// Handles what each client sent, one client at a time, and says which
+    /// took longest; clients that have gone are dropped from the roster.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of a client that is still connected and could not
+    /// be read.
+    pub(crate) fn handle_requests(
+        &mut self,
+        display: &mut Display<Compositor>,
+        state: &mut Compositor,
+    ) -> io::Result<Handled> {
+        let mut handled = Handled::default();
+        let mut failure: Option<io::Error> = None;
+        self.clients.retain(|client| {
+            let id = client.id();
+            let started = Instant::now();
+            let outcome = display.backend().dispatch_single_client(state, id.clone());
+            let took = started.elapsed();
+            if handled
+                .slowest
+                .as_ref()
+                .is_none_or(|(_, longest)| took > *longest)
+            {
+                handled.slowest = Some((id.clone(), took));
+            }
+            let is_connected = state
+                .display_handle
+                .backend_handle()
+                .get_client_data(id)
+                .is_ok();
+            // A client with nothing to say reports that it would block.
+            if is_connected
+                && let Err(error) = outcome
+                && error.kind() != io::ErrorKind::WouldBlock
+            {
+                failure.get_or_insert(error);
+            }
+            is_connected
+        });
+        failure.map_or(Ok(handled), Err)
+    }
+}
+
 impl ClientListener {
     /// Opens a socket for clients of `display` and registers it, and the
     /// display's wake-up, with the event loop.
@@ -55,15 +128,16 @@ impl ClientListener {
         let socket_name = socket.socket_name().to_os_string();
         let socket = EventSource::insert(handle, ledger, socket, |stream, (), compositor| {
             let state = Arc::new(ClientState::new(&compositor.ledger));
-            if let Err(error) = compositor
+            match compositor
                 .display_handle
                 .clone()
                 .insert_client(stream, state)
             {
-                tracing::warn!(
+                Ok(client) => compositor.clients.add(client),
+                Err(error) => tracing::warn!(
                     error = &error as &dyn std::error::Error,
                     "could not accept a client"
-                );
+                ),
             }
         })
         .map_err(|error| ListenError::Register(error.error))?;
