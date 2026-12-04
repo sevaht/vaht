@@ -14,12 +14,12 @@ use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{Physical, Size, Transform};
 
-use super::{BackendError, RenderError, RenderPass};
+use super::{BackendError, FrameReport, RenderError, RenderPass};
 use crate::Compositor;
 use crate::config::OutputMode;
 use crate::event_source::EventSource;
 use crate::outputs::{OutputControl, Outputs};
-use crate::presentation::FrameCounter;
+use crate::presentation::{FrameCounter, FrameShown, PresentationTickets};
 use crate::resources::ResourceLedger;
 use crate::scene::{self, Realizer, RenderCaches, Scene};
 
@@ -37,6 +37,8 @@ pub(crate) struct WinitBackend {
     capture_textures: RenderCaches<GlesTexture>,
     /// The frames shown, which number their presentations.
     shown: FrameCounter,
+    /// Tells the frames drawn apart.
+    tickets: PresentationTickets,
     /// The host window's events, registered for as long as the backend lives.
     _events: EventSource<Compositor>,
 }
@@ -108,6 +110,7 @@ impl WinitBackend {
             textures: RenderCaches::default(),
             capture_textures: RenderCaches::default(),
             shown: FrameCounter::default(),
+            tickets: PresentationTickets::default(),
             _events: events,
         })
     }
@@ -124,9 +127,16 @@ impl WinitBackend {
 
     /// Draws `scene` into the host window's one output.
     pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
+        let (mut reports, mut shown) = (Vec::new(), Vec::new());
+        let result = self.draw(scene).map(|(report, frame)| {
+            reports.push(report);
+            shown.push(frame);
+        });
         RenderPass {
             drawn: vec![self.output.clone()],
-            result: self.draw(scene),
+            reports,
+            shown,
+            result,
         }
     }
 
@@ -135,9 +145,9 @@ impl WinitBackend {
     /// # Errors
     ///
     /// Returns an error if the frame could not be drawn or shown.
-    fn draw(&mut self, scene: &Scene<'_>) -> Result<(), RenderError> {
+    fn draw(&mut self, scene: &Scene<'_>) -> Result<(FrameReport, FrameShown), RenderError> {
         let age = self.graphics.buffer_age().unwrap_or(0);
-        let (damage, feedback) = {
+        let (damage, states) = {
             let (renderer, mut framebuffer) = self.graphics.bind().map_err(RenderError::Bind)?;
             let elements = scene
                 .output_picture(
@@ -155,10 +165,7 @@ impl WinitBackend {
                     scene::BACKGROUND_COLOR,
                 )
                 .map_err(RenderError::Draw)?;
-            (
-                drawn.damage.cloned(),
-                scene.presentation_feedback(&self.output, &drawn.states),
-            )
+            (drawn.damage.cloned(), drawn.states)
         };
         // No damage means nothing changed: keep showing the last frame.
         if let Some(damage) = damage {
@@ -167,8 +174,15 @@ impl WinitBackend {
                 .map_err(RenderError::Submit)?;
         }
         // The host shows the frame when it will; it does not say when.
-        self.shown.report_shown_now(&self.output, feedback);
-        Ok(())
+        let ticket = self.tickets.issue();
+        let shown = self.shown.shown_now(&self.output, ticket);
+        let report = FrameReport {
+            output: self.output.clone(),
+            states,
+            ticket: Some(ticket),
+            dmabuf_feedback: None,
+        };
+        Ok((report, shown))
     }
 
     /// Returns the GPU buffer formats the renderer can import.

@@ -90,7 +90,9 @@ typing.
 | 1 | Icons read on the CPU; formats, feedback, capture constraints and gamma size cached, so no protocol handler asks the GPU | **done** (dmabuf import and captures remain: Phases 3 and 4) |
 | 2a | Client surfaces as owned snapshots, imported with no surface locked (still one thread) | **done** |
 | 2b | Panels, the pointer and corners as owned pictures, buffered on the renderer's side | **done** |
-| 2c–2d | The rest of the scene as one owned snapshot; presentation driven by a frame report | planned |
+| 2c | A frame's contents read into owned, sendable pictures, realized by the renderer's side | **done** |
+| 2d | Presentation feedback queued under tickets, driven by each frame's report | **done** |
+| 2e | Backends take pictures, not the scene (the request side of the protocol) | planned |
 | 3 | The message protocol and `RenderState`, executed inline (asynchronous semantics, one thread) | planned |
 | 4 | `RenderThread` for headless, then DRM; the invariant test enabled | planned |
 | 5 | Hardware verification, measured mitigations, documentation | planned |

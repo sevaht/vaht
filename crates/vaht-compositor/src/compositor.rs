@@ -67,10 +67,10 @@ use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface};
 use smithay::wayland::virtual_keyboard::VirtualKeyboardKeyEvent;
 use vaht_ui::Typesetter;
 
-use crate::backend::RenderError;
 use crate::backend::{
     Backend, BackendChoice, BackendError, OutputEvent, PendingCapture, TopWindow, virtual_terminal,
 };
+use crate::backend::{FrameReport, RenderError};
 use crate::backlight::BrightnessChange;
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
@@ -118,6 +118,7 @@ use crate::output_memory::OutputMemory;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
 use crate::pointer_lock::{self, PointerHold};
+use crate::presentation::PresentationQueue;
 use crate::protocols::{OutputControls, ProtocolStates};
 use crate::render_failures::{FailureResponse, RenderFailures};
 use crate::resources::{self, ResourceKind, ResourceLedger};
@@ -221,6 +222,8 @@ pub struct Compositor {
     pub(crate) log_filter: Option<LogFilterHandle>,
     /// The deliberate misbehaviors tests and hardware runs may ask for.
     pub(crate) debug_hooks: DebugHooks,
+    /// The presentation feedback of frames sent to outputs and not shown yet.
+    presentation: PresentationQueue,
     /// Reads windows' icons out of their clients' memory, on the CPU.
     icon_reader: IconReader,
     /// Delayed commands waiting to run.
@@ -622,6 +625,7 @@ impl Compositor {
             log_rotation: options.log_rotation,
             log_filter: options.log_filter,
             debug_hooks: DebugHooks::from_environment(),
+            presentation: PresentationQueue::default(),
             icon_reader: IconReader::new(),
             delays: Vec::new(),
             output_memory: OutputMemory::default(),
@@ -1077,7 +1081,9 @@ impl Compositor {
         metadata: Option<&smithay::backend::drm::DrmEventMetadata>,
     ) {
         if let Backend::Drm(backend) = &mut self.backend {
-            backend.frame_shown(node, crtc, metadata);
+            if let Some(shown) = backend.frame_shown(node, crtc, metadata) {
+                self.presentation.report(shown);
+            }
             if let Some(output) = backend.output_on(node, crtc) {
                 self.output_refreshed(&output);
             }
@@ -1926,6 +1932,25 @@ impl Compositor {
         self.backend.schedule_render();
     }
 
+    /// Follows each output's report of the frame it drew: tells clients which
+    /// buffers suit the output now, and keeps the feedback of the frame sent
+    /// to it until the frame shows.
+    fn follow_frames_drawn(
+        presentation: &mut PresentationQueue,
+        scene: &Scene<'_>,
+        reports: Vec<FrameReport>,
+    ) {
+        for report in reports {
+            if let Some(dmabuf_feedback) = &report.dmabuf_feedback {
+                scene.send_dmabuf_feedback(&report.output, dmabuf_feedback);
+            }
+            if let Some(ticket) = report.ticket {
+                let feedback = scene.presentation_feedback(&report.output, &report.states);
+                presentation.wait(ticket, feedback);
+            }
+        }
+    }
+
     /// A frame showing nothing of the session went out: the locker hears
     /// the session is locked, and its surfaces on the outputs `drawn` get
     /// their frame callbacks.
@@ -1987,6 +2012,10 @@ impl Compositor {
         let backend_took = before_backend.elapsed();
         self.debug_hooks.stall_if_asked();
         let time = self.start_time.elapsed();
+        Self::follow_frames_drawn(&mut self.presentation, &scene, pass.reports);
+        for shown in pass.shown {
+            self.presentation.report(shown);
+        }
         self.tell_frames_drawn(&scene, &pass.drawn, time);
         self.follow_render_result(pass.result);
         self.note_cleanup_frame();

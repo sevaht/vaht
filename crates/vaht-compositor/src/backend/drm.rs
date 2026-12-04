@@ -73,6 +73,7 @@ use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
+use crate::presentation::{FrameShown, PresentationTickets};
 use crate::resources::ResourceLedger;
 use crate::scene::{RenderCaches, Scene};
 
@@ -115,6 +116,8 @@ pub(crate) struct DrmBackend {
     capabilities: Option<RenderCapabilities>,
     /// The textures of the surfaces captures draw, for the primary GPU.
     capture_textures: RenderCaches<MultiTexture>,
+    /// Tells the frames drawn apart.
+    tickets: PresentationTickets,
     /// Every GPU's headsets offered for lease, kept while vaht runs.
     leases: Leases,
     /// The input devices.
@@ -197,6 +200,7 @@ impl DrmBackend {
             devices: HashMap::new(),
             capabilities: None,
             capture_textures: RenderCaches::default(),
+            tickets: PresentationTickets::default(),
             leases: Leases::new(),
             libinput,
             display: display.clone(),
@@ -712,20 +716,22 @@ impl DrmBackend {
     }
 
     /// Notes that GPU `node`'s output on `crtc` showed its frame, as its
-    /// page flip's `metadata` says; draws again if one is due.
+    /// page flip's `metadata` says; draws again if one is due. Returns when
+    /// and how the frame showed, if clients wait on it.
     pub(crate) fn frame_shown(
         &mut self,
         node: DrmNode,
         crtc: crtc::Handle,
         metadata: Option<&DrmEventMetadata>,
-    ) {
-        let is_due = self
+    ) -> Option<FrameShown> {
+        let (shown, is_due) = self
             .devices
             .get_mut(&node)
-            .is_some_and(|device| device.frame_shown(crtc, metadata));
+            .map_or((None, false), |device| device.frame_shown(crtc, metadata));
         if is_due {
             self.render_soon();
         }
+        shown
     }
 
     /// Returns the output GPU `node` shows on `crtc`, if it has one.
@@ -805,9 +811,12 @@ impl DrmBackend {
     /// The first error is in the pass; the other outputs are still drawn.
     pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
         let mut drawn = Vec::new();
+        let mut reports = Vec::new();
         if !self.is_active {
             return RenderPass {
                 drawn,
+                reports,
+                shown: Vec::new(),
                 result: Ok(()),
             };
         }
@@ -831,9 +840,10 @@ impl DrmBackend {
                     continue;
                 }
             };
-            match device.render(&mut renderer, scene) {
+            match device.render(&mut renderer, scene, &mut self.tickets) {
                 Ok(frames) => {
                     drawn.extend(frames.drawn);
+                    reports.extend(frames.reports);
                     for crtc in frames.unchanged {
                         Self::throttle(device, crtc, (&self.loop_handle, &self.ledger));
                     }
@@ -841,7 +851,12 @@ impl DrmBackend {
                 Err(error) => result = result.and(Err(error)),
             }
         }
-        RenderPass { drawn, result }
+        RenderPass {
+            drawn,
+            reports,
+            shown: Vec::new(),
+            result,
+        }
     }
 
     /// Waits one refresh interval after `crtc`'s unchanged frame before

@@ -24,12 +24,12 @@ use smithay::utils::{Physical, Size, Transform};
 
 use self::hotplug::{OutputFileWatch, OutputList};
 use super::OutputEvent;
-use super::{BackendError, RenderError, RenderPass};
+use super::{BackendError, FrameReport, RenderError, RenderPass};
 use crate::Compositor;
 use crate::config::OutputMode;
 use crate::event_source::Timer;
 use crate::outputs::{OutputControl, Outputs};
-use crate::presentation::FrameCounter;
+use crate::presentation::{FrameCounter, FrameShown, PresentationTickets};
 use crate::resources::ResourceLedger;
 use crate::scene::{self, Realizer, RenderCaches, Scene};
 
@@ -39,6 +39,8 @@ pub(crate) struct HeadlessBackend {
     renderer: PixmanRenderer,
     /// The textures of the surfaces captures draw.
     capture_textures: RenderCaches<PixmanTexture>,
+    /// Tells the frames drawn apart.
+    tickets: PresentationTickets,
     /// The outputs, in the order found; at least one at start.
     screens: Vec<Screen>,
     /// The watch on the outputs file, when one names the outputs.
@@ -137,6 +139,7 @@ impl HeadlessBackend {
         Ok(Self {
             renderer,
             capture_textures: RenderCaches::default(),
+            tickets: PresentationTickets::default(),
             screens,
             _output_file: output_file,
             loop_handle: handle.clone(),
@@ -312,14 +315,25 @@ impl HeadlessBackend {
     /// are still drawn.
     pub(crate) fn render(&mut self, scene: &Scene<'_>) -> RenderPass {
         let mut result = Ok(());
-        let mut drawn = Vec::new();
+        let (mut drawn, mut reports, mut shown) = (Vec::new(), Vec::new(), Vec::new());
         for screen in &mut self.screens {
             if screen.global.is_some() && screen.is_powered {
-                result = result.and(screen.render(&mut self.renderer, scene));
+                match screen.render(&mut self.renderer, scene, &mut self.tickets) {
+                    Ok((report, frame)) => {
+                        reports.push(report);
+                        shown.push(frame);
+                    }
+                    Err(error) => result = result.and(Err(error)),
+                }
                 drawn.push(screen.output.clone());
             }
         }
-        RenderPass { drawn, result }
+        RenderPass {
+            drawn,
+            reports,
+            shown,
+            result,
+        }
     }
 
     /// Puts `output`'s pretend monitor to sleep (`is_on` false) or wakes
@@ -461,7 +475,8 @@ impl Screen {
         &mut self,
         renderer: &mut PixmanRenderer,
         scene: &Scene<'_>,
-    ) -> Result<(), RenderError> {
+        tickets: &mut PresentationTickets,
+    ) -> Result<(FrameReport, FrameShown), RenderError> {
         let mut framebuffer = renderer
             .bind(&mut self.target)
             .map_err(RenderError::BindSoftware)?;
@@ -482,9 +497,15 @@ impl Screen {
             )
             .map_err(RenderError::DrawSoftware)?;
         // The image is the screen: the frame shows as soon as it is drawn.
-        let feedback = scene.presentation_feedback(&self.output, &drawn.states);
-        self.shown.report_shown_now(&self.output, feedback);
-        Ok(())
+        let ticket = tickets.issue();
+        let shown = self.shown.shown_now(&self.output, ticket);
+        let report = FrameReport {
+            output: self.output.clone(),
+            states: drawn.states,
+            ticket: Some(ticket),
+            dmabuf_feedback: None,
+        };
+        Ok((report, shown))
     }
 }
 

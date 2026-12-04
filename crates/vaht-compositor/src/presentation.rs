@@ -9,6 +9,7 @@
 //! host compositor) report at once, counting their own frames
 //! ([`FrameCounter`]).
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use smithay::backend::drm::DrmEventMetadata;
@@ -52,27 +53,86 @@ pub(crate) fn now() -> Duration {
     Clock::<Monotonic>::new().now().into()
 }
 
-/// Tells the clients in `feedback` their frame showed on a monitor at
-/// `time` (monotonic), its `sequence`th refresh, refreshing every
-/// `interval` (at most that often, when its rate varies).
-pub(crate) fn report_shown(
-    mut feedback: OutputPresentationFeedback,
-    time: Duration,
-    sequence: u64,
-    (interval, is_variable): (Duration, bool),
-) {
-    let refresh = if is_variable {
-        Refresh::variable(interval)
-    } else {
-        Refresh::fixed(interval)
-    };
-    feedback.presented::<_, Monotonic>(
-        time,
-        refresh,
-        sequence,
-        Kind::Vsync | Kind::HwClock | Kind::HwCompletion,
-    );
+/// What a frame's presentation feedback waits under until the frame shows:
+/// a frame is told apart from the others of its output, and the feedback
+/// stays where the scene's surfaces are, with no part of the renderer's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct PresentationTicket(u64);
+
+/// Hands out [`PresentationTicket`]s, each different from the last.
+#[derive(Debug, Default)]
+pub(crate) struct PresentationTickets {
+    /// How many it has handed out.
+    issued: u64,
 }
+
+impl PresentationTickets {
+    /// Returns a ticket no other has been.
+    pub(crate) const fn issue(&mut self) -> PresentationTicket {
+        self.issued = self.issued.wrapping_add(1);
+        PresentationTicket(self.issued)
+    }
+}
+
+/// When and how a frame showed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameShown {
+    /// The frame.
+    pub(crate) ticket: PresentationTicket,
+    /// When it showed, by the monotonic clock.
+    pub(crate) time: Duration,
+    /// Which refresh of the output it was.
+    pub(crate) sequence: u64,
+    /// The time between the output's refreshes (at most, when its rate
+    /// varies).
+    pub(crate) interval: Duration,
+    /// Whether the output's refresh rate varies.
+    pub(crate) is_variable: bool,
+    /// How the frame showed.
+    pub(crate) kind: Kind,
+}
+
+/// The presentation feedback of the frames sent to outputs and not shown
+/// yet.
+#[derive(Debug, Default)]
+pub(crate) struct PresentationQueue {
+    /// What each waiting frame's clients are to be told.
+    waiting: HashMap<PresentationTicket, OutputPresentationFeedback>,
+}
+
+impl PresentationQueue {
+    /// Keeps `feedback` until the frame of `ticket` shows.
+    pub(crate) fn wait(
+        &mut self,
+        ticket: PresentationTicket,
+        feedback: OutputPresentationFeedback,
+    ) {
+        self.waiting.insert(ticket, feedback);
+    }
+
+    /// Tells the clients waiting on `shown`'s frame it showed; a frame
+    /// nobody waits on is ignored.
+    pub(crate) fn report(&mut self, shown: FrameShown) {
+        let Some(mut feedback) = self.waiting.remove(&shown.ticket) else {
+            return;
+        };
+        let refresh = if shown.is_variable {
+            Refresh::variable(shown.interval)
+        } else {
+            Refresh::fixed(shown.interval)
+        };
+        feedback.presented::<_, Monotonic>(shown.time, refresh, shown.sequence, shown.kind);
+    }
+
+    /// Returns how many frames wait to show.
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.waiting.len()
+    }
+}
+
+/// How a monitor's page flip shows a frame.
+pub(crate) const PAGE_FLIP: Kind = Kind::Vsync.union(Kind::HwClock).union(Kind::HwCompletion);
 
 /// The frames an output with no page flip has shown, which number its
 /// presentations.
@@ -83,19 +143,17 @@ pub(crate) struct FrameCounter {
 }
 
 impl FrameCounter {
-    /// Tells the clients in `feedback` their frame showed now on `output`.
-    pub(crate) fn report_shown_now(
-        &mut self,
-        output: &Output,
-        mut feedback: OutputPresentationFeedback,
-    ) {
+    /// Returns that the frame of `ticket` showed now on `output`.
+    pub(crate) fn shown_now(&mut self, output: &Output, ticket: PresentationTicket) -> FrameShown {
         self.shown = self.shown.wrapping_add(1);
-        feedback.presented::<_, Monotonic>(
-            now(),
-            Refresh::fixed(frame_interval(output)),
-            self.shown,
-            Kind::empty(),
-        );
+        FrameShown {
+            ticket,
+            time: now(),
+            sequence: self.shown,
+            interval: frame_interval(output),
+            is_variable: false,
+            kind: Kind::empty(),
+        }
     }
 }
 
@@ -144,5 +202,59 @@ mod tests {
             "wall-clock time is not the clients' clock"
         );
         assert_eq!(shown_at(None, now), now);
+    }
+
+    #[test]
+    fn tickets_are_all_different() {
+        let mut tickets = PresentationTickets::default();
+        let first = tickets.issue();
+        let second = tickets.issue();
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn a_frame_nobody_waits_on_is_ignored() {
+        let mut tickets = PresentationTickets::default();
+        let mut queue = PresentationQueue::default();
+        queue.report(FrameShown {
+            ticket: tickets.issue(),
+            time: Duration::from_secs(1),
+            sequence: 1,
+            interval: Duration::from_millis(16),
+            is_variable: false,
+            kind: PAGE_FLIP,
+        });
+        assert_eq!(queue.len(), 0);
+    }
+
+    #[test]
+    fn a_frame_shown_is_told_once() {
+        let output = Output::new(
+            "TEST".to_owned(),
+            smithay::output::PhysicalProperties {
+                size: (0, 0).into(),
+                subpixel: smithay::output::Subpixel::Unknown,
+                make: String::new(),
+                model: String::new(),
+                serial_number: String::new(),
+            },
+        );
+        let mut tickets = PresentationTickets::default();
+        let (waiting, other) = (tickets.issue(), tickets.issue());
+        let mut queue = PresentationQueue::default();
+        queue.wait(waiting, OutputPresentationFeedback::new(&output));
+        queue.wait(other, OutputPresentationFeedback::new(&output));
+        let shown = FrameShown {
+            ticket: waiting,
+            time: Duration::from_secs(1),
+            sequence: 1,
+            interval: Duration::from_millis(16),
+            is_variable: false,
+            kind: PAGE_FLIP,
+        };
+        queue.report(shown);
+        assert_eq!(queue.len(), 1, "only the frame that showed is let go");
+        queue.report(shown);
+        assert_eq!(queue.len(), 1, "and it is let go once");
     }
 }

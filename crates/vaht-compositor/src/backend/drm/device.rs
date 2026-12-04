@@ -24,7 +24,6 @@ use smithay::backend::renderer::ImportDma as _;
 use smithay::backend::renderer::multigpu::MultiTexture;
 use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
 use smithay::wayland::dmabuf::DmabufFeedbackBuilder;
-use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::output::{Mode as OutputModeInfo, Output, PhysicalProperties};
 use smithay::reexports::drm::control::{Device as _, Mode, ModeTypeFlags, connector, crtc};
 use smithay::reexports::wayland_server::DisplayHandle;
@@ -38,13 +37,14 @@ use super::lease::Headset;
 use super::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, Rescan, TopWindow};
 use super::scanout::Scanout;
 use crate::Compositor;
+use crate::backend::FrameReport;
 use crate::backend::{OutputEvent, RenderError};
 use crate::color::ImageDescription;
 use crate::config::{HdrRequest, OutputMode, OutputSettings, Vrr};
 use crate::event_source::{EventSource, Timer};
 use crate::gamma::GammaRamps;
 use crate::outputs::{Outputs, OwnedIdentity};
-use crate::presentation;
+use crate::presentation::{self, FrameShown, PresentationTicket, PresentationTickets};
 use crate::scene::SurfaceDmabufFeedback;
 use crate::scene::{self, OutputElement, Realizer, RenderCaches, Scene};
 
@@ -52,7 +52,7 @@ use crate::scene::{self, OutputElement, Realizer, RenderCaches, Scene};
 pub(super) type GpuOutputManager = DrmOutputManager<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,
-    OutputPresentationFeedback,
+    PresentationTicket,
     DrmDeviceFd,
 >;
 
@@ -60,7 +60,7 @@ pub(super) type GpuOutputManager = DrmOutputManager<
 type GpuOutput = DrmOutput<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,
-    OutputPresentationFeedback,
+    PresentationTicket,
     DrmDeviceFd,
 >;
 
@@ -142,7 +142,7 @@ pub(super) struct Screen {
     hdr_refused: Option<HdrMode>,
     /// What clients on it are told of buffers, as their surfaces are
     /// scanned out or composited.
-    dmabuf_feedback: Option<SurfaceDmabufFeedback>,
+    dmabuf_feedback: Option<Arc<SurfaceDmabufFeedback>>,
     /// The textures of the surfaces it shows.
     textures: RenderCaches<MultiTexture>,
     /// How the last frame that changed anything reached the monitor.
@@ -156,6 +156,8 @@ pub(super) struct DeviceFrames {
     pub(super) drawn: Vec<Output>,
     /// The CRTCs of the outputs whose frame changed nothing.
     pub(super) unchanged: Vec<crtc::Handle>,
+    /// What each output says of its frame.
+    pub(super) reports: Vec<FrameReport>,
 }
 
 /// What a GPU device needs from the rest of the backend to change its
@@ -450,7 +452,7 @@ impl GpuDevice {
                 hdr_capability,
                 hdr: HdrMode::Sdr,
                 hdr_refused: None,
-                dmabuf_feedback,
+                dmabuf_feedback: dmabuf_feedback.map(Arc::new),
                 textures: RenderCaches::default(),
                 scanout: Scanout::default(),
             },
@@ -754,15 +756,18 @@ impl GpuDevice {
         &mut self,
         renderer: &mut DrmRenderer<'_>,
         scene: &Scene<'_>,
+        tickets: &mut PresentationTickets,
     ) -> Result<DeviceFrames, RenderError> {
         let mut frames = DeviceFrames::default();
         for (crtc, screen) in &mut self.screens {
             if screen.global.is_none() || !screen.is_powered || !screen.frames.is_due() {
                 continue;
             }
-            if !screen.render(renderer, scene)? {
+            let report = screen.render(renderer, scene, tickets)?;
+            if report.ticket.is_none() {
                 frames.unchanged.push(*crtc);
             }
+            frames.reports.push(report);
             frames.drawn.push(screen.output.clone());
         }
         Ok(frames)
@@ -778,30 +783,36 @@ impl GpuDevice {
     }
 
     /// Notes that `crtc`'s frame was shown, as its page flip's `metadata`
-    /// says, and tells the clients in it; returns whether another is due.
+    /// says; returns when and how, if it was a frame that clients wait on,
+    /// and whether another frame is due.
     pub(super) fn frame_shown(
         &mut self,
         crtc: crtc::Handle,
         metadata: Option<&DrmEventMetadata>,
-    ) -> bool {
+    ) -> (Option<FrameShown>, bool) {
         let Some(screen) = self.screens.get_mut(&crtc) else {
-            return false;
+            return (None, false);
         };
-        match screen.drm_output.frame_submitted() {
-            Ok(Some(feedback)) => {
+        let shown = match screen.drm_output.frame_submitted() {
+            Ok(Some(ticket)) => {
                 let is_variable = screen
                     .drm_output
                     .with_compositor(|compositor| compositor.vrr_enabled());
-                presentation::report_shown(
-                    feedback,
-                    presentation::shown_at(metadata, presentation::now()),
-                    metadata.map_or(0, |metadata| u64::from(metadata.sequence)),
-                    (screen.frame_interval(), is_variable),
-                );
+                Some(FrameShown {
+                    ticket,
+                    time: presentation::shown_at(metadata, presentation::now()),
+                    sequence: metadata.map_or(0, |metadata| u64::from(metadata.sequence)),
+                    interval: screen.frame_interval(),
+                    is_variable,
+                    kind: presentation::PAGE_FLIP,
+                })
             }
-            Ok(None) => {}
-            Err(error) => tracing::debug!(?error, "a frame was not shown"),
-        }
+            Ok(None) => None,
+            Err(error) => {
+                tracing::debug!(?error, "a frame was not shown");
+                None
+            }
+        };
         if let Some(queued_at) = screen.queued_at.take() {
             tracing::trace!(
                 output = screen.output.name(),
@@ -809,7 +820,7 @@ impl GpuDevice {
                 "frame shown"
             );
         }
-        screen.frames.finished()
+        (shown, screen.frames.finished())
     }
 }
 
@@ -999,12 +1010,14 @@ impl Screen {
         FrameFlags::DEFAULT.union(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
 
     /// Draws `scene` and sends the frame to the monitor if it changed
-    /// anything; returns whether it did.
+    /// anything; returns what it says of the frame, with a ticket if it
+    /// was sent.
     fn render(
         &mut self,
         renderer: &mut DrmRenderer<'_>,
         scene: &Scene<'_>,
-    ) -> Result<bool, RenderError> {
+        tickets: &mut PresentationTickets,
+    ) -> Result<FrameReport, RenderError> {
         let started = Instant::now();
         let elements = scene
             .output_picture(&self.output, ImageDescription::of_output(&self.output))
@@ -1026,14 +1039,11 @@ impl Screen {
         if is_changed {
             self.scanout = Scanout::of(&result);
         }
-        if let Some(dmabuf_feedback) = &self.dmabuf_feedback {
-            scene.send_dmabuf_feedback(&self.output, dmabuf_feedback);
-        }
-        if is_changed {
-            let feedback = scene.presentation_feedback(&self.output, &result.states);
+        let ticket = is_changed.then(|| tickets.issue());
+        if let Some(ticket) = ticket {
             let before_queue = Instant::now();
             self.drm_output
-                .queue_frame(feedback)
+                .queue_frame(ticket)
                 .map_err(|error| RenderError::Hardware(error.to_string()))?;
             queued = before_queue.elapsed();
             self.queued_at = Some(Instant::now());
@@ -1063,7 +1073,12 @@ impl Screen {
             "frame composed"
         );
         self.frames.drawn(is_changed);
-        Ok(is_changed)
+        Ok(FrameReport {
+            output: self.output.clone(),
+            states: result.states,
+            ticket,
+            dmabuf_feedback: self.dmabuf_feedback.clone(),
+        })
     }
 }
 

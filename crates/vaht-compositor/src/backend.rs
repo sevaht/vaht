@@ -12,8 +12,11 @@ mod winit;
 
 use smithay::backend::allocator::Format;
 use smithay::backend::allocator::dmabuf::Dmabuf;
+use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesTexture;
 use smithay::backend::renderer::sync::SyncPoint;
+use std::sync::Arc;
+
 use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::pixman::Image;
@@ -32,8 +35,9 @@ use crate::config::{OutputMode, OutputSettings};
 use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
+use crate::presentation::{FrameShown, PresentationTicket};
 use crate::resources::ResourceLedger;
-use crate::scene::Scene;
+use crate::scene::{Scene, SurfaceDmabufFeedback};
 
 /// The environment variables whose presence means a host compositor is
 /// running, so vaht can open a window in it.
@@ -73,8 +77,28 @@ pub(crate) enum OutputEvent {
 pub(crate) struct RenderPass {
     /// The outputs drawn, or found unchanged, in this pass.
     pub(crate) drawn: Vec<Output>,
+    /// What each output that was drawn says of its frame.
+    pub(crate) reports: Vec<FrameReport>,
+    /// The frames that showed as soon as they were drawn, on outputs with no
+    /// page flip to wait for.
+    pub(crate) shown: Vec<FrameShown>,
     /// The first failure, if any output could not be drawn or shown.
     pub(crate) result: Result<(), RenderError>,
+}
+
+/// What an output says of a frame it drew, for the scene's side to act on:
+/// what clients are told of it, and when.
+#[derive(Debug)]
+pub(crate) struct FrameReport {
+    /// The output.
+    pub(crate) output: Output,
+    /// How each element of the frame was drawn.
+    pub(crate) states: RenderElementStates,
+    /// What the clients' presentation feedback waits under, if the frame
+    /// was sent to the output: a frame that changed nothing was not.
+    pub(crate) ticket: Option<PresentationTicket>,
+    /// The buffers that suit the output now, if it is to tell clients.
+    pub(crate) dmabuf_feedback: Option<Arc<SurfaceDmabufFeedback>>,
 }
 
 /// How vaht shows frames and receives input.
