@@ -199,6 +199,16 @@ builds skip these checks.
   through `tracing-subscriber`'s reload layer. Tracking down a focus bug no
   longer needs a restart, and `vaht log-filter reset` returns to the
   startup filter.
+- **Noisy events are off until asked for.** Logging costs, so what can come
+  a thousand times a second is behind its own target:
+  `vaht_compositor::event_source::removal` (`debug`) tells each event source
+  as it is removed, with the name, where in vaht it was registered, and the
+  token calloop's "Received an event for non-existent source" warning also
+  names. Switch it on for a few seconds with
+  `vaht log-filter "info,vaht_compositor::event_source::removal=debug"`,
+  match the token to the warning, and `vaht log-filter reset`. A stall's
+  warning (`work held the event loop up`) carries `at`, the file and line
+  that registered the source.
 - **Privacy:** window titles are never logged: they name documents, pages
   and people, and an application id identifies a window as well for
   debugging. Command lines appear only at `debug` and below. Old log files

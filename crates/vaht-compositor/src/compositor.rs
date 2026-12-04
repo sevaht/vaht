@@ -368,7 +368,11 @@ impl Compositor {
                 .map_err(RunError::WaitForEvents)?;
             let started = Instant::now();
             compositor.finish_pass(&mut display)?;
-            event_source::hold::note("the work after each wait for events", started.elapsed());
+            event_source::hold::note(
+                "the work after each wait for events",
+                None,
+                started.elapsed(),
+            );
         }
         compositor.report_start();
         compositor.quiesce(&mut event_loop, &mut display)?;

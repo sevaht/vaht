@@ -13,6 +13,7 @@
 
 use std::cell::Cell;
 use std::fmt;
+use std::panic::Location;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -33,6 +34,7 @@ use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 /// [`hold::LIMIT`] is logged with the source's type, at most once a second.
 pub(crate) mod hold {
     use std::cell::Cell;
+    use std::panic::Location;
     use std::time::{Duration, Instant};
 
     /// How long work may hold the loop up unremarked: about a frame at 60
@@ -47,9 +49,10 @@ pub(crate) mod hold {
         static LAST: Cell<Option<(Instant, u32)>> = const { Cell::new(None) };
     }
 
-    /// Logs that `what` held the loop up for `took`, if that is long
+    /// Logs that `what` (registered at `at`, if known) held the loop up for
+    /// `took`, if that is long
     /// enough to remark on and one was not logged just now.
-    pub(crate) fn note(what: &str, took: Duration) {
+    pub(crate) fn note(what: &str, at: Option<&Location<'_>>, took: Duration) {
         if took < LIMIT {
             return;
         }
@@ -71,11 +74,36 @@ pub(crate) mod hold {
         if let Some(skipped) = skipped {
             tracing::warn!(
                 what,
+                at = at.map(tracing::field::display),
                 took_ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
                 also_slow_since_last = skipped,
                 "work held the event loop up"
             );
         }
+    }
+}
+
+/// Telling which source goes when one is removed, for finding who removes
+/// the source calloop then warns about ("Received an event for
+/// non-existent source": an event already waiting for a source that went
+/// before it was handled; calloop names only its token).
+///
+/// A game makes a thousand of these a second, so they are logged at debug
+/// level under [`removal::TARGET`], off in the default filter; switch them
+/// on for a while with `vaht log-filter info,TARGET=debug` and match the
+/// token to calloop's warning.
+pub(crate) mod removal {
+    use std::panic::Location;
+
+    use calloop::RegistrationToken;
+
+    /// The log target removals are told under.
+    pub(crate) const TARGET: &str = "vaht_compositor::event_source::removal";
+
+    /// Tells that the source `name`, registered at `origin` under `token`,
+    /// is being removed.
+    pub(crate) fn note(name: &str, origin: &Location<'_>, token: RegistrationToken) {
+        tracing::debug!(target: TARGET, name, %origin, ?token, "source removed");
     }
 }
 
@@ -90,6 +118,11 @@ pub struct EventSource<State: 'static> {
     handle: LoopHandle<'static, State>,
     /// Identifies the registration to remove.
     token: RegistrationToken,
+    /// What the source is, and where in vaht it was registered: told when
+    /// it is removed (see [`removal`]) and when it holds the loop up.
+    name: &'static str,
+    /// Where in vaht the source was registered.
+    origin: &'static Location<'static>,
     /// Counts the registration while it exists.
     _tracked: Tracked,
 }
@@ -101,6 +134,7 @@ impl<State: 'static> EventSource<State> {
     ///
     /// Returns calloop's error, which hands the source back, if the source
     /// could not be registered.
+    #[track_caller]
     pub fn insert<Source, Callback>(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
@@ -128,6 +162,7 @@ impl<State: 'static> EventSource<State> {
     ///
     /// Returns calloop's error, which hands the source back, if the source
     /// could not be registered.
+    #[track_caller]
     pub fn insert_named<Source, Callback>(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
@@ -140,11 +175,12 @@ impl<State: 'static> EventSource<State> {
         Callback: FnMut(Source::Event, &mut Source::Metadata, &mut State) -> Source::Ret + 'static,
     {
         let mut callback = callback;
+        let origin = Location::caller();
         let timed = move |event, metadata: &mut Source::Metadata, state: &mut State| {
             let started = Instant::now();
             let returned = callback(event, metadata, state);
             if !name.is_empty() {
-                hold::note(name, started.elapsed());
+                hold::note(name, Some(origin), started.elapsed());
             }
             returned
         };
@@ -156,6 +192,8 @@ impl<State: 'static> EventSource<State> {
         Ok(Self {
             handle: handle.clone(),
             token,
+            name,
+            origin,
             _tracked: ledger.track(ResourceKind::EventSource),
         })
     }
@@ -165,6 +203,7 @@ impl<State: 'static> Drop for EventSource<State> {
     fn drop(&mut self) {
         // Removing a source that already removed itself (a timer that fired
         // with TimeoutAction::Drop) is a no-op in calloop.
+        removal::note(self.name, self.origin, self.token);
         self.handle.remove(self.token);
     }
 }
@@ -193,6 +232,7 @@ impl<State: 'static> Timer<State> {
     /// # Errors
     ///
     /// Returns an error if the timer could not be registered.
+    #[track_caller]
     pub fn once(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
@@ -253,6 +293,7 @@ impl<State: 'static> GpuWait<State> {
     /// # Errors
     ///
     /// Returns an error if the wait could not be registered.
+    #[track_caller]
     pub fn until(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
@@ -334,6 +375,7 @@ impl<State: 'static> RepeatingTimer<State> {
     /// # Errors
     ///
     /// Returns an error if the timer could not be registered.
+    #[track_caller]
     pub fn start(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
@@ -373,6 +415,7 @@ impl<State: 'static> EndingSource<State> {
     /// # Errors
     ///
     /// Returns an error if the source could not be registered.
+    #[track_caller]
     pub fn insert<Source, Callback>(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
@@ -480,6 +523,7 @@ impl<State: 'static> StreamSource<State> {
     /// # Errors
     ///
     /// Returns an error if the executor cannot be created or registered.
+    #[track_caller]
     pub fn start<Item: 'static>(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,

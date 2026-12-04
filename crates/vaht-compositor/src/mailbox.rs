@@ -49,7 +49,7 @@ impl Mailbox {
                 if let Event::Msg((name, delivery)) = event {
                     let started = std::time::Instant::now();
                     delivery(compositor);
-                    crate::event_source::hold::note(name, started.elapsed());
+                    crate::event_source::hold::note(name, None, started.elapsed());
                 }
             },
         )

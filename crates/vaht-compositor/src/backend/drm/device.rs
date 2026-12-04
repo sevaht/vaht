@@ -1005,6 +1005,7 @@ impl Screen {
         let is_changed = !result.is_empty;
         let drawn = started.elapsed();
         let mut queued = Duration::ZERO;
+        let scanout_before = self.scanout;
         if is_changed {
             self.scanout = Scanout::of(&result);
         }
@@ -1028,6 +1029,9 @@ impl Screen {
                 drawing_ms = millis(drawn.saturating_sub(gathered)),
                 queueing_ms = millis(queued),
                 is_changed,
+                elements = elements.len(),
+                ?scanout_before,
+                scanout_after = ?self.scanout,
                 "a frame took long to compose and send to the monitor"
             );
         }
