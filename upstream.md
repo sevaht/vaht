@@ -500,3 +500,30 @@ and clients, on the control thread, keep their pace. `tools/stall-watch
 --thread vaht-render` shows the render thread waiting. Each stall is logged
 with where it was (`a frame took long to compose and send to the monitor`,
 `the work after a wait for events took long` with the client named).
+
+## 15. smithay (Xwayland): the server inherits the compositor's blocked signals
+
+- **Project:** Smithay (`src/xwayland/xserver.rs`, `XWayland::spawn`).
+- **Status:** not filed
+
+**Symptom.** A compositor that blocks SIGTERM, SIGINT, SIGHUP and SIGCHLD to
+read them through a signalfd (as vaht does, and as any calloop `Signals` user
+does) starts Xwayland with those signals still blocked: `SigBlk` in
+`/proc/PID/status` of the Xwayland process reads `0000000000014003`. `kill
+-TERM` then does not stop it, and the programs it starts (`xkbcomp`) inherit the
+same mask.
+
+**Cause.** `spawn` runs `Command::new("Xwayland")`. `std::process::Command`
+passes the calling thread's signal mask to the child, and Smithay's `pre_exec`
+only clears the close-on-exec flag of the sockets. No parameter lets the
+compositor add its own `pre_exec` or clear the mask.
+
+**Fix, if filed.** Clear the mask in that `pre_exec` (`sigprocmask` with an
+empty set), or let the caller pass a closure to run before the exec.
+
+**What vaht does.** `ProcessSignals::unblocked_during` (signals.rs) unblocks
+the four signals in the starting thread for the duration of the spawn, then
+blocks them again. In that instant a stop request ends vaht without its clean
+stop, and a child's exit goes unreaped until the next one. The end-to-end test
+`xwayland_does_not_inherit_the_signals_vaht_blocks` reads the mask of the
+running Xwayland.

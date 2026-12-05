@@ -11,7 +11,11 @@
 //! then reads the blocked signals as ordinary events.
 //!
 //! Programs vaht starts do not inherit the blocked mask: the launcher
-//! spawns them with an empty one (a binding test checks this).
+//! spawns them with an empty one (a binding test checks this). Xwayland is
+//! the one program Smithay starts, with `std::process::Command`, which passes
+//! the mask on and offers no hook to clear it (upstream.md, 15), so vaht
+//! unblocks the signals in the starting thread for the instant of the spawn
+//! ([`ProcessSignals::unblocked_during`]); another test checks that.
 
 use calloop::signals::{Signal, Signals};
 use smithay::reexports::calloop::LoopHandle;
@@ -62,6 +66,45 @@ impl ProcessSignals {
         Signal::SIGHUP,
         Signal::SIGCHLD,
     ];
+
+    /// Returns the signals as a set, for blocking and unblocking.
+    fn as_set() -> nix::sys::signal::SigSet {
+        let mut set = nix::sys::signal::SigSet::empty();
+        for signal in Self::SIGNALS {
+            set.add(
+                nix::sys::signal::Signal::try_from(signal as i32)
+                    .expect("calloop's signals are signals nix knows"),
+            );
+        }
+        set
+    }
+
+    /// Runs `start` with the signals unblocked in the calling thread, so a
+    /// program it spawns inherits an empty mask, and blocks them again
+    /// afterwards, even if `start` panics.
+    ///
+    /// Only the calling thread is unblocked, so the signals can arrive only
+    /// here, and only while `start` runs: a stop request in that instant ends
+    /// vaht without its clean stop, and a child's exit goes unreaped until
+    /// the next one. Keep `start` to the spawn itself.
+    pub(crate) fn unblocked_during<T>(start: impl FnOnce() -> T) -> T {
+        /// Blocks the signals again when dropped.
+        struct Reblock(nix::sys::signal::SigSet);
+
+        impl Drop for Reblock {
+            fn drop(&mut self) {
+                self.0
+                    .thread_block()
+                    .expect("signals blocked before can be blocked again");
+            }
+        }
+
+        let set = Self::as_set();
+        set.thread_unblock()
+            .expect("the signals vaht blocks can be unblocked");
+        let _reblock = Reblock(set);
+        start()
+    }
 
     /// Returns whether every signal vaht reads as an event is blocked in the
     /// calling thread: a thread where one is not could receive it and end

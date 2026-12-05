@@ -335,6 +335,13 @@ impl HeadlessVaht {
         &self.socket
     }
 
+    /// Returns vaht's process id, for reading what `/proc` says about it and
+    /// the programs it started.
+    #[must_use]
+    pub fn process_id(&self) -> u32 {
+        self.process.id()
+    }
+
     /// Returns vaht's IPC socket.
     ///
     /// # Panics

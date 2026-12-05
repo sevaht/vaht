@@ -44,6 +44,7 @@ use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::focus_target::FocusTarget;
 use crate::resources::ResourceLedger;
+use crate::signals::ProcessSignals;
 use crate::window_manager::{ClientRequest, HorizontalEdge, ResizeEdges, VerticalEdge, WindowDrag};
 
 /// Whether Xwayland may run, and what one turned off leaves behind.
@@ -107,16 +108,20 @@ impl XwaylandServer {
                 socket.to_string_lossy().into_owned(),
             )
         });
-        let (xwayland, client) = XWayland::spawn(
-            display,
-            None,
-            environment,
-            std::iter::empty::<String>(),
-            true,
-            Stdio::null(),
-            Stdio::null(),
-            |_| (),
-        )
+        // Smithay starts Xwayland with `std::process::Command`, which passes
+        // on the signals vaht blocks (upstream.md, 15).
+        let (xwayland, client) = ProcessSignals::unblocked_during(|| {
+            XWayland::spawn(
+                display,
+                None,
+                environment,
+                std::iter::empty::<String>(),
+                true,
+                Stdio::null(),
+                Stdio::null(),
+                |_| (),
+            )
+        })
         .map_err(|error| format!("Xwayland did not start: {error}"))?;
         let source =
             EventSource::insert(

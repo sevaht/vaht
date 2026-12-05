@@ -183,3 +183,16 @@ title = "NVIDIA driver: other processes' GPU calls wait 100-300 ms while a game 
 workaround = "none (a compositor's GPU calls stay on its main thread)"
 if_fixed = "nothing; note the driver version that fixed it"
 manual = "tools/stall-watch while vaht runs, then close a game: a stall at the exit asleep (D) in os_acquire_rwlock_read is the problem; the driver now is nvidia-smi --query-gpu=driver_version --format=csv,noheader"
+
+[[issue]]
+id = 15
+title = "smithay Xwayland: the server inherits the compositor's blocked signals"
+workaround = "ProcessSignals::unblocked_during around XWayland::spawn (signals.rs, xwayland.rs)"
+if_fixed = "Smithay clears the mask itself: drop unblocked_during and its use, keep the end-to-end test"
+manual = "the end-to-end test xwayland_does_not_inherit_the_signals_vaht_blocks fails if the workaround is removed while the problem is still there"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/xwayland/xserver.rs"
+  present = 'unset the CLOEXEC flag from the sockets we need to pass'
