@@ -413,7 +413,13 @@ within one batch or one second did not keep it from taking the focus. The
 tests are `a_window_that_replaces_its_toplevel_*` and
 `a_window_remade_after_*`.
 
-## 9. The DRM backend (built; not yet run on hardware)
+## 9. The DRM backend (built; on hardware since the render-thread move)
+
+The backend is two halves. The control thread keeps the seat, libinput, udev,
+explicit sync and the lease globals, and opens each GPU through the seat. The
+render thread (`backend/drm/gpu.rs`) owns every renderer, `DrmOutput` and
+frame, and tells the control thread what monitors came, what showed and what
+the GPU said of a client's buffer; see `docs/design/05-render-thread.md`.
 
 `vaht` with no host compositor (or `--backend drm`) takes the seat with
 libseat (logind or seatd), opens every GPU udev lists, and drives each

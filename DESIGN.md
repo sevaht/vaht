@@ -132,6 +132,10 @@ configures for windows or sets keyboard focus.
 - Only `Launcher` spawns processes (03 §2).
 - Every event-loop registration is an `EventSource` guard (03 §2); clippy
   forbids calling `insert_source` anywhere else.
+- The control thread never calls anything that can wait on the GPU driver:
+  that is the render thread's (05). `render::boundary` tests which files name
+  the GPU's types, and clippy forbids the Smithay helpers that hold a
+  surface's lock across an import.
 - `ProcessSignals::block()` runs at the top of `main`, before any thread
   starts. A thread started earlier would leave SIGTERM unblocked and die with
   it, skipping the clean stop, or swallow a SIGCHLD and leave a zombie.

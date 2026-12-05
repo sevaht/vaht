@@ -63,6 +63,19 @@ impl ProcessSignals {
         Signal::SIGCHLD,
     ];
 
+    /// Returns whether every signal vaht reads as an event is blocked in the
+    /// calling thread: a thread where one is not could receive it and end
+    /// the process, or lose it.
+    pub(crate) fn are_blocked_here() -> bool {
+        let Ok(blocked) = nix::sys::signal::SigSet::thread_get_mask() else {
+            return false;
+        };
+        Self::SIGNALS.iter().all(|signal| {
+            nix::sys::signal::Signal::try_from(*signal as i32)
+                .is_ok_and(|signal| blocked.contains(signal))
+        })
+    }
+
     /// Blocks the signals in the calling thread, and so in every thread it
     /// starts afterwards.
     ///
@@ -104,5 +117,27 @@ impl ProcessSignals {
             }
         })
         .map_err(|error| error.error)
+    }
+}
+
+#[cfg(test)]
+mod thread_tests {
+    use nix::sys::signal::SigSet;
+
+    use super::*;
+
+    #[test]
+    fn a_thread_is_found_to_block_the_signals_only_once_it_does() {
+        std::thread::spawn(|| {
+            assert!(!ProcessSignals::are_blocked_here());
+            let mut set = SigSet::empty();
+            for signal in ProcessSignals::SIGNALS {
+                set.add(nix::sys::signal::Signal::try_from(signal as i32).expect("a known signal"));
+            }
+            set.thread_block().expect("signals can be blocked");
+            assert!(ProcessSignals::are_blocked_here());
+        })
+        .join()
+        .expect("the thread finishes");
     }
 }

@@ -272,8 +272,11 @@ rolling writer only rotates by time, which doesn't bound disk use.
 
 ### 4.5 Work that holds the event loop up
 
-Everything between two waits for events runs on one thread, so work that
-takes long delays all else: a key's release (a program repeating the key
+Everything between two waits for events runs on the control thread (the
+main thread: input, clients, windows), so work that takes long delays all
+else. Anything that can wait on the GPU driver is not on it: it runs on the
+render thread (`docs/design/05-render-thread.md`), whose own slow work
+delays only the picture. Work on the control thread that takes long delays: a key's release (a program repeating the key
 until it sees the release then repeats it), a frame, a client. Each event
 source's handler is timed (`EventSource::insert`), as is the work after each
 wait, and one over 16 ms (about a frame at 60 Hz) is logged at `warn` with

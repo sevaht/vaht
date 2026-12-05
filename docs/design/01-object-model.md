@@ -219,6 +219,9 @@ binding context (§7).
 - `frame_clock: FrameClock`: the redraw state machine
   (`Idle → Queued → AwaitingVblank`). It renders only when something is damaged
   or a client has committed, never on a fixed tick, which VRR requires.
+- Frames are *pulled* by the render thread, which asks the control thread
+  for a snapshot of what each due output shows when it is due, then draws it
+  (`docs/design/05-render-thread.md`); the clock above is the render side's.
 - `vrr: VrrPolicy`: `Off`, `On` or `Fullscreen`. It is evaluated each frame
   from what the scene shows (fullscreen with content type game or video) and
   applied with `DrmCompositor::use_vrr`.

@@ -117,6 +117,11 @@ impl RenderThread {
             channel::Sender<RenderRequest>,
         ) -> Result<Work, BackendError>,
     {
+        // A signal must reach the control thread, which reads them as
+        // events; a thread started before they were blocked would take one.
+        if !crate::signals::ProcessSignals::are_blocked_here() {
+            tracing::warn!("the render thread does not block the signals vaht reads");
+        }
         let mut event_loop = match EventLoop::<Work>::try_new() {
             Ok(event_loop) => event_loop,
             Err(error) => {
@@ -154,16 +159,44 @@ impl RenderThread {
             }
         };
         let _ = ready.send(Ok(()));
-        if let Err(error) = event_loop.run(None, &mut work, |_| {}) {
-            tracing::error!(
+        // A panic must not leave the screen frozen with nobody told: the
+        // control thread is told the thread stopped, and stops vaht.
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            event_loop.run(None, &mut work, |_| {})
+        }));
+        match ran {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "the render thread's loop failed"
-            );
+            ),
+            Err(payload) => tracing::error!(
+                panic = Self::describe(payload.as_ref()),
+                "the render thread panicked"
+            ),
         }
-        drop(work);
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(work))).is_err() {
+            tracing::error!("the render thread panicked letting go of what it held");
+        }
         mailbox.post("the render thread stopping", |compositor| {
             compositor.follow_render_event(RenderEvent::Stopped);
         });
+    }
+
+    /// Returns what a panic's payload says.
+    fn describe(payload: &(dyn std::any::Any + Send)) -> String {
+        payload
+            .downcast_ref::<&str>()
+            .map(ToString::to_string)
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "no message".to_owned())
+    }
+
+    /// Waits up to `wait` for the thread to have stopped; returns whether it
+    /// has.
+    #[cfg(test)]
+    pub(crate) fn has_stopped(&self, wait: Duration) -> bool {
+        self.stopped.recv_timeout(wait).is_ok()
     }
 
     /// Sends `request`; returns false if the thread is gone.
@@ -194,5 +227,52 @@ impl std::fmt::Debug for RenderThread {
         formatter
             .debug_struct("RenderThread")
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Compositor;
+
+    /// Work that panics when asked to stall, and stops when asked to.
+    struct Fragile;
+
+    impl RenderWork for Fragile {
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "a test double that only cares about two requests"
+        )]
+        fn handle(&mut self, request: RenderRequest) -> bool {
+            match request {
+                RenderRequest::Stall(_) => panic!("the driver fell over"),
+                RenderRequest::Shutdown => false,
+                _ => true,
+            }
+        }
+    }
+
+    fn spawn_fragile() -> (RenderThread, EventLoop<'static, Compositor>) {
+        let event_loop = EventLoop::<Compositor>::try_new().expect("a loop");
+        let ledger = ResourceLedger::new();
+        let (mailbox, source) = Mailbox::open(&event_loop.handle(), &ledger).expect("a mailbox");
+        std::mem::forget(source);
+        let thread = RenderThread::spawn(&ledger, &mailbox, |_, _, _, _| Ok(Fragile))
+            .expect("the thread starts");
+        (thread, event_loop)
+    }
+
+    #[test]
+    fn a_thread_that_panics_is_found_stopped() {
+        let (thread, _event_loop) = spawn_fragile();
+        assert!(thread.send(RenderRequest::Stall(Duration::ZERO)));
+        assert!(thread.has_stopped(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_thread_asked_to_shut_down_stops() {
+        let (thread, _event_loop) = spawn_fragile();
+        assert!(thread.send(RenderRequest::Shutdown));
+        assert!(thread.has_stopped(Duration::from_secs(5)));
     }
 }

@@ -494,7 +494,9 @@ process at exit, which needs root: `/proc/PID/stack`), whether it happens with
 a simple GPU program in place of a game (a Vulkan or GL demo that is started
 and closed), and whether newer drivers do it.
 
-**What vaht does.** Nothing it can: a compositor's GPU calls belong on its
-main thread, so they wait as any process's would. Each such stall is logged
+**What vaht does.** Its GPU and KMS calls run on a render thread of its own
+(`docs/design/05-render-thread.md`), so a stall delays only the picture: input
+and clients, on the control thread, keep their pace. `tools/stall-watch
+--thread vaht-render` shows the render thread waiting. Each stall is logged
 with where it was (`a frame took long to compose and send to the monitor`,
 `the work after a wait for events took long` with the client named).

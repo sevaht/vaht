@@ -57,6 +57,11 @@ fn a_stalled_frame_does_not_delay_input_or_round_trips() {
     );
     vaht.wait_for_logged("render stall ended", 1);
     assert_eq!(vaht.logged_count("input waited for vaht"), 0);
+    assert_eq!(
+        vaht.logged_count("does not block the signals"),
+        0,
+        "the render thread must have the signals blocked"
+    );
     // An ordinary slow frame in a debug build is not the stall: what is
     // looked for is the control thread waiting for the render thread.
     let held: Vec<String> = vaht
@@ -71,4 +76,42 @@ fn a_stalled_frame_does_not_delay_input_or_round_trips() {
         })
         .collect();
     assert_eq!(held, Vec::<String>::new(), "the control thread was held up");
+}
+
+/// How long a stall that outlasts vaht's patience is.
+const LONG_STALL: Duration = Duration::from_secs(10);
+
+/// The longest vaht may take to stop with a frame stuck in the driver: the
+/// render thread is waited for a few seconds, then left behind.
+const STOP_BUDGET: Duration = Duration::from_secs(6);
+
+#[test]
+fn vaht_stops_in_time_with_a_frame_stuck_in_the_driver() {
+    let vaht = HeadlessVaht::start_with_environment(
+        Path::new(EXECUTABLE),
+        &[],
+        &[("VAHT_DEBUG_HOOKS", "1")],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    client.wait_for_background_work();
+    let asked = Command::new(EXECUTABLE)
+        .args(["stall-render", &LONG_STALL.as_millis().to_string()])
+        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
+        .output()
+        .expect("vaht runs");
+    assert!(asked.status.success(), "{asked:?}");
+    vaht.wait_for_logged("render stall begun", 1);
+    drop(client);
+
+    let started = Instant::now();
+    let report = vaht.stop();
+    let took = started.elapsed();
+
+    assert!(took < STOP_BUDGET, "vaht took {took:?} to stop");
+    assert_eq!(
+        report.log_count("is left behind"),
+        1,
+        "the stuck thread should be named in the log"
+    );
 }
