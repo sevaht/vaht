@@ -27,18 +27,14 @@ use super::window::Area;
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum PlacementStrategy {
     /// The first place, row by row, where it overlaps nothing; failing
-    /// that, where it overlaps least (Fluxbox's `RowSmartPlacement`). With
-    /// candidates only at edges, this places as `RowMinOverlap` does; both
-    /// names are kept because Fluxbox configurations use both.
-    Row,
-    /// The same, column by column (`ColSmartPlacement`); places as
-    /// `ColumnMinOverlap` does.
-    Column,
-    /// Where it overlaps least, row by row (`RowMinOverlapPlacement`).
+    /// that, where it overlaps least (Fluxbox's `RowSmartPlacement` and
+    /// `RowMinOverlapPlacement`, which only candidates between edges would
+    /// tell apart).
     #[default]
-    RowMinOverlap,
-    /// Where it overlaps least, column by column (`ColMinOverlapPlacement`).
-    ColumnMinOverlap,
+    Row,
+    /// The same, column by column (`ColSmartPlacement` and
+    /// `ColMinOverlapPlacement`).
+    Column,
     /// Down and right of the window before, starting one step in from the
     /// corner (`CascadePlacement`).
     Cascade,
@@ -121,9 +117,7 @@ impl PlacementStrategy {
     ) -> Point<i32, Logical> {
         let usable = room.usable;
         let corner = match self {
-            Self::Row | Self::Column | Self::RowMinOverlap | Self::ColumnMinOverlap => {
-                Self::least_overlap(self, size, room, rows, columns)
-            }
+            Self::Row | Self::Column => Self::least_overlap(self, size, room, rows, columns),
             Self::Cascade => {
                 let step = i32::try_from(room.occupied.len() % Self::CASCADE_LENGTH + 1)
                     .expect("the cascade is far shorter than i32::MAX steps");
@@ -165,15 +159,14 @@ impl PlacementStrategy {
             ys.reverse();
         }
         let corners: Vec<Point<i32, Logical>> = match self {
-            Self::Column | Self::ColumnMinOverlap => xs
+            Self::Column => xs
                 .iter()
                 .flat_map(|&x| ys.iter().map(move |&y| Point::from((x, y))))
                 .collect(),
-            Self::Row | Self::RowMinOverlap | Self::Cascade | Self::UnderPointer | Self::Center => {
-                ys.iter()
-                    .flat_map(|&y| xs.iter().map(move |&x| Point::from((x, y))))
-                    .collect()
-            }
+            Self::Row | Self::Cascade | Self::UnderPointer | Self::Center => ys
+                .iter()
+                .flat_map(|&y| xs.iter().map(move |&x| Point::from((x, y))))
+                .collect(),
         };
         let overlap = |corner: Point<i32, Logical>| {
             let area = Rectangle::new(corner, size);
@@ -264,7 +257,7 @@ mod tests {
     #[case::beside_a_window(PlacementStrategy::Row, &[(0, 0, 400, 300)], (400, 0))]
     #[case::below_when_the_row_is_full(PlacementStrategy::Row, &[(0, 0, 400, 300), (400, 0, 600, 300)], (0, 300))]
     #[case::column_goes_down_first(PlacementStrategy::Column, &[(0, 0, 400, 300)], (0, 300))]
-    #[case::least_overlap_when_full(PlacementStrategy::RowMinOverlap, &[(0, 0, 1000, 500)], (0, 300))]
+    #[case::least_overlap_when_full(PlacementStrategy::Row, &[(0, 0, 1000, 500)], (0, 300))]
     #[case::center(PlacementStrategy::Center, &[], (300, 150))]
     #[case::under_the_pointer(PlacementStrategy::UnderPointer, &[], (300, 150))]
     #[case::cascade_after_two(PlacementStrategy::Cascade, &[(0, 0, 10, 10), (5, 5, 10, 10)], (96, 96))]

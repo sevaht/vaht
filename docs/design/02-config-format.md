@@ -104,7 +104,7 @@ stay_on_output = false          # focusSameHead
 typing_grace_ms = 0             # noFocusWhileTypingDelay
 
 [placement]
-strategy = "row-min-overlap"    # row | column | row-min-overlap | cascade | under-pointer | center
+strategy = "row"                # row | column | cascade | under-pointer | center
 row_direction = "left-to-right"
 column_direction = "top-to-bottom"
 
@@ -201,10 +201,10 @@ rest by name, so a setting never silently does nothing:
   moves within it after; Fluxbox's `StrictMouseFocus`, which `vaht import`
   converts), `raise_on_click`, `auto_raise`, `auto_raise_delay_ms`,
   `focus_new_windows`.
-- `[placement]`: every strategy and both directions; `column-min-overlap`
-  was added for Fluxbox's `ColMinOverlapPlacement`. The smart strategies
-  try only corners flush against edges, so `row` and `row-min-overlap`
-  place alike.
+- `[placement]`: every strategy and both directions. `row` and `column`
+  are Fluxbox's smart and min-overlap placements, which `vaht import`
+  maps to them: vaht tries only corners flush against edges, so each pair
+  places alike.
 - `[windows.snapping]` (fluxland's snap zones, from `enableWindowSnapping`
   and its kin): `enabled` (on by default), `zone_distance`; a window let go within it of
   the left, right or bottom edge takes that half, of a corner that quarter,

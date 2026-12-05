@@ -26,9 +26,9 @@ auto_raise_delay_ms = 250
 focus_new_windows = true
 
 [placement]
-# row, column, row-min-overlap, column-min-overlap, cascade, under-pointer
+# row, column, cascade, under-pointer
 # or center.
-strategy = "row-min-overlap"
+strategy = "row"
 row_direction = "left-to-right"     # or right-to-left
 column_direction = "top-to-bottom"  # or bottom-to-top
 

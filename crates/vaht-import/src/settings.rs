@@ -471,10 +471,8 @@ impl InitFile {
             .cloned()
         {
             let vaht = match strategy.value.as_str() {
-                "RowSmartPlacement" => Some("row"),
-                "ColSmartPlacement" => Some("column"),
-                "RowMinOverlapPlacement" => Some("row-min-overlap"),
-                "ColMinOverlapPlacement" => Some("column-min-overlap"),
+                "RowSmartPlacement" | "RowMinOverlapPlacement" => Some("row"),
+                "ColSmartPlacement" | "ColMinOverlapPlacement" => Some("column"),
                 "CascadePlacement" => Some("cascade"),
                 "UnderMousePlacement" => Some("under-pointer"),
                 "CenterPlacement" => Some("center"),
@@ -1196,6 +1194,30 @@ session.screen0.toolbar.widthPercent:\t80
             .convert(&mut report)
             .settings;
         assert_eq!(document.to_string(), "[menus]\nsearch = \"anywhere\"\n");
+    }
+
+    #[rstest::rstest]
+    #[case::smart_rows("RowSmartPlacement", "")]
+    #[case::min_overlap_rows("RowMinOverlapPlacement", "")]
+    #[case::smart_columns("ColSmartPlacement", "column")]
+    #[case::min_overlap_columns("ColMinOverlapPlacement", "column")]
+    #[case::cascade("CascadePlacement", "cascade")]
+    fn fluxboxs_placements_become_vahts_row_and_column(
+        #[case] given: &str,
+        #[case] expected: &str,
+    ) {
+        let init = format!("session.screen0.windowPlacement:\t{given}\n");
+        let mut report = Report::default();
+        let document = InitFile::new(Resources::parse(Path::new("init"), &init))
+            .convert(&mut report)
+            .settings;
+        let written = if expected.is_empty() {
+            String::new()
+        } else {
+            format!("[placement]\nstrategy = \"{expected}\"\n")
+        };
+        assert_eq!(document.to_string(), written, "row is the default");
+        assert!(report.notes().is_empty(), "{report}");
     }
 
     #[rstest::rstest]

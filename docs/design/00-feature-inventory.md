@@ -117,7 +117,7 @@ These are structural problems in fluxland that vaht's design should avoid.
 | Edge snapping while moving or resizing | `cursor_snap.c` | keep ★ | `edgeSnapThreshold: 10` |
 | Opaque and wireframe move and resize, position overlay | `cursor_snap.c` | keep ★ | I use opaque move and wireframe resize |
 | Arrange and cascade commands | `keyboard_actions.c` | keep | Cheap once placement is a type |
-| Placement strategies (RowMinOverlap and others) | `placement.c` | keep ★ | Strategy enum |
+| Placement strategies (row, column and others) | `placement.c` | keep ★ | Strategy enum |
 | Per-focus alpha | | keep | |
 | Pseudo-transparency (a translucent window shows only the wallpaper) | `pseudo_transparency.c` | keep ★ | My kitty rule. Implemented as a render pass, not a copy of the desktop |
 | Fade animations, workspace slide or fade | `animation.c`, `workspace.c` | rework | Drive from the frame clock instead of a 60 Hz timer; default off |
