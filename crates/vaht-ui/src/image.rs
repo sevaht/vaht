@@ -28,13 +28,15 @@ impl fmt::Debug for Image {
 #[error("not an XPM image: {reason}")]
 pub struct ImageError {
     /// What is wrong.
-    reason: &'static str,
+    reason: String,
 }
 
 impl ImageError {
     /// Returns the error for `reason`.
-    const fn new(reason: &'static str) -> Self {
-        Self { reason }
+    fn new(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+        }
     }
 }
 
@@ -142,8 +144,8 @@ impl Image {
             }
         }
         Ok(Self {
-            width: u32::try_from(width).map_err(|_unused| ImageError::new("too wide"))?,
-            height: u32::try_from(height).map_err(|_unused| ImageError::new("too tall"))?,
+            width: u32::try_from(width).map_err(|_too_wide| ImageError::new("too wide"))?,
+            height: u32::try_from(height).map_err(|_too_tall| ImageError::new("too tall"))?,
             pixels,
         })
     }
@@ -169,9 +171,9 @@ impl Image {
                 }
                 _ => value.to_owned(),
             };
-            return value
-                .parse()
-                .map_err(|_unused| ImageError::new("a color is not one vaht reads"));
+            return value.parse().map_err(|_unreadable| {
+                ImageError::new(format!("`{value}` is not a color vaht reads"))
+            });
         }
         Err(ImageError::new("a color has no `c` value"))
     }

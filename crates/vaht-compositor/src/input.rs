@@ -355,7 +355,7 @@ impl Input {
         let started = RepeatingTimer::start(
             handle,
             ledger,
-            Duration::from_millis(u64::from(keyboard.repeat_delay_ms)),
+            Duration::from_millis(u64::from(keyboard.repeat_delay_milliseconds)),
             interval,
             move |compositor: &mut Compositor| {
                 let window = compositor.window_manager.focused();

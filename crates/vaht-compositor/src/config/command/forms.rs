@@ -1,5 +1,5 @@
 //! The structured command forms of 02 §4 beyond `repeat`: `toggle`, `if`,
-//! `for_each` and `delay_ms` (Fluxbox's `ToggleCmd`, `If`, `ForEach`
+//! `for_each` and `delay_milliseconds` (Fluxbox's `ToggleCmd`, `If`, `ForEach`
 //! and `Delay`).
 //!
 //! Each is plain data read from a table; the compositor carries them out.
@@ -48,7 +48,7 @@ impl PartialEq for Toggle {
 impl Eq for Toggle {}
 
 /// A command run a while later, put off again if it runs again first
-/// (`{ delay_ms = 300, do = cmd }`).
+/// (`{ delay_milliseconds = 300, do = cmd }`).
 #[derive(Debug, Clone)]
 pub(crate) struct Delay {
     /// How long it waits.

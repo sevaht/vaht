@@ -518,7 +518,8 @@ fn the_icon_a_window_names_comes_before_its_application_s() {
 
 #[test]
 fn an_auto_hiding_taskbar_shows_at_its_edge_and_hides_when_left() {
-    let (vaht, mut client) = start("[\"window-list\"]\nauto_hide = true\nauto_hide_delay_ms = 50");
+    let (vaht, mut client) =
+        start("[\"window-list\"]\nauto_hide = true\nauto_hide_delay_milliseconds = 50");
     let bottom_middle = |screenshot: &Screenshot| {
         screenshot.rgb(screenshot.width() / 2, screenshot.height() - HEIGHT / 2)
     };
@@ -588,7 +589,7 @@ fn a_drawn_icon_with_an_empty_name_is_shown_as_drawn() {
 
 #[test]
 fn a_title_too_long_for_its_entry_shows_in_a_tooltip_until_a_click() {
-    let settings = "[taskbar]\nwidgets = [\"window-list\"]\n[taskbar.tooltips]\ndelay_ms = 10\n\
+    let settings = "[taskbar]\nwidgets = [\"window-list\"]\n[taskbar.tooltips]\ndelay_milliseconds = 10\n\
                     [taskbar.window_list]\nentry_width = { max = 30 }\n";
     let vaht =
         HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", settings)]);

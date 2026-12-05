@@ -8,7 +8,7 @@
 //! in the one before.
 //!
 //! The pointer highlights the item under it, and resting on a submenu's
-//! item for a moment opens the submenu (a one-shot timer, `submenu_delay_ms`).
+//! item for a moment opens the submenu (a one-shot timer, `submenu_delay_milliseconds`).
 //! Releasing a button on an item chooses it; a press outside every menu
 //! closes them, and goes on to what is under it, as in Fluxbox. While menus
 //! are open, keys are theirs: Up and Down move the highlight, Right or Enter

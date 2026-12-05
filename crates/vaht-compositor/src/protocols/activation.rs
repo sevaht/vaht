@@ -8,7 +8,7 @@
 //! unless the program was started by a key or menu item a moment ago (it
 //! has the token vaht gave it in `XDG_ACTIVATION_TOKEN`), or a rule says the window may (`focus_stealing = "allow"`), or the
 //! user clicked the program's tray item a moment ago
-//! (`activation_grace_ms`); a rule saying `"deny"` refuses even a good
+//! (`activation_grace_milliseconds`); a rule saying `"deny"` refuses even a good
 //! token.
 
 use std::time::Duration;

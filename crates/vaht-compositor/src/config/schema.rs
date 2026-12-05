@@ -240,7 +240,7 @@ mod tests {
     #[rstest]
     #[case::blur_passes(&["blur", "passes"])]
     #[case::blur_spread(&["blur", "spread"])]
-    #[case::log_file_size(&["logging", "file_size_mb"])]
+    #[case::log_file_size(&["logging", "file_size_megabytes"])]
     #[case::log_files(&["logging", "files"])]
     #[case::log_days(&["logging", "delete_after_days"])]
     #[case::taskbar_width(&["taskbar", "width_percent"])]

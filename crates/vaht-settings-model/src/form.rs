@@ -752,7 +752,7 @@ mod tests {
                     "type": "object",
                     "description": "How focus works.",
                     "properties": {
-                        "auto_raise_delay_ms": {
+                        "auto_raise_delay_milliseconds": {
                             "type": "integer", "minimum": 0, "default": 250,
                             "description": "How long the pointer rests."
                         },
@@ -773,7 +773,7 @@ mod tests {
             ("Focus", "Which window gets focus."),
             "the referring node's documentation wins"
         );
-        let delay = setting(&form, "focus.auto_raise_delay_ms");
+        let delay = setting(&form, "focus.auto_raise_delay_milliseconds");
         assert_eq!(delay.label, "Auto raise delay");
         assert_eq!(delay.unit, Some("ms"));
         assert_eq!(delay.default, Some(json!(250)));

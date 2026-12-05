@@ -70,7 +70,7 @@ fn a_stalled_frame_does_not_delay_input_or_round_trips() {
         .logged_lines("thread=\"main\"")
         .into_iter()
         .filter(|line| {
-            line.split("took_ms=")
+            line.split("took_milliseconds=")
                 .nth(1)
                 .and_then(|rest| rest.split_whitespace().next())
                 .and_then(|millis| millis.parse::<u128>().ok())

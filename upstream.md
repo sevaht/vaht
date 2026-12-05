@@ -140,7 +140,7 @@ it.
 blocks for the readback: about 1.25 ms for a 1920x1080 frame on an idle GPU,
 and 15–22 ms while other programs (a video, OBS, wdisplays) keep the GPU
 busy. In vaht it held up the compositor's thread at every screenshot and every
-screen-sharing frame (`reading a capture's pixels was slow ... mapping_ms=22`).
+screen-sharing frame (`reading a capture's pixels was slow ... mapping_milliseconds=22`).
 A fence made after `copy_framebuffer` does not help: it is reached at once,
 before the copy has finished.
 

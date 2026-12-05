@@ -232,7 +232,7 @@ impl DrmGpu {
         let (drm, notifier) = DrmDevice::new(fd.clone(), reset)
             .map_err(|error| format!("not a DRM device: {error}"))?;
         tracing::info!(
-            elapsed_ms = started.elapsed().as_millis(),
+            elapsed_milliseconds = started.elapsed().as_millis(),
             reset,
             "the display device is open"
         );
@@ -665,7 +665,7 @@ impl DrmGpu {
             HashMap::new()
         };
         if let Some(stall) = self.stall.take() {
-            tracing::warn!(stall_ms = stall.as_millis(), "render stall begun");
+            tracing::warn!(stall_milliseconds = stall.as_millis(), "render stall begun");
             std::thread::sleep(stall);
             tracing::warn!("render stall ended");
         }

@@ -185,7 +185,7 @@ impl Command {
             return Self::from_action_table(entries);
         }
         let has = |name: &str| entries.iter().any(|(key, _)| key == name);
-        if has("toggle") || has("if") || has("for_each") || has("delay_ms") {
+        if has("toggle") || has("if") || has("for_each") || has("delay_milliseconds") {
             return Self::from_form_table(&entries);
         }
         let mut entries = entries.into_iter();
@@ -200,7 +200,7 @@ impl Command {
 
     /// Builds a structured form: `{ toggle = [..] }`, `{ if = condition,
     /// then = cmd, else = cmd }`, `{ for_each = matcher, do = cmd }` or
-    /// `{ delay_ms = n, do = cmd }`.
+    /// `{ delay_milliseconds = n, do = cmd }`.
     fn from_form_table(entries: &[(String, toml::Value)]) -> Result<Self, String> {
         let command = |value: &toml::Value| -> Result<Self, String> {
             value
@@ -273,15 +273,15 @@ impl Command {
                 command: Box::new(body("for_each")?),
             });
         }
-        let delay = get("delay_ms").ok_or("not a command form")?;
-        only(&["delay_ms", "do"])?;
+        let delay = get("delay_milliseconds").ok_or("not a command form")?;
+        only(&["delay_milliseconds", "do"])?;
         let millis = delay
             .as_integer()
             .and_then(|millis| u64::try_from(millis).ok())
-            .ok_or("`delay_ms` is a whole number of milliseconds")?;
+            .ok_or("`delay_milliseconds` is a whole number of milliseconds")?;
         Ok(Self::Delay(Delay::new(
             std::time::Duration::from_millis(millis),
-            body("delay_ms")?,
+            body("delay_milliseconds")?,
         )))
     }
 
@@ -1353,7 +1353,7 @@ mod tests {
             Ok(Command::ForEach { .. })
         ));
         assert!(matches!(
-            form("{ delay_ms = 50, do = \"raise\" }"),
+            form("{ delay_milliseconds = 50, do = \"raise\" }"),
             Ok(Command::Delay(_))
         ));
     }
@@ -1363,10 +1363,10 @@ mod tests {
         assert!(form("{ toggle = [] }").is_err(), "nothing to toggle");
         assert!(form("{ if = { app_id = \"a\" } }").is_err(), "no then");
         assert!(form("{ for_each = { app_id = \"a\" } }").is_err(), "no do");
-        let mixed = form("{ delay_ms = 5, do = \"raise\", then = \"lower\" }")
+        let mixed = form("{ delay_milliseconds = 5, do = \"raise\", then = \"lower\" }")
             .expect_err("then is not a delay's");
         assert!(
-            mixed.contains("`then` does not go with `delay_ms`"),
+            mixed.contains("`then` does not go with `delay_milliseconds`"),
             "{mixed}"
         );
     }

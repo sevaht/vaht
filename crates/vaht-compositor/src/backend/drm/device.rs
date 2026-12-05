@@ -1070,11 +1070,11 @@ impl Screen {
         let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
         tracing::warn!(
             output = self.output.name(),
-            late_ms = millis(lateness.total()),
-            interval_ms = millis(interval),
-            before_asking_ms = millis(lateness.before_asking),
-            waiting_for_pictures_ms = millis(lateness.waiting_for_pictures),
-            drawing_and_queueing_ms = millis(lateness.drawing_and_queueing),
+            late_milliseconds = millis(lateness.total()),
+            interval_milliseconds = millis(interval),
+            before_asking_milliseconds = millis(lateness.before_asking),
+            waiting_for_pictures_milliseconds = millis(lateness.waiting_for_pictures),
+            drawing_and_queueing_milliseconds = millis(lateness.drawing_and_queueing),
             drawing_began_ms_ago = millis(started.elapsed()),
             scanout = ?self.scanout,
             skipped,
@@ -1137,9 +1137,9 @@ impl Screen {
             let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
             tracing::warn!(
                 output = self.output.name(),
-                gathering_ms = millis(gathered),
-                drawing_ms = millis(drawn.saturating_sub(gathered)),
-                queueing_ms = millis(queued),
+                gathering_milliseconds = millis(gathered),
+                drawing_milliseconds = millis(drawn.saturating_sub(gathered)),
+                queueing_milliseconds = millis(queued),
                 is_changed,
                 elements = elements.len(),
                 ?scanout_before,

@@ -132,7 +132,7 @@ def analyze_drm(log, kernel):
     """What a vaht run on a real display, stopped with SIGTERM, shows about
     issues 3, 4 and 7: {issue: (verdict, what was seen)}."""
     started = "accepting clients" in log
-    letting_go = re.search(r"let go of the outputs and the GPU took_ms=(\d+)", log)
+    letting_go = re.search(r"let go of the outputs and the GPU took_milliseconds=(\d+)", log)
     found = {}
     if not started or not letting_go:
         found[3] = ("inconclusive", "vaht did not start on the display and stop cleanly")

@@ -149,7 +149,7 @@ impl InitFile {
         self.convert_workspace_wallpapers(report);
         self.convert_taskbar(report);
         if let Some(delay) = self.number(&format!("{SCREEN}menuDelay")) {
-            self.set(&["menus", "submenu_delay_ms"], Value::from(delay));
+            self.set(&["menus", "submenu_delay_milliseconds"], Value::from(delay));
         }
         if let Some(search) = self.resources.claim("session.menuSearch").cloned() {
             let vaht = match search.value.to_ascii_lowercase().as_str() {
@@ -463,7 +463,10 @@ impl InitFile {
         self.convert_flag("clickRaises", &["focus", "raise_on_click"]);
         self.convert_flag("focusNewWindows", &["focus", "focus_new_windows"]);
         if let Some(delay) = self.number("session.autoRaiseDelay") {
-            self.set(&["focus", "auto_raise_delay_ms"], Value::from(delay));
+            self.set(
+                &["focus", "auto_raise_delay_milliseconds"],
+                Value::from(delay),
+            );
         }
     }
 
@@ -522,7 +525,10 @@ impl InitFile {
             self.set(&["windows", "edge_snap_distance"], Value::from(distance));
         }
         if let Some(interval) = self.number("session.doubleClickInterval") {
-            self.set(&["windows", "double_click_ms"], Value::from(interval));
+            self.set(
+                &["windows", "double_click_milliseconds"],
+                Value::from(interval),
+            );
         }
         self.convert_flag("opaqueResize", &["windows", "opaque_resize"]);
         // The delay between live resizes matters only with them.
@@ -541,7 +547,10 @@ impl InitFile {
             Some(delay) if delay < 0 => {
                 self.set(&["taskbar", "tooltips", "enabled"], Value::from(false));
             }
-            Some(delay) => self.set(&["taskbar", "tooltips", "delay_ms"], Value::from(delay)),
+            Some(delay) => self.set(
+                &["taskbar", "tooltips", "delay_milliseconds"],
+                Value::from(delay),
+            ),
             None => {}
         }
         for (state, key) in [("focus", "focused_alpha"), ("unfocus", "unfocused_alpha")] {
@@ -722,7 +731,10 @@ impl InitFile {
         }
         self.convert_flag("toolbar.autoHide", &["taskbar", "auto_hide"]);
         if let Some(delay) = self.number(&toolbar("autoHideDelay")) {
-            self.set(&["taskbar", "auto_hide_delay_ms"], Value::from(delay));
+            self.set(
+                &["taskbar", "auto_hide_delay_milliseconds"],
+                Value::from(delay),
+            );
         }
         if let Some(tools) = self.resources.claim(&toolbar("tools")).cloned() {
             let mut widgets = Array::new();
@@ -855,7 +867,7 @@ impl InitFile {
         }
         if let Some(grace) = self.number(&format!("{SCREEN}systray.activationGrace")) {
             self.set(
-                &["taskbar", "tray", "activation_grace_ms"],
+                &["taskbar", "tray", "activation_grace_milliseconds"],
                 Value::from(grace.max(0)),
             );
         }
@@ -1163,7 +1175,7 @@ session.screen0.toolbar.widthPercent:\t80
         };
         assert_eq!(
             convert("session.screen0.tooltipDelay:\t200\n"),
-            "[taskbar.tooltips]\ndelay_ms = 200\n"
+            "[taskbar.tooltips]\ndelay_milliseconds = 200\n"
         );
         assert_eq!(
             convert("session.screen0.tooltipDelay:\t-1\n"),

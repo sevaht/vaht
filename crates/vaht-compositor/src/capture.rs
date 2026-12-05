@@ -278,7 +278,7 @@ where
         tracing::warn!(
             width,
             height,
-            took_ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+            took_milliseconds = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
             "reading a capture's pixels was slow"
         );
     }

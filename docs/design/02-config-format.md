@@ -98,10 +98,10 @@ dpi = 96
 model = "click"                 # click | sloppy | strict-sloppy
 raise_on_click = true
 auto_raise = true               # applies to sloppy focus only, as in Fluxbox
-auto_raise_delay_ms = 250
+auto_raise_delay_milliseconds = 250
 focus_new_windows = true
 stay_on_output = false          # focusSameHead
-typing_grace_ms = 0             # noFocusWhileTypingDelay
+typing_grace_milliseconds = 0             # noFocusWhileTypingDelay
 
 [placement]
 strategy = "row"                # row | column | cascade | under-pointer | center
@@ -111,14 +111,14 @@ column_direction = "top-to-bottom"
 [windows]
 move = "opaque"                 # opaque | wireframe
 resize = "wireframe"
-resize_redraw_delay_ms = 50     # opaqueResizeDelay
+resize_redraw_delay_milliseconds = 50     # opaqueResizeDelay
 show_position = false
 edge_snap_distance = 10         # edgeSnapThreshold
 edge_resize_snap_distance = 0
 snap_zones = true               # enableWindowSnapping
 snap_layout_picker = true
-double_click_ms = 250
-tooltip_delay_ms = 500
+double_click_milliseconds = 250
+tooltip_delay_milliseconds = 500
 
 [windows.frame]
 titlebar_left = []
@@ -164,10 +164,10 @@ format_tall = "%k:%M\n%a %d %b"     # new: used when the taskbar has room for tw
 [taskbar.tray]
 pin_left = []
 pin_right = []
-activation_grace_ms = 500
+activation_grace_milliseconds = 500
 
 [menus]
-submenu_delay_ms = 200
+submenu_delay_milliseconds = 200
 search = "item-start"           # off | item-start | anywhere
 
 [wallpaper]                     # new: native (00 §4)
@@ -184,7 +184,7 @@ input_emulation = { default = "ask", allow = ["steam"], deny = [] }
 allow_commands = true           # allowRemoteActions
 
 [logging]
-file_size_mb = 10               # new: vaht.log starts anew past this
+file_size_megabytes = 10               # new: vaht.log starts anew past this
 files = 5                       # new: files kept, vaht.log included
 # delete_after_days = 14        # new: older files unwritten that long go
 
@@ -199,7 +199,7 @@ rest by name, so a setting never silently does nothing:
   but a window takes focus only when the pointer moves into it from
   elsewhere, never one raised or moved under it, however the pointer
   moves within it after; Fluxbox's `StrictMouseFocus`, which `vaht import`
-  converts), `raise_on_click`, `auto_raise`, `auto_raise_delay_ms`,
+  converts), `raise_on_click`, `auto_raise`, `auto_raise_delay_milliseconds`,
   `focus_new_windows`.
 - `[placement]`: every strategy and both directions. `row` and `column`
   are Fluxbox's smart and min-overlap placements, which `vaht import`
@@ -214,7 +214,7 @@ rest by name, so a setting never silently does nothing:
   `tile` takes them; fluxland's eight by default): dragging to the top edge
   shows a panel of layouts (`layout_picker`, off by default), and letting
   go on a cell puts the window there.
-- `[windows]`: `edge_snap_distance`, `double_click_ms`, `focused_alpha`
+- `[windows]`: `edge_snap_distance`, `double_click_milliseconds`, `focused_alpha`
   and `unfocused_alpha` (0 to 255; `set-alpha` changes one window's),
   `opaque_resize` (off by default: less work for the GPU)
   (false shows an outline of the new frame, in the style's `wireframe`,
@@ -325,7 +325,7 @@ rest by name, so a setting never silently does nothing:
     off, and nothing else lights. At the first input, or the unlock, the
     outputs are set up as usual, at least one on, to unlock on. Off, they
     are set up at once.
-- `[logging]`: `file_size_mb` (1 to 1024) and `files` (1 to 100), the
+- `[logging]`: `file_size_megabytes` (1 to 1024) and `files` (1 to 100), the
   log file's limits (03 §4.3): `vaht.log` starts anew at each start and
   once it passes the size, the files before it kept as `vaht.log.1` (the
   newest), `.2`, …, so the logs take at most the size times the count.
@@ -337,7 +337,7 @@ rest by name, so a setting never silently does nothing:
   hourly; `vaht.log` itself is never deleted. There is no rotation by
   time: a session's log stays one file, which is what is wanted after a
   crash.
-- `[keyboard]`: `repeat_delay_ms` (default 600) and `repeat_rate` (default 25 a
+- `[keyboard]`: `repeat_delay_milliseconds` (default 600) and `repeat_rate` (default 25 a
   second), how a held key repeats. Clients repeat a held key by their own
   clocks until they see it released, so a delay shorter than a moment vaht or
   the client is held up (a game exiting holds the GPU driver's lock for a
@@ -380,14 +380,14 @@ rest by name, so a setting never silently does nothing:
   and workspace name span the rows. Windows keep off every row, and
   maximized ones resize as an `"auto"` taskbar grows or shrinks) and
   `align` (`left`, `center`, `right`; from `placement`'s
-  second half), `auto_hide` and `auto_hide_delay_ms` (hidden until the
+  second half), `auto_hide` and `auto_hide_delay_milliseconds` (hidden until the
   pointer touches the edge, hidden again that long after it leaves; an
   auto-hiding taskbar reserves nothing, and its clock rests while hidden),
-  `reserve_space`, `[taskbar.tray] activation_grace_ms` (from fluxland's
+  `reserve_space`, `[taskbar.tray] activation_grace_milliseconds` (from fluxland's
   `systray.activationGrace`: for that long after a click on a tray item,
   its program may bring its windows forward without a token, as its menu
   often cannot pass one; known by the process the bus reports),
-  `[taskbar.tooltips]` `enabled` and `delay_ms` (from
+  `[taskbar.tooltips]` `enabled` and `delay_milliseconds` (from
   `tooltipDelay`;
   resting the pointer on an entry whose title does not fit shows the whole
   title, and on a tray item its tooltip, in the style's `tooltip`),
@@ -471,7 +471,7 @@ A command is written in one of three forms:
    - **Writing.** Wherever vaht writes config (`vaht import`, SaveSettings),
      it uses the string form, so generated files look alike (P8).
    - **Reserved keys.** The structured forms below (`toggle`, `if`,
-     `for_each`, `delay_ms`, `repeat`, `action`) are never action names, so a
+     `for_each`, `delay_milliseconds`, `repeat`, `action`) are never action names, so a
      table is never ambiguous.
 2. **An array**, meaning a sequence (MacroCmd): `["raise", "focus", "start-moving"]`.
 3. **A table**, for the structured forms:
@@ -481,7 +481,7 @@ A command is written in one of three forms:
    | `{ toggle = [cmd, cmd, ...] }` | ToggleCmd |
    | `{ if = condition, then = cmd, else = cmd }` | If / Cond |
    | `{ for_each = matcher, do = cmd }` | ForEach / Map |
-   | `{ delay_ms = 300, do = cmd }` | Delay |
+   | `{ delay_milliseconds = 300, do = cmd }` | Delay |
    | `{ repeat = cmd, rate = 20 }` | Repeat (rate per second, optional) |
    | `{ action = "next-window", windows = matcher, order = "opening" }` | Action plus a window matcher argument; `order` is `focus` (the default: most recently focused first) or `opening` (the order windows opened in, as the taskbar lists them: Fluxbox's `{static}`) |
 
@@ -674,7 +674,7 @@ lid-close = "exec swaylock"
   commands in turn, one per run (a reload starts it over); `if` asks its
   condition of the window the command is about (none never matches);
   `for_each` runs its command on each placed window matching, as the
-  command's window; and `delay_ms` runs its command that long later, put
+  command's window; and `delay_milliseconds` runs its command that long later, put
   off again if run again first.
 - `activate-window-list-entry <n>` does what clicking the taskbar's `n`th
   window list entry from the left does: it activates the window, or
@@ -898,7 +898,7 @@ items = [
   `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`,
   `custom-menu <name>` and `hide-menus`, bound as Fluxbox binds them by
   default. Menus open with their corner at the pointer and stay on the
-  output; a submenu opens beside its item after `[menus] submenu_delay_ms`
+  output; a submenu opens beside its item after `[menus] submenu_delay_milliseconds`
   or at once on a click; releasing a button on an item chooses it (choosing a
   style or layout leaves the menus open, as Fluxbox's style menus do,
   so one can be tried after another, and the checked item moves; a middle or

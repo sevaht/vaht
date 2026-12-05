@@ -22,7 +22,7 @@ model = "click"
 raise_on_click = true
 # With sloppy focus: raise the window the pointer rests on, after a delay.
 auto_raise = true
-auto_raise_delay_ms = 250
+auto_raise_delay_milliseconds = 250
 focus_new_windows = true
 
 [placement]
@@ -36,7 +36,7 @@ column_direction = "top-to-bottom"  # or bottom-to-top
 # How close a moved window's edge must come to the output's or another
 # window's edge to snap to it, in pixels; 0 turns snapping off.
 edge_snap_distance = 10
-double_click_ms = 250
+double_click_milliseconds = 250
 # How opaque windows are, focused and not: 0 to 255 (opaque). set-alpha
 # changes one window's.
 focused_alpha = 255
@@ -123,7 +123,7 @@ reserve_space = true
 # Whether it hides until the pointer touches its edge, and how long after
 # the pointer leaves it it hides again.
 auto_hide = false
-auto_hide_delay_ms = 500
+auto_hide_delay_milliseconds = 500
 # Left to right: workspace-previous, workspace-name, workspace-next,
 # window-previous, window-next (focusing the window before or after in the
 # window list), window-list, tray and clock.
@@ -146,13 +146,13 @@ pin_left = []
 pin_right = []
 # How long after a click on an item its program may bring its windows
 # forward by itself, as its menu often cannot pass a token; 0 for never.
-activation_grace_ms = 500
+activation_grace_milliseconds = 500
 
 [taskbar.tooltips]
 # Whether resting the pointer on an entry whose title does not fit, or on a
 # tray item, shows a tooltip, and after how long.
 enabled = true
-delay_ms = 500
+delay_milliseconds = 500
 
 [taskbar.clock]
 # strftime: %k:%M is the hour, space-padded, and the minutes.
@@ -160,7 +160,7 @@ format = "%k:%M"
 
 [menus]
 # How long the pointer rests on a submenu's item before it opens.
-submenu_delay_ms = 200
+submenu_delay_milliseconds = 200
 # What typing in an open menu highlights: the first item whose label starts
 # with what was typed (item-start), has it anywhere (anywhere), or nothing
 # (off). Backspace takes a letter back.
@@ -242,7 +242,7 @@ deny = []
 # bindings. A delay shorter than a moment vaht or the client is held up (a
 # game exiting holds the GPU driver's lock for a third of a second) makes a
 # tapped key repeat.
-repeat_delay_ms = 600
+repeat_delay_milliseconds = 600
 repeat_rate = 25
 
 [input]
@@ -272,11 +272,11 @@ passes = 3
 spread = 3
 
 [logging]
-# vaht.log starts anew at each start and once it passes file_size_mb
+# vaht.log starts anew at each start and once it passes file_size_megabytes
 # megabytes (1 to 1024); the files before it are kept as vaht.log.1 (the
 # newest), .2, …, files in all (1 to 100), so the logs take at most
-# file_size_mb × files on disk.
-file_size_mb = 10
+# file_size_megabytes × files on disk.
+file_size_megabytes = 10
 files = 5
 # Older log files not written for this many days (1 to 3650) are deleted,
 # at start, at each rotation and hourly; unset, they are kept until

@@ -326,7 +326,10 @@ mod tests {
     #[rstest]
     #[case::bare_word("focus.model sloppy", "focus.model \"sloppy\"")]
     #[case::toml_value("taskbar.auto_hide true", "taskbar.auto_hide true")]
-    #[case::number("focus.auto_raise_delay_ms 300", "focus.auto_raise_delay_ms 300")]
+    #[case::number(
+        "focus.auto_raise_delay_milliseconds 300",
+        "focus.auto_raise_delay_milliseconds 300"
+    )]
     #[case::quoted_part(
         "input.device.\"My Mouse\".accel_speed 0.5",
         "input.device.\"My Mouse\".accel_speed 0.5"

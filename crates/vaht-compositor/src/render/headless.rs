@@ -194,7 +194,7 @@ impl HeadlessRenderer {
             .picture
             .realize(&mut Realizer::new(renderer, &mut output.caches));
         if let Some(stall) = self.stall.take() {
-            tracing::warn!(stall_ms = stall.as_millis(), "render stall begun");
+            tracing::warn!(stall_milliseconds = stall.as_millis(), "render stall begun");
             std::thread::sleep(stall);
             tracing::warn!("render stall ended");
         }

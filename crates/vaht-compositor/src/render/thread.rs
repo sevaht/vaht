@@ -215,7 +215,7 @@ impl Drop for RenderThread {
             let _ = thread.join();
         } else {
             tracing::warn!(
-                wait_ms = Self::SHUTDOWN_WAIT.as_millis(),
+                wait_milliseconds = Self::SHUTDOWN_WAIT.as_millis(),
                 "the render thread did not stop in time and is left behind"
             );
         }

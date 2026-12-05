@@ -382,12 +382,12 @@ impl Cursor {
 mod tests {
     use super::*;
 
-    /// A picture `side` pixels square, shown for `delay_ms`.
-    fn frame(side: u32, delay_ms: u64) -> CursorFrame {
+    /// A picture `side` pixels square, shown for `delay_milliseconds`.
+    fn frame(side: u32, delay_milliseconds: u64) -> CursorFrame {
         CursorFrame {
             size: (side, side),
             hotspot: (0, 0),
-            delay: Duration::from_millis(delay_ms),
+            delay: Duration::from_millis(delay_milliseconds),
             pixels: vec![0; usize::try_from(side * side * 4).expect("small")],
         }
     }

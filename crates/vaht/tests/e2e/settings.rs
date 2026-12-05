@@ -242,7 +242,8 @@ fn a_held_key_waits_a_typical_moment_before_it_repeats() {
 
 #[test]
 fn the_keyboard_section_sets_how_a_held_key_repeats() {
-    let (_vaht, mut client) = start("[keyboard]\nrepeat_delay_ms = 450\nrepeat_rate = 30\n");
+    let (_vaht, mut client) =
+        start("[keyboard]\nrepeat_delay_milliseconds = 450\nrepeat_rate = 30\n");
     client.open_windows(1);
     assert_eq!(client.key_repeat_info(), Some((30, 450)));
 }

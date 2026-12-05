@@ -78,7 +78,7 @@ reserve_space = true
 # Whether it hides until the pointer touches its edge, and how long after
 # the pointer leaves it it hides again.
 auto_hide = false
-auto_hide_delay_ms = 500
+auto_hide_delay_milliseconds = 500
 # Left to right: workspace-previous, workspace-name, workspace-next,
 # window-previous, window-next (focusing the window before or after in the
 # window list), window-list, tray and clock.
@@ -101,13 +101,13 @@ pin_left = []
 pin_right = []
 # How long after a click on an item its program may bring its windows
 # forward by itself, as its menu often cannot pass a token; 0 for never.
-activation_grace_ms = 500
+activation_grace_milliseconds = 500
 
 [taskbar.tooltips]
 # Whether resting the pointer on an entry whose title does not fit, or on a
 # tray item, shows a tooltip, and after how long.
 enabled = true
-delay_ms = 500
+delay_milliseconds = 500
 
 [taskbar.clock]
 # strftime: %k:%M is the hour, space-padded, and the minutes.

@@ -12,7 +12,7 @@
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct LoggingSettings {
     /// The size, in megabytes, past which the file starts anew.
-    pub(crate) file_size_mb: FileSizeMegabytes,
+    pub(crate) file_size_megabytes: FileSizeMegabytes,
     /// How many files are kept, the current one included.
     pub(crate) files: FileCount,
     /// After how many days without a write an older file is deleted; none
@@ -23,7 +23,7 @@ pub(crate) struct LoggingSettings {
 impl Default for LoggingSettings {
     fn default() -> Self {
         Self {
-            file_size_mb: FileSizeMegabytes(10),
+            file_size_megabytes: FileSizeMegabytes(10),
             files: FileCount(5),
             delete_after_days: None,
         }
@@ -33,7 +33,7 @@ impl Default for LoggingSettings {
 impl LoggingSettings {
     /// Returns the size past which the file starts anew, in bytes.
     pub(crate) fn file_size_bytes(self) -> u64 {
-        u64::from(self.file_size_mb.0) * 1024 * 1024
+        u64::from(self.file_size_megabytes.0) * 1024 * 1024
     }
 
     /// Returns how many files are kept, the current one included.
@@ -107,7 +107,12 @@ impl TryFrom<u32> for FileSizeMegabytes {
         (1..=Self::MAX)
             .contains(&megabytes)
             .then_some(Self(megabytes))
-            .ok_or_else(|| format!("file_size_mb is from 1 to {}, not {megabytes}", Self::MAX))
+            .ok_or_else(|| {
+                format!(
+                    "file_size_megabytes is from 1 to {}, not {megabytes}",
+                    Self::MAX
+                )
+            })
     }
 }
 
@@ -173,14 +178,17 @@ mod tests {
 
     #[test]
     fn a_size_and_a_count_are_read() {
-        let settings = logging("file_size_mb = 2\nfiles = 9\n").expect("valid");
+        let settings = logging("file_size_megabytes = 2\nfiles = 9\n").expect("valid");
         assert_eq!(settings.file_size_bytes(), 2 * 1024 * 1024);
         assert_eq!(settings.file_count(), 9);
     }
 
     #[rstest]
-    #[case::no_size("file_size_mb = 0\n", "file_size_mb is from 1 to 1024")]
-    #[case::too_big("file_size_mb = 5000\n", "file_size_mb is from 1 to 1024")]
+    #[case::no_size("file_size_megabytes = 0\n", "file_size_megabytes is from 1 to 1024")]
+    #[case::too_big(
+        "file_size_megabytes = 5000\n",
+        "file_size_megabytes is from 1 to 1024"
+    )]
     #[case::no_files("files = 0\n", "files is from 1 to 100")]
     #[case::too_many("files = 101\n", "files is from 1 to 100")]
     #[case::no_days("delete_after_days = 0\n", "delete_after_days is from 1 to 3650")]

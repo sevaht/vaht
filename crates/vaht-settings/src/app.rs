@@ -616,7 +616,7 @@ mod tests {
                             "description": "Whether clicking raises a window."
                         },
                         "model": { "enum": ["click", "sloppy"], "default": "click" },
-                        "auto_raise_delay_ms": {
+                        "auto_raise_delay_milliseconds": {
                             "type": "integer", "minimum": 0, "maximum": 5000, "default": 250
                         },
                     },
@@ -632,8 +632,8 @@ mod tests {
         link.to_tell.borrow_mut().extend([
             Update::Schema(schema()),
             Update::Reading {
-                value: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_ms": 250 } }),
-                defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_ms": 250 } }),
+                value: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
+                defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
                 changed: Vec::new(),
                 styles: Vec::new(),
             layouts: Vec::new(),
@@ -703,8 +703,8 @@ mod tests {
     fn what_differs_from_its_default_can_be_put_back() {
         let (mut app, link) = window();
         link.to_tell.borrow_mut().push_back(Update::Reading {
-            value: json!({ "focus": { "raise_on_click": true, "model": "sloppy", "auto_raise_delay_ms": 250 } }),
-            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_ms": 250 } }),
+            value: json!({ "focus": { "raise_on_click": true, "model": "sloppy", "auto_raise_delay_milliseconds": 250 } }),
+            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
             layouts: Vec::new(),
@@ -732,8 +732,8 @@ mod tests {
     fn changes_not_saved_are_counted_and_saved_or_reverted_on_request() {
         let (mut app, link) = window();
         link.to_tell.borrow_mut().push_back(Update::Reading {
-            value: json!({ "focus": { "raise_on_click": true, "model": "sloppy", "auto_raise_delay_ms": 250 } }),
-            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_ms": 250 } }),
+            value: json!({ "focus": { "raise_on_click": true, "model": "sloppy", "auto_raise_delay_milliseconds": 250 } }),
+            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: vec![vec!["focus".to_owned(), "model".to_owned()]],
             styles: Vec::new(),
             layouts: Vec::new(),
@@ -1025,8 +1025,8 @@ mod tests {
     fn what_vaht_left_out_of_its_files_is_shown_at_the_top() {
         let (mut app, link) = window();
         link.to_tell.borrow_mut().push_back(Update::Reading {
-            value: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_ms": 250 } }),
-            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_ms": 250 } }),
+            value: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
+            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
             layouts: Vec::new(),

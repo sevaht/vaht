@@ -42,7 +42,7 @@ pub(crate) fn note(kind: &'static str, code: u32, is_down: bool, time: InputTime
         kind,
         code,
         is_down,
-        waited_ms = u64::try_from(waited.as_millis()).unwrap_or(u64::MAX),
+        waited_milliseconds = u64::try_from(waited.as_millis()).unwrap_or(u64::MAX),
         "input taken up"
     );
     if waited < LATE || waited > IMPLAUSIBLE {
@@ -68,7 +68,7 @@ pub(crate) fn note(kind: &'static str, code: u32, is_down: bool, time: InputTime
             kind,
             is_down,
             thread = std::thread::current().name(),
-            waited_ms = u64::try_from(waited.as_millis()).unwrap_or(u64::MAX),
+            waited_milliseconds = u64::try_from(waited.as_millis()).unwrap_or(u64::MAX),
             also_late_since_last = skipped,
             "input waited for vaht"
         );

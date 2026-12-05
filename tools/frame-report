@@ -83,24 +83,24 @@ def main():
         if "a refresh showed the earlier frame again" in line:
             entry = late[values.get("output", "?")]
             entry[0] += 1 + number(values, "skipped")
-            entry[1] = max(entry[1], number(values, "late_ms"))
+            entry[1] = max(entry[1], number(values, "late_milliseconds"))
             for phase in (
-                "before_asking_ms",
-                "waiting_for_pictures_ms",
-                "drawing_and_queueing_ms",
+                "before_asking_milliseconds",
+                "waiting_for_pictures_milliseconds",
+                "drawing_and_queueing_milliseconds",
             ):
                 entry[2][phase] += number(values, phase)
         elif "held the event loop up" in line:
             entry = held[(values.get("thread", "?"), values.get("what", "?"))]
             entry[0] += 1 + number(values, "also_slow_since_last")
-            entry[1] = max(entry[1], number(values, "took_ms"))
+            entry[1] = max(entry[1], number(values, "took_milliseconds"))
         elif "input waited for vaht" in line:
             entry = waited[values.get("kind", "?")]
             entry[0] += 1 + number(values, "also_late_since_last")
-            entry[1] = max(entry[1], number(values, "waited_ms"))
+            entry[1] = max(entry[1], number(values, "waited_milliseconds"))
         elif "took long to compose and send" in line or "took long to prepare" in line:
             slow[0] += 1
-            slow[1] = max(slow[1], number(values, "gathering_ms") + number(values, "drawing_ms") + number(values, "queueing_ms"))
+            slow[1] = max(slow[1], number(values, "gathering_milliseconds") + number(values, "drawing_milliseconds") + number(values, "queueing_milliseconds"))
         elif "a frame failed" in line or "frames keep failing" in line:
             failures["frames failed"] += 1
         elif "render thread" in line and ("stopped" in line or "panicked" in line or "left behind" in line):

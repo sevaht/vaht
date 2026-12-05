@@ -122,7 +122,7 @@ fn set_style_and_set_setting_apply_in_place_and_save_settings_writes_them() {
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     assert_eq!(color, [255, 0, 255], "the style is in use at once");
     run("set-setting focus.model sloppy");
-    run("set-setting taskbar.auto_hide_delay_ms 250");
+    run("set-setting taskbar.auto_hide_delay_milliseconds 250");
     let file = vaht.config_directory().join("settings.toml");
     let read = || std::fs::read_to_string(&file).expect("the settings are there");
     assert_eq!(read(), settings, "nothing is written yet");
@@ -133,7 +133,7 @@ fn set_style_and_set_setting_apply_in_place_and_save_settings_writes_them() {
     assert!(written.contains("style = \"mine\"\n"), "{written}");
     assert!(written.contains("model = \"sloppy\""), "{written}");
     assert!(
-        written.contains("[taskbar]\nauto_hide_delay_ms = 250\n"),
+        written.contains("[taskbar]\nauto_hide_delay_milliseconds = 250\n"),
         "{written}"
     );
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);

@@ -345,7 +345,7 @@ mod tests {
         let (style, model, delay, speed) = (
             key("style"),
             key("focus.model"),
-            key("taskbar.auto_hide_delay_ms"),
+            key("taskbar.auto_hide_delay_milliseconds"),
             vec![
                 "input".to_owned(),
                 "device".to_owned(),
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(
             written,
             "# Mine.\nstyle = \"mine\"\n\n[focus]\nmodel = \"sloppy\" # how\n\n[taskbar]\n\
-             auto_hide_delay_ms = 250\n\n[input.device.\"My Mouse\"]\naccel_speed = 0.5\n"
+             auto_hide_delay_milliseconds = 250\n\n[input.device.\"My Mouse\"]\naccel_speed = 0.5\n"
         );
     }
 

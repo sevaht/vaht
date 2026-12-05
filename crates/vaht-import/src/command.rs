@@ -364,7 +364,7 @@ impl FluxboxCommand<'_> {
         })
     }
 
-    /// Translates `Delay {A} [microseconds]` into `{ delay_ms = n, do = A }`;
+    /// Translates `Delay {A} [microseconds]` into `{ delay_milliseconds = n, do = A }`;
     /// Fluxbox waits 200 milliseconds when it is not told.
     fn delay(arguments: &str) -> Result<Translated, Untranslated> {
         let inner = Self::braced(arguments)
@@ -384,7 +384,7 @@ impl FluxboxCommand<'_> {
         };
         let translated = FluxboxCommand(inner).to_vaht()?;
         let mut table = InlineTable::new();
-        table.insert("delay_ms", Value::from(millis));
+        table.insert("delay_milliseconds", Value::from(millis));
         table.insert("do", translated.value);
         Ok(Translated {
             value: Value::InlineTable(table),
@@ -559,11 +559,11 @@ mod tests {
         );
         assert_eq!(
             toml_of("Delay {Exec beep} 500000"),
-            r#"{ delay_ms = 500, do = "exec beep" }"#
+            r#"{ delay_milliseconds = 500, do = "exec beep" }"#
         );
         assert_eq!(
             toml_of("Delay {Raise}"),
-            r#"{ delay_ms = 200, do = "raise" }"#
+            r#"{ delay_milliseconds = 200, do = "raise" }"#
         );
         assert_eq!(
             toml_of("ForEach {Minimize} {Matches (Class=xterm)}"),

@@ -76,7 +76,7 @@ pub(crate) mod hold {
                 what,
                 thread = std::thread::current().name(),
                 at = at.map(tracing::field::display),
-                took_ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                took_milliseconds = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
                 also_slow_since_last = skipped,
                 "work held the event loop up"
             );

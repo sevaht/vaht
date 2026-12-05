@@ -77,7 +77,7 @@ pub(crate) struct TaskbarSettings {
     pub(crate) auto_hide: bool,
     /// How long after the pointer leaves it an auto-hiding taskbar hides.
     #[schemars(extend("x-vaht-group" = "Hiding"))]
-    pub(crate) auto_hide_delay_ms: u64,
+    pub(crate) auto_hide_delay_milliseconds: u64,
     /// What it shows, left to right.
     #[schemars(extend("x-vaht-group" = "Contents"))]
     pub(crate) widgets: Vec<TaskbarWidget>,
@@ -106,7 +106,7 @@ impl Default for TaskbarSettings {
             align: TaskbarAlign::Center,
             reserve_space: true,
             auto_hide: false,
-            auto_hide_delay_ms: 500,
+            auto_hide_delay_milliseconds: 500,
             tooltips: TooltipSettings::default(),
             widgets: vec![
                 TaskbarWidget::WorkspacePrevious,
@@ -136,7 +136,7 @@ impl TaskbarSettings {
     /// when tooltips are off.
     pub(crate) const fn tooltip_delay(&self) -> Option<Duration> {
         if self.tooltips.enabled {
-            Some(Duration::from_millis(self.tooltips.delay_ms))
+            Some(Duration::from_millis(self.tooltips.delay_milliseconds))
         } else {
             None
         }
@@ -146,7 +146,7 @@ impl TaskbarSettings {
     /// hides; none when it does not hide.
     pub(crate) const fn hide_delay(&self) -> Option<Duration> {
         if self.auto_hide {
-            Some(Duration::from_millis(self.auto_hide_delay_ms))
+            Some(Duration::from_millis(self.auto_hide_delay_milliseconds))
         } else {
             None
         }
@@ -287,7 +287,7 @@ pub(crate) struct TraySettings {
     /// How long after a click on an item its program may bring its
     /// windows forward without a token from the focused program, as the
     /// item's own menu often cannot pass one; 0 for never.
-    pub(crate) activation_grace_ms: u64,
+    pub(crate) activation_grace_milliseconds: u64,
 }
 
 impl Default for TraySettings {
@@ -295,7 +295,7 @@ impl Default for TraySettings {
         Self {
             pin_left: Vec::new(),
             pin_right: Vec::new(),
-            activation_grace_ms: 500,
+            activation_grace_milliseconds: 500,
         }
     }
 }
@@ -304,7 +304,7 @@ impl TraySettings {
     /// Returns how long after a click on an item its program may bring its
     /// windows forward.
     pub(crate) const fn activation_grace(&self) -> Duration {
-        Duration::from_millis(self.activation_grace_ms)
+        Duration::from_millis(self.activation_grace_milliseconds)
     }
 }
 
@@ -968,14 +968,14 @@ pub(crate) struct TooltipSettings {
     /// or on a tray item, shows a tooltip.
     pub(crate) enabled: bool,
     /// How long the pointer rests before a tooltip shows.
-    pub(crate) delay_ms: u64,
+    pub(crate) delay_milliseconds: u64,
 }
 
 impl Default for TooltipSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            delay_ms: 500,
+            delay_milliseconds: 500,
         }
     }
 }

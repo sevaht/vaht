@@ -114,10 +114,10 @@ pub(crate) struct FocusSettings {
     /// Whether clicking a window raises it.
     pub(crate) raise_on_click: bool,
     /// Whether a window focused by the pointer rises, after
-    /// `auto_raise_delay_ms`; with sloppy focus only, as in Fluxbox.
+    /// `auto_raise_delay_milliseconds`; with sloppy focus only, as in Fluxbox.
     pub(crate) auto_raise: bool,
     /// How long the pointer must rest on a window before it rises.
-    auto_raise_delay_ms: u64,
+    auto_raise_delay_milliseconds: u64,
     /// Whether a new window takes focus.
     pub(crate) focus_new_windows: bool,
 }
@@ -125,7 +125,7 @@ pub(crate) struct FocusSettings {
 impl FocusSettings {
     /// Returns how long the pointer must rest on a window before it rises.
     pub(crate) const fn auto_raise_delay(&self) -> Duration {
-        Duration::from_millis(self.auto_raise_delay_ms)
+        Duration::from_millis(self.auto_raise_delay_milliseconds)
     }
 }
 
@@ -135,7 +135,7 @@ impl Default for FocusSettings {
             model: FocusModel::Click,
             raise_on_click: true,
             auto_raise: true,
-            auto_raise_delay_ms: 250,
+            auto_raise_delay_milliseconds: 250,
             focus_new_windows: true,
         }
     }
@@ -217,7 +217,7 @@ pub(crate) struct WindowSettings {
     /// output's or another window's edge to snap to it; 0 for never.
     pub(crate) edge_snap_distance: u16,
     /// The longest time between the presses of a double click.
-    double_click_ms: u64,
+    double_click_milliseconds: u64,
     /// How opaque a focused window is, 0 to 255.
     focused_alpha: u8,
     /// How opaque an unfocused window is, 0 to 255.
@@ -235,7 +235,7 @@ pub(crate) struct WindowSettings {
 impl WindowSettings {
     /// Returns the longest time between the presses of a double click.
     pub(crate) const fn double_click_interval(&self) -> Duration {
-        Duration::from_millis(self.double_click_ms)
+        Duration::from_millis(self.double_click_milliseconds)
     }
 
     /// Returns how opaque windows are, focused and not.
@@ -251,7 +251,7 @@ impl Default for WindowSettings {
     fn default() -> Self {
         Self {
             edge_snap_distance: 10,
-            double_click_ms: 250,
+            double_click_milliseconds: 250,
             focused_alpha: 255,
             unfocused_alpha: 255,
             opaque_resize: false,
@@ -467,7 +467,7 @@ impl Default for WorkspaceSettings {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct MenuSettings {
     /// How long the pointer rests on a submenu's item before it opens.
-    submenu_delay_ms: u64,
+    submenu_delay_milliseconds: u64,
     /// How typing in an open menu finds an item.
     pub(crate) search: MenuSearch,
     /// Whether menus show icons at all: with this off, no item has one,
@@ -519,14 +519,14 @@ impl MenuSettings {
     /// Returns how long the pointer rests on a submenu's item before it
     /// opens.
     pub(crate) const fn submenu_delay(self) -> Duration {
-        Duration::from_millis(self.submenu_delay_ms)
+        Duration::from_millis(self.submenu_delay_milliseconds)
     }
 }
 
 impl Default for MenuSettings {
     fn default() -> Self {
         Self {
-            submenu_delay_ms: 200,
+            submenu_delay_milliseconds: 200,
             search: MenuSearch::ItemStart,
             icons: true,
             window_icons: true,
@@ -624,7 +624,7 @@ pub(crate) struct KeyboardSettings {
     /// repeat it until they see it released, so a delay shorter than a
     /// moment vaht or the client is held up (a game's exit, for the GPU
     /// driver's lock) repeats keys that were only tapped.
-    pub(crate) repeat_delay_ms: u32,
+    pub(crate) repeat_delay_milliseconds: u32,
     /// How many times a second a held key repeats once it has begun.
     pub(crate) repeat_rate: NonZeroU32,
 }
@@ -632,7 +632,7 @@ pub(crate) struct KeyboardSettings {
 impl Default for KeyboardSettings {
     fn default() -> Self {
         Self {
-            repeat_delay_ms: 600,
+            repeat_delay_milliseconds: 600,
             repeat_rate: NonZeroU32::new(25).expect("25 is not zero"),
         }
     }

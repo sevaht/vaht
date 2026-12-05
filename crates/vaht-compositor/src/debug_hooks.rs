@@ -71,7 +71,7 @@ impl DebugHooks {
     /// lock would hold the frame being drawn up.
     pub(crate) fn stall_if_asked(&mut self) {
         if let Some(stall) = self.take_stall() {
-            tracing::warn!(stall_ms = stall.as_millis(), "render stall begun");
+            tracing::warn!(stall_milliseconds = stall.as_millis(), "render stall begun");
             std::thread::sleep(stall);
             tracing::warn!("render stall ended");
         }

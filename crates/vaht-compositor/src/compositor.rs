@@ -269,7 +269,7 @@ pub struct Compositor {
     /// Where a moved window would snap, and the layout picker.
     pub(crate) snap_overlay: SnapOverlay,
     /// The program of the tray item last clicked, and when: it may bring
-    /// its windows forward for `activation_grace_ms`.
+    /// its windows forward for `activation_grace_milliseconds`.
     pub(crate) tray_grant: Option<(u32, Instant)>,
     /// The tooltip for what the pointer rests on.
     pub(crate) tooltip: Tooltip,
@@ -407,7 +407,7 @@ impl Compositor {
         compositor.backend.prepare_to_let_go();
         drop(compositor);
         tracing::info!(
-            took_ms = u64::try_from(letting_go.elapsed().as_millis()).unwrap_or(u64::MAX),
+            took_milliseconds = u64::try_from(letting_go.elapsed().as_millis()).unwrap_or(u64::MAX),
             "let go of the outputs and the GPU"
         );
         Ok(())
@@ -469,11 +469,11 @@ impl Compositor {
         if total >= event_source::hold::LIMIT {
             let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
             tracing::warn!(
-                total_ms = millis(total),
-                clients_ms = millis(clients_dispatched),
+                total_milliseconds = millis(total),
+                clients_milliseconds = millis(clients_dispatched),
                 slowest_client = %self.describe_slowest_client(handled),
-                releasing_ms = millis(released),
-                other_ms = millis(
+                releasing_milliseconds = millis(released),
+                other_milliseconds = millis(
                     total
                         .saturating_sub(clients_dispatched)
                         .saturating_sub(released)
@@ -829,7 +829,7 @@ impl Compositor {
         let started = Instant::now();
         let loaded = Config::load_lenient(source.directory(), &SettingOverrides::default(), None);
         tracing::info!(
-            elapsed_ms = started.elapsed().as_millis(),
+            elapsed_milliseconds = started.elapsed().as_millis(),
             "the configuration is read"
         );
         Self::log_problems(&loaded.problems);
@@ -2074,10 +2074,10 @@ impl Compositor {
         if total >= event_source::hold::LIMIT {
             let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
             tracing::warn!(
-                preparing_ms = millis(prepared),
-                backend_ms = millis(backend_took),
-                copying_ms = millis(copying),
-                other_ms = millis(
+                preparing_milliseconds = millis(prepared),
+                backend_milliseconds = millis(backend_took),
+                copying_milliseconds = millis(copying),
+                other_milliseconds = millis(
                     total
                         .saturating_sub(prepared)
                         .saturating_sub(backend_took)
@@ -5379,7 +5379,7 @@ pub enum RunError {
 
 /// Returns `settings`' repeat delay as the protocol sends it, in milliseconds.
 fn repeat_delay(settings: KeyboardSettings) -> i32 {
-    i32::try_from(settings.repeat_delay_ms).unwrap_or(i32::MAX)
+    i32::try_from(settings.repeat_delay_milliseconds).unwrap_or(i32::MAX)
 }
 
 /// Returns `settings`' repeat rate as the protocol sends it, per second.

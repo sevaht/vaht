@@ -305,8 +305,8 @@ fn a_delay_run_again_before_its_time_runs_once() {
     // Super+F1 writes a marker later than the delay could run a second
     // time, so once the marker is there, every run has happened.
     let bindings = format!(
-        "[keys]\n\"Super+T\" = {{ delay_ms = 200, do = \"exec echo ran >> '{0}'\" }}\n\
-         \"Super+F1\" = {{ delay_ms = 600, do = \"exec echo marker >> '{0}'\" }}\n",
+        "[keys]\n\"Super+T\" = {{ delay_milliseconds = 200, do = \"exec echo ran >> '{0}'\" }}\n\
+         \"Super+F1\" = {{ delay_milliseconds = 600, do = \"exec echo marker >> '{0}'\" }}\n",
         log.display()
     );
     let vaht =
