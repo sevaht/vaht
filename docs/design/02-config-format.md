@@ -615,12 +615,6 @@ My `keys`, converted (repetitive lines shortened):
 "Middle"     = "workspace-menu"
 "Right"      = "root-menu"
 "Super+Right" = "root-menu"
-"ScrollUp"   = "workspace previous"
-"ScrollDown" = "workspace next"
-
-[mouse.taskbar]
-"ScrollUp"   = { action = "previous-window", windows = { minimized = "any", hidden_from_window_list = false } }
-"ScrollDown" = { action = "next-window",     windows = { minimized = "any", hidden_from_window_list = false } }
 
 [mouse.window]
 "Alt+Left"   = ["raise", "focus", "start-moving"]

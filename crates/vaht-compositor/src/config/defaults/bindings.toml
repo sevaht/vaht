@@ -28,6 +28,7 @@
 "Alt+Tab" = { action = "next-window", windows = { workspace = "current" } }
 "Alt+Shift+Tab" = { action = "previous-window", windows = { workspace = "current" } }
 "Alt+F4" = "close"
+"Alt+F5" = "kill"
 "Alt+F9" = "minimize"
 "Alt+F10" = "maximize"
 "Alt+F11" = "fullscreen"
@@ -37,14 +38,48 @@
 "Super+Down" = "snap-step down"
 "Ctrl+Alt+Left" = "workspace previous"
 "Ctrl+Alt+Right" = "workspace next"
+"Super+Prior" = "workspace previous"
+"Super+Next" = "workspace next"
+"Super+Shift+Prior" = "take-to-workspace previous"
+"Super+Shift+Next" = "take-to-workspace next"
+"Super+Ctrl+Left" = "take-to-workspace previous"
+"Super+Ctrl+Right" = "take-to-workspace next"
 "Ctrl+F1" = "workspace 1"
 "Ctrl+F2" = "workspace 2"
 "Ctrl+F3" = "workspace 3"
 "Ctrl+F4" = "workspace 4"
+"Ctrl+F5" = "workspace 5"
+"Ctrl+F6" = "workspace 6"
+"Ctrl+F7" = "workspace 7"
+"Ctrl+F8" = "workspace 8"
+"Ctrl+F9" = "workspace 9"
+"Ctrl+F10" = "workspace 10"
+"Ctrl+F11" = "workspace 11"
+"Ctrl+F12" = "workspace 12"
 "Super+F1" = "send-to-workspace 1"
 "Super+F2" = "send-to-workspace 2"
 "Super+F3" = "send-to-workspace 3"
 "Super+F4" = "send-to-workspace 4"
+"Super+F5" = "send-to-workspace 5"
+"Super+F6" = "send-to-workspace 6"
+"Super+F7" = "send-to-workspace 7"
+"Super+F8" = "send-to-workspace 8"
+"Super+F9" = "send-to-workspace 9"
+"Super+F10" = "send-to-workspace 10"
+"Super+F11" = "send-to-workspace 11"
+"Super+F12" = "send-to-workspace 12"
+"Super+Ctrl+F1" = "take-to-workspace 1"
+"Super+Ctrl+F2" = "take-to-workspace 2"
+"Super+Ctrl+F3" = "take-to-workspace 3"
+"Super+Ctrl+F4" = "take-to-workspace 4"
+"Super+Ctrl+F5" = "take-to-workspace 5"
+"Super+Ctrl+F6" = "take-to-workspace 6"
+"Super+Ctrl+F7" = "take-to-workspace 7"
+"Super+Ctrl+F8" = "take-to-workspace 8"
+"Super+Ctrl+F9" = "take-to-workspace 9"
+"Super+Ctrl+F10" = "take-to-workspace 10"
+"Super+Ctrl+F11" = "take-to-workspace 11"
+"Super+Ctrl+F12" = "take-to-workspace 12"
 "Alt+space" = "window-menu"
 
 [mouse.desktop]
@@ -52,12 +87,6 @@
 "Middle" = "workspace-menu"
 "Right" = "root-menu"
 "Super+Right" = "root-menu"
-"ScrollUp" = "workspace previous"
-"ScrollDown" = "workspace next"
-
-[mouse.taskbar]
-"ScrollUp" = "workspace previous"
-"ScrollDown" = "workspace next"
 
 # A window's entry on the taskbar: its window menu, as its titlebar gives, so a
 # window that draws its own frame still has one.
@@ -69,6 +98,12 @@
 "Alt+Right" = ["raise", "focus", "start-resizing nearest-corner"]
 "Alt+Middle" = "lower"
 "Super+Right" = "root-menu"
+
+[mouse.grip-left]
+"Drag+Left" = "start-resizing bottom-left"
+
+[mouse.grip-right]
+"Drag+Left" = "start-resizing bottom-right"
 
 [mouse.titlebar]
 "Double+Left" = "maximize"
