@@ -614,6 +614,7 @@ My `keys`, converted (repetitive lines shortened):
 "Left"       = "hide-menus"
 "Middle"     = "workspace-menu"
 "Right"      = "root-menu"
+"Super+Right" = "root-menu"
 "ScrollUp"   = "workspace previous"
 "ScrollDown" = "workspace next"
 
@@ -625,6 +626,7 @@ My `keys`, converted (repetitive lines shortened):
 "Alt+Left"   = ["raise", "focus", "start-moving"]
 "Alt+Right"  = ["raise", "focus", "start-resizing nearest-corner"]
 "Alt+Middle" = "lower"
+"Super+Right" = "root-menu"
 
 [mouse.grip-left]
 "Drag+Left" = "start-resizing bottom-left"

@@ -51,6 +51,7 @@
 "Left" = "hide-menus"
 "Middle" = "workspace-menu"
 "Right" = "root-menu"
+"Super+Right" = "root-menu"
 "ScrollUp" = "workspace previous"
 "ScrollDown" = "workspace next"
 
@@ -67,6 +68,7 @@
 "Alt+Left" = ["raise", "focus", "start-moving"]
 "Alt+Right" = ["raise", "focus", "start-resizing nearest-corner"]
 "Alt+Middle" = "lower"
+"Super+Right" = "root-menu"
 
 [mouse.titlebar]
 "Double+Left" = "maximize"
