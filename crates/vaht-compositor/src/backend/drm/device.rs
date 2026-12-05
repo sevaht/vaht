@@ -35,6 +35,7 @@ use super::DrmRenderer;
 use super::facts::DrmOutputFacts;
 use super::gpu::DrmGpu;
 use super::hdr::{self, HdrCapability};
+use super::lateness::{FrameTiming, LateWatch, Lateness};
 use super::lease::Headset;
 use super::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, Rescan, TopWindow};
 use super::scanout::Scanout;
@@ -116,6 +117,8 @@ impl Drop for GpuDevice {
 pub(super) struct Screen {
     /// What the control thread knows the output by.
     pub(super) key: OutputKey,
+    /// Notices frames sent to the monitor late.
+    late_watch: LateWatch,
     /// What the control thread may read of it.
     facts: Arc<DrmOutputFacts>,
     /// The mode its monitor is in, which the output's state may be ahead of
@@ -186,6 +189,15 @@ pub(super) struct DeviceContext<'context, 'renderer> {
     pub(super) first_outputs: Option<&'context OutputSettings>,
     /// The number the next output is known by.
     pub(super) next_key: &'context mut u32,
+}
+
+impl DeviceContext<'_, '_> {
+    /// Returns the name for the next output, never used before.
+    fn take_key(&mut self) -> OutputKey {
+        let key = OutputKey::new(*self.next_key);
+        *self.next_key += 1;
+        key
+    }
 }
 
 impl GpuDevice {
@@ -433,8 +445,7 @@ impl GpuDevice {
         };
         let dmabuf_feedback = drm_output
             .with_compositor(|compositor| Self::dmabuf_feedback(context, compositor.surface()));
-        let key = OutputKey::new(*context.next_key);
-        *context.next_key += 1;
+        let key = context.take_key();
         let gamma_size = Self::read_gamma_size(&self.manager, crtc);
         let facts = Arc::new(DrmOutputFacts::new(key, gamma_size));
         output
@@ -446,6 +457,7 @@ impl GpuDevice {
             crtc,
             Screen {
                 key,
+                late_watch: LateWatch::default(),
                 facts,
                 applied_mode: output_mode,
                 output: output.clone(),
@@ -754,7 +766,7 @@ impl GpuDevice {
         &mut self,
         renderer: &mut DrmRenderer<'_>,
         pictures: &mut HashMap<OutputKey, Picture>,
-        tickets: &mut PresentationTickets,
+        (tickets, timing): (&mut PresentationTickets, FrameTiming),
     ) -> Result<DeviceFrames, RenderError> {
         let mut frames = DeviceFrames::default();
         for (crtc, screen) in &mut self.screens {
@@ -764,7 +776,7 @@ impl GpuDevice {
             let Some(picture) = pictures.remove(&screen.key) else {
                 continue;
             };
-            let drawn = screen.render(renderer, picture, tickets)?;
+            let drawn = screen.render(renderer, picture, (tickets, timing))?;
             if drawn.ticket.is_none() {
                 frames.unchanged.push(*crtc);
             }
@@ -826,6 +838,13 @@ impl GpuDevice {
 }
 
 impl Screen {
+    /// Notes at `now` that a frame is due, if one is and it was not known.
+    pub(super) fn note_due(&mut self, now: Instant) {
+        if self.is_drawn() && self.frames.is_due() {
+            self.late_watch.note_due(now);
+        }
+    }
+
     /// Returns whether frames are drawn for it: clients see it, and its
     /// monitor is awake.
     pub(super) const fn is_drawn(&self) -> bool {
@@ -1037,6 +1056,32 @@ impl Screen {
         }
     }
 
+    /// Logs a frame that was queued after the monitor's next refresh would
+    /// have shown it, saying where the time went; `started` is when its
+    /// drawing began.
+    fn note_lateness(&mut self, lateness: Lateness, started: Instant) {
+        let interval = self.frame_interval();
+        if !lateness.is_late(interval) {
+            return;
+        }
+        let Some(skipped) = self.late_watch.log.note(Instant::now()) else {
+            return;
+        };
+        let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+        tracing::warn!(
+            output = self.output.name(),
+            late_ms = millis(lateness.total()),
+            interval_ms = millis(interval),
+            before_asking_ms = millis(lateness.before_asking),
+            waiting_for_pictures_ms = millis(lateness.waiting_for_pictures),
+            drawing_and_queueing_ms = millis(lateness.drawing_and_queueing),
+            drawing_began_ms_ago = millis(started.elapsed()),
+            scanout = ?self.scanout,
+            skipped,
+            "a frame was sent to the monitor late: a refresh showed the earlier frame again"
+        );
+    }
+
     /// What a frame may put on planes. A game's buffers are rarely in the
     /// swapchain's format, and without `ALLOW_PRIMARY_PLANE_SCANOUT_ANY`
     /// Smithay refuses ("format doesn't match") to scan out a fullscreen
@@ -1052,9 +1097,10 @@ impl Screen {
         &mut self,
         renderer: &mut DrmRenderer<'_>,
         picture: Picture,
-        tickets: &mut PresentationTickets,
+        (tickets, timing): (&mut PresentationTickets, FrameTiming),
     ) -> Result<DrawnOutput, RenderError> {
         let started = Instant::now();
+        let due_since = self.late_watch.take_due();
         let elements = picture.realize(&mut Realizer::new(renderer, &mut self.textures));
         let gathered = started.elapsed();
         let result = self
@@ -1083,6 +1129,9 @@ impl Screen {
             queued = before_queue.elapsed();
             self.queued_at = Some(Instant::now());
             self.facts.set_frame_on_its_way(true);
+            if let Some(due_since) = due_since {
+                self.note_lateness(Lateness::of(due_since, timing, Instant::now()), started);
+            }
         }
         if started.elapsed() >= crate::event_source::hold::LIMIT {
             let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);

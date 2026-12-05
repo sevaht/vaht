@@ -156,3 +156,19 @@ Where it differs from the plan above:
 
 None of this can be exercised without a seat, so the hardware checklist in
 the plan is what verifies it.
+
+## Watching a play session
+
+- `tools/stall-watch` (main thread) and `tools/stall-watch --thread
+  vaht-render` say what each thread waited on, from outside.
+- A frame sent to the monitor more than one refresh after it became due is
+  logged at `warn` ("a frame was sent to the monitor late"), at most once a
+  second per output with how many were left out. Its time is split into
+  *before asking* (the render thread's own delay), *waiting for pictures* (the
+  control thread building the snapshot: look for held event loops on thread
+  `main`) and *drawing and queueing* (the GPU or driver: look at the render
+  thread's stalls). `backend/drm/lateness.rs` holds the arithmetic.
+- `tools/frame-report` sums the log up after a session: late frames and where
+  their time went, held event loops by thread, input that waited, slow frames,
+  failures. `tools/render-metrics` adds CPU per thread, memory and
+  descriptors.

@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Sums up what in vaht's log could have made a game stutter or input lag.
+
+Reads vaht's log and counts, with the worst of each, the warnings that are
+vaht's doing:
+
+  late frames     a frame sent to the monitor more than a refresh after it
+                  was due (the monitor showed the earlier one again), with
+                  where the time went: before the render thread asked for
+                  pictures, waiting for the control thread to build them, or
+                  drawing and sending
+  held loops      work that held a thread's event loop up (which thread, what)
+  input waited    key or pointer events that waited for vaht
+  slow frames     a frame that took long to compose and send, or to prepare
+  failures        frames that failed, the render thread stopping
+
+  tools/frame-report [--log FILE] [--last MINUTES]
+
+Run it after a play session. A late frame whose time went to
+"waiting for pictures" means the control thread was busy (see held loops on
+thread "main"); "drawing and sending" means the GPU or driver was slow (watch
+the render thread with tools/stall-watch --thread vaht-render).
+"""
+
+import argparse
+import collections
+import datetime
+import pathlib
+import re
+
+FIELD = re.compile(r'(\w+)=("[^"]*"|\S+)')
+TIME = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)Z?")
+
+
+def fields(line):
+    """The key=value pairs of a log line."""
+    return {key: value.strip('"') for key, value in FIELD.findall(line)}
+
+
+def number(values, key):
+    """The integer field `key`, or 0."""
+    try:
+        return int(values.get(key, "0"))
+    except ValueError:
+        return 0
+
+
+def read_lines(path, minutes):
+    """The log's lines from the last `minutes` minutes, or all of them."""
+    lines = path.read_text(errors="replace").splitlines()
+    if minutes is None:
+        return lines
+    cutoff = datetime.datetime.utcnow() - datetime.timedelta(minutes=minutes)
+    kept = []
+    for line in lines:
+        match = TIME.match(line)
+        if match:
+            when = datetime.datetime.fromisoformat(match.group(1))
+            if when < cutoff:
+                continue
+        kept.append(line)
+    return kept
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument(
+        "--log",
+        type=pathlib.Path,
+        default=pathlib.Path.home() / ".local/state/vaht/vaht.log",
+    )
+    parser.add_argument("--last", type=float, metavar="MINUTES")
+    options = parser.parse_args()
+    if not options.log.exists():
+        raise SystemExit(f"no log at {options.log}")
+    late = collections.defaultdict(lambda: [0, 0, collections.Counter()])
+    held = collections.defaultdict(lambda: [0, 0])
+    waited = collections.defaultdict(lambda: [0, 0])
+    slow = [0, 0]
+    failures = collections.Counter()
+    for line in read_lines(options.log, options.last):
+        values = fields(line)
+        if "a refresh showed the earlier frame again" in line:
+            entry = late[values.get("output", "?")]
+            entry[0] += 1 + number(values, "skipped")
+            entry[1] = max(entry[1], number(values, "late_ms"))
+            for phase in (
+                "before_asking_ms",
+                "waiting_for_pictures_ms",
+                "drawing_and_queueing_ms",
+            ):
+                entry[2][phase] += number(values, phase)
+        elif "held the event loop up" in line:
+            entry = held[(values.get("thread", "?"), values.get("what", "?"))]
+            entry[0] += 1 + number(values, "also_slow_since_last")
+            entry[1] = max(entry[1], number(values, "took_ms"))
+        elif "input waited for vaht" in line:
+            entry = waited[values.get("kind", "?")]
+            entry[0] += 1 + number(values, "also_late_since_last")
+            entry[1] = max(entry[1], number(values, "waited_ms"))
+        elif "took long to compose and send" in line or "took long to prepare" in line:
+            slow[0] += 1
+            slow[1] = max(slow[1], number(values, "gathering_ms") + number(values, "drawing_ms") + number(values, "queueing_ms"))
+        elif "a frame failed" in line or "frames keep failing" in line:
+            failures["frames failed"] += 1
+        elif "render thread" in line and ("stopped" in line or "panicked" in line or "left behind" in line):
+            failures["render thread stopped or stuck"] += 1
+    print("late frames (vaht's doing):")
+    if not late:
+        print("  none")
+    for output, (count, worst, phases) in sorted(late.items()):
+        total = sum(phases.values()) or 1
+        shares = ", ".join(f"{name[:-3]} {100 * ms // total}%" for name, ms in phases.items())
+        print(f"  {output}: {count} late, worst {worst} ms; time spent: {shares}")
+    print("held event loops:")
+    if not held:
+        print("  none")
+    for (thread, what), (count, worst) in sorted(held.items(), key=lambda item: -item[1][1]):
+        print(f"  {thread}: {what}: {count} times, worst {worst} ms")
+    print("input that waited for vaht:")
+    if not waited:
+        print("  none")
+    for kind, (count, worst) in sorted(waited.items()):
+        print(f"  {kind}: {count} times, worst {worst} ms")
+    print(f"slow frames: {slow[0]}" + (f", worst {slow[1]} ms" if slow[0] else ""))
+    for name, count in failures.items():
+        print(f"{name}: {count}")
+
+
+if __name__ == "__main__":
+    main()

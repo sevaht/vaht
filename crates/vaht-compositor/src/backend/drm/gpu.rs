@@ -33,6 +33,7 @@ use smithay_drm_extras::drm_scanner::DrmScanResult;
 
 use super::capabilities::RenderCapabilities;
 use super::device::{DeviceContext, GpuDevice, GpuOutputManager};
+use super::lateness::FrameTiming;
 use super::lease;
 use super::plan::{GpuQuirks, Rescan};
 use crate::backend::{BackendError, OutputEvent, RenderError};
@@ -120,6 +121,8 @@ pub(crate) struct DrmGpu {
     flow: FrameFlow,
     /// The wait before a frame is asked for.
     timer: Option<Timer<Self>>,
+    /// When the pictures of the frame in flight were asked for.
+    asked_at: Option<Instant>,
     /// Gives up on pictures that never come.
     watchdog: Option<Timer<Self>>,
     /// How long the next frame is to stall, when asked.
@@ -166,6 +169,7 @@ impl DrmGpu {
             is_active: true,
             flow: FrameFlow::default(),
             timer: None,
+            asked_at: None,
             watchdog: None,
             stall: None,
         })
@@ -564,6 +568,12 @@ impl DrmGpu {
 
     /// Asks for a frame to be drawn, unless one is on its way.
     fn want_frame(&mut self) {
+        let now = Instant::now();
+        for device in self.devices.values_mut() {
+            for screen in device.screens.values_mut() {
+                screen.note_due(now);
+            }
+        }
         if !self.is_active {
             return;
         }
@@ -603,6 +613,7 @@ impl DrmGpu {
             self.act(action);
             return;
         }
+        self.asked_at = Some(Instant::now());
         self.tell(RenderEvent::SnapshotWanted { frame, outputs });
         // Drawing must never stop for good because an answer was lost.
         self.watchdog = Timer::once(
@@ -640,6 +651,11 @@ impl DrmGpu {
             return;
         }
         self.watchdog = None;
+        let pictures_at = Instant::now();
+        let timing = FrameTiming {
+            asked_at: self.asked_at.take().unwrap_or(pictures_at),
+            pictures_at,
+        };
         let mut pictures: HashMap<OutputKey, Picture> = if self.is_active {
             inputs
                 .into_iter()
@@ -680,7 +696,7 @@ impl DrmGpu {
                     continue;
                 }
             };
-            match device.render(&mut renderer, &mut pictures, &mut self.tickets) {
+            match device.render(&mut renderer, &mut pictures, (&mut self.tickets, timing)) {
                 Ok(frames) => {
                     drawn.extend(frames.drawn);
                     for crtc in frames.unchanged {

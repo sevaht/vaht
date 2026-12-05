@@ -16,6 +16,7 @@ mod facts;
 mod gpu;
 mod hdr;
 mod input_device;
+mod lateness;
 mod lease;
 pub(crate) mod plan;
 mod quick_close;
