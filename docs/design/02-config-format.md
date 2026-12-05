@@ -50,8 +50,10 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
 - **`overlay` disappears.** My overlay existed only to stop styles from
   setting the background. In vaht styles cannot set the wallpaper at all; it
   belongs to `settings.toml`.
-- **`startup` becomes `session.autostart`.** It is a list of commands, and my
-  existing script can simply be one entry.
+- **`startup` becomes `autostart`.** It is not a setting: vaht runs the
+  executable script named `autostart` in the configuration directory, once
+  at start, if there is one, found as `settings.toml` is. My existing script
+  is just renamed.
 - **Reloading** happens automatically when a file changes (decided), and also
   on the `reload` action and on SIGHUP. Rules apply to windows opened after the
   change.
@@ -186,8 +188,6 @@ file_size_mb = 10               # new: vaht.log starts anew past this
 files = 5                       # new: files kept, vaht.log included
 # delete_after_days = 14        # new: older files unwritten that long go
 
-[session]
-autostart = ["~/.config/vaht/autostart"]
 ```
 
 ### 3.2 What is built
@@ -216,7 +216,7 @@ rest by name, so a setting never silently does nothing:
   go on a cell puts the window there.
 - `[windows]`: `edge_snap_distance`, `double_click_ms`, `focused_alpha`
   and `unfocused_alpha` (0 to 255; `set-alpha` changes one window's),
-  `opaque_resize`
+  `opaque_resize` (off by default: less work for the GPU)
   (false shows an outline of the new frame, in the style's `wireframe`,
   while resizing, and the
   window takes the size when the drag ends; from Fluxbox's
@@ -233,7 +233,7 @@ rest by name, so a setting never silently does nothing:
   its title (the one the taskbar shows); Fluxbox showed it where tabs were
   in the titlebar and showed icons (`tabs.intitlebar`, `tabs.usePixmap`).
 - `[workspaces]`: `names`, at least one.
-- `[session]`: `autostart`, and `update_activation_environment` (from
+- `[session]`: `update_activation_environment` (from
   fluxland's `session.updateActivationEnvironment`): `auto` (when vaht
   runs the session from a terminal, not nested or headless), `always` or
   `never` (a change is followed while vaht runs: turned on, vaht tells the
@@ -275,10 +275,11 @@ rest by name, so a setting never silently does nothing:
   process their `_NET_WM_PID` names); their menus and tooltips
   (override-redirect windows) show over every window. The clipboard and
   primary selection pass both ways. `vaht --no-xwayland` overrides the
-  setting (tests use it). `resources` names an X resources file
-  (`~/.Xresources`; a relative path is from the configuration directory)
-  loaded into Xwayland when it starts, as xrdb does, from fluxland's
-  `session.xwayland.resources`. `[xwayland.input_emulation]` (fluxland's
+  setting (tests use it). `resources` is the X resources file
+  loaded into Xwayland when it starts, as xrdb does in an X session:
+  `~/.Xresources` by default (it need not exist), another file's path (a
+  relative path is from the configuration directory), or `false` for none;
+  from fluxland's `session.xwayland.resources`. `[xwayland.input_emulation]` (fluxland's
   `session.xwayland.inputEmulation` and its `.allow` and `.deny`, which
   `vaht import` converts): X programs' XTest input (Steam Input's desktop
   controls, xdotool) reaches the session through an EIS server Xwayland
@@ -1553,7 +1554,7 @@ vaht import fluxbox-style <path>... [--to ~/.config/vaht/styles] [--force] [--no
   yet", so importing again as features arrive picks them up. The first
   wallpaper `startup` sets with `swaybg`, `feh --bg-*` or `fbsetbg` becomes
   `[wallpaper]` (`$HOME` written `~`). The rest of `startup` is
-  reported, to be added to `session.autostart` by hand. Commands are translated by
+  reported, to be put in the `autostart` script by hand. Commands are translated by
   `FluxboxCommand`. A sequence loses the parts vaht drops on purpose
   (`ActivateTab`), but a part vaht lacks for now leaves the whole binding
   out.

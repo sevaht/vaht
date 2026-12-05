@@ -254,7 +254,7 @@ impl Default for WindowSettings {
             double_click_ms: 250,
             focused_alpha: 255,
             unfocused_alpha: 255,
-            opaque_resize: true,
+            opaque_resize: false,
             frame: FrameSettings::default(),
             snapping: SnapSettings::default(),
         }
@@ -647,8 +647,9 @@ pub(crate) struct XwaylandSettings {
     /// Whether vaht starts Xwayland, so X11 programs run; read at start.
     pub(crate) enabled: bool,
     /// The X resources file loaded into Xwayland when it starts, as xrdb
-    /// does in an X session (`~/.Xresources`); none without it.
-    pub(crate) resources: Option<String>,
+    /// does in an X session: `~/.Xresources` unless this names another, or
+    /// is `false` for none.
+    pub(crate) resources: XResources,
     /// Which X programs may move the pointer and press keys through XTest.
     pub(crate) input_emulation: InputEmulationSettings,
 }
@@ -657,7 +658,7 @@ impl Default for XwaylandSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            resources: None,
+            resources: XResources::default(),
             input_emulation: InputEmulationSettings::default(),
         }
     }
@@ -667,7 +668,91 @@ impl XwaylandSettings {
     /// Returns the X resources file's path (see [`file_path`]), if one is
     /// set.
     pub(crate) fn resources_path(&self, config_directory: &Path) -> Option<PathBuf> {
-        file_path(self.resources.as_deref()?, config_directory)
+        match &self.resources {
+            XResources::Off => None,
+            XResources::File(path) => file_path(path, config_directory),
+        }
+    }
+}
+
+/// Which X resources file Xwayland loads: a path, or none (`false`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum XResources {
+    /// None is loaded.
+    Off,
+    /// This file, as [`file_path`] reads it.
+    File(String),
+}
+
+impl XResources {
+    /// The file an X session loads, as `xrdb` does from its startup script.
+    pub(crate) const DEFAULT_FILE: &'static str = "~/.Xresources";
+
+    /// Returns whether this is the default file, which a home without it
+    /// need not be told of.
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl Default for XResources {
+    fn default() -> Self {
+        Self::File(Self::DEFAULT_FILE.to_owned())
+    }
+}
+
+/// How `resources` is written: a path, or a flag.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum WrittenXResources {
+    /// `false` for none, or `true` for the default file.
+    Flag(bool),
+    /// A path.
+    Path(String),
+}
+
+impl<'de> serde::Deserialize<'de> for XResources {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match WrittenXResources::deserialize(deserializer).map_err(|_unmatched| {
+            serde::de::Error::custom("resources is a file's path, or false for none")
+        })? {
+            WrittenXResources::Flag(false) => Ok(Self::Off),
+            WrittenXResources::Flag(true) => Ok(Self::default()),
+            WrittenXResources::Path(path) => Ok(Self::File(path)),
+        }
+    }
+}
+
+impl serde::Serialize for XResources {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Off => serializer.serialize_bool(false),
+            Self::File(path) => serializer.serialize_str(path),
+        }
+    }
+}
+
+impl schemars::JsonSchema for XResources {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "XResources".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "oneOf": [
+                {
+                    "type": "string",
+                    "title": "A file",
+                    "description": "The X resources file loaded into Xwayland, such as ~/.Xresources (the default); a relative path is from the configuration directory.",
+                    "default": Self::DEFAULT_FILE,
+                },
+                {
+                    "const": false,
+                    "title": "None",
+                    "description": "Load no X resources.",
+                },
+            ],
+        })
     }
 }
 
@@ -687,8 +772,6 @@ pub(super) fn file_path(path: &str, config_directory: &Path) -> Option<PathBuf> 
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct SessionSettings {
-    /// Command lines run once when vaht starts, as `exec` runs them.
-    pub(crate) autostart: Vec<String>,
     /// When the D-Bus and systemd activation environment is told of the
     /// session, so portals find it; read at start.
     pub(crate) update_activation_environment: ActivationUpdate,
@@ -707,6 +790,33 @@ mod tests {
             .expect("settings.toml is a configuration file");
         let parsed: Settings = toml::from_str(file.defaults).expect("the built-in file is valid");
         assert_eq!(parsed, Settings::default());
+    }
+
+    #[rstest::rstest]
+    #[case::unset("", XResources::File("~/.Xresources".to_owned()))]
+    #[case::a_file("resources = \"custom/Xresources\"\n", XResources::File("custom/Xresources".to_owned()))]
+    #[case::none("resources = false\n", XResources::Off)]
+    #[case::the_default_again("resources = true\n", XResources::File("~/.Xresources".to_owned()))]
+    fn x_resources_are_the_users_file_by_default_and_can_be_changed_or_turned_off(
+        #[case] text: &str,
+        #[case] expected: XResources,
+    ) {
+        let parsed: Settings = toml::from_str(&format!("[xwayland]\n{text}")).expect("valid");
+        assert_eq!(parsed.xwayland.resources, expected);
+    }
+
+    #[test]
+    fn x_resources_that_are_neither_a_path_nor_false_are_refused() {
+        let error =
+            toml::from_str::<Settings>("[xwayland]\nresources = 3\n").expect_err("a number");
+        assert!(error.to_string().contains("false for none"), "{error}");
+    }
+
+    #[test]
+    fn only_the_users_own_file_is_the_default_that_may_be_missing() {
+        assert!(XResources::default().is_default());
+        assert!(!XResources::File("other".to_owned()).is_default());
+        assert!(!XResources::Off.is_default());
     }
 
     #[test]

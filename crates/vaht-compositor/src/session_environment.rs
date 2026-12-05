@@ -26,7 +26,7 @@ pub(crate) const TOOLKIT_DEFAULTS: [(&str, &str); 3] = [
     ("_JAVA_AWT_WM_NONREPARENTING", "1"),
 ];
 
-use crate::config::Settings;
+use crate::config::{Settings, XResources};
 
 /// The settings that start and stop the parts of a session, so a change of
 /// them while vaht runs is noticed ([`crate::Compositor`] acts on it).
@@ -35,7 +35,7 @@ pub(crate) struct LiveSessionSettings {
     /// Whether Xwayland runs.
     pub(crate) xwayland_enabled: bool,
     /// The X resources file, as written.
-    pub(crate) x_resources: Option<String>,
+    pub(crate) x_resources: XResources,
     /// When the activation environment is told of the session.
     pub(crate) update_activation: ActivationUpdate,
 }

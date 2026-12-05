@@ -28,7 +28,7 @@ focus_new_windows = true
 [placement]
 # row, column, row-min-overlap, column-min-overlap, cascade, under-pointer
 # or center.
-strategy = "row"
+strategy = "row-min-overlap"
 row_direction = "left-to-right"     # or right-to-left
 column_direction = "top-to-bottom"  # or bottom-to-top
 
@@ -44,7 +44,7 @@ unfocused_alpha = 255
 # Whether a window resized by hand takes each size as the pointer moves;
 # false shows an outline instead, and the window takes its size when the
 # drag ends.
-opaque_resize = true
+opaque_resize = false
 
 [windows.snapping]
 # Whether a window dragged to the output's edge takes that half (the left,
@@ -193,8 +193,8 @@ fit = "fill"
 allow_commands = true
 
 [session]
-# Command lines run once when vaht starts, as exec runs them.
-autostart = []
+# (What runs when vaht starts is not a setting: the script named autostart in
+# the configuration directory, if it is there and executable, runs once.)
 # When the D-Bus and systemd activation environment is told of the session
 # (WAYLAND_DISPLAY, DISPLAY, XDG_CURRENT_DESKTOP...), so portals and other
 # services find it: "auto" when vaht runs the session from a terminal, not
@@ -220,8 +220,11 @@ hold_outputs = true
 [xwayland]
 # Whether vaht starts Xwayland, so X11 programs run; read at start.
 enabled = true
-# An X resources file loaded into Xwayland when it starts, as xrdb does in
-# an X session, such as resources = "~/.Xresources".
+# The X resources file loaded into Xwayland when it starts, as xrdb does in
+# an X session: ~/.Xresources, which need not exist. Name another file here (a
+# relative path is from the configuration directory), or write
+# resources = false to load none.
+resources = "~/.Xresources"
 
 [xwayland.input_emulation]
 # Which X programs may move the pointer and press keys through XTest (Steam

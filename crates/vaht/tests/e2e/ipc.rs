@@ -129,12 +129,11 @@ fn an_invalid_log_filter_is_refused_and_the_filter_kept() {
 fn programs_vaht_starts_are_told_where_its_socket_is() {
     let files = tempfile::tempdir().expect("a temporary directory");
     let marker = files.path().join("socket");
-    let settings = format!(
-        "[session]\nautostart = [\"printf %s \\\"$VAHT_SOCKET\\\" > '{}'\"]\n",
+    let script = format!(
+        "#!/bin/sh\nprintf %s \"$VAHT_SOCKET\" > '{}'\n",
         marker.display()
     );
-    let vaht =
-        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", &settings)]);
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("autostart", &script)]);
     let told = wait_for_file(&marker, |contents| !contents.is_empty());
     assert_eq!(Path::new(&told), vaht.ipc_socket());
 }

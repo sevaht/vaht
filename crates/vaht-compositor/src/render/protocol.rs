@@ -338,3 +338,25 @@ pub(crate) enum RenderEvent {
     /// The thread stopped.
     Stopped,
 }
+
+impl RenderEvent {
+    /// Returns what the event is, for the log's account of work that held
+    /// the control thread up.
+    pub(crate) const fn describe(&self) -> &'static str {
+        match self {
+            Self::SnapshotWanted { .. } => "the render event SnapshotWanted",
+            Self::FrameDrawn(..) => "the render event FrameDrawn",
+            Self::CaptureDone { .. } => "the render event CaptureDone",
+            Self::Outputs(..) => "the render event Outputs",
+            Self::FrameShown { .. } => "the render event FrameShown",
+            Self::WaitOver(..) => "the render event WaitOver",
+            Self::ModeRefused { .. } => "the render event ModeRefused",
+            Self::HdrChanged(..) => "the render event HdrChanged",
+            Self::DmabufImported { .. } => "the render event DmabufImported",
+            Self::CaptureIntoDone { .. } => "the render event CaptureIntoDone",
+            Self::Headsets { .. } => "the render event Headsets",
+            Self::LeaseReady { .. } => "the render event LeaseReady",
+            Self::Stopped => "the render event Stopped",
+        }
+    }
+}

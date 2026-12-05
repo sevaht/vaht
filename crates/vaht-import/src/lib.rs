@@ -15,7 +15,7 @@
 //! `apps` to `rules.toml`, `menu` and `windowmenu` to `menus.toml`, and the
 //! style `init` names to `styles/<name>.toml`, which `settings.toml` then
 //! chooses. The wallpaper `startup` sets becomes `[wallpaper]`; the rest of
-//! `startup` is reported: its commands belong in `session.autostart`.
+//! `startup` is reported: its commands belong in vaht's `autostart` script.
 
 mod apps;
 mod command;
@@ -232,7 +232,7 @@ impl FluxboxSetup {
     }
 
     /// Converts the `startup` script: its wallpaper into `settings`, the rest
-    /// reported, as its commands belong in `session.autostart`.
+    /// reported, as its commands belong in vaht's `autostart` script.
     fn convert_startup(
         startup: Option<&(PathBuf, String)>,
         settings: &mut toml_edit::DocumentMut,
@@ -242,10 +242,12 @@ impl FluxboxSetup {
             let why = match StartupWallpaper::find(text) {
                 Some(wallpaper) => {
                     settings.insert("wallpaper", wallpaper.settings());
-                    "the startup script, but for its wallpaper: add the rest to \
-                     session.autostart if vaht should run it"
+                    "the startup script, but for its wallpaper: put the rest in vaht's \
+                     autostart script if vaht should run it"
                 }
-                None => "the startup script: add it to session.autostart if vaht should run it",
+                None => {
+                    "the startup script: copy it to vaht's autostart script if vaht should run it"
+                }
             };
             report.note(path, 1, Reason::NotYetInVaht, why);
         }

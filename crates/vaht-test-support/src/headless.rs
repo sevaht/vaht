@@ -239,7 +239,13 @@ impl HeadlessVaht {
                 if let Some(parent) = path.parent() {
                     std::fs::create_dir_all(parent).expect("the file's directory is made");
                 }
-                std::fs::write(path, contents).expect("the file is written");
+                std::fs::write(&path, contents).expect("the file is written");
+                // A script, which vaht runs, as the autostart one is.
+                if contents.starts_with(b"#!") {
+                    use std::os::unix::fs::PermissionsExt as _;
+                    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                        .expect("the script is made executable");
+                }
             }
         };
         let config_directory = tempfile::tempdir().expect("a temporary configuration directory");
@@ -286,6 +292,11 @@ impl HeadlessVaht {
             .env_remove("_JAVA_AWT_WM_NONREPARENTING")
             .env_remove("VAHT_HEADLESS_OUTPUTS")
             .env_remove("VAHT_HEADLESS_OUTPUTS_FILE")
+            // X programs read the home's .Xresources: not the developer's.
+            .envs(match xwayland {
+                Xwayland::On => Some(("HOME", state.path())),
+                Xwayland::Off => None,
+            })
             .envs(environment.iter().copied())
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("DISPLAY")

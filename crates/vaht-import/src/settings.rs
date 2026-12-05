@@ -1105,7 +1105,7 @@ session.screen0.toolbar.widthPercent:\t80
             .settings;
         assert_eq!(
             document.to_string(),
-            "[placement]\nstrategy = \"row-min-overlap\"\n\n[windows.frame]\n\
+            "[windows.frame]\n\
              titlebar_right = [\"shade\", \"minimize\", \"maximize\", \"close\"]\n\n\
              [taskbar]\nwidth_percent = 80\n"
         );
@@ -1199,7 +1199,7 @@ session.screen0.toolbar.widthPercent:\t80
     }
 
     #[rstest::rstest]
-    #[case::from_home("~/.Xresources", "~/.Xresources")]
+    #[case::from_home_is_the_default("~/.Xresources", "")]
     #[case::absolute("/etc/X11/Xresources", "/etc/X11/Xresources")]
     #[case::relative_to_fluxland("Xresources", "/home/me/.config/fluxland/Xresources")]
     fn the_x_resources_file_converts(#[case] given: &str, #[case] expected: &str) {
@@ -1211,10 +1211,12 @@ session.screen0.toolbar.widthPercent:\t80
         ))
         .convert(&mut report)
         .settings;
-        assert_eq!(
-            document.to_string(),
+        let written = if expected.is_empty() {
+            String::new()
+        } else {
             format!("[xwayland]\nresources = \"{expected}\"\n")
-        );
+        };
+        assert_eq!(document.to_string(), written);
         assert!(report.notes().is_empty(), "{report}");
     }
 
@@ -1257,13 +1259,13 @@ session.screen0.toolbar.widthPercent:\t80
     }
 
     #[test]
-    fn an_outline_resize_is_kept_and_an_opaque_move_is_vahts_own() {
-        let init = "session.screen0.opaqueResize:\tfalse\nsession.screen0.opaqueMove:\ttrue\n";
+    fn an_opaque_resize_is_kept_and_an_opaque_move_is_vahts_own() {
+        let init = "session.screen0.opaqueResize:\ttrue\nsession.screen0.opaqueMove:\ttrue\n";
         let mut report = Report::default();
         let document = InitFile::new(Resources::parse(Path::new("init"), init))
             .convert(&mut report)
             .settings;
-        assert_eq!(document.to_string(), "[windows]\nopaque_resize = false\n");
+        assert_eq!(document.to_string(), "[windows]\nopaque_resize = true\n");
         assert!(report.notes().is_empty(), "{report}");
     }
 

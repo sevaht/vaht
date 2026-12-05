@@ -100,7 +100,7 @@ impl HeadlessRenderer {
 
     /// Tells the control thread `event`.
     fn tell(&self, event: RenderEvent) {
-        self.mailbox.post("a render event", move |compositor| {
+        self.mailbox.post(event.describe(), move |compositor| {
             compositor.follow_render_event(event);
         });
     }

@@ -459,13 +459,13 @@ fn an_x11_window_shows_the_icon_it_sets_on_its_titlebar() {
 fn autostart_programs_find_xwayland_in_display() {
     let files = tempfile::tempdir().expect("a temporary directory");
     let seen = files.path().join("display");
-    let settings = format!(
-        "[session]\nautostart = [\"printf %s \\\"$DISPLAY\\\" > '{0}.part'; mv '{0}.part' '{0}'\"]\n",
+    let script = format!(
+        "#!/bin/sh\nprintf %s \"$DISPLAY\" > '{0}.part'; mv '{0}.part' '{0}'\n",
         seen.display()
     );
     let vaht = HeadlessVaht::start_with_xwayland(
         Path::new(EXECUTABLE),
-        &[("settings.toml", settings.as_bytes())],
+        &[("autostart", script.as_bytes())],
     );
     let display = vaht_test_support::wait_for_file(&seen, |_| true);
     assert_eq!(

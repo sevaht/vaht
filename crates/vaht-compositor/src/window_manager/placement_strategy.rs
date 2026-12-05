@@ -30,12 +30,12 @@ pub(crate) enum PlacementStrategy {
     /// that, where it overlaps least (Fluxbox's `RowSmartPlacement`). With
     /// candidates only at edges, this places as `RowMinOverlap` does; both
     /// names are kept because Fluxbox configurations use both.
-    #[default]
     Row,
     /// The same, column by column (`ColSmartPlacement`); places as
     /// `ColumnMinOverlap` does.
     Column,
     /// Where it overlaps least, row by row (`RowMinOverlapPlacement`).
+    #[default]
     RowMinOverlap,
     /// Where it overlaps least, column by column (`ColMinOverlapPlacement`).
     ColumnMinOverlap,

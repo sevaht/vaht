@@ -154,6 +154,10 @@ use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
 use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 use smithay::xwayland::{X11Surface, X11Wm};
 
+/// The script in the configuration directory that vaht runs once when it
+/// starts, for the session's services and tray programs.
+const AUTOSTART_SCRIPT: &str = "autostart";
+
 /// Where the autostart programs are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Autostart {
@@ -740,14 +744,46 @@ impl Compositor {
     fn run_autostart(&mut self) {
         self.autostart = Autostart::Started;
         let update = self.activation_update(false);
-        let autostart = &self.config.settings.session.autostart;
+        let autostart: Vec<String> = self.autostart_command().into_iter().collect();
         if let Some(command) = update {
-            self.launcher.run_in_order(&command, autostart);
+            self.launcher.run_in_order(&command, &autostart);
         } else {
-            for command_line in autostart {
+            for command_line in &autostart {
                 self.launcher.run(command_line);
             }
         }
+    }
+
+    /// Returns the command line that runs the `autostart` script in the
+    /// configuration directory, if there is one to run: a program that
+    /// starts what the session needs, such as services and tray programs.
+    fn autostart_command(&self) -> Option<String> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = self.config_source.directory().join(AUTOSTART_SCRIPT);
+        let mode = match std::fs::metadata(&path) {
+            Ok(metadata) if metadata.is_file() => metadata.permissions().mode(),
+            Ok(_) => {
+                tracing::warn!(path = %path.display(), "the autostart script is not a file");
+                return None;
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "the autostart script is unreadable");
+                return None;
+            }
+        };
+        if mode & 0o111 == 0 {
+            tracing::warn!(
+                path = %path.display(),
+                "the autostart script is not executable (chmod +x it); it was not run"
+            );
+            return None;
+        }
+        tracing::info!(path = %path.display(), "running the autostart script");
+        Some(format!(
+            "'{}'",
+            path.to_string_lossy().replace('\'', "'\\''")
+        ))
     }
 
     /// Runs the autostart programs held for Xwayland, if they still wait;
@@ -1495,6 +1531,14 @@ impl Compositor {
             let mut text = Vec::new();
             file.take(MAX_BYTES).read_to_end(&mut text).map(|_| text)
         });
+        // A home with no `.Xresources` is the usual case, and no fault.
+        if let Err(error) = &resources
+            && error.kind() == io::ErrorKind::NotFound
+            && self.config.settings.xwayland.resources.is_default()
+        {
+            tracing::debug!(path = %path.display(), "no X resources file");
+            return;
+        }
         let loaded = resources
             .map_err(|error| error.to_string())
             .and_then(|text| XwaylandServer::load_resources(&format!(":{display_number}"), &text));

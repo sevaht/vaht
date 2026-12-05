@@ -61,7 +61,7 @@ pub(crate) use self::settings::{
     AccelProfile, AccelSpeed, BlurSettings, ClickMethod, DeviceSettings, FileCount, FocusModel,
     FrameSettings, InputSettings, KeyboardSettings, LoggingSettings, MenuSearch, ScrollMethod,
     SendEvents, Settings, SnapSettings, TapButtonMap, TaskbarAlign, TaskbarEdge, TaskbarSettings,
-    TaskbarWidget, WallpaperSettings, WidthPercent, WindowListScope,
+    TaskbarWidget, WallpaperSettings, WidthPercent, WindowListScope, XResources,
 };
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;

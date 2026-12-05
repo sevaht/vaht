@@ -234,7 +234,7 @@ These are structural problems in fluxland that vaht's design should avoid.
 
 | Feature | fluxland | Verdict | Notes |
 |---|---|---|---|
-| Startup script and autostart (double fork, environment denylist) | `autostart.c` | keep ★ | My `startup` script |
+| Startup script and autostart (double fork, environment denylist) | `autostart.c` | keep ★ | My `startup` script, now the `autostart` script |
 | How vaht is started | run from a TTY | keep (decided) | Running `vaht` from a TTY is the primary, fully supported path. It also ships a `wayland-sessions/vaht.desktop` for display-manager users, and optionally binds to systemd's `graphical-session.target` (off by default) |
 | D-Bus and systemd activation environment for portals | `session_env.c` | keep ★ | My script also does part of this, so pick one owner |
 | Session lock, idle notify, idle inhibit | | keep ★ | |

@@ -62,8 +62,10 @@ fn a_stalled_frame_does_not_delay_input_or_round_trips() {
         0,
         "the render thread must have the signals blocked"
     );
-    // An ordinary slow frame in a debug build is not the stall: what is
-    // looked for is the control thread waiting for the render thread.
+    // An ordinary slow frame in a debug build is not the stall (the first
+    // takes about 100 ms unloaded, and several times that with every core
+    // busy): what is looked for is the control thread waiting for the render
+    // thread, which would be held up for about the stall's length.
     let held: Vec<String> = vaht
         .logged_lines("thread=\"main\"")
         .into_iter()
@@ -72,7 +74,7 @@ fn a_stalled_frame_does_not_delay_input_or_round_trips() {
                 .nth(1)
                 .and_then(|rest| rest.split_whitespace().next())
                 .and_then(|millis| millis.parse::<u128>().ok())
-                .is_some_and(|millis| millis >= STALL.as_millis() / 4)
+                .is_some_and(|millis| millis >= STALL.as_millis() / 2)
         })
         .collect();
     assert_eq!(held, Vec::<String>::new(), "the control thread was held up");

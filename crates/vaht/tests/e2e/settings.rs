@@ -102,15 +102,26 @@ fn the_titlebar_has_the_buttons_settings_name() {
 }
 
 #[test]
-fn autostart_runs_its_commands_once_vaht_starts() {
+fn the_autostart_script_runs_once_vaht_starts() {
     let files = tempfile::tempdir().expect("a temporary directory");
     let marker = files.path().join("started");
-    let (vaht, _client) = start(&format!(
-        "[session]\nautostart = [\"echo started > '{}'\"]\n",
-        marker.display()
-    ));
+    let script = format!("#!/bin/sh\necho started > '{}'\n", marker.display());
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("autostart", &script)]);
+    let _client = TestClient::connect(vaht.socket());
     wait_for_file(&marker, |text| text.trim() == "started");
     vaht.wait_for_logged("program exited", 1);
+}
+
+#[test]
+fn an_autostart_script_that_is_not_executable_is_left_alone_with_a_warning() {
+    let files = tempfile::tempdir().expect("a temporary directory");
+    let marker = files.path().join("started");
+    // Without a `#!` line the harness leaves the file as plain data.
+    let script = format!("touch '{}'\n", marker.display());
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("autostart", &script)]);
+    let _client = TestClient::connect(vaht.socket());
+    vaht.wait_for_logged("the autostart script is not executable", 1);
+    assert!(!marker.exists(), "it did not run");
 }
 
 #[test]
