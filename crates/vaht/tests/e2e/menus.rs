@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use vaht_test_support::{
-    BUTTON_LEFT, BUTTON_RIGHT, HeadlessVaht, Screenshot, TestClient, keys, solid_png, wait_for_file,
+    BUTTON_LEFT, BUTTON_RIGHT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys, solid_png,
+    wait_for_file,
 };
 
 /// The executable cargo built for these tests.
@@ -84,6 +85,67 @@ fn a_right_click_on_the_desktop_opens_the_root_menu_and_an_item_runs_its_command
     );
 }
 
+/// Starts vaht with the test's root menu and the bindings `bindings`.
+fn start_with_bindings(bindings: &str) -> (HeadlessVaht, TestClient) {
+    let menus = "[menu.root]\ntitle = \"test\"\nitems = [\n\
+         { label = \"Touch\", command = \"exec true\" },\n\
+         { label = \"Other\", command = \"exec true\" },\n]\n\
+         [menu.window]\nitems = []\n[menu.workspace]\nitems = []\n";
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("menus.toml", menus), ("bindings.toml", bindings)],
+    );
+    let client = TestClient::connect(vaht.socket());
+    (vaht, client)
+}
+
+/// Right-clicks at `point` with Super held.
+fn super_right_click(client: &mut TestClient, point: (u32, u32)) {
+    client.press_key(keys::LEFT_SUPER);
+    client.click(point.0, point.1, BUTTON_RIGHT);
+    client.release_key(keys::LEFT_SUPER);
+}
+
+#[test]
+fn super_right_click_opens_the_root_menu_at_the_pointer_on_the_desktop() {
+    let (_vaht, mut client) =
+        start_with_bindings("[mouse.desktop]\n\"Super+Right\" = \"root-menu\"\n");
+    client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
+    assert_ne!(
+        at(&client.screenshot(), item_point(0)),
+        MENU_BODY,
+        "a plain right click is not bound"
+    );
+    super_right_click(&mut client, OPENED_AT);
+    assert_eq!(
+        at(&client.screenshot(), item_point(0)),
+        MENU_BODY,
+        "the menu, at the pointer"
+    );
+}
+
+#[test]
+fn super_right_click_opens_the_root_menu_at_the_pointer_over_a_window() {
+    let (_vaht, mut client) =
+        start_with_bindings("[mouse.window]\n\"Super+Right\" = \"root-menu\"\n");
+    client.open_windows(1);
+    let content = client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the window is on screen");
+    let inside = (content.left + 40, content.top + 40);
+    super_right_click(&mut client, inside);
+    let menu_body = (
+        inside.0 + BORDER + 5,
+        inside.1 + BORDER + TITLE_HEIGHT + BORDER + ITEM_HEIGHT / 2,
+    );
+    assert_eq!(
+        at(&client.screenshot(), menu_body),
+        MENU_BODY,
+        "the menu opens over the window, at the pointer"
+    );
+}
+
 #[test]
 fn the_pointer_starts_in_the_middle_of_the_screen() {
     let files = tempfile::tempdir().expect("a temporary directory");
@@ -146,10 +208,7 @@ fn the_window_menu_toggles_the_window_it_was_opened_on() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
-    let content = client
-        .screenshot()
-        .bounds_of(vaht_test_support::WINDOW_COLOR)
-        .expect("shown");
+    let content = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");
     let titlebar = (content.left + 30, content.top - BORDER - 10);
     client.click(titlebar.0, titlebar.1, BUTTON_RIGHT);
     // The built-in window menu has no title: its first item, Shade, is
@@ -160,9 +219,7 @@ fn the_window_menu_toggles_the_window_it_was_opened_on() {
     );
     client.click(shade.0, shade.1, BUTTON_LEFT);
     assert_eq!(
-        client
-            .screenshot()
-            .bounds_of(vaht_test_support::WINDOW_COLOR),
+        client.screenshot().bounds_of(WINDOW_COLOR),
         None,
         "shaded: the content is rolled up"
     );
