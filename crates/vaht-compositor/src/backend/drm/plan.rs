@@ -317,6 +317,23 @@ mod tests {
     }
 
     #[test]
+    fn a_change_asked_for_after_a_frame_was_drawn_is_due_once_it_is_shown() {
+        let mut frames = FrameState::Due;
+        frames.drawn(true);
+        assert!(!frames.request());
+        assert!(frames.finished());
+        assert!(frames.is_due());
+    }
+
+    #[test]
+    fn a_change_asked_for_after_an_unchanged_frame_is_due_once_the_wait_is_over() {
+        let mut frames = FrameState::Due;
+        frames.drawn(false);
+        assert!(!frames.request());
+        assert!(frames.finished());
+    }
+
+    #[test]
     fn a_connector_without_modes_has_no_mode_to_choose() {
         assert_eq!(choose_mode(&[], None), None);
         let without_preference = [mode(800, 600, 60_000, false)];

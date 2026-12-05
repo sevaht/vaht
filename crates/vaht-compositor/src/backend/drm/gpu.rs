@@ -709,6 +709,18 @@ impl DrmGpu {
             }
         }
         let made_progress = !drawn.is_empty();
+        if self.flow.has_change_since() {
+            // The pictures drawn were asked for before the scene last
+            // changed. Drawing them settled each output as having none
+            // due, so the change is asked for again on every one: else the
+            // control thread, which has told us of it, would not say so
+            // again and the picture would stop for good.
+            for device in self.devices.values_mut() {
+                for screen in device.screens.values_mut() {
+                    screen.frames.request();
+                }
+            }
+        }
         self.tell(RenderEvent::FrameDrawn(Box::new(FrameDone {
             outputs: drawn,
             failure,

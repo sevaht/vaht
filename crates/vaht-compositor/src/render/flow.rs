@@ -99,7 +99,13 @@ impl FrameFlow {
         }
     }
 
-    /// Returns whether a frame is wanted, asked for or being drawn.
+    /// Returns whether the scene changed since the pictures in flight were
+    /// asked for: they do not show it, and what they are drawn on must be
+    /// drawn again.
+    pub(crate) const fn has_change_since(&self) -> bool {
+        self.is_dirty
+    }
+
     /// Gives up waiting for the pictures of `frame`, which never came: the
     /// next change asks again.
     pub(crate) fn abandon(&mut self, frame: FrameId) -> Option<FlowAction> {
@@ -167,6 +173,20 @@ mod tests {
         assert_eq!(flow.scene_changed(), FlowAction::Nothing, "drawing");
         assert_eq!(flow.frame_finished(), FlowAction::ArmTimer);
         assert!(flow.is_busy());
+    }
+
+    #[test]
+    fn a_change_after_the_pictures_were_asked_for_is_known_until_the_frame_ends() {
+        let mut flow = FrameFlow::default();
+        flow.scene_changed();
+        flow.timer_fired();
+        assert!(!flow.has_change_since());
+        flow.scene_changed();
+        assert!(flow.has_change_since());
+        flow.pictures_arrived(FrameId::new(1));
+        assert!(flow.has_change_since(), "still not in the pictures");
+        flow.frame_finished();
+        assert!(!flow.has_change_since());
     }
 
     #[test]
