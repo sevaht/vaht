@@ -742,6 +742,11 @@ lid-close = "exec swaylock"
   workspace.
 - `snap-step` follows my fluxland ladder. A step down that minimizes can be
   undone by a step up while the modifiers are still held.
+  A left or right step on a window already snapped that way goes on to the
+  output beside it in that direction (the nearest sharing some height),
+  onto the opposite half in the same row; past the last output it wraps to
+  the first, as Windows does. The area it returns to when floating again
+  goes along, as far into the new output as it was into the old.
 
 Dropped in conversion, and reported by `vaht import`:
 - `Mod4 Tab`, `Mod4 Shift Tab`, `Mod4 1`–`9`, `OnTitlebar Control Mouse1 :StartTabbing` (tabs removed);

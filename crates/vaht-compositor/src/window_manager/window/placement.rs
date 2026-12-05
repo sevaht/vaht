@@ -183,19 +183,21 @@ impl Placement {
             Self::Tiled { cell, .. } => SnapCell::of(*cell),
             Self::Floating | Self::Maximized { .. } | Self::Fullscreen { .. } => None,
         };
-        let tile = |cell: SnapCell| {
-            SnapStep::Place(Self::Tiled {
-                cell: cell.cell(),
-                restore,
-            })
+        let tiled = |cell: SnapCell| Self::Tiled {
+            cell: cell.cell(),
+            restore,
         };
+        let tile = |cell: SnapCell| SnapStep::Place(tiled(cell));
         match (direction, &placement, snapped) {
             (_, Self::Fullscreen { .. }, _) => SnapStep::Unchanged,
             (Direction::Left | Direction::Right, _, Some(cell)) => {
                 let side = Side::of(direction).expect("left and right are sides");
                 if cell.side == side {
-                    // Onward to the next output, once there are several.
-                    SnapStep::Unchanged
+                    // On to the next output, to its other half.
+                    SnapStep::Onward(tiled(SnapCell {
+                        side: side.opposite(),
+                        row: cell.row,
+                    }))
                 } else if cell.row == Row::Whole {
                     SnapStep::Place(Self::Floating)
                 } else {
@@ -272,6 +274,9 @@ impl Placement {
 pub(crate) enum SnapStep {
     /// Places the window so.
     Place(Placement),
+    /// Places the window so on the next output the arrow points to, if
+    /// there is one: it was already at the edge of its output that way.
+    Onward(Placement),
     /// Minimizes it.
     Minimize,
     /// Nothing.
@@ -498,6 +503,14 @@ enum Side {
 }
 
 impl Side {
+    /// Returns the other side.
+    const fn opposite(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
+
     /// Returns the side `direction` points to, if it points sideways.
     const fn of(direction: Direction) -> Option<Self> {
         match direction {
@@ -585,7 +598,24 @@ mod tests {
         Direction::Right,
         SnapStep::Place(Placement::Floating)
     )]
-    #[case::same_half_stays(Side::Left, Row::Whole, Direction::Left, SnapStep::Unchanged)]
+    #[case::same_half_goes_onward_to_the_other_half(
+        Side::Left,
+        Row::Whole,
+        Direction::Left,
+        SnapStep::Onward(snapped(Side::Right, Row::Whole))
+    )]
+    #[case::right_half_goes_onward_to_the_left_half(
+        Side::Right,
+        Row::Whole,
+        Direction::Right,
+        SnapStep::Onward(snapped(Side::Left, Row::Whole))
+    )]
+    #[case::quarter_goes_onward_in_its_row(
+        Side::Left,
+        Row::Bottom,
+        Direction::Left,
+        SnapStep::Onward(snapped(Side::Right, Row::Bottom))
+    )]
     #[case::quarter_crosses_over(
         Side::Left,
         Row::Top,

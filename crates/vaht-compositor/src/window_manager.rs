@@ -1325,12 +1325,45 @@ impl WindowManager {
             .snap_step(direction, current, usable)
         {
             SnapStep::Place(placement) => self.change_placement(window, |_, _| placement),
+            SnapStep::Onward(placement) => {
+                self.snap_onward(window, direction, placement, current);
+            }
             SnapStep::Minimize => {
                 self.minimize(window);
                 self.snap_minimized = window;
             }
             SnapStep::Unchanged => {}
         }
+    }
+
+    /// Places `window`, at the edge of its output towards `direction`, as
+    /// `placement` says on the output that way, if there is one; the area
+    /// it returns to when floating again goes along, as far into the new
+    /// output as it was into the old.
+    fn snap_onward(
+        &mut self,
+        window: Option<WindowId>,
+        direction: Direction,
+        placement: Placement,
+        current: Area,
+    ) {
+        let from = self.outputs.for_area(current);
+        let Some(next) = self.outputs.beside(from, direction) else {
+            return;
+        };
+        let placement = match placement {
+            Placement::Tiled { cell, restore } => Placement::Tiled {
+                cell,
+                restore: Area::new(OutputAreas::carried(restore, from, next), restore.size),
+            },
+            other @ (Placement::Floating
+            | Placement::Maximized { .. }
+            | Placement::Fullscreen { .. }) => other,
+        };
+        self.change_window(window, |target, metrics| {
+            target.place(placement, next, metrics);
+        });
+        self.is_redraw_needed = true;
     }
 
     /// Minimizes `window`; focus goes to the window that had it before.
@@ -1864,6 +1897,72 @@ mod tests {
         desk.run(&action("maximize"));
         desk.run(&action("send-to-output next"));
         assert_eq!(desk.outer(window), right, "maximized there");
+    }
+
+    #[test]
+    fn a_snap_step_at_the_edge_of_an_output_goes_on_to_the_next_one() {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        let right = Rectangle::new((1920, 0).into(), (1280, 1024).into());
+        let first = output(0).usable;
+        desk.manager.set_output_areas(OutputAreas::new(
+            output(0),
+            vec![OutputArea {
+                whole: right,
+                usable: right,
+            }],
+        ));
+        desk.run(&action("snap-step right"));
+        let half = desk.outer(window);
+        assert!(first.contains_rect(half), "the right half of the first");
+        assert_eq!(half.loc.x, first.size.w / 2);
+        desk.run(&action("snap-step right"));
+        let across = desk.outer(window);
+        assert!(right.contains_rect(across), "on the next output");
+        assert_eq!(across.loc.x, right.loc.x, "at its left half");
+        assert_eq!(across.size.w, right.size.w / 2);
+        desk.run(&action("snap-step left"));
+        assert_eq!(desk.outer(window), half, "left goes back across");
+        desk.run(&action("snap-step right"));
+        desk.run(&action("snap-step right"));
+        assert_eq!(
+            *desk.window(window).placement(),
+            Placement::Floating,
+            "right on a left half undoes the snap, as on one output"
+        );
+    }
+
+    #[test]
+    fn a_snap_step_left_past_the_first_output_wraps_to_the_last() {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        let right = Rectangle::new((1920, 0).into(), (1280, 1024).into());
+        desk.manager.set_output_areas(OutputAreas::new(
+            output(0),
+            vec![OutputArea {
+                whole: right,
+                usable: right,
+            }],
+        ));
+        desk.run(&action("snap-step left"));
+        desk.run(&action("snap-step left"));
+        let across = desk.outer(window);
+        assert!(right.contains_rect(across), "wrapped to the last output");
+        assert_eq!(
+            across.loc.x,
+            right.loc.x + right.size.w / 2,
+            "its right half"
+        );
+    }
+
+    #[test]
+    fn a_snap_step_at_the_edge_of_the_only_output_changes_nothing() {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        desk.run(&action("snap-step right"));
+        let snapped = desk.outer(window);
+        desk.run(&action("snap-step right"));
+        assert_eq!(desk.outer(window), snapped);
     }
 
     #[test]

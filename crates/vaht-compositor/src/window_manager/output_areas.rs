@@ -12,7 +12,7 @@ use std::num::NonZeroUsize;
 
 use smithay::utils::{Logical, Point};
 
-use super::window::{Area, OutputArea};
+use super::window::{Area, Direction, OutputArea};
 
 /// Which output `send-to-output` sends a window to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +124,44 @@ impl OutputAreas {
         heads
     }
 
+    /// Returns the output beside `from` that `direction` points to: the
+    /// nearest one that way sharing some of its height; none if `direction`
+    /// is not sideways. With none that way it wraps round to the other end,
+    /// as Windows does (right of the rightmost output is the leftmost): the
+    /// one furthest the other way. The same output, with no other, is no
+    /// wrap.
+    pub(crate) fn beside(&self, from: OutputArea, direction: Direction) -> Option<OutputArea> {
+        let is_right = match direction {
+            Direction::Right => true,
+            Direction::Left => false,
+            Direction::Up | Direction::Down => return None,
+        };
+        let (top, bottom) = (from.whole.loc.y, from.whole.loc.y + from.whole.size.h);
+        let sharing: Vec<OutputArea> = self
+            .iter()
+            .filter(|output| {
+                **output != from
+                    && !output.whole.is_empty()
+                    && output.whole.loc.y < bottom
+                    && output.whole.loc.y + output.whole.size.h > top
+            })
+            .copied()
+            .collect();
+        let gap = |output: &OutputArea| {
+            if is_right {
+                output.whole.loc.x - (from.whole.loc.x + from.whole.size.w)
+            } else {
+                from.whole.loc.x - (output.whole.loc.x + output.whole.size.w)
+            }
+        };
+        sharing
+            .iter()
+            .filter(|output| gap(output) >= 0)
+            .min_by_key(|output| gap(output))
+            .or_else(|| sharing.iter().min_by_key(|output| gap(output)))
+            .copied()
+    }
+
     /// Returns the output `target` names, from the output `from`; none if
     /// there is no such head.
     pub(crate) fn target(&self, from: OutputArea, target: OutputTarget) -> Option<OutputArea> {
@@ -196,6 +234,52 @@ mod tests {
     /// Two outputs side by side.
     fn two() -> OutputAreas {
         OutputAreas::new(output(0, (800, 600)), vec![output(800, (640, 480))])
+    }
+
+    /// Three outputs in a row, 800 wide each, the middle one taller, and a
+    /// fourth far below that shares no height with them.
+    fn row() -> (OutputAreas, [OutputArea; 4]) {
+        let at = |x, y, height| {
+            let whole = Rectangle::new((x, y).into(), (800, height).into());
+            OutputArea {
+                whole,
+                usable: whole,
+            }
+        };
+        let areas = [
+            at(0, 0, 600),
+            at(800, 0, 900),
+            at(1600, 0, 600),
+            at(0, 2000, 600),
+        ];
+        (OutputAreas::new(areas[0], areas[1..].to_vec()), areas)
+    }
+
+    #[rstest::rstest]
+    #[case::right_of_the_first_is_the_middle(0, Direction::Right, Some(1))]
+    #[case::left_of_the_middle_is_the_first(1, Direction::Left, Some(0))]
+    #[case::right_of_the_middle_is_the_last(1, Direction::Right, Some(2))]
+    #[case::right_of_the_last_wraps_to_the_first(2, Direction::Right, Some(0))]
+    #[case::left_of_the_first_wraps_to_the_last(0, Direction::Left, Some(2))]
+    #[case::up_is_no_side(1, Direction::Up, None)]
+    #[case::one_apart_in_height_has_no_neighbor(3, Direction::Right, None)]
+    fn the_output_beside_is_the_nearest_sharing_height_and_wraps(
+        #[case] from: usize,
+        #[case] direction: Direction,
+        #[case] expected: Option<usize>,
+    ) {
+        let (outputs, areas) = row();
+        assert_eq!(
+            outputs.beside(areas[from], direction),
+            expected.map(|index| areas[index])
+        );
+    }
+
+    #[test]
+    fn a_lone_output_has_none_beside_it() {
+        let only = output(0, (800, 600));
+        let outputs = OutputAreas::new(only, Vec::new());
+        assert_eq!(outputs.beside(only, Direction::Right), None);
     }
 
     #[test]
