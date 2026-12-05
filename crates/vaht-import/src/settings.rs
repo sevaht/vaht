@@ -1169,10 +1169,23 @@ session.screen0.toolbar.widthPercent:\t80
             .settings;
         assert_eq!(
             document.to_string(),
-            "[windows.snapping]\nenabled = true\nlayout_picker = true\n\
+            "[windows.snapping]\nlayout_picker = true\n\
              layouts = [[[0, 0, 667, 1000], [667, 0, 333, 1000]], [[0, 0, 500, 1000], [500, 0, 500, 1000]]]\n"
         );
         assert!(report.notes().is_empty(), "{report}");
+    }
+
+    #[test]
+    fn snapping_turned_off_is_written_since_vaht_turns_it_on() {
+        let init = "session.screen0.enableWindowSnapping:\tfalse\n";
+        let mut report = Report::default();
+        let document = InitFile::new(Resources::parse(Path::new("init"), init))
+            .convert(&mut report)
+            .settings;
+        assert_eq!(
+            document.to_string(),
+            "[windows.snapping]\nenabled = false\n"
+        );
     }
 
     #[test]

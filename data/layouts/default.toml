@@ -53,20 +53,20 @@ enabled = true
 # (always that many), or "auto": one, and another whenever the window list
 # reaches row_limit, up to max_rows. The window list and the tray wrap across
 # the rows; the tray never adds one.
-rows = 1
-max_rows = 3
+rows = "auto"
+max_rows = 2
 # What makes a taskbar with rows = "auto" take another row: entries narrower
 # than { percent = <1 to 100> } of the width of the output the taskbar is on,
 # or than a number of pixels; or more windows in a row than
 # { windows = <1 or more> }. It uses the fewest rows that stay within this.
-row_limit = { percent = 15 }
+row_limit = { percent = 9 }
 # Whether every output has a taskbar; the one on `output` is then the main
 # one, the only one with the tray.
-on_every_output = false
+on_every_output = true
 # The output it shows on, by name, such as output = "HDMI-A-1"; without one,
 # the primary output (outputs.toml).
 # Whose windows each taskbar lists: "all" outputs', or its "own-output"'s.
-windows = "all"
+windows = "own-output"
 edge = "bottom"                     # or top
 # How much of the edge it spans, 1 to 100 percent, and where it sits when
 # narrower: left, center or right.

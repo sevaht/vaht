@@ -42,6 +42,19 @@ fn with_settings(settings: &str) -> (HeadlessVaht, TestClient) {
 /// Starts vaht on [`OUTPUTS`] with a solid wallpaper, `settings` and
 /// `outputs` (`outputs.toml`), with a client.
 fn with_files(settings: &str, outputs: &str) -> (HeadlessVaht, TestClient) {
+    // These tests are about the main taskbar, the only one unless every
+    // output has its own, which is how vaht starts.
+    let settings = if settings.contains("[taskbar]\n") {
+        settings.replacen("[taskbar]\n", "[taskbar]\non_every_output = false\n", 1)
+    } else {
+        format!("{settings}[taskbar]\non_every_output = false\n")
+    };
+    start_with(&settings, outputs)
+}
+
+/// Starts vaht on [`OUTPUTS`] with a solid wallpaper, `settings` as they
+/// are and `outputs` (`outputs.toml`), with a client.
+fn start_with(settings: &str, outputs: &str) -> (HeadlessVaht, TestClient) {
     let picture = solid_png(16, SKY);
     let settings = format!("[wallpaper]\nimage = \"sky.png\"\nfit = \"tile\"\n{settings}");
     let vaht = HeadlessVaht::start_with_outputs(
@@ -55,6 +68,19 @@ fn with_files(settings: &str, outputs: &str) -> (HeadlessVaht, TestClient) {
     );
     let client = TestClient::connect(vaht.socket());
     (vaht, client)
+}
+
+#[test]
+fn every_output_has_a_taskbar_unless_settings_say_otherwise() {
+    let (_vaht, mut client) = start_with("", "");
+    for connector in ["HEADLESS-1", "HEADLESS-2"] {
+        let screen = client.screenshot_of(connector);
+        assert_ne!(
+            screen.rgb(5, screen.height() - 2),
+            SKY,
+            "a taskbar on {connector}"
+        );
+    }
 }
 
 #[test]

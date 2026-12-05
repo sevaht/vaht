@@ -21,7 +21,7 @@
 model = "click"
 raise_on_click = true
 # With sloppy focus: raise the window the pointer rests on, after a delay.
-auto_raise = false
+auto_raise = true
 auto_raise_delay_ms = 250
 focus_new_windows = true
 
@@ -50,7 +50,7 @@ opaque_resize = true
 # Whether a window dragged to the output's edge takes that half (the left,
 # right or bottom edge), quarter (a corner) or the whole usable area (the
 # top edge) when let go; a preview shows where.
-enabled = false
+enabled = true
 # How close, in pixels, the pointer must come to the edge.
 zone_distance = 10
 # Whether dragging to the top edge shows a picker of layouts: letting go on
@@ -98,20 +98,20 @@ enabled = true
 # (always that many), or "auto": one, and another whenever the window list
 # reaches row_limit, up to max_rows. The window list and the tray wrap across
 # the rows; the tray never adds one.
-rows = 1
-max_rows = 3
+rows = "auto"
+max_rows = 2
 # What makes a taskbar with rows = "auto" take another row: entries narrower
 # than { percent = <1 to 100> } of the width of the output the taskbar is on,
 # or than a number of pixels; or more windows in a row than
 # { windows = <1 or more> }. It uses the fewest rows that stay within this.
-row_limit = { percent = 15 }
+row_limit = { percent = 9 }
 # Whether every output has a taskbar; the one on `output` is then the main
 # one, the only one with the tray.
-on_every_output = false
+on_every_output = true
 # The output it shows on, by name, such as output = "HDMI-A-1"; without one,
 # the primary output (outputs.toml).
 # Whose windows each taskbar lists: "all" outputs', or its "own-output"'s.
-windows = "all"
+windows = "own-output"
 edge = "bottom"                     # or top
 # How much of the edge it spans, 1 to 100 percent, and where it sits when
 # narrower: left, center or right.

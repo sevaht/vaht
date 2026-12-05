@@ -141,7 +141,7 @@ edge = "bottom"                 # placement BottomCenter
 alignment = "center"
 width_percent = 100
 height = "style"                # or pixels (height 0 = from the style)
-rows = 1                        # new: a number, or "auto" up to max_rows (00 §5)
+rows = "auto"                   # new: a number, or "auto" up to max_rows (00 §5)
 auto_hide = false
 reserve_space = true            # maxOver = false
 layer = "dock"
@@ -206,13 +206,14 @@ rest by name, so a setting never silently does nothing:
   try only corners flush against edges, so `row` and `row-min-overlap`
   place alike.
 - `[windows.snapping]` (fluxland's snap zones, from `enableWindowSnapping`
-  and its kin): `enabled`, `zone_distance`; a window let go within it of
+  and its kin): `enabled` (on by default), `zone_distance`; a window let go within it of
   the left, right or bottom edge takes that half, of a corner that quarter,
   of the top edge the whole usable area, restoring to where the move began;
   a blue preview just under the window shows where. `layout_picker`,
   `picker_size`, `picker_columns` and `layouts` (cells in thousandths, as
   `tile` takes them; fluxland's eight by default): dragging to the top edge
-  shows a panel of layouts, and letting go on a cell puts the window there.
+  shows a panel of layouts (`layout_picker`, off by default), and letting
+  go on a cell puts the window there.
 - `[windows]`: `edge_snap_distance`, `double_click_ms`, `focused_alpha`
   and `unfocused_alpha` (0 to 255; `set-alpha` changes one window's),
   `opaque_resize`
@@ -359,17 +360,17 @@ rest by name, so a setting never silently does nothing:
   style.
 - `[taskbar]`: `enabled`, `output` (the name of the output it shows on,
   such as `HDMI-A-1`; the primary output without one, or while that one
-  is not there), `on_every_output` (off by default: on, every output has a
+  is not there), `on_every_output` (on by default: every output has a
   taskbar, the one on `output` being the main one, the only one with the
   tray, as a desktop has one; each keeps its own output's room and
-  auto-hides at its own edge), `windows` (`all`, the default, or
-  `own-output`: each taskbar lists only the windows whose middle is on its
-  output), `edge` (`top` or `bottom`), `width_percent`
+  auto-hides at its own edge), `windows` (`own-output`, the default:
+  each taskbar lists only the windows whose middle is on its output; or
+  `all`), `edge` (`top` or `bottom`), `width_percent`
   (1 to 100), `rows` (new: a number of rows, each as tall as the style's
-  taskbar, 1 by default; or `"auto"`: one, and another whenever the window
-  list reaches its `row_limit`, up to `max_rows` (3). `row_limit` is one of
+  taskbar; or `"auto"`, the default: one, and another whenever the window
+  list reaches its `row_limit`, up to `max_rows` (2 by default). `row_limit` is one of
   three ways to say when: entries narrower than a share of the output's
-  width (`{ percent = 15 }`, the default, so it suits a laptop's screen and
+  width (`{ percent = 9 }`, the default, so it suits a laptop's screen and
   a television alike), entries narrower than a number of pixels
   (`row_limit = 100`), or more windows in a row than a number
   (`{ windows = 8 }`); the taskbar uses the fewest rows that stay within it.

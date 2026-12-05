@@ -97,11 +97,11 @@ impl Default for TaskbarSettings {
             enabled: true,
             output: None,
             windows: WindowListScope::default(),
-            on_every_output: false,
+            on_every_output: true,
             edge: TaskbarEdge::Bottom,
             width_percent: WidthPercent::WHOLE,
             rows: TaskbarRows::default(),
-            max_rows: NonZeroU32::new(3).expect("3 is not 0"),
+            max_rows: NonZeroU32::new(2).expect("2 is not 0"),
             row_limit: RowLimit::default(),
             align: TaskbarAlign::Center,
             reserve_space: true,
@@ -157,18 +157,13 @@ impl TaskbarSettings {
 /// (`"auto"`) one, and another whenever the window list's entries would be
 /// narrower than its `row_limit` allows (or hold more windows), up to `max_rows`. Each row is as
 /// tall as the style's taskbar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum TaskbarRows {
     /// Always this many.
     Fixed(NonZeroU32),
     /// As many as the window list needs.
+    #[default]
     Auto,
-}
-
-impl Default for TaskbarRows {
-    fn default() -> Self {
-        Self::Fixed(NonZeroU32::MIN)
-    }
 }
 
 impl serde::Serialize for TaskbarRows {
@@ -486,9 +481,9 @@ impl Default for WindowListSettings {
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum WindowListScope {
     /// Every output's.
-    #[default]
     All,
     /// Those mostly on the taskbar's own output.
+    #[default]
     OwnOutput,
 }
 
@@ -598,7 +593,7 @@ pub(crate) enum RowLimit {
 
 impl RowLimit {
     /// The share of the output's width that is the default.
-    const DEFAULT_PERCENT: u32 = 15;
+    const DEFAULT_PERCENT: u32 = 9;
 
     /// The number of windows a row holds, when the limit is a count, that
     /// the schema suggests.
@@ -882,16 +877,16 @@ mod tests {
     }
 
     #[rstest]
-    #[case::one_by_default("", (1, 1))]
+    #[case::auto_up_to_two_by_default("", (1, 2))]
     #[case::fixed("rows = 2\n", (2, 2))]
-    #[case::auto("rows = \"auto\"\n", (1, 3))]
+    #[case::one("rows = 1\n", (1, 1))]
     #[case::auto_to_five("rows = \"auto\"\nmax_rows = 5\n", (1, 5))]
     fn rows_are_fixed_or_grow_up_to_a_limit(#[case] text: &str, #[case] range: (u32, u32)) {
         assert_eq!(taskbar(text).expect("valid").row_range(), range);
     }
 
     #[rstest]
-    #[case::a_share_by_default("", Some(288))]
+    #[case::a_share_by_default("", Some(172))]
     #[case::pixels("row_limit = 100\n", Some(100))]
     #[case::a_share("row_limit = { percent = 25 }\n", Some(480))]
     #[case::the_whole_width("row_limit = { percent = 100 }\n", Some(1920))]
@@ -909,13 +904,13 @@ mod tests {
         let limit = RowLimit::default();
         assert_eq!(
             limit.narrowest_entry(1920),
-            Some(288),
-            "15% of a 1080p output"
+            Some(172),
+            "9% of a 1080p output"
         );
         assert_eq!(
             limit.narrowest_entry(1280),
-            Some(192),
-            "15% of a smaller one"
+            Some(115),
+            "9% of a smaller one"
         );
         assert_eq!(RowLimit::Pixels(100).narrowest_entry(1280), Some(100));
     }

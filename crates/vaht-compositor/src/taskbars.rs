@@ -310,7 +310,11 @@ mod tests {
 
     #[test]
     fn one_taskbar_is_on_the_main_output_unless_every_output_has_one() {
-        let mut taskbars = Taskbars::new(&TaskbarSettings::default());
+        let one = TaskbarSettings {
+            on_every_output: false,
+            ..TaskbarSettings::default()
+        };
+        let mut taskbars = Taskbars::new(&one);
         assert!(taskbars.follow_outputs("A", ["A", "B"]));
         let outputs = |taskbars: &Taskbars| {
             taskbars

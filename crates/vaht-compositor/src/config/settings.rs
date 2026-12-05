@@ -134,7 +134,7 @@ impl Default for FocusSettings {
         Self {
             model: FocusModel::Click,
             raise_on_click: true,
-            auto_raise: false,
+            auto_raise: true,
             auto_raise_delay_ms: 250,
             focus_new_windows: true,
         }
@@ -348,7 +348,7 @@ impl SnapSettings {
 impl Default for SnapSettings {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             zone_distance: 10,
             layout_picker: false,
             picker_size: 120,
