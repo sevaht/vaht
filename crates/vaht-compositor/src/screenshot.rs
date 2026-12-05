@@ -425,7 +425,7 @@ mod tests {
         }
     }
 
-    /// The colour at `(x, y)` of `screenshot`, red first.
+    /// The color at `(x, y)` of `screenshot`, red first.
     fn rgb(screenshot: &Screenshot, x: u32, y: u32) -> (u8, u8, u8) {
         let pixel = screenshot.pixmap.pixel(x, y).expect("inside");
         (pixel.red(), pixel.green(), pixel.blue())

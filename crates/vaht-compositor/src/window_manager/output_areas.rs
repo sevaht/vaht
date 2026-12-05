@@ -325,7 +325,7 @@ mod tests {
         assert_eq!(
             OutputAreas::carried(centered, from, to),
             Point::from((800 + 220, 190)),
-            "still centred"
+            "still centered"
         );
         let too_wide = Rectangle::new((0, 0).into(), (700, 100).into());
         assert_eq!(

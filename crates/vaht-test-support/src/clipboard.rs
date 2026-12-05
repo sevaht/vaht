@@ -62,7 +62,7 @@ struct ManagerState {
     /// The text each of this manager's sources holds, by source.
     copied: HashMap<ObjectId, String>,
     /// How many of this manager's sources were replaced.
-    cancelled: usize,
+    replaced_count: usize,
 }
 
 impl ClipboardManager {
@@ -165,7 +165,7 @@ impl ClipboardManager {
     /// program's.
     #[must_use]
     pub const fn replaced(&self) -> usize {
-        self.state.cancelled
+        self.state.replaced_count
     }
 
     /// Waits until the text on `selection` is `expected`, pasting each
@@ -372,7 +372,7 @@ impl Dispatch<ExtDataControlSourceV1, ()> for ManagerState {
             }
             ext_data_control_source_v1::Event::Cancelled => {
                 state.copied.remove(&proxy.id());
-                state.cancelled += 1;
+                state.replaced_count += 1;
                 proxy.destroy();
             }
             _ => {}

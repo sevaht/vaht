@@ -2,7 +2,7 @@
 //! video and games: BT.2100 PQ) and learning what each output shows
 //! ([`crate::color`]).
 //!
-//! vaht describes colour parametrically: named or given primaries, a
+//! vaht describes color parametrically: named or given primaries, a
 //! named or power transfer function, luminances and mastering metadata; and
 //! Windows-scRGB, which games' Vulkan drivers use. ICC profiles are not
 //! taken. A surface's description is double-buffered with its commits; the
@@ -10,7 +10,7 @@
 //! object is told the description of the output it shows on, the one it
 //! should draw in, whenever that changes.
 //!
-//! Smithay has no colour management yet (Smithay#1143 is a draft of these
+//! Smithay has no color management yet (Smithay#1143 is a draft of these
 //! protocols); `tools/smithay-watch` says when it does.
 
 use std::sync::Mutex;
@@ -73,7 +73,7 @@ const FEATURES: [wp_color_manager_v1::Feature; 6] = [
     wp_color_manager_v1::Feature::WindowsScrgb,
 ];
 
-/// The colour manager, and the outputs' colour objects, told when an
+/// The color manager, and the outputs' color objects, told when an
 /// output's description changes.
 #[derive(Debug, Default)]
 pub(crate) struct ColorManagement {
@@ -106,7 +106,7 @@ impl ColorManagement {
     pub(crate) fn output_changed(&self, output: &Output) {
         for object in &self.outputs {
             if object
-                .data::<OutputData>()
+                .data::<OutputColorWatch>()
                 .and_then(|data| data.output.upgrade().ok())
                 .is_some_and(|watched| Output::from_resource(&watched).as_ref() == Some(output))
             {
@@ -155,7 +155,7 @@ pub(crate) fn tell_preferred(states: &SurfaceData, output: &Output) {
         return;
     };
     for feedback in feedbacks.iter() {
-        if let Some(data) = feedback.data::<FeedbackData>()
+        if let Some(data) = feedback.data::<SurfaceFeedbackState>()
             && data.prefer(description)
         {
             feedback.preferred_changed(description.identity());
@@ -163,7 +163,7 @@ pub(crate) fn tell_preferred(states: &SurfaceData, output: &Output) {
     }
 }
 
-/// What a surface's colour objects are, kept with it.
+/// What a surface's color objects are, kept with it.
 #[derive(Debug, Default)]
 struct SurfaceColorObjects {
     /// Whether it has a `wp_color_management_surface_v1`: one at most.
@@ -172,23 +172,23 @@ struct SurfaceColorObjects {
     feedbacks: Mutex<Vec<WpColorManagementSurfaceFeedbackV1>>,
 }
 
-/// What an output colour object watches.
+/// What an output color object watches.
 #[derive(Debug)]
-pub(crate) struct OutputData {
+pub(crate) struct OutputColorWatch {
     /// The output.
     output: Weak<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>,
 }
 
-/// What a surface colour object belongs to.
+/// What a surface color object belongs to.
 #[derive(Debug)]
-pub(crate) struct SurfaceObjectData {
+pub(crate) struct SurfaceColorTarget {
     /// The surface.
     surface: Weak<WlSurface>,
 }
 
 /// What a feedback object belongs to, and what it last told.
 #[derive(Debug)]
-pub(crate) struct FeedbackData {
+pub(crate) struct SurfaceFeedbackState {
     /// The surface.
     surface: Weak<WlSurface>,
     /// The description it should draw in.
@@ -197,7 +197,7 @@ pub(crate) struct FeedbackData {
     told: AtomicU32,
 }
 
-impl FeedbackData {
+impl SurfaceFeedbackState {
     /// Makes `description` the preferred one; returns whether that changed
     /// what was last told.
     fn prefer(&self, description: ImageDescription) -> bool {
@@ -218,7 +218,7 @@ impl FeedbackData {
 
 /// What an image description object stands for.
 #[derive(Debug)]
-pub(crate) struct DescriptionData {
+pub(crate) struct ImageDescriptionObject {
     /// The description.
     description: ImageDescription,
     /// Whether a program may ask what it is: vaht's own (an output's, a
@@ -228,7 +228,7 @@ pub(crate) struct DescriptionData {
 
 /// What a parametric creator has been given so far.
 #[derive(Debug, Default)]
-pub(crate) struct CreatorData {
+pub(crate) struct ParametricDraft {
     /// The parameters.
     given: Mutex<Parameters>,
 }
@@ -421,7 +421,7 @@ fn ready_description(
 ) {
     let object = data_init.init(
         id,
-        DescriptionData {
+        ImageDescriptionObject {
             description,
             is_informative,
         },
@@ -494,7 +494,7 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
             wp_color_manager_v1::Request::GetOutput { id, output } => {
                 let object = data_init.init(
                     id,
-                    OutputData {
+                    OutputColorWatch {
                         output: output.downgrade(),
                     },
                 );
@@ -515,13 +515,13 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
                 if objects {
                     resource.post_error(
                         wp_color_manager_v1::Error::SurfaceExists,
-                        "the surface already has a colour management object",
+                        "the surface already has a color management object",
                     );
                     return;
                 }
                 data_init.init(
                     id,
-                    SurfaceObjectData {
+                    SurfaceColorTarget {
                         surface: surface.downgrade(),
                     },
                 );
@@ -530,7 +530,7 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
                 let description = ImageDescription::of_output(state.outputs.primary());
                 let feedback = data_init.init(
                     id,
-                    FeedbackData {
+                    SurfaceFeedbackState {
                         surface: surface.downgrade(),
                         preferred: Mutex::new(description),
                         told: AtomicU32::new(description.identity()),
@@ -555,7 +555,7 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
                 );
             }
             wp_color_manager_v1::Request::CreateParametricCreator { obj } => {
-                data_init.init(obj, CreatorData::default());
+                data_init.init(obj, ParametricDraft::default());
             }
             wp_color_manager_v1::Request::CreateWindowsScrgb { image_description } => {
                 // sRGB primaries, linear, 1.0 at 80 cd/m², reaching 10 000;
@@ -577,13 +577,13 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
     }
 }
 
-impl Dispatch<WpColorManagementOutputV1, OutputData> for Compositor {
+impl Dispatch<WpColorManagementOutputV1, OutputColorWatch> for Compositor {
     fn request(
         _state: &mut Self,
         _client: &Client,
         _resource: &WpColorManagementOutputV1,
         request: wp_color_management_output_v1::Request,
-        data: &OutputData,
+        data: &OutputColorWatch,
         _dhandle: &DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {
@@ -606,7 +606,7 @@ impl Dispatch<WpColorManagementOutputV1, OutputData> for Compositor {
         state: &mut Self,
         _client: ClientId,
         resource: &WpColorManagementOutputV1,
-        _data: &OutputData,
+        _data: &OutputColorWatch,
     ) {
         state
             .protocols
@@ -616,13 +616,13 @@ impl Dispatch<WpColorManagementOutputV1, OutputData> for Compositor {
     }
 }
 
-impl Dispatch<WpColorManagementSurfaceV1, SurfaceObjectData> for Compositor {
+impl Dispatch<WpColorManagementSurfaceV1, SurfaceColorTarget> for Compositor {
     fn request(
         _state: &mut Self,
         _client: &Client,
         resource: &WpColorManagementSurfaceV1,
         request: wp_color_management_surface_v1::Request,
-        data: &SurfaceObjectData,
+        data: &SurfaceColorTarget,
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, Self>,
     ) {
@@ -649,7 +649,7 @@ impl Dispatch<WpColorManagementSurfaceV1, SurfaceObjectData> for Compositor {
                     );
                     return;
                 }
-                let Some(given) = image_description.data::<DescriptionData>() else {
+                let Some(given) = image_description.data::<ImageDescriptionObject>() else {
                     resource.post_error(
                         wp_color_management_surface_v1::Error::ImageDescription,
                         "the image description is not ready",
@@ -675,7 +675,7 @@ impl Dispatch<WpColorManagementSurfaceV1, SurfaceObjectData> for Compositor {
         _state: &mut Self,
         _client: ClientId,
         _resource: &WpColorManagementSurfaceV1,
-        data: &SurfaceObjectData,
+        data: &SurfaceColorTarget,
     ) {
         if let Ok(surface) = data.surface.upgrade() {
             with_states(&surface, |states| {
@@ -687,13 +687,13 @@ impl Dispatch<WpColorManagementSurfaceV1, SurfaceObjectData> for Compositor {
     }
 }
 
-impl Dispatch<WpColorManagementSurfaceFeedbackV1, FeedbackData> for Compositor {
+impl Dispatch<WpColorManagementSurfaceFeedbackV1, SurfaceFeedbackState> for Compositor {
     fn request(
         _state: &mut Self,
         _client: &Client,
         resource: &WpColorManagementSurfaceFeedbackV1,
         request: wp_color_management_surface_feedback_v1::Request,
-        data: &FeedbackData,
+        data: &SurfaceFeedbackState,
         _dhandle: &DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {
@@ -709,7 +709,7 @@ impl Dispatch<WpColorManagementSurfaceFeedbackV1, FeedbackData> for Compositor {
         if data.surface.upgrade().is_err() {
             data_init.init(
                 id,
-                DescriptionData {
+                ImageDescriptionObject {
                     description: ImageDescription::SRGB,
                     is_informative: false,
                 },
@@ -727,7 +727,7 @@ impl Dispatch<WpColorManagementSurfaceFeedbackV1, FeedbackData> for Compositor {
         _state: &mut Self,
         _client: ClientId,
         resource: &WpColorManagementSurfaceFeedbackV1,
-        data: &FeedbackData,
+        data: &SurfaceFeedbackState,
     ) {
         if let Ok(surface) = data.surface.upgrade() {
             with_states(&surface, |states| {
@@ -759,13 +759,13 @@ impl Dispatch<WpImageDescriptionCreatorIccV1, ()> for Compositor {
     }
 }
 
-impl Dispatch<WpImageDescriptionCreatorParamsV1, CreatorData> for Compositor {
+impl Dispatch<WpImageDescriptionCreatorParamsV1, ParametricDraft> for Compositor {
     fn request(
         _state: &mut Self,
         _client: &Client,
         resource: &WpImageDescriptionCreatorParamsV1,
         request: wp_image_description_creator_params_v1::Request,
-        data: &CreatorData,
+        data: &ParametricDraft,
         _dhandle: &DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {
@@ -784,7 +784,7 @@ impl Dispatch<WpImageDescriptionCreatorParamsV1, CreatorData> for Compositor {
         } else {
             data_init.init(
                 image_description,
-                DescriptionData {
+                ImageDescriptionObject {
                     description: ImageDescription::SRGB,
                     is_informative: false,
                 },
@@ -891,13 +891,13 @@ impl Parameters {
     }
 }
 
-impl Dispatch<WpImageDescriptionV1, DescriptionData> for Compositor {
+impl Dispatch<WpImageDescriptionV1, ImageDescriptionObject> for Compositor {
     fn request(
         state: &mut Self,
         _client: &Client,
         resource: &WpImageDescriptionV1,
         request: wp_image_description_v1::Request,
-        data: &DescriptionData,
+        data: &ImageDescriptionObject,
         _dhandle: &DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use eframe::egui::{self, Ui};
 use serde_json::Value;
-use vaht_ipc::{ConfigEdit, ConfigPath, StyleOptionInfo};
+use vaht_ipc::{ConfigEdit, ConfigPath, StyleOptionChoice};
 use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 
 use crate::controls::{Drafts, SettingView};
@@ -54,7 +54,7 @@ pub struct SettingsApp<L: Link> {
     /// `layouts`).
     names: HashMap<String, Vec<String>>,
     /// The options the style in use declares, as vaht last said.
-    style_options: Vec<StyleOptionInfo>,
+    style_options: Vec<StyleOptionChoice>,
     /// Choices made and not yet answered, by option.
     pending_options: HashMap<String, String>,
 }
@@ -1170,7 +1170,7 @@ mod tests {
                 styles: vec!["default".to_owned()],
                 layouts: vec!["default".to_owned()],
                 style_options: vec![
-                    StyleOptionInfo {
+                    StyleOptionChoice {
                         name: "scheme".to_owned(),
                         label: Some("Color scheme".to_owned()),
                         checkbox: None,
@@ -1180,7 +1180,7 @@ mod tests {
                         choices: vec!["graphite".to_owned(), "blue".to_owned(), "red".to_owned()],
                         groups: [("blue".to_owned(), "Blues".to_owned())].into(),
                     },
-                    StyleOptionInfo {
+                    StyleOptionChoice {
                         name: "size".to_owned(),
                         label: None,
                         checkbox: None,

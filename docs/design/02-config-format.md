@@ -259,7 +259,7 @@ rest by name, so a setting never silently does nothing:
   path is from the configuration directory) and `fit` (`fill`, `fit`,
   `center`, `tile`, `stretch`). It is decoded once, painted once for each
   output, at its size, and drawn beneath everything; where it does not reach, and with no
-  image, the desktop is dark grey. `[wallpaper.workspaces]` gives
+  image, the desktop is dark gray. `[wallpaper.workspaces]` gives
   particular workspaces, by number, an image of their own, shown in place
   of `image` while the workspace is (fluxland's
   `session.screen0.workspaceN.wallpaper`, which `vaht import` converts,
@@ -1675,7 +1675,7 @@ ask the running vaht and the dialogs use too.
   enabled only while changes are pending. A value vaht refuses is shown
   with the reason and changes nothing. Settings that are optional (`style`,
   `log.keep_days`...) have a *Set* box; *Reset* puts one back to its
-  default. Every control is labelled with the setting's name, so a screen
+  default. Every control is labeled with the setting's name, so a screen
   reader announces it. Only `settings.toml` has a page so far. No
   setting is typed as JSON: a value that may be written several ways (`rows`,
   a number or `auto`; `entry_width`; a matcher's text, yes/no/either and
@@ -1685,7 +1685,7 @@ ask the running vaht and the dialogs use too.
   window shows settings in the order the schema declares them, which is the
   order of the fields in vaht's code (so a table lists what belongs
   together together, not alphabetically), and a `x-vaht-group` on a setting
-  puts a heading above it and its neighbours (the taskbar's page is
+  puts a heading above it and its neighbors (the taskbar's page is
   *Taskbar*, *Position*, *Hiding*, *Contents*). A
   matcher's `not` shows one level deep (a `not` inside it is for the file). A
   test fails if a setting of `settings.toml` has no control of its own. The

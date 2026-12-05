@@ -739,7 +739,7 @@ impl StyleFile {
             .get_or_insert_with(|| Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH));
         let given: Vec<FluxboxFont> = names
             .iter()
-            .filter_map(|name| self.database.get(name).map(str::to_owned))
+            .filter_map(|name| self.database.claim(name).map(str::to_owned))
             .map(|spec| FluxboxFont::parse(&spec))
             .collect();
         let fonts = if given.is_empty() {
@@ -930,7 +930,7 @@ impl StyleFile {
         if let Some(color) = self.color("systray.tooltip.textColor", report) {
             cell.insert(Property::TextColor, Written(Value::from(color)));
         }
-        if self.database.get("systray.tooltip.font").is_some() {
+        if self.database.claim("systray.tooltip.font").is_some() {
             self.add_font(&mut cell, &["systray.tooltip.font"], report);
         }
         if let Some(color) = self.color("systray.tooltip.borderColor", report) {
@@ -993,7 +993,7 @@ impl StyleFile {
     fn add_bullet(&mut self, cell: &mut Cell) {
         let bullet = self
             .database
-            .get("menu.bullet")
+            .claim("menu.bullet")
             .map(str::to_ascii_lowercase)
             .and_then(|value| {
                 ["empty", "square", "triangle", "diamond"]
@@ -1003,7 +1003,7 @@ impl StyleFile {
             .unwrap_or("empty");
         let is_right = self
             .database
-            .get("menu.bullet.position")
+            .claim("menu.bullet.position")
             .is_some_and(|value| value.trim().eq_ignore_ascii_case("right"));
         cell.insert(Property::Bullet, Written(Value::from(bullet)));
         let side = if is_right { "right" } else { "left" };
@@ -1014,7 +1014,7 @@ impl StyleFile {
     /// an outline's `cell`: Fluxbox's cut, as a radius, and the corners it
     /// names when not all four.
     fn add_round_corners(&mut self, cell: &mut Cell, resource: &str) {
-        let Some(names) = self.database.get(resource) else {
+        let Some(names) = self.database.claim(resource) else {
             return;
         };
         // Fluxbox finds each corner's name anywhere in the value, in any
@@ -1042,7 +1042,7 @@ impl StyleFile {
         let name = self.database.first_given(names).unwrap_or(names[0]);
         let spec = self
             .database
-            .get(name)
+            .claim(name)
             .unwrap_or_default()
             .to_ascii_lowercase();
         if spec.contains("parentrelative") || spec.contains("parent_relative") {
@@ -1112,7 +1112,7 @@ impl StyleFile {
     fn add_font(&mut self, cell: &mut Cell, names: &[&str], report: &mut Report) {
         let key = self.database.first_given(names);
         let spec = key
-            .and_then(|key| self.database.get(key))
+            .and_then(|key| self.database.claim(key))
             .unwrap_or("sans-10")
             .to_owned();
         let font = FluxboxFont::parse(&spec);
@@ -1128,7 +1128,7 @@ impl StyleFile {
     fn effect(&mut self, key: &str, has_halo: bool, report: &mut Report) -> Value {
         let effect = self
             .database
-            .get(&format!("{key}.effect"))
+            .claim(&format!("{key}.effect"))
             .map(str::to_ascii_lowercase);
         let mut table = InlineTable::new();
         match effect.as_deref() {
@@ -1162,7 +1162,7 @@ impl StyleFile {
         let value = self
             .database
             .first_given(names)
-            .and_then(|name| self.database.get(name))
+            .and_then(|name| self.database.claim(name))
             .map(str::to_ascii_lowercase);
         match value.as_deref() {
             Some("center" | "centre") => "center",
@@ -1236,7 +1236,7 @@ impl StyleFile {
     /// Returns the name the converted style gives the image the resource
     /// `resource` names (see [`StyleFile::pixmap_image`]).
     fn image_resource(&mut self, resource: &str) -> Option<String> {
-        let file = self.database.get(resource)?.to_owned();
+        let file = self.database.claim(resource)?.to_owned();
         let relative = Path::new(&file);
         // Only what is inside the style's own directory is carried along.
         if file.is_empty()
@@ -1274,7 +1274,7 @@ impl StyleFile {
     /// Returns the color the resource `name` gives, as written, if vaht
     /// reads it; one it cannot read is reported.
     fn color(&mut self, name: &str, report: &mut Report) -> Option<String> {
-        let value = self.database.get(name)?.to_owned();
+        let value = self.database.claim(name)?.to_owned();
         if value.parse::<Color>().is_ok() {
             return Some(value);
         }
@@ -1290,7 +1290,7 @@ impl StyleFile {
     /// Returns the whole number the first of `names` the style has gives.
     fn number(&mut self, names: &[&str]) -> Option<u32> {
         let name = self.database.first_given(names).unwrap_or(names[0]);
-        self.database.get(name)?.parse().ok()
+        self.database.claim(name)?.parse().ok()
     }
 
     /// Notes that what the resource `name` asks for is not in vaht yet.

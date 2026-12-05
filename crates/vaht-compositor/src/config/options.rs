@@ -445,7 +445,7 @@ mod tests {
             Fill::Parent
         );
         // Unfocused windows can be in another palette's colors: graphite's
-        // greys, for one, whatever the palette, with the same spread.
+        // grays, for one, whatever the palette, with the same spread.
         let unfocused = |style: &Style| {
             element(style, StyleElement::WindowListEntry, WidgetState::Unfocused).texture
         };
@@ -639,7 +639,7 @@ mod tests {
                 "{palette}: the soft fade is not as dark ({deep:?} against {soft:?})"
             );
         }
-        // Blue's soft shading is the muted blue-grey it used to be.
+        // Blue's soft shading is the muted blue-gray it used to be.
         assert_eq!(fade("blue", "soft"), Color::rgb(0x2e, 0x34, 0x40));
     }
 

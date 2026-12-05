@@ -1,11 +1,11 @@
-//! Driving a monitor in HDR10: telling it the signal is BT.2020 colour
+//! Driving a monitor in HDR10: telling it the signal is BT.2020 color
 //! with PQ encoding (the connector's `Colorspace` and
 //! `HDR_OUTPUT_METADATA`), so it shows the PQ values vaht draws
 //! ([`crate::color`]) as the light they encode.
 //!
 //! A monitor can if its EDID says it takes PQ and BT.2020 RGB; how bright
 //! it gets comes from the EDID too. Smithay sets neither property
-//! (Smithay#982 plans HDR metadata after its colour pipeline), so vaht
+//! (Smithay#982 plans HDR metadata after its color pipeline), so vaht
 //! commits them itself, on the connector alone: the CRTC and planes keep
 //! what Smithay set.
 

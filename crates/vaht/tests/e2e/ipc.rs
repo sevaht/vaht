@@ -6,7 +6,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use vaht_ipc::{Client, ConfigFile, Reply, Request, WindowInfo};
+use vaht_ipc::{Client, ConfigFile, Reply, Request, WindowDescription};
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
 
 /// The executable cargo built for these tests.
@@ -28,7 +28,7 @@ fn ask(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {
 }
 
 /// Returns the windows vaht lists.
-fn windows(vaht: &HeadlessVaht) -> Vec<WindowInfo> {
+fn windows(vaht: &HeadlessVaht) -> Vec<WindowDescription> {
     let reply = ask(vaht, &["windows"]);
     let Reply::Windows { windows } = reply else {
         panic!("not a window list: {reply:?}");
@@ -531,7 +531,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     };
     assert_eq!(
         files,
-        [vaht_ipc::ConfigFileInfo {
+        [vaht_ipc::ConfigFileStatus {
             file: ConfigFile::Settings,
             state: vaht_ipc::ConfigState::Clean,
         }]
@@ -674,7 +674,7 @@ fn what_msg_config_get_prints_is_a_line_per_setting() {
 }
 
 /// Waits until vaht lists `count` windows.
-fn wait_for_windows(vaht: &HeadlessVaht, count: usize) -> Vec<WindowInfo> {
+fn wait_for_windows(vaht: &HeadlessVaht, count: usize) -> Vec<WindowDescription> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         let listed = windows(vaht);

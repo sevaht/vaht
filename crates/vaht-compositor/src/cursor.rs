@@ -346,7 +346,7 @@ impl Cursor {
                     image: image.clone(),
                     location: (location - *hotspot).to_physical(scale),
                     alpha: None,
-                    src: None,
+                    source_area: None,
                     size: None,
                     kind: Kind::Cursor,
                 })]

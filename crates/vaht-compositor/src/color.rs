@@ -1,7 +1,7 @@
-//! Colour: what a surface's or an output's pixel values mean, and how
+//! Color: what a surface's or an output's pixel values mean, and how
 //! one's are turned into another's (HDR, `wp_color_management_v1`).
 //!
-//! An [`ImageDescription`] says which colours the primaries are, how
+//! An [`ImageDescription`] says which colors the primaries are, how
 //! values are encoded (the transfer function) and how bright its white and
 //! peak are. [`Conversion`] turns one into another, in absolute luminance:
 //!
@@ -11,16 +11,16 @@
 //! 3. the gamut is changed (BT.709 to BT.2020, say), adapting the white
 //!    point (Bradford) when the two differ;
 //! 4. light above the target's peak is rolled off to it (tone mapping),
-//!    keeping each colour's hue;
+//!    keeping each color's hue;
 //! 5. the target's transfer function encodes it.
 //!
 //! The same steps run in the shaders that draw surfaces
-//! ([`crate::scene`]'s colour-converted elements) and here, on the CPU,
-//! for solid colours and the tests. Smithay has no colour management yet
+//! ([`crate::scene`]'s color-converted elements) and here, on the CPU,
+//! for solid colors and the tests. Smithay has no color management yet
 //! (Smithay#982 and #1143 are drafts); `tools/smithay-watch` says when it
 //! does.
 
-/// A colour's chromaticity, CIE 1931 `x` and `y`.
+/// A color's chromaticity, CIE 1931 `x` and `y`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Chromaticity {
     /// `x`.
@@ -207,13 +207,13 @@ impl Luminances {
 /// What a surface's or output's pixel values mean.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ImageDescription {
-    /// The colours of its primaries and white.
+    /// The colors of its primaries and white.
     pub(crate) primaries: Primaries,
     /// How values encode light.
     pub(crate) transfer: TransferFunction,
     /// How bright black, the peak and reference white are.
     pub(crate) luminances: Luminances,
-    /// The brightest light of its target colour volume, when known, in
+    /// The brightest light of its target color volume, when known, in
     /// cd/m²: content's mastering display's peak (or its max CLL), a
     /// monitor's own peak. Tone mapping works from it rather than the
     /// encoding's range (PQ's 10 000).
@@ -428,7 +428,7 @@ impl Conversion {
     }
 
     /// Rolls light above the knee off towards the target's peak, scaling
-    /// each colour as a whole by its brightest channel, so its hue stays.
+    /// each color as a whole by its brightest channel, so its hue stays.
     fn tone_map(&self, nits: [f64; 3]) -> [f64; 3] {
         let brightest = nits[0].max(nits[1]).max(nits[2]);
         if !self.tone_maps() || brightest <= self.knee {
@@ -450,7 +450,7 @@ pub(crate) fn roll_off(nits: f64, knee: f64, source_peak: f64, target_peak: f64)
     knee + room * mapped.min(1.0)
 }
 
-/// Returns the Bradford matrix adapting XYZ colours under white `from` to
+/// Returns the Bradford matrix adapting XYZ colors under white `from` to
 /// white `to`: the identity when they are the same.
 fn bradford(from: Chromaticity, to: Chromaticity) -> Matrix {
     if from == to {
@@ -605,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn srgb_half_grey_is_a_fifth_of_white() {
+    fn srgb_half_gray_is_a_fifth_of_white() {
         assert_near(TransferFunction::Srgb.decode(0.5), 0.2140, 1e-4);
     }
 

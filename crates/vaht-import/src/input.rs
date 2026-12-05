@@ -19,7 +19,7 @@ const PREFIX: &str = "session.input.";
 /// `document`'s `[input]`, noting in `report` what vaht cannot take.
 pub(crate) fn convert(resources: &mut Resources, document: &mut DocumentMut, report: &mut Report) {
     for name in resources.names_with_prefix(PREFIX) {
-        let Some(resource) = resources.get(&name).cloned() else {
+        let Some(resource) = resources.claim(&name).cloned() else {
             continue;
         };
         let rest = name.strip_prefix(PREFIX).unwrap_or_default();

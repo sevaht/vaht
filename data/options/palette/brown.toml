@@ -1,5 +1,5 @@
 # brown: a color palette for styles with a `palette` option (the default style
-# has one): the greys of the default look tinted brown. It sets the variables
+# has one): the grays of the default look tinted brown. It sets the variables
 # the default style defines; `dim` (unfocused text and pictures) is left alone.
 # Installed as /usr/share/vaht/options/palette/brown.toml; copy it to
 # ~/.config/vaht/options/palette/<name>.toml and change it to make your own, and

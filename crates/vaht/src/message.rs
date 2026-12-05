@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
-use vaht_ipc::{Client, ClientError, EventKind, OutputInfo, Reply, Request};
+use vaht_ipc::{Client, ClientError, EventKind, OutputDescription, Reply, Request};
 
 use crate::terminal;
 
@@ -254,8 +254,8 @@ fn readable(reply: &Reply) -> String {
 /// `problems` left out.
 fn config_files_lines(
     text: &mut String,
-    files: &[vaht_ipc::ConfigFileInfo],
-    (lists, style_options): ([&[String]; 2], &[vaht_ipc::StyleOptionInfo]),
+    files: &[vaht_ipc::ConfigFileStatus],
+    (lists, style_options): ([&[String]; 2], &[vaht_ipc::StyleOptionChoice]),
     problems: &[String],
 ) {
     for info in files {
@@ -341,7 +341,7 @@ fn write_setting(
 
 /// Appends `output`'s lines to `text`: a line about it, then each `match`
 /// that finds it, ready to paste into `outputs.toml`.
-fn output_lines(text: &mut String, output: &OutputInfo) {
+fn output_lines(text: &mut String, output: &OutputDescription) {
     let mark = if !output.is_enabled {
         '-'
     } else if output.is_primary {
@@ -391,14 +391,14 @@ fn output_lines(text: &mut String, output: &OutputInfo) {
 
 #[cfg(test)]
 mod tests {
-    use vaht_ipc::{ModeInfo, WindowInfo, WorkspaceInfo};
+    use vaht_ipc::{ModeDescription, WindowDescription, WorkspaceDescription};
 
     use super::*;
 
     #[test]
     fn windows_print_a_line_each() {
         let reply = Reply::Windows {
-            windows: vec![WindowInfo {
+            windows: vec![WindowDescription {
                 id: 7,
                 title: "~/scm".to_owned(),
                 app_id: "kitty".to_owned(),
@@ -416,12 +416,12 @@ mod tests {
     fn the_shown_workspace_is_marked() {
         let reply = Reply::Workspaces {
             workspaces: vec![
-                WorkspaceInfo {
+                WorkspaceDescription {
                     number: 1,
                     name: "one".to_owned(),
                     is_current: false,
                 },
-                WorkspaceInfo {
+                WorkspaceDescription {
                     number: 2,
                     name: "two".to_owned(),
                     is_current: true,
@@ -435,14 +435,14 @@ mod tests {
     fn outputs_print_with_matches_to_paste() {
         let reply = Reply::Outputs {
             outputs: vec![
-                OutputInfo {
+                OutputDescription {
                     connector: "HDMI-A-1".to_owned(),
                     make: "Acer".to_owned(),
                     model: "XB271HU".to_owned(),
                     serial: String::new(),
                     is_enabled: true,
                     is_primary: true,
-                    mode: Some(ModeInfo {
+                    mode: Some(ModeDescription {
                         width: 1920,
                         height: 1080,
                         refresh_millihertz: 60_000,
@@ -451,7 +451,7 @@ mod tests {
                     scale: 1.0,
                     is_scanned_out: false,
                 },
-                OutputInfo {
+                OutputDescription {
                     connector: "eDP-1".to_owned(),
                     make: String::new(),
                     model: String::new(),

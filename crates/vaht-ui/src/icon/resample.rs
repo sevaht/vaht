@@ -63,13 +63,13 @@ mod tests {
     #[test]
     fn a_fine_pattern_shrunk_averages_rather_than_aliasing() {
         // One-pixel stripes, shrunk 16 times: every pixel of the result
-        // takes in all of its stripes, so it is grey, not black or white.
+        // takes in all of its stripes, so it is gray, not black or white.
         let stripes = picture(256, |x, _| white_or_black(x % 2 == 0));
         let small = resample(&stripes, 16, 16).expect("resized");
         for pixel in small.pixels() {
             assert!(
                 (96..=160).contains(&pixel.red()),
-                "grey, not aliased: {}",
+                "gray, not aliased: {}",
                 pixel.red()
             );
         }
@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn transparent_pixels_bring_no_dark_fringe() {
         // White on transparent black: an edge pixel half covered is half
-        // transparent white, not grey.
+        // transparent white, not gray.
         let square = picture(64, |x, _| {
             if x < 32 {
                 white_or_black(true)

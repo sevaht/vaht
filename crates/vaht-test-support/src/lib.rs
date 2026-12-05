@@ -33,7 +33,7 @@ pub use client::{
     WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 pub use clipboard::{ClipboardManager, Selection};
-/// What colour management names transfer functions and primaries by.
+/// What color management names transfer functions and primaries by.
 pub use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::wp_color_manager_v1::{
     Primaries, TransferFunction,
 };
@@ -49,7 +49,7 @@ pub use pager::{PagedWorkspace, Pager};
 pub use picture::{solid_png, solid_xcursor};
 pub use sandbox::Sandbox;
 pub use screenshot::{Bounds, Screenshot};
-pub use toplevel_manager::{ManagedWindow, ToplevelManager};
+pub use toplevel_manager::{ManagedWindow, ForeignToplevelClient};
 pub use wait::{monotonic_now, wait_for_file};
 pub use window_capture::WindowCapturer;
 pub use window_list::{ListedWindow, WindowList};

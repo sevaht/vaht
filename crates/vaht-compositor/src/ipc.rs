@@ -5,7 +5,7 @@
 //! ([`vaht_ipc::socket_path`]) and keeps an event source per connected
 //! client. Each connection reads requests a line at a time and writes a
 //! reply line for each, in order ([`Connection`]); what a request does is
-//! the compositor's to decide ([`IpcHandler`]). A client that subscribed
+//! the compositor's to decide ([`IpcResponder`]). A client that subscribed
 //! is sent the lists it subscribed to whenever they change
 //! ([`IpcServer::publish`]). Nothing is held on a client's behalf: a
 //! connection that closes, fails, or sends or leaves unread more than the
@@ -29,7 +29,7 @@ use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
 
 /// What answers IPC requests: the compositor.
-pub(crate) trait IpcHandler {
+pub(crate) trait IpcResponder {
     /// Carries out `request`, from `client`, and returns the reply, or
     /// that it comes later ([`IpcServer::answer_later`]).
     fn answer(&mut self, request: Request, client: IpcClient) -> Answer;

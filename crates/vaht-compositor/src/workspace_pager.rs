@@ -64,7 +64,7 @@ pub(crate) enum WorkspaceRequest {
 
 /// What a workspace handle stands for: its manager, and its index.
 #[derive(Debug, Clone)]
-pub(crate) struct HandleData {
+pub(crate) struct WorkspaceHandleTarget {
     /// The manager it was sent by.
     pub(crate) manager: ExtWorkspaceManagerV1,
     /// The workspace's index, from 0.
@@ -241,15 +241,17 @@ impl WorkspacePager {
         let Some(client) = bound.manager.client() else {
             return;
         };
-        let data = HandleData {
+        let data = WorkspaceHandleTarget {
             manager: bound.manager.clone(),
             index,
         };
-        let Ok(handle) = client.create_resource::<ExtWorkspaceHandleV1, HandleData, Compositor>(
-            display,
-            bound.manager.version(),
-            data,
-        ) else {
+        let Ok(handle) = client
+            .create_resource::<ExtWorkspaceHandleV1, WorkspaceHandleTarget, Compositor>(
+                display,
+                bound.manager.version(),
+                data,
+            )
+        else {
             return;
         };
         bound.manager.workspace(&handle);

@@ -4,7 +4,7 @@
 //! kind, its unit, a reset button, a note when it is changed and not saved,
 //! and its documentation underneath) and returns the edit the user made, if
 //! any. Text being typed lives in [`Drafts`] until it is finished, so a
-//! half-typed value is never sent to vaht. Every control is labelled by the
+//! half-typed value is never sent to vaht. Every control is labeled by the
 //! setting's name, which is what a screen reader reads.
 
 use std::collections::HashMap;

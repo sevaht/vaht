@@ -37,7 +37,7 @@ pub enum ConfigurationResult {
     /// It could not be.
     Failed,
     /// The outputs changed since it was made.
-    Cancelled,
+    Canceled,
 }
 
 /// What a configuration asks of one output.
@@ -310,7 +310,7 @@ impl Dispatch<ZwlrOutputConfigurationV1, ()> for ConfiguratorState {
         state.result = match event {
             zwlr_output_configuration_v1::Event::Succeeded => Some(ConfigurationResult::Succeeded),
             zwlr_output_configuration_v1::Event::Failed => Some(ConfigurationResult::Failed),
-            zwlr_output_configuration_v1::Event::Cancelled => Some(ConfigurationResult::Cancelled),
+            zwlr_output_configuration_v1::Event::Cancelled => Some(ConfigurationResult::Canceled),
             _ => state.result,
         };
     }

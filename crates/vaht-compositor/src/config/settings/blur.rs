@@ -2,7 +2,7 @@
 //! ask for it (`ext-background-effect-v1`), as frosted glass.
 //!
 //! The blur is a dual Kawase blur: the background is halved in size
-//! `passes` times and grown back as many, each step averaging neighbours
+//! `passes` times and grown back as many, each step averaging neighbors
 //! `spread` pixels apart, so more passes blur wider and a larger spread
 //! blurs softer.
 

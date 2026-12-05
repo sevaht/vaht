@@ -1,5 +1,5 @@
 # blue: a color palette for styles with a `palette` option (the default style
-# has one): muted blue-greys with a frost-blue accent, after the Nord colors.
+# has one): muted blue-grays with a frost-blue accent, after the Nord colors.
 # Installed as /usr/share/vaht/options/palette/blue.toml; copy it to
 # ~/.config/vaht/options/palette/<name>.toml and change it to make your own, and
 # choose it with `style_options = { palette = "<name>" }` in settings.toml.

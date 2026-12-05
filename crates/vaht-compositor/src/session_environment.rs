@@ -21,7 +21,7 @@ pub(crate) const TOOLKIT_DEFAULTS: [(&str, &str); 3] = [
     // Qt and SDL: Wayland first, X11 if not.
     ("QT_QPA_PLATFORM", "wayland;xcb"),
     ("SDL_VIDEODRIVER", "wayland,x11"),
-    // Java's toolkit draws grey windows under a non-reparenting window
+    // Java's toolkit draws gray windows under a non-reparenting window
     // manager unless told it is one.
     ("_JAVA_AWT_WM_NONREPARENTING", "1"),
 ];

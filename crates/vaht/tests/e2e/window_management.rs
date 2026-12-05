@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use vaht_ipc::{Reply, WindowInfo};
+use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, DragEnd, HeadlessVaht, Screenshot, TestClient,
     WINDOW_COLOR, WINDOW_SIZE, keys,
@@ -308,10 +308,10 @@ fn a_window_dragged_along_with_a_drag_follows_the_pointer_and_stays_where_droppe
 }
 
 #[test]
-fn a_window_dragged_along_is_dropped_not_cancelled_where_no_window_takes_the_drop() {
+fn a_window_dragged_along_is_dropped_not_canceled_where_no_window_takes_the_drop() {
     // A browser's tab let go over the desktop, or another program: the
     // program that dragged the window out must be told the drop was
-    // performed, or it takes the window back as a cancelled drag.
+    // performed, or it takes the window back as a canceled drag.
     let mut desktop = Desktop::with_windows(2);
     let first = desktop.content().expect("the windows show");
     desktop.client.drag_window_along(
@@ -459,7 +459,7 @@ fn a_window_taking_every_key_gets_super_up_instead_of_vaht() {
 }
 
 /// Returns the windows `vaht windows` lists, topmost first.
-fn listed_windows(vaht: &HeadlessVaht) -> Vec<WindowInfo> {
+fn listed_windows(vaht: &HeadlessVaht) -> Vec<WindowDescription> {
     let output = Command::new(EXECUTABLE)
         .args(["--json", "windows"])
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())

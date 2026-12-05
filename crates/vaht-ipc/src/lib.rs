@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 pub use client::{Client, ClientError};
 pub use config_path::{ConfigPath, ConfigPathError};
 pub use message::{
-    ConfigEdit, ConfigFile, ConfigFileInfo, ConfigState, Event, EventKind, ModeInfo, OutputInfo,
-    Reply, Request, StyleOptionInfo, WindowInfo, WorkspaceInfo,
+    ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
+    OutputDescription, Reply, Request, StyleOptionChoice, WindowDescription, WorkspaceDescription,
 };
 
 /// Returns what to call a style option's choice for people: its name with
@@ -83,7 +83,13 @@ mod tests {
     fn the_schema_defines_every_message_and_kind() {
         let schema = schema();
         let definitions = schema["$defs"].as_object().expect("definitions");
-        for name in ["Request", "Reply", "Event", "WindowInfo", "EventKind"] {
+        for name in [
+            "Request",
+            "Reply",
+            "Event",
+            "WindowDescription",
+            "EventKind",
+        ] {
             assert!(definitions.contains_key(name), "{name}: {schema}");
         }
         let request = definitions["Request"].to_string();

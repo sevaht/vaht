@@ -80,10 +80,10 @@ impl StyleDatabase {
         &self.path
     }
 
-    /// Returns the value of the resource `name`, if a line gives it, and
+    /// Takes the value of the resource `name`, if a line gives it, and
     /// marks that line used. Like Fluxbox, a few window, toolbar and menu
     /// sizes and colors fall back to the style-wide ones (`borderWidth`).
-    pub(crate) fn get(&mut self, name: &str) -> Option<&str> {
+    pub(crate) fn claim(&mut self, name: &str) -> Option<&str> {
         let found = self.lookup(name)?;
         self.used.insert(found);
         self.lines.get(found).map(|line| line.value.as_str())
@@ -276,20 +276,20 @@ Menu.Frame.Color:\tblack
         #[case] expected: Option<&str>,
     ) {
         let mut database = StyleDatabase::parse(Path::new("style"), STYLE);
-        assert_eq!(database.get(name), expected);
+        assert_eq!(database.claim(name), expected);
     }
 
     #[test]
     fn sizes_fall_back_to_the_style_wide_ones() {
         let mut database = StyleDatabase::parse(Path::new("style"), "borderWidth: 3\n");
-        assert_eq!(database.get("window.borderWidth"), Some("3"));
-        assert_eq!(database.get("window.label.borderWidth"), None);
+        assert_eq!(database.claim("window.borderWidth"), Some("3"));
+        assert_eq!(database.claim("window.label.borderWidth"), None);
     }
 
     #[test]
     fn lines_no_lookup_returned_are_unused() {
         let mut database = StyleDatabase::parse(Path::new("style"), STYLE);
-        database.get("toolbar.clock.color");
+        database.claim("toolbar.clock.color");
         let unused: Vec<&str> = database.unused().map(|line| line.name.as_str()).collect();
         assert!(!unused.contains(&"*.color"));
         assert!(unused.contains(&"Menu.Frame.Color"));

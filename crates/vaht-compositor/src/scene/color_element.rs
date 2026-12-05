@@ -1,4 +1,4 @@
-//! Drawing an element in its output's colours: a surface's HDR pixels on
+//! Drawing an element in its output's colors: a surface's HDR pixels on
 //! an SDR monitor, or anything sRGB on a monitor in HDR
 //! ([`crate::color::Conversion`]).
 //!
@@ -7,7 +7,7 @@
 //! plane for direct scan-out when they can be. One that does is drawn
 //! through vaht's conversion shader, which OpenGL ES uses for its texture
 //! draws while it draws ([`ColorRenderer`]), and never put on a plane,
-//! which would show its pixels unconverted. Solid colours, drawn without a
+//! which would show its pixels unconverted. Solid colors, drawn without a
 //! texture, are converted when the scene is made instead.
 
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
@@ -46,7 +46,7 @@ pub(crate) trait ColorRenderer: Renderer {
     fn stop_converting(frame: &mut Self::Frame<'_, '_>);
 }
 
-/// An element drawn in its output's colours.
+/// An element drawn in its output's colors.
 #[derive(Debug)]
 pub(crate) struct ColorElement<E> {
     /// What it draws.
@@ -208,8 +208,8 @@ impl ColorRenderer for PixmanRenderer {
     fn stop_converting(_frame: &mut Self::Frame<'_, '_>) {}
 }
 
-/// Returns `solid` with its colour converted as `conversion` says, at
-/// `scale`: solid colours are drawn without a texture, so the shader
+/// Returns `solid` with its color converted as `conversion` says, at
+/// `scale`: solid colors are drawn without a texture, so the shader
 /// cannot convert them.
 pub(crate) fn convert_solid(
     solid: &SolidColorRenderElement,
@@ -229,7 +229,7 @@ pub(crate) fn convert_solid(
     let premultiplied = |channel: f64| {
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "a colour's precision is f32's"
+            reason = "a color's precision is f32's"
         )]
         let channel = channel as f32;
         channel * opacity

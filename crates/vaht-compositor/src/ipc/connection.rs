@@ -7,7 +7,7 @@ use std::os::unix::net::UnixStream;
 
 use vaht_ipc::{EventKind, MAX_MESSAGE_BYTES, Reply, Request};
 
-use super::{Answer, IpcClient, IpcHandler};
+use super::{Answer, IpcClient, IpcResponder};
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 
 /// Whether a connection goes on.
@@ -83,7 +83,11 @@ impl Connection {
 
     /// Reads what `stream` has, answers each complete request with
     /// `handler`, and writes what the stream takes.
-    pub(super) fn serve(&mut self, stream: &UnixStream, handler: &mut impl IpcHandler) -> Progress {
+    pub(super) fn serve(
+        &mut self,
+        stream: &UnixStream,
+        handler: &mut impl IpcResponder,
+    ) -> Progress {
         let mut chunk = [0; 4096];
         loop {
             match (&mut &*stream).read(&mut chunk) {
@@ -104,7 +108,7 @@ impl Connection {
 
     /// Takes the reply that was to come later, then answers the requests
     /// that waited for it.
-    pub(super) fn resume(&mut self, reply: &Reply, handler: &mut impl IpcHandler) -> Progress {
+    pub(super) fn resume(&mut self, reply: &Reply, handler: &mut impl IpcResponder) -> Progress {
         self.is_waiting = false;
         self.queue(reply);
         self.receive(&[], handler)
@@ -120,7 +124,7 @@ impl Connection {
 
     /// Takes `bytes` read from the client, answering each request they
     /// complete, until one is to be answered later.
-    fn receive(&mut self, bytes: &[u8], handler: &mut impl IpcHandler) -> Progress {
+    fn receive(&mut self, bytes: &[u8], handler: &mut impl IpcResponder) -> Progress {
         self.input.extend_from_slice(bytes);
         while !self.is_waiting
             && let Some(end) = self.input.iter().position(|byte| *byte == b'\n')
@@ -179,7 +183,7 @@ mod tests {
     /// Answers every request with its own debug text, as an error.
     struct Echo;
 
-    impl IpcHandler for Echo {
+    impl IpcResponder for Echo {
         fn answer(&mut self, request: Request, _: IpcClient) -> Answer {
             if matches!(request, Request::Pick { .. }) {
                 return Answer::Later;

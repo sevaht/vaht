@@ -95,7 +95,7 @@ impl PanelTexture {
             location: location.to_f64(),
             alpha: Some(alpha),
             // All of the pixels, drawn the size they are meant to be.
-            src: Some(Rectangle::from_size(
+            source_area: Some(Rectangle::from_size(
                 Size::<i32, Logical>::from((pixels.w, pixels.h)).to_f64(),
             )),
             size: Some(self.logical_size),

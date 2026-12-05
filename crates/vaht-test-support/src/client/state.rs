@@ -635,7 +635,7 @@ impl Dispatch2<ExtBackgroundEffectManagerV1, ClientState> for BackgroundEffectEv
     }
 }
 
-/// User data of the colour manager, image descriptions and their
+/// User data of the color manager, image descriptions and their
 /// information: records what vaht says.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ColorEvents;
@@ -1229,7 +1229,7 @@ impl DataSourceHandler for ClientState {
     }
 
     fn cancelled(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {
-        self.drag_end = super::DragEnd::Cancelled;
+        self.drag_end = super::DragEnd::Canceled;
     }
 
     fn dnd_dropped(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {

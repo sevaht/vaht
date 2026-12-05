@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(
             loaded.config.settings.taskbar.edge,
             super::super::TaskbarEdge::Top,
-            "the valid neighbour of a bad key stays"
+            "the valid neighbor of a bad key stays"
         );
     }
 

@@ -69,7 +69,7 @@ impl Screencopies {
 
 /// What a frame captures.
 #[derive(Debug)]
-pub(crate) struct FrameData {
+pub(crate) struct ScreencopyRequest {
     /// The output.
     output: WeakOutput,
     /// The part of the output's image, if not all of it.
@@ -134,7 +134,7 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for Compositor {
         let Some((output_object, region, size)) = frame_extent(&output, region) else {
             let frame = data_init.init(
                 frame,
-                FrameData {
+                ScreencopyRequest {
                     output: WeakOutput::default(),
                     region: None,
                     size: Size::default(),
@@ -147,7 +147,7 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for Compositor {
         };
         let frame = data_init.init(
             frame,
-            FrameData {
+            ScreencopyRequest {
                 output: output_object.downgrade(),
                 region,
                 size,
@@ -175,13 +175,13 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for Compositor {
     }
 }
 
-impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for Compositor {
+impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyRequest> for Compositor {
     fn request(
         state: &mut Self,
         _client: &Client,
         resource: &ZwlrScreencopyFrameV1,
         request: zwlr_screencopy_frame_v1::Request,
-        data: &FrameData,
+        data: &ScreencopyRequest,
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, Self>,
     ) {
@@ -258,7 +258,7 @@ impl Compositor {
         buffer: &WlBuffer,
         reports_damage: bool,
     ) {
-        let Some(data) = frame.data::<FrameData>() else {
+        let Some(data) = frame.data::<ScreencopyRequest>() else {
             return;
         };
         let Some(output) = data.output.upgrade() else {

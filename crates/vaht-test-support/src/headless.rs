@@ -452,11 +452,11 @@ impl HeadlessVaht {
     ///
     /// # Panics
     ///
-    /// Panics if vaht cannot be signalled or does not stop cleanly.
+    /// Panics if vaht cannot be signaled or does not stop cleanly.
     #[must_use]
     pub fn stop(mut self) -> ExitReport {
         let pid = i32::try_from(self.process.id()).expect("process ids fit in an i32");
-        kill(Pid::from_raw(pid), Signal::SIGTERM).expect("vaht can be signalled");
+        kill(Pid::from_raw(pid), Signal::SIGTERM).expect("vaht can be signaled");
         let status = self.process.wait().expect("vaht can be waited for");
         assert!(status.success(), "vaht did not stop cleanly: {status}");
         ExitReport {

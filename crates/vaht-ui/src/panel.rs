@@ -1276,7 +1276,7 @@ mod tests {
         let mut panel = Panel::new(OneGlyph(glyph), Size::new(40, 40));
         assert!(panel.paint(&Style::built_in(), &mut typesetter));
         let pixels = panel.pixels().expect("a painted panel");
-        // The glyph is white on the style's grey gradient.
+        // The glyph is white on the style's gray gradient.
         (0..40)
             .map(|y| {
                 (0..40)

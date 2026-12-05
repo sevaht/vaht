@@ -115,9 +115,9 @@ impl Picture {
             .filter_map(|item| item.realize(realizer))
             .map(|element| match element {
                 // A blur copies what is drawn: it is in the output's
-                // colours already.
+                // colors already.
                 SceneElement::Blur(_) => ColorElement::unconverted(moved(element)),
-                // A solid colour is drawn without a texture: converted now.
+                // A solid color is drawn without a texture: converted now.
                 SceneElement::Solid(solid) if !from_srgb.is_identity() => {
                     ColorElement::unconverted(moved(SceneElement::Solid(
                         color_element::convert_solid(&solid, &from_srgb, scale),

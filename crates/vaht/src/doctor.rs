@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use vaht_compositor::Config;
-use vaht_ipc::{OutputInfo, Reply};
+use vaht_ipc::{OutputDescription, Reply};
 
 /// How many lines of the log's trouble the report shows.
 const LOG_LINE_COUNT: usize = 20;
@@ -172,7 +172,7 @@ pub struct RunningVaht {
     /// The X11 display it serves, if Xwayland runs.
     pub xwayland_display: Option<String>,
     /// Its outputs.
-    pub outputs: Vec<OutputInfo>,
+    pub outputs: Vec<OutputDescription>,
 }
 
 impl RunningVaht {

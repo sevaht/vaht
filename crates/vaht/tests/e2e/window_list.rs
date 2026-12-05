@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use vaht_test_support::{
-    HeadlessVaht, ManagedWindow, PagedWorkspace, Pager, TestClient, ToplevelManager, WINDOW_COLOR,
-    WINDOW_SIZE, WindowCapturer, WindowList,
+    ForeignToplevelClient, HeadlessVaht, ManagedWindow, PagedWorkspace, Pager, TestClient,
+    WINDOW_COLOR, WINDOW_SIZE, WindowCapturer, WindowList,
 };
 
 /// The executable cargo built for these tests.
@@ -48,7 +48,7 @@ fn a_dock_connecting_late_sees_the_windows_open() {
 #[test]
 fn a_taskbar_outside_vaht_sees_and_works_the_windows() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
-    let mut manager = ToplevelManager::connect(vaht.socket());
+    let mut manager = ForeignToplevelClient::connect(vaht.socket());
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(2);
     let states = |windows: &[ManagedWindow]| -> Vec<Vec<&'static str>> {

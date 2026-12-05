@@ -98,8 +98,8 @@ impl DialogApp {
 
     /// Returns the cursor of the field as a byte offset into `text`, if the
     /// field has one.
-    fn cursor_in(ctx: &egui::Context, text: &str) -> Option<usize> {
-        let state = egui::TextEdit::load_state(ctx, Self::field_id())?;
+    fn cursor_in(context: &egui::Context, text: &str) -> Option<usize> {
+        let state = egui::TextEdit::load_state(context, Self::field_id())?;
         let chars: usize = state.cursor.char_range()?.primary.index.into();
         Some(
             text.char_indices()
@@ -109,21 +109,21 @@ impl DialogApp {
     }
 
     /// Puts the field's cursor at the byte offset `cursor` of `text`.
-    fn put_cursor(ctx: &egui::Context, text: &str, cursor: usize) {
+    fn put_cursor(context: &egui::Context, text: &str, cursor: usize) {
         let chars = text[..cursor.min(text.len())].chars().count();
-        let mut state = egui::TextEdit::load_state(ctx, Self::field_id()).unwrap_or_default();
+        let mut state = egui::TextEdit::load_state(context, Self::field_id()).unwrap_or_default();
         state
             .cursor
             .set_char_range(Some(egui::text::CCursorRange::one(
                 egui::text::CCursor::new(chars),
             )));
-        state.store(ctx, Self::field_id());
+        state.store(context, Self::field_id());
     }
 
     /// Makes the window exactly as tall as a field `field_height` tall and
     /// the margin round it, once the font is known: a window made for a
     /// guessed height has room left over, or cuts the line.
-    fn fit_window(&mut self, ctx: &egui::Context, field_height: f32) {
+    fn fit_window(&mut self, context: &egui::Context, field_height: f32) {
         let height = field_height + 2.0 * f32::from(Self::MARGIN);
         if self
             .fitted_height
@@ -133,17 +133,17 @@ impl DialogApp {
         }
         self.fitted_height = Some(height);
         let size = egui::vec2(Self::SIZE[0], height);
-        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(size));
-        ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(size));
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        context.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(size));
+        context.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(size));
+        context.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
     }
 
     /// Draws the window in `ui` and does what the keys ask.
     pub fn show(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
+        let context = ui.ctx().clone();
         // What the field has, as the dialog should know it before a key is
         // pressed (Tab completes the word before the cursor).
-        if let Some(cursor) = Self::cursor_in(&ctx, &self.text) {
+        if let Some(cursor) = Self::cursor_in(&context, &self.text) {
             self.dialog.edit(&self.text, cursor);
         }
         let pressed = ui.input_mut(|input| {
@@ -155,18 +155,18 @@ impl DialogApp {
         if let Some(asked) = pressed {
             match self.dialog.press(asked) {
                 Ok(Outcome::Open) => {}
-                Ok(Outcome::Close) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Ok(Outcome::Close) => context.send_viewport_cmd(egui::ViewportCommand::Close),
                 Err(message) => {
                     // The program reports it once the window has closed.
                     if let Ok(mut failure) = self.failure.lock() {
                         *failure = Some(message);
                     }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    context.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }
             // The dialog may have changed the line.
             self.dialog.text().clone_into(&mut self.text);
-            Self::put_cursor(&ctx, &self.text, self.dialog.cursor());
+            Self::put_cursor(&context, &self.text, self.dialog.cursor());
         }
         // The field fills the window's width, a few points in from its edges.
         // Its height is a line of text, so the window is made as tall as that
@@ -181,7 +181,7 @@ impl DialogApp {
                     .show(ui)
             })
             .inner;
-        self.fit_window(&ctx, output.response.rect.height());
+        self.fit_window(&context, output.response.rect.height());
         // The window's title names the field for a screen reader.
         let response = egui::Response::clone(&output.response).accessible_name(self.dialog.title());
         if !self.is_focused {
@@ -189,13 +189,13 @@ impl DialogApp {
             self.is_focused = true;
         }
         if response.changed()
-            && let Some(cursor) = Self::cursor_in(&ctx, &self.text)
+            && let Some(cursor) = Self::cursor_in(&context, &self.text)
         {
             self.dialog.edit(&self.text, cursor);
         }
         if self.dialog.title() != self.shown_title {
             self.dialog.title().clone_into(&mut self.shown_title);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shown_title.clone()));
+            context.send_viewport_cmd(egui::ViewportCommand::Title(self.shown_title.clone()));
         }
     }
 }

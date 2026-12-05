@@ -1,5 +1,5 @@
-# vaht: the default style. Dark grey gradients, white haloed text, a thin
-# grey border; after the nacitar_fbstyle Fluxbox style by nacitar.
+# vaht: the default style. Dark gray gradients, white haloed text, a thin
+# gray border; after the nacitar_fbstyle Fluxbox style by nacitar.
 #
 # This file is installed as /usr/share/vaht/styles/default.toml, and vaht has a
 # copy built in, so the default style needs no file. Copy it to
@@ -49,7 +49,7 @@
 #                        (`menu_palette`).
 # The other three palettes are `match_taskbar` (the taskbar's) unless chosen, so one
 # choice colors everything, and any of them may be another palette: graphite's
-# greys with only the focused windows in color, say. A palette is a file in
+# grays with only the focused windows in color, say. A palette is a file in
 # /usr/share/vaht/options/palette (yours go in ~/.config/vaht/options/palette)
 # that may set any of the colors below and leaves the rest as they are here,
 # made of the first seven; it may also say `group = "Blues"`, which a list of

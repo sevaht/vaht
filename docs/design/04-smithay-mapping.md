@@ -363,9 +363,9 @@ is one the output has, scales from 0.25 to 8) and carried out as
 `[[output]]` entries arranged exactly, no profile applying; it lasts until
 `outputs.toml` is read again or monitors come or go, when `outputs.toml`
 applies again (kanshi applies its own again then too). A configuration
-made for outputs since changed is cancelled. The test
+made for outputs since changed is canceled. The test
 `a_program_arranging_outputs_sees_them_and_moves_them` swaps two outputs,
-is cancelled, fails to turn both off, and turns one off.
+is canceled, fails to turn both off, and turns one off.
 
 ### 8.11 Pagers outside vaht
 
@@ -445,7 +445,7 @@ rest only carries the decisions out.
   which `outputs.toml` matches. Modes come from `plan::choose_mode`: the
   size asked at the refresh rate nearest the one asked (within half a hertz
   counts as exact), the fastest of that size without one, the monitor's
-  preferred mode when it lacks the size. Colour is 10 bits per channel
+  preferred mode when it lacks the size. Color is 10 bits per channel
   where possible. VR headsets (`non-desktop`) get no output: each GPU
   offers its headsets for lease (`wp_drm_lease_device_v1`,
   `backend/drm/lease.rs`), so SteamVR and Monado drive them directly with

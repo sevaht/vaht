@@ -38,10 +38,10 @@ impl PointerWarpHandler for Compositor {
         &mut self,
         surface: WlSurface,
         _pointer: WlPointer,
-        pos: Point<f64, Logical>,
+        position: Point<f64, Logical>,
         serial: Serial,
     ) {
-        Self::warp_pointer(self, &surface, pos, serial);
+        Self::warp_pointer(self, &surface, position, serial);
     }
 }
 
@@ -121,7 +121,7 @@ impl DndGrabHandler for Compositor {
         _location: Point<f64, Logical>,
     ) {
         // A window dragged along is let go, even where nothing accepted the
-        // drop: its program is told the drag was dropped, not cancelled.
+        // drop: its program is told the drag was dropped, not canceled.
         let is_window_dragged = self.dragged_window().is_some();
         if let Some(held) = self.held_drag.take() {
             held.end(is_window_dragged);

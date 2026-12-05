@@ -142,17 +142,17 @@ pub enum Event {
     /// The windows, topmost first.
     Windows {
         /// Each window.
-        windows: Vec<WindowInfo>,
+        windows: Vec<WindowDescription>,
     },
     /// The workspaces, in order.
     Workspaces {
         /// Each workspace.
-        workspaces: Vec<WorkspaceInfo>,
+        workspaces: Vec<WorkspaceDescription>,
     },
     /// The outputs, in the order vaht found them.
     Outputs {
         /// Each output.
-        outputs: Vec<OutputInfo>,
+        outputs: Vec<OutputDescription>,
         /// The output profile applied, if one is.
         profile: Option<String>,
     },
@@ -162,7 +162,7 @@ pub enum Event {
         /// its files' states are as before.
         generation: u64,
         /// Each file and whether it has changes not written.
-        files: Vec<ConfigFileInfo>,
+        files: Vec<ConfigFileStatus>,
         /// What could not be used of the files and was left out, a sentence
         /// each.
         problems: Vec<String>,
@@ -267,7 +267,7 @@ pub enum ConfigState {
 /// A configuration file vaht can describe and read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct ConfigFileInfo {
+pub struct ConfigFileStatus {
     /// Which file.
     pub file: ConfigFile,
     /// Whether it has changes not written.
@@ -277,7 +277,7 @@ pub struct ConfigFileInfo {
 /// An option the style in use declares (02 §10.5), with the choice in effect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct StyleOptionInfo {
+pub struct StyleOptionChoice {
     /// Its name, as `style_options` names it.
     pub name: String,
     /// What to call it for people, if the style says.
@@ -335,17 +335,17 @@ pub enum Reply {
     /// The windows, for [`Request::Windows`].
     Windows {
         /// Each window, topmost first.
-        windows: Vec<WindowInfo>,
+        windows: Vec<WindowDescription>,
     },
     /// The workspaces, for [`Request::Workspaces`].
     Workspaces {
         /// Each workspace, in order.
-        workspaces: Vec<WorkspaceInfo>,
+        workspaces: Vec<WorkspaceDescription>,
     },
     /// The outputs, for [`Request::Outputs`].
     Outputs {
         /// Each output, in the order vaht found them.
-        outputs: Vec<OutputInfo>,
+        outputs: Vec<OutputDescription>,
         /// The output profile applied, if one is.
         profile: Option<String>,
     },
@@ -358,7 +358,7 @@ pub enum Reply {
     /// [`Request::ConfigFiles`].
     ConfigFiles {
         /// Each file.
-        files: Vec<ConfigFileInfo>,
+        files: Vec<ConfigFileStatus>,
         /// The styles that can be chosen: those in the configuration
         /// directory's `styles/` and the system's, and the built-in one.
         styles: Vec<String>,
@@ -368,7 +368,7 @@ pub enum Reply {
         /// The options the style in use declares, each with the choice in
         /// effect; empty for a style with none.
         #[serde(default)]
-        style_options: Vec<StyleOptionInfo>,
+        style_options: Vec<StyleOptionChoice>,
         /// What vaht could not use of the configuration files and left out,
         /// a sentence each; empty when all of it is in effect.
         problems: Vec<String>,
@@ -412,7 +412,7 @@ pub enum Reply {
 /// One window, as IPC describes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct WindowInfo {
+pub struct WindowDescription {
     /// Its id, which no other window ever has while vaht runs.
     pub id: u64,
     /// Its title.
@@ -435,7 +435,7 @@ pub struct WindowInfo {
 /// One workspace, as IPC describes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct WorkspaceInfo {
+pub struct WorkspaceDescription {
     /// Its number, from 1.
     pub number: usize,
     /// Its name.
@@ -447,7 +447,7 @@ pub struct WorkspaceInfo {
 /// One output, as IPC describes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct OutputInfo {
+pub struct OutputDescription {
     /// Its connector's name, such as `HDMI-A-1`.
     pub connector: String,
     /// The display's manufacturer, as its EDID gives it.
@@ -461,7 +461,7 @@ pub struct OutputInfo {
     /// Whether it is the primary output.
     pub is_primary: bool,
     /// Its mode, when it is on.
-    pub mode: Option<ModeInfo>,
+    pub mode: Option<ModeDescription>,
     /// Where its top left corner is in the layout, in logical pixels.
     pub position: [i32; 2],
     /// How much larger everything is drawn on it.
@@ -474,7 +474,7 @@ pub struct OutputInfo {
 /// An output's mode, as IPC describes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct ModeInfo {
+pub struct ModeDescription {
     /// Its width, in pixels.
     pub width: i32,
     /// Its height, in pixels.

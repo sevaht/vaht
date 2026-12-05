@@ -3,7 +3,7 @@
 //!
 //! As fluxland draws them: the preview is a blue rectangle at 30% with a
 //! three-pixel outline at 70%, just under the dragged window; the picker
-//! is a dark rounded panel of thumbnails, one per layout, its cells grey
+//! is a dark rounded panel of thumbnails, one per layout, its cells gray
 //! and the one under the pointer blue. The picker is painted again only
 //! when it or the cell under the pointer changes.
 

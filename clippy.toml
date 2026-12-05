@@ -22,6 +22,8 @@ allow-renamed-params-for = [
     "smithay::wayland::selection::data_device::WaylandDndGrabHandler",
     # Smithay calls the compositor state `data`; vaht says what it is.
     "smithay::input::pointer::PointerGrab",
+    # Smithay shortens the warped position to `pos`; vaht names it.
+    "smithay::wayland::pointer_warp::PointerWarpHandler",
     # The client toolkit calls its queue handle `qh`; vaht's tests use words.
     "smithay_client_toolkit::shell::xdg::window::WindowHandler",
     "smithay_client_toolkit::shell::wlr_layer::LayerShellHandler",

@@ -75,7 +75,7 @@ impl TouchRoutes {
         route
     }
 
-    /// Forgets every touch, cancelled; returns whether one was the
+    /// Forgets every touch, canceled; returns whether one was the
     /// pointer.
     pub(crate) fn cancel(&mut self) -> bool {
         let was_pointer = self
@@ -223,7 +223,7 @@ mod tests {
         assert_eq!(routes.route(slot(1)), Some(TouchRoute::Pointer));
         assert_eq!(routes.up(slot(1)), Some(TouchRoute::Pointer));
         assert_eq!(routes.down(slot(3), false), Some(TouchRoute::Pointer));
-        assert!(routes.cancel(), "the pointer's touch was cancelled");
+        assert!(routes.cancel(), "the pointer's touch was canceled");
         assert_eq!(routes.route(slot(0)), None);
     }
 }

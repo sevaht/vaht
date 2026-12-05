@@ -684,8 +684,8 @@ impl GpuDevice {
             (HdrMode::Hdr { peak, .. }, Some(capability)) => Some((capability, peak)),
             (HdrMode::Sdr | HdrMode::Hdr { .. }, _) => None,
         };
-        let signalled = hdr::signal(device, screen.connector.handle(), signal);
-        if let Err(error) = signalled {
+        let signaled = hdr::signal(device, screen.connector.handle(), signal);
+        if let Err(error) = signaled {
             if screen.hdr_refused != Some(wanted) {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,

@@ -246,7 +246,7 @@ mod tests {
             entry(
                 2,
                 &[
-                    ("label", Variant::from("Greyed")),
+                    ("label", Variant::from("Grayed")),
                     ("enabled", Variant::from(false)),
                 ],
                 Vec::new(),
@@ -256,7 +256,7 @@ mod tests {
             entries,
             [TrayMenuEntry::Choice {
                 id: 2,
-                label: "Greyed".to_owned(),
+                label: "Grayed".to_owned(),
                 is_enabled: false,
                 mark: None,
             }]

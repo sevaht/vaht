@@ -49,7 +49,7 @@ impl OutputResources {
             else {
                 continue;
             };
-            let Some(resource) = resources.get(&name).cloned() else {
+            let Some(resource) = resources.claim(&name).cloned() else {
                 continue;
             };
             let block = converted.block(connector);

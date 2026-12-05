@@ -107,7 +107,7 @@ pub(crate) struct PanelPlacement {
     /// How opaque it is drawn, if not entirely.
     pub(crate) alpha: Option<f32>,
     /// The part of it drawn, if not all.
-    pub(crate) src: Option<Rectangle<f64, Logical>>,
+    pub(crate) source_area: Option<Rectangle<f64, Logical>>,
     /// How large it is drawn, in logical pixels, if not as it is.
     pub(crate) size: Option<Size<i32, Logical>>,
     /// How it is drawn: on a plane or composited.
@@ -187,7 +187,7 @@ impl PanelImages {
             placement.location,
             &uploaded.buffer,
             placement.alpha,
-            placement.src,
+            placement.source_area,
             placement.size,
             placement.kind,
         ) {

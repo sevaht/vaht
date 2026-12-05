@@ -250,12 +250,12 @@ pub struct Timer<State: 'static> {
     fired: Rc<Cell<bool>>,
     /// Set when the timer is dropped, so that its callback, called once
     /// more if its event was already waiting, does nothing.
-    cancelled: Rc<Cell<bool>>,
+    is_canceled: Rc<Cell<bool>>,
 }
 
 impl<State: 'static> Drop for Timer<State> {
     fn drop(&mut self) {
-        self.cancelled.set(true);
+        self.is_canceled.set(true);
     }
 }
 
@@ -275,14 +275,14 @@ impl<State: 'static> Timer<State> {
         let mut callback = Some(callback);
         let fired = Rc::new(Cell::new(false));
         let fired_in_callback = Rc::clone(&fired);
-        let cancelled = Rc::new(Cell::new(false));
-        let cancelled_in_callback = Rc::clone(&cancelled);
+        let is_canceled = Rc::new(Cell::new(false));
+        let is_canceled_in_callback = Rc::clone(&is_canceled);
         let mut source = EventSource::insert(
             handle,
             ledger,
             LoopTimer::from_duration(delay),
             move |_deadline, (), state| {
-                if cancelled_in_callback.get() {
+                if is_canceled_in_callback.get() {
                     return TimeoutAction::Drop;
                 }
                 fired_in_callback.set(true);
@@ -297,7 +297,7 @@ impl<State: 'static> Timer<State> {
         Ok(Self {
             _source: source,
             fired,
-            cancelled,
+            is_canceled,
         })
     }
 
@@ -939,7 +939,7 @@ mod tests {
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
             .expect("dispatch");
-        assert_eq!(events, Events::new(), "a cancelled timer never fires");
+        assert_eq!(events, Events::new(), "a canceled timer never fires");
     }
 
     #[test]

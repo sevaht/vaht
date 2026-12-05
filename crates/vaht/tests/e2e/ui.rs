@@ -119,9 +119,9 @@ impl OneWindow {
     }
 }
 
-/// Returns whether `color` is a shade of grey, as the built-in style's
+/// Returns whether `color` is a shade of gray, as the built-in style's
 /// titlebar gradients are.
-fn is_grey(color: [u8; 3]) -> bool {
+fn is_gray(color: [u8; 3]) -> bool {
     color[0] == color[1] && color[1] == color[2]
 }
 
@@ -296,8 +296,8 @@ fn a_window_is_shown_at_its_size_with_a_titlebar_and_border() {
     let (x, y) = OneWindow::middle(window.titlebar());
     let titlebar_left = screenshot.rgb(window.titlebar().left + 2, y);
     assert!(
-        is_grey(titlebar_left),
-        "the titlebar's gradient is grey: {titlebar_left:?}"
+        is_gray(titlebar_left),
+        "the titlebar's gradient is gray: {titlebar_left:?}"
     );
     assert_ne!(
         screenshot.rgb(x, window.titlebar().top + 1),

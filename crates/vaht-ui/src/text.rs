@@ -590,7 +590,7 @@ mod tests {
         }
     }
 
-    /// Draws "I" in `area` of a grey canvas; returns the bounds of the
+    /// Draws "I" in `area` of a gray canvas; returns the bounds of the
     /// letter (nearly white pixels) and of its halo (nearly black ones).
     fn draw_haloed_letter(typesetter: &mut Typesetter, area: Rect) -> (Bounds, Bounds) {
         let mut target = Pixmap::new(60, 30).expect("a small pixmap");

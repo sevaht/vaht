@@ -138,8 +138,8 @@ pub enum DragEnd {
     Pending,
     /// The drop was performed (`dnd_drop_performed`).
     Dropped,
-    /// It was cancelled (`cancelled`).
-    Cancelled,
+    /// It was canceled (`cancelled`).
+    Canceled,
 }
 
 /// A client connected to vaht.

@@ -11,7 +11,7 @@ use smithay::reexports::wayland_server::{
 
 use crate::Compositor;
 use crate::client::ClientState;
-use crate::workspace_pager::{HandleData, WorkspaceRequest};
+use crate::workspace_pager::{WorkspaceHandleTarget, WorkspaceRequest};
 
 impl GlobalDispatch<ExtWorkspaceManagerV1, ()> for Compositor {
     fn bind(
@@ -77,13 +77,13 @@ impl Dispatch<ExtWorkspaceGroupHandleV1, ExtWorkspaceManagerV1> for Compositor {
     }
 }
 
-impl Dispatch<ExtWorkspaceHandleV1, HandleData> for Compositor {
+impl Dispatch<ExtWorkspaceHandleV1, WorkspaceHandleTarget> for Compositor {
     fn request(
         state: &mut Self,
         _client: &Client,
         _resource: &ExtWorkspaceHandleV1,
         request: ext_workspace_handle_v1::Request,
-        data: &HandleData,
+        data: &WorkspaceHandleTarget,
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, Self>,
     ) {

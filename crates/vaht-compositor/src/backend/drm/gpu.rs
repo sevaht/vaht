@@ -61,7 +61,7 @@ pub(crate) type DrmRenderer<'gpus> = MultiRenderer<
     GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
 >;
 
-/// The colour formats monitors are driven in, best first: 10 bits per
+/// The color formats monitors are driven in, best first: 10 bits per
 /// channel where the GPU and monitor can, else 8.
 const COLOR_FORMATS: [Fourcc; 4] = [
     Fourcc::Abgr2101010,

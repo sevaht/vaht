@@ -1,13 +1,13 @@
 //! What the compositor answers each IPC request with.
 
 use vaht_ipc::{
-    ConfigEdit, ConfigFile, ConfigFileInfo, ConfigState, Event, EventKind, ModeInfo, OutputInfo,
-    Reply, Request, StyleOptionInfo, WindowInfo, WorkspaceInfo,
+    ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
+    OutputDescription, Reply, Request, StyleOptionChoice, WindowDescription, WorkspaceDescription,
 };
 
 use std::time::Duration;
 
-use super::{Answer, IpcClient, IpcHandler, IpcServer};
+use super::{Answer, IpcClient, IpcResponder, IpcServer};
 use crate::Compositor;
 use crate::WindowId;
 use crate::backend::Backend;
@@ -17,7 +17,7 @@ use crate::execution::ExecutionContext;
 use crate::outputs::Outputs;
 use crate::xwayland::XwaylandServer;
 
-impl IpcHandler for Compositor {
+impl IpcResponder for Compositor {
     fn answer(&mut self, request: Request, client: IpcClient) -> Answer {
         if let Request::Pick { title, items } = request {
             return self.start_pick(client.number, title, items);
@@ -75,8 +75,8 @@ impl Compositor {
 
     /// Returns each file that can be read, with whether it has changes not
     /// written.
-    fn config_file_infos(&self) -> Vec<ConfigFileInfo> {
-        vec![ConfigFileInfo {
+    fn config_file_infos(&self) -> Vec<ConfigFileStatus> {
+        vec![ConfigFileStatus {
             file: ConfigFile::Settings,
             state: if self.overrides.is_empty() {
                 ConfigState::Clean
@@ -130,7 +130,7 @@ impl Compositor {
             style_options: OptionLibrary::new(directory)
                 .listed(&self.config.style)
                 .into_iter()
-                .map(|option| StyleOptionInfo {
+                .map(|option| StyleOptionChoice {
                     name: option.name,
                     label: option.label,
                     checkbox: option.checkbox,
@@ -302,13 +302,13 @@ impl Compositor {
     }
 
     /// Describes each window for IPC, topmost first.
-    fn window_infos(&self) -> Vec<WindowInfo> {
+    fn window_infos(&self) -> Vec<WindowDescription> {
         let focused = self.window_manager.focused();
         self.window_manager
             .windows_top_down()
             .map(|window| {
                 let state = window.state();
-                WindowInfo {
+                WindowDescription {
                     id: window.id().get(),
                     title: window.title().to_owned(),
                     app_id: window.app_id().to_owned(),
@@ -323,11 +323,11 @@ impl Compositor {
     }
 
     /// Describes each workspace for IPC, in order.
-    fn workspace_infos(&self) -> Vec<WorkspaceInfo> {
+    fn workspace_infos(&self) -> Vec<WorkspaceDescription> {
         let current = self.window_manager.current_workspace();
         self.window_manager
             .workspaces()
-            .map(|(workspace, name)| WorkspaceInfo {
+            .map(|(workspace, name)| WorkspaceDescription {
                 number: workspace.number().get(),
                 name: name.to_owned(),
                 is_current: workspace == current,
@@ -337,14 +337,14 @@ impl Compositor {
 }
 
 /// Describes each of `outputs`, on or off, for IPC.
-fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputInfo> {
+fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputDescription> {
     outputs
         .connected()
         .map(|output| {
             let identity = Outputs::identity(output);
             let is_enabled = outputs.iter().any(|on| on == output);
             let location = output.current_location();
-            OutputInfo {
+            OutputDescription {
                 connector: identity.connector,
                 make: identity.make,
                 model: identity.model,
@@ -354,7 +354,7 @@ fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputInfo> {
                 mode: output
                     .current_mode()
                     .filter(|_| is_enabled)
-                    .map(|mode| ModeInfo {
+                    .map(|mode| ModeDescription {
                         width: mode.size.w,
                         height: mode.size.h,
                         refresh_millihertz: mode.refresh,

@@ -207,7 +207,7 @@ mod tests {
     use super::*;
 
     /// X11's `greyN`: N percent of white.
-    fn grey(percent: u8) -> Color {
+    fn gray(percent: u8) -> Color {
         let value = u8::try_from((u16::from(percent) * 255 + 50) / 100).expect("a channel");
         Color::rgb(value, value, value)
     }
@@ -227,7 +227,7 @@ mod tests {
         // Read from fluxland's taskbar: the focused entry, grey55 to grey5,
         // raised. Its top row is grey55 lightened, its bottom row the last
         // step darkened.
-        let image = entry(grey(55), grey(5), Bevel::Raised);
+        let image = entry(gray(55), gray(5), Bevel::Raised);
         let middle = column(&image, 80);
         assert_eq!(middle[0], 154, "lightened");
         assert_eq!(&middle[1..3], [133, 127]);
@@ -243,7 +243,7 @@ mod tests {
     fn a_sunken_gradient_matches_fluxbox_to_the_pixel() {
         // The unfocused entry, grey30 to grey5, sunken: darkened at the top,
         // lightened at the bottom.
-        let image = entry(grey(30), grey(5), Bevel::Sunken);
+        let image = entry(gray(30), gray(5), Bevel::Sunken);
         let middle = column(&image, 80);
         assert_eq!(middle[0], 54, "darkened");
         assert_eq!(middle[19], 43, "lightened");

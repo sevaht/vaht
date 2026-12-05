@@ -31,23 +31,23 @@ use smithay::utils::{Logical, Point};
 
 use crate::Compositor;
 
-/// A drag's source, which is told it was cancelled only once the grab has
+/// A drag's source, which is told it was canceled only once the grab has
 /// said why it ended.
 ///
-/// A drag dropped where no window accepts it is cancelled, which a program
+/// A drag dropped where no window accepts it is canceled, which a program
 /// that dragged a window out (a browser's tab) takes as "put it back". But
 /// the user let go of a window, wherever that was: it is dropped, and stays.
-/// So the cancelling is held until [`EndsDrag::end`] tells which it was.
+/// So the canceling is held until [`EndsDrag::end`] tells which it was.
 #[derive(Debug)]
 pub(crate) struct HeldCancel<S: Source> {
     /// The source.
     source: S,
-    /// Whether the source asked to be cancelled, and was not yet told.
+    /// Whether the source asked to be canceled, and was not yet told.
     is_held: AtomicBool,
 }
 
 impl<S: Source> HeldCancel<S> {
-    /// Holds the cancelling of `source`.
+    /// Holds the canceling of `source`.
     pub(crate) const fn new(source: S) -> Self {
         Self {
             source,
@@ -58,8 +58,8 @@ impl<S: Source> HeldCancel<S> {
 
 /// What the compositor tells a drag's source when the drag has ended.
 pub(crate) trait EndsDrag: Send + Sync {
-    /// Tells the source it was dropped (`as_drop`), or cancelled, if it
-    /// asked to be cancelled and was not told.
+    /// Tells the source it was dropped (`as_drop`), or canceled, if it
+    /// asked to be canceled and was not told.
     fn end(&self, as_drop: bool);
 }
 
@@ -77,7 +77,7 @@ impl<S: Source> EndsDrag for HeldCancel<S> {
 
 impl<S: Source> Drop for HeldCancel<S> {
     fn drop(&mut self) {
-        // A drag that ended in no way the compositor was told of is cancelled.
+        // A drag that ended in no way the compositor was told of is canceled.
         self.end(false);
     }
 }
@@ -138,7 +138,7 @@ pub(crate) struct AttachedWindow {
 
 /// What a drag object knows: its source, and the window attached to it.
 #[derive(Debug)]
-pub(crate) struct DragData {
+pub(crate) struct ToplevelDragObject {
     /// The data source being dragged.
     source: WlDataSource,
     /// The window attached, if one is.
@@ -166,7 +166,7 @@ impl ToplevelDrags {
     pub(crate) fn attached_to(&self, source: &WlDataSource) -> Option<AttachedWindow> {
         self.drags
             .iter()
-            .filter_map(|drag| drag.data::<DragData>())
+            .filter_map(|drag| drag.data::<ToplevelDragObject>())
             .find(|data| data.source == *source)
             .and_then(|data| data.attached.lock().ok()?.clone())
     }
@@ -175,7 +175,7 @@ impl ToplevelDrags {
     fn has_source(&self, source: &WlDataSource) -> bool {
         self.drags
             .iter()
-            .filter_map(|drag| drag.data::<DragData>())
+            .filter_map(|drag| drag.data::<ToplevelDragObject>())
             .any(|data| data.source == *source)
     }
 
@@ -184,7 +184,7 @@ impl ToplevelDrags {
         self.drags
             .iter()
             .filter(|other| *other != drag)
-            .filter_map(|other| other.data::<DragData>())
+            .filter_map(|other| other.data::<ToplevelDragObject>())
             .any(|data| {
                 data.attached.lock().is_ok_and(|attached| {
                     attached.as_ref().is_some_and(|it| it.surface == *surface)
@@ -228,7 +228,7 @@ impl Dispatch<XdgToplevelDragManagerV1, ()> for Compositor {
             }
             let drag = data_init.init(
                 id,
-                DragData {
+                ToplevelDragObject {
                     source: data_source,
                     attached: Mutex::new(None),
                 },
@@ -238,13 +238,13 @@ impl Dispatch<XdgToplevelDragManagerV1, ()> for Compositor {
     }
 }
 
-impl Dispatch<XdgToplevelDragV1, DragData> for Compositor {
+impl Dispatch<XdgToplevelDragV1, ToplevelDragObject> for Compositor {
     fn request(
         state: &mut Self,
         _client: &Client,
         resource: &XdgToplevelDragV1,
         request: xdg_toplevel_drag_v1::Request,
-        data: &DragData,
+        data: &ToplevelDragObject,
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, Self>,
     ) {
@@ -279,7 +279,12 @@ impl Dispatch<XdgToplevelDragV1, DragData> for Compositor {
         }
     }
 
-    fn destroyed(state: &mut Self, _client: ClientId, resource: &XdgToplevelDragV1, _: &DragData) {
+    fn destroyed(
+        state: &mut Self,
+        _client: ClientId,
+        resource: &XdgToplevelDragV1,
+        _: &ToplevelDragObject,
+    ) {
         state
             .protocols
             .toplevel_drags

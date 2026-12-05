@@ -60,9 +60,9 @@ impl Resources {
         &self.path
     }
 
-    /// Returns the resource called `name` (the last one, if repeated), and
+    /// Takes the resource called `name` (the last one, if repeated), and
     /// marks it used.
-    pub(crate) fn get(&mut self, name: &str) -> Option<&Resource> {
+    pub(crate) fn claim(&mut self, name: &str) -> Option<&Resource> {
         self.used.insert(name.to_owned());
         self.entries
             .iter()
@@ -86,7 +86,7 @@ impl Resources {
 
     /// Returns `name`'s value, if it is set.
     pub(crate) fn value(&mut self, name: &str) -> Option<&str> {
-        self.get(name).map(|resource| resource.value.as_str())
+        self.claim(name).map(|resource| resource.value.as_str())
     }
 
     /// Returns the names of the resources starting with `prefix`, each

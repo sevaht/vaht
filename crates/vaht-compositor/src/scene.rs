@@ -86,7 +86,7 @@ use crate::window_manager::{FramePart, Window, WindowId, WindowManager};
 use crate::xwayland::{WindowShape, XwaylandServer};
 
 /// What is drawn where nothing else is, the wallpaper included: a dark
-/// grey, [`Backdrop`]'s own background.
+/// gray, [`Backdrop`]'s own background.
 pub(crate) const BACKGROUND_COLOR: [f32; 4] = [0.1, 0.1, 0.1, 1.0];
 
 smithay::backend::renderer::element::render_elements! {
@@ -115,7 +115,7 @@ pub(crate) trait SceneRenderer:
 impl<R: Renderer + ImportAll + ImportMem + BlurRenderer + ColorRenderer> SceneRenderer for R {}
 
 /// One drawable part of a frame, moved from global coordinates to where
-/// it is on one output, in that output's colours.
+/// it is on one output, in that output's colors.
 pub(crate) type OutputElement<R> = ColorElement<RelocateRenderElement<SceneElement<R>>>;
 
 /// Where renderers get what an output or a window shows, as owned data:

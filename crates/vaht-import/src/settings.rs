@@ -151,7 +151,7 @@ impl InitFile {
         if let Some(delay) = self.number(&format!("{SCREEN}menuDelay")) {
             self.set(&["menus", "submenu_delay_ms"], Value::from(delay));
         }
-        if let Some(search) = self.resources.get("session.menuSearch").cloned() {
+        if let Some(search) = self.resources.claim("session.menuSearch").cloned() {
             let vaht = match search.value.to_ascii_lowercase().as_str() {
                 "nowhere" => Some("off"),
                 "itemstart" => Some("item-start"),
@@ -186,7 +186,7 @@ impl InitFile {
         [("toolbar.alpha", "taskbar"), ("menu.alpha", "menu.frame")]
             .into_iter()
             .filter_map(|(name, element)| {
-                let resource = self.resources.get(&format!("{SCREEN}{name}"))?.clone();
+                let resource = self.resources.claim(&format!("{SCREEN}{name}"))?.clone();
                 let alpha: i64 = resource.value.parse().ok()?;
                 (alpha < 255).then(|| (element, alpha.clamp(0, 255), resource.line))
             })
@@ -198,7 +198,7 @@ impl InitFile {
     /// `.allow` and `.deny` lists (names split by spaces or commas).
     fn convert_input_emulation(&mut self, report: &mut Report) {
         const PREFIX: &str = "session.xwayland.inputEmulation";
-        if let Some(resource) = self.resources.get(PREFIX).cloned() {
+        if let Some(resource) = self.resources.claim(PREFIX).cloned() {
             let value = resource.value.to_ascii_lowercase();
             match value.as_str() {
                 "ask" | "allow" | "deny" => self.set(
@@ -229,7 +229,7 @@ impl InitFile {
     fn convert_activation_environment(&mut self, report: &mut Report) {
         let Some(resource) = self
             .resources
-            .get("session.updateActivationEnvironment")
+            .claim("session.updateActivationEnvironment")
             .cloned()
         else {
             return;
@@ -267,7 +267,7 @@ impl InitFile {
         for (fluxland, vaht) in SWITCHES {
             let Some(resource) = self
                 .resources
-                .get(&format!("session.switch.{fluxland}"))
+                .claim(&format!("session.switch.{fluxland}"))
                 .cloned()
             else {
                 continue;
@@ -304,7 +304,7 @@ impl InitFile {
             else {
                 continue;
             };
-            let Some(resource) = self.resources.get(&name).cloned() else {
+            let Some(resource) = self.resources.claim(&name).cloned() else {
                 continue;
             };
             let Ok(index) = index.parse::<usize>() else {
@@ -365,7 +365,7 @@ impl InitFile {
         }
         let Some(head) = self
             .resources
-            .get(&format!("{SCREEN}toolbar.onhead"))
+            .claim(&format!("{SCREEN}toolbar.onhead"))
             .cloned()
         else {
             return;
@@ -431,14 +431,18 @@ impl InitFile {
             .is_some_and(|value| value.eq_ignore_ascii_case("false"));
         if is_warping_off {
             for detail in Self::WARPING_DETAILS {
-                self.resources.get(&format!("{SCREEN}{detail}"));
+                self.resources.claim(&format!("{SCREEN}{detail}"));
             }
         }
     }
 
     /// The `[focus]` section.
     fn convert_focus(&mut self, report: &mut Report) {
-        if let Some(model) = self.resources.get(&format!("{SCREEN}focusModel")).cloned() {
+        if let Some(model) = self
+            .resources
+            .claim(&format!("{SCREEN}focusModel"))
+            .cloned()
+        {
             let vaht = match model.value.as_str() {
                 "ClickFocus" | "ClickToFocus" => Some("click"),
                 "MouseFocus" | "SloppyFocus" => Some("sloppy"),
@@ -467,7 +471,7 @@ impl InitFile {
     fn convert_placement(&mut self, report: &mut Report) {
         if let Some(strategy) = self
             .resources
-            .get(&format!("{SCREEN}windowPlacement"))
+            .claim(&format!("{SCREEN}windowPlacement"))
             .cloned()
         {
             let vaht = match strategy.value.as_str() {
@@ -527,7 +531,7 @@ impl InitFile {
             .value(&format!("{SCREEN}opaqueResize"))
             .is_some_and(|value| value.eq_ignore_ascii_case("false"));
         if is_outline_resize {
-            self.resources.get(&format!("{SCREEN}opaqueResizeDelay"));
+            self.resources.claim(&format!("{SCREEN}opaqueResizeDelay"));
         }
         self.convert_flag("allowRemoteActions", &["ipc", "allow_commands"]);
         self.convert_snapping(report);
@@ -547,7 +551,10 @@ impl InitFile {
         }
         // vaht moves windows as they are dragged; an outline move is not
         // built.
-        if let Some(resource) = self.resources.get(&format!("{SCREEN}opaqueMove")).cloned()
+        if let Some(resource) = self
+            .resources
+            .claim(&format!("{SCREEN}opaqueMove"))
+            .cloned()
             && !resource.value.eq_ignore_ascii_case("true")
         {
             self.note(
@@ -559,7 +566,7 @@ impl InitFile {
         for (side, key) in [("left", "titlebar_left"), ("right", "titlebar_right")] {
             let Some(resource) = self
                 .resources
-                .get(&format!("{SCREEN}titlebar.{side}"))
+                .claim(&format!("{SCREEN}titlebar.{side}"))
                 .cloned()
             else {
                 continue;
@@ -589,7 +596,11 @@ impl InitFile {
     /// `defaultDeco`: whether frames have a handle. Frames without a
     /// titlebar are not in vaht yet.
     fn convert_decoration(&mut self, report: &mut Report) {
-        let Some(resource) = self.resources.get(&format!("{SCREEN}defaultDeco")).cloned() else {
+        let Some(resource) = self
+            .resources
+            .claim(&format!("{SCREEN}defaultDeco"))
+            .cloned()
+        else {
             return;
         };
         let Some(decoration) = Decoration::parse(&resource.value) else {
@@ -672,7 +683,7 @@ impl InitFile {
     fn convert_taskbar(&mut self, report: &mut Report) {
         let toolbar = |name: &str| format!("{SCREEN}toolbar.{name}");
         self.convert_flag("toolbar.visible", &["taskbar", "enabled"]);
-        if let Some(placement) = self.resources.get(&toolbar("placement")).cloned() {
+        if let Some(placement) = self.resources.claim(&toolbar("placement")).cloned() {
             let value = placement.value.to_ascii_lowercase();
             let edge = ["top", "bottom"]
                 .into_iter()
@@ -697,7 +708,7 @@ impl InitFile {
             let reserves = !covers.eq_ignore_ascii_case("true");
             self.set(&["taskbar", "reserve_space"], Value::from(reserves));
         }
-        if let Some(width) = self.resources.get(&toolbar("widthPercent")).cloned() {
+        if let Some(width) = self.resources.claim(&toolbar("widthPercent")).cloned() {
             match width.value.parse::<i64>() {
                 Ok(percent @ 1..=100) => {
                     self.set(&["taskbar", "width_percent"], Value::from(percent));
@@ -713,7 +724,7 @@ impl InitFile {
         if let Some(delay) = self.number(&toolbar("autoHideDelay")) {
             self.set(&["taskbar", "auto_hide_delay_ms"], Value::from(delay));
         }
-        if let Some(tools) = self.resources.get(&toolbar("tools")).cloned() {
+        if let Some(tools) = self.resources.claim(&toolbar("tools")).cloned() {
             let mut widgets = Array::new();
             for tool in tools
                 .value
@@ -766,7 +777,11 @@ impl InitFile {
                 self.set(&[section[0], section[1], key], Value::from(number.max(0)));
             }
         }
-        let Some(layouts) = self.resources.get(&format!("{SCREEN}snapLayouts")).cloned() else {
+        let Some(layouts) = self
+            .resources
+            .claim(&format!("{SCREEN}snapLayouts"))
+            .cloned()
+        else {
             return;
         };
         match Self::snap_layouts(&layouts.value) {
@@ -850,7 +865,7 @@ impl InitFile {
     fn convert_clock(&mut self, report: &mut Report) {
         let Some(format) = self
             .resources
-            .get(&format!("{SCREEN}strftimeFormat"))
+            .claim(&format!("{SCREEN}strftimeFormat"))
             .cloned()
         else {
             return;
@@ -876,7 +891,7 @@ impl InitFile {
     fn convert_window_list(&mut self, report: &mut Report) {
         if let Some(mode) = self
             .resources
-            .get(&format!("{SCREEN}iconbar.mode"))
+            .claim(&format!("{SCREEN}iconbar.mode"))
             .cloned()
         {
             let (matcher, losses) = ClientPattern::new(&mode.value).matcher();
@@ -909,7 +924,7 @@ impl InitFile {
             .unwrap_or(DEFAULT_ICON_WIDTH);
         let Some(alignment) = self
             .resources
-            .get(&format!("{SCREEN}iconbar.alignment"))
+            .claim(&format!("{SCREEN}iconbar.alignment"))
             .cloned()
         else {
             return;

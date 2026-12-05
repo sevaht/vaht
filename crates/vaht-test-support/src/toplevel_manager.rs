@@ -1,7 +1,7 @@
 //! A taskbar outside vaht (`zwlr_foreign_toplevel_manager_v1`), as tests
 //! drive it: waybar's taskbar sees and works the windows this way.
 //!
-//! [`ToplevelManager`] connects on its own, hears of each window's title
+//! [`ForeignToplevelClient`] connects on its own, hears of each window's title
 //! and state, and activates, minimizes, maximizes or closes windows.
 
 use std::path::Path;
@@ -29,7 +29,7 @@ pub struct ManagedWindow {
 
 /// A connection managing vaht's windows.
 #[derive(Debug)]
-pub struct ToplevelManager {
+pub struct ForeignToplevelClient {
     /// The events vaht sends.
     queue: EventQueue<ManagerState>,
     /// What they said.
@@ -52,7 +52,7 @@ struct ManagerState {
     )>,
 }
 
-impl ToplevelManager {
+impl ForeignToplevelClient {
     /// Connects to vaht at `socket` and starts managing its windows.
     ///
     /// # Panics

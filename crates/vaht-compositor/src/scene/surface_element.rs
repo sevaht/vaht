@@ -216,7 +216,7 @@ impl Placement {
     }
 
     /// Returns the part of the buffer that is drawn, in buffer pixels.
-    pub(crate) fn src(&self) -> Rectangle<f64, BufferCoords> {
+    pub(crate) fn source_in_buffer(&self) -> Rectangle<f64, BufferCoords> {
         self.view.src.to_buffer(
             f64::from(self.buffer_scale),
             self.buffer_transform,
@@ -335,7 +335,7 @@ impl<R: Renderer + ImportAll> Element for SurfaceElement<R> {
     }
 
     fn src(&self) -> Rectangle<f64, BufferCoords> {
-        self.snapshot.placement.src()
+        self.snapshot.placement.source_in_buffer()
     }
 
     fn transform(&self) -> Transform {
@@ -619,7 +619,7 @@ mod tests {
     fn the_source_is_the_whole_buffer_without_a_viewport() {
         let at = placement((100, 50), (100, 50), (0.0, 0.0), &[]);
         assert_eq!(
-            at.src(),
+            at.source_in_buffer(),
             Rectangle::<f64, BufferCoords>::new((0.0, 0.0).into(), (100.0, 50.0).into())
         );
     }

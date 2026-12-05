@@ -658,7 +658,7 @@ impl Style {
         (font.em_pixels(), line)
     }
 
-    /// Returns the built-in style: dark grey gradients with white, haloed
+    /// Returns the built-in style: dark gray gradients with white, haloed
     /// text, after the `nacitar_fbstyle` Fluxbox style.
     ///
     /// # Panics

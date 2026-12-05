@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use vaht_ipc::{OutputInfo, Reply};
+use vaht_ipc::{OutputDescription, Reply};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, ConfigurationResult, GammaControl, HeadChange,
     HeadlessVaht, OutputConfigurator, OutputPowerControl, Screenshot, TestClient, TestLayer,
@@ -115,7 +115,7 @@ fn a_window_is_told_the_scale_of_the_output_it_is_on() {
 }
 
 /// Returns the outputs `vaht outputs` lists.
-fn listed_outputs(vaht: &HeadlessVaht) -> Vec<OutputInfo> {
+fn listed_outputs(vaht: &HeadlessVaht) -> Vec<OutputDescription> {
     let output = Command::new(EXECUTABLE)
         .args(["--json", "outputs"])
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
@@ -569,7 +569,7 @@ impl Desk {
 /// beside a laptop's screen left off.
 const RIGHT_OFF: &[u8] = b"[[output]]\nmatch = { connector = \"RIGHT\" }\nenabled = false\n";
 
-/// The colour a test's locker fills its surfaces with.
+/// The color a test's locker fills its surfaces with.
 const LOCKER_COLOR: [u8; 3] = [0x30, 0x30, 0x90];
 
 #[test]
@@ -860,7 +860,7 @@ fn a_program_arranging_outputs_sees_them_and_moves_them() {
 
     assert_eq!(
         randr.apply(&[("HEADLESS-1", HeadChange::At(0, 0))], stale),
-        Some(ConfigurationResult::Cancelled),
+        Some(ConfigurationResult::Canceled),
         "made for outputs since changed"
     );
     assert_eq!(

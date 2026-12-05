@@ -1,4 +1,4 @@
-//! Colour management tests (`wp_color_manager_v1`): what vaht says it can
+//! Color management tests (`wp_color_manager_v1`): what vaht says it can
 //! do and what outputs show, and HDR content converted for the screen.
 //!
 //! The headless renderer has no shaders, so converting pixels is checked
@@ -57,7 +57,7 @@ fn hdr10_reference_white_is_captured_as_white() {
     let socket = std::env::var("VAHT_GPU_SOCKET").expect("VAHT_GPU_SOCKET names a vaht's socket");
     let mut client = TestClient::connect(Path::new(&socket));
     client.open_windows(1);
-    // Found by its own colour, which nothing else on screen has.
+    // Found by its own color, which nothing else on screen has.
     let window = client
         .screenshot()
         .bounds_of(WINDOW_COLOR)
@@ -66,11 +66,11 @@ fn hdr10_reference_white_is_captured_as_white() {
         u32::midpoint(window.left, window.right),
         u32::midpoint(window.top, window.bottom),
     );
-    let grey = [PQ_REFERENCE_WHITE; 3];
-    client.redraw_reported(0, grey);
+    let gray = [PQ_REFERENCE_WHITE; 3];
+    client.redraw_reported(0, gray);
     assert_eq!(
         client.screenshot().rgb(x, y),
-        grey,
+        gray,
         "unconverted while sRGB"
     );
     client.describe_window_as_hdr10(0);

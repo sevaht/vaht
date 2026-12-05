@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use vaht_ipc::{Reply, WindowInfo};
+use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUTTON_LEFT, Bounds, ClipboardManager, HeadlessVaht, Selection, TestClient, WINDOW_COLOR,
     X11Client, keys,
@@ -49,7 +49,7 @@ impl XDesktop {
     }
 
     /// Returns the windows `vaht windows` lists.
-    fn windows(&self) -> Vec<WindowInfo> {
+    fn windows(&self) -> Vec<WindowDescription> {
         let output = Command::new(EXECUTABLE)
             .args(["--json", "windows"])
             .env(vaht_ipc::SOCKET_VARIABLE, self.vaht.ipc_socket())

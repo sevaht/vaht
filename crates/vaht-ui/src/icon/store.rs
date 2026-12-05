@@ -76,7 +76,7 @@ impl ThemeDirectory {
 
 /// A desktop entry's keys that find its icon.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct EntryInfo {
+struct DesktopEntryIconKeys {
     /// The file's name without `.desktop`.
     stem: String,
     /// The `Icon`.
@@ -112,7 +112,7 @@ pub struct IconStore {
     /// Each theme's directories, by theme.
     theme_directories: HashMap<String, Vec<ThemeDirectory>>,
     /// The desktop entries; read when first needed.
-    entries: Option<Vec<EntryInfo>>,
+    entries: Option<Vec<DesktopEntryIconKeys>>,
     /// The thread finding icons, if they are found in the background.
     background: Option<Background>,
 }
@@ -669,7 +669,7 @@ impl IconStore {
             text.as_deref()
                 .is_some_and(|text| text.eq_ignore_ascii_case(app_id))
         };
-        let passes: [&dyn Fn(&EntryInfo) -> bool; 5] = [
+        let passes: [&dyn Fn(&DesktopEntryIconKeys) -> bool; 5] = [
             &|entry| entry.stem == app_id,
             &|entry| {
                 entry.stem.eq_ignore_ascii_case(app_id)
@@ -699,7 +699,7 @@ impl IconStore {
     /// it (an entry may be in a subdirectory), `depth` levels down, into
     /// `entries`, sorted by name so the result does not depend on the
     /// order the file system lists them in.
-    fn read_entries(directory: &Path, depth: u32, entries: &mut Vec<EntryInfo>) {
+    fn read_entries(directory: &Path, depth: u32, entries: &mut Vec<DesktopEntryIconKeys>) {
         let Ok(listing) = std::fs::read_dir(directory) else {
             return;
         };
@@ -713,14 +713,14 @@ impl IconStore {
                 if depth > 0 {
                     Self::read_entries(&path, depth - 1, entries);
                 }
-            } else if let Some(entry) = EntryInfo::read(&path) {
+            } else if let Some(entry) = DesktopEntryIconKeys::read(&path) {
                 entries.push(entry);
             }
         }
     }
 }
 
-impl EntryInfo {
+impl DesktopEntryIconKeys {
     /// Reads the desktop entry at `path`, if it is one.
     fn read(path: &Path) -> Option<Self> {
         let stem = path.file_name()?.to_str()?.strip_suffix(".desktop")?;
@@ -1300,7 +1300,7 @@ mod tests {
             ("env A=1 B=2 firefox %u", "firefox"),
         ] {
             assert_eq!(
-                EntryInfo::program_of(exec).as_deref(),
+                DesktopEntryIconKeys::program_of(exec).as_deref(),
                 Some(program),
                 "{exec}"
             );
