@@ -628,6 +628,18 @@ impl GpuDevice {
         Self::apply_gamma(&self.manager, *crtc, &ramps);
     }
 
+    /// Puts the monitors that are meant to be dark out again: after another
+    /// program had the GPU they may be lit, as the console left them.
+    pub(super) fn keep_dark_screens(&mut self) {
+        for screen in self.screens.values_mut() {
+            if !screen.is_drawn()
+                && let Err(error) = screen.drm_output.with_compositor(DrmCompositor::clear)
+            {
+                tracing::warn!(%error, output = screen.output.name(), "could not keep the monitor off");
+            }
+        }
+    }
+
     /// Applies the colors night-light tools set again, as after another
     /// program had the GPU.
     pub(super) fn reapply_gamma(&self) {

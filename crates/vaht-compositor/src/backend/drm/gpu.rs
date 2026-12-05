@@ -480,6 +480,7 @@ impl DrmGpu {
             events.extend(self.scan(node));
             if let Some(device) = self.devices.get_mut(&node) {
                 device.reapply_gamma();
+                device.keep_dark_screens();
             }
         }
         self.announce(events);
