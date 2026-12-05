@@ -50,7 +50,7 @@ def read_lines(path, minutes):
     lines = path.read_text(errors="replace").splitlines()
     if minutes is None:
         return lines
-    cutoff = datetime.datetime.utcnow() - datetime.timedelta(minutes=minutes)
+    cutoff = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(minutes=minutes)
     kept = []
     for line in lines:
         match = TIME.match(line)
