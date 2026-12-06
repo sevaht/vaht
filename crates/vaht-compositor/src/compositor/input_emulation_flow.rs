@@ -9,7 +9,7 @@ use smithay::utils::{Rectangle, SERIAL_COUNTER};
 use super::Compositor;
 use crate::config::SettingChange;
 use crate::event_loop_handles::EventLoopHandles;
-use crate::input_emulation::{DeviceSetup, Emulated, InputEmulation};
+use crate::input_emulation::{DeviceSetup, Emulated, EmulatingClientId, InputEmulation};
 use crate::menu::{MenuChoice, MenuItem, MenuModel};
 use crate::outputs::Outputs;
 use crate::xwayland::XwaylandServer;
@@ -29,7 +29,7 @@ impl Compositor {
     /// what to do with its source.
     pub(crate) fn follow_emulating_client(
         &mut self,
-        id: u64,
+        id: EmulatingClientId,
         event: Result<reis::calloop::EisRequestSourceEvent, reis::Error>,
         connection: &mut reis::request::Connection,
     ) -> calloop::PostAction {
@@ -90,7 +90,11 @@ impl Compositor {
                 }
                 Emulated::Release { buttons, source } => self.release_emulated(source, &buttons),
                 Emulated::Ask { id, name } => {
-                    tracing::info!(id, program = name, "asking about input emulation");
+                    tracing::info!(
+                        id = id.get(),
+                        program = name,
+                        "asking about input emulation"
+                    );
                 }
             }
         }

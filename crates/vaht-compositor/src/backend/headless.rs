@@ -26,6 +26,7 @@ use crate::capture::{CaptureError, CaptureView, CapturedImage};
 use crate::config::OutputMode;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
+use crate::render::RenderTicket;
 use crate::render::{
     CaptureRequest, FrameDone, FrameId, HeadlessRenderer, OutputKey, RenderRequest, RenderThread,
 };
@@ -51,9 +52,9 @@ pub(crate) struct HeadlessBackend {
     /// asked for pictures.
     is_change_sent: bool,
     /// The number of the next capture.
-    next_capture: u64,
+    next_capture: RenderTicket,
     /// The captures the render thread drew, until they are taken.
-    finished_captures: HashMap<u64, Result<CapturedImage, CaptureError>>,
+    finished_captures: HashMap<RenderTicket, Result<CapturedImage, CaptureError>>,
 }
 
 /// One in-memory output.
@@ -123,7 +124,7 @@ impl HeadlessBackend {
             display: display.clone(),
             wanted: None,
             is_change_sent: false,
-            next_capture: 0,
+            next_capture: RenderTicket::default(),
             finished_captures: HashMap::new(),
         };
         for (name, size) in list.outputs() {
@@ -313,8 +314,7 @@ impl HeadlessBackend {
         view: &CaptureView,
     ) -> Result<PendingCapture, CaptureError> {
         let shape = view.shape().ok_or(CaptureError::EmptyOutput)?;
-        let ticket = self.next_capture;
-        self.next_capture += 1;
+        let ticket = self.next_capture.next();
         let request = CaptureRequest {
             ticket,
             picture: view.picture(source),
@@ -329,14 +329,17 @@ impl HeadlessBackend {
     /// Keeps the image of capture `ticket`, drawn by the render thread.
     pub(crate) fn capture_done(
         &mut self,
-        ticket: u64,
+        ticket: RenderTicket,
         result: Result<CapturedImage, CaptureError>,
     ) {
         self.finished_captures.insert(ticket, result);
     }
 
     /// Returns the image of capture `ticket`, if it is done.
-    pub(crate) fn take_capture(&mut self, ticket: u64) -> Result<CapturedImage, CaptureError> {
+    pub(crate) fn take_capture(
+        &mut self,
+        ticket: RenderTicket,
+    ) -> Result<CapturedImage, CaptureError> {
         self.finished_captures
             .remove(&ticket)
             .unwrap_or_else(|| Err(CaptureError::NotDrawn))

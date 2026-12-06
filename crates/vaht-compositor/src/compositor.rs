@@ -59,6 +59,7 @@ use vaht_ui::Typesetter;
 use crate::backend::{Backend, BackendChoice, BackendError};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
+use crate::render::RenderTicket;
 use std::collections::HashMap;
 
 use crate::backend::{FrameReport, Readiness, RenderError, RenderPass};
@@ -234,7 +235,7 @@ pub struct Compositor {
     /// The presentation feedback of frames sent to outputs and not shown yet.
     presentation: PresentationQueue,
     /// What waits for the render thread's captures, by capture.
-    capture_waiters: HashMap<u64, CaptureWaiter>,
+    capture_waiters: HashMap<RenderTicket, CaptureWaiter>,
     /// Reads windows' icons out of their clients' memory, on the CPU.
     icon_reader: IconReader,
     /// Delayed commands waiting to run.
@@ -1130,7 +1131,7 @@ impl Compositor {
     }
 
     /// Runs what waits for capture `ticket`, if anything does.
-    fn run_capture_waiter(&mut self, ticket: u64) {
+    fn run_capture_waiter(&mut self, ticket: RenderTicket) {
         if let Some(then) = self.capture_waiters.remove(&ticket) {
             then(self);
         }

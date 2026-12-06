@@ -229,8 +229,8 @@ impl Launcher {
 
     /// Returns whether the process `pid` is one of vaht's dialogs, still
     /// running.
-    pub(crate) fn is_dialog(&self, pid: i32) -> bool {
-        self.dialogs.contains(&Pid::from_raw(pid))
+    pub(crate) fn is_dialog(&self, pid: Pid) -> bool {
+        self.dialogs.contains(&pid)
     }
 
     /// Drops the sources of the error outputs that ended.

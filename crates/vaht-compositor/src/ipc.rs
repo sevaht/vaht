@@ -41,7 +41,7 @@ pub(crate) struct IpcClient {
     /// Its connection's number, to answer it later by.
     pub(crate) number: u64,
     /// Its process, if known.
-    pub(crate) peer: Option<i32>,
+    pub(crate) peer: Option<nix::unistd::Pid>,
 }
 
 /// How a request is answered.
@@ -240,7 +240,7 @@ impl IpcServer {
         let peer =
             nix::sys::socket::getsockopt(&stream, nix::sys::socket::sockopt::PeerCredentials)
                 .ok()
-                .map(|credentials| credentials.pid());
+                .map(|credentials| nix::unistd::Pid::from_raw(credentials.pid()));
         let connection = Connection::new(number, peer, ledger);
         let pushing = match stream.try_clone() {
             Ok(pushing) => pushing,

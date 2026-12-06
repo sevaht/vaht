@@ -67,7 +67,7 @@ pub(crate) enum Emulated {
     /// The user is asked whether the program `name` (its client `id`) may.
     Ask {
         /// The client.
-        id: u64,
+        id: EmulatingClientId,
         /// The program.
         name: String,
     },
@@ -95,13 +95,35 @@ enum State {
     Ended,
 }
 
+/// Which emulating client, in the callback of its source and in what the user
+/// is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EmulatingClientId(u64);
+
+impl EmulatingClientId {
+    /// The first client's.
+    const FIRST: Self = Self(1);
+
+    /// Returns the number, for the log.
+    pub(crate) const fn get(self) -> u64 {
+        self.0
+    }
+
+    /// Returns this id and makes `self` the next one.
+    const fn take(&mut self) -> Self {
+        let taken = *self;
+        self.0 += 1;
+        taken
+    }
+}
+
 /// One program's connection.
 #[derive(Debug)]
 struct EmulatingClient {
     /// Identifies it to its source's callback.
-    id: u64,
+    id: EmulatingClientId,
     /// The process that connected.
-    pid: Option<i32>,
+    pid: Option<nix::unistd::Pid>,
     /// Its name, as Xwayland gave it, once the handshake is done.
     name: String,
     /// How far it is let in.
@@ -130,10 +152,10 @@ pub(crate) struct InputEmulation {
     /// Each program connected.
     clients: Vec<EmulatingClient>,
     /// The id the next program gets.
-    next_id: u64,
+    next_id: EmulatingClientId,
     /// The client the user is being asked about, while the question
     /// shows.
-    prompted: Option<u64>,
+    prompted: Option<EmulatingClientId>,
     /// The socket's registration.
     _listener: EventSource<Compositor>,
 }
@@ -180,7 +202,7 @@ impl InputEmulation {
             socket,
             answers: Answers::default(),
             clients: Vec::new(),
-            next_id: 1,
+            next_id: EmulatingClientId::FIRST,
             prompted: None,
             _listener: source,
         })
@@ -202,9 +224,8 @@ impl InputEmulation {
             nix::sys::socket::sockopt::PeerCredentials,
         )
         .ok()
-        .map(|credentials| credentials.pid());
-        let id = self.next_id;
-        self.next_id += 1;
+        .map(|credentials| nix::unistd::Pid::from_raw(credentials.pid()));
+        let id = self.next_id.take();
         let source = EventSource::insert(
             handle,
             ledger,
@@ -238,7 +259,10 @@ impl InputEmulation {
     /// with. Returns what to do with its source, and what the program did.
     pub(crate) fn follow(
         &mut self,
-        (id, event): (u64, Result<EisRequestSourceEvent, reis::Error>),
+        (id, event): (
+            EmulatingClientId,
+            Result<EisRequestSourceEvent, reis::Error>,
+        ),
         connection: &Connection,
         (display, settings): (Option<&str>, &InputEmulationSettings),
         setup: impl FnOnce() -> DeviceSetup,
@@ -268,7 +292,7 @@ impl InputEmulation {
 
     /// Lets client `id` emulate input (`is_allowed`), or refuses it, as the
     /// user answered; the answer stands for its program until vaht exits.
-    pub(crate) fn answer(&mut self, id: u64, is_allowed: bool) -> Vec<Emulated> {
+    pub(crate) fn answer(&mut self, id: EmulatingClientId, is_allowed: bool) -> Vec<Emulated> {
         let Some(client) = self.clients.iter_mut().find(|client| client.id == id) else {
             return Vec::new();
         };
@@ -293,13 +317,13 @@ impl InputEmulation {
     }
 
     /// Returns the client whose question shows, if one does.
-    pub(crate) const fn prompted(&self) -> Option<u64> {
+    pub(crate) const fn prompted(&self) -> Option<EmulatingClientId> {
         self.prompted
     }
 
     /// Returns the next client to ask the user about, and its program,
     /// if one waits and no question shows; it is noted as shown.
-    pub(crate) fn next_question(&mut self) -> Option<(u64, String)> {
+    pub(crate) fn next_question(&mut self) -> Option<(EmulatingClientId, String)> {
         if self.prompted.is_some() {
             return None;
         }

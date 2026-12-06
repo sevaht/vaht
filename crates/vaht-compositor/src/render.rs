@@ -24,7 +24,7 @@ pub(crate) use self::flow::{FlowAction, FrameFlow};
 pub(crate) use self::headless::HeadlessRenderer;
 pub(crate) use self::protocol::{
     CaptureRequest, DrawnOutput, FrameDone, FrameId, FrameInput, OutputKey, OutputView, Probed,
-    RenderEvent, RenderRequest, Settled,
+    RenderEvent, RenderRequest, RenderTicket, Settled,
 };
 pub(crate) use self::thread::RenderThread;
 

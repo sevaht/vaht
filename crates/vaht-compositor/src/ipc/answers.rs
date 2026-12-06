@@ -31,7 +31,7 @@ impl Compositor {
     /// Returns the refusal of a command from the process `peer`, if
     /// `[ipc] allow_commands` is off and it is not one of vaht's own
     /// dialogs (the settings window among them).
-    fn refuse_commands_from(&self, peer: Option<i32>) -> Option<Reply> {
+    fn refuse_commands_from(&self, peer: Option<nix::unistd::Pid>) -> Option<Reply> {
         let is_own_dialog = peer.is_some_and(|pid| self.launcher.is_dialog(pid));
         (!self.config.settings.ipc.allow_commands && !is_own_dialog).then(|| Reply::Error {
             message: "commands from other programs are turned off ([ipc] allow_commands)"
@@ -165,7 +165,7 @@ impl Compositor {
 
     /// Carries out `request`, from the process `peer` (none if unknown),
     /// and returns the reply.
-    fn answer_now(&mut self, request: Request, peer: Option<i32>) -> Reply {
+    fn answer_now(&mut self, request: Request, peer: Option<nix::unistd::Pid>) -> Reply {
         match request {
             Request::Version {} => Reply::Version {
                 version: env!("CARGO_PKG_VERSION").to_owned(),

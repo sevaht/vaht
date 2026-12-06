@@ -35,6 +35,7 @@ use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameShown, PresentationTicket};
+use crate::render::RenderTicket;
 use crate::render::{FrameDone, FrameId, OutputKey};
 use crate::resources::ResourceLedger;
 use crate::scene::{Picture, PictureSource, SurfaceDmabufFeedback};
@@ -173,7 +174,7 @@ pub(crate) enum PendingCapture {
         drawn: SyncPoint,
     },
     /// Drawn by the render thread, which says when it is done.
-    Remote(u64),
+    Remote(RenderTicket),
 }
 
 impl PendingCapture {
@@ -190,7 +191,7 @@ impl PendingCapture {
     }
 
     /// Returns capture `ticket`, which the render thread draws.
-    pub(crate) const fn remote(ticket: u64) -> Self {
+    pub(crate) const fn remote(ticket: RenderTicket) -> Self {
         Self::Remote(ticket)
     }
 
@@ -208,7 +209,7 @@ pub(crate) enum Readiness {
     /// The GPU reaching a point.
     Gpu(SyncPoint),
     /// The render thread saying the capture of this number is done.
-    Remote(u64),
+    Remote(RenderTicket),
 }
 
 impl Backend {
@@ -374,7 +375,7 @@ impl Backend {
     }
 
     /// Returns the result of the capture into a GPU buffer `ticket`.
-    pub(crate) fn take_capture_into(&mut self, ticket: u64) -> Result<(), CaptureError> {
+    pub(crate) fn take_capture_into(&mut self, ticket: RenderTicket) -> Result<(), CaptureError> {
         match self {
             Self::Drm(backend) => backend.take_capture_into(ticket),
             Self::Winit(_) | Self::Headless(_) => Err(CaptureError::BackendChanged),
@@ -384,7 +385,7 @@ impl Backend {
     /// Keeps the image of capture `ticket`, drawn by the render thread.
     pub(crate) fn capture_done(
         &mut self,
-        ticket: u64,
+        ticket: RenderTicket,
         result: Result<CapturedImage, CaptureError>,
     ) {
         match self {
@@ -533,7 +534,7 @@ impl Backend {
         source: &dyn PictureSource,
         view: &CaptureView,
         dmabuf: &Dmabuf,
-    ) -> Result<u64, CaptureError> {
+    ) -> Result<RenderTicket, CaptureError> {
         match self {
             Self::Drm(backend) => backend.capture_into(source, view, dmabuf.clone()),
             Self::Winit(_) | Self::Headless(_) => Err(CaptureError::GpuBufferUnavailable),

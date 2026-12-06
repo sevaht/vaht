@@ -63,6 +63,7 @@ use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
+use crate::render::RenderTicket;
 use crate::render::{
     CaptureRequest, FrameDone, FrameId, OutputKey, RenderRequest, RenderThread, Settled,
 };
@@ -111,14 +112,14 @@ pub(crate) struct DrmBackend {
     /// asked for pictures.
     is_change_sent: bool,
     /// The number of the next capture or buffer import.
-    next_ticket: u64,
+    next_ticket: RenderTicket,
     /// The captures the render thread drew, until they are taken.
-    finished_captures: HashMap<u64, Result<CapturedImage, CaptureError>>,
+    finished_captures: HashMap<RenderTicket, Result<CapturedImage, CaptureError>>,
     /// The captures into GPU buffers the render thread drew, until they are
     /// taken.
-    finished_into: HashMap<u64, Result<(), CaptureError>>,
+    finished_into: HashMap<RenderTicket, Result<(), CaptureError>>,
     /// Clients waiting to hear whether their GPU buffer can be drawn.
-    pending_imports: HashMap<u64, ImportNotifier>,
+    pending_imports: HashMap<RenderTicket, ImportNotifier>,
     /// udev, libinput and the session's events, registered while the
     /// backend lives.
     _sources: Vec<EventSource<Compositor>>,
@@ -183,7 +184,7 @@ impl DrmBackend {
             syncobj: None,
             wanted: None,
             is_change_sent: false,
-            next_ticket: 0,
+            next_ticket: RenderTicket::default(),
             finished_captures: HashMap::new(),
             finished_into: HashMap::new(),
             pending_imports: HashMap::new(),
@@ -646,10 +647,8 @@ impl DrmBackend {
     }
 
     /// Returns the number of a new capture or import.
-    const fn ticket(&mut self) -> u64 {
-        let ticket = self.next_ticket;
-        self.next_ticket += 1;
-        ticket
+    const fn ticket(&mut self) -> RenderTicket {
+        self.next_ticket.next()
     }
 
     /// Has the render thread try a client's GPU buffer, and answers
@@ -667,7 +666,7 @@ impl DrmBackend {
     }
 
     /// Follows the render thread's answer about a client's GPU buffer.
-    pub(crate) fn dmabuf_imported(&mut self, ticket: u64, is_imported: bool) {
+    pub(crate) fn dmabuf_imported(&mut self, ticket: RenderTicket, is_imported: bool) {
         if let Some(notifier) = self.pending_imports.remove(&ticket) {
             super::answer_import(notifier, is_imported);
         }
@@ -684,7 +683,7 @@ impl DrmBackend {
         source: &dyn PictureSource,
         view: &CaptureView,
         dmabuf: Dmabuf,
-    ) -> Result<u64, CaptureError> {
+    ) -> Result<RenderTicket, CaptureError> {
         let (picture, shape) = super::Backend::captured(source, view)?;
         let ticket = self.ticket();
         let request = Box::new(CaptureRequest {
@@ -704,12 +703,16 @@ impl DrmBackend {
     }
 
     /// Keeps the result of a capture into a GPU buffer.
-    pub(crate) fn capture_into_done(&mut self, ticket: u64, result: Result<(), CaptureError>) {
+    pub(crate) fn capture_into_done(
+        &mut self,
+        ticket: RenderTicket,
+        result: Result<(), CaptureError>,
+    ) {
         self.finished_into.insert(ticket, result);
     }
 
     /// Returns the result of the capture into a GPU buffer `ticket`.
-    pub(crate) fn take_capture_into(&mut self, ticket: u64) -> Result<(), CaptureError> {
+    pub(crate) fn take_capture_into(&mut self, ticket: RenderTicket) -> Result<(), CaptureError> {
         self.finished_into
             .remove(&ticket)
             .unwrap_or_else(|| Err(CaptureError::NotDrawn))
@@ -742,14 +745,17 @@ impl DrmBackend {
     /// Keeps the image of capture `ticket`, drawn by the render thread.
     pub(crate) fn capture_done(
         &mut self,
-        ticket: u64,
+        ticket: RenderTicket,
         result: Result<CapturedImage, CaptureError>,
     ) {
         self.finished_captures.insert(ticket, result);
     }
 
     /// Returns the image of capture `ticket`, if it is done.
-    pub(crate) fn take_capture(&mut self, ticket: u64) -> Result<CapturedImage, CaptureError> {
+    pub(crate) fn take_capture(
+        &mut self,
+        ticket: RenderTicket,
+    ) -> Result<CapturedImage, CaptureError> {
         self.finished_captures
             .remove(&ticket)
             .unwrap_or_else(|| Err(CaptureError::NotDrawn))

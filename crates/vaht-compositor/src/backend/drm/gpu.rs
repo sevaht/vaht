@@ -44,6 +44,7 @@ use crate::event_source::{EventSource, Timer};
 use crate::log_fields;
 use crate::mailbox::Mailbox;
 use crate::presentation::PresentationTickets;
+use crate::render::RenderTicket;
 use crate::render::thread::RenderWork;
 use crate::render::{
     CaptureRequest, DrawnOutput, FlowAction, FrameDone, FrameFlow, FrameId, FrameInput, OutputKey,
@@ -882,7 +883,7 @@ impl DrmGpu {
     /// thread once the GPU is done with it.
     fn capture_into(
         &mut self,
-        ticket: u64,
+        ticket: RenderTicket,
         request: CaptureRequest,
         mut dmabuf: smithay::backend::allocator::dmabuf::Dmabuf,
     ) {
@@ -909,7 +910,11 @@ impl DrmGpu {
 
     /// Tries a client's GPU buffer, and tells the control thread whether it
     /// can be drawn.
-    fn import_dmabuf(&mut self, ticket: u64, dmabuf: &smithay::backend::allocator::dmabuf::Dmabuf) {
+    fn import_dmabuf(
+        &mut self,
+        ticket: RenderTicket,
+        dmabuf: &smithay::backend::allocator::dmabuf::Dmabuf,
+    ) {
         let is_imported = self
             .renderer()
             .is_ok_and(|mut renderer| renderer.import_dmabuf(dmabuf, None).is_ok());

@@ -29,7 +29,7 @@ pub(super) struct Connection {
     /// Its number, by which a reply that came later finds it.
     number: u64,
     /// The process at the other end, if known.
-    peer: Option<i32>,
+    peer: Option<nix::unistd::Pid>,
     /// Whether a reply is to come later: requests after it wait.
     is_waiting: bool,
     /// Each list subscribed to, and the line last sent of it, if any.
@@ -46,7 +46,11 @@ impl Connection {
 
     /// Creates empty connection `number` to the process `peer`, counted in
     /// `ledger`.
-    pub(super) fn new(number: u64, peer: Option<i32>, ledger: &ResourceLedger) -> Self {
+    pub(super) fn new(
+        number: u64,
+        peer: Option<nix::unistd::Pid>,
+        ledger: &ResourceLedger,
+    ) -> Self {
         Self {
             input: Vec::new(),
             output: Vec::new(),

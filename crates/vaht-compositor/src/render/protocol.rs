@@ -71,11 +71,25 @@ pub(crate) struct FrameInput {
     pub(crate) picture: Picture,
 }
 
+/// Which capture or dmabuf import an answer from the render thread is for.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct RenderTicket(u64);
+
+impl RenderTicket {
+    /// Returns the ticket `self` is, and sets `self` to the one after it: the
+    /// first ticket issued is `RenderTicket::default()`.
+    pub(crate) const fn next(&mut self) -> Self {
+        let issued = *self;
+        self.0 += 1;
+        issued
+    }
+}
+
 /// A capture to draw.
 #[derive(Debug)]
 pub(crate) struct CaptureRequest {
     /// Which capture, in the answer.
-    pub(crate) ticket: u64,
+    pub(crate) ticket: RenderTicket,
     /// What it shows.
     pub(crate) picture: Picture,
     /// How its image is laid out.
@@ -194,14 +208,14 @@ pub(crate) enum RenderRequest {
     /// Tries a client's GPU buffer.
     ImportDmabuf {
         /// Which one it is.
-        ticket: u64,
+        ticket: RenderTicket,
         /// The buffer.
         dmabuf: Dmabuf,
     },
     /// Draws a capture into a client's GPU buffer.
     CaptureInto {
         /// Which one it is.
-        ticket: u64,
+        ticket: RenderTicket,
         /// What HDR asks for; none for SDR.
         request: Box<CaptureRequest>,
         /// The buffer.
@@ -280,7 +294,7 @@ pub(crate) enum RenderEvent {
     /// A capture is done.
     CaptureDone {
         /// Which capture.
-        ticket: u64,
+        ticket: RenderTicket,
         /// Its image, or why not.
         result: Result<CapturedImage, CaptureError>,
     },
@@ -308,14 +322,14 @@ pub(crate) enum RenderEvent {
     /// The answer to a client's GPU buffer.
     DmabufImported {
         /// Which one it is.
-        ticket: u64,
+        ticket: RenderTicket,
         /// Whether it can be drawn.
         is_imported: bool,
     },
     /// A capture into a client's GPU buffer is drawn.
     CaptureIntoDone {
         /// Which one it is.
-        ticket: u64,
+        ticket: RenderTicket,
         /// How it went.
         result: Result<(), CaptureError>,
     },

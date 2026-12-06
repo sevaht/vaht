@@ -15,6 +15,7 @@ use crate::config::{
     Action, Command, MenuDefinition, MenuEntry, MenuGenerator, Menus, SettingChange,
     WindowManagerAction, WindowToggle,
 };
+use crate::input_emulation::EmulatingClientId;
 use crate::tray::{TrayItemKey, TrayMenu, TrayMenuEntry};
 use crate::window_manager::{AlphaChange, StackLayer, WindowId, WindowManager, WorkspaceTarget};
 
@@ -172,7 +173,7 @@ pub(crate) enum MenuChoice {
     /// emulate input.
     AnswerInputEmulation {
         /// The client asked about.
-        client: u64,
+        client: EmulatingClientId,
         /// Whether it may.
         is_allowed: bool,
         /// The program, if the answer is for it from now on, not just
