@@ -28,7 +28,6 @@ use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use jiff::{RoundMode, Timestamp, ToSpan, Unit, ZonedDateTime, ZonedDateTimeRound};
-use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point, Rectangle, Scale};
 use vaht_ui::{
     Glyph, IconEmphasis, IconStore, Panel, PanelContent, SizePolicy, Style, StyleElement,
@@ -39,8 +38,8 @@ use crate::Compositor;
 use crate::config::{
     TaskbarAlign, TaskbarEdge, TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope,
 };
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
-use crate::resources::ResourceLedger;
 use crate::scene::{PanelTexture, SceneItem};
 use crate::tray::{ItemIcon, Tray, TrayItem, TrayItemKey};
 use crate::window_manager::{Area, Exemption, Window, WindowId, WindowManager};
@@ -233,7 +232,7 @@ impl Taskbar {
         &mut self,
         point: Point<f64, Logical>,
         whole: Area,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        event_loop: EventLoopHandles<'_>,
     ) -> bool {
         let Some(delay) = self.hide_delay else {
             return false;
@@ -259,7 +258,7 @@ impl Taskbar {
         if is_at_edge || self.area.contains(pixel) {
             self.hide_timer = None;
         } else if self.hide_timer.as_ref().is_none_or(Timer::has_fired) {
-            let (handle, ledger) = event_loop;
+            let EventLoopHandles { handle, ledger } = event_loop;
             let output = self.output.clone();
             let timer = Timer::once(handle, ledger, delay, move |compositor: &mut Compositor| {
                 if let Some(taskbar) = compositor.taskbars.on_output_mut(&output)
@@ -922,6 +921,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::resources::ResourceLedger;
 
     /// A 1920 × 1080 output.
     fn whole() -> Area {
@@ -1011,9 +1011,17 @@ mod tests {
         };
         let mut bar = Taskbar::new(&settings, "OUT", true).expect("enabled");
         let handle = event_loop.handle();
-        assert!(!bar.follow_pointer((500.0, 1070.0).into(), whole(), (&handle, &ledger)));
+        assert!(!bar.follow_pointer(
+            (500.0, 1070.0).into(),
+            whole(),
+            EventLoopHandles::new(&handle, &ledger)
+        ));
         assert!(!bar.is_shown(), "near the edge is not at it");
-        assert!(bar.follow_pointer((500.0, 1079.5).into(), whole(), (&handle, &ledger)));
+        assert!(bar.follow_pointer(
+            (500.0, 1079.5).into(),
+            whole(),
+            EventLoopHandles::new(&handle, &ledger)
+        ));
         assert!(bar.is_shown());
     }
 

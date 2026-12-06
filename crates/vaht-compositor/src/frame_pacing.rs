@@ -25,6 +25,7 @@ use smithay::wayland::commit_timing::CommitTimerBarrierStateUserData;
 use smithay::wayland::fifo::FifoBarrierCachedState;
 
 use crate::Compositor;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
 
@@ -81,7 +82,7 @@ impl FramePacing {
         &mut self,
         deadline: Option<Duration>,
         interval: Duration,
-        (handle, ledger): (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        EventLoopHandles { handle, ledger }: EventLoopHandles<'_>,
     ) {
         self.wake = deadline.and_then(|deadline| {
             let delay = wake_in(deadline, crate::presentation::now(), interval);

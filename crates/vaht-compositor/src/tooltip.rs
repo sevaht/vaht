@@ -10,15 +10,14 @@
 
 use std::time::Duration;
 
-use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point, Rectangle, Scale};
 use vaht_ui::{
     Panel, PanelContent, SizePolicy, Style, StyleElement, Typesetter, Widget, WidgetState,
 };
 
 use crate::Compositor;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
-use crate::resources::ResourceLedger;
 use crate::scene::{Outline, PanelTexture, SceneItem};
 use crate::window_manager::Area;
 
@@ -94,7 +93,7 @@ impl Tooltip {
         &mut self,
         text: Option<String>,
         delay: Option<Duration>,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        event_loop: EventLoopHandles<'_>,
     ) -> bool {
         if text == self.wanted {
             return false;
@@ -103,7 +102,7 @@ impl Tooltip {
         self.timer = None;
         let was_shown = self.shown.take().is_some();
         if let (Some(_), Some(delay)) = (&self.wanted, delay) {
-            let (handle, ledger) = event_loop;
+            let EventLoopHandles { handle, ledger } = event_loop;
             match Timer::once(handle, ledger, delay, Compositor::show_tooltip) {
                 Ok(timer) => self.timer = Some(timer),
                 Err(error) => tracing::warn!(

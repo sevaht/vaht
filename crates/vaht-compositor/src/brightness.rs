@@ -7,13 +7,12 @@
 //! like its other D-Bus work.
 
 use futures_util::stream;
-use smithay::reexports::calloop::LoopHandle;
 
 use crate::Compositor;
 use crate::backlight::{BACKLIGHT_DIRECTORY, Backlight, BrightnessChange};
 use crate::bus::Bus;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::StreamSource;
-use crate::resources::ResourceLedger;
 
 /// logind's bus name.
 const LOGIND: &str = "org.freedesktop.login1";
@@ -72,7 +71,7 @@ impl Brightness {
     pub(crate) fn change(
         &mut self,
         change: BrightnessChange,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        event_loop: EventLoopHandles<'_>,
     ) -> Option<u8> {
         let backlight = self.backlight.as_ref()?;
         let level = backlight.level_after(change);
@@ -80,7 +79,7 @@ impl Brightness {
         let changed = backlight.at_level(level);
         let percent = changed.percent();
         self.backlight = Some(changed);
-        let (handle, ledger) = event_loop;
+        let EventLoopHandles { handle, ledger } = event_loop;
         let bus = self.bus.clone();
         let write = stream::once(async move {
             Self::write(&bus, &name, level)

@@ -10,14 +10,13 @@
 use std::num::NonZeroUsize;
 
 use jiff::ZonedDateTime;
-use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point};
 use vaht_ui::{IconStore, Style, Typesetter};
 
 use crate::Compositor;
 use crate::bus::Bus;
 use crate::config::{TaskbarSettings, TaskbarWidget};
-use crate::resources::ResourceLedger;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::taskbar::{Taskbar, TaskbarView};
 use crate::tray::{Tray, TrayAction, TrayHooks, TrayItemKey};
 use crate::wall_clock::{ClockHooks, WallClock, ZoneSources};
@@ -180,16 +179,13 @@ impl Taskbars {
 
     /// Starts the tray, if the main taskbar shows one and it has not
     /// started.
-    pub(crate) fn start_tray(
-        &mut self,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
-    ) {
+    pub(crate) fn start_tray(&mut self, event_loop: EventLoopHandles<'_>) {
         let shows_tray =
             self.settings.enabled && self.settings.widgets.contains(&TaskbarWidget::Tray);
         if !shows_tray || self.tray.is_some() {
             return;
         }
-        let (handle, ledger) = event_loop;
+        let EventLoopHandles { handle, ledger } = event_loop;
         let hooks = TrayHooks {
             on_change: Compositor::schedule_render,
             on_menu: Compositor::show_tray_menu,
@@ -243,11 +239,7 @@ impl Taskbars {
     /// Wakes vaht to draw the clocks anew when their text next changes,
     /// after `now`: each second if a shown one shows seconds, else each
     /// minute; not at all while none shows.
-    pub(crate) fn schedule_clock(
-        &mut self,
-        now: &ZonedDateTime,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
-    ) {
+    pub(crate) fn schedule_clock(&mut self, now: &ZonedDateTime, event_loop: EventLoopHandles<'_>) {
         let clocks: Vec<bool> = self
             .bars
             .iter()
@@ -260,7 +252,7 @@ impl Taskbars {
             return;
         }
         if self.wall_clock.is_none() {
-            let (handle, ledger) = event_loop;
+            let EventLoopHandles { handle, ledger } = event_loop;
             let hooks = ClockHooks {
                 on_change: Compositor::show_time_change,
                 find: Self::wall_clock_of,

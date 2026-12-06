@@ -14,7 +14,6 @@ use smithay::backend::input::{
 };
 use smithay::input::keyboard::{FilterResult, Keycode};
 use smithay::input::pointer::AxisFrame;
-use smithay::reexports::calloop::LoopHandle;
 
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 
@@ -23,11 +22,11 @@ use crate::config::{
     Bindings, Command, Config, KeyChord, KeyModeSwitch, KeyboardSettings, Modifiers, MouseButton,
     MouseContext,
 };
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::{RepeatingTimer, Timer};
 use crate::execution::ExecutionContext;
 use crate::key_chain::{ChordOutcome, KeyChain};
 use crate::menu::MenuKey;
-use crate::resources::ResourceLedger;
 use crate::scene::{PointerTarget, WindowTarget};
 use crate::taskbar::TaskbarHit;
 use crate::touch::TouchRoutes;
@@ -348,9 +347,9 @@ impl Input {
         keycode: Keycode,
         command: Command,
         keyboard: KeyboardSettings,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        event_loop: EventLoopHandles<'_>,
     ) {
-        let (handle, ledger) = event_loop;
+        let EventLoopHandles { handle, ledger } = event_loop;
         let interval = Duration::from_secs(1) / keyboard.repeat_rate.get();
         let started = RepeatingTimer::start(
             handle,
@@ -382,9 +381,9 @@ impl Input {
         &mut self,
         window: WindowId,
         delay: Duration,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        event_loop: EventLoopHandles<'_>,
     ) {
-        let (handle, ledger) = event_loop;
+        let EventLoopHandles { handle, ledger } = event_loop;
         let raise = Timer::once(handle, ledger, delay, move |compositor: &mut Compositor| {
             if compositor.window_manager.focused() == Some(window) {
                 compositor.window_manager.raise(window);

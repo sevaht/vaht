@@ -33,6 +33,7 @@ use self::held::HeldInputs;
 pub(crate) use self::policy::InputEmulationSettings;
 use self::policy::{Admission, Answers};
 use crate::Compositor;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
 
@@ -194,7 +195,7 @@ impl InputEmulation {
     pub(crate) fn add_client(
         &mut self,
         context: eis::Context,
-        (handle, ledger): (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        EventLoopHandles { handle, ledger }: EventLoopHandles<'_>,
     ) {
         let pid = nix::sys::socket::getsockopt(
             &context.as_fd(),

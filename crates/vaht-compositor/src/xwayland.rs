@@ -42,6 +42,7 @@ use self::icon::IconTracker;
 use self::shape::ShapeTracker;
 pub(crate) use self::shape::WindowShape;
 use crate::Compositor;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::EventSource;
 use crate::focus_target::FocusTarget;
 use crate::log_fields;
@@ -188,7 +189,7 @@ impl XwaylandServer {
         &mut self,
         wm: X11Wm,
         display_number: u32,
-        (handle, ledger): (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        EventLoopHandles { handle, ledger }: EventLoopHandles<'_>,
     ) {
         self.wm = Some(wm);
         self.display_number = Some(display_number);

@@ -71,6 +71,7 @@ use vaht_ui::Typesetter;
 use crate::backend::{
     Backend, BackendChoice, BackendError, OutputEvent, PendingCapture, TopWindow, virtual_terminal,
 };
+use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
 use std::collections::HashMap;
 
@@ -1118,8 +1119,11 @@ impl Compositor {
     pub(crate) fn follow_timed_frames(&mut self) {
         let deadline = FramePacing::next_deadline(&self.client_roots());
         let interval = crate::presentation::frame_interval(self.outputs.primary());
-        self.frame_pacing
-            .wake_for(deadline, interval, (&self.loop_handle, &self.ledger));
+        self.frame_pacing.wake_for(
+            deadline,
+            interval,
+            EventLoopHandles::new(&self.loop_handle, &self.ledger),
+        );
     }
 
     /// Lets the frames `clients` held back go on: their commits waiting on
@@ -1478,7 +1482,11 @@ impl Compositor {
         }
         self.load_x_resources(display_number);
         if let Some(server) = &mut self.xwayland {
-            server.manage(wm, display_number, (&self.loop_handle, &self.ledger));
+            server.manage(
+                wm,
+                display_number,
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
+            );
             if let Some(name) = server.display_name() {
                 self.launcher.set_environment("DISPLAY".to_owned(), name);
             }
@@ -3156,13 +3164,16 @@ impl Compositor {
     /// tray, as it shows them.
     fn start_taskbar_services(&mut self) {
         self.schedule_clock();
-        self.taskbars.start_tray((&self.loop_handle, &self.ledger));
+        self.taskbars
+            .start_tray(EventLoopHandles::new(&self.loop_handle, &self.ledger));
     }
 
     /// Wakes vaht when a taskbar's clock next changes, if one shows.
     pub(crate) fn schedule_clock(&mut self) {
-        self.taskbars
-            .schedule_clock(&ZonedDateTime::now(), (&self.loop_handle, &self.ledger));
+        self.taskbars.schedule_clock(
+            &ZonedDateTime::now(),
+            EventLoopHandles::new(&self.loop_handle, &self.ledger),
+        );
     }
 
     /// Hands a wheel turn of `steps` (in 120ths of a notch, positive down)
@@ -3257,7 +3268,10 @@ impl Compositor {
     /// Takes a program's new connection to the EIS server.
     pub(crate) fn emulating_client_connected(&mut self, context: reis::eis::Context) {
         if let Some(emulation) = &mut self.input_emulation {
-            emulation.add_client(context, (&self.loop_handle, &self.ledger));
+            emulation.add_client(
+                context,
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
+            );
         }
     }
 
@@ -4040,8 +4054,12 @@ impl Compositor {
             .run_reading(&command)
             .map_err(|error| error.to_string())
             .and_then(|reader| {
-                PipeRead::start(number, reader, (&self.loop_handle, &self.ledger))
-                    .map_err(|error| error.to_string())
+                PipeRead::start(
+                    number,
+                    reader,
+                    EventLoopHandles::new(&self.loop_handle, &self.ledger),
+                )
+                .map_err(|error| error.to_string())
             });
         match started {
             Ok(read) => self.menus.read_pipe(read),
@@ -4374,7 +4392,7 @@ impl Compositor {
                 keycode,
                 command,
                 keyboard,
-                (&self.loop_handle, &self.ledger),
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
             );
         }
     }
@@ -4390,10 +4408,11 @@ impl Compositor {
                 taskbar.tooltip_at(location, &self.config.style, &mut self.typesetter)
             });
         let delay = self.config.settings.taskbar.tooltip_delay();
-        if self
-            .tooltip
-            .follow(text, delay, (&self.loop_handle, &self.ledger))
-        {
+        if self.tooltip.follow(
+            text,
+            delay,
+            EventLoopHandles::new(&self.loop_handle, &self.ledger),
+        ) {
             self.schedule_render();
         }
     }
@@ -4543,10 +4562,10 @@ impl Compositor {
     /// is now, on the screen that brightness is of (the laptop's own while
     /// it is on, else the primary output).
     fn change_brightness(&mut self, change: BrightnessChange) {
-        let Some(percent) = self
-            .brightness
-            .change(change, (&self.loop_handle, &self.ledger))
-        else {
+        let Some(percent) = self.brightness.change(
+            change,
+            EventLoopHandles::new(&self.loop_handle, &self.ledger),
+        ) else {
             tracing::info!("brightness not changed: this machine has no backlight");
             return;
         };
@@ -4870,7 +4889,11 @@ impl Compositor {
             let whole = outputs
                 .named(taskbar.output())
                 .map_or_else(|| outputs.primary_geometry(), Outputs::geometry);
-            has_shown |= taskbar.follow_pointer(location, whole, (&self.loop_handle, &self.ledger));
+            has_shown |= taskbar.follow_pointer(
+                location,
+                whole,
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
+            );
         }
         if has_shown {
             // It showed: its clock ticks again, and the output shows it.
@@ -4888,7 +4911,7 @@ impl Compositor {
             && self.menus.follow_pointer(
                 location,
                 self.config.settings.menus.submenu_delay(),
-                (&self.loop_handle, &self.ledger),
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
             )
         {
             self.schedule_render();
@@ -5003,7 +5026,7 @@ impl Compositor {
             self.input.raise_later(
                 window,
                 focus.auto_raise_delay(),
-                (&self.loop_handle, &self.ledger),
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
             );
         }
     }

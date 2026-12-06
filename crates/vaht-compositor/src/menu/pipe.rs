@@ -12,12 +12,12 @@ use std::fs::File;
 use std::io::Read as _;
 
 use smithay::reexports::calloop::generic::Generic;
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
+use smithay::reexports::calloop::{Interest, Mode, PostAction};
 
 use crate::Compositor;
 use crate::config::MenuDefinition;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::EndingSource;
-use crate::resources::ResourceLedger;
 
 /// What a pipe menu's command printed so far.
 #[derive(Debug)]
@@ -46,9 +46,9 @@ impl PipeRead {
     pub(crate) fn start(
         number: u64,
         reader: File,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        event_loop: EventLoopHandles<'_>,
     ) -> Result<Self, calloop::Error> {
-        let (handle, ledger) = event_loop;
+        let EventLoopHandles { handle, ledger } = event_loop;
         let source = Generic::new(reader, Interest::READ, Mode::Level);
         let source = EndingSource::insert(handle, ledger, source, move |_, reader, compositor| {
             let mut chunk = [0; 4096];

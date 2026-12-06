@@ -11,7 +11,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
-use smithay::reexports::calloop::{EventSource as LoopSource, Interest, LoopHandle};
+use smithay::reexports::calloop::{EventSource as LoopSource, Interest};
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::compositor::{
@@ -21,8 +21,8 @@ use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::drm_syncobj::DrmSyncobjCachedState;
 
 use crate::Compositor;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::EventSource;
-use crate::resources::ResourceLedger;
 
 /// A wait for one buffer's fence.
 #[derive(Debug)]
@@ -46,7 +46,7 @@ impl FenceWaits {
     pub(crate) fn hold_until_drawn(
         &mut self,
         surface: &WlSurface,
-        (handle, ledger): (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        EventLoopHandles { handle, ledger }: EventLoopHandles<'_>,
     ) {
         // Never inside a wait's own callback: commits arrive from clients.
         self.waits.retain(|wait| !wait.fired.get());
@@ -74,9 +74,16 @@ impl FenceWaits {
         };
         let is_held = acquire_point
             .and_then(|point| point.generate_blocker().ok())
-            .is_some_and(|(blocker, source)| self.hold(surface, blocker, source, (handle, ledger)));
+            .is_some_and(|(blocker, source)| {
+                self.hold(
+                    surface,
+                    blocker,
+                    source,
+                    EventLoopHandles { handle, ledger },
+                )
+            });
         if !is_held {
-            self.hold_implicitly(surface, &dmabuf, (handle, ledger));
+            self.hold_implicitly(surface, &dmabuf, EventLoopHandles { handle, ledger });
         }
     }
 
@@ -86,7 +93,7 @@ impl FenceWaits {
         &mut self,
         surface: &WlSurface,
         dmabuf: &Dmabuf,
-        loop_and_ledger: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        loop_and_ledger: EventLoopHandles<'_>,
     ) {
         if let Ok((blocker, source)) = dmabuf.generate_blocker(Interest::READ) {
             // A buffer that cannot be waited on is shown without waiting; the client's fence is a courtesy.
@@ -101,7 +108,7 @@ impl FenceWaits {
         surface: &WlSurface,
         blocker: B,
         source: S,
-        (handle, ledger): (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        EventLoopHandles { handle, ledger }: EventLoopHandles<'_>,
     ) -> bool
     where
         B: Blocker + Send + 'static,

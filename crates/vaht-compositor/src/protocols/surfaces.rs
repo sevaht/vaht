@@ -22,6 +22,7 @@ use smithay::xwayland::XWaylandClientData;
 
 use crate::Compositor;
 use crate::client::ClientState;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::rate_limit::RateLimit;
 
 impl CompositorHandler for Compositor {
@@ -47,9 +48,10 @@ impl CompositorHandler for Compositor {
         // runs before Smithay's registers the moment, so it asks only
         // whether the surface was ever timed.
         add_pre_commit_hook::<Self, _>(surface, |compositor, _, surface| {
-            compositor
-                .fence_waits
-                .hold_until_drawn(surface, (&compositor.loop_handle, &compositor.ledger));
+            compositor.fence_waits.hold_until_drawn(
+                surface,
+                EventLoopHandles::new(&compositor.loop_handle, &compositor.ledger),
+            );
             compositor.note_buffer_without_toplevel(surface);
             let is_timed = with_states(surface, |states| {
                 states.data_map.get::<CommitTimerStateUserData>().is_some()

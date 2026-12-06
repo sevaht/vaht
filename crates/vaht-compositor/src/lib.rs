@@ -27,6 +27,7 @@ mod config_banner;
 mod cursor;
 mod debug_hooks;
 mod entry_watch;
+mod event_loop_handles;
 pub mod event_source;
 mod execution;
 mod focus_target;

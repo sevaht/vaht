@@ -21,7 +21,6 @@ mod pipe;
 use std::time::Duration;
 
 use smithay::input::keyboard::xkb::Keysym;
-use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Point, Scale};
 use vaht_ui::{Panel, Style, Typesetter};
 
@@ -30,8 +29,8 @@ pub(crate) use self::model::{MenuBuilder, MenuChoice, MenuItem, MenuModel, Outpu
 pub(crate) use self::pipe::{PipeRead, parse_printed};
 use crate::Compositor;
 use crate::config::{MenuRequest, MenuSearch};
+use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
-use crate::resources::ResourceLedger;
 use crate::scene::{MenuTexture, SceneItem};
 use crate::window_manager::{Area, WindowId};
 
@@ -257,7 +256,7 @@ impl MenuStack {
         &mut self,
         point: Point<f64, Logical>,
         delay: Duration,
-        event_loop: (&LoopHandle<'static, Compositor>, &ResourceLedger),
+        event_loop: EventLoopHandles<'_>,
     ) -> bool {
         if self.dragging.is_some() {
             return false;
@@ -280,7 +279,7 @@ impl MenuStack {
             Some(MenuItem::Submenu { .. })
         );
         if is_submenu {
-            let (handle, ledger) = event_loop;
+            let EventLoopHandles { handle, ledger } = event_loop;
             match Timer::once(handle, ledger, delay, Compositor::open_highlighted_submenu) {
                 Ok(timer) => self.submenu_timer = Some(timer),
                 Err(error) => tracing::warn!(
