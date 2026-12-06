@@ -104,14 +104,19 @@ for bindings, `Scene` composes
 what an output shows and hit-tests it, and `ConfigSource` reads and watches
 the configuration.
 
-**Why `Compositor` is large, in one `impl` block (R-M2).** Smithay's seat
+**Why `Compositor` is large, and has `impl` blocks in several files (R-M2).** Smithay's seat
 calls (`KeyboardHandle::set_focus`, pointer motion and buttons, grabs,
 keymap changes) take `&mut Compositor` and call back into its handler
 traits, so code that makes them cannot run inside a subsystem's method
 while that subsystem is borrowed. Those calls, and the routing around them,
 are `Compositor` methods; everything else is a method of the type that owns
-the data. The handler traits (`protocols/`, `capture.rs`) are separate
-trait impls, which R-M2 allows.
+the data. The routing is in `compositor.rs`; code that is about one topic
+and still needs `&mut Compositor` (an IPC answer in `ipc/answers.rs`, the
+picker, locked screens, screen capture, a protocol's requests in
+`protocols/`) has its own `impl Compositor` block in that topic's file, so
+the framework state type is split by topic and not by size (R-M2's
+exception for a state type that callbacks re-borrow). The handler traits are
+separate trait impls, which R-M2 allows.
 
 **Settling.** The window manager's decisions are carried out in one place,
 `Compositor::settle`: after every event-loop round and every client
