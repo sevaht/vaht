@@ -15,6 +15,7 @@
 
 mod command;
 mod commander;
+mod dialog;
 mod key;
 mod line;
 mod profile;
@@ -23,6 +24,7 @@ mod title;
 
 pub use command::CommandDialog;
 pub use commander::{CommandError, Commander, IpcCommander};
+pub use dialog::Dialog;
 pub use key::EditKey;
 pub use profile::ProfileDialog;
 pub use run::RunDialog;

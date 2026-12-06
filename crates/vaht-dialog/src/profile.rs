@@ -25,16 +25,16 @@ impl ProfileDialog {
     /// Returns a dialog that saves through vaht.
     #[must_use]
     pub fn new() -> Self {
-        Self::with_commander(Box::new(IpcCommander))
+        Self::with_commander(IpcCommander)
     }
 
     /// Returns a dialog that saves with `commander`.
     #[must_use]
-    pub fn with_commander(commander: Box<dyn Commander>) -> Self {
+    pub fn with_commander(commander: impl Commander + 'static) -> Self {
         Self {
             line: LineEditor::default(),
             title: Self::TITLE.to_owned(),
-            commander,
+            commander: Box::new(commander),
         }
     }
 
@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn the_name_typed_is_the_profile_saved() {
         let recorder = Recorder::default();
-        let mut dialog = ProfileDialog::with_commander(Box::new(recorder.clone()));
+        let mut dialog = ProfileDialog::with_commander(recorder.clone());
         dialog.edit("  my desk ", 10);
         assert_eq!(dialog.press(EditKey::Accept), Ok(Outcome::Close));
         assert_eq!(*recorder.0.borrow(), ["save-profile my desk"]);
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn no_name_saves_nothing_and_escape_closes() {
         let recorder = Recorder::default();
-        let mut dialog = ProfileDialog::with_commander(Box::new(recorder.clone()));
+        let mut dialog = ProfileDialog::with_commander(recorder.clone());
         assert_eq!(dialog.press(EditKey::Accept), Ok(Outcome::Open));
         assert!(recorder.0.borrow().is_empty());
         assert_eq!(dialog.press(EditKey::Cancel), Ok(Outcome::Close));

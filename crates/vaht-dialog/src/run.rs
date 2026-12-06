@@ -68,14 +68,14 @@ impl RunDialog {
             history,
             history_path,
             Completer::from_environment(),
-            Box::new(IpcCommander),
+            IpcCommander,
         )
     }
 
     /// Returns a run dialog with no history or completion files, that runs
     /// lines with `commander`: for tests of the window.
     #[must_use]
-    pub fn detached(commander: Box<dyn Commander>) -> Self {
+    pub fn detached(commander: impl Commander + 'static) -> Self {
         Self::with_parts(
             RunHistory::default(),
             None,
@@ -89,7 +89,7 @@ impl RunDialog {
         history: RunHistory,
         history_path: Option<PathBuf>,
         completer: Completer,
-        commander: Box<dyn Commander>,
+        commander: impl Commander + 'static,
     ) -> Self {
         Self {
             line: LineEditor::default(),
@@ -98,7 +98,7 @@ impl RunDialog {
             browsing: Browsing::default(),
             cycle: None,
             completer,
-            commander,
+            commander: Box::new(commander),
         }
     }
 
@@ -278,7 +278,7 @@ mod tests {
             history,
             Some(directory.path().join("history")),
             Completer::new(vec![bin], None),
-            Box::new(recorder.clone()),
+            recorder.clone(),
         );
         (dialog, recorder)
     }
@@ -376,7 +376,7 @@ mod tests {
             RunHistory::default(),
             None,
             Completer::new(Vec::new(), None),
-            Box::new(Failing),
+            Failing,
         );
         type_text(&mut dialog, "x");
         assert_eq!(dialog.press(EditKey::Accept), Err("no vaht".to_owned()));

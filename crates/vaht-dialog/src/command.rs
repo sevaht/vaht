@@ -26,16 +26,16 @@ impl CommandDialog {
     /// Returns a command dialog that runs what is typed through vaht.
     #[must_use]
     pub fn new() -> Self {
-        Self::with_commander(Box::new(IpcCommander))
+        Self::with_commander(IpcCommander)
     }
 
     /// Returns a command dialog that runs what is typed with `commander`.
     #[must_use]
-    pub fn with_commander(commander: Box<dyn Commander>) -> Self {
+    pub fn with_commander(commander: impl Commander + 'static) -> Self {
         Self {
             line: LineEditor::default(),
             title: Self::TITLE.to_owned(),
-            commander,
+            commander: Box::new(commander),
         }
     }
 
@@ -130,13 +130,13 @@ mod tests {
 
     #[test]
     fn a_command_vaht_runs_closes_the_dialog() {
-        let mut dialog = CommandDialog::with_commander(Box::new(Picky));
+        let mut dialog = CommandDialog::with_commander(Picky);
         assert_eq!(enter(&mut dialog, "workspace 2"), Ok(Outcome::Close));
     }
 
     #[test]
     fn a_refused_command_keeps_the_dialog_open_and_says_why() {
-        let mut dialog = CommandDialog::with_commander(Box::new(Picky));
+        let mut dialog = CommandDialog::with_commander(Picky);
         assert_eq!(enter(&mut dialog, "dance"), Ok(Outcome::Open));
         assert_eq!(dialog.title(), "Command: unknown action `dance`");
         assert_eq!(dialog.text(), "dance", "the line stays, to fix");

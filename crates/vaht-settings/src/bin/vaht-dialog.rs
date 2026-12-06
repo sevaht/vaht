@@ -8,7 +8,7 @@
 use std::process::ExitCode;
 
 use clap::{Parser as _, Subcommand};
-use vaht_dialog::{CommandDialog, LineDialog, ProfileDialog, RunDialog, TitleDialog};
+use vaht_dialog::{CommandDialog, Dialog, ProfileDialog, RunDialog, TitleDialog};
 use vaht_ipc::{Client, Reply, Request};
 use vaht_settings::dialog::DialogApp;
 use vaht_settings::entry;
@@ -49,12 +49,12 @@ fn main() -> ExitCode {
 }
 
 /// Returns the dialog `kind` names.
-fn dialog(kind: &DialogKind) -> anyhow::Result<Box<dyn LineDialog>> {
+fn dialog(kind: &DialogKind) -> anyhow::Result<Dialog> {
     Ok(match kind {
-        DialogKind::Run => Box::new(RunDialog::new()),
-        DialogKind::Command => Box::new(CommandDialog::new()),
-        DialogKind::Profile => Box::new(ProfileDialog::new()),
-        DialogKind::Title { window } => Box::new(TitleDialog::new(*window, &title_of(*window)?)),
+        DialogKind::Run => RunDialog::new().into(),
+        DialogKind::Command => CommandDialog::new().into(),
+        DialogKind::Profile => ProfileDialog::new().into(),
+        DialogKind::Title { window } => TitleDialog::new(*window, &title_of(*window)?).into(),
     })
 }
 

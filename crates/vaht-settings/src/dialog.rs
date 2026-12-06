@@ -7,12 +7,12 @@
 use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Ui};
-use vaht_dialog::{EditKey, LineDialog, Outcome};
+use vaht_dialog::{Dialog, EditKey, LineDialog, Outcome};
 
 /// The window of a dialog.
 pub struct DialogApp {
     /// What the dialog does.
-    dialog: Box<dyn LineDialog>,
+    dialog: Dialog,
     /// The line, as the field shows it.
     text: String,
     /// The title last given the window.
@@ -49,7 +49,7 @@ impl DialogApp {
 
     /// Returns the window of `dialog`; `failure` is set to why, if the
     /// dialog fails.
-    pub fn new(dialog: Box<dyn LineDialog>, failure: Arc<Mutex<Option<String>>>) -> Self {
+    pub fn new(dialog: Dialog, failure: Arc<Mutex<Option<String>>>) -> Self {
         Self {
             text: dialog.text().to_owned(),
             shown_title: dialog.title().to_owned(),
@@ -65,7 +65,7 @@ impl DialogApp {
     /// # Errors
     ///
     /// Returns why the window cannot open, or why the dialog failed.
-    pub fn run(dialog: Box<dyn LineDialog>) -> anyhow::Result<()> {
+    pub fn run(dialog: Dialog) -> anyhow::Result<()> {
         let failure = Arc::new(Mutex::new(None));
         let size = Self::SIZE;
         let options = eframe::NativeOptions {
@@ -244,14 +244,14 @@ mod tests {
             .build_ui(|ui| app.show(ui))
     }
 
-    fn app_of(dialog: Box<dyn LineDialog>) -> DialogApp {
+    fn app_of(dialog: Dialog) -> DialogApp {
         DialogApp::new(dialog, Arc::new(Mutex::new(None)))
     }
 
     #[test]
     fn what_is_typed_is_run_when_return_is_pressed() {
         let recorder = Recorder::default();
-        let mut app = app_of(Box::new(RunDialog::detached(Box::new(recorder.clone()))));
+        let mut app = app_of(RunDialog::detached(recorder.clone()).into());
         let mut harness = harness_of(&mut app);
         harness.run();
         harness
@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn escape_closes_without_running_anything() {
         let recorder = Recorder::default();
-        let mut app = app_of(Box::new(RunDialog::detached(Box::new(recorder.clone()))));
+        let mut app = app_of(RunDialog::detached(recorder.clone()).into());
         let mut harness = harness_of(&mut app);
         harness.run();
         harness
@@ -287,7 +287,7 @@ mod tests {
                 Err(CommandError::Refused("unknown action `dance`".to_owned()))
             }
         }
-        let mut app = app_of(Box::new(CommandDialog::with_commander(Box::new(Refusing))));
+        let mut app = app_of(CommandDialog::with_commander(Refusing).into());
         let mut harness = harness_of(&mut app);
         harness.run();
         harness
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn the_window_is_made_as_tall_as_its_field_and_margins() {
-        let mut app = app_of(Box::new(RunDialog::detached(Box::new(Recorder::default()))));
+        let mut app = app_of(RunDialog::detached(Recorder::default()).into());
         let mut harness = harness_of(&mut app);
         harness.run();
         let field = harness.get_by_role(egui::accesskit::Role::TextInput).rect();

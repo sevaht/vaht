@@ -28,20 +28,20 @@ impl TitleDialog {
     /// `current`, that sets it through vaht.
     #[must_use]
     pub fn new(window: u64, current: &str) -> Self {
-        Self::with_commander(window, current, Box::new(IpcCommander))
+        Self::with_commander(window, current, IpcCommander)
     }
 
     /// Returns a dialog for `window`, whose title is `current`, that sets
     /// it with `commander`.
     #[must_use]
-    pub fn with_commander(window: u64, current: &str, commander: Box<dyn Commander>) -> Self {
+    pub fn with_commander(window: u64, current: &str, commander: impl Commander + 'static) -> Self {
         let mut line = LineEditor::default();
         line.set(current);
         Self {
             window,
             line,
             title: Self::TITLE.to_owned(),
-            commander,
+            commander: Box::new(commander),
         }
     }
 
@@ -130,7 +130,7 @@ mod tests {
     #[test]
     fn the_line_starts_as_the_title_and_sets_it() {
         let recorder = Recorder::default();
-        let mut dialog = TitleDialog::with_commander(7, "kitty", Box::new(recorder.clone()));
+        let mut dialog = TitleDialog::with_commander(7, "kitty", recorder.clone());
         assert_eq!(dialog.text(), "kitty");
         dialog.edit("kitty logs", 10);
         assert_eq!(dialog.press(EditKey::Accept), Ok(Outcome::Close));
@@ -143,7 +143,7 @@ mod tests {
     #[test]
     fn an_empty_line_gives_the_programs_title_back() {
         let recorder = Recorder::default();
-        let mut dialog = TitleDialog::with_commander(7, "x", Box::new(recorder.clone()));
+        let mut dialog = TitleDialog::with_commander(7, "x", recorder.clone());
         dialog.edit("", 0);
         dialog.press(EditKey::Accept).expect("set");
         assert_eq!(*recorder.0.borrow(), [("set-title".to_owned(), Some(7))]);
