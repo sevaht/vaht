@@ -86,11 +86,12 @@ mod boundary {
     /// Where the GPU's types may be named: the render thread's code, the
     /// windowed backend (inline, for development only), and the code that is
     /// generic over renderers or only describes what they draw.
-    const ALLOWED: [&str; 11] = [
+    const ALLOWED: [&str; 12] = [
         "render.rs",
         "render/",
         "backend/drm/gpu.rs",
         "backend/drm/device.rs",
+        "backend/drm/device/",
         "backend/drm/capabilities.rs",
         "backend/drm/hdr.rs",
         "backend/winit.rs",

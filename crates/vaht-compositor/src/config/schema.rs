@@ -239,6 +239,26 @@ mod tests {
     }
 
     #[rstest]
+    #[case::taskbar_edge(&["taskbar", "edge"], "top".into())]
+    #[case::allow_list(&["xwayland", "input_emulation", "allow"], vec!["program".to_owned()].into())]
+    #[case::deny_list(&["xwayland", "input_emulation", "deny"], vec!["program".to_owned()].into())]
+    fn a_setting_vaht_writes_itself_is_one_the_settings_accept(
+        #[case] path: &[&str],
+        #[case] value: toml::Value,
+    ) {
+        assert!(is_accepted(path, value), "{path:?}");
+    }
+
+    #[test]
+    fn a_misspelled_setting_is_not_accepted() {
+        assert!(!is_accepted(&["taskbar", "edg"], "top".into()));
+        assert!(!is_accepted(
+            &["xwayland", "input_emulation", "alow"],
+            vec!["program".to_owned()].into()
+        ));
+    }
+
+    #[rstest]
     #[case::blur_passes(&["blur", "passes"])]
     #[case::blur_spread(&["blur", "spread"])]
     #[case::log_file_size(&["logging", "file_size_megabytes"])]

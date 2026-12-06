@@ -37,6 +37,12 @@ use std::path::{Path, PathBuf};
 
 use super::Icon;
 
+mod desktop_entry;
+mod theme;
+
+use self::desktop_entry::DesktopEntryIconKeys;
+use self::theme::{ThemeDirectory, ThemeIndex};
+
 /// The file name extensions of the pictures vaht reads as icons, in the order
 /// they are tried.
 const EXTENSIONS: [&str; 10] = [
@@ -45,53 +51,6 @@ const EXTENSIONS: [&str; 10] = [
 
 /// The extensions an icon theme's directories hold pictures in.
 const THEME_EXTENSIONS: [&str; 4] = ["png", "svg", "svgz", "xpm"];
-
-/// One directory of an icon theme, and the sizes it is for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct ThemeDirectory {
-    /// Where it is.
-    path: PathBuf,
-    /// The size its pictures are drawn for.
-    size: u32,
-    /// The sizes a scalable directory's pictures may be drawn at, if it is
-    /// one; none for a directory of pictures of one size.
-    scalable_range: Option<(u32, u32)>,
-}
-
-impl ThemeDirectory {
-    /// Returns how well the directory suits `size`, best first: a picture
-    /// exactly that size, then a scalable one, then the closest bigger
-    /// picture, then the closest smaller.
-    fn rank(&self, size: u32) -> (u8, u32) {
-        if self.scalable_range.is_some() {
-            return (1, 0);
-        }
-        match self.size.cmp(&size) {
-            std::cmp::Ordering::Equal => (0, 0),
-            std::cmp::Ordering::Greater => (2, self.size - size),
-            std::cmp::Ordering::Less => (3, size - self.size),
-        }
-    }
-}
-
-/// A desktop entry's keys that find its icon.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct DesktopEntryIconKeys {
-    /// The file's name without `.desktop`.
-    stem: String,
-    /// The `Icon`.
-    icon: Option<String>,
-    /// The `StartupWMClass`, which X11 applications' entries give.
-    window_class: Option<String>,
-    /// The name of the program `Exec` runs.
-    program: Option<String>,
-    /// Whether `Exec` runs it with nothing but field codes (`%U`) after it:
-    /// the application itself, not one of its parts (a web app a browser
-    /// installed runs the browser with `--app-id=...`).
-    is_plain: bool,
-    /// The `Name`.
-    name: Option<String>,
-}
 
 /// Finds and keeps icons, from the XDG data directories.
 #[derive(Debug, Default)]
@@ -722,144 +681,6 @@ impl IconStore {
                 entries.push(entry);
             }
         }
-    }
-}
-
-impl DesktopEntryIconKeys {
-    /// Reads the desktop entry at `path`, if it is one.
-    fn read(path: &Path) -> Option<Self> {
-        let stem = path.file_name()?.to_str()?.strip_suffix(".desktop")?;
-        let text = std::fs::read_to_string(path).ok()?;
-        let mut entry = Self {
-            stem: stem.to_owned(),
-            ..Self::default()
-        };
-        let mut is_in_entry = false;
-        for line in text.lines() {
-            if line.starts_with('[') {
-                is_in_entry = line.trim_end() == "[Desktop Entry]";
-            } else if is_in_entry && let Some((key, value)) = line.split_once('=') {
-                let value = value.trim();
-                match key.trim_end() {
-                    "Icon" => entry.icon = Some(value.to_owned()),
-                    "StartupWMClass" => entry.window_class = Some(value.to_owned()),
-                    "Name" => entry.name = Some(value.to_owned()),
-                    "Exec" => {
-                        entry.program = Self::program_of(value);
-                        entry.is_plain = Self::is_plain(value);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        Some(entry)
-    }
-
-    /// Returns whether the `Exec` line `exec` gives its program no arguments
-    /// but field codes.
-    fn is_plain(exec: &str) -> bool {
-        let mut words = exec.split_whitespace();
-        words
-            .find(|word| *word != "env" && !word.contains('=') && !word.starts_with('%'))
-            .is_some()
-            && words.all(|word| word.starts_with('%'))
-    }
-
-    /// Returns the name of the program the `Exec` line `exec` runs: the first
-    /// word that is not an environment assignment or the `env` command,
-    /// without its directory.
-    fn program_of(exec: &str) -> Option<String> {
-        exec.split_whitespace()
-            .find(|word| *word != "env" && !word.contains('=') && !word.starts_with('%'))
-            .map(|word| {
-                word.trim_matches('"')
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(word)
-                    .to_owned()
-            })
-            .filter(|name| !name.is_empty())
-    }
-}
-
-/// What a theme's `index.theme` says.
-#[derive(Debug, Default)]
-struct ThemeIndex {
-    /// The themes it inherits, in order.
-    inherits: Vec<String>,
-    /// Its directories: the path in the theme, and the size, and, for a
-    /// scalable one, the sizes it may be drawn at. Directories drawn for a
-    /// higher resolution screen (`Scale` above 1) are left out.
-    directories: Vec<IndexedDirectory>,
-}
-
-/// A directory an `index.theme` lists.
-#[derive(Debug)]
-struct IndexedDirectory {
-    /// Its path in the theme.
-    relative: String,
-    /// The size its pictures are drawn for.
-    size: u32,
-    /// For a scalable one, the sizes it may be drawn at.
-    scalable_range: Option<(u32, u32)>,
-}
-
-impl ThemeIndex {
-    /// Reads `text`, an `index.theme`.
-    fn parse(text: &str) -> Self {
-        let mut sections: Vec<(String, HashMap<String, String>)> = Vec::new();
-        for line in text.lines() {
-            let line = line.trim();
-            if let Some(name) = line
-                .strip_prefix('[')
-                .and_then(|rest| rest.strip_suffix(']'))
-            {
-                sections.push((name.to_owned(), HashMap::new()));
-            } else if let Some((key, value)) = line.split_once('=')
-                && let Some((_, keys)) = sections.last_mut()
-            {
-                keys.insert(key.trim().to_owned(), value.trim().to_owned());
-            }
-        }
-        let list = |text: Option<&String>| -> Vec<String> {
-            text.map(|text| {
-                text.split(',')
-                    .map(|part| part.trim().to_owned())
-                    .filter(|part| !part.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default()
-        };
-        let mut index = Self::default();
-        let Some((_, theme)) = sections.iter().find(|(name, _)| name == "Icon Theme") else {
-            return index;
-        };
-        index.inherits = list(theme.get("Inherits"));
-        for relative in list(theme.get("Directories")) {
-            let Some((_, keys)) = sections.iter().find(|(name, _)| *name == relative) else {
-                continue;
-            };
-            let number = |key: &str| keys.get(key).and_then(|value| value.parse::<u32>().ok());
-            if number("Scale").is_some_and(|scale| scale > 1) {
-                continue;
-            }
-            let Some(size) = number("Size") else {
-                continue;
-            };
-            let scalable_range =
-                (keys.get("Type").map(String::as_str) == Some("Scalable")).then(|| {
-                    (
-                        number("MinSize").unwrap_or(size),
-                        number("MaxSize").unwrap_or(size),
-                    )
-                });
-            index.directories.push(IndexedDirectory {
-                relative,
-                size,
-                scalable_range,
-            });
-        }
-        index
     }
 }
 
