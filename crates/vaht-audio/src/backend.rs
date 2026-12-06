@@ -62,9 +62,10 @@ impl Pactl {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// Reads the sinks out of the JSON `pactl -f json list sinks` prints:
-    /// those on a sound card (`alsa.card`) or a Bluetooth device, which are
-    /// the ones with speakers; not the virtual ones programs make.
+    /// Reads the sinks out of the JSON `pactl -f json list sinks` prints.
+    ///
+    /// They are those on a sound card (`alsa.card`) or a Bluetooth device,
+    /// which are the ones with speakers; not the virtual ones programs make.
     ///
     /// # Errors
     ///

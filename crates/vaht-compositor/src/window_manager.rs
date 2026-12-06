@@ -356,8 +356,9 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Brings the window `id` up to date with what its client committed,
-    /// and gives it its first place once it has a size: by `config`'s
+    /// Brings the window `id` up to date with what its client committed.
+    ///
+    /// It gives the window its first place once it has a size: by `config`'s
     /// rules and placement settings, with the pointer at `pointer`.
     pub(crate) fn commit(
         &mut self,

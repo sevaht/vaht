@@ -182,11 +182,12 @@ pub(crate) struct ResizeAnchor {
     pub(crate) edges: ResizeEdges,
     /// The content area when the resize began.
     pub(crate) initial: Rectangle<i32, Logical>,
-    /// Once the drag has ended, the content size the client had then: the
-    /// window stays anchored until the client commits a different size, which
-    /// is its answer to the last one asked of it. (A client may commit again
-    /// at the old size first, as an X11 program does for any change of its
-    /// own, and that is not the answer.)
+    /// Once the drag has ended, the content size the client had then.
+    ///
+    /// The window stays anchored until the client commits a different size,
+    /// which is its answer to the last one asked of it. (A client may commit
+    /// again at the old size first, as an X11 program does for any change of
+    /// its own, and that is not the answer.)
     pub(crate) finishing_from: Option<Size<i32, Logical>>,
 }
 

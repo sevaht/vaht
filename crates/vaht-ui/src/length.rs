@@ -52,9 +52,10 @@ impl Length {
         self.line != 0
     }
 
-    /// Returns the length in pixels, where an em is `em` pixels (the size
-    /// of the element's font) and a line is `line` pixels (its height),
-    /// rounded to the nearest, and never less than nothing.
+    /// Returns the length in pixels, rounded to the nearest, and never less than nothing.
+    ///
+    /// An em is `em` pixels (the size of the element's font) and a line is
+    /// `line` pixels (its height).
     #[must_use]
     pub fn to_pixels(self, em: f32, line: f32) -> u32 {
         #[expect(

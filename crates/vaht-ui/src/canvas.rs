@@ -715,9 +715,10 @@ impl<'pixmap> Canvas<'pixmap> {
         );
     }
 
-    /// Paints a glyph's path, `filled` or `strokes`, in `color`, moved by
-    /// `offset`: a filled one is filled, and with `is_outline` also stroked
-    /// to `width`, which makes the halo; a stroked one is stroked to `width`.
+    /// Paints a glyph's path, `filled` or `strokes`, in `color`, moved by `offset`.
+    ///
+    /// A filled one is filled, and with `is_outline` also stroked to `width`,
+    /// which makes the halo; a stroked one is stroked to `width`.
     fn paint_glyph(
         &mut self,
         (filled, strokes): (Option<&tiny_skia::Path>, Option<&tiny_skia::Path>),

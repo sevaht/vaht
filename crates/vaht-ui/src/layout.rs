@@ -204,10 +204,12 @@ impl<Hit: Copy> Placer<'_, Hit> {
         }
     }
 
-    /// Divides `area`'s main axis among `children`: fixed, fitted and
-    /// square children first, in order, then equal shares (each up to its
-    /// most) for the sharing ones, then what remains among the fills by
-    /// weight. When there is not enough room, later children get less.
+    /// Divides `area`'s main axis among `children`.
+    ///
+    /// Fixed, fitted and square children come first, in order, then equal
+    /// shares (each up to its most) for the sharing ones, then what remains
+    /// among the fills by weight. When there is not enough room, later
+    /// children get less.
     fn distribute(&mut self, axis: Axis, area: Rect, children: &[Widget<Hit>]) -> Vec<u32> {
         let available = axis.length(area);
         let mut remaining = available;

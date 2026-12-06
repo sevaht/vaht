@@ -175,9 +175,10 @@ impl Typesetter {
     /// The resolution assumed when none is configured; also Fluxbox's.
     pub const DEFAULT_DOTS_PER_INCH: u16 = 96;
 
-    /// How many pixels above and below its area text may reach: the underscore
-    /// and descenders of a line reach its very bottom, and rounding the
-    /// baseline can push them a pixel or two past it.
+    /// How many pixels above and below its area text may reach.
+    ///
+    /// The underscore and descenders of a line reach its very bottom, and
+    /// rounding the baseline can push them a pixel or two past it.
     const VERTICAL_SLACK: u32 = 2;
 
     /// Points in an inch: a point is 1/72 inch.

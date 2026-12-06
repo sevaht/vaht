@@ -584,9 +584,10 @@ pub(crate) struct TaskbarContent {
 }
 
 impl TaskbarContent {
-    /// How much room the tray leaves at each end, beside the gap each icon
-    /// keeps around it: with it, icons are 2 pixels apart and 2 from the
-    /// ends, as Fluxbox lays its tray out.
+    /// How much room the tray leaves at each end, beside the gap each icon keeps around it.
+    ///
+    /// With it, icons are 2 pixels apart and 2 from the ends, as Fluxbox lays
+    /// its tray out.
     const TRAY_END_MARGIN: u32 = 1;
 
     /// Returns what the taskbar of `widgets` shows of `view`, and of

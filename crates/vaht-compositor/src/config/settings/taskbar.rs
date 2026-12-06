@@ -290,9 +290,9 @@ pub(crate) struct TraySettings {
     pub(crate) pin_left: Vec<String>,
     /// Items last, in this order.
     pub(crate) pin_right: Vec<String>,
-    /// How long after a click on an item its program may bring its
-    /// windows forward without a token from the focused program, as the
-    /// item's own menu often cannot pass one; 0 for never.
+    /// How long after a click on an item its program may bring its windows forward without a token from the focused program.
+    ///
+    /// The item's own menu often cannot pass one. 0 for never.
     pub(crate) activation_grace_milliseconds: u64,
 }
 

@@ -184,11 +184,12 @@ pub(crate) fn tell_output_scale(root: &WlSurface, output: &Output) {
     }
 }
 
-/// Tells every surface of the tree at `root` to draw at `output`'s scale
-/// and transform: its fractional scale (`wp_fractional_scale_v1`), for
-/// clients that scale themselves exactly, and the whole scale above it
-/// (`wl_surface.preferred_buffer_scale`) for the others. Both are sent
-/// only when they change, so this runs at every frame.
+/// Tells every surface of the tree at `root` to draw at `output`'s scale and transform.
+///
+/// It sends the fractional scale (`wp_fractional_scale_v1`), for clients that
+/// scale themselves exactly, and the whole scale above it
+/// (`wl_surface.preferred_buffer_scale`) for the others. Both are sent only
+/// when they change, so this runs at every frame.
 fn tell_tree_scale(root: &WlSurface, output: &Output) {
     let scale = output.current_scale();
     let (fractional, whole) = (scale.fractional_scale(), scale.integer_scale());

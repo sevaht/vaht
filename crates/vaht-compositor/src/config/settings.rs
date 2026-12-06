@@ -162,10 +162,10 @@ pub(crate) enum FocusModel {
     /// A window takes focus when the pointer enters it, and keeps it while
     /// the pointer is on the desktop (Fluxbox's `MouseFocus`).
     Sloppy,
-    /// As sloppy, but a window takes focus only when the pointer moves
-    /// into it from elsewhere: one raised, opened or moved under the
-    /// pointer does not, however the pointer moves within it after
-    /// (Fluxbox's `StrictMouseFocus`).
+    /// As sloppy, but a window takes focus only when the pointer moves into it from elsewhere.
+    ///
+    /// One raised, opened or moved under the pointer does not, however the
+    /// pointer moves within it after (Fluxbox's `StrictMouseFocus`).
     StrictSloppy,
 }
 
@@ -314,9 +314,11 @@ impl SnapSettings {
             .collect()
     }
 
-    /// fluxland's layouts, in two rows of four: splits in two (left heavy,
-    /// even, right heavy, top and bottom), then a wide middle, three
-    /// columns, a big cell with two beside it, and four quarters.
+    /// fluxland's layouts, in two rows of four.
+    ///
+    /// They are splits in two (left heavy, even, right heavy, top and bottom),
+    /// then a wide middle, three columns, a big cell with two beside it, and
+    /// four quarters.
     fn default_layouts() -> Vec<Vec<TileCell>> {
         let layouts: [&[[u16; 4]]; 8] = [
             &[[0, 0, 667, 1000], [667, 0, 333, 1000]],

@@ -94,9 +94,10 @@ impl OutputAreas {
             .map_or(self.primary, |(output, _)| *output)
     }
 
-    /// Returns where `area`'s corner goes so that an output shows it: where
-    /// it is if one does, else the nearest place in the primary output's
-    /// usable area, as when its own output is gone.
+    /// Returns where `area`'s corner goes so that an output shows it.
+    ///
+    /// It is where it is if one does, else the nearest place in the primary
+    /// output's usable area, as when its own output is gone.
     pub(crate) fn corner_shown(&self, area: Area) -> Point<i32, Logical> {
         if self
             .iter()

@@ -16,9 +16,11 @@ pub fn rule(pattern: &str) -> Result<Regex, regex::Error> {
     Regex::new(&format!("^(?:{pattern})"))
 }
 
-/// Returns the sinks to cycle through: for each of `rules`, in order, the
-/// first sink of `sinks` it matches that no earlier rule took; and every
-/// sink if there are no rules, or none matches.
+/// Returns the sinks to cycle through.
+///
+/// For each of `rules`, in order, it is the first sink of `sinks` it matches
+/// that no earlier rule took; and every sink if there are no rules, or none
+/// matches.
 #[must_use]
 pub fn candidates<'sinks>(sinks: &'sinks [Sink], rules: &[Regex]) -> Vec<&'sinks Sink> {
     let mut remaining: Vec<&Sink> = sinks.iter().collect();

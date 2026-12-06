@@ -409,10 +409,10 @@ impl DrmBackend {
             .cloned()
     }
 
-    /// Returns the mode `output` offers that is nearest `wanted` (its
-    /// preferred one without it): the one its monitor will be put in,
-    /// chosen as the render thread chooses it, from the modes the output
-    /// advertises.
+    /// Returns the mode `output` offers that is nearest `wanted` (its preferred one without it).
+    ///
+    /// It is the one its monitor will be put in, chosen as the render thread
+    /// chooses it, from the modes the output advertises.
     fn nearest_advertised(
         output: &Output,
         wanted: Option<OutputMode>,

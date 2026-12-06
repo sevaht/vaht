@@ -256,10 +256,10 @@ impl Compositor {
         pointer.frame(self);
     }
 
-    /// Handles a press of `button` at `location` while nothing holds the
-    /// pointer, as `Input` decides: focuses and raises the window there,
-    /// then holds a titlebar button, runs a binding, or resizes from a
-    /// border.
+    /// Handles a press of `button` at `location` while nothing holds the pointer, as `Input` decides.
+    ///
+    /// It focuses and raises the window there, then holds a titlebar button,
+    /// runs a binding, or resizes from a border.
     pub(crate) fn press_button(
         &mut self,
         button: u32,
@@ -405,10 +405,11 @@ impl Compositor {
         true
     }
 
-    /// Moves the pointer to `position` on `surface`, as its client asks
-    /// with the serial of the pointer's last entering one of its surfaces
-    /// (`pointer-warp`); refused unless `surface` has the pointer and the
-    /// position is on it.
+    /// Moves the pointer to `position` on `surface`, as its client asks (`pointer-warp`).
+    ///
+    /// The client gives the serial of the pointer's last entering one of its
+    /// surfaces. Refused unless `surface` has the pointer and the position is
+    /// on it.
     pub(crate) fn warp_pointer(
         &mut self,
         surface: &WlSurface,

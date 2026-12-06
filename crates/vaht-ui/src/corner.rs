@@ -162,9 +162,10 @@ impl CornerRadii {
         self.radii.iter().all(|radius| *radius == 0)
     }
 
-    /// Returns whether the pixel at `point` of a rectangle of `size` lies
-    /// outside its rounded corners, and so was cut away: whether the
-    /// pixel's center is further from a corner's circle than its radius.
+    /// Returns whether the pixel at `point` of a rectangle of `size` lies outside its rounded corners, and so was cut away.
+    ///
+    /// That is whether the pixel's center is further from a corner's circle
+    /// than its radius.
     #[must_use]
     pub fn cuts(self, size: Size, point: Point) -> bool {
         <Corner as strum::IntoEnumIterator>::iter().any(|corner| {
@@ -311,9 +312,9 @@ impl CornerArc {
         self.paint_scaled(1.0)
     }
 
-    /// Paints the arc on its square, with `scale` pixels to each logical one
-    /// the radius and the line are in: the image is that much larger, to be
-    /// drawn the size of the square.
+    /// Paints the arc on its square, with `scale` pixels to each logical one the radius and the line are in.
+    ///
+    /// The image is that much larger, to be drawn the size of the square.
     #[must_use]
     pub fn paint_scaled(&self, scale: f64) -> Option<Pixmap> {
         #[expect(

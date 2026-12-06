@@ -761,10 +761,11 @@ fn failure_log_directory() -> PathBuf {
     std::env::temp_dir().join("vaht-test-failures")
 }
 
-/// Saves `log`, vaht's log for the failing test on this thread, in
-/// [`failure_log_directory`], named for the test, under `failure` (what the
-/// test said as it failed) if it is known; returns where it is. A log that
-/// cannot be saved is still printed by the failure itself.
+/// Saves `log`, vaht's log for the failing test on this thread, in [`failure_log_directory`]; returns where it is.
+///
+/// It is named for the test, under `failure` (what the test said as it failed)
+/// if it is known. A log that cannot be saved is still printed by the failure
+/// itself.
 fn save_failure_log(failure: Option<&str>, log: &str) -> PathBuf {
     let directory = failure_log_directory();
     let test = std::thread::current().name().unwrap_or("test").replace(

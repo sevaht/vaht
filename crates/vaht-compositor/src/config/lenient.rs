@@ -240,13 +240,14 @@ impl Config {
         })
     }
 
-    /// Reads `settings.toml` (with `overrides`) and the layout it names, as one
-    /// set of settings, a setting at a time: one that does not deserialize is
-    /// left out, so it is the default (or the layout's). A file that is not
-    /// even TOML is replaced by `fallback`'s settings. Each file is cleaned on
-    /// its own before they are merged, so a problem is always blamed on the
-    /// file that has it. Returns the settings, what the layout contributes,
-    /// and whether `overrides` could not be applied, and were not.
+    /// Reads `settings.toml` (with `overrides`) and the layout it names, as one set of settings, a setting at a time.
+    ///
+    /// One that does not deserialize is left out, so it is the default (or the
+    /// layout's). A file that is not even TOML is replaced by `fallback`'s
+    /// settings. Each file is cleaned on its own before they are merged, so a
+    /// problem is always blamed on the file that has it. Returns the settings,
+    /// what the layout contributes, and whether `overrides` could not be
+    /// applied, and were not.
     fn lenient_settings(
         file: ConfigFile,
         directory: &Path,

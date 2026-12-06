@@ -111,9 +111,11 @@ impl WindowManager {
         }
     }
 
-    /// Returns where a dialog `size` large opens: centered over its
-    /// parent's frame, kept within the usable area of the parent's output;
-    /// none for a window that is no dialog or whose parent is not placed.
+    /// Returns where a dialog `size` large opens.
+    ///
+    /// It is centered over its parent's frame, kept within the usable area of
+    /// the parent's output; none for a window that is no dialog or whose
+    /// parent is not placed.
     pub(super) fn dialog_area(
         &self,
         window: WindowId,

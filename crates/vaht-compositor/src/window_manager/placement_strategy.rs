@@ -183,11 +183,11 @@ impl PlacementStrategy {
             .unwrap_or(usable.loc)
     }
 
-    /// Returns the positions along one axis where a window of `length`
-    /// could start flush against an edge: the usable span's two ends
-    /// (`start`, `span` long) and either side of each occupied span
-    /// (`(start, length)` pairs). Sorted, without duplicates, and inside
-    /// the usable span where it fits.
+    /// Returns the positions along one axis where a window of `length` could start flush against an edge.
+    ///
+    /// They are the usable span's two ends (`start`, `span` long) and either
+    /// side of each occupied span (`(start, length)` pairs). Sorted, without
+    /// duplicates, and inside the usable span where it fits.
     fn candidates(
         start: i32,
         span: i32,

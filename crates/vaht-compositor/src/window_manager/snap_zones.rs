@@ -66,10 +66,11 @@ impl LayoutPicker {
     /// The space around the thumbnails, and between them, in pixels.
     const PAD: i32 = 10;
 
-    /// Lays out the picker of `layouts` on `usable`: thumbnails `size`
-    /// pixels wide (at 16:10), at most `columns` to a row (0: as many as
-    /// fit), centered just below the zone `distance` from the top edge.
-    /// None without layouts.
+    /// Lays out the picker of `layouts` on `usable`.
+    ///
+    /// Thumbnails are `size` pixels wide (at 16:10), at most `columns` to a
+    /// row (0: as many as fit), centered just below the zone `distance` from
+    /// the top edge. None without layouts.
     pub(crate) fn new(
         count: usize,
         usable: Area,

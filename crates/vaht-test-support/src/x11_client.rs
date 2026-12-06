@@ -398,9 +398,10 @@ impl X11Client {
         (reply.root_x, reply.root_y)
     }
 
-    /// Waits until the X server has the pointer at `expected` on its
-    /// screen, looking again at each event (the pointer moving over this
-    /// program's windows sends one); returns where it has it in the end.
+    /// Waits until the X server has the pointer at `expected` on its screen.
+    ///
+    /// It looks again at each event (the pointer moving over this program's
+    /// windows sends one), and returns where the server has it in the end.
     ///
     /// # Panics
     ///

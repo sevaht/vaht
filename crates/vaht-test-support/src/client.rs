@@ -426,9 +426,10 @@ impl TestClient {
         self.state.pointer_entered.is_some()
     }
 
-    /// Waits until vaht tells window `index` it may draw (a frame
-    /// callback): its first frame, which loads fonts and the cursor theme,
-    /// is slow, and a count of frames started before it would count it.
+    /// Waits until vaht tells window `index` it may draw (a frame callback).
+    ///
+    /// Its first frame, which loads fonts and the cursor theme, is slow, and a
+    /// count of frames started before it would count it.
     ///
     /// # Panics
     ///
@@ -472,9 +473,10 @@ impl TestClient {
         }
     }
 
-    /// Redraws window `index` once for each of `colors`, as fast as it
-    /// can, each frame waiting for the last to show (fifo, as Vulkan's
-    /// FIFO present mode does); returns how vaht reported the last frame.
+    /// Redraws window `index` once for each of `colors`, as fast as it can.
+    ///
+    /// Each frame waits for the last to show (fifo, as Vulkan's FIFO present
+    /// mode does). Returns how vaht reported the last frame.
     ///
     /// # Panics
     ///
@@ -570,10 +572,11 @@ impl TestClient {
         self.open_windows_decorated(count, WindowDecorations::RequestServer, Opening::Normal);
     }
 
-    /// Opens one window whose surface is `inset` pixels larger than its window
-    /// geometry on every side, the rim drawn in [`OUTSIDE_COLOR`]: what a
-    /// client's shadow, or an interface laid out past its size, looks like.
-    /// Waits until it has been shown once.
+    /// Opens one window whose surface is `inset` pixels larger than its window geometry on every side.
+    ///
+    /// The rim is drawn in [`OUTSIDE_COLOR`]: what a client's shadow, or an
+    /// interface laid out past its size, looks like. Waits until it has been
+    /// shown once.
     ///
     /// # Panics
     ///
@@ -683,9 +686,10 @@ impl TestClient {
         drop((first, second));
     }
 
-    /// Returns the modes vaht told the KDE decoration object, in order, and
-    /// how many times the client asked for one (it asks again when told
-    /// another), once vaht has handled everything sent so far.
+    /// Returns the modes vaht told the KDE decoration object, in order, and how many times the client asked for one.
+    ///
+    /// The client asks again when told another. This is once vaht has handled
+    /// everything sent so far.
     ///
     /// # Panics
     ///
@@ -1620,10 +1624,10 @@ impl TestClient {
         self.capture(&output, Options::empty())
     }
 
-    /// Captures the (first) output, or the part `region` (output-local
-    /// `x`, `y`, width and height) of it, as older tools do
-    /// (`zwlr_screencopy_v1`), waiting for vaht to draw if
-    /// `waits_for_damage`; none if vaht failed the copy.
+    /// Captures the (first) output, or the part `region` of it, as older tools do (`zwlr_screencopy_v1`).
+    ///
+    /// The region is output-local `x`, `y`, width and height. It waits for
+    /// vaht to draw if `waits_for_damage`; none if vaht failed the copy.
     ///
     /// # Panics
     ///

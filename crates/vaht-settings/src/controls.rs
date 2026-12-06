@@ -400,9 +400,10 @@ impl<'control> Control<'control> {
         (selected != current).then_some(Value::String(selected))
     }
 
-    /// A list of values of one kind: each with the control for its kind,
-    /// and (for all but numbers, which sit in one row) buttons to move and
-    /// remove it, and one to add. Sends the whole list when it changes.
+    /// A list of values of one kind: each with the control for its kind.
+    ///
+    /// All but numbers, which sit in one row, have buttons to move and remove
+    /// them, and there is one to add. It sends the whole list when it changes.
     fn list(
         &self,
         ui: &mut Ui,

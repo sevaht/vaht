@@ -67,9 +67,11 @@ enum Property {
 }
 
 impl Property {
-    /// Returns whether the property is an element's own geometry (its
-    /// padding, border and bar height), written only for the element, never
-    /// as a default or for a state, so no other element takes it on.
+    /// Returns whether the property is an element's own geometry.
+    ///
+    /// That is its padding, border and bar height, written only for the
+    /// element, never as a default or for a state, so no other element takes
+    /// it on.
     const fn is_own_geometry(self) -> bool {
         matches!(
             self,

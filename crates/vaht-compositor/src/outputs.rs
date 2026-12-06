@@ -539,9 +539,10 @@ impl Outputs {
             .collect()
     }
 
-    /// Returns the names of the profiles of `settings` that can be applied
-    /// with the outputs connected now, and of those that cannot (an output
-    /// one sets up is not connected), each in the order written.
+    /// Returns the names of the profiles of `settings` that can be applied with the outputs connected now, and of those that cannot.
+    ///
+    /// A profile cannot when an output it sets up is not connected. Each list
+    /// is in the order written.
     pub(crate) fn profile_availability(
         &self,
         settings: &OutputSettings,

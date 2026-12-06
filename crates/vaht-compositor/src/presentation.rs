@@ -38,9 +38,10 @@ pub(crate) fn interval_at(millihertz: u64) -> Duration {
     Duration::from_nanos(1_000_000_000_000 / millihertz.max(1))
 }
 
-/// Returns when a monitor showed a frame, by the monotonic clock: as its
-/// page flip reports, or `now` if it did not (or reported the wall-clock
-/// time, which clients asked for monotonic time cannot use).
+/// Returns when a monitor showed a frame, by the monotonic clock.
+///
+/// It is as its page flip reports, or `now` if it did not (or reported the
+/// wall-clock time, which clients asked for monotonic time cannot use).
 pub(crate) fn shown_at(metadata: Option<&DrmEventMetadata>, now: Duration) -> Duration {
     match metadata.map(|metadata| metadata.time) {
         Some(DrmEventTime::Monotonic(time)) => time,

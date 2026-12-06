@@ -96,9 +96,10 @@ impl Icon {
         Some(pixels)
     }
 
-    /// Returns the picture `width` by `height` whose pixels `bytes` holds,
-    /// four bytes each in network byte order (alpha, red, green, blue), as
-    /// tray items send theirs; none if the bytes are not exactly that.
+    /// Returns the picture `width` by `height` whose pixels `bytes` holds, four bytes each in network byte order.
+    ///
+    /// The order is alpha, red, green, blue, as tray items send theirs; none
+    /// if the bytes are not exactly that.
     #[must_use]
     pub fn from_argb_bytes(width: u32, height: u32, bytes: &[u8]) -> Option<Self> {
         let mut pixmap = Pixmap::new(width, height)?;
@@ -112,10 +113,10 @@ impl Icon {
         Self::fitted(&pixmap, width.max(height))
     }
 
-    /// Returns the picture `width` by `height` whose pixels `bytes` holds
-    /// as Wayland's ARGB8888 lays them out in memory: blue, green, red and
-    /// alpha, premultiplied, rows packed; none if the bytes are not exactly
-    /// that.
+    /// Returns the picture `width` by `height` whose pixels `bytes` holds as Wayland's ARGB8888 lays them out in memory.
+    ///
+    /// That is blue, green, red and alpha, premultiplied, rows packed; none if
+    /// the bytes are not exactly that.
     #[must_use]
     pub fn from_argb8888(width: u32, height: u32, bytes: &[u8]) -> Option<Self> {
         let mut pixmap = Pixmap::new(width, height)?;
@@ -297,9 +298,10 @@ impl WidgetIcon {
     /// highlight round the item.
     pub const EDGE_GAP: u32 = 2;
 
-    /// Returns where the icon of a widget covering `rect` goes when it is in
-    /// the margin of a menu item: [`Self::EDGE_GAP`] in from the left edge,
-    /// a pixel in from the top and bottom.
+    /// Returns where the icon of a widget covering `rect` goes when it is in the margin of a menu item.
+    ///
+    /// It is [`Self::EDGE_GAP`] in from the left edge, a pixel in from the top
+    /// and bottom.
     #[must_use]
     pub fn square_in_margin(rect: crate::Rect) -> crate::Rect {
         let square = Self::square_in(rect);

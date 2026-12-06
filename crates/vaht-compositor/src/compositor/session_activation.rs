@@ -25,10 +25,11 @@ impl Compositor {
             .applies(seat)
     }
 
-    /// Makes what the session settings control follow a change of them,
-    /// with vaht running: Xwayland starts or stops, its X resources load
-    /// again, and the activation environment is told of the session or
-    /// forgets it. `before` is what they were.
+    /// Makes what the session settings control follow a change of them, with vaht running.
+    ///
+    /// Xwayland starts or stops, its X resources load again, and the
+    /// activation environment is told of the session or forgets it. `before`
+    /// is what they were.
     pub(crate) fn follow_session_settings(&mut self, before: &LiveSessionSettings) {
         let now = LiveSessionSettings::of(&self.config.settings);
         if now.xwayland_enabled != before.xwayland_enabled {

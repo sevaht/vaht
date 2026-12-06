@@ -183,9 +183,10 @@ impl Compositor {
         }
     }
 
-    /// Follows an input while the session is locked, before it is handed
-    /// on; returns whether it is swallowed: it woke screens vaht put to
-    /// sleep (with `swallow_waking_input`), or it lets go of one that did.
+    /// Follows an input while the session is locked, before it is handed on.
+    ///
+    /// Returns whether it is swallowed: it woke screens vaht put to sleep
+    /// (with `swallow_waking_input`), or it lets go of one that did.
     pub(crate) fn follow_locked_input(&mut self, input: LockedInput) -> bool {
         if !self.session_lock.is_locked() {
             return false;

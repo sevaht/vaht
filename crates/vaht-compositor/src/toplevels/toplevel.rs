@@ -553,9 +553,11 @@ impl Toplevel {
         }
     }
 
-    /// Returns the process that owns the window: for an X11 window, the
-    /// one its `_NET_WM_PID` names; for a Wayland window, the one the
-    /// kernel says is at the other end of the client's socket.
+    /// Returns the process that owns the window.
+    ///
+    /// For an X11 window it is the one its `_NET_WM_PID` names; for a Wayland
+    /// window, the one the kernel says is at the other end of the client's
+    /// socket.
     fn program(&self, display: &DisplayHandle) -> Option<i32> {
         if let Some(surface) = self.x11() {
             return surface

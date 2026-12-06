@@ -204,9 +204,11 @@ impl ConfigBanner {
         }
     }
 
-    /// Handles a press at `point`: if it is on a banner, hides the banners
-    /// until the problems they name change; returns whether it was, in which
-    /// case the press goes no further, nor does its release.
+    /// Handles a press at `point`, hiding the banners if it is on one.
+    ///
+    /// The banners stay hidden until the problems they name change. Returns
+    /// whether the press was on a banner, in which case it goes no further,
+    /// nor does its release.
     pub(crate) fn press(&mut self, point: Point<f64, Logical>) -> bool {
         let is_on_banner = self
             .shown

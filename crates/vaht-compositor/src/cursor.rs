@@ -292,9 +292,10 @@ impl Cursor {
         }
     }
 
-    /// Chooses the picture to show `elapsed` into an animation: reads a
-    /// named cursor from the theme the first time, and goes back to the
-    /// default arrow when the client's own cursor surface is gone.
+    /// Chooses the picture to show `elapsed` into an animation.
+    ///
+    /// It reads a named cursor from the theme the first time, and goes back to
+    /// the default arrow when the client's own cursor surface is gone.
     pub(crate) fn prepare(&mut self, elapsed: Duration) {
         if let CursorImageStatus::Surface(surface) = &self.status
             && !surface.is_alive()
