@@ -26,7 +26,7 @@ impl WindowManager {
         };
         let rule = config.rules.for_window(window, current);
         let ruled_output = rule.output.as_ref().and_then(|output| match output {
-            RuleOutput::Head(number) => self.outputs.head(*number),
+            RuleOutput::Number(number) => self.outputs.numbered(*number),
             RuleOutput::Named(name) => self.outputs.by_name(name),
         });
         let output = ruled_output.unwrap_or_else(|| self.outputs.at(pointer));

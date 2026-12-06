@@ -543,11 +543,11 @@ mod tests {
                 number: NonZeroUsize::MIN,
                 request: TrayRequest::Menu,
             }),
-            Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Head(
+            Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Target(
                 OutputTarget::Next,
             ))),
-            Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Head(
-                OutputTarget::Head(NonZeroUsize::MIN),
+            Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Target(
+                OutputTarget::Number(NonZeroUsize::MIN),
             ))),
             Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Connector(
                 "HDMI-A-1".to_owned(),

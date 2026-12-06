@@ -84,7 +84,7 @@ pub(super) struct GpuDevice {
     /// What its driver needs done differently.
     quirks: GpuQuirks,
     /// Each monitor's output, by the CRTC driving it.
-    pub(super) screens: HashMap<crtc::Handle, Screen>,
+    pub(super) connected: HashMap<crtc::Handle, ConnectedOutput>,
     /// The headsets plugged in, left dark for programs to lease.
     pub(super) headsets: Vec<Headset>,
     /// Its vertical blank events, registered while it lives.
@@ -115,7 +115,7 @@ impl Drop for GpuDevice {
 }
 
 /// One monitor's output.
-pub(super) struct Screen {
+pub(super) struct ConnectedOutput {
     /// What the control thread knows the output by.
     pub(super) key: OutputKey,
     /// Notices frames sent to the monitor late.
@@ -217,7 +217,7 @@ impl GpuDevice {
             scanner: Arc::new(Mutex::new(DrmScanner::new())),
             rescan: Rescan::default(),
             quirks,
-            screens: HashMap::new(),
+            connected: HashMap::new(),
             headsets: Vec::new(),
             _events: events,
         }
@@ -273,7 +273,7 @@ impl GpuDevice {
                 } => {
                     let mode = wanted
                         .iter()
-                        .find(|(name, _)| *name == Screen::connector_name(&connector))
+                        .find(|(name, _)| *name == ConnectedOutput::connector_name(&connector))
                         .map(|(_, mode)| *mode);
                     if let Some(output) = self.connect(connector, crtc, mode, context) {
                         events.push(OutputEvent::Connected(output));
@@ -283,29 +283,29 @@ impl GpuDevice {
                     crtc: Some(crtc), ..
                 } => {
                     self.headsets.retain(|headset| headset.crtc != crtc);
-                    if let Some(mut screen) = self.screens.remove(&crtc) {
-                        if let Some(global) = screen.global.take() {
+                    if let Some(mut connected_output) = self.connected.remove(&crtc) {
+                        if let Some(global) = connected_output.global.take() {
                             context.display.remove_global::<Compositor>(global);
                         }
-                        events.push(OutputEvent::Disconnected(screen.output));
+                        events.push(OutputEvent::Disconnected(connected_output.output));
                     }
                 }
                 DrmScanEvent::Changed { connector, .. } => {
-                    if let Some(screen) = self
-                        .screens
-                        .values_mut()
-                        .find(|screen| screen.connector.handle() == connector.handle())
+                    if let Some(connected_output) =
+                        self.connected.values_mut().find(|connected_output| {
+                            connected_output.connector.handle() == connector.handle()
+                        })
                     {
-                        screen.connector = connector;
-                        screen.set_preferred_mode();
-                        events.push(OutputEvent::Changed(screen.output.clone()));
+                        connected_output.connector = connector;
+                        connected_output.set_preferred_mode();
+                        events.push(OutputEvent::Changed(connected_output.output.clone()));
                     }
                 }
                 DrmScanEvent::Connected {
                     crtc: None,
                     connector,
                 } => tracing::warn!(
-                    connector = Screen::connector_name(&connector),
+                    connector = ConnectedOutput::connector_name(&connector),
                     "no CRTC is free to drive a monitor plugged in"
                 ),
                 DrmScanEvent::Disconnected { crtc: None, .. } => {}
@@ -348,7 +348,7 @@ impl GpuDevice {
             )
         });
         OwnedIdentity {
-            connector: Screen::connector_name(connector),
+            connector: ConnectedOutput::connector_name(connector),
             make,
             model,
             serial,
@@ -357,13 +357,13 @@ impl GpuDevice {
 
     /// Returns every output, for when the device goes away.
     pub(super) fn drain(&mut self, display: &DisplayHandle) -> Vec<OutputEvent> {
-        self.screens
+        self.connected
             .drain()
-            .map(|(_, mut screen)| {
-                if let Some(global) = screen.global.take() {
+            .map(|(_, mut connected_output)| {
+                if let Some(global) = connected_output.global.take() {
                     display.remove_global::<Compositor>(global);
                 }
-                OutputEvent::Disconnected(screen.output)
+                OutputEvent::Disconnected(connected_output.output)
             })
             .collect()
     }
@@ -378,12 +378,12 @@ impl GpuDevice {
         wanted: Option<OutputMode>,
         context: &mut DeviceContext<'_, '_>,
     ) -> Option<Output> {
-        let name = Screen::connector_name(&connector);
+        let name = ConnectedOutput::connector_name(&connector);
         if self.is_non_desktop(connector.handle()) {
             self.add_headset(&connector, crtc, name);
             return None;
         }
-        let modes = Screen::modes_of(&connector);
+        let modes = ConnectedOutput::modes_of(&connector);
         let Some((index, _)) = plan::choose_mode(&modes, wanted) else {
             tracing::warn!(connector = name, "the monitor offers no mode");
             return None;
@@ -409,7 +409,7 @@ impl GpuDevice {
                 edid.serial().unwrap_or_default(),
             )
         });
-        let output = Screen::new_output(
+        let output = ConnectedOutput::new_output(
             name.clone(),
             &connector,
             (make, display_model, serial_number),
@@ -417,7 +417,7 @@ impl GpuDevice {
         let output_mode = OutputModeInfo::from(mode);
         // Every mode the monitor offers, so a program that arranges outputs
         // (wdisplays, wlr-randr) can offer them all.
-        Screen::advertise_modes(&output, &connector);
+        ConnectedOutput::advertise_modes(&output, &connector);
         output.set_preferred(output_mode);
         output.change_current_state(Some(output_mode), None, None, None);
         let planes = self.manager.device().planes(&crtc).ok().map(|mut planes| {
@@ -454,9 +454,9 @@ impl GpuDevice {
             .insert_if_missing_threadsafe(|| Arc::clone(&facts));
         let global = output.create_global::<Compositor>(context.display);
         tracing::info!(connector = name, mode = ?output_mode, "monitor set up");
-        self.screens.insert(
+        self.connected.insert(
             crtc,
-            Screen {
+            ConnectedOutput {
                 key,
                 late_watch: LateWatch::default(),
                 facts,
@@ -611,32 +611,34 @@ impl GpuDevice {
         })
     }
 
-    /// Returns the screen known as `key`.
-    pub(super) fn screen_mut(&mut self, key: OutputKey) -> Option<&mut Screen> {
-        self.screens.values_mut().find(|screen| screen.key == key)
+    /// Returns the connected output known as `key`.
+    pub(super) fn connected_mut(&mut self, key: OutputKey) -> Option<&mut ConnectedOutput> {
+        self.connected
+            .values_mut()
+            .find(|connected_output| connected_output.key == key)
     }
 
-    /// Drops the textures of surfaces that are gone from every screen's.
+    /// Drops the textures of surfaces that are gone from every connected output's.
     pub(super) fn drop_dead_textures(&mut self) {
-        for screen in self.screens.values_mut() {
-            screen.textures.drop_dead();
+        for connected_output in self.connected.values_mut() {
+            connected_output.textures.drop_dead();
         }
     }
 
     /// Changes the colors of the output `key` by `ramps`, or back to normal
     /// without, if it is on this device.
     pub(super) fn set_gamma(&mut self, key: OutputKey, ramps: Option<&GammaRamps>) {
-        let Some((crtc, screen)) = self
-            .screens
+        let Some((crtc, connected_output)) = self
+            .connected
             .iter_mut()
-            .find(|(_, screen)| screen.key == key)
+            .find(|(_, connected_output)| connected_output.key == key)
         else {
             return;
         };
-        let Some(size) = screen.gamma_size else {
+        let Some(size) = connected_output.gamma_size else {
             return;
         };
-        screen.gamma = ramps.cloned();
+        connected_output.gamma = ramps.cloned();
         let ramps = ramps.cloned().unwrap_or_else(|| GammaRamps::identity(size));
         Self::apply_gamma(&self.manager, *crtc, &ramps);
     }
@@ -644,11 +646,13 @@ impl GpuDevice {
     /// Puts the monitors that are meant to be dark out again: after another
     /// program had the GPU they may be lit, as the console left them.
     pub(super) fn keep_dark_screens(&mut self) {
-        for screen in self.screens.values_mut() {
-            if !screen.is_drawn()
-                && let Err(error) = screen.drm_output.with_compositor(DrmCompositor::clear)
+        for connected_output in self.connected.values_mut() {
+            if !connected_output.is_drawn()
+                && let Err(error) = connected_output
+                    .drm_output
+                    .with_compositor(DrmCompositor::clear)
             {
-                tracing::warn!(%error, output = screen.output.name(), "could not keep the monitor off");
+                tracing::warn!(%error, output = connected_output.output.name(), "could not keep the monitor off");
             }
         }
     }
@@ -656,8 +660,8 @@ impl GpuDevice {
     /// Applies the colors night-light tools set again, as after another
     /// program had the GPU.
     pub(super) fn reapply_gamma(&self) {
-        for (crtc, screen) in &self.screens {
-            if let Some(ramps) = &screen.gamma {
+        for (crtc, connected_output) in &self.connected {
+            if let Some(ramps) = &connected_output.gamma {
                 Self::apply_gamma(&self.manager, *crtc, ramps);
             }
         }
@@ -668,59 +672,67 @@ impl GpuDevice {
     /// returns whether that changed what it shows.
     pub(super) fn set_hdr(&mut self, key: OutputKey, request: Option<HdrRequest>) -> bool {
         let device = self.manager.device();
-        let Some(screen) = self.screens.values_mut().find(|screen| screen.key == key) else {
+        let Some(connected_output) = self
+            .connected
+            .values_mut()
+            .find(|connected_output| connected_output.key == key)
+        else {
             return false;
         };
-        let wanted =
-            request
-                .zip(screen.hdr_capability)
-                .map_or(HdrMode::Sdr, |(request, capability)| HdrMode::Hdr {
-                    peak: request.peak.unwrap_or(capability.peak),
-                    sdr_white: request.sdr_white,
-                });
-        if wanted == screen.hdr {
+        let wanted = request.zip(connected_output.hdr_capability).map_or(
+            HdrMode::Sdr,
+            |(request, capability)| HdrMode::Hdr {
+                peak: request.peak.unwrap_or(capability.peak),
+                sdr_white: request.sdr_white,
+            },
+        );
+        if wanted == connected_output.hdr {
             return false;
         }
-        let signal = match (wanted, screen.hdr_capability.as_ref()) {
+        let signal = match (wanted, connected_output.hdr_capability.as_ref()) {
             (HdrMode::Hdr { peak, .. }, Some(capability)) => Some((capability, peak)),
             (HdrMode::Sdr | HdrMode::Hdr { .. }, _) => None,
         };
-        let signaled = hdr::signal(device, screen.connector.handle(), signal);
+        let signaled = hdr::signal(device, connected_output.connector.handle(), signal);
         if let Err(error) = signaled {
-            if screen.hdr_refused != Some(wanted) {
+            if connected_output.hdr_refused != Some(wanted) {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
-                    output = screen.output.name(),
+                    output = connected_output.output.name(),
                     ?wanted,
                     "could not change HDR; trying again each frame"
                 );
-                screen.hdr_refused = Some(wanted);
+                connected_output.hdr_refused = Some(wanted);
             }
             return false;
         }
-        tracing::info!(output = screen.output.name(), ?wanted, "HDR changed");
-        screen.hdr = wanted;
-        screen.hdr_refused = None;
+        tracing::info!(
+            output = connected_output.output.name(),
+            ?wanted,
+            "HDR changed"
+        );
+        connected_output.hdr = wanted;
+        connected_output.hdr_refused = None;
         let description = match wanted {
             HdrMode::Sdr => ImageDescription::SRGB,
             HdrMode::Hdr { peak, sdr_white } => ImageDescription::hdr10(peak, sdr_white),
         };
-        description.set_for_output(&screen.output);
+        description.set_for_output(&connected_output.output);
         // Every pixel's encoding changed: draw everything anew.
-        screen.drm_output.reset_buffers();
+        connected_output.drm_output.reset_buffers();
         true
     }
 
     /// Takes every monitor of this device out of HDR, as vaht leaves.
     pub(super) fn leave_hdr(&mut self) {
         let device = self.manager.device();
-        for screen in self.screens.values_mut() {
-            if std::mem::replace(&mut screen.hdr, HdrMode::Sdr) != HdrMode::Sdr
-                && let Err(error) = hdr::signal(device, screen.connector.handle(), None)
+        for connected_output in self.connected.values_mut() {
+            if std::mem::replace(&mut connected_output.hdr, HdrMode::Sdr) != HdrMode::Sdr
+                && let Err(error) = hdr::signal(device, connected_output.connector.handle(), None)
             {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
-                    output = screen.output.name(),
+                    output = connected_output.output.name(),
                     "could not take the monitor out of HDR"
                 );
             }
@@ -770,14 +782,17 @@ impl GpuDevice {
         (tickets, timing): (&mut PresentationTickets, FrameTiming),
     ) -> Result<DeviceFrames, RenderError> {
         let mut frames = DeviceFrames::default();
-        for (crtc, screen) in &mut self.screens {
-            if screen.global.is_none() || !screen.is_powered || !screen.frames.is_due() {
+        for (crtc, connected_output) in &mut self.connected {
+            if connected_output.global.is_none()
+                || !connected_output.is_powered
+                || !connected_output.frames.is_due()
+            {
                 continue;
             }
-            let Some(picture) = pictures.remove(&screen.key) else {
+            let Some(picture) = pictures.remove(&connected_output.key) else {
                 continue;
             };
-            let drawn = screen.render(renderer, picture, (tickets, timing))?;
+            let drawn = connected_output.render(renderer, picture, (tickets, timing))?;
             if drawn.ticket.is_none() {
                 frames.unchanged.push(*crtc);
             }
@@ -790,9 +805,9 @@ impl GpuDevice {
     /// whether a frame is due. The wait's timer, which calls this, stays
     /// until replaced: a timer is never dropped in its own callback.
     pub(super) fn wait_over(&mut self, crtc: crtc::Handle) -> bool {
-        self.screens
+        self.connected
             .get_mut(&crtc)
-            .is_some_and(|screen| screen.frames.finished())
+            .is_some_and(|connected_output| connected_output.frames.finished())
     }
 
     /// Notes that `crtc`'s frame was shown, as its page flip's `metadata`
@@ -803,19 +818,19 @@ impl GpuDevice {
         crtc: crtc::Handle,
         metadata: Option<&DrmEventMetadata>,
     ) -> (Option<FrameShown>, bool) {
-        let Some(screen) = self.screens.get_mut(&crtc) else {
+        let Some(connected_output) = self.connected.get_mut(&crtc) else {
             return (None, false);
         };
-        let shown = match screen.drm_output.frame_submitted() {
+        let shown = match connected_output.drm_output.frame_submitted() {
             Ok(Some(ticket)) => {
-                let is_variable = screen
+                let is_variable = connected_output
                     .drm_output
                     .with_compositor(|compositor| compositor.vrr_enabled());
                 Some(FrameShown {
                     ticket,
                     time: presentation::shown_at(metadata, presentation::now()),
                     sequence: metadata.map_or(0, |metadata| u64::from(metadata.sequence)),
-                    interval: screen.frame_interval(),
+                    interval: connected_output.frame_interval(),
                     is_variable,
                     kind: presentation::PAGE_FLIP,
                 })
@@ -826,19 +841,19 @@ impl GpuDevice {
                 None
             }
         };
-        screen.facts.set_frame_on_its_way(false);
-        if let Some(queued_at) = screen.queued_at.take() {
+        connected_output.facts.set_frame_on_its_way(false);
+        if let Some(queued_at) = connected_output.queued_at.take() {
             tracing::trace!(
-                output = screen.output.name(),
+                output = connected_output.output.name(),
                 after = ?queued_at.elapsed(),
                 "frame shown"
             );
         }
-        (shown, screen.frames.finished())
+        (shown, connected_output.frames.finished())
     }
 }
 
-impl Screen {
+impl ConnectedOutput {
     /// Notes at `now` that a frame is due, if one is and it was not known.
     pub(super) fn note_due(&mut self, now: Instant) {
         if self.is_drawn() && self.frames.is_due() {
@@ -1192,7 +1207,7 @@ mod tests {
             size: (width, height).into(),
             refresh,
         };
-        Screen::advertise(
+        ConnectedOutput::advertise(
             &output,
             [
                 mode(1920, 1080, 60_000),

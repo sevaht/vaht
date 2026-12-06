@@ -86,7 +86,7 @@ impl Compositor {
     pub(crate) fn taskbar_output_named(&self, target: &TaskbarOutput) -> Option<String> {
         let head = match target {
             TaskbarOutput::Connector(connector) => return Some(connector.clone()),
-            TaskbarOutput::Head(head) => *head,
+            TaskbarOutput::Target(head) => *head,
         };
         let areas = Self::bare_output_areas(&self.outputs);
         let from = areas.at(Outputs::geometry(self.taskbar_output()).loc);

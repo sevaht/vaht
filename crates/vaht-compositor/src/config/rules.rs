@@ -102,7 +102,7 @@ struct Rule {
 pub(crate) enum RuleOutput {
     /// The head with this number, from 1, left to right then top to
     /// bottom (Fluxbox's `[Head]`).
-    Head(NonZeroUsize),
+    Number(NonZeroUsize),
     /// The output on the connector of this name, such as `DP-1`.
     Named(String),
 }

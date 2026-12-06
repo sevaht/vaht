@@ -251,7 +251,7 @@ impl DrmGpu {
     fn open_device(&mut self, node: DrmNode, fd: DrmDeviceFd) -> Result<(), OpenDeviceError> {
         // Smithay can blank every connector, plane and CRTC with one atomic
         // commit as it opens the device. On NVIDIA's driver that commit took
-        // ten seconds with three screens lit (the console's), and none of
+        // ten seconds with three outputs lit (the console's), and none of
         // them showed vaht until it was done. Each output is modeset by its
         // own first commit anyway, so the blanking is left out; an output
         // vaht does not light may go on showing what it showed before.
@@ -491,9 +491,9 @@ impl DrmGpu {
         self.is_active = false;
         for device in self.devices.values_mut() {
             device.manager.pause();
-            for screen in device.screens.values_mut() {
-                screen.frames.reset();
-                screen.throttle = None;
+            for connected_output in device.connected.values_mut() {
+                connected_output.frames.reset();
+                connected_output.throttle = None;
             }
         }
     }
@@ -601,8 +601,8 @@ impl DrmGpu {
     fn want_frame(&mut self) {
         let now = Instant::now();
         for device in self.devices.values_mut() {
-            for screen in device.screens.values_mut() {
-                screen.note_due(now);
+            for connected_output in device.connected.values_mut() {
+                connected_output.note_due(now);
             }
         }
         if !self.is_active {
@@ -623,9 +623,11 @@ impl DrmGpu {
         let mut due: Vec<OutputKey> = self
             .devices
             .values()
-            .flat_map(|device| device.screens.values())
-            .filter(|screen| screen.is_drawn() && screen.frames.is_due())
-            .map(|screen| screen.key)
+            .flat_map(|device| device.connected.values())
+            .filter(|connected_output| {
+                connected_output.is_drawn() && connected_output.frames.is_due()
+            })
+            .map(|connected_output| connected_output.key)
             .collect();
         due.sort();
         due
@@ -666,9 +668,9 @@ impl DrmGpu {
     fn scene_changed(&mut self) {
         let mut is_any_due = false;
         for device in self.devices.values_mut() {
-            for screen in device.screens.values_mut() {
-                is_any_due |= screen.frames.request();
-                is_any_due |= screen.frames.is_due();
+            for connected_output in device.connected.values_mut() {
+                is_any_due |= connected_output.frames.request();
+                is_any_due |= connected_output.frames.is_due();
             }
         }
         if is_any_due {
@@ -745,8 +747,8 @@ impl DrmGpu {
             // control thread, which has told us of it, would not say so
             // again and the picture would stop for good.
             for device in self.devices.values_mut() {
-                for screen in device.screens.values_mut() {
-                    screen.frames.request();
+                for connected_output in device.connected.values_mut() {
+                    connected_output.frames.request();
                 }
             }
         }
@@ -772,18 +774,18 @@ impl DrmGpu {
         (handle, ledger): (&LoopHandle<'static, Self>, &ResourceLedger),
     ) {
         let node = device.node;
-        let Some(screen) = device.screens.get_mut(&crtc) else {
+        let Some(connected_output) = device.connected.get_mut(&crtc) else {
             return;
         };
         match Timer::once(
             handle,
             ledger,
-            screen.frame_interval(),
+            connected_output.frame_interval(),
             move |gpu: &mut Self| {
                 gpu.wait_over(node, crtc);
             },
         ) {
-            Ok(timer) => screen.throttle = Some(timer),
+            Ok(timer) => connected_output.throttle = Some(timer),
             Err(error) => tracing::warn!(%error, "could not wait for the next frame"),
         }
     }
@@ -800,7 +802,11 @@ impl DrmGpu {
         let Some(device) = self.devices.get_mut(&node) else {
             return;
         };
-        let Some(key) = device.screens.get(&crtc).map(|screen| screen.key) else {
+        let Some(key) = device
+            .connected
+            .get(&crtc)
+            .map(|connected_output| connected_output.key)
+        else {
             return;
         };
         let (shown, is_due) = device.frame_shown(crtc, metadata);
@@ -816,7 +822,11 @@ impl DrmGpu {
         let Some(device) = self.devices.get_mut(&node) else {
             return;
         };
-        let Some(key) = device.screens.get(&crtc).map(|screen| screen.key) else {
+        let Some(key) = device
+            .connected
+            .get(&crtc)
+            .map(|connected_output| connected_output.key)
+        else {
             return;
         };
         let is_due = device.wait_over(crtc);
@@ -922,13 +932,13 @@ impl DrmGpu {
         }
     }
 
-    /// Returns the device and screen of the output `key`.
+    /// Returns the device and connected output of the output `key`.
     fn screen_of(&mut self, key: OutputKey) -> Option<(&mut GpuDevice, crtc::Handle)> {
         self.devices.values_mut().find_map(|device| {
             let crtc = device
-                .screens
+                .connected
                 .iter()
-                .find(|(_, screen)| screen.key == key)
+                .find(|(_, connected_output)| connected_output.key == key)
                 .map(|(crtc, _)| *crtc)?;
             Some((device, crtc))
         })
@@ -940,9 +950,9 @@ impl DrmGpu {
         let mut refused = None;
         for device in self.devices.values_mut() {
             let render_node = device.render_node.unwrap_or(primary);
-            if let Some(screen) = device.screen_mut(key)
+            if let Some(connected_output) = device.connected_mut(key)
                 && let Ok(mut renderer) = self.gpus.single_renderer(&render_node)
-                && let Err(mode) = screen.set_mode(wanted, &mut renderer)
+                && let Err(mode) = connected_output.set_mode(wanted, &mut renderer)
             {
                 refused = Some(mode);
             }
@@ -972,9 +982,9 @@ impl RenderWork for DrmGpu {
             RenderRequest::SetEnabled { key, is_enabled } => {
                 let display = self.display.clone();
                 if let Some((device, crtc)) = self.screen_of(key)
-                    && let Some(screen) = device.screens.get_mut(&crtc)
+                    && let Some(connected_output) = device.connected.get_mut(&crtc)
                 {
-                    screen.set_enabled(is_enabled, &display);
+                    connected_output.set_enabled(is_enabled, &display);
                 }
                 if is_enabled {
                     self.want_frame();
@@ -982,9 +992,9 @@ impl RenderWork for DrmGpu {
             }
             RenderRequest::SetPower { key, is_on } => {
                 if let Some((device, crtc)) = self.screen_of(key)
-                    && let Some(screen) = device.screens.get_mut(&crtc)
+                    && let Some(connected_output) = device.connected.get_mut(&crtc)
                 {
-                    screen.set_powered(is_on);
+                    connected_output.set_powered(is_on);
                 }
                 self.want_frame();
             }
@@ -996,9 +1006,9 @@ impl RenderWork for DrmGpu {
             }
             RenderRequest::SetVrr { key, vrr, top } => {
                 if let Some((device, crtc)) = self.screen_of(key)
-                    && let Some(screen) = device.screens.get_mut(&crtc)
+                    && let Some(connected_output) = device.connected.get_mut(&crtc)
                 {
-                    screen.set_vrr(vrr, top);
+                    connected_output.set_vrr(vrr, top);
                 }
             }
             RenderRequest::SetHdr { key, request } => {

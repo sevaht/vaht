@@ -32,6 +32,10 @@ target. A ★ marks features it actually uses.
 | Use | Not | Meaning |
 |---|---|---|
 | **output** | head, monitor, screen | A display vaht draws to |
+| **output number** | head | An output's place among the outputs, from 1, left to right then top to bottom: what a rule's `output = 2` and `send-to-output 2` name. "Head" is Fluxbox's word, kept only in the importer's input (`[Head]`) and in the wlr-output-management protocol's own names |
+| **connected output** | screen | The DRM side of an output: a connector, its mode, and the surfaces composed for it (`ConnectedOutput` in the DRM backend) |
+| **toplevel** | window | Only where a protocol says it (`xdg_toplevel`, `ext-foreign-toplevel`); everywhere else, a window |
+| **`Rectangle`, `Rect`** | | `Rectangle` is Smithay's, in the compositor's logical or physical space; `Rect` is `vaht-ui`'s, in unsigned panel pixels, which has no Smithay in it. They are kept apart on purpose |
 | **window** | view, client, frame | A managed toplevel, X11 or Wayland |
 | **frame** | decoration | What vaht draws around a window: titlebar, buttons, border, handle |
 | **minimize** | iconify | Hide a window to the taskbar |

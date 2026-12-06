@@ -1,4 +1,4 @@
-//! Running without a screen: frames are drawn in memory by the software
+//! Running without a display: frames are drawn in memory by the software
 //! renderer on the render thread, paced like a 60 Hz display, on one output
 //! or as many as [`HeadlessBackend::OUTPUTS_VARIABLE`] asks for.
 //!
@@ -37,7 +37,7 @@ pub(crate) struct HeadlessBackend {
     /// The thread that draws.
     thread: RenderThread,
     /// The outputs, in the order found; at least one at start.
-    screens: Vec<Screen>,
+    held_outputs: Vec<HeadlessOutput>,
     /// The key the next output gets.
     next_key: u32,
     /// The watch on the outputs file, when one names the outputs.
@@ -57,7 +57,7 @@ pub(crate) struct HeadlessBackend {
 }
 
 /// One in-memory output.
-struct Screen {
+struct HeadlessOutput {
     /// The output clients see.
     output: Output,
     /// What the render thread knows it by.
@@ -117,7 +117,7 @@ impl HeadlessBackend {
         });
         let mut backend = Self {
             thread,
-            screens: Vec::new(),
+            held_outputs: Vec::new(),
             next_key: 0,
             _output_file_watch: output_file,
             display: display.clone(),
@@ -129,7 +129,7 @@ impl HeadlessBackend {
         for (name, size) in list.outputs() {
             backend.add_screen(name.clone(), *size);
         }
-        if backend.screens.is_empty() {
+        if backend.held_outputs.is_empty() {
             backend.add_screen("HEADLESS-1".to_owned(), Self::DEFAULT_SIZE.into());
         }
         Ok(backend)
@@ -140,14 +140,14 @@ impl HeadlessBackend {
     fn add_screen(&mut self, name: String, size: Size<i32, Physical>) -> Output {
         let key = OutputKey::new(self.next_key);
         self.next_key += 1;
-        let screen = Screen::new(name, key, size, &self.display);
-        let output = screen.output.clone();
+        let held_output = HeadlessOutput::new(name, key, size, &self.display);
+        let output = held_output.output.clone();
         self.thread.send(RenderRequest::AddOutput {
             key,
             size,
             refresh: Self::REFRESH_MILLIHERTZ,
         });
-        self.screens.push(screen);
+        self.held_outputs.push(held_output);
         output
     }
 
@@ -194,12 +194,14 @@ impl HeadlessBackend {
     /// start.
     pub(crate) fn outputs(&self) -> Outputs {
         let (first, rest) = self
-            .screens
+            .held_outputs
             .split_first()
             .expect("the headless backend starts with an output");
         Outputs::in_a_row(
             first.output.clone(),
-            rest.iter().map(|screen| screen.output.clone()).collect(),
+            rest.iter()
+                .map(|held_output| held_output.output.clone())
+                .collect(),
         )
     }
 
@@ -208,42 +210,43 @@ impl HeadlessBackend {
     pub(crate) fn reread_output_file(&mut self, path: &Path) -> Vec<OutputEvent> {
         let list = Self::read_output_file(path);
         let current: Vec<_> = self
-            .screens
+            .held_outputs
             .iter()
-            .map(|screen| (screen.output.name(), screen.preferred))
+            .map(|held_output| (held_output.output.name(), held_output.preferred))
             .collect();
         let changes = list.changes_from(&current);
         let mut events = Vec::new();
         for name in &changes.removed {
             if let Some(index) = self
-                .screens
+                .held_outputs
                 .iter()
-                .position(|screen| screen.output.name() == *name)
+                .position(|held_output| held_output.output.name() == *name)
             {
-                let mut screen = self.screens.remove(index);
-                if let Some(global) = screen.global.take() {
+                let mut held_output = self.held_outputs.remove(index);
+                if let Some(global) = held_output.global.take() {
                     self.display.remove_global::<Compositor>(global);
                 }
-                self.thread.send(RenderRequest::RemoveOutput(screen.key));
-                events.push(OutputEvent::Disconnected(screen.output));
+                self.thread
+                    .send(RenderRequest::RemoveOutput(held_output.key));
+                events.push(OutputEvent::Disconnected(held_output.output));
             }
         }
         for (name, size) in changes.added {
             events.push(OutputEvent::Connected(self.add_screen(name, size)));
         }
         for (name, size) in changes.resized {
-            if let Some(screen) = self
-                .screens
+            if let Some(held_output) = self
+                .held_outputs
                 .iter_mut()
-                .find(|screen| screen.output.name() == name)
+                .find(|held_output| held_output.output.name() == name)
             {
-                screen.preferred = size;
+                held_output.preferred = size;
                 let mode = Mode {
                     size,
                     refresh: Self::REFRESH_MILLIHERTZ,
                 };
-                screen.output.set_preferred(mode);
-                events.push(OutputEvent::Changed(screen.output.clone()));
+                held_output.output.set_preferred(mode);
+                events.push(OutputEvent::Changed(held_output.output.clone()));
             }
         }
         events
@@ -281,8 +284,8 @@ impl HeadlessBackend {
             let outputs = keys
                 .into_iter()
                 .filter_map(|key| {
-                    let screen = self.screen_by_key(key)?;
-                    crate::render::frame_input(source, &screen.output, key)
+                    let held_output = self.held_output_by_key(key)?;
+                    crate::render::frame_input(source, &held_output.output, key)
                 })
                 .collect();
             self.thread.send(RenderRequest::Frame { frame, outputs });
@@ -293,7 +296,8 @@ impl HeadlessBackend {
     /// Returns what a drawn frame says, as a pass.
     pub(crate) fn drawn(&self, done: FrameDone) -> RenderPass {
         RenderPass::of(done, |key| {
-            self.screen_by_key(key).map(|screen| screen.output.clone())
+            self.held_output_by_key(key)
+                .map(|held_output| held_output.output.clone())
         })
     }
 
@@ -341,40 +345,42 @@ impl HeadlessBackend {
     /// Puts `output`'s pretend monitor to sleep (`is_on` false) or wakes
     /// it: asleep, it is not drawn, and nothing on it is told to draw.
     pub(crate) fn set_power(&mut self, output: &Output, is_on: bool) {
-        if let Some(screen) = self.screen_mut(output) {
-            let key = screen.key;
+        if let Some(held_output) = self.held_output_mut(output) {
+            let key = held_output.key;
             self.thread.send(RenderRequest::SetPower { key, is_on });
         }
     }
 
-    /// Returns the screen `output` is.
-    fn screen_mut(&mut self, output: &Output) -> Option<&mut Screen> {
-        self.screens
+    /// Returns the headless output state of `output`.
+    fn held_output_mut(&mut self, output: &Output) -> Option<&mut HeadlessOutput> {
+        self.held_outputs
             .iter_mut()
-            .find(|screen| screen.output == *output)
+            .find(|held_output| held_output.output == *output)
     }
 
-    /// Returns the screen the render thread knows as `key`.
-    fn screen_by_key(&self, key: OutputKey) -> Option<&Screen> {
-        self.screens.iter().find(|screen| screen.key == key)
+    /// Returns the output the render thread knows as `key`.
+    fn held_output_by_key(&self, key: OutputKey) -> Option<&HeadlessOutput> {
+        self.held_outputs
+            .iter()
+            .find(|held_output| held_output.key == key)
     }
 }
 
 impl OutputControl for HeadlessBackend {
     fn set_enabled(&mut self, output: &Output, is_enabled: bool) {
         let display = self.display.clone();
-        let Some(screen) = self.screen_mut(output) else {
+        let Some(held_output) = self.held_output_mut(output) else {
             return;
         };
-        match (is_enabled, screen.global.take()) {
+        match (is_enabled, held_output.global.take()) {
             (true, None) => {
-                screen.global = Some(output.create_global::<Compositor>(&display));
+                held_output.global = Some(output.create_global::<Compositor>(&display));
             }
             (false, Some(global)) => display.remove_global::<Compositor>(global),
-            (true, Some(global)) => screen.global = Some(global),
+            (true, Some(global)) => held_output.global = Some(global),
             (false, None) => {}
         }
-        let key = screen.key;
+        let key = held_output.key;
         self.thread
             .send(RenderRequest::SetEnabled { key, is_enabled });
     }
@@ -384,10 +390,10 @@ impl OutputControl for HeadlessBackend {
     }
 
     fn set_mode(&mut self, output: &Output, mode: Option<OutputMode>) {
-        let Some(screen) = self.screen_mut(output) else {
+        let Some(held_output) = self.held_output_mut(output) else {
             return;
         };
-        let size = mode.map_or(screen.preferred, |mode| {
+        let size = mode.map_or(held_output.preferred, |mode| {
             Size::from((mode.width, mode.height))
         });
         let refresh = mode
@@ -397,7 +403,7 @@ impl OutputControl for HeadlessBackend {
         if output.current_mode() == Some(wanted) {
             return;
         }
-        let key = screen.key;
+        let key = held_output.key;
         output.add_mode(wanted);
         output.change_current_state(Some(wanted), None, None, None);
         self.thread
@@ -405,7 +411,7 @@ impl OutputControl for HeadlessBackend {
     }
 }
 
-impl Screen {
+impl HeadlessOutput {
     /// Creates the output `name` of `size` and advertises it on `display`.
     fn new(
         name: String,
@@ -443,7 +449,7 @@ impl fmt::Debug for HeadlessBackend {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("HeadlessBackend")
-            .field("screens", &self.screens.len())
+            .field("held_outputs", &self.held_outputs.len())
             .finish_non_exhaustive()
     }
 }

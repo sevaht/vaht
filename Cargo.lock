@@ -4594,6 +4594,7 @@ dependencies = [
  "tempfile",
  "toml",
  "vaht-ipc",
+ "xdg",
 ]
 
 [[package]]

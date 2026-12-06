@@ -201,7 +201,7 @@ impl TrayRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TaskbarOutput {
     /// A head, from the taskbar's output as `send-to-output` counts them.
-    Head(OutputTarget),
+    Target(OutputTarget),
     /// The output on this connector.
     Connector(String),
 }
@@ -213,14 +213,14 @@ impl TaskbarOutput {
             "" => Err(
                 "`taskbar-to-output` takes next, previous, a head from 1 or a connector".to_owned(),
             ),
-            "next" => Ok(Self::Head(OutputTarget::Next)),
-            "previous" => Ok(Self::Head(OutputTarget::Previous)),
+            "next" => Ok(Self::Target(OutputTarget::Next)),
+            "previous" => Ok(Self::Target(OutputTarget::Previous)),
             connector if connector.contains(char::is_whitespace) => {
                 Err(format!("`{connector}` is not an output's connector"))
             }
             other => Ok(other.parse::<NonZeroUsize>().map_or_else(
                 |_connector| Self::Connector(other.to_owned()),
-                |head| Self::Head(OutputTarget::Head(head)),
+                |head| Self::Target(OutputTarget::Number(head)),
             )),
         }
     }
@@ -229,9 +229,9 @@ impl TaskbarOutput {
 impl fmt::Display for TaskbarOutput {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Head(OutputTarget::Next) => formatter.write_str("next"),
-            Self::Head(OutputTarget::Previous) => formatter.write_str("previous"),
-            Self::Head(OutputTarget::Head(head)) => head.fmt(formatter),
+            Self::Target(OutputTarget::Next) => formatter.write_str("next"),
+            Self::Target(OutputTarget::Previous) => formatter.write_str("previous"),
+            Self::Target(OutputTarget::Number(head)) => head.fmt(formatter),
             Self::Connector(connector) => formatter.write_str(connector),
         }
     }
@@ -769,7 +769,7 @@ impl WindowManagerAction {
                 "previous" => Ok(Self::SendToOutput(OutputTarget::Previous)),
                 head => head
                     .parse::<NonZeroUsize>()
-                    .map(|head| Self::SendToOutput(OutputTarget::Head(head)))
+                    .map(|head| Self::SendToOutput(OutputTarget::Number(head)))
                     .map_err(|_not_a_head| {
                         format!(
                             "`send-to-output` takes next, previous or a head from 1, \
@@ -863,7 +863,7 @@ impl fmt::Display for WindowManagerAction {
             Self::SendToOutput(OutputTarget::Previous) => {
                 formatter.write_str("send-to-output previous")
             }
-            Self::SendToOutput(OutputTarget::Head(head)) => {
+            Self::SendToOutput(OutputTarget::Number(head)) => {
                 write!(formatter, "send-to-output {head}")
             }
         }

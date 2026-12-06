@@ -14,12 +14,9 @@ pub fn configuration_directory(directory: Option<&Path>) -> Result<PathBuf> {
     if let Some(directory) = directory {
         return Ok(directory.to_path_buf());
     }
-    let variable = |name| std::env::var_os(name).filter(|value| !value.is_empty());
-    let base = variable("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| variable("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .context("neither XDG_CONFIG_HOME nor HOME says where the configuration is")?;
-    Ok(base.join("vaht"))
+    xdg::BaseDirectories::with_prefix("vaht")
+        .get_config_home()
+        .context("neither XDG_CONFIG_HOME nor HOME says where the configuration is")
 }
 
 /// Returns the `audio` patterns of the profile `profile` in the text of

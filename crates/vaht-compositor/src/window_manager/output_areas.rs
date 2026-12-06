@@ -22,7 +22,7 @@ pub(crate) enum OutputTarget {
     /// The head before, before the first the last.
     Previous,
     /// The head with this number, from 1.
-    Head(NonZeroUsize),
+    Number(NonZeroUsize),
 }
 
 /// Each output's areas, the primary output's first.
@@ -67,7 +67,7 @@ impl OutputAreas {
 
     /// Returns the areas of head `number`, from 1 left to right and then
     /// top to bottom, if there is one.
-    pub(crate) fn head(&self, number: NonZeroUsize) -> Option<OutputArea> {
+    pub(crate) fn numbered(&self, number: NonZeroUsize) -> Option<OutputArea> {
         self.heads().get(number.get() - 1).copied()
     }
 
@@ -171,7 +171,7 @@ impl OutputAreas {
         let chosen = match target {
             OutputTarget::Next => (index + 1) % count,
             OutputTarget::Previous => (index + count - 1) % count,
-            OutputTarget::Head(number) => number.get() - 1,
+            OutputTarget::Number(number) => number.get() - 1,
         };
         heads.get(chosen).copied()
     }
@@ -313,7 +313,7 @@ mod tests {
             "wraps"
         );
         assert_eq!(outputs.target(left, OutputTarget::Previous), Some(right));
-        let head = |number| OutputTarget::Head(NonZeroUsize::new(number).expect("not 0"));
+        let head = |number| OutputTarget::Number(NonZeroUsize::new(number).expect("not 0"));
         assert_eq!(outputs.target(right, head(1)), Some(left));
         assert_eq!(outputs.target(right, head(3)), None);
     }
