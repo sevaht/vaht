@@ -111,9 +111,9 @@ pub(crate) fn signal(
     let mut colorspace = None;
     let mut metadata = None;
     for (&handle, _) in properties.iter() {
-        let info = device.get_property(handle)?;
-        match info.name().to_bytes() {
-            b"Colorspace" => colorspace = Some((handle, info)),
+        let property = device.get_property(handle)?;
+        match property.name().to_bytes() {
+            b"Colorspace" => colorspace = Some((handle, property)),
             b"HDR_OUTPUT_METADATA" => metadata = Some(handle),
             _ => {}
         }

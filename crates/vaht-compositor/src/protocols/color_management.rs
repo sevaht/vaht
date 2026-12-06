@@ -94,9 +94,9 @@ impl ColorManagement {
     /// Tells each information object asked for what its description is:
     /// after the clients' requests are dispatched, since that destroys it.
     pub(crate) fn describe_asked(&mut self) {
-        for (info, description) in self.undescribed.drain(..) {
-            if info.is_alive() {
-                describe(&info, &description);
+        for (info_object, description) in self.undescribed.drain(..) {
+            if info_object.is_alive() {
+                describe(&info_object, &description);
             }
         }
     }
@@ -428,31 +428,33 @@ fn ready_description(
     object.ready(description.identity());
 }
 
-/// Tells `info` what `description` is, then that that is all.
-fn describe(info: &WpImageDescriptionInfoV1, description: &ImageDescription) {
+/// Tells `info_object` what `description` is, then that that is all.
+fn describe(info_object: &WpImageDescriptionInfoV1, description: &ImageDescription) {
     let [rx, ry, gx, gy, bx, by, wx, wy] = primaries_numbers(description.primaries);
-    info.primaries(rx, ry, gx, gy, bx, by, wx, wy);
+    info_object.primaries(rx, ry, gx, gy, bx, by, wx, wy);
     if let Some(named) = NAMED_PRIMARIES
         .iter()
         .find(|named| primaries_named(**named) == Some(description.primaries))
     {
-        info.primaries_named(*named);
+        info_object.primaries_named(*named);
     }
     match description.transfer {
-        TransferFunction::Srgb => info.tf_named(wp_color_manager_v1::TransferFunction::Srgb),
+        TransferFunction::Srgb => info_object.tf_named(wp_color_manager_v1::TransferFunction::Srgb),
         TransferFunction::Linear => {
-            info.tf_named(wp_color_manager_v1::TransferFunction::ExtLinear);
+            info_object.tf_named(wp_color_manager_v1::TransferFunction::ExtLinear);
         }
-        TransferFunction::Pq => info.tf_named(wp_color_manager_v1::TransferFunction::St2084Pq),
-        TransferFunction::Power(exponent) => info.tf_power(whole(exponent * 10_000.0)),
+        TransferFunction::Pq => {
+            info_object.tf_named(wp_color_manager_v1::TransferFunction::St2084Pq);
+        }
+        TransferFunction::Power(exponent) => info_object.tf_power(whole(exponent * 10_000.0)),
     }
     let luminances = description.luminances;
     let min = whole(luminances.min * 10_000.0);
-    info.luminances(min, whole(luminances.max), whole(luminances.reference));
-    info.target_primaries(rx, ry, gx, gy, bx, by, wx, wy);
+    info_object.luminances(min, whole(luminances.max), whole(luminances.reference));
+    info_object.target_primaries(rx, ry, gx, gy, bx, by, wx, wy);
     let peak = description.target_peak.unwrap_or(luminances.max);
-    info.target_luminance(min, whole(peak));
-    info.done();
+    info_object.target_luminance(min, whole(peak));
+    info_object.done();
 }
 
 impl GlobalDispatch<WpColorManagerV1, ()> for Compositor {
@@ -901,7 +903,7 @@ impl Dispatch<WpImageDescriptionV1, ImageDescriptionObject> for Compositor {
         data_init: &mut DataInit<'_, Self>,
     ) {
         if let wp_image_description_v1::Request::GetInformation { information } = request {
-            let info = data_init.init(information, ());
+            let info_object = data_init.init(information, ());
             if data.is_informative {
                 // `done` destroys the object, which the server cannot do
                 // while still dispatching the request that made it.
@@ -909,7 +911,7 @@ impl Dispatch<WpImageDescriptionV1, ImageDescriptionObject> for Compositor {
                     .protocols
                     .color_management
                     .undescribed
-                    .push((info, data.description));
+                    .push((info_object, data.description));
             } else {
                 resource.post_error(
                     wp_image_description_v1::Error::NoInformation,

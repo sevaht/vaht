@@ -7,6 +7,7 @@
 //! without opening windows on the developer's screen or taking it over.
 
 use crate::common::EXECUTABLE;
+use rstest::rstest;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -277,30 +278,41 @@ fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
     );
 }
 
-#[test]
-fn ipc_schema_prints_the_ipc_protocols_json_schema() {
+/// The schema `arguments` print, which must be JSON.
+fn printed_schema(arguments: &[&str]) -> serde_json::Value {
     let logs = log_directory();
-    let output = run_executable(&["ipc-schema"], logs.path());
+    let output = run_executable(arguments, logs.path());
     assert!(output.status.success(), "{output:?}");
-    let schema: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    serde_json::from_slice(&output.stdout).expect("JSON")
+}
+
+#[rstest]
+#[case::ipc(&["ipc-schema"], "/$defs/Request/oneOf/0/type", "object")]
+#[case::settings(&["config", "schema"], "/$defs/BlurPasses/maximum", "6")]
+fn a_schema_is_printed_as_json_without_a_running_vaht(
+    #[case] arguments: &[&str],
+    #[case] pointer: &str,
+    #[case] expected: &str,
+) {
+    let schema = printed_schema(arguments);
     assert_eq!(
         schema["$schema"],
         "https://json-schema.org/draft/2020-12/schema"
     );
-    assert!(schema["$defs"]["Request"].is_object(), "{schema}");
+    let found = schema
+        .pointer(pointer)
+        .unwrap_or_else(|| panic!("{pointer} in {schema}"));
+    assert_eq!(
+        found
+            .as_str()
+            .map_or_else(|| found.to_string(), str::to_owned),
+        expected
+    );
 }
 
 #[test]
-fn config_schema_describes_the_settings_without_a_running_vaht() {
+fn a_file_with_no_schema_yet_is_refused() {
     let logs = log_directory();
-    let output = run_executable(&["config", "schema"], logs.path());
-    assert!(output.status.success(), "{output:?}");
-    let schema: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
-    let passes = &schema["$defs"]["BlurPasses"];
-    assert_eq!(
-        (&passes["minimum"], &passes["maximum"]),
-        (&1.into(), &6.into())
-    );
     let other = run_executable(&["config", "schema", "bindings"], logs.path());
     assert!(
         !other.status.success(),

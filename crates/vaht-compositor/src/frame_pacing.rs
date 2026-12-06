@@ -194,4 +194,26 @@ mod tests {
         );
         assert_eq!(wake_in(Duration::ZERO, now, interval), Duration::ZERO);
     }
+
+    proptest::proptest! {
+        #[test]
+        fn waking_then_waiting_reaches_one_refresh_before_the_deadline(
+            deadline in 0u64..1_000_000,
+            now in 0u64..1_000_000,
+            interval in 1u64..1_000,
+        ) {
+            let (deadline, now, interval) = (
+                Duration::from_millis(deadline),
+                Duration::from_millis(now),
+                Duration::from_millis(interval),
+            );
+            let wait = wake_in(deadline, now, interval);
+            // Never later than the refresh before the deadline, unless that
+            // moment has passed, when the wait is nothing.
+            proptest::prop_assert!(
+                now + wait <= deadline.saturating_sub(interval).max(now)
+            );
+            proptest::prop_assert_eq!(wait == Duration::ZERO, now + interval >= deadline);
+        }
+    }
 }

@@ -228,4 +228,14 @@ mod tests {
             assert!(text.parse::<Color>().is_err(), "{text:?} parsed");
         }
     }
+
+    proptest::proptest! {
+        #[test]
+        fn a_color_written_reads_back_the_same(
+            red in 0u8..=255, green in 0u8..=255, blue in 0u8..=255, alpha in 0u8..=255,
+        ) {
+            let color = Color::rgba(red, green, blue, alpha);
+            proptest::prop_assert_eq!(color.to_string().parse(), Ok(color));
+        }
+    }
 }

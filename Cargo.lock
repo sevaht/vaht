@@ -4667,6 +4667,7 @@ dependencies = [
  "clap_mangen",
  "cosmic-text",
  "log",
+ "rstest",
  "serde_json",
  "smithay",
  "tempfile",
@@ -4812,6 +4813,7 @@ version = "0.1.0"
 dependencies = [
  "cosmic-text",
  "image",
+ "proptest",
  "resvg",
  "rstest",
  "schemars",

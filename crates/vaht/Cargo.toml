@@ -36,6 +36,7 @@ xdg.workspace = true
 calloop.workspace = true
 cosmic-text.workspace = true
 log.workspace = true
+rstest.workspace = true
 serde_json.workspace = true
 smithay.workspace = true
 tempfile.workspace = true

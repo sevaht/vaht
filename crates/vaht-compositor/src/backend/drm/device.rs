@@ -339,12 +339,12 @@ impl GpuDevice {
     /// Returns what identifies the monitor on `connector`: its name, and
     /// what its EDID says of the display.
     fn identity_of(&self, connector: &connector::Info) -> OwnedIdentity {
-        let info = display_info::for_connector(self.manager.device(), connector.handle());
-        let (make, model, serial) = info.map_or_else(Default::default, |info| {
+        let display = display_info::for_connector(self.manager.device(), connector.handle());
+        let (make, model, serial) = display.map_or_else(Default::default, |edid| {
             (
-                info.make().unwrap_or_default(),
-                info.model().unwrap_or_default(),
-                info.serial().unwrap_or_default(),
+                edid.make().unwrap_or_default(),
+                edid.model().unwrap_or_default(),
+                edid.serial().unwrap_or_default(),
             )
         });
         OwnedIdentity {
@@ -389,10 +389,10 @@ impl GpuDevice {
             return None;
         };
         let mode = connector.modes()[index];
-        let info = display_info::for_connector(self.manager.device(), connector.handle());
-        let hdr_capability = info.as_ref().and_then(|info| {
-            let metadata = info.hdr_static_metadata();
-            let takes_hdr10 = metadata.pq && info.supported_signal_colorimetry().bt2020_rgb;
+        let display = display_info::for_connector(self.manager.device(), connector.handle());
+        let hdr_capability = display.as_ref().and_then(|edid| {
+            let metadata = edid.hdr_static_metadata();
+            let takes_hdr10 = metadata.pq && edid.supported_signal_colorimetry().bt2020_rgb;
             HdrCapability::of(
                 takes_hdr10,
                 [
@@ -402,11 +402,11 @@ impl GpuDevice {
                 ],
             )
         });
-        let (make, display_model, serial_number) = info.map_or_else(Default::default, |info| {
+        let (make, display_model, serial_number) = display.map_or_else(Default::default, |edid| {
             (
-                info.make().unwrap_or_default(),
-                info.model().unwrap_or_default(),
-                info.serial().unwrap_or_default(),
+                edid.make().unwrap_or_default(),
+                edid.model().unwrap_or_default(),
+                edid.serial().unwrap_or_default(),
             )
         });
         let output = Screen::new_output(

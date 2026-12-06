@@ -98,4 +98,29 @@ mod tests {
             expected
         );
     }
+
+    proptest::proptest! {
+        #[test]
+        fn every_occurrence_is_logged_or_counted_in_the_next_one_logged(
+            gap in 1u64..1_000,
+            steps in proptest::collection::vec(0u64..2_000, 1..60),
+        ) {
+            let start = Instant::now();
+            let mut limit = RateLimit::new(milliseconds(gap));
+            let mut at = start;
+            let (mut logged, mut counted) = (0u32, 0u32);
+            for step in &steps {
+                at += milliseconds(*step);
+                if let Some(skipped) = limit.note(at) {
+                    logged += 1;
+                    counted += skipped;
+                }
+            }
+            // The occurrences still held back were not yet reported.
+            let held_back = limit.skipped;
+            let total = u32::try_from(steps.len()).expect("a short list");
+            proptest::prop_assert_eq!(logged + counted + held_back, total);
+            proptest::prop_assert!(logged >= 1, "the first always goes through");
+        }
+    }
 }
