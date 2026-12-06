@@ -131,7 +131,7 @@ impl ConfigWatch {
                     }
                 });
                 if directory_gone || file_changed {
-                    compositor.config_source.note_change(
+                    compositor.config_state.source.note_change(
                         directory_gone || libraries_moved,
                         &compositor.loop_handle,
                         &compositor.ledger,

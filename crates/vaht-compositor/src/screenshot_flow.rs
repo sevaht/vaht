@@ -1,0 +1,277 @@
+//! Taking a screenshot: drawing it now, reading its pixels once the GPU has
+//! them, and having a thread encode and save it.
+//!
+//! These are `Compositor` methods because the steps call back into the
+//! compositor's backend, outputs and mailbox (DESIGN.md, R-M2); the screenshot's
+//! own data and file naming are in [`crate::screenshot`].
+
+use std::path::{Path, PathBuf};
+
+use jiff::ZonedDateTime;
+use smithay::backend::renderer::sync::SyncPoint;
+use smithay::output::Output;
+use smithay::utils::{Logical, Rectangle, Transform};
+
+use crate::Compositor;
+use crate::backend::{PendingCapture, Readiness};
+use crate::capture::CaptureView;
+use crate::outputs::Outputs;
+use crate::scene::WindowPart;
+use crate::screenshot::{OutputShot, Screenshot, ScreenshotTarget, Shots};
+use crate::window_manager::WindowId;
+
+impl Compositor {
+    /// Takes a screenshot of `target` (of `window`, for the window ones)
+    /// and saves it in `directory`, or the default one. Nothing here waits
+    /// for the GPU or encodes an image: the pixels are asked for now, read
+    /// once the GPU has them, and encoded and written by a thread, as a stall
+    /// holds up everything, a key's release among it, and a program
+    /// repeating the key until it sees that repeats it.
+    pub(crate) fn take_screenshot(
+        &mut self,
+        target: ScreenshotTarget,
+        directory: Option<&str>,
+        window: Option<WindowId>,
+    ) {
+        let bounds = self.pointer_output_bounds();
+        let pending = match self.begin_shoot(target, window) {
+            Ok(pending) => pending,
+            Err(message) => {
+                tracing::warn!(%target, message, "screenshot not saved");
+                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+                return;
+            }
+        };
+        let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
+        let directory = directory.map_or_else(
+            || Self::default_screenshot_directory(&home),
+            |given| Screenshot::directory_named(given, &home),
+        );
+        let file_name = Screenshot::file_name(&ZonedDateTime::now());
+        let job = ScreenshotJob {
+            target,
+            bounds,
+            directory,
+            file_name,
+            pending,
+        };
+        let readiness = job.pending.readiness();
+        self.when_capture_done("a screenshot's pixels", readiness, move |state| {
+            state.finish_screenshot(job);
+        });
+    }
+
+    /// Reads the pixels of `job`'s screenshot, which the GPU has had a
+    /// frame to deliver, and has a thread encode and save it.
+    fn finish_screenshot(&mut self, job: ScreenshotJob) {
+        let ScreenshotJob {
+            target,
+            bounds,
+            directory,
+            file_name,
+            pending,
+        } = job;
+        let shots = match self.finish_shoot(pending) {
+            Ok(shots) => shots,
+            Err(message) => {
+                tracing::warn!(%target, message, "screenshot not saved");
+                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+                return;
+            }
+        };
+        let mailbox = self.mailbox.clone();
+        let spawned = std::thread::Builder::new()
+            .name("screenshot".to_owned())
+            .spawn(move || {
+                let result = shots
+                    .into_screenshot()
+                    .and_then(|shot| shot.save(&directory, &file_name))
+                    .map_err(|error| match std::error::Error::source(&error) {
+                        Some(cause) => format!("{error}: {cause}"),
+                        None => error.to_string(),
+                    });
+                let saved = SavedScreenshot {
+                    target,
+                    bounds,
+                    result,
+                };
+                // The compositor having stopped, there is no one to tell.
+                if !mailbox.post("a screenshot's result", move |state| {
+                    state.report_screenshot(saved);
+                }) {
+                    tracing::debug!("the screenshot was saved after vaht stopped");
+                }
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(%target, %error, "screenshot not saved");
+            self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+        }
+    }
+
+    /// Tells the person how a screenshot's saving went.
+    fn report_screenshot(&mut self, saved: SavedScreenshot) {
+        let SavedScreenshot {
+            target,
+            bounds,
+            result,
+        } = saved;
+        match result {
+            Ok(path) => {
+                tracing::info!(%target, path = %path.display(), "screenshot saved");
+                self.announce_level_on(format!("Saved {}", path.display()), bounds);
+            }
+            Err(message) => {
+                tracing::warn!(%target, message, "screenshot not saved");
+                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+            }
+        }
+    }
+
+    /// Draws what `target` shows as the screen shows it now (the focused
+    /// `window` alone, or the outputs it names laid out as they are), and
+    /// asks for the pixels without waiting for them.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not, for a person: no window is focused, or an image
+    /// could not be drawn.
+    fn begin_shoot(
+        &mut self,
+        target: ScreenshotTarget,
+        window: Option<WindowId>,
+    ) -> Result<PendingShots, String> {
+        let part = match target {
+            ScreenshotTarget::Window => Some(WindowPart::Content),
+            ScreenshotTarget::FramedWindow => Some(WindowPart::Framed),
+            ScreenshotTarget::All | ScreenshotTarget::Output => None,
+        };
+        if let Some(part) = part {
+            let view = window
+                .and_then(|id| self.window_capture_view(id, part))
+                .ok_or_else(|| "no window is focused".to_owned())?;
+            let image = self
+                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
+                .map_err(|error| error.to_string())?;
+            return Ok(PendingShots::Window(image));
+        }
+        let outputs: Vec<Output> = if target == ScreenshotTarget::Output {
+            vec![
+                self.outputs
+                    .at(self.pointer_location())
+                    .unwrap_or_else(|| self.outputs.primary())
+                    .clone(),
+            ]
+        } else {
+            self.outputs.iter().cloned().collect()
+        };
+        let mut parts = Vec::with_capacity(outputs.len());
+        for output in outputs {
+            let view = CaptureView::Output(output.clone());
+            let image = self
+                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
+                .map_err(|error| error.to_string())?;
+            parts.push(PendingOutput {
+                image,
+                area: Outputs::geometry(&output),
+                scale: output.current_scale().fractional_scale(),
+                transform: output.current_transform(),
+            });
+        }
+        Ok(PendingShots::Outputs(parts))
+    }
+
+    /// Reads the pixels of what [`Self::begin_shoot`] drew.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not, for a person.
+    fn finish_shoot(&mut self, pending: PendingShots) -> Result<Shots, String> {
+        match pending {
+            PendingShots::Window(image) => self
+                .backend
+                .finish_capture(image)
+                .map(Shots::Window)
+                .map_err(|error| error.to_string()),
+            PendingShots::Outputs(parts) => parts
+                .into_iter()
+                .map(|part| {
+                    Ok(OutputShot {
+                        image: self
+                            .backend
+                            .finish_capture(part.image)
+                            .map_err(|error| error.to_string())?,
+                        area: part.area,
+                        scale: part.scale,
+                        transform: part.transform,
+                    })
+                })
+                .collect::<Result<_, String>>()
+                .map(Shots::Outputs),
+        }
+    }
+
+    /// Returns where screenshots go unless a directory is given.
+    fn default_screenshot_directory(home: &Path) -> PathBuf {
+        let pictures = std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from);
+        Screenshot::default_directory(pictures, home)
+    }
+}
+
+/// A screenshot drawn, whose pixels are on their way.
+enum PendingShots {
+    /// A window's.
+    Window(PendingCapture),
+    /// Each output's.
+    Outputs(Vec<PendingOutput>),
+}
+
+impl PendingShots {
+    /// Returns what is waited for before all of it is drawn: its last part,
+    /// drawn after the others by the same renderer.
+    fn readiness(&self) -> Readiness {
+        match self {
+            Self::Window(image) => image.readiness(),
+            Self::Outputs(parts) => parts.last().map_or_else(
+                || Readiness::Gpu(SyncPoint::signaled()),
+                |part| part.image.readiness(),
+            ),
+        }
+    }
+}
+
+/// One output's part of a screenshot on its way.
+struct PendingOutput {
+    /// Its pixels.
+    image: PendingCapture,
+    /// Where the output is in the layout, in logical pixels.
+    area: Rectangle<i32, Logical>,
+    /// How much larger than logical pixels its image is.
+    scale: f64,
+    /// How its monitor is turned.
+    transform: Transform,
+}
+
+/// A screenshot taken and waiting for its pixels.
+struct ScreenshotJob {
+    /// What was shot.
+    target: ScreenshotTarget,
+    /// Where on the screens to say how it went.
+    bounds: Rectangle<i32, Logical>,
+    /// Where it is saved.
+    directory: PathBuf,
+    /// What it is called.
+    file_name: String,
+    /// Its pixels, on their way.
+    pending: PendingShots,
+}
+
+/// How saving a screenshot went, as its thread reports it.
+#[derive(Debug)]
+struct SavedScreenshot {
+    /// What was shot.
+    target: ScreenshotTarget,
+    /// Where on the screens to say so.
+    bounds: Rectangle<i32, Logical>,
+    /// Where it was saved, or why not.
+    result: Result<PathBuf, String>,
+}

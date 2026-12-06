@@ -57,7 +57,7 @@ use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource as _};
-use smithay::utils::{IsAlive as _, Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Transform};
+use smithay::utils::{IsAlive as _, Logical, Point, Rectangle, SERIAL_COUNTER, Serial};
 use smithay::wayland::compositor::{get_parent, is_sync_subsurface};
 use smithay::wayland::dmabuf::DmabufGlobal;
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat as _;
@@ -69,7 +69,7 @@ use smithay::wayland::virtual_keyboard::VirtualKeyboardKeyEvent;
 use vaht_ui::Typesetter;
 
 use crate::backend::{
-    Backend, BackendChoice, BackendError, OutputEvent, PendingCapture, TopWindow, virtual_terminal,
+    Backend, BackendChoice, BackendError, OutputEvent, TopWindow, virtual_terminal,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
@@ -80,9 +80,9 @@ use crate::backlight::BrightnessChange;
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
 use crate::bus::Bus;
-use crate::capture::CaptureView;
 use crate::capture::ScreenCapture;
 use crate::client::{ClientListener, ListenError};
+use crate::client_cleanup::{ClientCleanup, FrameCounted};
 use crate::config::{
     Action, Command, Config, ConfigProblem, ConfigSource, Delay, FocusModel, KeyChord, LayoutFile,
     Loaded, MenuGenerator, MenuRequest, Menus, Modifiers, ResizeFrom, SettingChange,
@@ -94,6 +94,7 @@ use crate::config::{
     SwitchFlip, SwitchKind, TaskbarAction, TaskbarOutput,
 };
 use crate::config_banner::ConfigBanner;
+use crate::config_state::ConfigState;
 use crate::cursor::Cursor;
 use crate::debug_hooks::DebugHooks;
 use crate::event_source::{self, EndingSource, EventSource, GpuWait, Timer};
@@ -109,6 +110,7 @@ use crate::input_emulation::{DeviceSetup, Emulated, InputEmulation};
 use crate::ipc::IpcServer;
 use crate::launcher::Launcher;
 use crate::layers::{LayerMaps, Layers, OutputLayers};
+use crate::level_indicator::LevelIndicator;
 use crate::lid::Lid;
 use crate::locked_screens::{LockedInput, LockedScreens};
 use crate::log_filter::LogFilterHandle;
@@ -130,10 +132,8 @@ use crate::render::{OutputKey, RenderEvent};
 use crate::render_failures::{FailureResponse, RenderFailures};
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{
-    Backdrop, Drawn, FrameTextures, Outline, PointerTarget, Scene, SnapOverlay, WindowPart,
-    WindowTarget,
+    Backdrop, Drawn, FrameTextures, Outline, PointerTarget, Scene, SnapOverlay, WindowTarget,
 };
-use crate::screenshot::{OutputShot, Screenshot, ScreenshotTarget, Shots};
 use crate::session_environment::{self, LiveSessionSettings};
 use crate::session_lock::SessionLock;
 use crate::signals::ProcessSignals;
@@ -284,9 +284,7 @@ pub struct Compositor {
     /// The tooltip for what the pointer rests on.
     pub(crate) tooltip: Tooltip,
     /// The panel that shows a level just changed (the brightness).
-    pub(crate) level_indicator: Tooltip,
-    /// Hides the level indicator after a moment.
-    level_indicator_timer: Option<Timer<Compositor>>,
+    pub(crate) level_indicator: LevelIndicator,
     /// The laptop screen's backlight.
     pub(crate) brightness: Brightness,
     /// What the screens of a locked session are doing.
@@ -295,8 +293,6 @@ pub struct Compositor {
     render_failures: RenderFailures,
     /// Draws again after a failed frame.
     render_retry: Option<Timer<Compositor>>,
-    /// The red notice that the configuration has problems.
-    pub(crate) config_banner: ConfigBanner,
     /// Shapes and draws text; shared by every panel.
     typesetter: Typesetter,
     /// Finds application icons, for the taskbar and menus.
@@ -324,27 +320,18 @@ pub struct Compositor {
     pub(crate) keyboard_focus: Option<FocusTarget>,
     /// Key and button state between events: repeats, double clicks.
     pub(crate) input: Input,
-    /// Whether a client released a surface or a capture session since the
-    /// last cleanup: renderers and Smithay may still reference its memory.
-    pub(crate) client_cleanup_pending: bool,
-    /// How many clients were connected at the last cleanup; fewer now means
-    /// some left, and what they held must be let go.
-    connected_clients: usize,
+    /// What clients that released something or left still owe a cleanup of:
+    /// renderers and Smithay may still reference their memory.
+    pub(crate) client_cleanup: ClientCleanup,
     /// The connected clients, whose requests are handled one at a time.
     pub(crate) clients: crate::client::ClientRoster,
-    /// How many more frames are to be drawn before what a client that left
-    /// held counts as let go ([`Self::CLEANUP_FRAMES`]).
-    cleanup_frames_due: u8,
     /// What waits for a better moment.
     due_later: DueLater,
     /// The configuration in effect.
     pub(crate) config: Config,
-    /// Where the configuration comes from, and when it is read again.
-    pub(crate) config_source: ConfigSource,
-    /// Settings changed in place, not yet saved.
-    pub(crate) overrides: SettingOverrides,
-    /// How many configurations vaht has run, for those following them.
-    pub(crate) config_generation: u64,
+    /// Where the configuration comes from, what was changed in place, and
+    /// its problems notice.
+    pub(crate) config_state: ConfigState,
     /// Starts programs and reaps them.
     pub(crate) launcher: Launcher,
     /// Registers timers and other sources with the event loop.
@@ -367,7 +354,7 @@ pub struct Compositor {
     /// What waits for the GPU to finish drawing a capture.
     gpu_waits: Vec<GpuWait<Self>>,
     /// Where threads hand back what they made.
-    mailbox: Mailbox,
+    pub(crate) mailbox: Mailbox,
     /// Runs what threads post to the mailbox.
     _mailbox_source: EventSource<Self>,
 }
@@ -532,11 +519,10 @@ impl Compositor {
     /// no cleanup waiting, no frame due to drop the last references, and
     /// every client that left counted as gone.
     fn is_idle(&self) -> bool {
-        !self.client_cleanup_pending
-            && self.cleanup_frames_due == 0
+        self.client_cleanup
+            .is_settled(self.ledger.count(ResourceKind::Client).live)
             && !self.due_later.after_clients_left
             && self.background_work() == 0
-            && self.ledger.count(ResourceKind::Client).live == self.connected_clients
     }
 
     /// Does what is still left to do before vaht stops (the cleanup of a
@@ -667,13 +653,11 @@ impl Compositor {
             outline: Outline::default(),
             snap_overlay: SnapOverlay::default(),
             tooltip: Tooltip::default(),
-            level_indicator: Tooltip::default(),
-            level_indicator_timer: None,
+            level_indicator: LevelIndicator::default(),
             brightness: Brightness::find(Bus::System),
             render_failures: RenderFailures::default(),
             locked_screens: LockedScreens::default(),
             render_retry: None,
-            config_banner,
             tray_grant: None,
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
             icons: Self::icons_in_background(&mailbox),
@@ -685,19 +669,15 @@ impl Compositor {
             physical_keymap,
             keyboard_focus: None,
             input: Input::default(),
-            client_cleanup_pending: false,
-            connected_clients: 0,
+            client_cleanup: ClientCleanup::default(),
             clients: crate::client::ClientRoster::default(),
-            cleanup_frames_due: 0,
             due_later: DueLater {
                 at_start: true,
                 after_clients_left: false,
                 fonts_warm: true,
             },
             config,
-            config_source,
-            overrides: SettingOverrides::default(),
-            config_generation: 0,
+            config_state: ConfigState::new(config_source, config_banner),
             launcher,
             loop_handle: handle.clone(),
             start_time: Instant::now(),
@@ -724,7 +704,9 @@ impl Compositor {
         if let Some(rotation) = &self.log_rotation {
             rotation.follow(self.config.settings.logging);
         }
-        self.config_source.watch(&self.loop_handle, &self.ledger);
+        self.config_state
+            .source
+            .watch(&self.loop_handle, &self.ledger);
         self.watch_desktop_entries();
         self.start_taskbar_services();
         self.warm_menu_icons();
@@ -768,7 +750,7 @@ impl Compositor {
     /// starts what the session needs, such as services and tray programs.
     fn autostart_command(&self) -> Option<String> {
         use std::os::unix::fs::PermissionsExt as _;
-        let path = self.config_source.directory().join(AUTOSTART_SCRIPT);
+        let path = self.config_state.source.directory().join(AUTOSTART_SCRIPT);
         let mode = match std::fs::metadata(&path) {
             Ok(metadata) if metadata.is_file() => metadata.permissions().mode(),
             Ok(_) => {
@@ -888,8 +870,8 @@ impl Compositor {
                 backdrop: &self.backdrop,
                 outline: &self.outline,
                 tooltip: &self.tooltip,
-                level_indicator: &self.level_indicator,
-                config_banner: &self.config_banner,
+                level_indicator: self.level_indicator.panel(),
+                config_banner: &self.config_state.banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
                 lock: &self.session_lock,
@@ -913,23 +895,25 @@ impl Compositor {
     /// file that is not stays as it was, and a setting that is not is the
     /// default. What was left out is logged and shown on every output.
     pub(crate) fn reload_configuration(&mut self) {
-        self.config_source.watch(&self.loop_handle, &self.ledger);
-        if let Ok(file) = self.config_source.settings_table() {
-            self.overrides.follow_file(&file);
+        self.config_state
+            .source
+            .watch(&self.loop_handle, &self.ledger);
+        if let Ok(file) = self.config_state.source.settings_table() {
+            self.config_state.overrides.follow_file(&file);
         }
         let loaded = Config::load_lenient(
-            self.config_source.directory(),
-            &self.overrides,
+            self.config_state.source.directory(),
+            &self.config_state.overrides,
             Some(&self.config),
         );
         if loaded.dropped_overrides {
             tracing::warn!("the settings changed in place no longer apply; they are dropped");
-            self.overrides = SettingOverrides::default();
+            self.config_state.overrides = SettingOverrides::default();
         }
         let problems = loaded.problems.len();
         self.apply_loaded(loaded);
         tracing::info!(
-            directory = %self.config_source.directory().display(),
+            directory = %self.config_state.source.directory().display(),
             problems,
             "configuration reloaded"
         );
@@ -939,7 +923,7 @@ impl Compositor {
     /// out the problems shown.
     fn apply_loaded(&mut self, loaded: Loaded) {
         Self::log_problems(&loaded.problems);
-        self.config_banner.set_problems(loaded.problems);
+        self.config_state.banner.set_problems(loaded.problems);
         self.apply_config(loaded.config);
     }
 
@@ -960,19 +944,21 @@ impl Compositor {
     /// Returns what is wrong, changing nothing.
     pub(crate) fn change_settings(&mut self, changes: Vec<SettingChange>) -> Result<(), String> {
         let file = self
-            .config_source
+            .config_state
+            .source
             .settings_table()
             .map_err(|error| error.to_string())?;
         let overrides = changes
             .into_iter()
-            .fold(self.overrides.clone(), |overrides, change| {
+            .fold(self.config_state.overrides.clone(), |overrides, change| {
                 overrides.with(change, &file)
             });
         // Refused only if the change itself leaves something out: problems the
         // files already had do not stop settings being changed (the window
         // that fixes them is how they get fixed).
-        let directory = self.config_source.directory();
-        let before = Config::load_lenient(directory, &self.overrides, Some(&self.config));
+        let directory = self.config_state.source.directory();
+        let before =
+            Config::load_lenient(directory, &self.config_state.overrides, Some(&self.config));
         let after = Config::load_lenient(directory, &overrides, Some(&self.config));
         if let Some(introduced) = after
             .problems
@@ -981,7 +967,7 @@ impl Compositor {
         {
             return Err(introduced.reason());
         }
-        self.overrides = overrides;
+        self.config_state.overrides = overrides;
         self.apply_loaded(after);
         Ok(())
     }
@@ -990,11 +976,11 @@ impl Compositor {
     /// made in place are dropped.
     pub(crate) fn revert_settings(&mut self) {
         let loaded = Config::load_lenient(
-            self.config_source.directory(),
+            self.config_state.source.directory(),
             &SettingOverrides::default(),
             Some(&self.config),
         );
-        self.overrides = SettingOverrides::default();
+        self.config_state.overrides = SettingOverrides::default();
         self.apply_loaded(loaded);
     }
 
@@ -1014,7 +1000,8 @@ impl Compositor {
         if live.is_empty() {
             return Err("there are no outputs to save".to_owned());
         }
-        self.config_source
+        self.config_state
+            .source
             .write_profile(crate::config::profile_table(name, &live))
             .map_err(|error| error.to_string())?;
         tracing::info!(name, "the outputs were saved as a profile");
@@ -1027,8 +1014,9 @@ impl Compositor {
     ///
     /// Returns what is wrong; the changes are kept.
     pub(crate) fn save_settings(&mut self) -> Result<(), String> {
-        self.overrides
-            .save(&self.config_source)
+        self.config_state
+            .overrides
+            .save(&self.config_state.source)
             .map_err(|error| error.to_string())
     }
 
@@ -1049,7 +1037,7 @@ impl Compositor {
 
     /// Makes `config` the configuration in effect, changing what differs.
     fn apply_config(&mut self, config: Config) {
-        self.config_generation += 1;
+        self.config_state.generation += 1;
         let session_before = LiveSessionSettings::of(&self.config.settings);
         if let Some(rotation) = &self.log_rotation {
             rotation.follow(config.settings.logging);
@@ -1544,7 +1532,7 @@ impl Compositor {
             .config
             .settings
             .xwayland
-            .resources_path(self.config_source.directory())
+            .resources_path(self.config_state.source.directory())
         else {
             return;
         };
@@ -2017,8 +2005,8 @@ impl Compositor {
                 backdrop: &self.backdrop,
                 outline: &self.outline,
                 tooltip: &self.tooltip,
-                level_indicator: &self.level_indicator,
-                config_banner: &self.config_banner,
+                level_indicator: self.level_indicator.panel(),
+                config_banner: &self.config_state.banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
                 lock: &self.session_lock,
@@ -2381,7 +2369,8 @@ impl Compositor {
         }
         self.menus.prepare(&self.config.style, &mut self.typesetter);
         let output_areas: Vec<_> = self.outputs.iter().map(Outputs::geometry).collect();
-        self.config_banner
+        self.config_state
+            .banner
             .prepare(&output_areas, &mut self.typesetter);
         self.backdrop
             .prepare(&output_areas, &self.window_manager, self.typesetter.scale());
@@ -3721,16 +3710,13 @@ impl Compositor {
     /// the list grows with every session (found by the screenshot leak test).
     fn release_dead_client_resources(&mut self) {
         let connected = self.ledger.count(ResourceKind::Client).live;
-        let has_client_left = connected < self.connected_clients;
-        self.connected_clients = connected;
-        if std::mem::take(&mut self.client_cleanup_pending) || has_client_left {
+        if self.client_cleanup.begin_if_due(connected) {
             self.protocols.image_copy_capture.cleanup();
             self.backend.release_unused_textures();
             // The last references to a gone client's buffers go with the
             // frames after it: a frame holds what it draws until it ends, and
             // the renderer what the last one drew until the next. Make sure
             // they are drawn.
-            self.cleanup_frames_due = Self::CLEANUP_FRAMES;
             self.schedule_render();
         }
     }
@@ -3999,7 +3985,7 @@ impl Compositor {
         let builder = MenuBuilder::new(&self.config.menus, &self.window_manager, window)
             .with_named_icons(named_icons)
             .with_styles(
-                StyleFile::available(self.config_source.directory()),
+                StyleFile::available(self.config_state.source.directory()),
                 Some(
                     self.config
                         .settings
@@ -4009,7 +3995,7 @@ impl Compositor {
                 ),
             )
             .with_layouts(
-                LayoutFile::available(self.config_source.directory()),
+                LayoutFile::available(self.config_state.source.directory()),
                 // No `layout` setting is the default layout, `default`.
                 Some(
                     self.config
@@ -4020,7 +4006,7 @@ impl Compositor {
                 ),
             )
             .with_style_options(
-                crate::config::options::OptionLibrary::new(self.config_source.directory())
+                crate::config::options::OptionLibrary::new(self.config_state.source.directory())
                     .listed(&self.config.style),
             )
             .with_taskbar_edge(match self.config.settings.taskbar.edge {
@@ -4144,7 +4130,7 @@ impl Compositor {
             return HashMap::new();
         }
         let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
-        let directory = self.config_source.directory();
+        let directory = self.config_state.source.directory();
         let mut found: HashMap<String, vaht_ui::Icon> = self
             .config
             .menus
@@ -4462,23 +4448,13 @@ impl Compositor {
         }
     }
 
-    /// How many frames are drawn after a client leaves before what it held
-    /// counts as let go: its last buffers go when the frame that still had
-    /// them ends, and what the renderer kept of that frame when the next
-    /// replaces it, so a few frames, not the first, are the promise.
-    const CLEANUP_FRAMES: u8 = 3;
-
     /// Counts a frame drawn toward letting go of what a gone client held,
     /// and makes sure the next comes while any are due.
     fn note_cleanup_frame(&mut self) {
-        if self.cleanup_frames_due == 0 {
-            return;
-        }
-        self.cleanup_frames_due -= 1;
-        if self.cleanup_frames_due == 0 {
-            self.due_later.after_clients_left = true;
-        } else {
-            self.schedule_render();
+        match self.client_cleanup.count_frame() {
+            FrameCounted::NotWaiting => {}
+            FrameCounted::Complete => self.due_later.after_clients_left = true,
+            FrameCounted::MoreDue => self.schedule_render(),
         }
     }
 
@@ -4552,12 +4528,6 @@ impl Compositor {
         }
     }
 
-    /// How long the panel showing the brightness stays after a change.
-    const LEVEL_INDICATOR_SECONDS: f64 = 1.2;
-
-    /// How far above the bottom of the screen the level indicator is.
-    const LEVEL_INDICATOR_RISE: i32 = 120;
-
     /// Changes the laptop screen's brightness by `change` and shows what it
     /// is now, on the screen that brightness is of (the laptop's own while
     /// it is on, else the primary output).
@@ -4578,7 +4548,7 @@ impl Compositor {
 
     /// Returns where the output the pointer is on is, where the level
     /// indicator shows by default.
-    fn pointer_output_bounds(&self) -> Rectangle<i32, Logical> {
+    pub(crate) fn pointer_output_bounds(&self) -> Rectangle<i32, Logical> {
         self.outputs
             .at(self.pointer_location())
             .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry)
@@ -4586,29 +4556,13 @@ impl Compositor {
 
     /// Shows `text` in the level indicator low on the output covering
     /// `bounds`, for a moment.
-    fn announce_level_on(&mut self, text: String, bounds: Rectangle<i32, Logical>) {
-        let anchor = Point::from((
-            bounds.loc.x + bounds.size.w / 2,
-            bounds.loc.y + bounds.size.h - Self::LEVEL_INDICATOR_RISE,
-        ));
+    pub(crate) fn announce_level_on(&mut self, text: String, bounds: Rectangle<i32, Logical>) {
         self.level_indicator.announce(
             text,
-            anchor,
             bounds,
             (&self.config.style, &mut self.typesetter),
+            EventLoopHandles::new(&self.loop_handle, &self.ledger),
         );
-        match Timer::once(
-            &self.loop_handle,
-            &self.ledger,
-            Duration::from_secs_f64(Self::LEVEL_INDICATOR_SECONDS),
-            Self::hide_level_indicator,
-        ) {
-            Ok(timer) => self.level_indicator_timer = Some(timer),
-            Err(error) => tracing::warn!(
-                error = &error as &dyn std::error::Error,
-                "the level panel cannot wait to hide"
-            ),
-        }
         self.schedule_render();
     }
 
@@ -4652,204 +4606,8 @@ impl Compositor {
         }
     }
 
-    /// Takes a screenshot of `target` (of `window`, for the window ones)
-    /// and saves it in `directory`, or the default one. Nothing here waits
-    /// for the GPU or encodes an image: the pixels are asked for now, read
-    /// once the GPU has them, and encoded and written by a thread, as a stall
-    /// holds up everything, a key's release among it, and a program
-    /// repeating the key until it sees that repeats it.
-    fn take_screenshot(
-        &mut self,
-        target: ScreenshotTarget,
-        directory: Option<&str>,
-        window: Option<WindowId>,
-    ) {
-        let bounds = self.pointer_output_bounds();
-        let pending = match self.begin_shoot(target, window) {
-            Ok(pending) => pending,
-            Err(message) => {
-                tracing::warn!(%target, message, "screenshot not saved");
-                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
-                return;
-            }
-        };
-        let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
-        let directory = directory.map_or_else(
-            || Self::default_screenshot_directory(&home),
-            |given| Screenshot::directory_named(given, &home),
-        );
-        let file_name = Screenshot::file_name(&ZonedDateTime::now());
-        let job = ScreenshotJob {
-            target,
-            bounds,
-            directory,
-            file_name,
-            pending,
-        };
-        let readiness = job.pending.readiness();
-        self.when_capture_done("a screenshot's pixels", readiness, move |state| {
-            state.finish_screenshot(job);
-        });
-    }
-
-    /// Reads the pixels of `job`'s screenshot, which the GPU has had a
-    /// frame to deliver, and has a thread encode and save it.
-    fn finish_screenshot(&mut self, job: ScreenshotJob) {
-        let ScreenshotJob {
-            target,
-            bounds,
-            directory,
-            file_name,
-            pending,
-        } = job;
-        let shots = match self.finish_shoot(pending) {
-            Ok(shots) => shots,
-            Err(message) => {
-                tracing::warn!(%target, message, "screenshot not saved");
-                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
-                return;
-            }
-        };
-        let mailbox = self.mailbox.clone();
-        let spawned = std::thread::Builder::new()
-            .name("screenshot".to_owned())
-            .spawn(move || {
-                let result = shots
-                    .into_screenshot()
-                    .and_then(|shot| shot.save(&directory, &file_name))
-                    .map_err(|error| match std::error::Error::source(&error) {
-                        Some(cause) => format!("{error}: {cause}"),
-                        None => error.to_string(),
-                    });
-                let saved = SavedScreenshot {
-                    target,
-                    bounds,
-                    result,
-                };
-                // The compositor having stopped, there is no one to tell.
-                if !mailbox.post("a screenshot's result", move |state| {
-                    state.report_screenshot(saved);
-                }) {
-                    tracing::debug!("the screenshot was saved after vaht stopped");
-                }
-            });
-        if let Err(error) = spawned {
-            tracing::warn!(%target, %error, "screenshot not saved");
-            self.announce_level_on("Screenshot not saved".to_owned(), bounds);
-        }
-    }
-
-    /// Tells the person how a screenshot's saving went.
-    fn report_screenshot(&mut self, saved: SavedScreenshot) {
-        let SavedScreenshot {
-            target,
-            bounds,
-            result,
-        } = saved;
-        match result {
-            Ok(path) => {
-                tracing::info!(%target, path = %path.display(), "screenshot saved");
-                self.announce_level_on(format!("Saved {}", path.display()), bounds);
-            }
-            Err(message) => {
-                tracing::warn!(%target, message, "screenshot not saved");
-                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
-            }
-        }
-    }
-
-    /// Draws what `target` shows as the screen shows it now (the focused
-    /// `window` alone, or the outputs it names laid out as they are), and
-    /// asks for the pixels without waiting for them.
-    ///
-    /// # Errors
-    ///
-    /// Returns why not, for a person: no window is focused, or an image
-    /// could not be drawn.
-    fn begin_shoot(
-        &mut self,
-        target: ScreenshotTarget,
-        window: Option<WindowId>,
-    ) -> Result<PendingShots, String> {
-        let part = match target {
-            ScreenshotTarget::Window => Some(WindowPart::Content),
-            ScreenshotTarget::FramedWindow => Some(WindowPart::Framed),
-            ScreenshotTarget::All | ScreenshotTarget::Output => None,
-        };
-        if let Some(part) = part {
-            let view = window
-                .and_then(|id| self.window_capture_view(id, part))
-                .ok_or_else(|| "no window is focused".to_owned())?;
-            let image = self
-                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
-                .map_err(|error| error.to_string())?;
-            return Ok(PendingShots::Window(image));
-        }
-        let outputs: Vec<Output> = if target == ScreenshotTarget::Output {
-            vec![
-                self.outputs
-                    .at(self.pointer_location())
-                    .unwrap_or_else(|| self.outputs.primary())
-                    .clone(),
-            ]
-        } else {
-            self.outputs.iter().cloned().collect()
-        };
-        let mut parts = Vec::with_capacity(outputs.len());
-        for output in outputs {
-            let view = CaptureView::Output(output.clone());
-            let image = self
-                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
-                .map_err(|error| error.to_string())?;
-            parts.push(PendingOutput {
-                image,
-                area: Outputs::geometry(&output),
-                scale: output.current_scale().fractional_scale(),
-                transform: output.current_transform(),
-            });
-        }
-        Ok(PendingShots::Outputs(parts))
-    }
-
-    /// Reads the pixels of what [`Self::begin_shoot`] drew.
-    ///
-    /// # Errors
-    ///
-    /// Returns why not, for a person.
-    fn finish_shoot(&mut self, pending: PendingShots) -> Result<Shots, String> {
-        match pending {
-            PendingShots::Window(image) => self
-                .backend
-                .finish_capture(image)
-                .map(Shots::Window)
-                .map_err(|error| error.to_string()),
-            PendingShots::Outputs(parts) => parts
-                .into_iter()
-                .map(|part| {
-                    Ok(OutputShot {
-                        image: self
-                            .backend
-                            .finish_capture(part.image)
-                            .map_err(|error| error.to_string())?,
-                        area: part.area,
-                        scale: part.scale,
-                        transform: part.transform,
-                    })
-                })
-                .collect::<Result<_, String>>()
-                .map(Shots::Outputs),
-        }
-    }
-
-    /// Returns where screenshots go unless a directory is given.
-    fn default_screenshot_directory(home: &Path) -> PathBuf {
-        let pictures = std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from);
-        Screenshot::default_directory(pictures, home)
-    }
-
     /// Hides the level indicator.
-    fn hide_level_indicator(&mut self) {
-        self.level_indicator_timer = None;
+    pub(crate) fn hide_level_indicator(&mut self) {
         if self.level_indicator.hide() {
             self.schedule_render();
         }
@@ -5053,11 +4811,11 @@ impl Compositor {
         let location = pointer.current_location();
         // The notice is vaht's own: a click on it hides it, and goes no
         // further, nor does that click's release.
-        if state == ButtonState::Pressed && self.config_banner.press(location) {
+        if state == ButtonState::Pressed && self.config_state.banner.press(location) {
             self.schedule_render();
             return;
         }
-        if state == ButtonState::Released && self.config_banner.release() {
+        if state == ButtonState::Released && self.config_state.banner.release() {
             return;
         }
         match state {
@@ -5323,65 +5081,6 @@ struct DueLater {
 
 /// What runs when the render thread says a capture is done.
 type CaptureWaiter = Box<dyn FnOnce(&mut Compositor)>;
-
-/// A screenshot drawn, whose pixels are on their way.
-enum PendingShots {
-    /// A window's.
-    Window(PendingCapture),
-    /// Each output's.
-    Outputs(Vec<PendingOutput>),
-}
-
-impl PendingShots {
-    /// Returns what is waited for before all of it is drawn: its last part,
-    /// drawn after the others by the same renderer.
-    fn readiness(&self) -> Readiness {
-        match self {
-            Self::Window(image) => image.readiness(),
-            Self::Outputs(parts) => parts.last().map_or_else(
-                || Readiness::Gpu(SyncPoint::signaled()),
-                |part| part.image.readiness(),
-            ),
-        }
-    }
-}
-
-/// One output's part of a screenshot on its way.
-struct PendingOutput {
-    /// Its pixels.
-    image: PendingCapture,
-    /// Where the output is in the layout, in logical pixels.
-    area: Rectangle<i32, Logical>,
-    /// How much larger than logical pixels its image is.
-    scale: f64,
-    /// How its monitor is turned.
-    transform: Transform,
-}
-
-/// A screenshot taken and waiting for its pixels.
-struct ScreenshotJob {
-    /// What was shot.
-    target: ScreenshotTarget,
-    /// Where on the screens to say how it went.
-    bounds: Rectangle<i32, Logical>,
-    /// Where it is saved.
-    directory: PathBuf,
-    /// What it is called.
-    file_name: String,
-    /// Its pixels, on their way.
-    pending: PendingShots,
-}
-
-/// How saving a screenshot went, as its thread reports it.
-#[derive(Debug)]
-struct SavedScreenshot {
-    /// What was shot.
-    target: ScreenshotTarget,
-    /// Where on the screens to say so.
-    bounds: Rectangle<i32, Logical>,
-    /// Where it was saved, or why not.
-    result: Result<PathBuf, String>,
-}
 
 /// Why vaht could not start or keep running.
 #[derive(Debug, thiserror::Error)]

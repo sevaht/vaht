@@ -444,7 +444,7 @@ impl ImageCopyCaptureHandler for Compositor {
 
     fn session_destroyed(&mut self, session: SessionRef) {
         self.capture.sessions.retain(|(kept, _)| *kept != session);
-        self.client_cleanup_pending = true;
+        self.client_cleanup.note_released();
     }
 
     fn frame(&mut self, session: &SessionRef, frame: Frame) {
@@ -511,8 +511,8 @@ impl Compositor {
                 backdrop: &self.backdrop,
                 outline: &self.outline,
                 tooltip: &self.tooltip,
-                level_indicator: &self.level_indicator,
-                config_banner: &self.config_banner,
+                level_indicator: self.level_indicator.panel(),
+                config_banner: &self.config_state.banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
                 lock: &self.session_lock,

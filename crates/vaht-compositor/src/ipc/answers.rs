@@ -78,7 +78,7 @@ impl Compositor {
     fn config_file_infos(&self) -> Vec<ConfigFileStatus> {
         vec![ConfigFileStatus {
             file: ConfigFile::Settings,
-            state: if self.overrides.is_empty() {
+            state: if self.config_state.overrides.is_empty() {
                 ConfigState::Clean
             } else {
                 ConfigState::Changed
@@ -89,7 +89,8 @@ impl Compositor {
     /// Returns what could not be used of the configuration files, a sentence
     /// each.
     fn config_problem_texts(&self) -> Vec<String> {
-        self.config_banner
+        self.config_state
+            .banner
             .problems()
             .iter()
             .map(ToString::to_string)
@@ -122,7 +123,7 @@ impl Compositor {
 
     /// Returns the files and the styles and layouts there are.
     fn config_files(&self) -> Reply {
-        let directory = self.config_source.directory();
+        let directory = self.config_state.source.directory();
         Reply::ConfigFiles {
             files: self.config_file_infos(),
             styles: StyleFile::available(directory),
@@ -227,7 +228,7 @@ impl Compositor {
                 ConfigFile::Settings => Reply::ConfigRead {
                     value: schema::settings_value(&self.config.settings),
                     defaults: schema::settings_value(&self.config.layout.defaults),
-                    changed: self.overrides.keys(),
+                    changed: self.config_state.overrides.keys(),
                     layout: self.config.layout.name.clone(),
                     from_layout: self.config.layout.keys.clone(),
                 },
@@ -280,7 +281,7 @@ impl Compositor {
                 profile: self.outputs.profile().map(str::to_owned),
             },
             EventKind::Config => Event::Config {
-                generation: self.config_generation,
+                generation: self.config_state.generation,
                 files: self.config_file_infos(),
                 problems: self.config_problem_texts(),
             },

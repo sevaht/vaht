@@ -65,7 +65,7 @@ impl CompositorHandler for Compositor {
     }
 
     fn destroyed(&mut self, _surface: &WlSurface) {
-        self.client_cleanup_pending = true;
+        self.client_cleanup.note_released();
     }
 
     fn commit(&mut self, surface: &WlSurface) {
