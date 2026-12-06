@@ -34,6 +34,7 @@ use smithay::input::keyboard::{Keysym, xkb};
 
 use super::command::{Command, KeyModeSwitch};
 use super::unique_map;
+use crate::button_codes;
 use crate::scene::{PointerTarget, WindowTarget};
 use crate::taskbar::TaskbarHit;
 use crate::window_manager::{FramePart, GripSide};
@@ -458,11 +459,11 @@ impl MouseButton {
     /// The buttons by name, with their Linux input codes (none for the
     /// wheel).
     const NAMES: [(&str, Self, Option<u32>); 7] = [
-        ("Left", Self::Left, Some(0x110)),
-        ("Right", Self::Right, Some(0x111)),
-        ("Middle", Self::Middle, Some(0x112)),
-        ("Back", Self::Back, Some(0x113)),
-        ("Forward", Self::Forward, Some(0x114)),
+        ("Left", Self::Left, Some(button_codes::LEFT)),
+        ("Right", Self::Right, Some(button_codes::RIGHT)),
+        ("Middle", Self::Middle, Some(button_codes::MIDDLE)),
+        ("Back", Self::Back, Some(button_codes::SIDE)),
+        ("Forward", Self::Forward, Some(button_codes::EXTRA)),
         ("ScrollUp", Self::ScrollUp, None),
         ("ScrollDown", Self::ScrollDown, None),
     ];

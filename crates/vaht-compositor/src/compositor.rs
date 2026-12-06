@@ -1231,11 +1231,7 @@ impl Compositor {
         self.sync_taskbars();
         let outputs = &self.outputs;
         let has_resized = self.taskbars.prepare(
-            |name| {
-                outputs
-                    .named(name)
-                    .map_or_else(|| outputs.primary_geometry(), Outputs::geometry)
-            },
+            |name| outputs.geometry_named(name),
             (&self.window_manager, &self.config.settings.taskbar),
             &self.config.style,
             (&mut self.typesetter, &mut self.icons),
@@ -1684,10 +1680,7 @@ impl Compositor {
             return;
         };
         // The positioner works relative to the popup's parent.
-        let mut target = self
-            .outputs
-            .at(location.to_f64())
-            .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
+        let mut target = self.outputs.geometry_at(location.to_f64());
         target.loc -= get_popup_toplevel_coords(&kind);
         target.loc -= location;
         popup.with_pending_state(|state| {
@@ -1945,9 +1938,6 @@ impl Compositor {
         }
     }
 
-    /// The middle button's code (`BTN_MIDDLE`).
-    const BUTTON_MIDDLE: u32 = 0x112;
-
     /// Starts moving the context's window with the pointer, or resizing it
     /// when `resize` says from where, or turns the drag in progress into
     /// that.
@@ -2164,8 +2154,8 @@ impl Compositor {
         let mut seat = state.new_wl_seat(display, "seat0");
         seat.add_keyboard(
             XkbConfig::default(),
-            repeat_delay(KeyboardSettings::default()),
-            repeat_rate(KeyboardSettings::default()),
+            KeyboardSettings::default().protocol_repeat_delay(),
+            KeyboardSettings::default().protocol_repeat_rate(),
         )
         .map_err(RunError::Keyboard)?;
         seat.add_pointer();
@@ -2257,14 +2247,4 @@ pub enum RunError {
     /// Reading from clients failed.
     #[error("could not read from clients")]
     DispatchClients(#[source] io::Error),
-}
-
-/// Returns `settings`' repeat delay as the protocol sends it, in milliseconds.
-pub(super) fn repeat_delay(settings: KeyboardSettings) -> i32 {
-    i32::try_from(settings.repeat_delay_milliseconds).unwrap_or(i32::MAX)
-}
-
-/// Returns `settings`' repeat rate as the protocol sends it, per second.
-pub(super) fn repeat_rate(settings: KeyboardSettings) -> i32 {
-    i32::try_from(settings.repeat_rate.get()).unwrap_or(i32::MAX)
 }

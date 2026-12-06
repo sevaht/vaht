@@ -22,10 +22,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
 
 use crate::Compositor;
+use crate::button_codes;
 use crate::scene::PointerTarget;
-
-/// The left button's code, as the kernel numbers it (`BTN_LEFT`).
-const LEFT_BUTTON: u32 = 0x110;
 
 /// The tablets of the seat.
 type Tablets = TabletSeat<Compositor>;
@@ -191,12 +189,12 @@ fn on_tip<B: InputBackend>(
                 compositor.settle();
             } else {
                 compositor.input.is_stylus_the_pointer = true;
-                compositor.pointer_button(LEFT_BUTTON, ButtonState::Pressed, event.time());
+                compositor.pointer_button(button_codes::LEFT, ButtonState::Pressed, event.time());
             }
         }
         TabletToolTipState::Up => {
             if std::mem::take(&mut compositor.input.is_stylus_the_pointer) {
-                compositor.pointer_button(LEFT_BUTTON, ButtonState::Released, event.time());
+                compositor.pointer_button(button_codes::LEFT, ButtonState::Released, event.time());
             } else {
                 tool.up(
                     compositor,

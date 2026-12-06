@@ -10,12 +10,12 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 
 use super::Compositor;
+use crate::button_codes;
 use crate::config::{FocusModel, MenuRequest};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::{ExecutionContext, Press};
 use crate::grab::WindowGrab;
 use crate::input::{AfterClick, ButtonPress, PressOutcome};
-use crate::outputs::Outputs;
 use crate::scene::{PointerTarget, WindowTarget};
 use crate::window_manager::{FramePart, WindowId};
 use crate::{input, pointer_lock};
@@ -38,9 +38,7 @@ impl Compositor {
         let outputs = &self.outputs;
         let mut has_shown = false;
         for taskbar in self.taskbars.iter_mut() {
-            let whole = outputs
-                .named(taskbar.output())
-                .map_or_else(|| outputs.primary_geometry(), Outputs::geometry);
+            let whole = outputs.geometry_named(taskbar.output());
             has_shown |= taskbar.follow_pointer(
                 location,
                 whole,
@@ -228,7 +226,7 @@ impl Compositor {
                     // menus, so a style or theme can be tried and another
                     // after it.
                     let keep_open =
-                        button == Self::BUTTON_MIDDLE || self.held_modifiers().has_shift();
+                        button == button_codes::MIDDLE || self.held_modifiers().has_shift();
                     let snapshot = self.menus.snapshot();
                     let chosen = self.menus.release(
                         location,

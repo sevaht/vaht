@@ -632,6 +632,16 @@ pub(crate) struct KeyboardSettings {
 impl KeyboardSettings {
     /// Keys a second a held key repeats at by default, as X servers do.
     const DEFAULT_REPEAT_RATE: NonZeroU32 = NonZeroU32::new(25).unwrap();
+
+    /// Returns the repeat delay as the protocol sends it, in milliseconds.
+    pub(crate) fn protocol_repeat_delay(self) -> i32 {
+        i32::try_from(self.repeat_delay_milliseconds).unwrap_or(i32::MAX)
+    }
+
+    /// Returns the repeat rate as the protocol sends it, per second.
+    pub(crate) fn protocol_repeat_rate(self) -> i32 {
+        i32::try_from(self.repeat_rate.get()).unwrap_or(i32::MAX)
+    }
 }
 
 impl Default for KeyboardSettings {

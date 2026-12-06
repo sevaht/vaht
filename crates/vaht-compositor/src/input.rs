@@ -18,6 +18,7 @@ use smithay::input::pointer::AxisFrame;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 
 use crate::Compositor;
+use crate::button_codes;
 use crate::config::{
     Bindings, Command, Config, KeyChord, KeyModeSwitch, KeyboardSettings, Modifiers, MouseButton,
     MouseContext,
@@ -211,9 +212,6 @@ pub(crate) struct Input {
 }
 
 impl Input {
-    /// The left button's Linux input code.
-    const BUTTON_LEFT: u32 = 0x110;
-
     /// Switches to the key mode `switch` of `bindings`.
     pub(crate) fn switch_key_mode(&mut self, switch: &KeyModeSwitch, bindings: &Bindings) {
         self.key_chain.switch_mode(switch, bindings);
@@ -311,7 +309,7 @@ impl Input {
                 (Some(hit), _)
                     if hit.is_button()
                         && is_plain
-                        && (press.button == Self::BUTTON_LEFT
+                        && (press.button == button_codes::LEFT
                             || !matches!(hit, TaskbarHit::Entry(_))) =>
                 {
                     AfterClick::HoldTaskbarButton
@@ -491,9 +489,6 @@ mod tests {
     use super::*;
     use crate::window_manager::{HorizontalEdge, ResizeEdges, VerticalEdge};
 
-    /// The left button's Linux input code.
-    const LEFT: u32 = 0x110;
-
     /// The Alt key, as bindings name it.
     fn alt() -> Modifiers {
         Modifiers::held(&smithay::input::keyboard::ModifiersState {
@@ -590,7 +585,7 @@ mod tests {
         let (target, is_on_titlebar_button) = under.target();
         input.press(
             &ButtonPress {
-                button: LEFT,
+                button: button_codes::LEFT,
                 target: target.as_ref(),
                 modifiers,
                 is_on_titlebar_button,

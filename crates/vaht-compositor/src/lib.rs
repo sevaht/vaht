@@ -18,6 +18,7 @@ mod backlight;
 mod brightness;
 mod buffer_fences;
 mod bus;
+mod button_codes;
 mod capture;
 mod client;
 mod client_cleanup;

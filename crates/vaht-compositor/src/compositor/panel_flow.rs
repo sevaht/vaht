@@ -30,9 +30,7 @@ impl Compositor {
     /// Returns where the output the pointer is on is, where the level
     /// indicator shows by default.
     pub(crate) fn pointer_output_bounds(&self) -> Rectangle<i32, Logical> {
-        self.outputs
-            .at(self.pointer_location())
-            .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry)
+        self.outputs.geometry_at(self.pointer_location())
     }
 
     /// Shows `text` in the level indicator low on the output covering
@@ -57,10 +55,7 @@ impl Compositor {
     /// Shows the tooltip for what the pointer has rested on.
     pub(crate) fn show_tooltip(&mut self) {
         let pointer = self.pointer_location();
-        let bounds = self
-            .outputs
-            .at(pointer)
-            .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
+        let bounds = self.outputs.geometry_at(pointer);
         let pointer = pointer.to_i32_round();
         self.tooltip
             .show(pointer, bounds, (&self.config.style, &mut self.typesetter));

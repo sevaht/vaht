@@ -15,7 +15,7 @@ use smithay::wayland::selection::data_device::set_data_device_focus;
 use smithay::wayland::selection::primary_selection::set_primary_focus;
 use smithay::wayland::virtual_keyboard::VirtualKeyboardKeyEvent;
 
-use super::{Compositor, repeat_delay, repeat_rate};
+use super::Compositor;
 use crate::backend::{Backend, virtual_terminal};
 use crate::config::{Command, KeyChord, KeyboardSettings, Modifiers};
 use crate::event_loop_handles::EventLoopHandles;
@@ -275,7 +275,10 @@ impl Compositor {
     /// Tells clients how a held key repeats, as `settings` say.
     pub(crate) fn apply_keyboard_settings(&self, settings: KeyboardSettings) {
         if let Some(keyboard) = self.seat.get_keyboard() {
-            keyboard.change_repeat_info(repeat_rate(settings), repeat_delay(settings));
+            keyboard.change_repeat_info(
+                settings.protocol_repeat_rate(),
+                settings.protocol_repeat_delay(),
+            );
         }
     }
 

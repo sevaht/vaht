@@ -39,6 +39,7 @@ use self::watcher::{
     StatusNotifierItemProxy, StatusNotifierWatcherProxy, WATCHER_NAME, WATCHER_PATH, Watcher,
 };
 use crate::bus::Bus;
+use crate::button_codes;
 use crate::event_source::{EventSource, StreamSource};
 use crate::resources::ResourceLedger;
 
@@ -84,19 +85,12 @@ pub(crate) enum TrayAction {
 }
 
 impl TrayAction {
-    /// The left button's code, as the kernel numbers it (`BTN_LEFT`).
-    const LEFT_BUTTON: u32 = 0x110;
-    /// The right button's code (`BTN_RIGHT`).
-    const RIGHT_BUTTON: u32 = 0x111;
-    /// The middle button's code (`BTN_MIDDLE`).
-    const MIDDLE_BUTTON: u32 = 0x112;
-
     /// Returns what pressing the button `code` asks, if anything.
     pub(crate) const fn for_button(code: u32) -> Option<Self> {
         match code {
-            Self::LEFT_BUTTON => Some(Self::Activate),
-            Self::MIDDLE_BUTTON => Some(Self::SecondaryActivate),
-            Self::RIGHT_BUTTON => Some(Self::ContextMenu),
+            button_codes::LEFT => Some(Self::Activate),
+            button_codes::MIDDLE => Some(Self::SecondaryActivate),
+            button_codes::RIGHT => Some(Self::ContextMenu),
             _ => None,
         }
     }
@@ -1188,10 +1182,16 @@ mod tests {
 
     #[test]
     fn buttons_ask_for_what_they_mean() {
-        assert_eq!(TrayAction::for_button(0x110), Some(TrayAction::Activate));
-        assert_eq!(TrayAction::for_button(0x111), Some(TrayAction::ContextMenu));
         assert_eq!(
-            TrayAction::for_button(0x112),
+            TrayAction::for_button(button_codes::LEFT),
+            Some(TrayAction::Activate)
+        );
+        assert_eq!(
+            TrayAction::for_button(button_codes::RIGHT),
+            Some(TrayAction::ContextMenu)
+        );
+        assert_eq!(
+            TrayAction::for_button(button_codes::MIDDLE),
             Some(TrayAction::SecondaryActivate)
         );
         assert_eq!(TrayAction::for_button(0x113), None);

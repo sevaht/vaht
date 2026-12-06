@@ -608,6 +608,20 @@ impl Outputs {
         Self::geometry(&self.primary)
     }
 
+    /// Returns the area, in global coordinates, of the output at `point`, or
+    /// the primary output's if none is.
+    pub(crate) fn geometry_at(&self, point: Point<f64, Logical>) -> Rectangle<i32, Logical> {
+        self.at(point)
+            .map_or_else(|| self.primary_geometry(), Self::geometry)
+    }
+
+    /// Returns the area, in global coordinates, of the output named `name`,
+    /// or the primary output's if there is none.
+    pub(crate) fn geometry_named(&self, name: &str) -> Rectangle<i32, Logical> {
+        self.named(name)
+            .map_or_else(|| self.primary_geometry(), Self::geometry)
+    }
+
     /// Returns the output named `name`, such as `HDMI-A-1`, if there is
     /// one.
     pub(crate) fn named(&self, name: &str) -> Option<&Output> {

@@ -212,10 +212,7 @@ impl Compositor {
                     .and_then(|name| self.taskbars.on_output(&name))
                     .or_else(|| self.taskbars.main());
                 let window = taskbar.and_then(|taskbar| {
-                    let whole = self
-                        .outputs
-                        .named(taskbar.output())
-                        .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
+                    let whole = self.outputs.geometry_named(taskbar.output());
                     taskbar.entry(
                         &self.window_manager,
                         &self.config.settings.taskbar,

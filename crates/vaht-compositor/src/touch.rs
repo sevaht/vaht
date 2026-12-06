@@ -17,11 +17,9 @@ use smithay::input::touch::{DownEvent, MotionEvent, UpEvent};
 use smithay::utils::{Logical, Rectangle, SERIAL_COUNTER};
 
 use crate::Compositor;
+use crate::button_codes;
 use crate::outputs::Outputs;
 use crate::scene::PointerTarget;
-
-/// The left button's code, as the kernel numbers it (`BTN_LEFT`).
-const LEFT_BUTTON: u32 = 0x110;
 
 /// Where a touch point goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,7 +139,11 @@ pub(crate) fn handle<B: InputBackend>(
                 }
                 Some(TouchRoute::Pointer) => {
                     compositor.move_pointer_to(location, event.time());
-                    compositor.pointer_button(LEFT_BUTTON, ButtonState::Pressed, event.time());
+                    compositor.pointer_button(
+                        button_codes::LEFT,
+                        ButtonState::Pressed,
+                        event.time(),
+                    );
                 }
                 None => {}
             }
@@ -175,14 +177,14 @@ pub(crate) fn handle<B: InputBackend>(
                 },
             ),
             Some(TouchRoute::Pointer) => {
-                compositor.pointer_button(LEFT_BUTTON, ButtonState::Released, event.time());
+                compositor.pointer_button(button_codes::LEFT, ButtonState::Released, event.time());
             }
             None => {}
         },
         InputEvent::TouchFrame { .. } => touch.frame(compositor),
         InputEvent::TouchCancel { event } => {
             if compositor.input.touch.cancel() {
-                compositor.pointer_button(LEFT_BUTTON, ButtonState::Released, event.time());
+                compositor.pointer_button(button_codes::LEFT, ButtonState::Released, event.time());
             }
             touch.cancel(compositor);
         }
