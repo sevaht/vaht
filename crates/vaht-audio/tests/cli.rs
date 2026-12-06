@@ -1,5 +1,10 @@
 //! `vaht-audio` the program, against a pretend `pactl` on the path.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the tests run the programs under test and read their output; Launcher starts a user's programs"
+)]
+
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Output};

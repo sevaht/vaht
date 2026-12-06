@@ -531,6 +531,8 @@ fn shows_icon_in_time(client: &mut TestClient, color: [u8; 3]) -> bool {
         if shown {
             return true;
         }
+        // The menu paints what the style says only after it reloads, which
+        // sends no event to a client: the menu is opened again to look.
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     false

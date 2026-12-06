@@ -65,6 +65,7 @@ fn a_sandboxed_program_is_offered_windows_but_not_the_privileged_globals() {
     vaht.wait_for_logged("a sandbox's programs may connect", 1);
     sandbox.close();
     let deadline = Instant::now() + Duration::from_secs(5);
+    // Closing a socket sends no event to wait on, so it is looked at.
     while UnixStream::connect(sandbox.socket()).is_ok() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }

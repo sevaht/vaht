@@ -674,6 +674,7 @@ fn wait_for_windows(vaht: &HeadlessVaht, count: usize) -> Vec<WindowDescription>
             std::time::Instant::now() < deadline,
             "vaht never listed {count} windows: {listed:?}"
         );
+        // The IPC client has no event for a window opening: it is asked again.
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }

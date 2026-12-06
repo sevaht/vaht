@@ -69,6 +69,10 @@ impl PrivateBus {
         use std::io::BufRead;
 
         let directory = tempfile::tempdir().expect("a temporary directory");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test bus is no program Launcher starts for a user"
+        )]
         let mut daemon = std::process::Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address=1"])
             .arg(format!("--address=unix:dir={}", directory.path().display()))

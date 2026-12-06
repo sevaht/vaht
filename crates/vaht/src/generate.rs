@@ -185,6 +185,10 @@ _vaht_run_words vaht "${{COMP_WORDS[COMP_CWORD]}}" "${{COMP_WORDS[COMP_CWORD-1]}
 printf '%s\n' "${{COMPREPLY[@]}}""#,
             script.display()
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the generator reads the program's output, so it is no Launcher program"
+        )]
         let output = std::process::Command::new("bash")
             .args(["-c", &program])
             .env("LINE", line)

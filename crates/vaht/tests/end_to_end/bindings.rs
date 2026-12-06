@@ -136,6 +136,8 @@ fn focus_or_exec_brings_the_applications_window_forward_or_else_runs_the_command
     client.open_windows(1);
     client.type_chord(&SUPER_T);
     assert_eq!(client.keyboard_focus(), KeyboardFocus::Window(0));
+    // Nothing happens that could be waited for: a program that should not
+    // have started needs the time to show.
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(
         std::fs::read_to_string(files.path("ran")).expect("written"),

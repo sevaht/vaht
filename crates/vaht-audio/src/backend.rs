@@ -44,6 +44,10 @@ pub struct Pactl;
 impl Pactl {
     /// Runs `pactl` with `arguments` and returns what it printed.
     fn run(arguments: &[&str]) -> Result<String> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the output of pactl is read: it is no program Launcher starts for a user"
+        )]
         let output = Command::new("pactl")
             .args(arguments)
             .output()

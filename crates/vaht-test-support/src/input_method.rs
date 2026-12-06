@@ -5,7 +5,6 @@
 //! field vaht says is active.
 
 use std::path::Path;
-use std::time::Instant;
 
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::{wl_registry, wl_seat};
@@ -13,6 +12,7 @@ use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue
 use smithay_client_toolkit::reexports::protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use smithay_client_toolkit::reexports::protocols_misc::zwp_input_method_v2::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
 
+use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;
 
 /// A connection acting as the seat's input method.
@@ -79,14 +79,9 @@ impl InputMethod {
     ///
     /// Panics if the connection to vaht fails.
     pub fn wait_until_active(&mut self) -> bool {
-        let deadline = Instant::now() + PATIENCE;
-        while !self.state.is_active && Instant::now() < deadline {
-            self.queue
-                .roundtrip(&mut self.state)
-                .expect("vaht answers the request, or the test has found a bug");
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        self.state.is_active
+        dispatch_until(&mut self.queue, &mut self.state, PATIENCE, |state| {
+            state.is_active
+        })
     }
 
     /// Types `text` into the active text field.

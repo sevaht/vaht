@@ -45,7 +45,7 @@ check_code() {
     run_check "executing doctests" cargo test --workspace --doc
     run_check "auditing dependencies" cargo deny check
     run_check "finding unused dependencies" cargo machete
-    run_check "linting shell scripts" shellcheck checks packaging/install.sh
+    run_check "linting shell scripts" shellcheck checks launch.sh packaging/install.sh
 }
 
 check_documentation() {
@@ -87,9 +87,11 @@ sweep_stale_builds() {
         cargo sweep --time 3
 }
 
-sweep_stale_builds
 case ${1:-} in
-    "") check_code ;;
+    "")
+        sweep_stale_builds
+        check_code
+        ;;
     --docs) check_documentation ;;
     --coverage) check_coverage ;;
     *)

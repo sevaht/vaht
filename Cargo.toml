@@ -143,8 +143,10 @@ incremental = true
 
 [workspace.lints.rust]
 missing_docs = "warn"
-# deny, not forbid: one documented site, the shared-memory copy in
-# vaht-compositor (R-X3), carries an #[expect]; anywhere else still fails.
+# deny, not forbid: the few documented sites carry an #[expect] with the
+# reason (R-X2): the shared-memory copy and the OpenGL ES readback in
+# vaht-compositor, and the probe of the same readback in tests/upstream.
+# Anywhere else still fails.
 unsafe_code = "deny"
 unreachable_pub = "warn"
 unused_qualifications = "warn"

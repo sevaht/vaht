@@ -4,6 +4,11 @@
 //! They are one test binary, not one per file, since each links all of
 //! vaht and Smithay; nextest still runs every test in a process of its own.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the tests run the programs under test and read their output; Launcher starts a user's programs"
+)]
+
 mod bindings;
 mod blur;
 mod clipboard;

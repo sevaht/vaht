@@ -22,6 +22,11 @@
 //! The probes are one test binary, not one per file, since each links all of
 //! vaht and Smithay.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the tests run the programs under test and read their output; Launcher starts a user's programs"
+)]
+
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex, OnceLock};
 

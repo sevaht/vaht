@@ -39,4 +39,8 @@ disallowed-methods = [
     { path = "smithay::backend::renderer::utils::import_surface", reason = "takes the surface lock across a GPU import: take a SurfaceSnapshot and import it with a Realizer" },
     { path = "smithay::backend::renderer::utils::import_surface_tree", reason = "takes the surface lock across a GPU import: take a SurfaceSnapshot and import it with a Realizer" },
     { path = "smithay::backend::renderer::element::AsRenderElements::render_elements", reason = "windows, layers and X11 surfaces import under the surface lock: take a SurfaceSnapshot and import it with a Realizer" },
+    # Programs vaht starts for the user go through Launcher, which spawns them
+    # with the signals unblocked, their own session and a clean environment
+    # (R-X4); a few helpers start tools whose output they read.
+    { path = "std::process::Command::new", reason = "start a user's program through Launcher; a helper reading a tool's output says why it does not, with #[expect]" },
 ]

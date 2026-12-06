@@ -44,6 +44,10 @@ fn main() {
 
 /// Returns what `git` with `arguments` prints, trimmed, if it succeeds.
 fn git(arguments: &[&str]) -> Option<String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a build script reads git's output; Launcher is for the user's programs"
+    )]
     let output = Command::new("git").args(arguments).output().ok()?;
     output
         .status
