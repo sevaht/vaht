@@ -87,12 +87,21 @@ pub(crate) enum ActivationUpdate {
     Never,
 }
 
+/// Whether vaht runs the session itself, or is a client of another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SeatOwner {
+    /// vaht drives the display and input: the session is its own.
+    Vaht,
+    /// vaht is nested in, or beside, another session.
+    Other,
+}
+
 impl ActivationUpdate {
-    /// Returns whether vaht updates the activation environment, running
-    /// the session itself (`owns_seat`) or not.
-    pub(crate) const fn applies(self, owns_seat: bool) -> bool {
+    /// Returns whether vaht updates the activation environment, given who
+    /// owns the seat.
+    pub(crate) const fn applies(self, seat: SeatOwner) -> bool {
         match self {
-            Self::Auto => owns_seat,
+            Self::Auto => matches!(seat, SeatOwner::Vaht),
             Self::Always => true,
             Self::Never => false,
         }
@@ -150,10 +159,13 @@ mod tests {
 
     #[test]
     fn the_session_is_exported_when_vaht_runs_it() {
-        assert!(ActivationUpdate::Auto.applies(true));
-        assert!(!ActivationUpdate::Auto.applies(false), "nested or headless");
-        assert!(ActivationUpdate::Always.applies(false));
-        assert!(!ActivationUpdate::Never.applies(true));
+        assert!(ActivationUpdate::Auto.applies(SeatOwner::Vaht));
+        assert!(
+            !ActivationUpdate::Auto.applies(SeatOwner::Other),
+            "nested or headless"
+        );
+        assert!(ActivationUpdate::Always.applies(SeatOwner::Other));
+        assert!(!ActivationUpdate::Never.applies(SeatOwner::Vaht));
     }
 
     #[test]

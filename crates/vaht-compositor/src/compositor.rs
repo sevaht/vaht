@@ -683,16 +683,16 @@ impl Compositor {
             mailbox,
             _mailbox_source: mailbox_source,
         };
-        compositor.start(allows_xwayland, &output_changes);
+        compositor.start(&output_changes);
         Ok(compositor)
     }
 
     /// Starts what runs alongside the compositor once it is made: the
     /// configuration's watch, the taskbar's services, input devices'
-    /// settings, Xwayland (if `allows_xwayland`), the autostart programs
+    /// settings, Xwayland (if the command line allows it), the autostart programs
     /// (once Xwayland is ready, if it is starting), and the outputs'
     /// `output_changes`.
-    fn start(&mut self, allows_xwayland: bool, output_changes: &OutputChanges) {
+    fn start(&mut self, output_changes: &OutputChanges) {
         if let Some(rotation) = &self.log_rotation {
             rotation.follow(self.config.settings.logging);
         }
@@ -706,7 +706,7 @@ impl Compositor {
             backend.set_input_settings(&self.config.settings.input);
         }
         self.apply_keyboard_settings(self.config.settings.keyboard);
-        self.start_xwayland(allows_xwayland);
+        self.start_xwayland();
         self.activation = if self.exports_activation_environment() {
             Activation::Exported
         } else {

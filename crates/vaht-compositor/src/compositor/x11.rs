@@ -46,9 +46,9 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Starts Xwayland, unless the settings, or `allows`, turn it off.
-    pub(crate) fn start_xwayland(&mut self, allows: bool) {
-        if !allows {
+    /// Starts Xwayland, unless the command line or the settings turn it off.
+    pub(crate) fn start_xwayland(&mut self) {
+        if !self.xwayland_lifecycle.is_allowed {
             tracing::info!("Xwayland is off (--no-xwayland)");
             return;
         }

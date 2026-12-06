@@ -6,19 +6,23 @@ use std::io;
 use super::{AUTOSTART_SCRIPT, Activation, Autostart, Compositor};
 use crate::backend::Backend;
 use crate::session_environment;
-use crate::session_environment::LiveSessionSettings;
+use crate::session_environment::{LiveSessionSettings, SeatOwner};
 use crate::xwayland::XwaylandServer;
 
 impl Compositor {
     /// Returns whether vaht tells the activation environment of the
     /// session: when it runs the session, or the settings say always.
     pub(crate) fn exports_activation_environment(&self) -> bool {
-        let owns_seat = matches!(self.backend, Backend::Drm(_));
+        let seat = if matches!(self.backend, Backend::Drm(_)) {
+            SeatOwner::Vaht
+        } else {
+            SeatOwner::Other
+        };
         self.config
             .settings
             .session
             .update_activation_environment
-            .applies(owns_seat)
+            .applies(seat)
     }
 
     /// Makes what the session settings control follow a change of them,
@@ -29,7 +33,7 @@ impl Compositor {
         let now = LiveSessionSettings::of(&self.config.settings);
         if now.xwayland_enabled != before.xwayland_enabled {
             if now.xwayland_enabled {
-                self.start_xwayland(self.xwayland_lifecycle.is_allowed);
+                self.start_xwayland();
             } else {
                 self.stop_xwayland();
             }
