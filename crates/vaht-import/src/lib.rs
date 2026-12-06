@@ -50,7 +50,7 @@ use crate::wallpaper::StartupWallpaper;
 /// A Fluxbox configuration directory, read.
 #[derive(Debug)]
 pub struct FluxboxSetup {
-    /// The directory.
+    /// The directory of Fluxbox's files, usually `~/.fluxbox`.
     directory: PathBuf,
     /// The `init` resources.
     init: Resources,
@@ -575,7 +575,7 @@ pub struct OutputFile {
 pub struct Conversion {
     /// The directory converted.
     source: PathBuf,
-    /// The files.
+    /// The files to write, with their paths relative to the target.
     files: Vec<OutputFile>,
     /// What was not converted.
     report: Report,

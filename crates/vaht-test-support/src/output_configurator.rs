@@ -56,7 +56,7 @@ pub struct OutputConfigurator {
     queue: EventQueue<ConfiguratorState>,
     /// What they said.
     state: ConfiguratorState,
-    /// The manager.
+    /// The protocol manager object the tests drive.
     manager: ZwlrOutputManagerV1,
 }
 

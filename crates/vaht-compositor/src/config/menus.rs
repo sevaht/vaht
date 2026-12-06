@@ -302,7 +302,7 @@ impl<'de> serde::Deserialize<'de> for MenuEntry {
         struct EntryFile {
             /// What the item says.
             label: Option<String>,
-            /// A command.
+            /// What choosing the entry runs; none for a submenu or a separator.
             command: Option<Command>,
             /// A submenu's name.
             submenu: Option<String>,

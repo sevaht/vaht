@@ -949,9 +949,9 @@ impl Dispatch2<ExtSessionLockV1, ClientState> for SessionLockEvents {
 /// with at the size vaht configures.
 #[derive(Debug, Clone)]
 pub(super) struct LockSurfaceEvents {
-    /// The surface.
+    /// The lock surface the event is for.
     pub(super) surface: wl_surface::WlSurface,
-    /// Its color.
+    /// The color the surface was filled with, as red, green and blue.
     pub(super) color: [u8; 3],
 }
 

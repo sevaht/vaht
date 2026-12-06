@@ -53,7 +53,7 @@ impl fmt::Display for Note {
 /// Every note of an import, in the order found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
-    /// The notes.
+    /// What was said about lines that did not convert, in the order met.
     notes: Vec<Note>,
 }
 

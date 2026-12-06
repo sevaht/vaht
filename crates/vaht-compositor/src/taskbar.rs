@@ -870,9 +870,9 @@ struct TrayEntry {
 /// One window's entry in the window list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct WindowListEntry {
-    /// The window.
+    /// The window the entry stands for.
     window: WindowId,
-    /// Its title.
+    /// The window's title as drawn, before any cutting to fit.
     title: String,
     /// Whether it has focus.
     is_focused: bool,

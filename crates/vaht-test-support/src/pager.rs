@@ -23,7 +23,7 @@ pub struct Pager {
     queue: EventQueue<PagerState>,
     /// What they said.
     state: PagerState,
-    /// The manager.
+    /// The protocol manager object the tests drive.
     manager: ExtWorkspaceManagerV1,
 }
 

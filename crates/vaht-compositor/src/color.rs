@@ -23,9 +23,9 @@
 /// A color's chromaticity, CIE 1931 `x` and `y`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Chromaticity {
-    /// `x`.
+    /// Horizontal position on the CIE 1931 chromaticity diagram.
     pub(crate) x: f64,
-    /// `y`.
+    /// Vertical position on the CIE 1931 chromaticity diagram.
     pub(crate) y: f64,
 }
 
@@ -44,13 +44,13 @@ impl Chromaticity {
 /// The chromaticities of the red, green and blue primaries and of white.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Primaries {
-    /// Red.
+    /// Where the red primary is.
     pub(crate) red: Chromaticity,
-    /// Green.
+    /// Where the green primary is.
     pub(crate) green: Chromaticity,
-    /// Blue.
+    /// Where the blue primary is.
     pub(crate) blue: Chromaticity,
-    /// White.
+    /// Where the white point is.
     pub(crate) white: Chromaticity,
 }
 
@@ -342,9 +342,9 @@ struct OutputColor(std::sync::Mutex<ImageDescription>);
 /// How one description's pixels are turned into another's.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Conversion {
-    /// The source.
+    /// What the pixels are in now.
     pub(crate) source: ImageDescription,
-    /// The target.
+    /// What the pixels are to be in.
     pub(crate) target: ImageDescription,
     /// Turns the source's linear RGB, in cd/m² after scaling reference
     /// white, into the target's.
@@ -475,7 +475,7 @@ fn bradford(from: Chromaticity, to: Chromaticity) -> Matrix {
 /// A 3 × 3 matrix, by rows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Matrix {
-    /// Its rows.
+    /// The entries, row by row.
     pub(crate) rows: [[f64; 3]; 3],
 }
 

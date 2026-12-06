@@ -456,7 +456,7 @@ pub enum ConfigError {
     MissingInLibrary {
         /// What it is: `style`, `layout`.
         kind: &'static str,
-        /// The name.
+        /// The name the settings gave.
         name: String,
         /// Where vaht looked.
         searched: Vec<PathBuf>,

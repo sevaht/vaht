@@ -925,9 +925,9 @@ impl<'de> serde::Deserialize<'de> for CornersFile {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BorderFile {
-    /// Its width.
+    /// The border's width, in pixels or `em`.
     width: Length,
-    /// Its color.
+    /// The border's color.
     color: Color,
 }
 

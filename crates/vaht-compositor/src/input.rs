@@ -477,7 +477,7 @@ struct KeyRepeat {
 /// A button press, remembered to recognize a double click.
 #[derive(Debug, Clone, Copy)]
 struct Click {
-    /// The button.
+    /// The button's Linux input code.
     button: u32,
     /// The window pressed, or none for the desktop.
     window: Option<WindowId>,

@@ -46,7 +46,7 @@ type Files<'files> = &'files [(&'files str, &'files [u8])];
 /// Dropping it kills vaht, so a failing test never leaves one running.
 #[derive(Debug)]
 pub struct HeadlessVaht {
-    /// The process.
+    /// The vaht process, killed when this is dropped.
     process: Child,
     /// Its `XDG_RUNTIME_DIR`, where its socket is; removed with the value.
     runtime: tempfile::TempDir,

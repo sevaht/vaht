@@ -104,7 +104,7 @@ pub(crate) enum Action {
     SetEnvironment {
         /// The variable.
         name: String,
-        /// Its value.
+        /// What it is set to, for the programs started from then on.
         value: String,
     },
     /// Opens a menu at the pointer, closing any open.

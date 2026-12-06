@@ -49,7 +49,7 @@ pub enum WallpaperFit {
 /// A decoded wallpaper image.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wallpaper {
-    /// The image.
+    /// The picture drawn, at the size it was loaded.
     image: Pixmap,
 }
 

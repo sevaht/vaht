@@ -74,7 +74,7 @@ pub(crate) enum TrayMenuEntry {
     Submenu {
         /// What it says.
         label: String,
-        /// Its entries.
+        /// The entries of the submenu.
         entries: Vec<Self>,
     },
     /// A line between entries.

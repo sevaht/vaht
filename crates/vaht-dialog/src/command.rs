@@ -7,7 +7,7 @@ use crate::{EditKey, LineDialog, Outcome};
 
 /// The command dialog.
 pub struct CommandDialog {
-    /// The line.
+    /// The command being typed.
     line: LineEditor,
     /// The window's title: what the dialog is, or why vaht refused the
     /// last command.

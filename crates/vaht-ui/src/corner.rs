@@ -295,7 +295,7 @@ impl CornerRadii {
 /// (cut away) and inside it (the rectangle's own corner) both show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CornerArc {
-    /// The corner.
+    /// Which corner of the square the arc curves around.
     pub corner: Corner,
     /// How round it is.
     pub radius: u32,

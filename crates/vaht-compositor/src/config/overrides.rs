@@ -209,7 +209,7 @@ impl fmt::Display for SettingChange {
 /// A change made, and what the file said at its key then.
 #[derive(Debug, Clone, PartialEq)]
 struct Override {
-    /// The change.
+    /// The setting and the value it is changed to.
     change: SettingChange,
     /// What `settings.toml` said at the key when it was first changed;
     /// when the file says otherwise, the user changed it there, and the

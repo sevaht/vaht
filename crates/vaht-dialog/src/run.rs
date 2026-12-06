@@ -18,7 +18,7 @@ use crate::{EditKey, LineDialog, Outcome};
 struct Cycle {
     /// Where the word being completed starts.
     start: usize,
-    /// The names.
+    /// The names to go through, in order.
     names: Vec<String>,
     /// The one the next press puts in.
     next: usize,
@@ -35,7 +35,7 @@ struct Browsing {
 
 /// The run dialog.
 pub struct RunDialog {
-    /// The line.
+    /// The command being typed.
     line: LineEditor,
     /// The lines run before.
     history: RunHistory,

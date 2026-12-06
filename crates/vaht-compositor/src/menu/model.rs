@@ -152,7 +152,7 @@ impl MenuItem {
 pub(crate) enum MenuChoice {
     /// Runs a command on a window (the menu's), or on none.
     Run {
-        /// The command.
+        /// What choosing the item runs.
         command: Command,
         /// The window it acts on.
         window: Option<WindowId>,

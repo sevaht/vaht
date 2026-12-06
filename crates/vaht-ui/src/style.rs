@@ -172,7 +172,7 @@ impl WidgetState {
 pub struct BorderStyle {
     /// How thick, in pixels; 0 for none.
     pub width: u32,
-    /// Its color.
+    /// The color of the border lines.
     pub color: Color,
 }
 
@@ -393,7 +393,7 @@ pub struct ElementStylePatch {
 pub struct BorderPatch {
     /// How thick.
     pub width: Length,
-    /// Its color.
+    /// The color of the border lines, if the patch sets it.
     pub color: Color,
 }
 
@@ -490,7 +490,7 @@ pub struct Metrics {
     pub border_width: u32,
     /// The height of the strip along a window's bottom edge.
     pub handle_height: u32,
-    /// The height of the taskbar.
+    /// The taskbar's height in pixels, with its border.
     pub taskbar_height: u32,
     /// How round a window frame's corners are.
     pub frame_corners: CornerRadii,

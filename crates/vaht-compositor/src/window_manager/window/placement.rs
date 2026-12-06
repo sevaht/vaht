@@ -48,7 +48,7 @@ pub(crate) enum Placement {
     },
     /// Covering one cell of the usable area.
     Tiled {
-        /// The cell.
+        /// The cell of the grid the window is tiled to.
         cell: TileCell,
         /// The area it had when floating, to return to.
         restore: Area,
@@ -352,9 +352,9 @@ pub(crate) struct TileCell {
     x: u16,
     /// The top edge.
     y: u16,
-    /// The width.
+    /// How many thousandths of the usable width it spans.
     width: u16,
-    /// The height.
+    /// How many thousandths of the usable height it spans.
     height: u16,
 }
 

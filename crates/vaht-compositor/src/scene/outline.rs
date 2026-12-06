@@ -28,7 +28,7 @@ pub(crate) struct Outline {
 /// An area outlined.
 #[derive(Debug, Clone, Copy)]
 struct Outlined {
-    /// The area.
+    /// The rectangle the outline surrounds.
     area: Area,
     /// How round its corners are.
     corners: CornerRadii,

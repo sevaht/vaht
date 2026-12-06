@@ -70,7 +70,7 @@ impl Screencopies {
 /// What a frame captures.
 #[derive(Debug)]
 pub(crate) struct ScreencopyRequest {
-    /// The output.
+    /// The output to copy; weak, so a gone output fails the copy.
     output: WeakOutput,
     /// The part of the output's image, if not all of it.
     region: Option<Rectangle<i32, Physical>>,

@@ -19,7 +19,7 @@ pub struct OutputPowerControl {
     queue: EventQueue<PowerState>,
     /// What they said.
     state: PowerState,
-    /// The control.
+    /// The protocol object the tests drive.
     control: ZwlrOutputPowerV1,
 }
 

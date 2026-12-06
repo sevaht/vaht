@@ -103,7 +103,7 @@ pub(crate) struct ItemRead {
     owner: String,
     /// Its program's process, if the bus says.
     pid: Option<u32>,
-    /// Its properties.
+    /// Every property the item had when it was read, by name.
     properties: HashMap<String, OwnedVariant>,
 }
 
@@ -144,7 +144,7 @@ pub(crate) enum TrayEvent {
 /// The tray's connection, and what it is on the bus.
 #[derive(Debug)]
 pub(crate) struct TrayConnection {
-    /// The connection.
+    /// The session bus connection the tray's watcher and items use.
     connection: Connection,
     /// Whether vaht serves the watcher, or hosts for another's.
     role: TrayRole,
@@ -734,7 +734,7 @@ mod tests {
 
     /// An item a test serves, recording the calls it gets.
     struct TestItem {
-        /// Its title.
+        /// The title the fake item reports.
         title: String,
         /// What it can do.
         abilities: Abilities,
@@ -854,9 +854,9 @@ mod tests {
 
     /// A program's world: a loop with a tray, on a bus.
     struct World {
-        /// The loop.
+        /// The loop the tray's sources are inserted into.
         event_loop: EventLoop<'static, Probe>,
-        /// The bus.
+        /// The private bus the fake items and the tray meet on.
         bus: Bus,
         /// The bus's daemon, when this world started it.
         _daemon: Option<PrivateBus>,

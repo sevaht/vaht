@@ -65,7 +65,7 @@ pub(crate) struct TrayItemKey(pub(crate) u64);
 pub(crate) enum ItemIcon {
     /// An icon by name, looked up in the item's own directory first.
     Named {
-        /// The name.
+        /// The icon's name in the theme.
         name: String,
         /// The directory of icons the application brings along.
         own_directory: Option<PathBuf>,
@@ -92,7 +92,7 @@ pub(crate) struct TrayItem {
     /// The application's name for it, which `pin_left` and `pin_right`
     /// name it by.
     pub(crate) id: String,
-    /// Its title.
+    /// The item's title, as its program set it.
     pub(crate) title: String,
     /// Its tooltip's text, if it has one.
     pub(crate) tooltip: Option<String>,

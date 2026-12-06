@@ -136,7 +136,7 @@ pub(crate) fn answer_import(notifier: ImportNotifier, is_imported: bool) {
 /// what clients are told of it, and when.
 #[derive(Debug)]
 pub(crate) struct FrameReport {
-    /// The output.
+    /// The output the frame was drawn for.
     pub(crate) output: Output,
     /// How each element of the frame was drawn.
     pub(crate) states: RenderElementStates,

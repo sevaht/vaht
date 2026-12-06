@@ -7,7 +7,7 @@ use std::path::Path;
 pub(super) struct DesktopEntryIconKeys {
     /// The file's name without `.desktop`.
     pub(super) stem: String,
-    /// The `Icon`.
+    /// The `Icon` key: a theme name or a file path.
     pub(super) icon: Option<String>,
     /// The `StartupWMClass`, which X11 applications' entries give.
     pub(super) window_class: Option<String>,
@@ -18,7 +18,7 @@ pub(super) struct DesktopEntryIconKeys {
     /// That makes it the application itself, not one of its parts (a web app a
     /// browser installed runs the browser with `--app-id=...`).
     pub(super) is_plain: bool,
-    /// The `Name`.
+    /// The `Name` key, tried as an icon name when `Icon` finds nothing.
     pub(super) name: Option<String>,
 }
 

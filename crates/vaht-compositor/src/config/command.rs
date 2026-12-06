@@ -392,7 +392,7 @@ mod tests {
     fn form(toml: &str) -> Result<Command, String> {
         #[derive(serde::Deserialize)]
         struct Holder {
-            /// The command.
+            /// The command read from the table, for the test to inspect.
             command: Command,
         }
         toml::from_str::<Holder>(&format!("command = {toml}"))
@@ -458,7 +458,7 @@ mod tests {
     fn command(text: &str) -> Result<Command, String> {
         #[derive(serde::Deserialize)]
         struct Holder {
-            /// The command.
+            /// The command read from the table, for the test to inspect.
             command: Command,
         }
         toml::from_str::<Holder>(&format!("command = {text}"))

@@ -525,7 +525,7 @@ fn a_profile_applies_itself_and_cycling_moves_through_profiles_and_primaries() {
 struct Desk {
     /// The compositor.
     vaht: HeadlessVaht,
-    /// The client.
+    /// The client whose windows the desk's outputs show.
     client: TestClient,
     /// Holds the outputs file.
     directory: tempfile::TempDir,

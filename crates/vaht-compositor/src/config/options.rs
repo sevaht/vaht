@@ -18,7 +18,7 @@ pub(crate) const DIRECTORY: &str = "options";
 /// An option of the style in use with everything there is to choose from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ListedOption {
-    /// Its name.
+    /// The setting's dotted path, as written in `settings.toml`.
     pub(crate) name: String,
     /// What to call it for people, if the style says.
     pub(crate) label: Option<String>,

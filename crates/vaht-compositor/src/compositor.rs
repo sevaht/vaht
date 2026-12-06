@@ -214,7 +214,7 @@ pub struct Compositor {
     pub(crate) held_drag: Option<Arc<dyn crate::protocols::toplevel_drag::EndsDrag>>,
     /// The surfaces asking that the session not go idle.
     pub(crate) idle_inhibitors: IdleInhibitors<WlSurface>,
-    /// The session lock.
+    /// Whether a client has locked the session, and the lock's surfaces.
     pub(crate) session_lock: SessionLock,
     /// Holds back and lets through clients' paced and timed frames.
     pub(crate) frame_pacing: FramePacing,

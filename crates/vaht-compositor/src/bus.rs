@@ -50,11 +50,11 @@ impl Bus {
 #[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct PrivateBus {
-    /// The daemon.
+    /// The `dbus-daemon` process, killed when the bus is dropped.
     daemon: std::process::Child,
     /// Where its socket is.
     _directory: tempfile::TempDir,
-    /// Its address.
+    /// What clients connect to: the daemon's socket address.
     address: String,
 }
 

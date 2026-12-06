@@ -173,7 +173,7 @@ pub struct RunningVaht {
     pub backlight: Option<String>,
     /// The X11 display it serves, if Xwayland runs.
     pub xwayland_display: Option<String>,
-    /// Its outputs.
+    /// Every output the running vaht has, as it described them.
     pub outputs: Vec<OutputDescription>,
 }
 

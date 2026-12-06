@@ -27,7 +27,7 @@ use crate::window_manager::{Exemption, Window, Workspace};
 pub(crate) struct WindowMatcher {
     /// The Wayland app id (or X11 class).
     app_id: Option<TextPattern>,
-    /// The title.
+    /// What the window's title must match, if anything.
     title: Option<TextPattern>,
     /// The workspace it is on.
     workspace: Option<WorkspaceSelector>,

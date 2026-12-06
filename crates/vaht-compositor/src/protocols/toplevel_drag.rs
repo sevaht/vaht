@@ -40,7 +40,7 @@ use crate::Compositor;
 /// So the canceling is held until [`EndsDrag::end`] tells which it was.
 #[derive(Debug)]
 pub(crate) struct HeldCancel<S: Source> {
-    /// The source.
+    /// The data source whose cancellation is held back.
     source: S,
     /// Whether the source asked to be canceled, and was not yet told.
     is_held: AtomicBool,

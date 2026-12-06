@@ -110,7 +110,7 @@ pub(crate) struct InitConversion {
 /// An `init` file being converted.
 #[derive(Debug)]
 pub(crate) struct InitFile {
-    /// Its resources.
+    /// The X resources the init file names, read from the file it points to.
     resources: Resources,
     /// The settings converted so far.
     document: DocumentMut,

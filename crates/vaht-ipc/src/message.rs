@@ -31,7 +31,7 @@ pub enum Request {
     /// Runs a command, written as a binding writes one (`"workspace 2"`,
     /// `"exec kitty"`).
     Run {
-        /// The command.
+        /// The command line, as `vaht command` takes it.
         command: String,
         /// The window it acts on, by id; the focused window when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -74,14 +74,14 @@ pub enum Request {
     /// key with its type, documentation, default and range, and vaht's own
     /// `x-vaht-*` hints.
     ConfigSchema {
-        /// The file.
+        /// Which file to act on.
         file: ConfigFile,
     },
     /// What `file` says now: its effective value (the file with the
     /// changes made in place on top), what vaht defaults to, and which
     /// keys are changed.
     ConfigRead {
-        /// The file.
+        /// Which file to act on.
         file: ConfigFile,
     },
     /// Makes `edits` to `file` in place, all of them or none.
@@ -91,7 +91,7 @@ pub enum Request {
     /// changing nothing. The changes stay in place, not in the file, until
     /// [`Request::ConfigSave`].
     ConfigEdit {
-        /// The file.
+        /// Which file to act on.
         file: ConfigFile,
         /// What to change, in order.
         edits: Vec<ConfigEdit>,
@@ -102,7 +102,7 @@ pub enum Request {
     /// Puts `file` back to what it says: the changes made in place are
     /// dropped, and what it says runs.
     ConfigRevert {
-        /// The file.
+        /// Which file to act on.
         file: ConfigFile,
     },
     /// Shows `items` as a vaht menu at the pointer, titled `title`, and answers with the one the user chooses.
@@ -352,7 +352,7 @@ pub enum Reply {
     },
     /// The log filter in effect, for [`Request::LogFilter`].
     LogFilter {
-        /// Its directives.
+        /// The filter now in effect, in `RUST_LOG` form.
         directives: String,
     },
     /// The files that can be read and the styles, for
@@ -416,7 +416,7 @@ pub enum Reply {
 pub struct WindowDescription {
     /// Its id, which no other window ever has while vaht runs.
     pub id: u64,
-    /// Its title.
+    /// The window's title.
     pub title: String,
     /// Its application id (Wayland's `app_id`).
     pub app_id: String,
@@ -439,7 +439,7 @@ pub struct WindowDescription {
 pub struct WorkspaceDescription {
     /// Its number, from 1.
     pub number: usize,
-    /// Its name.
+    /// The workspace's name.
     pub name: String,
     /// Whether it is the one shown.
     pub is_current: bool,

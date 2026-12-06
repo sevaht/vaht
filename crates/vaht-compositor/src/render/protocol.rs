@@ -110,9 +110,9 @@ pub(crate) enum RenderRequest {
     },
     /// An output exists, `size` pixels, refreshing at `refresh` millihertz.
     AddOutput {
-        /// Its key.
+        /// Which output it is, for the requests that follow.
         key: OutputKey,
-        /// Its size.
+        /// Its size in pixels.
         size: Size<i32, Physical>,
         /// Its refresh rate.
         refresh: i32,
@@ -121,23 +121,23 @@ pub(crate) enum RenderRequest {
     RemoveOutput(OutputKey),
     /// An output has another size, and refresh rate.
     Resize {
-        /// Its key.
+        /// Which output it is.
         key: OutputKey,
-        /// Its size.
+        /// Its new size in pixels.
         size: Size<i32, Physical>,
         /// Its refresh rate.
         refresh: i32,
     },
     /// An output is on, or off: only those on are drawn.
     SetEnabled {
-        /// Its key.
+        /// Which output it is.
         key: OutputKey,
         /// Whether it is on.
         is_enabled: bool,
     },
     /// An output's monitor is awake, or asleep: only those awake are drawn.
     SetPower {
-        /// Its key.
+        /// Which output it is.
         key: OutputKey,
         /// Whether it is awake.
         is_on: bool,
@@ -284,7 +284,7 @@ pub(crate) struct FrameDone {
 pub(crate) enum RenderEvent {
     /// The outputs in `outputs` are due: the pictures of `frame` are wanted.
     SnapshotWanted {
-        /// The frame.
+        /// Which frame it was.
         frame: FrameId,
         /// The outputs due.
         outputs: Vec<OutputKey>,

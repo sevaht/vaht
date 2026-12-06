@@ -17,7 +17,7 @@ type Area = Rectangle<i32, Logical>;
 /// What is remembered of one window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Remembered<Key> {
-    /// The window.
+    /// The window the output was remembered for.
     window: Key,
     /// The output it was on.
     output: String,

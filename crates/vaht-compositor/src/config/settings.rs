@@ -56,11 +56,11 @@ pub(crate) struct Settings {
     /// these settings, which win over it; none when absent.
     #[schemars(extend("x-vaht-names" = "layouts"))]
     pub(crate) layout: Option<String>,
-    /// The taskbar.
+    /// The taskbar's settings: whether it is on, its edge and rows, and what it holds.
     pub(crate) taskbar: TaskbarSettings,
     /// How windows behave and look.
     pub(crate) windows: WindowSettings,
-    /// The wallpaper.
+    /// How the wallpaper is fitted to an output.
     pub(crate) wallpaper: WallpaperSettings,
     /// Whether and how strongly what is behind windows asking for it is
     /// blurred.
@@ -69,9 +69,9 @@ pub(crate) struct Settings {
     pub(crate) focus: FocusSettings,
     /// Where new windows go.
     pub(crate) placement: PlacementSettings,
-    /// The workspaces.
+    /// The workspaces' names, which also say how many there are.
     pub(crate) workspaces: WorkspaceSettings,
-    /// Menus.
+    /// How menus search, and which icons they show.
     pub(crate) menus: MenuSettings,
     /// How pointing devices behave.
     pub(crate) input: InputSettings,

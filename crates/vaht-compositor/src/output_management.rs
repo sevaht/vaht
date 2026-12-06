@@ -82,9 +82,9 @@ pub(crate) type Configuration = Mutex<ConfigurationState>;
 /// A head sent to a manager, with its modes.
 #[derive(Debug)]
 struct SentHead {
-    /// The output.
+    /// The output the head describes.
     output: Output,
-    /// The head.
+    /// The head object the client was sent.
     head: ZwlrOutputHeadV1,
     /// Each mode sent, with its object.
     modes: Vec<(Mode, ZwlrOutputModeV1)>,
@@ -93,7 +93,7 @@ struct SentHead {
 /// A manager bound, and the heads sent to it.
 #[derive(Debug)]
 struct Manager {
-    /// The manager.
+    /// The client's manager object, told of the outputs.
     manager: ZwlrOutputManagerV1,
     /// Each head sent.
     heads: Vec<SentHead>,

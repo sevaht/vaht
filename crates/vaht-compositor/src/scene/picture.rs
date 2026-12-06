@@ -34,7 +34,7 @@ pub(crate) enum SceneItem {
     /// A client surface drawn only inside its window's shape (an X11
     /// window's X Shape).
     Shaped {
-        /// The surface.
+        /// The client surface drawn, as it was when the scene was made.
         surface: SurfaceSnapshot,
         /// The shape's rectangles, relative to the window.
         clip: Vec<Rectangle<i32, Physical>>,

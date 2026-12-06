@@ -160,7 +160,7 @@ pub struct TestClient {
     _relative_pointer: ZwpRelativePointerV1,
     /// Locks the pointer.
     constraints: ZwpPointerConstraintsV1,
-    /// The seat.
+    /// The seat the client's input comes from.
     seat: wl_seat::WlSeat,
     /// Asks for every key.
     shortcut_inhibitors: ZwpKeyboardShortcutsInhibitManagerV1,
@@ -189,7 +189,7 @@ pub struct TestClient {
     /// The drag this client started, with the window it drags along,
     /// while it lasts.
     drag_source: Option<(DragSource, XdgToplevelDragV1)>,
-    /// Locks the session.
+    /// The global to lock the session through.
     session_locks: ExtSessionLockManagerV1,
     /// The session lock the client holds, if it does.
     session_lock: Option<ExtSessionLockV1>,

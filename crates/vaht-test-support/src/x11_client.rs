@@ -30,13 +30,13 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// A connection to Xwayland, with the windows it opened.
 #[derive(Debug)]
 pub struct X11Client {
-    /// The connection.
+    /// The connection to Xwayland's display.
     connection: RustConnection,
     /// The root window of its screen.
     root: Window,
-    /// `WM_PROTOCOLS`.
+    /// The atom of `WM_PROTOCOLS`, which names the protocols a window takes part in.
     wm_protocols: u32,
-    /// `WM_DELETE_WINDOW`.
+    /// The atom of `WM_DELETE_WINDOW`, the protocol that asks a window to close itself.
     wm_delete_window: u32,
     /// The windows vaht asked to close, so far.
     close_requests: Vec<Window>,

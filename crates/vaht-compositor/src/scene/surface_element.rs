@@ -466,7 +466,7 @@ struct Imported<Texture> {
     surface: Weak<WlSurface>,
     /// The commit of the surface the texture was imported at.
     commit: CommitCounter,
-    /// The texture.
+    /// The surface's pixels, on the GPU.
     texture: Texture,
     /// Whether the frame being drawn used it.
     is_used: bool,

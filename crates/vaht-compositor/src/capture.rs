@@ -69,7 +69,7 @@ pub(crate) enum CaptureView {
     Output(Output),
     /// A window's content, or the window with its frame.
     Window {
-        /// The window.
+        /// Which window to draw.
         window: WindowId,
         /// How much of it.
         part: WindowPart,
@@ -145,7 +145,7 @@ pub(crate) struct CaptureShape {
 /// green, red, alpha), of an image `width` by `height` pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CapturedImage {
-    /// The pixels.
+    /// The pixels, rows packed, in the image's format.
     pub(crate) pixels: Vec<u8>,
     /// Its width, in pixels.
     pub(crate) width: usize,

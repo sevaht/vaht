@@ -30,7 +30,7 @@ type ValuePath = Vec<String>;
 struct Entry {
     /// The converted style.
     style: ConvertedStyle,
-    /// Its document.
+    /// The style's document, once read; none if it could not be.
     document: Option<DocumentMut>,
 }
 

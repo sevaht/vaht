@@ -38,7 +38,7 @@ pub struct Drafts {
 /// One setting, to show and edit.
 #[derive(Debug, Clone, Copy)]
 pub struct SettingView<'setting> {
-    /// The setting.
+    /// The setting the control edits, with its schema.
     pub setting: &'setting Setting,
     /// What it says now; none if it is not set.
     pub value: Option<&'setting Value>,

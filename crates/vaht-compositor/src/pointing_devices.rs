@@ -109,7 +109,7 @@ mod tests {
     /// A device that records what it was set to.
     #[derive(Debug)]
     struct Recorder {
-        /// Its name.
+        /// The device's name, as the test names it.
         name: &'static str,
         /// Whether it is a touchpad.
         is_touchpad: bool,

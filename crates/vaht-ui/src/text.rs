@@ -496,7 +496,7 @@ impl Typesetter {
 /// A line of text to draw, and where.
 #[derive(Debug, Clone, Copy)]
 struct Line<'text> {
-    /// The text.
+    /// The line's characters, without the newline.
     text: &'text str,
     /// How it looks.
     style: &'text TextStyle,

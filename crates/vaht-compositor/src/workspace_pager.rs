@@ -22,7 +22,7 @@ use crate::Compositor;
 /// What a pager is told of one workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WorkspaceFacts {
-    /// Its name.
+    /// The workspace's name, as shown to pagers.
     pub(crate) name: String,
     /// Whether it is shown.
     pub(crate) is_active: bool,
@@ -74,7 +74,7 @@ pub(crate) struct WorkspaceHandleTarget {
 /// A manager bound, its group and handles, and what it asked.
 #[derive(Debug)]
 struct Bound {
-    /// The manager.
+    /// The client's manager object, told of the workspaces.
     manager: ExtWorkspaceManagerV1,
     /// Its group: every workspace, on every output.
     group: ExtWorkspaceGroupHandleV1,

@@ -530,7 +530,7 @@ struct MouseTrigger {
     modifiers: Modifiers,
     /// How the button is used.
     gesture: Gesture,
-    /// The button.
+    /// Which mouse button it is on.
     button: MouseButton,
 }
 

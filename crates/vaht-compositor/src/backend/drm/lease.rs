@@ -29,7 +29,7 @@ use crate::render::RenderRequest;
 /// A headset plugged into a GPU, which vaht does not show the desktop on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Headset {
-    /// Its connector.
+    /// The DRM connector the headset's display is on, leased with it.
     pub(crate) connector: connector::Handle,
     /// The CRTC that would drive it.
     pub(crate) crtc: crtc::Handle,

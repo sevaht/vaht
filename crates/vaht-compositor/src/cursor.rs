@@ -47,7 +47,7 @@ pub(crate) struct CursorFrames {
 /// The xcursor theme in use, and the cursors read from it so far.
 #[derive(Debug)]
 struct CursorTheme {
-    /// The theme.
+    /// The theme's files, found by `xcursor`.
     theme: xcursor::CursorTheme,
     /// The cursor size wanted, in pixels.
     size: u32,

@@ -83,13 +83,13 @@ pub(crate) struct TaskbarSettings {
     /// What it shows, left to right.
     #[schemars(extend("x-vaht-group" = "Contents"))]
     pub(crate) widgets: Vec<TaskbarWidget>,
-    /// The window list.
+    /// Which windows the list shows, how wide its entries are, and whether they have icons.
     pub(crate) window_list: WindowListSettings,
-    /// Its tooltips.
+    /// Whether tooltips appear, and after what delay.
     pub(crate) tooltips: TooltipSettings,
-    /// The clock.
+    /// How the clock's text is formatted.
     pub(crate) clock: ClockSettings,
-    /// The tray.
+    /// Which tray items are pinned to each end, and the activation grace period.
     pub(crate) tray: TraySettings,
 }
 

@@ -6,7 +6,7 @@
 /// method moves it by whole characters.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct LineEditor {
-    /// The text.
+    /// What has been typed.
     text: String,
     /// The cursor, as a byte offset into the text.
     cursor: usize,

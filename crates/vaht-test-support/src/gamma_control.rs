@@ -18,7 +18,7 @@ pub struct GammaControl {
     queue: EventQueue<GammaState>,
     /// What they said.
     state: GammaState,
-    /// The control.
+    /// The protocol object the tests drive.
     control: ZwlrGammaControlV1,
 }
 

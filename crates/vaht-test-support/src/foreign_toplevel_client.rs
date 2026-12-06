@@ -20,7 +20,7 @@ use crate::wait::PATIENCE;
 /// `done` left them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ManagedWindow {
-    /// Its title.
+    /// The window's title, as vaht last reported it.
     pub title: String,
     /// The states that hold, by name, in the protocol's order.
     pub states: Vec<&'static str>,

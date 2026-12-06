@@ -59,7 +59,7 @@ pub(crate) enum Emulated {
     /// Keys and buttons the program held, to let go: every key of its
     /// keyboard, and its buttons.
     Release {
-        /// The buttons.
+        /// Linux input codes of the buttons, in the order they were pressed.
         buttons: Vec<u32>,
         /// The program's keyboard.
         source: KeyboardSource,

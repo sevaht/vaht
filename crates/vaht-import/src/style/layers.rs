@@ -9,13 +9,13 @@ use super::{
 /// layers give every element in every state exactly its value.
 #[derive(Debug, Default)]
 pub(super) struct Layers {
-    /// `[default]`.
+    /// Properties for every element in every state, from `[default]`.
     pub(super) default: BTreeMap<Property, Written>,
-    /// `[state.<state>]`.
+    /// Properties for every element in one state, from `[state.<state>]`.
     pub(super) by_state: Vec<(WidgetState, BTreeMap<Property, Written>)>,
-    /// `[<element>]`.
+    /// Properties for one element in every state, from `[<element>]`.
     pub(super) by_element: Vec<(StyleElement, BTreeMap<Property, Written>)>,
-    /// `[<element>.<state>]`.
+    /// Properties for one element in one state, from `[<element>.<state>]`.
     pub(super) by_element_state: Vec<((StyleElement, WidgetState), BTreeMap<Property, Written>)>,
 }
 

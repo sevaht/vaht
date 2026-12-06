@@ -63,7 +63,7 @@ mod workspace_moves;
 /// Where the window being moved would snap.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DragSnap {
-    /// The window.
+    /// The window being dragged.
     window: WindowId,
     /// Where it would go, if anywhere.
     target: Option<SnapTarget>,

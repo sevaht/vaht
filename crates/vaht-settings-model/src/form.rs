@@ -159,7 +159,7 @@ pub enum Shape {
     /// A table with this one key, holding a value of this kind
     /// (`{ max = 300 }`).
     Field {
-        /// The key.
+        /// The setting's key within its table.
         key: String,
         /// What it holds.
         kind: SettingKind,

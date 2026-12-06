@@ -63,11 +63,11 @@ impl ToplevelStates {
 /// What programs are told of a window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WindowFacts<Place> {
-    /// Its title.
+    /// The window's title.
     pub(crate) title: String,
     /// Its program.
     pub(crate) app_id: String,
-    /// Its state.
+    /// How it covers its output, and whether it is minimized or activated.
     pub(crate) states: ToplevelStates,
     /// The outputs it is on.
     pub(crate) outputs: Vec<Place>,
@@ -139,7 +139,7 @@ pub(crate) enum HandleRequest {
 /// A window as told to programs.
 #[derive(Debug)]
 struct Told {
-    /// The window.
+    /// The window that was announced.
     window: WindowId,
     /// What programs were told of it.
     facts: WindowFacts<Output>,

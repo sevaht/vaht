@@ -158,7 +158,7 @@ pub(crate) enum WindowTarget {
     Surface {
         /// The window it belongs to.
         window: WindowId,
-        /// The surface.
+        /// The client surface drawn.
         surface: WlSurface,
         /// The surface's origin, in global coordinates.
         origin: Point<f64, Logical>,
@@ -297,7 +297,7 @@ pub(crate) struct SurfaceDmabufFeedback {
 pub(crate) struct Drawn<'state> {
     /// The windows' frames, as the renderer takes them.
     pub(crate) frames: &'state FrameTextures,
-    /// The taskbars.
+    /// The taskbars drawn, with their windows lists and trays as they were.
     pub(crate) taskbars: &'state Taskbars,
     /// The menus open.
     pub(crate) menus: &'state MenuStack,

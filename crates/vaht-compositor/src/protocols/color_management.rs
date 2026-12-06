@@ -175,21 +175,21 @@ struct SurfaceColorObjects {
 /// What an output color object watches.
 #[derive(Debug)]
 pub(crate) struct OutputColorWatch {
-    /// The output.
+    /// The output the watch follows; weak, so a gone output ends it.
     output: Weak<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>,
 }
 
 /// What a surface color object belongs to.
 #[derive(Debug)]
 pub(crate) struct SurfaceColorTarget {
-    /// The surface.
+    /// The surface the object describes; weak, so a gone surface ends it.
     surface: Weak<WlSurface>,
 }
 
 /// What a feedback object belongs to, and what it last told.
 #[derive(Debug)]
 pub(crate) struct SurfaceFeedbackState {
-    /// The surface.
+    /// The surface the feedback is for; weak, so a gone surface ends it.
     surface: Weak<WlSurface>,
     /// The description it should draw in.
     preferred: Mutex<ImageDescription>,
@@ -219,7 +219,7 @@ impl SurfaceFeedbackState {
 /// What an image description object stands for.
 #[derive(Debug)]
 pub(crate) struct ImageDescriptionObject {
-    /// The description.
+    /// What the object describes, once the client's parameters are complete.
     description: ImageDescription,
     /// Whether a program may ask what it is: vaht's own (an output's, a
     /// surface's preferred), not one the program made.
@@ -238,9 +238,9 @@ pub(crate) struct ParametricDraft {
 struct Parameters {
     /// The transfer function.
     transfer: Option<TransferFunction>,
-    /// The primaries.
+    /// The primaries the client set, if it has.
     primaries: Option<Primaries>,
-    /// The luminances.
+    /// The luminances the client set, if it has.
     luminances: Option<Luminances>,
     /// Whether mastering display primaries were given (vaht keeps no
     /// more than that they were: it maps gamut by the primaries).
