@@ -134,9 +134,11 @@ pub fn print_schema() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Appends the lines of vaht's diagnostics to `text`: the name, a tab and
-/// the value, for the `versions` of vaht and its backend, then whether
-/// the lid is closed, the backlight and the X11 display, if any.
+/// Appends the lines of vaht's diagnostics to `text`.
+///
+/// Each is the name, a tab and the value, for the `versions` of vaht and its
+/// backend, then whether the lid is closed, the backlight and the X11 display,
+/// if any.
 fn diagnostics_lines(
     text: &mut String,
     (version, backend): (&str, &str),

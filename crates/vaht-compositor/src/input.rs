@@ -146,9 +146,11 @@ pub(crate) enum AfterClick {
     PassToClient,
 }
 
-/// Counts wheel notches from the turns a wheel reports: a high-resolution
-/// wheel reports a notch in several small turns (in 120ths of a notch), and
-/// a binding must run once for the notch, not once for each turn.
+/// Counts wheel notches from the turns a wheel reports.
+///
+/// A high-resolution wheel reports a notch in several small turns (in 120ths
+/// of a notch), and a binding must run once for the notch, not once for each
+/// turn.
 #[derive(Debug, Default)]
 pub(crate) struct WheelNotches {
     /// What the turns so far add up to, less the notches already counted,

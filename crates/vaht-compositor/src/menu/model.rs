@@ -693,10 +693,10 @@ impl<'state> MenuBuilder<'state> {
         items
     }
 
-    /// Returns the `profiles` list: each output profile that can be applied,
-    /// the one applied checked, then, under a line, a submenu of those that
-    /// cannot (an output they set up is not connected), disabled, for
-    /// reference.
+    /// Returns the `profiles` list: each output profile that can be applied, the one applied checked.
+    ///
+    /// Under a line comes a submenu of those that cannot (an output they set
+    /// up is not connected), disabled, for reference.
     fn profile_items(&self) -> Vec<MenuItem> {
         let mut items: Vec<MenuItem> = self
             .outputs

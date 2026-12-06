@@ -268,9 +268,11 @@ impl Compositor {
         }
     }
 
-    /// Answers the X11 window `surface` asking to cover `asked`: a window
-    /// vaht does not manage yet goes where it asks; a managed floating one
-    /// takes the size it asks where it is; any other keeps its place.
+    /// Answers the X11 window `surface` asking to cover `asked`.
+    ///
+    /// A window vaht does not manage yet goes where it asks; a managed
+    /// floating one takes the size it asks where it is; any other keeps its
+    /// place.
     pub(crate) fn answer_x11_configure(
         &mut self,
         surface: &X11Surface,
@@ -302,9 +304,10 @@ impl Compositor {
         }
     }
 
-    /// Notes that the X server has the X11 window `surface`'s content at
-    /// `origin`; if the pointer is on it, tells the window where the pointer
-    /// is again, now that the X server agrees where the window is.
+    /// Notes that the X server has the X11 window `surface`'s content at `origin`.
+    ///
+    /// If the pointer is on it, the window is told where the pointer is again,
+    /// now that the X server agrees where the window is.
     pub(crate) fn x11_position_confirmed(
         &mut self,
         surface: &X11Surface,

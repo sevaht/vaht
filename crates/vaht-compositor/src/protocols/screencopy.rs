@@ -249,10 +249,11 @@ impl Compositor {
         })
     }
 
-    /// Draws `frame`'s output into the client's `buffer`, and tells it the
-    /// image is ready (with the damage, if `reports_damage`) or failed:
-    /// once the GPU is done with it, not before, and without the
-    /// compositor waiting for that.
+    /// Draws `frame`'s output into the client's `buffer`, and tells it the image is ready or failed.
+    ///
+    /// The damage is reported if `reports_damage`. The image is ready once the
+    /// GPU is done with it, not before, and without the compositor waiting for
+    /// that.
     fn copy_screen(
         &mut self,
         frame: &ZwlrScreencopyFrameV1,

@@ -340,9 +340,10 @@ impl TestClient {
         client
     }
 
-    /// Waits until vaht has found the icons it was asked for and painted
-    /// the wallpaper it was settings for, which it does on threads of its
-    /// own; returns at once where vaht has no IPC socket to ask.
+    /// Waits until vaht has found the icons it was asked for and painted the wallpaper it was set.
+    ///
+    /// It does both on threads of its own; this returns at once where vaht has
+    /// no IPC socket to ask.
     ///
     /// # Panics
     ///
@@ -393,10 +394,10 @@ impl TestClient {
         self.state.typed_text.clone()
     }
 
-    /// Asks vaht to move the pointer to `(x, y)` on window `index` (in
-    /// opening order), as an X game's warp through Xwayland does; returns
-    /// where vaht then says the pointer is on the client's surface, if on
-    /// one. Only a window the pointer is over may move it.
+    /// Asks vaht to move the pointer to `(x, y)` on window `index` (in opening order), as an X game's warp through Xwayland does.
+    ///
+    /// Returns where vaht then says the pointer is on the client's surface, if
+    /// on one. Only a window the pointer is over may move it.
     ///
     /// # Panics
     ///
@@ -593,9 +594,10 @@ impl TestClient {
         self.open_windows_decorated(count, WindowDecorations::RequestClient, Opening::Normal);
     }
 
-    /// Has window `index`, which asked for vaht's frame, decide to draw its
-    /// own, as a program that finds out it can does, and waits until it has
-    /// drawn again under the size vaht then asks for.
+    /// Has window `index`, which asked for vaht's frame, decide to draw its own.
+    ///
+    /// A program that finds out it can does this. It waits until the window
+    /// has drawn again under the size vaht then asks for.
     ///
     /// # Panics
     ///
@@ -631,9 +633,10 @@ impl TestClient {
         self.open_windows_decorated(count, WindowDecorations::ClientOnly, Opening::Normal);
     }
 
-    /// Opens a window that makes no xdg-decoration object but asks, KDE's way
-    /// (as GTK 3 does), for the server's frame, and waits until it is shown:
-    /// the request made before the window's role (`is_asked_first`) or after.
+    /// Opens a window that makes no xdg-decoration object but asks, KDE's way (as GTK 3 does), for the server's frame, and waits until it is shown.
+    ///
+    /// The request is made before the window's role (`is_asked_first`) or
+    /// after.
     ///
     /// # Panics
     ///
@@ -723,12 +726,12 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Has window `index` give up its toplevel and xdg surface and make new
-    /// ones for the same `wl_surface`, titled "recreated", as Wine does when
-    /// a window gains a caption, and waits until vaht has the new window.
-    /// The window must be one without decoration negotiation
-    /// ([`Self::open_windows_without_decoration_negotiation`]), and is
-    /// no longer one of the client's windows.
+    /// Has window `index` give up its toplevel and xdg surface and make new ones for the same `wl_surface`, titled "recreated".
+    ///
+    /// Wine does this when a window gains a caption. It waits until vaht has
+    /// the new window. The window must be one without decoration negotiation
+    /// ([`Self::open_windows_without_decoration_negotiation`]), and is no
+    /// longer one of the client's windows.
     ///
     /// # Panics
     ///

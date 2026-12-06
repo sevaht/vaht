@@ -132,8 +132,9 @@ mod tests {
         }
     }
 
-    /// Returns the schema of the setting at `path`, if the schema describes
-    /// it: through `properties`, through the `properties` of any way a
+    /// Returns the schema of the setting at `path`, if the schema describes it.
+    ///
+    /// It looks through `properties`, through the `properties` of any way a
     /// setting may be written (`oneOf`), and through `additionalProperties`
     /// for tables whose keys are free (a device's name).
     fn setting_schema<'schema>(root: &'schema Value, path: &[&str]) -> Option<&'schema Value> {

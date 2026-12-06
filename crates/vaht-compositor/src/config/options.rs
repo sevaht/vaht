@@ -734,9 +734,10 @@ mod tests {
     /// every look: at least this much contrast against every end of the face.
     const READABLE: f64 = 3.0;
 
-    /// How much an outline must contrast with its text to carry it, and how
-    /// much a menu item's text on a tint over its menu needs: its color is the
-    /// only thing that says it is selected.
+    /// How much an outline must contrast with its text to carry it.
+    ///
+    /// The same goes for a menu item's text on a tint over its menu: its color
+    /// is the only thing that says it is selected.
     const OUTLINED: f64 = 4.5;
 
     /// The text of `text_element` on the face of `face_element` in `state`

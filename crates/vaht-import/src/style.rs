@@ -516,8 +516,9 @@ pub(crate) struct StyleImage {
 }
 
 impl StyleFile {
-    /// The radius that rounds a corner as Fluxbox's corner cut does: its
-    /// 8-by-8 shape cuts 14 pixels away, as much as a circle of radius 8
+    /// The radius that rounds a corner as Fluxbox's corner cut does.
+    ///
+    /// Its 8-by-8 shape cuts 14 pixels away, as much as a circle of radius 8
     /// leaves outside it (8² · (1 − π/4) ≈ 13.7).
     const FLUXBOX_CORNER_RADIUS: u32 = 8;
 
@@ -739,10 +740,11 @@ impl StyleFile {
         }
     }
 
-    /// Returns the tallest of the fonts the resources `names` give (its
-    /// ascent and descent, as Fluxbox sizes its bars by, measured in the font
-    /// vaht draws it with); a style that names none has Fluxbox's default
-    /// font.
+    /// Returns the tallest of the fonts the resources `names` give.
+    ///
+    /// Its ascent and descent, as Fluxbox sizes its bars by, are measured in
+    /// the font vaht draws it with; a style that names none has Fluxbox's
+    /// default font.
     fn tallest_font(&mut self, names: &[&str]) -> FluxboxFont {
         let typesetter = self
             .typesetter

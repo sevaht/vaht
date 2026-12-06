@@ -27,9 +27,10 @@ use crate::window_manager::Window;
 /// How long after its making a token still activates a window.
 const ACTIVATION_PATIENCE: Duration = Duration::from_secs(10);
 
-/// Marks a token vaht made for a program it started because the user asked
-/// (a key or a menu item): any window that program asks to bring forward is
-/// brought, as the user just asked for it.
+/// Marks a token vaht made for a program it started because the user asked.
+///
+/// The user asked with a key or a menu item, so any window that program asks
+/// to bring forward is brought.
 #[derive(Debug)]
 struct LaunchToken;
 

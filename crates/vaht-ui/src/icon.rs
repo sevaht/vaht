@@ -291,9 +291,10 @@ impl WidgetIcon {
     /// pixel in.
     const MARGIN: u32 = 1;
 
-    /// How far in from the edge of a menu item its icon, or a mark at the
-    /// same end, is drawn: a little room, so neither touches the menu's edge
-    /// or the highlight round the item.
+    /// How far in from the edge of a menu item its icon, or a mark at the same end, is drawn.
+    ///
+    /// It is a little room, so neither touches the menu's edge or the
+    /// highlight round the item.
     pub const EDGE_GAP: u32 = 2;
 
     /// Returns where the icon of a widget covering `rect` goes when it is in

@@ -293,11 +293,11 @@ where
     })
 }
 
-/// Draws what `scene` shows on `output` with `renderer` straight into
-/// `target`, a client's GPU buffer, and returns when the GPU will be done:
-/// the client must not read the buffer before, or it reads half a frame.
-/// Nothing is copied through the CPU: screen sharing and recording at full
-/// rate cost the GPU alone.
+/// Draws what `scene` shows on `output` with `renderer` straight into `target`, a client's GPU buffer.
+///
+/// It returns when the GPU will be done: the client must not read the buffer
+/// before, or it reads half a frame. Nothing is copied through the CPU: screen
+/// sharing and recording at full rate cost the GPU alone.
 ///
 /// # Errors
 ///
@@ -555,9 +555,11 @@ impl Compositor {
         draw(&mut self.backend, &scene)
     }
 
-    /// Returns what a capture of `source` draws now: its output, or its
-    /// window's content at the scale of the output showing most of it;
-    /// none once the output or window is gone, or a window is not placed.
+    /// Returns what a capture of `source` draws now.
+    ///
+    /// That is its output, or its window's content at the scale of the output
+    /// showing most of it; none once the output or window is gone, or a window
+    /// is not placed.
     fn capture_view(&self, source: &ImageCaptureSource) -> Option<CaptureView> {
         match source.user_data().get::<CaptureTarget>()? {
             CaptureTarget::Output(output) => output.upgrade().map(CaptureView::Output),

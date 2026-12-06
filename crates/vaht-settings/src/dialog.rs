@@ -120,9 +120,10 @@ impl DialogApp {
         state.store(context, Self::field_id());
     }
 
-    /// Makes the window exactly as tall as a field `field_height` tall and
-    /// the margin round it, once the font is known: a window made for a
-    /// guessed height has room left over, or cuts the line.
+    /// Makes the window exactly as tall as a field `field_height` tall and the margin round it, once the font is known.
+    ///
+    /// A window made for a guessed height has room left over, or cuts the
+    /// line.
     fn fit_window(&mut self, context: &egui::Context, field_height: f32) {
         let height = field_height + 2.0 * f32::from(Self::MARGIN);
         if self

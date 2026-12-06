@@ -298,9 +298,10 @@ impl Toplevel {
         shape
     }
 
-    /// Returns whether `surface`, found under the pointer, is one the window
-    /// shows at `point` (relative to the surface origin): a popup always is,
-    /// and a surface of the window's own tree is where its shape shows it.
+    /// Returns whether `surface`, found under the pointer, is one the window shows at `point` (relative to the surface origin).
+    ///
+    /// A popup always is, and a surface of the window's own tree is where its
+    /// shape shows it.
     pub(crate) fn shows_surface_at(&self, surface: &WlSurface, point: Point<f64, Logical>) -> bool {
         let Some(shape) = self.geometry_shape() else {
             return true;

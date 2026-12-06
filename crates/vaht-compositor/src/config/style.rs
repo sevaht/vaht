@@ -38,9 +38,11 @@ impl StyleFile {
             .map(|path| Self { path })
     }
 
-    /// Reads the style `name`: as [`StyleFile::find`] finds it, or, for the
-    /// default style, the copy built in when no file of it is found (it is
-    /// installed for people to read and copy, so missing it is no loss).
+    /// Reads the style `name`, as [`StyleFile::find`] finds it.
+    ///
+    /// For the default style, the copy built in is used when no file of it is
+    /// found; it is installed for people to read and copy, so missing it is no
+    /// loss.
     ///
     /// # Errors
     ///

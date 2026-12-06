@@ -1079,9 +1079,10 @@ mod tests {
         );
     }
 
-    /// Returns the items of the root menu's `vaht` submenu, with `choices`
-    /// of outputs, as text: a label, or `-` for a line, and for a submenu
-    /// its items in brackets, a check mark `*` before one chosen.
+    /// Returns the items of the root menu's `vaht` submenu, with `choices` of outputs, as text.
+    ///
+    /// Each is a label, or `-` for a line, and for a submenu its items in
+    /// brackets, a check mark `*` before one chosen.
     fn vaht_menu_as_text(choices: OutputChoices) -> Vec<String> {
         fn describe(item: &MenuItem) -> String {
             match item {

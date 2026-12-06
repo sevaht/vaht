@@ -54,10 +54,10 @@ impl<Key, Handle> Default for ToplevelList<Key, Handle> {
 }
 
 impl<Key: Ord + Copy, Handle> ToplevelList<Key, Handle> {
-    /// Follows the windows now open, `windows` (each with its title and
-    /// program): those new are announced, in the order of their keys
-    /// (which is the order they opened), those renamed announced again,
-    /// and those gone withdrawn.
+    /// Follows the windows now open, `windows` (each with its title and program).
+    ///
+    /// Those new are announced, in the order of their keys (which is the order
+    /// they opened), those renamed announced again, and those gone withdrawn.
     pub(crate) fn follow<'window, A: Announcer<Handle = Handle>>(
         &mut self,
         windows: impl IntoIterator<Item = (Key, &'window str, &'window str)>,

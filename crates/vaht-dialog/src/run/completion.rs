@@ -33,10 +33,11 @@ impl Completer {
         }
     }
 
-    /// Returns what could finish `word`, sorted and each once: a program's
-    /// name when `is_first` (the line's first word) and the word has no
-    /// path in it, else a file or directory name, directories ending in
-    /// `/`. A first word only completes to programs and directories.
+    /// Returns what could finish `word`, sorted and each once.
+    ///
+    /// It is a program's name when `is_first` (the line's first word) and the
+    /// word has no path in it, else a file or directory name, directories
+    /// ending in `/`. A first word only completes to programs and directories.
     pub(crate) fn complete(&self, word: &str, is_first: bool) -> Vec<String> {
         let is_program_name = is_first && !word.contains('/') && !word.starts_with('~');
         let mut names = if is_program_name && !word.is_empty() {

@@ -205,9 +205,11 @@ impl Command {
         Action::from_parts(&name, &arguments).map(Self::Run)
     }
 
-    /// Builds a structured form: `{ toggle = [..] }`, `{ if = condition,
-    /// then = cmd, else = cmd }`, `{ for_each = matcher, do = cmd }` or
-    /// `{ delay_milliseconds = n, do = cmd }`.
+    /// Builds a structured form.
+    ///
+    /// The forms are `{ toggle = [..] }`, `{ if = condition, then = cmd, else
+    /// = cmd }`, `{ for_each = matcher, do = cmd }` and `{ delay_milliseconds
+    /// = n, do = cmd }`.
     fn from_form_table(entries: &[(String, toml::Value)]) -> Result<Self, String> {
         let command = |value: &toml::Value| -> Result<Self, String> {
             value

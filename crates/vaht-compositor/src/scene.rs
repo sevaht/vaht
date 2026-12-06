@@ -459,10 +459,11 @@ impl<'state> Scene<'state> {
         }
     }
 
-    /// Returns the root surfaces of the clients `output` may show, each
-    /// with its subsurfaces beneath it: the windows and X programs' menus,
-    /// the output's layer surfaces, their popups, and while locked only
-    /// the output's lock surface.
+    /// Returns the root surfaces of the clients `output` may show, each with its subsurfaces beneath it.
+    ///
+    /// They are the windows and X programs' menus, the output's layer
+    /// surfaces, their popups, and while locked only the output's lock
+    /// surface.
     fn client_surfaces(&self, output: &Output) -> Vec<WlSurface> {
         if self.drawn.lock.is_locked() {
             return self
@@ -777,10 +778,11 @@ impl<'state> Scene<'state> {
             .collect()
     }
 
-    /// Returns whether the topmost window shown on the output covering
-    /// `whole` is fullscreen: it then covers that output's top layer and
-    /// taskbar, which neither show nor take clicks, and only the overlay
-    /// layer is above it (01 §9). The other outputs are not covered.
+    /// Returns whether the topmost window shown on the output covering `whole` is fullscreen.
+    ///
+    /// It then covers that output's top layer and taskbar, which neither show
+    /// nor take clicks, and only the overlay layer is above it (01 §9). The
+    /// other outputs are not covered.
     fn is_fullscreen_on_top_of(&self, whole: Rectangle<i32, Logical>) -> bool {
         let metrics = self.window_manager.metrics();
         self.window_manager

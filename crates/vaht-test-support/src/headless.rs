@@ -655,10 +655,10 @@ impl ExitReport {
             .join("\n")
     }
 
-    /// Returns what `to`'s census has open that `from`'s does not, by what
-    /// each descriptor refers to (inode numbers, which differ between
-    /// any two sockets, left out): the descriptors that were opened
-    /// between the two and are still open.
+    /// Returns what `to`'s census has open that `from`'s does not, by what each descriptor refers to.
+    ///
+    /// These are the descriptors opened between the two and still open. Inode
+    /// numbers, which differ between any two sockets, are left out.
     #[must_use]
     pub fn descriptors_added(&self, from: &str, to: &str) -> Vec<String> {
         let targets = |moment: &str| -> Vec<String> {
@@ -690,9 +690,11 @@ impl ExitReport {
         }
     }
 
-    /// Fails the test with `message`, first saving the whole log under it
-    /// (if this report is a real one), for the failure to be read after the
-    /// test run's output has scrolled away; the message says where.
+    /// Fails the test with `message`, saving the whole log first.
+    ///
+    /// The log is saved under the message (if this report is a real one), for
+    /// the failure to be read after the test run's output has scrolled away;
+    /// the message says where.
     fn fail(&self, message: &str) -> ! {
         if self.is_saved_on_failure {
             let path = save_failure_log(Some(message), &self.log);

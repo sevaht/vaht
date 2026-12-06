@@ -76,10 +76,11 @@ impl ConfigSource {
         Self::write_document(path, &document)
     }
 
-    /// Writes the output profile `table` into `outputs.toml`: in place of
-    /// the profile of the same name, else after the others, keeping the rest
-    /// of the file (comments and all) as it is; the watch then reloads the
-    /// configuration.
+    /// Writes the output profile `table` into `outputs.toml`.
+    ///
+    /// It goes in place of the profile of the same name, else after the
+    /// others, keeping the rest of the file (comments and all) as it is; the
+    /// watch then reloads the configuration.
     ///
     /// # Errors
     ///

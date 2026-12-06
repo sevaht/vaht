@@ -86,9 +86,10 @@ impl OutputResources {
         Some(document)
     }
 
-    /// Returns the connector of fluxland's head `head` (from 1): the output
-    /// on that many places from the left, then top; none if some output on
-    /// has no position in `init`, or there are not that many.
+    /// Returns the connector of fluxland's head `head` (from 1): the output on that many places from the left, then top.
+    ///
+    /// None if some output on has no position in `init`, or there are not that
+    /// many.
     pub(crate) fn head(&self, head: usize) -> Option<&str> {
         let mut heads: Vec<(i64, i64, &str)> = self
             .blocks

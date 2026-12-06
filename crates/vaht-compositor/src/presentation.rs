@@ -53,9 +53,10 @@ pub(crate) fn now() -> Duration {
     Clock::<Monotonic>::new().now().into()
 }
 
-/// What a frame's presentation feedback waits under until the frame shows:
-/// a frame is told apart from the others of its output, and the feedback
-/// stays where the scene's surfaces are, with no part of the renderer's.
+/// What a frame's presentation feedback waits under until the frame shows.
+///
+/// A frame is told apart from the others of its output, and the feedback stays
+/// where the scene's surfaces are, with no part of the renderer's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct PresentationTicket(u64);
 

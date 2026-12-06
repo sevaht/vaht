@@ -292,10 +292,10 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Places maximized, tiled and fullscreen windows again, each in its
-    /// output's areas and with frames sized as they are now; a floating
-    /// window no output shows any more, its output gone, moves onto the
-    /// primary one.
+    /// Places maximized, tiled and fullscreen windows again, each in its output's areas and with frames sized as they are now.
+    ///
+    /// A floating window no output shows any more, its output gone, moves onto
+    /// the primary one.
     pub(crate) fn refit_placed_windows(&mut self) {
         let ids: Vec<WindowId> = self
             .windows

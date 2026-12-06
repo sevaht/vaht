@@ -191,9 +191,10 @@ impl Verbosity {
     }
 }
 
-/// A log file that starts anew once it passes its limits' size, keeping
-/// the files before it as `vaht.log.1` (the newest), `vaht.log.2`, …, the
-/// oldest removed, so the logs never take more than the limits' files.
+/// A log file that starts anew once it passes its limits' size.
+///
+/// The files before it are kept as `vaht.log.1` (the newest), `vaht.log.2`, …,
+/// the oldest removed, so the logs never take more than the limits' files.
 #[derive(Debug)]
 pub struct RotatingFile {
     /// The current file's path; older files append `.1`, `.2`, ….

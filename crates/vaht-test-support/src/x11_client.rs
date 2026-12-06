@@ -820,10 +820,10 @@ impl X11Client {
             .atom
     }
 
-    /// Waits up to `timeout` for the X server to send something (or `also`
-    /// to be readable), then reads every event: notes close requests, key
-    /// presses and answers to pastes, and answers requests for what this
-    /// program copied.
+    /// Waits up to `timeout` for the X server to send something (or `also` to be readable), then reads every event.
+    ///
+    /// It notes close requests, key presses and answers to pastes, and answers
+    /// requests for what this program copied.
     fn wait_for_events(&mut self, timeout: Duration, also: Option<BorrowedFd<'_>>) {
         let millis = u16::try_from(timeout.as_millis()).unwrap_or(u16::MAX);
         let mut fds = vec![PollFd::new(

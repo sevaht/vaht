@@ -153,14 +153,13 @@ pub(crate) struct ProtocolStates {
     pub(crate) dmabuf: DmabufState,
     /// The dmabuf global, when the renderer can import GPU buffers.
     pub(crate) dmabuf_global: Option<DmabufGlobal>,
-    /// `wp_viewporter`, `wp_fractional_scale_manager_v1`,
-    /// `wp_single_pixel_buffer_manager_v1`, `wp_alpha_modifier_v1`,
-    /// `wp_content_type_manager_v1`, `wl_fixes` and
-    /// `ext_background_effect_manager_v1`: surfaces scaled and cropped,
-    /// told their scale, filled with one color, made translucent, saying
-    /// what they show (video, a game), registry objects destroyed, and
-    /// what is behind them blurred. Held only to keep the globals alive; Smithay applies them
-    /// when drawing.
+    /// Holds `wp_viewporter`, `wp_fractional_scale_manager_v1`, `wp_single_pixel_buffer_manager_v1`, `wp_alpha_modifier_v1`, `wp_content_type_manager_v1`, `wl_fixes` and `ext_background_effect_manager_v1`.
+    ///
+    /// Between them, surfaces are scaled and cropped, told their scale, filled
+    /// with one color, made translucent, say what they show (video, a game),
+    /// have registry objects destroyed, and have what is behind them blurred.
+    /// They are held only to keep the globals alive; Smithay applies them when
+    /// drawing.
     _surface_extensions: SurfaceExtensions,
     /// `wp_presentation`: clients told when their frames showed, by the
     /// monotonic clock. Held only to keep the global alive.

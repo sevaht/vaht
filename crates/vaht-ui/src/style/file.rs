@@ -338,9 +338,10 @@ fn state_named(name: &str) -> Result<Option<WidgetState>, String> {
     Ok(WidgetState::named(name))
 }
 
-/// Refuses the value of the key `map` is at, for `reason`: the error is
-/// raised while that value is read, so it points at the value's own place
-/// in the file rather than the table around it.
+/// Refuses the value of the key `map` is at, for `reason`.
+///
+/// The error is raised while that value is read, so it points at the value's
+/// own place in the file rather than the table around it.
 fn refuse<'de, A: MapAccess<'de>>(map: &mut A, reason: String) -> A::Error {
     match map.next_value_seed(Refusal(reason)) {
         Err(error) => error,
