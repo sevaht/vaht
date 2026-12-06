@@ -191,9 +191,7 @@ impl<State: 'static> EventSource<State> {
             _tracked: ledger.track(ResourceKind::EventSource),
         })
     }
-}
 
-impl<State: 'static> EventSource<State> {
     /// Makes dropping this source remove it only once the loop has handled
     /// the events it already holds, not at once.
     ///

@@ -110,6 +110,34 @@ impl OutputEntry {
             peak: self.hdr_peak.map(|peak| f64::from(peak.0)),
         })
     }
+
+    /// Outputs are on unless an entry says otherwise.
+    const fn enabled_by_default() -> bool {
+        true
+    }
+
+    /// Returns an entry for the output on `connector` that leaves it on,
+    /// as it prefers, for the caller to fill in.
+    pub(crate) fn for_connector(connector: &str) -> Self {
+        Self {
+            matcher: OutputMatcher {
+                connector: Some(connector.to_owned()),
+                make: None,
+                model: None,
+                serial: None,
+            },
+            mode: None,
+            position: None,
+            scale: None,
+            transform: OutputTransform::Normal,
+            enabled: true,
+            primary: false,
+            vrr: Vrr::default(),
+            hdr: false,
+            sdr_white: SdrWhite::default(),
+            hdr_peak: None,
+        }
+    }
 }
 
 /// An output's HDR settings, when it is to be in HDR.
@@ -394,36 +422,6 @@ impl TryFrom<RawOutputSettings> for OutputSettings {
             hooks,
             lid_closed,
         })
-    }
-}
-
-impl OutputEntry {
-    /// Outputs are on unless an entry says otherwise.
-    const fn enabled_by_default() -> bool {
-        true
-    }
-
-    /// Returns an entry for the output on `connector` that leaves it on,
-    /// as it prefers, for the caller to fill in.
-    pub(crate) fn for_connector(connector: &str) -> Self {
-        Self {
-            matcher: OutputMatcher {
-                connector: Some(connector.to_owned()),
-                make: None,
-                model: None,
-                serial: None,
-            },
-            mode: None,
-            position: None,
-            scale: None,
-            transform: OutputTransform::Normal,
-            enabled: true,
-            primary: false,
-            vrr: Vrr::default(),
-            hdr: false,
-            sdr_white: SdrWhite::default(),
-            hdr_peak: None,
-        }
     }
 }
 

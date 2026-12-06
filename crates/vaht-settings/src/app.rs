@@ -523,15 +523,7 @@ impl<L: Link> SettingsApp<L> {
                 });
             });
     }
-}
 
-impl<L: Link> eframe::App for SettingsApp<L> {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        self.show(ui);
-    }
-}
-
-impl<L: Link> SettingsApp<L> {
     /// Draws the window in `ui`, after taking what vaht has sent; sends the
     /// edits the user makes.
     pub fn show(&mut self, ui: &mut Ui) {
@@ -571,6 +563,12 @@ impl<L: Link> SettingsApp<L> {
         for edit in edits {
             self.send(edit);
         }
+    }
+}
+
+impl<L: Link> eframe::App for SettingsApp<L> {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.show(ui);
     }
 }
 

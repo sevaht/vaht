@@ -124,6 +124,16 @@ impl MenuContent {
         self.hovered = index;
         changed
     }
+
+    /// Returns `widget` showing `icon` at its left, if there is one.
+    fn with_icon(widget: Widget<usize>, icon: Option<&vaht_ui::Icon>) -> Widget<usize> {
+        match icon {
+            Some(icon) => {
+                widget.with_icon(WidgetIcon::new(icon.clone(), IconEmphasis::Full).in_margin())
+            }
+            None => widget,
+        }
+    }
 }
 
 impl PanelContent for MenuContent {
@@ -190,18 +200,6 @@ impl PanelContent for MenuContent {
 
     fn state(&self) -> WidgetState {
         WidgetState::Focused
-    }
-}
-
-impl MenuContent {
-    /// Returns `widget` showing `icon` at its left, if there is one.
-    fn with_icon(widget: Widget<usize>, icon: Option<&vaht_ui::Icon>) -> Widget<usize> {
-        match icon {
-            Some(icon) => {
-                widget.with_icon(WidgetIcon::new(icon.clone(), IconEmphasis::Full).in_margin())
-            }
-            None => widget,
-        }
     }
 }
 

@@ -69,9 +69,7 @@ impl ConfigProblem {
             None => self.message.clone(),
         }
     }
-}
 
-impl ConfigProblem {
     /// Returns the problem in a line short enough for a banner: without the
     /// list of what would have been valid (`, expected one of ...`) that a
     /// reader adds to its message.

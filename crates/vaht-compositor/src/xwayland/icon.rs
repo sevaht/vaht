@@ -175,9 +175,7 @@ impl IconTracker {
         self.icons.insert(window, icon);
         true
     }
-}
 
-impl IconTracker {
     /// The `WM_HINTS` flag that says `icon_pixmap` is set.
     const ICON_PIXMAP_HINT: u32 = 1 << 2;
     /// The `WM_HINTS` flag that says `icon_mask` is set.

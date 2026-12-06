@@ -286,6 +286,98 @@ impl Parameters {
             target_peak,
         })
     }
+
+    /// Takes the parameter `request` gives, or says why not: the protocol
+    /// error to raise.
+    fn set(
+        &mut self,
+        request: &wp_image_description_creator_params_v1::Request,
+    ) -> Result<(), (wp_image_description_creator_params_v1::Error, &'static str)> {
+        use wp_image_description_creator_params_v1::{Error, Request};
+        /// Fails with `already_set` if `slot` is.
+        fn unset<T>(slot: Option<T>, what: &'static str) -> Result<(), (Error, &'static str)> {
+            slot.map_or(Ok(()), |_| Err((Error::AlreadySet, what)))
+        }
+        match request {
+            &Request::SetTfNamed { tf } => {
+                unset(self.transfer, "the transfer function is set")?;
+                let transfer = tf.into_result().ok().and_then(transfer_named);
+                self.transfer = Some(
+                    transfer.ok_or((Error::InvalidTf, "vaht does not convert that function"))?,
+                );
+            }
+            &Request::SetTfPower { eexp } => {
+                unset(self.transfer, "the transfer function is set")?;
+                if !(10_000..=100_000).contains(&eexp) {
+                    return Err((Error::InvalidTf, "the exponent is 1 to 10"));
+                }
+                self.transfer = Some(TransferFunction::Power(f64::from(eexp) / 10_000.0));
+            }
+            &Request::SetPrimariesNamed { primaries } => {
+                unset(self.primaries, "the primaries are set")?;
+                let named = primaries.into_result().ok().and_then(primaries_named);
+                self.primaries =
+                    Some(named.ok_or((Error::InvalidPrimariesNamed, "vaht does not know them"))?);
+            }
+            &Request::SetPrimaries {
+                r_x,
+                r_y,
+                g_x,
+                g_y,
+                b_x,
+                b_y,
+                w_x,
+                w_y,
+            } => {
+                unset(self.primaries, "the primaries are set")?;
+                self.primaries = Some(primaries_given([r_x, r_y, g_x, g_y, b_x, b_y, w_x, w_y]));
+            }
+            &Request::SetLuminances {
+                min_lum,
+                max_lum,
+                reference_lum,
+            } => {
+                unset(self.luminances, "the luminances are set")?;
+                let min = f64::from(min_lum) / 10_000.0;
+                let (max, reference) = (f64::from(max_lum), f64::from(reference_lum));
+                if max <= min || reference <= min {
+                    return Err((
+                        Error::InvalidLuminance,
+                        "the peak and white must exceed black",
+                    ));
+                }
+                self.luminances = Some(Luminances {
+                    min,
+                    max,
+                    reference,
+                });
+            }
+            Request::SetMasteringDisplayPrimaries { .. } => {
+                if self.has_mastering_primaries {
+                    return Err((Error::AlreadySet, "the mastering primaries are set"));
+                }
+                self.has_mastering_primaries = true;
+            }
+            &Request::SetMasteringLuminance { min_lum, max_lum } => {
+                unset(self.mastering_luminance, "the mastering luminance is set")?;
+                let (min, max) = (f64::from(min_lum) / 10_000.0, f64::from(max_lum));
+                if max <= min {
+                    return Err((Error::InvalidLuminance, "the peak must exceed black"));
+                }
+                self.mastering_luminance = Some((min, max));
+            }
+            &Request::SetMaxCll { max_cll } => {
+                unset(self.max_cll, "max CLL is set")?;
+                self.max_cll = Some(f64::from(max_cll));
+            }
+            &Request::SetMaxFall { max_fall } => {
+                unset(self.max_fall, "max FALL is set")?;
+                self.max_fall = Some(f64::from(max_fall));
+            }
+            Request::Create { .. } | _ => {}
+        }
+        Ok(())
+    }
 }
 
 /// Returns the transfer function `named`, if vaht converts it.
@@ -795,100 +887,6 @@ impl Dispatch<WpImageDescriptionCreatorParamsV1, ParametricDraft> for Compositor
                 "a transfer function and primaries are needed",
             );
         }
-    }
-}
-
-impl Parameters {
-    /// Takes the parameter `request` gives, or says why not: the protocol
-    /// error to raise.
-    fn set(
-        &mut self,
-        request: &wp_image_description_creator_params_v1::Request,
-    ) -> Result<(), (wp_image_description_creator_params_v1::Error, &'static str)> {
-        use wp_image_description_creator_params_v1::{Error, Request};
-        /// Fails with `already_set` if `slot` is.
-        fn unset<T>(slot: Option<T>, what: &'static str) -> Result<(), (Error, &'static str)> {
-            slot.map_or(Ok(()), |_| Err((Error::AlreadySet, what)))
-        }
-        match request {
-            &Request::SetTfNamed { tf } => {
-                unset(self.transfer, "the transfer function is set")?;
-                let transfer = tf.into_result().ok().and_then(transfer_named);
-                self.transfer = Some(
-                    transfer.ok_or((Error::InvalidTf, "vaht does not convert that function"))?,
-                );
-            }
-            &Request::SetTfPower { eexp } => {
-                unset(self.transfer, "the transfer function is set")?;
-                if !(10_000..=100_000).contains(&eexp) {
-                    return Err((Error::InvalidTf, "the exponent is 1 to 10"));
-                }
-                self.transfer = Some(TransferFunction::Power(f64::from(eexp) / 10_000.0));
-            }
-            &Request::SetPrimariesNamed { primaries } => {
-                unset(self.primaries, "the primaries are set")?;
-                let named = primaries.into_result().ok().and_then(primaries_named);
-                self.primaries =
-                    Some(named.ok_or((Error::InvalidPrimariesNamed, "vaht does not know them"))?);
-            }
-            &Request::SetPrimaries {
-                r_x,
-                r_y,
-                g_x,
-                g_y,
-                b_x,
-                b_y,
-                w_x,
-                w_y,
-            } => {
-                unset(self.primaries, "the primaries are set")?;
-                self.primaries = Some(primaries_given([r_x, r_y, g_x, g_y, b_x, b_y, w_x, w_y]));
-            }
-            &Request::SetLuminances {
-                min_lum,
-                max_lum,
-                reference_lum,
-            } => {
-                unset(self.luminances, "the luminances are set")?;
-                let min = f64::from(min_lum) / 10_000.0;
-                let (max, reference) = (f64::from(max_lum), f64::from(reference_lum));
-                if max <= min || reference <= min {
-                    return Err((
-                        Error::InvalidLuminance,
-                        "the peak and white must exceed black",
-                    ));
-                }
-                self.luminances = Some(Luminances {
-                    min,
-                    max,
-                    reference,
-                });
-            }
-            Request::SetMasteringDisplayPrimaries { .. } => {
-                if self.has_mastering_primaries {
-                    return Err((Error::AlreadySet, "the mastering primaries are set"));
-                }
-                self.has_mastering_primaries = true;
-            }
-            &Request::SetMasteringLuminance { min_lum, max_lum } => {
-                unset(self.mastering_luminance, "the mastering luminance is set")?;
-                let (min, max) = (f64::from(min_lum) / 10_000.0, f64::from(max_lum));
-                if max <= min {
-                    return Err((Error::InvalidLuminance, "the peak must exceed black"));
-                }
-                self.mastering_luminance = Some((min, max));
-            }
-            &Request::SetMaxCll { max_cll } => {
-                unset(self.max_cll, "max CLL is set")?;
-                self.max_cll = Some(f64::from(max_cll));
-            }
-            &Request::SetMaxFall { max_fall } => {
-                unset(self.max_fall, "max FALL is set")?;
-                self.max_fall = Some(f64::from(max_fall));
-            }
-            Request::Create { .. } | _ => {}
-        }
-        Ok(())
     }
 }
 

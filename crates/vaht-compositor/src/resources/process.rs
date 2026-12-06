@@ -145,9 +145,7 @@ impl DescriptorKind {
             FDTarget::Other(..) | FDTarget::Unknown(..) => Self::Other,
         }
     }
-}
 
-impl DescriptorKind {
     /// Describes what `target` refers to as `/proc` writes it: a path, or
     /// `socket:[inode]`, `pipe:[inode]`, `memfd:name`, `anon_inode:name`.
     fn describe(target: &FDTarget) -> String {

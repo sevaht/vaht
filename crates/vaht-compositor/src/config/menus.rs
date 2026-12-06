@@ -111,18 +111,7 @@ impl Menus {
             })
         })
     }
-}
 
-/// The file as written: `[menu.<name>]` tables.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MenusFile {
-    /// The menus.
-    #[serde(default)]
-    menu: HashMap<String, MenuDefinition>,
-}
-
-impl Menus {
     /// Returns the menus of vaht's own `menus.toml`, as written.
     fn built_in() -> HashMap<String, MenuDefinition> {
         toml::from_str::<MenusFile>(include_str!("defaults/menus.toml"))
@@ -163,6 +152,15 @@ impl Menus {
         }
         Ok(Self { by_name: menus })
     }
+}
+
+/// The file as written: `[menu.<name>]` tables.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MenusFile {
+    /// The menus.
+    #[serde(default)]
+    menu: HashMap<String, MenuDefinition>,
 }
 
 impl<'de> serde::Deserialize<'de> for Menus {

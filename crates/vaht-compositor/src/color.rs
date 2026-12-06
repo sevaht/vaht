@@ -268,9 +268,7 @@ impl ImageDescription {
     fn peak(&self) -> f64 {
         self.target_peak.unwrap_or(self.luminances.max)
     }
-}
 
-impl ImageDescription {
     /// Returns a number standing for the description: the same for equal
     /// descriptions, and in practice different for different ones; never 0
     /// (the protocol's `identity`).

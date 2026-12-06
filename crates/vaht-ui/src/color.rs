@@ -65,24 +65,7 @@ impl Color {
     pub fn to_skia(self) -> tiny_skia::Color {
         tiny_skia::Color::from_rgba8(self.red, self.green, self.blue, self.alpha)
     }
-}
 
-impl fmt::Display for Color {
-    /// Formats as `#rrggbb`, or `#rrggbbaa` when not opaque.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "#{:02x}{:02x}{:02x}",
-            self.red, self.green, self.blue
-        )?;
-        if self.alpha != u8::MAX {
-            write!(formatter, "{:02x}", self.alpha)?;
-        }
-        Ok(())
-    }
-}
-
-impl Color {
     /// Reads X11's `rgb:R/G/B` (what follows `rgb:`): each channel one to four
     /// hex digits, scaled so all digits set is full intensity.
     fn x11_channels(channels: &str) -> Option<Self> {
@@ -103,6 +86,21 @@ impl Color {
             .next()
             .is_none()
             .then(|| Self::rgba(red, green, blue, u8::MAX))
+    }
+}
+
+impl fmt::Display for Color {
+    /// Formats as `#rrggbb`, or `#rrggbbaa` when not opaque.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "#{:02x}{:02x}{:02x}",
+            self.red, self.green, self.blue
+        )?;
+        if self.alpha != u8::MAX {
+            write!(formatter, "{:02x}", self.alpha)?;
+        }
+        Ok(())
     }
 }
 

@@ -90,9 +90,7 @@ impl<Key: Ord + Copy, Handle> ToplevelList<Key, Handle> {
             }
         }
     }
-}
 
-impl<Key: Copy, Handle> ToplevelList<Key, Handle> {
     /// Returns the window whose handle `is_it`, if it is still listed.
     pub(crate) fn window_where(&self, is_it: impl Fn(&Handle) -> bool) -> Option<Key> {
         self.listed

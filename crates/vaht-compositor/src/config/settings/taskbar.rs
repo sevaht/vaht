@@ -94,6 +94,34 @@ pub(crate) struct TaskbarSettings {
 impl TaskbarSettings {
     /// How many rows the taskbar grows to when it has none to say.
     const DEFAULT_MAX_ROWS: NonZeroU32 = NonZeroU32::new(2).unwrap();
+
+    /// Returns the fewest and the most rows the taskbar is.
+    pub(crate) const fn row_range(&self) -> (u32, u32) {
+        match self.rows {
+            TaskbarRows::Fixed(rows) => (rows.get(), rows.get()),
+            TaskbarRows::Auto => (1, self.max_rows.get()),
+        }
+    }
+
+    /// Returns how long the pointer rests before a tooltip shows; none
+    /// when tooltips are off.
+    pub(crate) const fn tooltip_delay(&self) -> Option<Duration> {
+        if self.tooltips.enabled {
+            Some(Duration::from_millis(self.tooltips.delay_milliseconds))
+        } else {
+            None
+        }
+    }
+
+    /// Returns how long after the pointer leaves it an auto-hiding taskbar
+    /// hides; none when it does not hide.
+    pub(crate) const fn hide_delay(&self) -> Option<Duration> {
+        if self.auto_hide {
+            Some(Duration::from_millis(self.auto_hide_delay_milliseconds))
+        } else {
+            None
+        }
+    }
 }
 
 impl Default for TaskbarSettings {
@@ -124,36 +152,6 @@ impl Default for TaskbarSettings {
             window_list: WindowListSettings::default(),
             clock: ClockSettings::default(),
             tray: TraySettings::default(),
-        }
-    }
-}
-
-impl TaskbarSettings {
-    /// Returns the fewest and the most rows the taskbar is.
-    pub(crate) const fn row_range(&self) -> (u32, u32) {
-        match self.rows {
-            TaskbarRows::Fixed(rows) => (rows.get(), rows.get()),
-            TaskbarRows::Auto => (1, self.max_rows.get()),
-        }
-    }
-
-    /// Returns how long the pointer rests before a tooltip shows; none
-    /// when tooltips are off.
-    pub(crate) const fn tooltip_delay(&self) -> Option<Duration> {
-        if self.tooltips.enabled {
-            Some(Duration::from_millis(self.tooltips.delay_milliseconds))
-        } else {
-            None
-        }
-    }
-
-    /// Returns how long after the pointer leaves it an auto-hiding taskbar
-    /// hides; none when it does not hide.
-    pub(crate) const fn hide_delay(&self) -> Option<Duration> {
-        if self.auto_hide {
-            Some(Duration::from_millis(self.auto_hide_delay_milliseconds))
-        } else {
-            None
         }
     }
 }
