@@ -317,20 +317,23 @@ impl ClientState {
         let (width, height) = (size.0, size.1);
         let geometry = (
             i32::try_from(inset).expect("an inset fits"),
-            i32::try_from(width.saturating_sub(2 * inset)).expect("fits"),
-            i32::try_from(height.saturating_sub(2 * inset)).expect("fits"),
+            i32::try_from(width.saturating_sub(2 * inset))
+                .expect("a test window's size fits the protocol's integer"),
+            i32::try_from(height.saturating_sub(2 * inset))
+                .expect("a test window's size fits the protocol's integer"),
         );
         window
             .xdg_surface()
             .set_window_geometry(geometry.0, geometry.0, geometry.1, geometry.2);
         let [red, green, blue] = WINDOW_COLOR;
         let [out_red, out_green, out_blue] = OUTSIDE_COLOR;
-        let stride = i32::try_from(width * BYTES_PER_PIXEL).expect("fits");
+        let stride = i32::try_from(width * BYTES_PER_PIXEL)
+            .expect("a test window's size fits the protocol's integer");
         let (buffer, canvas) = self
             .pool
             .create_buffer(
-                i32::try_from(width).expect("fits"),
-                i32::try_from(height).expect("fits"),
+                i32::try_from(width).expect("a test window's size fits the protocol's integer"),
+                i32::try_from(height).expect("a test window's size fits the protocol's integer"),
                 stride,
                 wl_shm::Format::Argb8888,
             )
@@ -338,8 +341,10 @@ impl ClientState {
         let (pixels, _) = canvas.as_chunks_mut::<4>();
         for (index, pixel) in pixels.iter_mut().enumerate() {
             let (x, y) = (
-                u32::try_from(index).expect("fits") % width,
-                u32::try_from(index).expect("fits") / width,
+                u32::try_from(index).expect("a test window's size fits the protocol's integer")
+                    % width,
+                u32::try_from(index).expect("a test window's size fits the protocol's integer")
+                    / width,
             );
             let is_inside =
                 (inset..width - inset).contains(&x) && (inset..height - inset).contains(&y);

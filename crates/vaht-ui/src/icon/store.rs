@@ -242,6 +242,7 @@ impl IconStore {
     /// settings' (as [`IconStore::from_environment`] found them).
     pub fn set_theme(&mut self, name: Option<String>) {
         if let Some(background) = &self.background {
+            // The worker is gone only while the store is dropped, when no answer is wanted.
             let _ = background.requests.send(Request::Theme(name.clone()));
         }
         self.theme = name;
@@ -274,6 +275,7 @@ impl IconStore {
                 return icon.clone();
             }
             if background.apps_asked.insert(key.clone()) {
+                // The worker is gone only while the store is dropped, when no answer is wanted.
                 let _ = background
                     .requests
                     .send(Request::App(background.generation, key));
@@ -317,6 +319,7 @@ impl IconStore {
         }
         if let Some(background) = &mut self.background {
             if background.asked.insert(key.clone()) {
+                // The worker is gone only while the store is dropped, when no answer is wanted.
                 let _ = background
                     .requests
                     .send(Request::Named(background.generation, key));
@@ -344,6 +347,7 @@ impl IconStore {
             background.asked.clear();
             background.apps_asked.clear();
             background.apps.clear();
+            // The worker is gone only while the store is dropped, when no answer is wanted.
             let _ = background.requests.send(Request::Forget);
         }
         self.by_name.clear();

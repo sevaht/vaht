@@ -91,6 +91,11 @@ pub(crate) struct TaskbarSettings {
     pub(crate) tray: TraySettings,
 }
 
+impl TaskbarSettings {
+    /// How many rows the taskbar grows to when it has none to say.
+    const DEFAULT_MAX_ROWS: NonZeroU32 = NonZeroU32::new(2).unwrap();
+}
+
 impl Default for TaskbarSettings {
     fn default() -> Self {
         Self {
@@ -101,7 +106,7 @@ impl Default for TaskbarSettings {
             edge: TaskbarEdge::Bottom,
             width_percent: WidthPercent::WHOLE,
             rows: TaskbarRows::default(),
-            max_rows: NonZeroU32::new(2).expect("2 is not 0"),
+            max_rows: Self::DEFAULT_MAX_ROWS,
             row_limit: RowLimit::default(),
             align: TaskbarAlign::Center,
             reserve_space: true,
@@ -576,11 +581,12 @@ impl<'de> serde::Deserialize<'de> for EntryWidth {
     }
 }
 
-/// What makes an `"auto"` taskbar take another row: its window list's entries
-/// getting too narrow, as a number of pixels (`row_limit = 100`) or a share of
-/// the width of the output the taskbar is on (`{ percent = 15 }`, so one
-/// setting suits a laptop's screen and a television), or a row holding too
-/// many windows (`{ windows = 8 }`).
+/// What makes an `"auto"` taskbar take another row.
+///
+/// Either its window list's entries getting too narrow, as a number of pixels
+/// (`row_limit = 100`) or a share of the width of the output the taskbar is on
+/// (`{ percent = 15 }`, so one setting suits a laptop's screen and a
+/// television), or a row holding too many windows (`{ windows = 8 }`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RowLimit {
     /// Entries narrower than this many pixels.

@@ -323,7 +323,10 @@ impl FluxboxCommand<'_> {
         }
         let value = match commands.len() {
             0 => return Err(Untranslated::dropped("a sequence of nothing vaht has")),
-            1 => commands.get(0).cloned().expect("one command"),
+            1 => commands
+                .get(0)
+                .cloned()
+                .expect("the length is one, so there is a first command"),
             _ => Value::Array(commands),
         };
         Ok(Translated { value, losses })

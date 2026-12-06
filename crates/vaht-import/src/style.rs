@@ -458,6 +458,12 @@ impl Sources {
     }
 }
 
+/// Points in an inch: a font's size in points is its size in pixels scaled by
+/// this over [`PIXELS_PER_INCH`].
+const POINTS_PER_INCH: f32 = 72.0;
+/// Pixels in an inch at the 96 dpi that Fluxbox's pixel sizes assume.
+const PIXELS_PER_INCH: f32 = 96.0;
+
 /// The style's lines that vaht leaves out on purpose or cannot use yet, by
 /// how their names start, with why.
 const UNUSED_REASONS: [(&str, Reason, &str); 6] = [
@@ -1424,7 +1430,7 @@ impl FluxboxFont {
                 .filter(|number| *number > 0.0)
         };
         let points = number(6)
-            .map(|pixels| pixels * 72.0 / 96.0)
+            .map(|pixels| pixels * POINTS_PER_INCH / PIXELS_PER_INCH)
             .or_else(|| number(7).map(|tenths| tenths / 10.0));
         #[expect(
             clippy::cast_possible_truncation,

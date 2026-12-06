@@ -690,7 +690,7 @@ impl X11Client {
     ///
     /// Panics if `work` panics.
     pub fn answer_while<T: Send>(&mut self, work: impl FnOnce() -> T + Send) -> T {
-        let (done, finished) = nix::unistd::pipe().expect("a pipe");
+        let (done, finished) = nix::unistd::pipe().expect("the operating system can make a pipe");
         std::thread::scope(|scope| {
             let worker = scope.spawn(move || {
                 let result = work();

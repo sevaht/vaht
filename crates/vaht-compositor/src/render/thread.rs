@@ -81,6 +81,7 @@ impl RenderThread {
                     make,
                     &ready_sender,
                 );
+                // The side waiting for the stop is gone only if vaht already moved on.
                 let _ = stopped_sender.send(());
             })
             .map_err(|error| BackendError::RenderThread(error.to_string()))?;
@@ -92,6 +93,7 @@ impl RenderThread {
                 _tracked: ledger.track(ResourceKind::Thread),
             }),
             Ok(Err(error)) => {
+                // The thread already reported why it failed; a panic in it adds nothing to say.
                 let _ = thread.join();
                 Err(error)
             }
@@ -125,6 +127,7 @@ impl RenderThread {
         let mut event_loop = match EventLoop::<Work>::try_new() {
             Ok(event_loop) => event_loop,
             Err(error) => {
+                // Nobody is waiting for the start once the caller gave up on it.
                 let _ = ready.send(Err(BackendError::RenderThread(error.to_string())));
                 return;
             }
@@ -134,6 +137,7 @@ impl RenderThread {
         let mut work = match make(&handle, ledger, mailbox.clone(), sender) {
             Ok(work) => work,
             Err(error) => {
+                // Nobody is waiting for the start once the caller gave up on it.
                 let _ = ready.send(Err(error));
                 return;
             }
@@ -154,10 +158,12 @@ impl RenderThread {
         let _source = match source {
             Ok(source) => source,
             Err(error) => {
+                // Nobody is waiting for the start once the caller gave up on it.
                 let _ = ready.send(Err(BackendError::RenderThread(error.error.to_string())));
                 return;
             }
         };
+        // Nobody is waiting for the start once the caller gave up on it.
         let _ = ready.send(Ok(()));
         // A panic must not leave the screen frozen with nobody told: the
         // control thread is told the thread stopped, and stops vaht.

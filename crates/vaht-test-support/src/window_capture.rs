@@ -87,7 +87,9 @@ impl WindowCapturer {
             size: None,
             result: None,
         };
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -158,7 +160,7 @@ impl WindowCapturer {
             assert!(std::time::Instant::now() < deadline, "vaht answers in time");
             self.queue
                 .blocking_dispatch(&mut self.state)
-                .expect("vaht answers");
+                .expect("vaht answers the request, or the test has found a bug");
         }
     }
 }

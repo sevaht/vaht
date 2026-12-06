@@ -2743,6 +2743,7 @@ impl Compositor {
                     .seat
                     .get_pointer()
                     .expect("the seat gets a pointer at startup");
+                // A client that is gone cannot be told, and needs nothing more.
                 let _ = gestures::forward(self, &pointer, &other);
             }
         }

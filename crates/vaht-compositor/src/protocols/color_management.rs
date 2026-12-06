@@ -279,7 +279,6 @@ impl Parameters {
         let target_peak = self
             .max_cll
             .or(self.mastering_luminance.map(|(_, peak)| peak));
-        let _ = (self.has_mastering_primaries, self.max_fall);
         Some(ImageDescription {
             primaries,
             transfer,

@@ -45,7 +45,8 @@ impl Sandbox {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let listener =
             UnixListener::bind(directory.path().join(Self::SOCKET)).expect("a socket to listen on");
-        let (close_read, close) = nix::unistd::pipe().expect("a pipe");
+        let (close_read, close) =
+            nix::unistd::pipe().expect("the operating system can make a pipe");
         let stream = UnixStream::connect(socket).expect("vaht's socket accepts");
         let connection = Connection::from_socket(stream).expect("a Wayland connection");
         let (globals, mut queue) =
@@ -58,7 +59,9 @@ impl Sandbox {
         context.set_sandbox_engine(engine.to_owned());
         context.set_app_id("vaht.test.sandboxed".to_owned());
         context.commit();
-        queue.roundtrip(&mut Registry).expect("vaht answers");
+        queue
+            .roundtrip(&mut Registry)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             directory,
             close: Some(close),
@@ -101,7 +104,9 @@ impl Sandbox {
     /// Panics if the connection to vaht fails.
     pub fn close(&mut self) {
         self.close = None;
-        self.queue.roundtrip(&mut Registry).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut Registry)
+            .expect("vaht answers the request, or the test has found a bug");
     }
 }
 

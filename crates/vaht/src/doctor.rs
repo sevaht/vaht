@@ -568,10 +568,12 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
                 if current.is_some() {
                     text.push('\n');
                 }
-                let _ = writeln!(text, "{}", finding.section.title());
+                writeln!(text, "{}", finding.section.title())
+                    .expect("writing to a String cannot fail");
                 current = Some(finding.section);
             }
-            let _ = writeln!(text, "  {} {}", finding.status.mark(), finding.message);
+            writeln!(text, "  {} {}", finding.status.mark(), finding.message)
+                .expect("writing to a String cannot fail");
         }
         text
     }

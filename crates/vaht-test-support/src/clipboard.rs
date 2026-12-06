@@ -83,7 +83,9 @@ impl ClipboardManager {
         let manager: ExtDataControlManagerV1 = bind(&globals, &handle, 1);
         let device = manager.get_data_device(&seat, &handle, ());
         let mut state = ManagerState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -108,7 +110,9 @@ impl ClipboardManager {
             Selection::Clipboard => self.device.set_selection(Some(&source)),
             Selection::Primary => self.device.set_primary_selection(Some(&source)),
         }
-        self.queue.roundtrip(&mut self.state).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
     }
 
     /// Returns the text on `selection`, if there is any; it waits for
@@ -120,7 +124,9 @@ impl ClipboardManager {
     /// Panics if the connection to vaht fails, or the text does not come in
     /// time.
     pub fn paste(&mut self, selection: Selection) -> Option<String> {
-        self.queue.roundtrip(&mut self.state).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
         let offer = match selection {
             Selection::Clipboard => self.state.clipboard.clone(),
             Selection::Primary => self.state.primary.clone(),
@@ -134,10 +140,12 @@ impl ClipboardManager {
         let wanted = [TEXT, "text/plain", "UTF8_STRING", "STRING"]
             .into_iter()
             .find(|wanted| types.iter().any(|offered| offered == wanted))?;
-        let (reader, writer) = nix::unistd::pipe().expect("a pipe");
+        let (reader, writer) = nix::unistd::pipe().expect("the operating system can make a pipe");
         offer.receive(wanted.to_owned(), writer.as_fd());
         drop(writer);
-        self.queue.flush().expect("vaht answers");
+        self.queue
+            .flush()
+            .expect("vaht answers the request, or the test has found a bug");
         Some(self.read_answering(&reader))
     }
 
@@ -148,7 +156,7 @@ impl ClipboardManager {
     ///
     /// Panics if `work` panics, or the connection to vaht fails.
     pub fn answer_while<T: Send>(&mut self, work: impl FnOnce() -> T + Send) -> T {
-        let (done, finished) = nix::unistd::pipe().expect("a pipe");
+        let (done, finished) = nix::unistd::pipe().expect("the operating system can make a pipe");
         std::thread::scope(|scope| {
             let worker = scope.spawn(move || {
                 let result = work();
@@ -197,8 +205,10 @@ impl ClipboardManager {
         loop {
             self.queue
                 .dispatch_pending(&mut self.state)
-                .expect("vaht answers");
-            self.queue.flush().expect("vaht answers");
+                .expect("vaht answers the request, or the test has found a bug");
+            self.queue
+                .flush()
+                .expect("vaht answers the request, or the test has found a bug");
             let left = deadline.saturating_duration_since(Instant::now());
             assert!(!left.is_zero(), "the pipe was never closed");
             let Some(guard) = self.queue.prepare_read() else {
@@ -233,7 +243,9 @@ impl ClipboardManager {
 
     /// Reads what vaht sends for at most `patience`.
     fn wait_for_events(&mut self, patience: Duration) {
-        self.queue.flush().expect("vaht answers");
+        self.queue
+            .flush()
+            .expect("vaht answers the request, or the test has found a bug");
         if let Some(guard) = self.queue.prepare_read() {
             let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
             let millis = u16::try_from(patience.as_millis()).unwrap_or(u16::MAX);
@@ -243,7 +255,7 @@ impl ClipboardManager {
         }
         self.queue
             .dispatch_pending(&mut self.state)
-            .expect("vaht answers");
+            .expect("vaht answers the request, or the test has found a bug");
     }
 }
 

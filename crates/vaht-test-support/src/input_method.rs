@@ -61,7 +61,9 @@ impl InputMethod {
             .expect("vaht offers zwp_input_method_manager_v2");
         let method = manager.get_input_method(&seat, &handle, ());
         let mut state = MethodState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         assert!(!state.is_unavailable, "no other input method is in use");
         Self {
             queue,
@@ -79,7 +81,9 @@ impl InputMethod {
     pub fn wait_until_active(&mut self) -> bool {
         let deadline = Instant::now() + PATIENCE;
         while !self.state.is_active && Instant::now() < deadline {
-            self.queue.roundtrip(&mut self.state).expect("vaht answers");
+            self.queue
+                .roundtrip(&mut self.state)
+                .expect("vaht answers the request, or the test has found a bug");
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         self.state.is_active
@@ -93,7 +97,9 @@ impl InputMethod {
     pub fn type_text(&mut self, text: &str) {
         self.method.commit_string(text.to_owned());
         self.method.commit(self.state.done_count);
-        self.queue.roundtrip(&mut self.state).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
     }
 }
 

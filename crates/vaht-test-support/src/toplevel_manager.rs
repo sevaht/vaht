@@ -73,7 +73,9 @@ impl ForeignToplevelClient {
             .bind(&handle, 3..=3, ())
             .expect("vaht offers zwlr_foreign_toplevel_manager_v1");
         let mut state = ManagerState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -93,13 +95,15 @@ impl ForeignToplevelClient {
         loop {
             self.queue
                 .dispatch_pending(&mut self.state)
-                .expect("vaht answers");
+                .expect("vaht answers the request, or the test has found a bug");
             let windows = self.state.shown();
             let left = deadline.saturating_duration_since(Instant::now());
             if is_done(&windows) || left.is_zero() {
                 return windows;
             }
-            self.queue.flush().expect("vaht answers");
+            self.queue
+                .flush()
+                .expect("vaht answers the request, or the test has found a bug");
             if let Some(guard) = self.queue.prepare_read() {
                 let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
                 let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);
@@ -142,7 +146,9 @@ impl ForeignToplevelClient {
 
     /// Sends what was asked.
     fn flush(&self) {
-        self.queue.flush().expect("vaht answers");
+        self.queue
+            .flush()
+            .expect("vaht answers the request, or the test has found a bug");
     }
 }
 

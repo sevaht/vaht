@@ -78,7 +78,6 @@ impl Length {
         let mut rest = text.trim();
         let mut total = Self::default();
         let mut sign = 1_i32;
-        let mut is_first = true;
         loop {
             let number_end = rest
                 .find(|character: char| !character.is_ascii_digit() && character != '.')
@@ -101,8 +100,6 @@ impl Length {
                 "lh" => total.line += sign * thousandths,
                 _ => return None,
             }
-            let _ = is_first;
-            is_first = false;
             let after = after.trim_start();
             let mut characters = after.chars();
             match characters.next() {

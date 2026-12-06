@@ -478,8 +478,9 @@ impl FrameGeometry {
         })
     }
 
-    /// Returns the style's corner radii as a frame `width` wide takes
-    /// them: a top corner no rounder than `room`'s first part (the
+    /// Returns the style's corner radii as a frame `width` wide takes them.
+    ///
+    /// A top corner is no rounder than `room`'s first part (the
     /// titlebar and the line above it) is tall, a bottom one than its
     /// second (the handle and the line below it; nothing without a handle),
     /// and none rounder than half the width.

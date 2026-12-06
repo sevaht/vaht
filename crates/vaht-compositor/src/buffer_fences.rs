@@ -89,6 +89,7 @@ impl FenceWaits {
         loop_and_ledger: (&LoopHandle<'static, Compositor>, &ResourceLedger),
     ) {
         if let Ok((blocker, source)) = dmabuf.generate_blocker(Interest::READ) {
+            // A buffer that cannot be waited on is shown without waiting; the client's fence is a courtesy.
             let _ = self.hold(surface, blocker, source, loop_and_ledger);
         }
     }

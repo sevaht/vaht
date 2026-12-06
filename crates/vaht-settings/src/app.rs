@@ -16,6 +16,10 @@ use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
 
+/// The size the settings window opens at, in points: wide enough for a page
+/// of settings beside the list of pages.
+const WINDOW_SIZE: [f32; 2] = [900.0, 650.0];
+
 /// What the window has to say about its connection to vaht.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Status {
@@ -71,7 +75,7 @@ impl SettingsApp<VahtLink> {
             viewport: egui::ViewportBuilder::default()
                 .with_title("vaht settings")
                 .with_app_id("vaht-settings")
-                .with_inner_size([900.0, 650.0]),
+                .with_inner_size(WINDOW_SIZE),
             ..eframe::NativeOptions::default()
         };
         eframe::run_native(
@@ -650,7 +654,7 @@ mod tests {
     fn the_window_shows_each_setting_by_its_name() {
         let (mut app, _link) = window();
         let mut harness = Harness::builder()
-            .with_size([900.0, 650.0])
+            .with_size(WINDOW_SIZE)
             .build_ui(|ui| app.show(ui));
         harness.run();
         harness.get_by_label("Focus").click();
@@ -664,7 +668,7 @@ mod tests {
     /// Returns a harness drawing `app` at the size of the window.
     fn harness_of(app: &mut SettingsApp<FakeLink>) -> Harness<'_> {
         Harness::builder()
-            .with_size([900.0, 650.0])
+            .with_size(WINDOW_SIZE)
             .build_ui(|ui| app.show(ui))
     }
 

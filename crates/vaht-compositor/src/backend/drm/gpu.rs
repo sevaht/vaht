@@ -417,6 +417,7 @@ impl DrmGpu {
             .name("connectors".to_owned())
             .spawn(move || {
                 let found = scanner.lock().expect("not poisoned").scan_connectors(&fd);
+                // The control thread is gone only while vaht stops, when no result is wanted.
                 let _ = requests.send(RenderRequest::Rescanned {
                     node,
                     found: Box::new(Probed(found)),
@@ -538,6 +539,7 @@ impl DrmGpu {
         }
         self.first_outputs = None;
         let outputs = self.found_at_start.take().unwrap_or_default();
+        // The asker is gone only while vaht stops, when no answer is wanted.
         let _ = reply.send(Settled {
             outputs,
             capabilities: self.capabilities.clone(),

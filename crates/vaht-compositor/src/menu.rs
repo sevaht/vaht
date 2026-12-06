@@ -375,11 +375,12 @@ impl MenuStack {
         (is_titled && pixel.y < line.loc.y).then_some(level)
     }
 
-    /// Moves the menu being dragged by its title so the pointer, at global
-    /// `point`, keeps its place in it, within `bounds`, the usable part of the
-    /// output the pointer is on (so a menu is carried from one output to
-    /// another, and the submenus opened after fit where it is now); returns
-    /// whether it moved.
+    /// Moves the menu being dragged by its title; returns whether it moved.
+    ///
+    /// The pointer, at global `point`, keeps its place in the menu, within
+    /// `bounds`, the usable part of the output the pointer is on (so a menu is
+    /// carried from one output to another, and the submenus opened after fit
+    /// where it is now).
     pub(crate) fn drag_to(&mut self, point: Point<f64, Logical>, bounds: Area) -> bool {
         let Some(drag) = self.dragging else {
             return false;

@@ -54,7 +54,9 @@ impl GammaControl {
             .expect("vaht offers zwlr_gamma_control_manager_v1");
         let control = manager.get_gamma_control(&output, &handle, ());
         let mut state = GammaState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -74,7 +76,9 @@ impl GammaControl {
     ///
     /// Panics if the connection to vaht fails.
     pub fn has_failed(&mut self) -> bool {
-        self.queue.roundtrip(&mut self.state).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
         self.state.has_failed
     }
 
@@ -89,10 +93,14 @@ impl GammaControl {
             .iter()
             .flat_map(|value| value.to_ne_bytes())
             .collect();
-        file.write_all(&bytes).expect("written");
-        file.rewind().expect("rewound");
+        file.write_all(&bytes)
+            .expect("a file in the temporary directory can be written");
+        file.rewind()
+            .expect("a file in the temporary directory can be rewound");
         self.control.set_gamma(file.as_fd());
-        self.queue.roundtrip(&mut self.state).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
     }
 
     /// Lets the control go, as a night-light tool does when it quits.
@@ -102,7 +110,9 @@ impl GammaControl {
     /// Panics if the connection to vaht fails.
     pub fn release(mut self) {
         self.control.destroy();
-        self.queue.roundtrip(&mut self.state).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
         assert!(!self.control.is_alive());
     }
 }

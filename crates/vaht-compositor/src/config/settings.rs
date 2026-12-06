@@ -629,11 +629,16 @@ pub(crate) struct KeyboardSettings {
     pub(crate) repeat_rate: NonZeroU32,
 }
 
+impl KeyboardSettings {
+    /// Keys a second a held key repeats at by default, as X servers do.
+    const DEFAULT_REPEAT_RATE: NonZeroU32 = NonZeroU32::new(25).unwrap();
+}
+
 impl Default for KeyboardSettings {
     fn default() -> Self {
         Self {
             repeat_delay_milliseconds: 600,
-            repeat_rate: NonZeroU32::new(25).expect("25 is not zero"),
+            repeat_rate: Self::DEFAULT_REPEAT_RATE,
         }
     }
 }

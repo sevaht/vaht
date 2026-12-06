@@ -940,6 +940,7 @@ impl Screen {
             (true, None) => {
                 self.global = Some(self.output.create_global::<Compositor>(display));
                 self.frames.reset();
+                // Whether a frame was due already does not matter: one is wanted either way.
                 let _ = self.frames.request();
             }
             (false, Some(global)) => {
@@ -966,6 +967,7 @@ impl Screen {
             // The whole frame is drawn anew, so the monitor wakes to it.
             self.drm_output
                 .with_compositor(DrmCompositor::reset_buffers);
+            // Whether a frame was due already does not matter: one is wanted either way.
             let _ = self.frames.request();
         } else if let Err(error) = self.drm_output.with_compositor(DrmCompositor::clear) {
             tracing::warn!(%error, "could not put the monitor to sleep");

@@ -132,7 +132,7 @@ fn diagnostics_lines(
         ("backlight", backlight.unwrap_or("none")),
         ("xwayland", xwayland_display.unwrap_or("not running")),
     ] {
-        let _ = writeln!(text, "{name}\t{value}");
+        writeln!(text, "{name}\t{value}").expect("writing to a String cannot fail");
     }
 }
 
@@ -164,12 +164,12 @@ fn readable(reply: &Reply) -> String {
     let mut text = String::new();
     match reply {
         Reply::Version { version } => {
-            let _ = writeln!(text, "{version}");
+            writeln!(text, "{version}").expect("writing to a String cannot fail");
         }
         Reply::Diagnostics { .. } => diagnostics_reply(&mut text, reply),
         Reply::Done {} => {}
         Reply::LogFilter { directives } => {
-            let _ = writeln!(text, "{directives}");
+            writeln!(text, "{directives}").expect("writing to a String cannot fail");
         }
         Reply::Windows { windows } => {
             for window in windows {
@@ -184,22 +184,24 @@ fn readable(reply: &Reply) -> String {
                 .iter()
                 .map(|(is_set, letter)| if *is_set { *letter } else { '-' })
                 .collect::<String>();
-                let _ = writeln!(
+                writeln!(
                     text,
                     "{}\t{workspace}\t{state}\t{}\t{}",
                     window.id, window.app_id, window.title
-                );
+                )
+                .expect("writing to a String cannot fail");
             }
         }
         Reply::Workspaces { workspaces } => {
             for workspace in workspaces {
                 let mark = if workspace.is_current { '*' } else { ' ' };
-                let _ = writeln!(text, "{mark} {}\t{}", workspace.number, workspace.name);
+                writeln!(text, "{mark} {}\t{}", workspace.number, workspace.name)
+                    .expect("writing to a String cannot fail");
             }
         }
         Reply::Outputs { outputs, profile } => {
             if let Some(profile) = profile {
-                let _ = writeln!(text, "profile {profile}");
+                writeln!(text, "profile {profile}").expect("writing to a String cannot fail");
             }
             for output in outputs {
                 output_lines(&mut text, output);
@@ -218,11 +220,12 @@ fn readable(reply: &Reply) -> String {
             problems,
         ),
         Reply::ConfigSchema { schema } => {
-            let _ = writeln!(
+            writeln!(
                 text,
                 "{}",
                 serde_json::to_string_pretty(schema).unwrap_or_default()
-            );
+            )
+            .expect("writing to a String cannot fail");
         }
         Reply::ConfigRead {
             value,
@@ -232,18 +235,19 @@ fn readable(reply: &Reply) -> String {
             ..
         } => {
             if let Some(name) = layout {
-                let _ = writeln!(text, "layout {name}; + marks what it supplies");
+                writeln!(text, "layout {name}; + marks what it supplies")
+                    .expect("writing to a String cannot fail");
             }
             let mut path = Vec::new();
             setting_lines(&mut text, value, &mut path, (changed, from_layout));
         }
         Reply::Picked { choice } => {
             if let Some(choice) = choice {
-                let _ = writeln!(text, "{choice}");
+                writeln!(text, "{choice}").expect("writing to a String cannot fail");
             }
         }
         Reply::Error { message } => {
-            let _ = writeln!(text, "error: {message}");
+            writeln!(text, "error: {message}").expect("writing to a String cannot fail");
         }
     }
     text
@@ -263,11 +267,13 @@ fn config_files_lines(
             vaht_ipc::ConfigState::Clean => "clean",
             vaht_ipc::ConfigState::Changed => "changed",
         };
-        let _ = writeln!(text, "{}\t{state}", info.file.file_name());
+        writeln!(text, "{}\t{state}", info.file.file_name())
+            .expect("writing to a String cannot fail");
     }
     for (index, (kind, names)) in ["styles", "layouts"].iter().zip(lists).enumerate() {
         let gap = if index == 0 { "\n" } else { "" };
-        let _ = writeln!(text, "{gap}{kind}: {}", names.join(", "));
+        writeln!(text, "{gap}{kind}: {}", names.join(", "))
+            .expect("writing to a String cannot fail");
     }
     for option in style_options {
         let choices: Vec<String> = option
@@ -281,16 +287,18 @@ fn config_files_lines(
                 }
             })
             .collect();
-        let _ = writeln!(text, "style option {}: {}", option.name, choices.join(", "));
+        writeln!(text, "style option {}: {}", option.name, choices.join(", "))
+            .expect("writing to a String cannot fail");
     }
     if !problems.is_empty() {
-        let _ = writeln!(
+        writeln!(
             text,
             "\n{} problem(s) in the configuration, left out:",
             problems.len()
-        );
+        )
+        .expect("writing to a String cannot fail");
         for problem in problems {
-            let _ = writeln!(text, "  {problem}");
+            writeln!(text, "  {problem}").expect("writing to a String cannot fail");
         }
     }
 }
@@ -336,7 +344,7 @@ fn write_setting(
     } else {
         ' '
     };
-    let _ = writeln!(text, "{mark} {} = {shown}", path.join("."));
+    writeln!(text, "{mark} {} = {shown}", path.join(".")).expect("writing to a String cannot fail");
 }
 
 /// Appends `output`'s lines to `text`: a line about it, then each `match`
@@ -369,12 +377,14 @@ fn output_lines(text: &mut String, output: &OutputDescription) {
         },
     );
     let display = format!("{} {}", output.make, output.model);
-    let _ = writeln!(
+    writeln!(
         text,
         "{}",
         format!("{mark} {}\t{state}\t{}", output.connector, display.trim()).trim_end()
-    );
-    let _ = writeln!(text, "    match = {{ connector = {:?} }}", output.connector);
+    )
+    .expect("writing to a String cannot fail");
+    writeln!(text, "    match = {{ connector = {:?} }}", output.connector)
+        .expect("writing to a String cannot fail");
     let display: Vec<String> = [
         ("make", &output.make),
         ("model", &output.model),
@@ -385,7 +395,8 @@ fn output_lines(text: &mut String, output: &OutputDescription) {
     .map(|(key, value)| format!("{key} = {value:?}"))
     .collect();
     if !display.is_empty() {
-        let _ = writeln!(text, "    match = {{ {} }}", display.join(", "));
+        writeln!(text, "    match = {{ {} }}", display.join(", "))
+            .expect("writing to a String cannot fail");
     }
 }
 

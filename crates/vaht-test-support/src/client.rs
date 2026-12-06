@@ -873,7 +873,10 @@ impl TestClient {
         self.move_pointer_to(from.0, from.1);
         self.press(BUTTON_LEFT);
         self.dispatch_until(|state| state.last_button_serial.is_some());
-        let serial = self.state.last_button_serial.expect("pressed");
+        let serial = self
+            .state
+            .last_button_serial
+            .expect("the press that was waited for reports its serial");
         let source =
             self.data_devices
                 .create_drag_and_drop_source(&handle, ["text/plain"], DndAction::Move);

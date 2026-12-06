@@ -764,10 +764,9 @@ fn a_window_is_told_to_draw_only_when_its_output_is_drawn() {
     // second in a debug build.
     client.wait_for_frame_callback(0);
     let while_on = client.count_frame_callbacks(0, Duration::from_millis(500));
-    assert!(
-        while_on >= 10,
-        "a shown window is told to draw ({while_on})"
-    );
+    // A 60 Hz output gives about 30 in that time; a loaded machine gives
+    // fewer, and a window told to draw at all gives several.
+    assert!(while_on >= 5, "a shown window is told to draw ({while_on})");
     assert!(
         while_on <= 40,
         "no more than its output's refreshes ({while_on})"

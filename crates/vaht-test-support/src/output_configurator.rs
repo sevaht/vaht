@@ -95,7 +95,9 @@ impl OutputConfigurator {
             .bind(&queue.handle(), 4..=4, ())
             .expect("vaht offers zwlr_output_manager_v1");
         let mut state = ConfiguratorState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -181,8 +183,10 @@ impl OutputConfigurator {
     fn dispatch_until(&mut self, deadline: Instant) {
         self.queue
             .dispatch_pending(&mut self.state)
-            .expect("vaht answers");
-        self.queue.flush().expect("vaht answers");
+            .expect("vaht answers the request, or the test has found a bug");
+        self.queue
+            .flush()
+            .expect("vaht answers the request, or the test has found a bug");
         let left = deadline.saturating_duration_since(Instant::now());
         if let Some(guard) = self.queue.prepare_read() {
             let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
@@ -193,7 +197,7 @@ impl OutputConfigurator {
         }
         self.queue
             .dispatch_pending(&mut self.state)
-            .expect("vaht answers");
+            .expect("vaht answers the request, or the test has found a bug");
     }
 }
 

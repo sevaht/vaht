@@ -53,7 +53,9 @@ impl OutputPowerControl {
             .expect("vaht offers zwlr_output_power_manager_v1");
         let control = manager.get_output_power(&output, &handle, ());
         let mut state = PowerState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -69,7 +71,9 @@ impl OutputPowerControl {
     pub fn set(&mut self, is_on: bool) {
         self.control
             .set_mode(if is_on { Mode::On } else { Mode::Off });
-        self.queue.flush().expect("vaht answers");
+        self.queue
+            .flush()
+            .expect("vaht answers the request, or the test has found a bug");
     }
 
     /// Waits until vaht says the output is on, or off (`is_on`); returns
@@ -83,12 +87,14 @@ impl OutputPowerControl {
         loop {
             self.queue
                 .dispatch_pending(&mut self.state)
-                .expect("vaht answers");
+                .expect("vaht answers the request, or the test has found a bug");
             let left = deadline.saturating_duration_since(Instant::now());
             if self.state.is_on == Some(is_on) || left.is_zero() {
                 return self.state.is_on == Some(is_on);
             }
-            self.queue.flush().expect("vaht answers");
+            self.queue
+                .flush()
+                .expect("vaht answers the request, or the test has found a bug");
             if let Some(guard) = self.queue.prepare_read() {
                 let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
                 let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);

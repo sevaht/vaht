@@ -227,6 +227,7 @@ impl Typesetter {
     /// menu shows.
     pub fn warm<'font>(&mut self, fonts: impl IntoIterator<Item = &'font Font>) {
         for font in fonts {
+            // The width is not wanted; measuring it loads the font's glyphs.
             let _ = self.text_width("Mg0123456789:/-_. aeiouTAV", font);
         }
     }

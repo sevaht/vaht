@@ -127,9 +127,15 @@ pub(crate) struct HdrRequest {
 #[serde(try_from = "u16")]
 pub(crate) struct SdrWhite(u16);
 
+impl SdrWhite {
+    /// BT.2408's reference white for SDR content shown in HDR, in cd/m²
+    /// (ITU-R BT.2408, "HDR reference white").
+    const REFERENCE: u16 = 203;
+}
+
 impl Default for SdrWhite {
     fn default() -> Self {
-        Self(203)
+        Self(Self::REFERENCE)
     }
 }
 

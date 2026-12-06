@@ -89,6 +89,13 @@ fn plain_name(text: &str) -> String {
     name.trim_matches('_').to_owned()
 }
 
+/// How much of a color's brightness its red channel carries (ITU-R BT.601 luma).
+const LUMA_RED: f64 = 0.299;
+/// How much of a color's brightness its green channel carries (BT.601 luma).
+const LUMA_GREEN: f64 = 0.587;
+/// How much of a color's brightness its blue channel carries (BT.601 luma).
+const LUMA_BLUE: f64 = 0.114;
+
 /// Returns how bright the color `value` is (its text as a TOML value, such as
 /// `"#214478"`), if it is a `#rrggbb` color.
 fn brightness_of(value: &str) -> Option<f64> {
@@ -98,7 +105,7 @@ fn brightness_of(value: &str) -> Option<f64> {
     }
     let channel =
         |range: std::ops::Range<usize>| u8::from_str_radix(hex.get(range)?, 16).ok().map(f64::from);
-    Some(0.299 * channel(0..2)? + 0.587 * channel(2..4)? + 0.114 * channel(4..6)?)
+    Some(LUMA_RED * channel(0..2)? + LUMA_GREEN * channel(2..4)? + LUMA_BLUE * channel(4..6)?)
 }
 
 /// Returns `part` of a style's name as the name of a choice: letters, digits
@@ -420,15 +427,18 @@ fn build(
             .iter()
             .find(|choice| *choice == "original")
             .or_else(|| choices[position].first())?;
-        let _ = write!(
+        write!(
             options,
             "\n[options.{option}]\nlabel = \"{}\"\ndefault = \"{default}\"\n",
             label_of(option)
-        );
+        )
+        .expect("writing to a String cannot fail");
         for (index, choice) in choices[position].iter().enumerate() {
-            let _ = writeln!(options, "[options.{option}.{choice}]");
+            writeln!(options, "[options.{option}.{choice}]")
+                .expect("writing to a String cannot fail");
             for (name, _, values) in &variables {
-                let _ = writeln!(options, "{name} = {}", values[index]);
+                writeln!(options, "{name} = {}", values[index])
+                    .expect("writing to a String cannot fail");
             }
         }
         for (name, paths, _) in &variables {

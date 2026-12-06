@@ -18,6 +18,9 @@
 //!   did not happen). Says why.
 //!
 //! A probe that panics is a bug in the probe, not news about upstream.
+//!
+//! The probes are one test binary, not one per file, since each links all of
+//! vaht and Smithay.
 
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex, OnceLock};

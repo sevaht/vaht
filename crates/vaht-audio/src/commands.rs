@@ -18,7 +18,7 @@ pub fn list(backend: &dyn Backend) -> Result<String> {
     let mut lines = String::new();
     for sink in backend.sinks()? {
         let mark = if sink.name == default { '*' } else { ' ' };
-        let _ = writeln!(lines, "{mark} {}", sink.name);
+        writeln!(lines, "{mark} {}", sink.name).expect("writing to a String cannot fail");
     }
     Ok(lines)
 }

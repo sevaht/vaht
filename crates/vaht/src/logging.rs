@@ -317,6 +317,7 @@ impl RotatingFile {
                 .and_then(|metadata| metadata.modified())
                 .is_ok_and(|written| now.duration_since(written).is_ok_and(|age| age > after));
             if is_old {
+                // An old log that cannot be removed is tried again at the next start.
                 let _ = fs::remove_file(&older);
             }
         }

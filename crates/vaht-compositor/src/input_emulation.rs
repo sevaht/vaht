@@ -374,6 +374,7 @@ impl EmulatingClient {
                     | DeviceCapability::Button
                     | DeviceCapability::Scroll,
             ));
+            // A client that has gone fails to flush; its disconnect is seen when its socket is read.
             let _ = connection.flush();
         }
     }
@@ -471,6 +472,7 @@ impl EmulatingClient {
                 DeviceCapability::Keyboard.into(),
                 |device| {
                     if let Some(keyboard) = device.interface::<eis::Keyboard>() {
+                        // A client that has gone cannot be sent the keymap, and needs nothing more.
                         let _ = keymap.with_fd(true, |fd, size| {
                             keyboard.keymap(
                                 eis::keyboard::KeymapType::Xkb,
@@ -519,6 +521,7 @@ impl EmulatingClient {
             self.devices.push(device);
         }
         if let Some(connection) = &self.connection {
+            // A client that has gone fails to flush; its disconnect is seen when its socket is read.
             let _ = connection.flush();
         }
     }
@@ -541,6 +544,7 @@ impl EmulatingClient {
         self.state = State::Ended;
         if let Some(connection) = &self.connection {
             connection.disconnected(eis::connection::DisconnectReason::Disconnected, None);
+            // A client that has gone fails to flush; its disconnect is seen when its socket is read.
             let _ = connection.flush();
         }
         self.release()

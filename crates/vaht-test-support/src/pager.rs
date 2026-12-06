@@ -54,7 +54,9 @@ impl Pager {
             .bind(&queue.handle(), 1..=1, ())
             .expect("vaht offers ext_workspace_manager_v1");
         let mut state = PagerState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -73,7 +75,7 @@ impl Pager {
         loop {
             self.queue
                 .dispatch_pending(&mut self.state)
-                .expect("vaht answers");
+                .expect("vaht answers the request, or the test has found a bug");
             let workspaces: Vec<PagedWorkspace> = self
                 .state
                 .workspaces
@@ -84,7 +86,9 @@ impl Pager {
             if is_done(&workspaces) || left.is_zero() {
                 return workspaces;
             }
-            self.queue.flush().expect("vaht answers");
+            self.queue
+                .flush()
+                .expect("vaht answers the request, or the test has found a bug");
             if let Some(guard) = self.queue.prepare_read() {
                 let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
                 let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);
@@ -124,7 +128,9 @@ impl Pager {
     /// Commits what was asked.
     fn commit(&self) {
         self.manager.commit();
-        self.queue.flush().expect("vaht answers");
+        self.queue
+            .flush()
+            .expect("vaht answers the request, or the test has found a bug");
     }
 }
 

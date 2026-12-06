@@ -76,6 +76,11 @@ pub(crate) struct Outputs {
 }
 
 impl Outputs {
+    /// The size of the placeholder output, which no client sees.
+    const PLACEHOLDER_SIZE: (i32, i32) = (1920, 1080);
+    /// The placeholder's refresh rate in millihertz (60 Hz).
+    const PLACEHOLDER_REFRESH_MILLIHERTZ: i32 = 60_000;
+
     /// The connector names, by prefix, of a laptop's own screen: embedded
     /// `DisplayPort`, LVDS and MIPI DSI.
     const INTERNAL_PANEL_PREFIXES: [&'static str; 3] = ["eDP", "LVDS", "DSI"];
@@ -113,8 +118,8 @@ impl Outputs {
         );
         placeholder.change_current_state(
             Some(smithay::output::Mode {
-                size: (1920, 1080).into(),
-                refresh: 60_000,
+                size: Self::PLACEHOLDER_SIZE.into(),
+                refresh: Self::PLACEHOLDER_REFRESH_MILLIHERTZ,
             }),
             None,
             None,
@@ -506,9 +511,11 @@ impl Outputs {
         }
     }
 
-    /// Returns the mode `settings` ask each of `identities` (the outputs a
-    /// backend found) to be in, as [`Self::configure`] will once they are
-    /// connected, for those that have one: a backend that knows it when it
+    /// Returns the mode `settings` ask each of `identities` to be in, for
+    /// those that have one.
+    ///
+    /// `identities` are the outputs a backend found, and [`Self::configure`]
+    /// asks the same once they are connected. A backend that knows it when it
     /// sets a monitor up puts it in that mode at once, and not in its
     /// preferred one first. It is a hint: the outputs are arranged as usual
     /// afterwards, which corrects anything it got wrong (a closed lid, say).

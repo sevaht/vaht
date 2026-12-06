@@ -162,9 +162,10 @@ impl Placement {
         }
     }
 
-    /// Takes one step of the snap ladder in `direction`, the window
-    /// covering `current` in the `usable` area, as the Windows key and an
-    /// arrow do:
+    /// Takes one step of the snap ladder in `direction`.
+    ///
+    /// The window covers `current` in the `usable` area, and the step is what
+    /// the Windows key and an arrow do:
     /// - left and right snap to that half, and undo a snap to the other
     ///   half;
     /// - up maximizes, or makes a half a top quarter, or maximizes a top

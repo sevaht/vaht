@@ -583,11 +583,13 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
-    /// Returns the `style-options` list: a checkbox for each option that has
-    /// two choices and a label for it and no group (each its own, so checking
-    /// one never changes another), then a submenu for each of the other
-    /// options, and one for each group, which holds its options (checkboxes
-    /// among them), then an item putting every option back to its default.
+    /// Returns the `style-options` list.
+    ///
+    /// It has a checkbox for each option that has two choices and a label for
+    /// it and no group (each its own, so checking one never changes another),
+    /// then a submenu for each of the other options, and one for each group,
+    /// which holds its options (checkboxes among them), then an item putting
+    /// every option back to its default.
     fn style_option_items(options: &[ListedOption]) -> Vec<MenuItem> {
         if options.is_empty() {
             return vec![MenuItem::Inert {

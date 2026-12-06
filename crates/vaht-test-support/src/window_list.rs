@@ -58,7 +58,9 @@ impl WindowList {
             .bind(&queue.handle(), 1..=1, ())
             .expect("vaht offers ext_foreign_toplevel_list_v1");
         let mut state = ListState::default();
-        queue.roundtrip(&mut state).expect("vaht answers");
+        queue
+            .roundtrip(&mut state)
+            .expect("vaht answers the request, or the test has found a bug");
         Self {
             queue,
             state,
@@ -72,7 +74,9 @@ impl WindowList {
     ///
     /// Panics if the connection to vaht fails.
     pub fn windows(&mut self) -> Vec<ListedWindow> {
-        self.queue.roundtrip(&mut self.state).expect("vaht answers");
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
         self.state.listed()
     }
 
@@ -87,7 +91,7 @@ impl WindowList {
         loop {
             self.queue
                 .dispatch_pending(&mut self.state)
-                .expect("vaht answers");
+                .expect("vaht answers the request, or the test has found a bug");
             let listed = self.state.listed();
             let is_expected = listed.len() == expected.len()
                 && listed.iter().zip(expected).all(
@@ -102,7 +106,9 @@ impl WindowList {
             if left.is_zero() {
                 return false;
             }
-            self.queue.flush().expect("vaht answers");
+            self.queue
+                .flush()
+                .expect("vaht answers the request, or the test has found a bug");
             if let Some(guard) = self.queue.prepare_read() {
                 let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
                 let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);
