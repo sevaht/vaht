@@ -17,6 +17,7 @@
 
 mod client;
 mod clipboard;
+mod foreign_toplevel_client;
 mod gamma_control;
 mod headless;
 mod input_method;
@@ -28,7 +29,6 @@ mod picture;
 mod queue;
 mod sandbox;
 mod screenshot;
-mod toplevel_manager;
 mod wait;
 mod window_capture;
 mod window_list;
@@ -55,7 +55,7 @@ pub use pager::{PagedWorkspace, Pager};
 pub use picture::{solid_png, solid_xcursor};
 pub use sandbox::Sandbox;
 pub use screenshot::{Bounds, Screenshot};
-pub use toplevel_manager::{ManagedWindow, ForeignToplevelClient};
+pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};
 pub use wait::{monotonic_now, wait_for_file};
 pub use window_capture::WindowCapturer;
 pub use window_list::{ListedWindow, WindowList};
