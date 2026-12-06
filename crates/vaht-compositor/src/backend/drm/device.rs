@@ -183,8 +183,9 @@ pub(super) struct DeviceContext<'context, 'renderer> {
     pub(super) nodes: (DrmNode, DrmNode),
     /// The formats the primary GPU's renderer reads.
     pub(super) primary_formats: &'context FormatSet,
-    /// What `outputs.toml` says, while the first monitors are being set up:
-    /// each is put in the mode a profile wants at once, not in its preferred
+    /// What `outputs.toml` says, while the first monitors are being set up.
+    ///
+    /// Each is put in the mode a profile wants at once, not in its preferred
     /// one first, so a monitor is not made to change modes (seconds, on a
     /// television) before its first frame. None afterwards.
     pub(super) first_outputs: Option<&'context OutputSettings>,
@@ -497,10 +498,11 @@ impl GpuDevice {
     /// The `linux-dmabuf` versions the scan-out tranches are sent to.
     const SCANOUT_VERSIONS: std::ops::RangeInclusive<u32> = 4..=6;
 
-    /// Returns the `linux-dmabuf` feedback for client surfaces on the
-    /// display `surface` drives, as `context`'s GPUs read and its planes
-    /// scan out: the scanout tranche lists only formats the renderer reads
-    /// too, so a buffer that cannot go on a plane can always be drawn.
+    /// Returns the `linux-dmabuf` feedback for client surfaces on the display `surface` drives.
+    ///
+    /// It is as `context`'s GPUs read and its planes scan out: the scanout
+    /// tranche lists only formats the renderer reads too, so a buffer that
+    /// cannot go on a plane can always be drawn.
     ///
     /// It is the same whether a surface is on a plane now or not, and for as
     /// long as the monitor lasts: a client that sees its feedback change
@@ -739,12 +741,14 @@ impl GpuDevice {
         }
     }
 
-    /// Gets ready to be let go of for good: a monitor in HDR is taken out
-    /// of it, and where the driver refuses the display state put back (see
-    /// [`GpuQuirks::restores_state_at_exit`]) the device is paused, so
-    /// letting go of it makes no commit that fails, after waiting for a
-    /// flip it cannot finish. The kernel restores the console as the last
-    /// holder of the device closes it, as it does after a failed commit.
+    /// Gets ready to be let go of for good.
+    ///
+    /// A monitor in HDR is taken out of it, and where the driver refuses the
+    /// display state put back (see [`GpuQuirks::restores_state_at_exit`]) the
+    /// device is paused, so letting go of it makes no commit that fails, after
+    /// waiting for a flip it cannot finish. The kernel restores the console as
+    /// the last holder of the device closes it, as it does after a failed
+    /// commit.
     pub(super) fn prepare_to_let_go(&mut self) {
         self.leave_hdr();
         // `tools/upstream-watch --drm` sets this to see whether the driver

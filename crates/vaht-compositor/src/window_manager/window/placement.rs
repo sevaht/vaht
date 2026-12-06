@@ -102,10 +102,12 @@ impl Placement {
         }
     }
 
-    /// The smallest frame a window is returned to as it was: a window that
-    /// was maximized, tiled or made fullscreen before its client had given it
-    /// any size (a program that opens maximized) remembers an empty frame,
-    /// which would float it as a sliver the client then draws wrongly.
+    /// The smallest frame a window is returned to as it was.
+    ///
+    /// A window that was maximized, tiled or made fullscreen before its client
+    /// had given it any size (a program that opens maximized) remembers an
+    /// empty frame, which would float it as a sliver the client then draws
+    /// wrongly.
     const SMALLEST_RESTORED: (i32, i32) = (80, 50);
 
     /// Returns the area to return to when the window floats again, given

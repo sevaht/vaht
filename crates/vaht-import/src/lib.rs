@@ -336,10 +336,11 @@ impl FluxboxSetup {
     }
 }
 
-/// Returns the name the vaht style converted from the style at `path` gets:
-/// the style's own (its directory's, for a `theme.cfg`, and without a
-/// `.style` or `.cfg` extension), with anything but letters, digits, `-` and `_` made
-/// `-`; a style called `default` is `fluxbox-default`.
+/// Returns the name the vaht style converted from the style at `path` gets.
+///
+/// It is the style's own (its directory's, for a `theme.cfg`, and without a
+/// `.style` or `.cfg` extension), with anything but letters, digits, `-` and
+/// `_` made `-`; a style called `default` is `fluxbox-default`.
 pub(crate) fn style_name(path: &Path) -> String {
     let named = if path.file_name().is_some_and(|name| name == "theme.cfg") {
         path.parent().unwrap_or(path)
@@ -384,11 +385,12 @@ fn looks_like_style(text: &str) -> bool {
     })
 }
 
-/// Finds the Fluxbox styles at `path`: the style it is (a file, or a directory
-/// holding `theme.cfg`), or, for a directory of styles, every style in it,
-/// searched through (a directory that is not itself a style is searched in
-/// turn). A file counts as a style when it reads as one, so a `README` among
-/// them is left alone. Sorted.
+/// Finds the Fluxbox styles at `path`, sorted.
+///
+/// `path` is the style itself (a file, or a directory holding `theme.cfg`), or
+/// a directory of styles, every style in it searched through (a directory that
+/// is not itself a style is searched in turn). A file counts as a style when
+/// it reads as one, so a `README` among them is left alone.
 ///
 /// # Errors
 ///

@@ -73,10 +73,11 @@ pub(crate) mod hold {
     }
 }
 
-/// Telling which source goes when one is removed, for finding who removes
-/// the source calloop then warns about ("Received an event for
-/// non-existent source": an event already waiting for a source that went
-/// before it was handled; calloop names only its token).
+/// Tells which source goes when one is removed, for finding who removes the source calloop then warns about.
+///
+/// The warning is "Received an event for non-existent source": an event
+/// already waiting for a source that went before it was handled; calloop names
+/// only its token.
 ///
 /// A game makes a thousand of these a second, so they are logged at debug
 /// level under [`removal::TARGET`], off in the default filter; switch them

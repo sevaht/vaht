@@ -84,10 +84,11 @@ pub enum Request {
         /// The file.
         file: ConfigFile,
     },
-    /// Makes `edits` to `file` in place, all of them or none: vaht checks the
-    /// whole configuration with them made, runs it at once if it is valid,
-    /// and answers `Done`, or an error saying what is wrong and changing
-    /// nothing. The changes stay in place, not in the file, until
+    /// Makes `edits` to `file` in place, all of them or none.
+    ///
+    /// vaht checks the whole configuration with them made, runs it at once if
+    /// it is valid, and answers `Done`, or an error saying what is wrong and
+    /// changing nothing. The changes stay in place, not in the file, until
     /// [`Request::ConfigSave`].
     ConfigEdit {
         /// The file.

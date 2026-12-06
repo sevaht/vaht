@@ -176,10 +176,11 @@ impl Outputs {
         self.is_lid_closed = is_closed;
     }
 
-    /// Notes that the lid is now `is_closed` and sets the outputs up
-    /// again: its screen counts as unplugged while it is closed, and the
-    /// profile the other outputs call for applies, as it would had they
-    /// just been connected.
+    /// Notes that the lid is now `is_closed` and sets the outputs up again.
+    ///
+    /// Its display counts as unplugged while it is closed, and the profile the
+    /// other outputs call for applies, as it would had they just been
+    /// connected.
     pub(crate) fn set_lid_closed(
         &mut self,
         is_closed: bool,
@@ -685,10 +686,11 @@ impl Outputs {
             .find(|output| Self::geometry(output).to_f64().contains(point))
     }
 
-    /// Returns where the pointer goes when moved from `from` toward `to`:
-    /// `to` itself on an output, else the nearest point of the output it
-    /// leaves (or the primary one), so it stops at an edge with nothing
-    /// past it.
+    /// Returns where the pointer goes when moved from `from` toward `to`.
+    ///
+    /// It is `to` itself on an output, else the nearest point of the output it
+    /// leaves (or the primary one), so it stops at an edge with nothing past
+    /// it.
     pub(crate) fn clamp(
         &self,
         from: Point<f64, Logical>,

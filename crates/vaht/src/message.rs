@@ -320,10 +320,10 @@ fn config_files_lines(
     }
 }
 
-/// Appends a `key = value` line to `text` for each setting in `value`,
-/// reached through `path`, `*` marking those changed in place and `+` those
-/// the layout supplies (`marks`, in that order); a setting with no value is
-/// written `unset`.
+/// Appends a `key = value` line to `text` for each setting in `value`, reached through `path`.
+///
+/// `*` marks those changed in place and `+` those the layout supplies
+/// (`marks`, in that order); a setting with no value is written `unset`.
 fn setting_lines(
     text: &mut String,
     value: &serde_json::Value,

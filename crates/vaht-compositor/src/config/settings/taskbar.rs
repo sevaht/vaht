@@ -36,11 +36,12 @@ pub(crate) struct TaskbarSettings {
         extend("x-vaht-group" = "Taskbar")
     )]
     pub(crate) max_rows: NonZeroU32,
-    /// What makes an `"auto"` taskbar take another row: entries narrower than
-    /// a share of the output's width (`{ percent = 15 }`) or than a number of
-    /// pixels (`100`), or more windows in a row than a number
-    /// (`{ windows = 8 }`). The taskbar uses the fewest rows that stay within
-    /// the limit, up to `max_rows`.
+    /// What makes an `"auto"` taskbar take another row.
+    ///
+    /// Entries narrower than a share of the output's width (`{ percent = 15
+    /// }`) or than a number of pixels (`100`), or more windows in a row than a
+    /// number (`{ windows = 8 }`). The taskbar uses the fewest rows that stay
+    /// within the limit, up to `max_rows`.
     #[schemars(
         title = "When to take another row",
         extend("x-vaht-group" = "Taskbar")

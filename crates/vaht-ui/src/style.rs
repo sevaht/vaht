@@ -537,10 +537,11 @@ pub struct StyleLayers {
 pub struct Style {
     /// The style of each element in each state.
     styles: HashMap<(StyleElement, WidgetState), ElementStyle>,
-    /// How an element looks with the pointer on it, in each state: its look
-    /// in that state with what its `hovered` section sets laid over it, for
-    /// an element that has such a section (a style that has none looks the
-    /// same hovered or not).
+    /// How an element looks with the pointer on it, in each state.
+    ///
+    /// Its look in that state has what its `hovered` section sets laid over
+    /// it, for an element that has such a section (a style that has none looks
+    /// the same hovered or not).
     hovered: HashMap<(StyleElement, WidgetState), ElementStyle>,
     /// The options the style declares, and the choices in effect.
     options: options::StyleOptions,

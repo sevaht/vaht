@@ -17,10 +17,10 @@ use tiny_skia::{Pixmap, PixmapPaint, PremultipliedColorU8, Transform};
 use crate::color::Color;
 use crate::geometry::Rect;
 
-/// The bytes of the font file the system's fonts give for the family `family`
-/// at the weight asked (and not italic), and the index of the face in the
-/// file: what a program that draws its own text (the settings window) needs
-/// to use the same typeface vaht's styles name. None if no such font is
+/// Returns the bytes of the font file the system gives for `family` at the weight asked (and not italic), and the face's index in the file.
+///
+/// It is what a program that draws its own text (the settings window) needs to
+/// use the same typeface vaht's styles name. None if no such font is
 /// installed.
 #[must_use]
 pub fn system_font(family: &str, weight: FontWeight) -> Option<(Vec<u8>, u32)> {
@@ -221,10 +221,11 @@ impl Typesetter {
         self.scale = scale;
     }
 
-    /// Lays text out in each of `fonts` once, so what a font costs the
-    /// first time (finding its files, reading and shaping with them) is paid
-    /// now, before anything waits on it, and not when the first tooltip or
-    /// menu shows.
+    /// Lays text out in each of `fonts` once.
+    ///
+    /// What a font costs the first time (finding its files, reading and
+    /// shaping with them) is paid now, before anything waits on it, and not
+    /// when the first tooltip or menu shows.
     pub fn warm<'font>(&mut self, fonts: impl IntoIterator<Item = &'font Font>) {
         for font in fonts {
             // The width is not wanted; measuring it loads the font's glyphs.
@@ -261,11 +262,12 @@ impl Typesetter {
         pixels
     }
 
-    /// Returns how tall `font` is: its ascent and its descent in whole
-    /// pixels, each rounded up as `FreeType` rounds a font's metrics, so the
-    /// height of a line of it that leaves nothing out, the way a toolbar
-    /// or titlebar is sized to hold text. A font that cannot be found is as
-    /// tall as [`Typesetter::line_height`] says.
+    /// Returns how tall `font` is: its ascent and its descent in whole pixels.
+    ///
+    /// Each is rounded up as `FreeType` rounds a font's metrics, so the height
+    /// of a line of it leaves nothing out, the way a toolbar or titlebar is
+    /// sized to hold text. A font that cannot be found is as tall as
+    /// [`Typesetter::line_height`] says.
     #[must_use]
     pub fn font_height(&mut self, font: &Font) -> u32 {
         let pixel_size = self.pixel_size(font);

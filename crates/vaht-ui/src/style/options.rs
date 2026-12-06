@@ -375,10 +375,11 @@ fn follow_of(
     })
 }
 
-/// Returns `table` as the variables of an option that follows another: each
-/// name of the `vocabulary` it sets put after `prefix`, and each reference to
-/// one of those names inside its values put after `prefix` too, so the copy
-/// is made of itself.
+/// Returns `table` as the variables of an option that follows another.
+///
+/// Each name of the `vocabulary` it sets is put after `prefix`, and each
+/// reference to one of those names inside its values too, so the copy is made
+/// of itself.
 fn prefixed(table: &toml::Table, prefix: &str, vocabulary: &toml::Table) -> toml::Table {
     table
         .iter()

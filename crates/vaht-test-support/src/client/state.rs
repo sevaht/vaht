@@ -767,9 +767,10 @@ impl Dispatch2<WpFractionalScaleV1, ClientState> for FractionalScaleEvents {
     }
 }
 
-/// User data of a KDE decoration object: records the modes it is told, and
-/// asks again for the one it wants when told another, as GTK 3 does (up to a
-/// limit, so a loop in vaht ends the test instead of hanging it).
+/// User data of a KDE decoration object: records the modes it is told.
+///
+/// It asks again for the one it wants when told another, as GTK 3 does (up to
+/// a limit, so a loop in vaht ends the test instead of hanging it).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct KdeDecorationEvents(pub(super) u32);
 

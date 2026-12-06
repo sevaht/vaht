@@ -32,10 +32,11 @@ pub(crate) enum FrameCounted {
 }
 
 impl ClientCleanup {
-    /// How many frames are drawn after a client leaves before what it held
-    /// counts as let go: its last buffers go when the frame that still had
-    /// them ends, and what the renderer kept of that frame when the next
-    /// replaces it, so a few frames, not the first, are the promise.
+    /// How many frames are drawn after a client leaves before what it held counts as let go.
+    ///
+    /// Its last buffers go when the frame that still had them ends, and what
+    /// the renderer kept of that frame when the next replaces it, so a few
+    /// frames, not the first, are the promise.
     const FRAMES: u8 = 3;
 
     /// Notes that a client released a surface or a capture session.

@@ -20,10 +20,11 @@ pub(crate) enum PointerHold {
     Confined,
 }
 
-/// Returns where the pointer at `from` goes when moved by `delta` under
-/// `hold`: locked, nowhere; confined, along each axis only as far as it
-/// stays where `is_allowed` says it may be, so it slides along an edge
-/// rather than sticking to it.
+/// Returns where the pointer at `from` goes when moved by `delta` under `hold`.
+///
+/// Locked, nowhere; confined, along each axis only as far as it stays where
+/// `is_allowed` says it may be, so it slides along an edge rather than
+/// sticking to it.
 pub(crate) fn constrain(
     hold: PointerHold,
     from: Point<f64, Logical>,
@@ -42,10 +43,11 @@ pub(crate) fn constrain(
     }
 }
 
-/// Returns whether a client may move the pointer to `position` on its
-/// surface of `size`: the surface has the pointer, the client names the
-/// serial of the pointer's last entering one of its surfaces
-/// (`entered`), and the position is on the surface.
+/// Returns whether a client may move the pointer to `position` on its surface of `size`.
+///
+/// The surface has the pointer, the client names the serial of the pointer's
+/// last entering one of its surfaces (`entered`), and the position is on the
+/// surface.
 pub(crate) fn may_warp(
     is_focused: bool,
     (serial, entered): (Serial, Option<Serial>),

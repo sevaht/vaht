@@ -277,12 +277,13 @@ impl Input {
         }
     }
 
-    /// Decides what `press` does under `config`: on a panel, it is the
-    /// panel's; otherwise the window pressed is focused (and raised, if the
-    /// settings say so), then a titlebar button pressed without modifiers
-    /// is held, a bound press runs its binding, and an unbound press on a
-    /// border resizes. A double click is recognized here, so the press is
-    /// recorded.
+    /// Decides what `press` does under `config`.
+    ///
+    /// On a panel, it is the panel's; otherwise the window pressed is focused
+    /// (and raised, if the settings say so), then a titlebar button pressed
+    /// without modifiers is held, a bound press runs its binding, and an
+    /// unbound press on a border resizes. A double click is recognized here,
+    /// so the press is recorded.
     pub(crate) fn press(&mut self, press: &ButtonPress<'_>, config: &Config) -> PressOutcome {
         let target = press.target;
         if let Some(PointerTarget::Unmanaged { .. } | PointerTarget::Lock { .. }) = target {

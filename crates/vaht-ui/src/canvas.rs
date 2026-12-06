@@ -458,10 +458,11 @@ impl<'pixmap> Canvas<'pixmap> {
         }
     }
 
-    /// Returns the filled shape of `glyph` in the square of `side` at
-    /// `left`, `top`: an arrow's triangle, half as wide as tall, pointing its
-    /// way, or a check's square, half as wide as the square, as Fluxbox marks
-    /// a chosen menu item. `None` for a glyph that is stroked.
+    /// Returns the filled shape of `glyph` in the square of `side` at `left`, `top`.
+    ///
+    /// An arrow's is a triangle, half as wide as tall, pointing its way, and a
+    /// check's a square, half as wide as the square, as Fluxbox marks a chosen
+    /// menu item. `None` for a glyph that is stroked.
     fn filled(glyph: Glyph, left: f32, top: f32, side: f32) -> Option<tiny_skia::Path> {
         // Fluxbox's bullet triangle is a third of the square, centered.
         let third = side / 3.0;

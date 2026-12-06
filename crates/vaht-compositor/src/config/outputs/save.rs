@@ -93,9 +93,10 @@ fn entry_of(output: &LiveOutput) -> InlineTable {
     table
 }
 
-/// Returns the `[[profile]]` named `name` for `outputs` as they are now:
-/// applied by itself when the same outputs are connected, with the ones on
-/// set up as they are and the rest off, and the primary output first among
+/// Returns the `[[profile]]` named `name` for `outputs` as they are now.
+///
+/// It is applied by itself when the same outputs are connected, with the ones
+/// on set up as they are and the rest off, and the primary output first among
 /// the candidates for primary.
 pub(crate) fn profile_table(name: &str, outputs: &[LiveOutput]) -> Table {
     let mut on: Vec<&LiveOutput> = outputs.iter().filter(|output| output.is_enabled).collect();

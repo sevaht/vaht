@@ -42,11 +42,11 @@ impl LogRotation {
         }))
     }
 
-    /// Returns the limits `[logging]` in the configuration directory
-    /// `config_directory` sets, or the defaults if it sets none or is not
-    /// valid: read before vaht logs anything, so the log file opens with
-    /// them; what is wrong with the file is reported when the configuration
-    /// is loaded.
+    /// Returns the limits `[logging]` in the configuration directory `config_directory` sets, or the defaults if it sets none or is not valid.
+    ///
+    /// It is read before vaht logs anything, so the log file opens with them;
+    /// what is wrong with the file is reported when the configuration is
+    /// loaded.
     #[must_use]
     pub fn configured(config_directory: &Path) -> Self {
         let settings = std::fs::read_to_string(config_directory.join("settings.toml"))

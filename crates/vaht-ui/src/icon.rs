@@ -273,10 +273,11 @@ impl WidgetIcon {
         self
     }
 
-    /// Returns how far the text of a widget `height` tall is pushed right by
-    /// its icon, given the room `padding` its style keeps at the left: all of
-    /// the icon's span before the text, and only what is more than the
-    /// padding in the margin.
+    /// Returns how far the text of a widget `height` tall is pushed right by its icon.
+    ///
+    /// It is given the room `padding` its style keeps at the left: all of the
+    /// icon's span before the text, and only what is more than the padding in
+    /// the margin.
     #[must_use]
     pub const fn text_offset(&self, height: u32, padding: u32) -> u32 {
         match self.placement {

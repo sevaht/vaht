@@ -88,9 +88,10 @@ impl<Content: PanelContent> Panel<Content> {
         self.scale
     }
 
-    /// Paints the panel with `scale` pixels to a logical one from now on,
-    /// which is a screen's scale for a panel shown on it: what is laid out,
-    /// hit and sized stays in logical pixels, and only the image is larger.
+    /// Paints the panel with `scale` pixels to a logical one from now on.
+    ///
+    /// That is a screen's scale for a panel shown on it: what is laid out, hit
+    /// and sized stays in logical pixels, and only the image is larger.
     pub fn set_scale(&mut self, scale: f64) {
         #[expect(
             clippy::float_cmp,

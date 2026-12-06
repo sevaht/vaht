@@ -115,11 +115,12 @@ impl Config {
     /// on, so a loop cannot run away.
     const MOST_LEFT_OUT: usize = 200;
 
-    /// Reads the configuration in `directory`, using everything in it that
-    /// is valid: a file that is not is replaced by its part of `previous`
-    /// (the configuration in effect), else the built-in one, and in
-    /// `settings.toml` a setting that is not valid is left out, so it is the
-    /// default. `overrides` are the settings changed in place.
+    /// Reads the configuration in `directory`, using everything in it that is valid.
+    ///
+    /// A file that is not is replaced by its part of `previous` (the
+    /// configuration in effect), else the built-in one, and in `settings.toml`
+    /// a setting that is not valid is left out, so it is the default.
+    /// `overrides` are the settings changed in place.
     pub(crate) fn load_lenient(
         directory: &Path,
         overrides: &SettingOverrides,

@@ -262,10 +262,10 @@ impl WindowManager {
         }
     }
 
-    /// Places `window`, at the edge of its output towards `direction`, as
-    /// `placement` says on the output that way, if there is one; the area
-    /// it returns to when floating again goes along, as far into the new
-    /// output as it was into the old.
+    /// Places `window` at the edge of its output towards `direction`, as `placement` says on the output that way, if there is one.
+    ///
+    /// The area it returns to when floating again goes along, as far into the
+    /// new output as it was into the old.
     pub(crate) fn snap_onward(
         &mut self,
         window: Option<WindowId>,
@@ -309,10 +309,11 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Places the window `id` again as it is placed: a maximized, tiled or
-    /// fullscreen one fills its output's areas as they are now, with its
-    /// frame (or none) as it is now; a floating one no output shows any
-    /// more moves onto the output that shows it.
+    /// Places the window `id` again as it is placed.
+    ///
+    /// A maximized, tiled or fullscreen one fills its output's areas as they
+    /// are now, with its frame (or none) as it is now; a floating one no
+    /// output shows any more moves onto the output that shows it.
     pub(crate) fn refit_window(&mut self, id: WindowId) {
         let metrics = self.metrics;
         let Some(window) = self.windows.get_mut(id) else {

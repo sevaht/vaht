@@ -334,10 +334,11 @@ impl Compositor {
         }
     }
 
-    /// Returns where the pointer goes during a drag of `window` that began
-    /// at `start`: for an X11 window dragged from its own surface (it asked
-    /// to move), its surface, relative to where the X server has it; none
-    /// for any other drag.
+    /// Returns where the pointer goes during a drag of `window` that began at `start`.
+    ///
+    /// For an X11 window dragged from its own surface (it asked to move), it
+    /// is its surface, relative to where the X server has it; none for any
+    /// other drag.
     pub(crate) fn x11_drag_focus(
         &self,
         window: WindowId,

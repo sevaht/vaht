@@ -118,10 +118,11 @@ impl Menus {
             .map_or_else(|_| HashMap::new(), |file| file.menu)
     }
 
-    /// Returns the menus a file defines, as menus: each `builtin` item
-    /// replaced by the items of the built-in menu it names, and the built-in
-    /// menus the file does not define added, so a file need only say what
-    /// it changes.
+    /// Returns the menus a file defines, as menus.
+    ///
+    /// Each `builtin` item is replaced by the items of the built-in menu it
+    /// names, and the built-in menus the file does not define are added, so a
+    /// file need only say what it changes.
     fn with_built_in(mut menus: HashMap<String, MenuDefinition>) -> Result<Self, String> {
         let built_in = Self::built_in();
         for (name, menu) in &mut menus {
@@ -462,9 +463,11 @@ impl InferredIcon {
 /// The shells and wrappers whose command line says nothing of what it runs.
 const OPAQUE_PROGRAMS: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "env", "sudo", "setsid"];
 
-/// Returns the name of the program `command_line` runs: its first word that is
-/// not a `NAME=value` setting or the `exec` word, quotes taken off and the
-/// directory dropped; none if that is a shell or a wrapper, or there is none.
+/// Returns the name of the program `command_line` runs.
+///
+/// It is the first word that is not a `NAME=value` setting or the `exec` word,
+/// quotes taken off and the directory dropped; none if that is a shell or a
+/// wrapper, or there is none.
 fn program_of(command_line: &str) -> Option<String> {
     let word = command_line.split_whitespace().find(|word| {
         let is_setting = word.split_once('=').is_some_and(|(name, _)| {

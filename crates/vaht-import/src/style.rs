@@ -1181,10 +1181,10 @@ impl StyleFile {
         }
     }
 
-    /// Returns the name the converted style gives the image the resource
-    /// `name`'s `pixmap` names, once it is kept to be written beside the
-    /// style: found beside the Fluxbox style or in its `pixmaps` directory,
-    /// and an XPM vaht reads.
+    /// Returns the name the converted style gives the image the resource `name`'s `pixmap` names, once it is kept to be written beside the style.
+    ///
+    /// The image is found beside the Fluxbox style or in its `pixmaps`
+    /// directory, and is an XPM vaht reads.
     fn pixmap_image(&mut self, name: &str) -> Option<String> {
         self.image_resource(&format!("{name}.pixmap"))
     }

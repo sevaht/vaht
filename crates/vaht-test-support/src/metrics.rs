@@ -48,9 +48,9 @@ impl StyleMetrics {
         }
     }
 
-    /// Returns the content of a window maximized along both axes, whose
-    /// frame has no lines along its outer edges
-    /// (`hide_outer_borders_when_maximized`) and fills `outer`: the titlebar and
+    /// Returns the content of a window maximized along both axes, whose frame has no lines along its outer edges, and fills `outer`.
+    ///
+    /// The setting is `hide_outer_borders_when_maximized`. The titlebar and
     /// the line under it remain, and with a handle, it and the line over it.
     #[must_use]
     pub const fn content_within_borderless(&self, outer: Bounds) -> Bounds {

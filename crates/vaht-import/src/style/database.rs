@@ -185,9 +185,10 @@ impl StyleDatabase {
         best.map(|(_, index)| index)
     }
 
-    /// Returns how well `levels` match `query`, level by level, at their
-    /// best alignment: 5 for a name under a tight binding, 4 under a loose
-    /// one, 3 and 2 for `?`, and 0 for a level a loose binding skips.
+    /// Returns how well `levels` match `query`, level by level, at their best alignment.
+    ///
+    /// A name under a tight binding scores 5, under a loose one 4, `?` scores
+    /// 3 and 2, and a level a loose binding skips scores 0.
     fn best_match(levels: &[Level], query: &[&str]) -> Option<Vec<u8>> {
         let (Some(level), Some(component)) = (levels.first(), query.first()) else {
             return (levels.is_empty() && query.is_empty()).then(Vec::new);

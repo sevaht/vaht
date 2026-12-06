@@ -517,10 +517,12 @@ impl Compositor {
             && self.background_work() == 0
     }
 
-    /// Does what is still left to do before vaht stops (the cleanup of a
-    /// client that left just before the signal, and the frame that lets go
-    /// of its buffers), so what vaht holds at exit does not depend on when
-    /// the signal came. What is held after that is held for good.
+    /// Does what is still left to do before vaht stops.
+    ///
+    /// That is the cleanup of a client that left just before the signal, and
+    /// the frame that lets go of its buffers, so what vaht holds at exit does
+    /// not depend on when the signal came. What is held after that is held for
+    /// good.
     ///
     /// # Errors
     ///
@@ -687,11 +689,12 @@ impl Compositor {
         Ok(compositor)
     }
 
-    /// Starts what runs alongside the compositor once it is made: the
-    /// configuration's watch, the taskbar's services, input devices'
-    /// settings, Xwayland (if the command line allows it), the autostart programs
-    /// (once Xwayland is ready, if it is starting), and the outputs'
-    /// `output_changes`.
+    /// Starts what runs alongside the compositor once it is made.
+    ///
+    /// That is the configuration's watch, the taskbar's services, input
+    /// devices' settings, Xwayland (if the command line allows it), the
+    /// autostart programs (once Xwayland is ready, if it is starting), and the
+    /// outputs' `output_changes`.
     fn start(&mut self, output_changes: &OutputChanges) {
         if let Some(rotation) = &self.log_rotation {
             rotation.follow(self.config.settings.logging);

@@ -26,10 +26,10 @@ impl LineEditor {
         self.cursor
     }
 
-    /// Takes the line as the user's field now has it: `text`, the cursor at
-    /// the byte offset `cursor` (moved back to a character boundary if it is
-    /// not on one, and to the end if it is past it). A line longer than the
-    /// limit is cut.
+    /// Takes the line as the user's field now has it: `text`, the cursor at the byte offset `cursor`.
+    ///
+    /// A cursor not on a character boundary is moved back to one, and one past
+    /// the end to the end. A line longer than the limit is cut.
     pub(crate) fn edit(&mut self, text: &str, cursor: usize) {
         let mut end = text.len().min(Self::MAX_BYTES);
         while !text.is_char_boundary(end) {

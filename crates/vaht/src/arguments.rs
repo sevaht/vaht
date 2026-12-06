@@ -122,9 +122,11 @@ pub enum Subcommand {
     Live(LiveCommand),
 }
 
-/// The first word of a command for `vaht run`: any text is taken (a whole
-/// command may be one quoted word), and the names of actions are what
-/// shells offer for it; the words after it are offered nothing of these.
+/// The first word of a command for `vaht run`.
+///
+/// Any text is taken (a whole command may be one quoted word), and the names
+/// of actions are what shells offer for it; the words after it are offered
+/// nothing of these.
 #[derive(Debug, Clone, Copy)]
 struct ActionWords;
 

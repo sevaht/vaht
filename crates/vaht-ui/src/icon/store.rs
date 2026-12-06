@@ -357,11 +357,12 @@ impl IconStore {
         self.entries = None;
     }
 
-    /// Has the store find icons on a thread of its own from now on: a
-    /// lookup of an icon not found yet returns none at once and starts the
-    /// search, and `notify` is called, from that thread, whenever something
-    /// was found; [`IconStore::receive`] then takes it in, and the lookup
-    /// again returns it.
+    /// Has the store find icons on a thread of its own from now on.
+    ///
+    /// A lookup of an icon not found yet returns none at once and starts the
+    /// search. `notify` is called, from that thread, whenever something was
+    /// found; [`IconStore::receive`] then takes it in, and the lookup again
+    /// returns it.
     #[must_use]
     pub fn in_background(mut self, notify: impl Fn() + Send + Sync + 'static) -> Self {
         let (requests, asked) = std::sync::mpsc::channel();
@@ -699,10 +700,10 @@ impl IconStore {
         })
     }
 
-    /// Reads the desktop entries in `directory`, and in the directories in
-    /// it (an entry may be in a subdirectory), `depth` levels down, into
-    /// `entries`, sorted by name so the result does not depend on the
-    /// order the file system lists them in.
+    /// Reads the desktop entries in `directory`, and in the directories in it, `depth` levels down, into `entries`.
+    ///
+    /// An entry may be in a subdirectory. They are sorted by name so the
+    /// result does not depend on the order the file system lists them in.
     fn read_entries(directory: &Path, depth: u32, entries: &mut Vec<DesktopEntryIconKeys>) {
         let Ok(listing) = std::fs::read_dir(directory) else {
             return;

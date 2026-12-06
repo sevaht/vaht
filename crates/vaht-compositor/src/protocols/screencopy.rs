@@ -384,10 +384,11 @@ type FrameExtent = (
     Size<i32, Physical>,
 );
 
-/// Returns the output `output` names, the part of its image `region`
-/// (output-local, logical) covers in pixels, and the image's size; none if
-/// the output is gone or has no mode, or the region is empty or turned
-/// (a rotated output's region is not cut).
+/// Returns the output `output` names, the part of its image `region` covers in pixels, and the image's size.
+///
+/// The region is output-local and logical. None if the output is gone or has
+/// no mode, or the region is empty or turned (a rotated output's region is not
+/// cut).
 fn frame_extent(
     output: &WlOutput,
     region: Option<Rectangle<i32, smithay::utils::Logical>>,

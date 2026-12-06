@@ -20,10 +20,11 @@ use crate::tray::TrayMenu;
 use crate::window_manager::WindowId;
 
 impl Compositor {
-    /// Carries out what a click or key on the menus `chosen`, which were open
-    /// as `snapshot` says; the menus that stayed open (the choice keeps them
-    /// so, or the click was a middle or Shift one) are opened again from the
-    /// configuration as it is after.
+    /// Carries out what a click or key on the menus `chosen` asks, which were open as `snapshot` says.
+    ///
+    /// The menus that stayed open (the choice keeps them so, or the click was
+    /// a middle or Shift one) are opened again from the configuration as it is
+    /// after.
     pub(crate) fn finish_menu_choice(
         &mut self,
         chosen: Option<MenuChoice>,

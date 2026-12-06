@@ -124,10 +124,11 @@ impl Toplevel {
         self.confirmed_origin = Some(origin);
     }
 
-    /// Returns where the client's surface is for the pointer: for an X11
-    /// window, where the X server last confirmed it, so the pointer the
-    /// window sees agrees with where it thinks it is; else, or before any
-    /// confirmation, `placed`, where vaht put it.
+    /// Returns where the client's surface is for the pointer.
+    ///
+    /// For an X11 window it is where the X server last confirmed it, so the
+    /// pointer the window sees agrees with where it thinks it is; else, or
+    /// before any confirmation, `placed`, where vaht put it.
     pub(crate) fn pointer_origin(&self, placed: Point<i32, Logical>) -> Point<i32, Logical> {
         self.x11().and(self.confirmed_origin).unwrap_or(placed)
     }
@@ -268,12 +269,12 @@ impl Toplevel {
         self.window.surface_under(point, WindowSurfaceType::ALL)
     }
 
-    /// Returns the shape a Wayland window shows through: its window
-    /// geometry, if its surfaces draw anything outside it (a client's
-    /// shadows, or a part of its interface that it laid out beyond the
-    /// size it was given), as the compositors built on wlroots show it. None
-    /// for a window all of whose surfaces are inside it, and for an X11
-    /// window, whose own shape is a different matter.
+    /// Returns the shape a Wayland window shows through: its window geometry, if its surfaces draw anything outside it.
+    ///
+    /// That is a client's shadows, or a part of its interface that it laid out
+    /// beyond the size it was given, as the compositors built on wlroots show
+    /// it. None for a window all of whose surfaces are inside it, and for an
+    /// X11 window, whose own shape is a different matter.
     pub(crate) fn geometry_shape(&self) -> Option<WindowShape> {
         if self.x11().is_some() {
             return None;
@@ -433,10 +434,11 @@ impl Toplevel {
         self.told_area = Some(area);
     }
 
-    /// Tells an X11 window that its content is now at `location` (global
-    /// coordinates), as big as it was last told, or as it is if it was never
-    /// told: its size is changed only by asking ([`Self::request`]) and by
-    /// answering its own asking ([`Self::answer`]).
+    /// Tells an X11 window that its content is now at `location` (global coordinates).
+    ///
+    /// It is as big as it was last told, or as it is if it was never told: its
+    /// size is changed only by asking ([`Self::request`]) and by answering its
+    /// own asking ([`Self::answer`]).
     pub(crate) fn move_to(&mut self, location: Point<i32, Logical>) {
         let Some(surface) = self.x11() else {
             return;

@@ -782,13 +782,14 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Has a new surface get an xdg surface and toplevel, then (if
-    /// `destroys_the_toplevel`) destroy the toplevel, and attach a buffer
-    /// and commit before acknowledging the first configure: a protocol
-    /// violation either way (`unconfigured_buffer`), for finding out what a
-    /// compositor does with it. Returns whether the connection to vaht
-    /// survived: Smithay ends it with the protocol error when the toplevel
-    /// is still there, and with the toplevel gone has no one to tell.
+    /// Has a new surface get an xdg surface and toplevel, then (if `destroys_the_toplevel`) destroy the toplevel.
+    ///
+    /// It then attaches a buffer and commits before acknowledging the first
+    /// configure: a protocol violation either way (`unconfigured_buffer`), for
+    /// finding out what a compositor does with it. Returns whether the
+    /// connection to vaht survived: Smithay ends it with the protocol error
+    /// when the toplevel is still there, and with the toplevel gone has no one
+    /// to tell.
     ///
     /// # Panics
     ///
@@ -853,11 +854,12 @@ impl TestClient {
             .map(|scale| f64::from(scale) / 120.0)
     }
 
-    /// Drags window `attached` (in opening order) along with a drag and
-    /// drop, as a browser drags a tab out: presses the left button at
-    /// `from` (on window `origin`), starts a drag there, attaches the
-    /// window with the pointer `offset` from its corner, and moves the
-    /// pointer to `to`. The button stays down; [`Self::release`] drops.
+    /// Drags window `attached` (in opening order) along with a drag and drop, as a browser drags a tab out.
+    ///
+    /// It presses the left button at `from` (on window `origin`), starts a
+    /// drag there, attaches the window with the pointer `offset` from its
+    /// corner, and moves the pointer to `to`. The button stays down;
+    /// [`Self::release`] drops.
     ///
     /// # Panics
     ///

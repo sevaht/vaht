@@ -418,11 +418,11 @@ impl Taskbar {
         }
     }
 
-    /// Brings what the taskbar shows up to date with `window_manager`,
-    /// `settings` and the time `now`, and paints it to fill its edge of an
-    /// output covering `whole`, as `style` styles it, as many rows tall as
-    /// the settings say or its window list needs. Returns whether it
-    /// changed height, so windows keep off it anew.
+    /// Brings what the taskbar shows up to date with `window_manager`, `settings` and the time `now`, and paints it.
+    ///
+    /// It fills its edge of an output covering `whole`, as `style` styles it,
+    /// as many rows tall as the settings say or its window list needs. Returns
+    /// whether it changed height, so windows keep off it anew.
     pub(crate) fn prepare(
         &mut self,
         view: TaskbarView<'_>,

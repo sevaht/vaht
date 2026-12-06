@@ -36,11 +36,11 @@ pub(crate) struct Standing {
     pub(crate) focus_place: FocusPlace,
 }
 
-/// What a surface remembers of the window it had, for a new toplevel its
-/// program may give it: Wine destroys and makes the toplevel of a window that
-/// gains a caption, and that is the same window to the person using it. The
-/// surface is the window's identity; it is forgotten with the surface, not
-/// after a length of time.
+/// What a surface remembers of the window it had, for a new toplevel its program may give it.
+///
+/// Wine destroys and makes the toplevel of a window that gains a caption, and
+/// that is the same window to the person using it. The surface is the window's
+/// identity; it is forgotten with the surface, not after a length of time.
 #[derive(Debug)]
 pub(crate) struct Succession {
     /// The surface, which the window was of and the next toplevel is of.

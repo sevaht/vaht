@@ -119,10 +119,11 @@ impl HeadlessVaht {
         Self::launch(executable, (config, data), &[], Xwayland::Off)
     }
 
-    /// Starts `executable` headless with outputs of `sizes` (such as
-    /// `1920x1080,1280x720`, laid out side by side from the left and named
-    /// `HEADLESS-1` on) and configuration `files`, each a path in its
-    /// directory and its contents, and waits until it accepts clients.
+    /// Starts `executable` headless with outputs of `sizes` and configuration `files`, and waits until it accepts clients.
+    ///
+    /// `sizes` are such as `1920x1080,1280x720`, laid out side by side from
+    /// the left and named `HEADLESS-1` on; each file is a path in its
+    /// directory and its contents.
     ///
     /// # Panics
     ///

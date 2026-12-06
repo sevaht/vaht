@@ -389,10 +389,11 @@ impl Window {
             }
     }
 
-    /// Returns how the window's frame looks when placed as `placement`,
-    /// given the style's `metrics`: the style's own, or, if it is maximized
-    /// along both axes and its borders are hidden then, with no lines along
-    /// its outer edges and square corners.
+    /// Returns how the window's frame looks when placed as `placement`, given the style's `metrics`.
+    ///
+    /// It is the style's own or, if the window is maximized along both axes
+    /// and its borders are hidden then, with no lines along its outer edges
+    /// and square corners.
     fn frame_look(&self, metrics: Metrics, placement: &Placement) -> (Metrics, OuterLines) {
         if self.maximized_borders == MaximizedBorders::Hidden && placement.is_fully_maximized() {
             (
@@ -701,10 +702,10 @@ impl Window {
         self.location += delta;
     }
 
-    /// Asks the client to make the content `size`, as a floating window,
-    /// brought within the sizes it accepts (a window asked to be smaller than
-    /// its client's minimum would be drawn wrongly, as it draws more than it
-    /// was given).
+    /// Asks the client to make the content `size`, as a floating window, brought within the sizes it accepts.
+    ///
+    /// A window asked to be smaller than its client's minimum would be drawn
+    /// wrongly, as it draws more than it was given.
     pub(crate) fn resize_to(&mut self, size: Size<i32, Logical>, metrics: Metrics) {
         self.float(None, metrics);
         let limits = self.size_limits();

@@ -80,10 +80,11 @@ impl ZoneSources {
                 || invalidated.any(|name| name == Self::ZONE_PROPERTY))
     }
 
-    /// Returns what is heard of timedated: whether it runs, then each new
-    /// zone and each start and stop, then that it can no longer be heard,
-    /// if the bus goes; or only that, if the bus cannot be reached, which
-    /// is logged.
+    /// Returns what is heard of timedated.
+    ///
+    /// That is whether it runs, then each new zone and each start and stop,
+    /// then that it can no longer be heard, if the bus goes; or only that, if
+    /// the bus cannot be reached, which is logged.
     fn news(&self) -> impl Stream<Item = ZoneNews> + 'static {
         let bus = self.bus.clone();
         stream::once(async move { Self::subscribe(&bus).await }).flat_map(|subscribed| {

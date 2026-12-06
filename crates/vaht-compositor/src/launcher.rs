@@ -156,10 +156,11 @@ impl Launcher {
         }
     }
 
-    /// Starts `command_line` with the shell, given the activation token
-    /// `token` in `XDG_ACTIVATION_TOKEN`: what the user asked for with a key
-    /// or a menu item, so a window its program asks to be brought forward
-    /// is (a second instance starting only to raise the first).
+    /// Starts `command_line` with the shell, given the activation token `token` in `XDG_ACTIVATION_TOKEN`.
+    ///
+    /// It is what the user asked for with a key or a menu item, so a window
+    /// its program asks to be brought forward is (a second instance starting
+    /// only to raise the first).
     pub(crate) fn run_activating(&mut self, command_line: &str, token: &str) {
         let arguments = ["sh", "-c", command_line].map(OsStr::new);
         let streams = Streams {
