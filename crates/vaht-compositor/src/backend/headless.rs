@@ -317,7 +317,7 @@ impl HeadlessBackend {
             shape,
         };
         if !self.thread.send(RenderRequest::Capture(Box::new(request))) {
-            return Err(CaptureError::Draw("the render thread is gone".to_owned()));
+            return Err(CaptureError::RenderThreadGone);
         }
         Ok(PendingCapture::remote(ticket))
     }
@@ -335,7 +335,7 @@ impl HeadlessBackend {
     pub(crate) fn take_capture(&mut self, ticket: u64) -> Result<CapturedImage, CaptureError> {
         self.finished_captures
             .remove(&ticket)
-            .unwrap_or_else(|| Err(CaptureError::Draw("the capture was not drawn".to_owned())))
+            .unwrap_or_else(|| Err(CaptureError::NotDrawn))
     }
 
     /// Puts `output`'s pretend monitor to sleep (`is_on` false) or wakes

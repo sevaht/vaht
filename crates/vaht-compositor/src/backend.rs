@@ -15,7 +15,7 @@ use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesTexture;
 use smithay::backend::renderer::sync::SyncPoint;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 
 use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
@@ -536,9 +536,7 @@ impl Backend {
     ) -> Result<u64, CaptureError> {
         match self {
             Self::Drm(backend) => backend.capture_into(source, view, dmabuf.clone()),
-            Self::Winit(_) | Self::Headless(_) => Err(CaptureError::Draw(
-                "GPU buffers are offered on the DRM backend alone".to_owned(),
-            )),
+            Self::Winit(_) | Self::Headless(_) => Err(CaptureError::GpuBufferUnavailable),
         }
     }
 }
@@ -575,14 +573,47 @@ pub enum BackendError {
     /// vaht cannot have the seat: it was not started from a virtual
     /// terminal, or neither logind nor seatd runs.
     #[error(
-        "could not take the seat ({0}); run vaht from a virtual terminal, with \
+        "could not take the seat; run vaht from a virtual terminal, with \
          logind or seatd running, or nested inside another compositor"
     )]
-    Seat(String),
+    Seat(#[source] Box<dyn std::error::Error + Send + Sync>),
 
-    /// No GPU could be used.
-    #[error("no GPU to draw with: {0}")]
-    Gpu(String),
+    /// libinput cannot use the seat's devices.
+    #[error("libinput cannot use seat {seat}")]
+    InputUnusable {
+        /// The seat's name.
+        seat: String,
+    },
+
+    /// The seat has no GPU.
+    #[error("seat {seat} has no GPU")]
+    NoGpuOnSeat {
+        /// The seat's name.
+        seat: String,
+    },
+
+    /// No GPU could be opened.
+    #[error("no GPU could be opened")]
+    NoGpuOpened,
+
+    /// The GPUs could not be brought under management.
+    #[error("no GPU to draw with")]
+    GpuSetup(#[source] Box<dyn std::error::Error + Send + Sync>),
+
+    /// The render thread ended before it settled the GPUs.
+    #[error("the render thread is gone")]
+    RenderThreadGone,
+
+    /// The GPUs were not set up in time.
+    #[error("the GPUs were not set up")]
+    GpusNotSetUp(#[source] mpsc::RecvTimeoutError),
+
+    /// The primary GPU has no renderer.
+    #[error("the primary GPU ({gpu}) has no renderer")]
+    NoPrimaryRenderer {
+        /// The GPU, as vaht names it.
+        gpu: String,
+    },
 
     /// The window in the host compositor could not be opened.
     #[error("could not open a window in the host compositor: {reason}")]
@@ -601,8 +632,16 @@ pub enum BackendError {
     FrameImage(#[source] smithay::reexports::pixman::CreateFailed),
 
     /// The render thread could not start.
-    #[error("the render thread could not start: {0}")]
-    RenderThread(String),
+    #[error("the render thread could not be spawned")]
+    SpawnRenderThread(#[source] std::io::Error),
+
+    /// The render thread's event loop could not be made.
+    #[error("the render thread could not start")]
+    RenderThreadLoop(#[source] Box<dyn std::error::Error + Send + Sync>),
+
+    /// The render thread did not say it had started.
+    #[error("the render thread did not start")]
+    RenderThreadSilent(#[source] mpsc::RecvTimeoutError),
 
     /// The window's events could not be registered with the event loop.
     #[error("could not receive the window's events")]

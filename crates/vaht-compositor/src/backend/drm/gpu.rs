@@ -175,7 +175,7 @@ impl DrmGpu {
         // Smithay makes each GPU's EGL display and renderer itself, so vaht
         // needs no unsafe code for them (R-X3).
         let gpus = GpuManager::new(GbmGlesBackend::with_context_priority(ContextPriority::High))
-            .map_err(|error| BackendError::Gpu(error.to_string()))?;
+            .map_err(|error| BackendError::GpuSetup(Box::new(error)))?;
         Ok(Self {
             primary_gpu: start.primary_gpu,
             primary_render_node,
@@ -854,7 +854,7 @@ impl DrmGpu {
             let renderer = self
                 .gpus
                 .single_renderer(&self.primary_render_node)
-                .map_err(|error| CaptureError::Draw(error.to_string()))?;
+                .map_err(|error| CaptureError::Draw(Box::new(error)))?;
             let mut renderer = renderer;
             capture::begin_capture::<_, GlesTexture>(
                 (&mut renderer, &mut self.capture_textures),
@@ -864,7 +864,7 @@ impl DrmGpu {
         };
         let mut renderer = self
             .renderer()
-            .map_err(|error| CaptureError::Draw(error.to_string()))?;
+            .map_err(|error| CaptureError::Draw(Box::new(error)))?;
         capture::finish_capture(&mut renderer, pending)
     }
 
@@ -880,7 +880,7 @@ impl DrmGpu {
         let result = self
             .gpus
             .single_renderer(&self.primary_render_node)
-            .map_err(|error| CaptureError::Draw(error.to_string()))
+            .map_err(|error| CaptureError::Draw(Box::new(error)))
             .and_then(|mut renderer| {
                 capture::draw_capture_into(
                     (&mut renderer, &mut self.capture_textures),
@@ -890,9 +890,9 @@ impl DrmGpu {
                 )
             })
             .and_then(|point| {
-                point.wait().map_err(|_interrupted| {
-                    CaptureError::Draw("the GPU's work was interrupted".to_owned())
-                })
+                point
+                    .wait()
+                    .map_err(|_interrupted| CaptureError::GpuInterrupted)
             });
         self.tell(RenderEvent::CaptureIntoDone { ticket, result });
     }

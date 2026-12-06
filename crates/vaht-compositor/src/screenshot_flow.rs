@@ -14,11 +14,24 @@ use smithay::utils::{Logical, Rectangle, Transform};
 
 use crate::Compositor;
 use crate::backend::{PendingCapture, Readiness};
-use crate::capture::{CaptureView, CapturedPointer};
+use crate::capture::{CaptureError, CaptureView, CapturedPointer};
+use crate::log_fields;
 use crate::outputs::Outputs;
 use crate::scene::WindowPart;
-use crate::screenshot::{OutputShot, Screenshot, ScreenshotTarget, Shots};
+use crate::screenshot::{OutputShot, Screenshot, ScreenshotError, ScreenshotTarget, Shots};
 use crate::window_manager::WindowId;
+
+/// Why a screenshot could not be drawn or read.
+#[derive(Debug, thiserror::Error)]
+enum ShootError {
+    /// A window was asked for and none is focused.
+    #[error("no window is focused")]
+    NoFocusedWindow,
+
+    /// Drawing the image or reading its pixels failed.
+    #[error("could not capture the image")]
+    Capture(#[from] CaptureError),
+}
 
 impl Compositor {
     /// Takes a screenshot of `target` (of `window`, for the window ones)
@@ -36,8 +49,8 @@ impl Compositor {
         let bounds = self.pointer_output_bounds();
         let pending = match self.begin_shoot(target, window) {
             Ok(pending) => pending,
-            Err(message) => {
-                tracing::warn!(%target, message, "screenshot not saved");
+            Err(error) => {
+                tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
                 self.announce_level_on("Screenshot not saved".to_owned(), bounds);
                 return;
             }
@@ -73,8 +86,8 @@ impl Compositor {
         } = job;
         let shots = match self.finish_shoot(pending) {
             Ok(shots) => shots,
-            Err(message) => {
-                tracing::warn!(%target, message, "screenshot not saved");
+            Err(error) => {
+                tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
                 self.announce_level_on("Screenshot not saved".to_owned(), bounds);
                 return;
             }
@@ -85,11 +98,7 @@ impl Compositor {
             .spawn(move || {
                 let result = shots
                     .into_screenshot()
-                    .and_then(|shot| shot.save(&directory, &file_name))
-                    .map_err(|error| match std::error::Error::source(&error) {
-                        Some(cause) => format!("{error}: {cause}"),
-                        None => error.to_string(),
-                    });
+                    .and_then(|shot| shot.save(&directory, &file_name));
                 let saved = SavedScreenshot {
                     target,
                     bounds,
@@ -120,8 +129,8 @@ impl Compositor {
                 tracing::info!(%target, path = %path.display(), "screenshot saved");
                 self.announce_level_on(format!("Saved {}", path.display()), bounds);
             }
-            Err(message) => {
-                tracing::warn!(%target, message, "screenshot not saved");
+            Err(error) => {
+                tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
                 self.announce_level_on("Screenshot not saved".to_owned(), bounds);
             }
         }
@@ -139,7 +148,7 @@ impl Compositor {
         &mut self,
         target: ScreenshotTarget,
         window: Option<WindowId>,
-    ) -> Result<PendingShots, String> {
+    ) -> Result<PendingShots, ShootError> {
         let part = match target {
             ScreenshotTarget::Window => Some(WindowPart::Content),
             ScreenshotTarget::FramedWindow => Some(WindowPart::Framed),
@@ -148,12 +157,10 @@ impl Compositor {
         if let Some(part) = part {
             let view = window
                 .and_then(|id| self.window_capture_view(id, part))
-                .ok_or_else(|| "no window is focused".to_owned())?;
-            let image = self
-                .with_capture_scene(CapturedPointer::Hidden, |backend, scene| {
-                    backend.begin_capture(scene, &view)
-                })
-                .map_err(|error| error.to_string())?;
+                .ok_or(ShootError::NoFocusedWindow)?;
+            let image = self.with_capture_scene(CapturedPointer::Hidden, |backend, scene| {
+                backend.begin_capture(scene, &view)
+            })?;
             return Ok(PendingShots::Window(image));
         }
         let outputs: Vec<Output> = if target == ScreenshotTarget::Output {
@@ -169,11 +176,9 @@ impl Compositor {
         let mut parts = Vec::with_capacity(outputs.len());
         for output in outputs {
             let view = CaptureView::Output(output.clone());
-            let image = self
-                .with_capture_scene(CapturedPointer::Hidden, |backend, scene| {
-                    backend.begin_capture(scene, &view)
-                })
-                .map_err(|error| error.to_string())?;
+            let image = self.with_capture_scene(CapturedPointer::Hidden, |backend, scene| {
+                backend.begin_capture(scene, &view)
+            })?;
             parts.push(PendingOutput {
                 image,
                 area: Outputs::geometry(&output),
@@ -189,27 +194,24 @@ impl Compositor {
     /// # Errors
     ///
     /// Returns why not, for a person.
-    fn finish_shoot(&mut self, pending: PendingShots) -> Result<Shots, String> {
+    fn finish_shoot(&mut self, pending: PendingShots) -> Result<Shots, ShootError> {
         match pending {
             PendingShots::Window(image) => self
                 .backend
                 .finish_capture(image)
                 .map(Shots::Window)
-                .map_err(|error| error.to_string()),
+                .map_err(ShootError::from),
             PendingShots::Outputs(parts) => parts
                 .into_iter()
                 .map(|part| {
                     Ok(OutputShot {
-                        image: self
-                            .backend
-                            .finish_capture(part.image)
-                            .map_err(|error| error.to_string())?,
+                        image: self.backend.finish_capture(part.image)?,
                         area: part.area,
                         scale: part.scale,
                         transform: part.transform,
                     })
                 })
-                .collect::<Result<_, String>>()
+                .collect::<Result<_, ShootError>>()
                 .map(Shots::Outputs),
         }
     }
@@ -277,5 +279,5 @@ struct SavedScreenshot {
     /// Where on the screens to say so.
     bounds: Rectangle<i32, Logical>,
     /// Where it was saved, or why not.
-    result: Result<PathBuf, String>,
+    result: Result<PathBuf, ScreenshotError>,
 }

@@ -85,7 +85,7 @@ impl RenderThread {
                 // The side waiting for the stop is gone only if vaht already moved on.
                 let _ = stopped_sender.send(());
             })
-            .map_err(|error| BackendError::RenderThread(error.to_string()))?;
+            .map_err(BackendError::SpawnRenderThread)?;
         match ready.recv_timeout(Self::STARTUP_WAIT) {
             Ok(Ok(())) => Ok(Self {
                 requests,
@@ -98,9 +98,7 @@ impl RenderThread {
                 let _ = thread.join();
                 Err(error)
             }
-            Err(error) => Err(BackendError::RenderThread(format!(
-                "it did not start: {error}"
-            ))),
+            Err(error) => Err(BackendError::RenderThreadSilent(error)),
         }
     }
 
@@ -129,7 +127,7 @@ impl RenderThread {
             Ok(event_loop) => event_loop,
             Err(error) => {
                 // Nobody is waiting for the start once the caller gave up on it.
-                let _ = ready.send(Err(BackendError::RenderThread(error.to_string())));
+                let _ = ready.send(Err(BackendError::RenderThreadLoop(Box::new(error))));
                 return;
             }
         };
@@ -160,7 +158,7 @@ impl RenderThread {
             Ok(source) => source,
             Err(error) => {
                 // Nobody is waiting for the start once the caller gave up on it.
-                let _ = ready.send(Err(BackendError::RenderThread(error.error.to_string())));
+                let _ = ready.send(Err(BackendError::RenderThreadLoop(Box::new(error.error))));
                 return;
             }
         };

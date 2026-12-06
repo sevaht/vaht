@@ -276,9 +276,7 @@ impl Compositor {
         };
         if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(buffer) {
             if region.is_some() {
-                report(Err(CaptureError::Draw(
-                    "a region is copied to shared memory only".to_owned(),
-                )));
+                report(Err(CaptureError::RegionNeedsSharedMemory));
                 return;
             }
             let dmabuf = dmabuf.clone();
@@ -424,9 +422,7 @@ fn cut(
     let (left, top) = (index(region.loc.x), index(region.loc.y));
     let (width, height) = (index(region.size.w), index(region.size.h));
     if left + width > image.width || top + height > image.height {
-        return Err(CaptureError::Draw(
-            "the region is outside the image".to_owned(),
-        ));
+        return Err(CaptureError::RegionOutsideImage);
     }
     let bytes = usize::try_from(BYTES_PER_PIXEL).unwrap_or(4);
     let row_length = image.width * bytes;

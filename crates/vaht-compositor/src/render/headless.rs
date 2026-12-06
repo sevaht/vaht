@@ -252,7 +252,7 @@ impl HeadlessRenderer {
             dimension(size.h),
             false,
         )
-        .map_err(|error| CaptureError::Draw(error.to_string()))
+        .map_err(|error| CaptureError::Draw(Box::new(error)))
     }
 
     /// Makes the output `key` exist, or have another size.

@@ -329,12 +329,13 @@ fn render_view<R, Element>(
 ) -> Result<SyncPoint, CaptureError>
 where
     R: Renderer,
+    R::Error: Send + Sync + 'static,
     Element: RenderElement<R>,
 {
     let mut tracker = OutputDamageTracker::new(shape.size, shape.scale, shape.transform);
     let result = tracker
         .render_output(renderer, framebuffer, 0, elements, scene::BACKGROUND_COLOR)
-        .map_err(|error| CaptureError::Draw(error.to_string()))?;
+        .map_err(|error| CaptureError::Draw(Box::new(error)))?;
     Ok(result.sync)
 }
 
@@ -367,6 +368,12 @@ impl ScreenCapture {
                     CaptureError::EmptyOutput
                     | CaptureError::Renderer(_)
                     | CaptureError::Draw(_)
+                    | CaptureError::RenderThreadGone
+                    | CaptureError::NotDrawn
+                    | CaptureError::GpuInterrupted
+                    | CaptureError::GpuBufferUnavailable
+                    | CaptureError::RegionNeedsSharedMemory
+                    | CaptureError::RegionOutsideImage
                     | CaptureError::Readback(_)
                     | CaptureError::LostOpenGl
                     | CaptureError::BackendChanged => CaptureFailureReason::Unknown,
@@ -597,8 +604,33 @@ pub(crate) enum CaptureError {
     Renderer(#[source] Box<dyn std::error::Error + Send + Sync>),
 
     /// Drawing the scene failed.
-    #[error("could not draw the capture: {0}")]
-    Draw(String),
+    #[error("could not draw the capture")]
+    Draw(#[source] Box<dyn std::error::Error + Send + Sync>),
+
+    /// The render thread ended before it drew the capture.
+    #[error("the render thread is gone")]
+    RenderThreadGone,
+
+    /// The render thread answered without drawing the capture.
+    #[error("the capture was not drawn")]
+    NotDrawn,
+
+    /// The GPU's work on the capture was interrupted before it finished.
+    #[error("the GPU's work was interrupted")]
+    GpuInterrupted,
+
+    /// A GPU buffer was asked for of a backend that has no GPU.
+    #[error("GPU buffers are offered on the DRM backend alone")]
+    GpuBufferUnavailable,
+
+    /// A region was asked for into a GPU buffer, which takes the whole
+    /// output.
+    #[error("a region is copied to shared memory only")]
+    RegionNeedsSharedMemory,
+
+    /// The region asked for reaches past the image.
+    #[error("the region is outside the image")]
+    RegionOutsideImage,
 
     /// The pixels could not be copied out of the drawn image.
     #[error("could not read the capture's pixels")]

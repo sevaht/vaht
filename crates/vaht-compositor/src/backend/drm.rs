@@ -140,7 +140,7 @@ impl DrmBackend {
         mailbox: &Mailbox,
     ) -> Result<Self, BackendError> {
         let (session, notifier) =
-            LibSeatSession::new().map_err(|error| BackendError::Seat(error.to_string()))?;
+            LibSeatSession::new().map_err(|error| BackendError::Seat(Box::new(error)))?;
         let seat = session.seat();
         let primary_gpu = Self::find_primary_gpu(&seat)?;
         tracing::info!(seat, gpu = %primary_gpu, render_node = %DrmGpu::render_node_of(primary_gpu), "running on the seat");
@@ -150,9 +150,8 @@ impl DrmBackend {
             ));
         libinput
             .udev_assign_seat(&seat)
-            .map_err(|()| BackendError::Seat(format!("libinput cannot use seat {seat}")))?;
-        let udev =
-            UdevBackend::new(&seat).map_err(|error| BackendError::Seat(error.to_string()))?;
+            .map_err(|()| BackendError::InputUnusable { seat: seat.clone() })?;
+        let udev = UdevBackend::new(&seat).map_err(|error| BackendError::Seat(Box::new(error)))?;
         let initial_devices: Vec<_> = udev
             .device_list()
             .map(|(id, path)| (id, path.to_owned()))
@@ -198,23 +197,24 @@ impl DrmBackend {
             backend.add_device(id, &path);
         }
         if backend.gpus.is_empty() {
-            return Err(BackendError::Gpu("no GPU could be opened".to_owned()));
+            return Err(BackendError::NoGpuOpened);
         }
         // Without the primary GPU's renderer no frame is ever drawn: fail
         // plainly rather than show a black screen.
         let (reply, settled) = mpsc::channel();
         if !backend.thread.send(RenderRequest::Settle(reply)) {
-            return Err(BackendError::Gpu("the render thread is gone".to_owned()));
+            return Err(BackendError::RenderThreadGone);
         }
         let Settled {
             outputs,
             capabilities,
         } = settled
             .recv_timeout(SETTLE_WAIT)
-            .map_err(|error| BackendError::Gpu(format!("the GPUs were not set up: {error}")))?;
-        backend.capabilities = Some(capabilities.ok_or_else(|| {
-            BackendError::Gpu(format!("the primary GPU ({primary_gpu}) has no renderer"))
-        })?);
+            .map_err(BackendError::GpusNotSetUp)?;
+        backend.capabilities =
+            Some(capabilities.ok_or_else(|| BackendError::NoPrimaryRenderer {
+                gpu: primary_gpu.to_string(),
+            })?);
         backend.note_outputs(&outputs);
         Ok(backend)
     }
@@ -246,7 +246,9 @@ impl DrmBackend {
                     .into_iter()
                     .find_map(|path| DrmNode::from_path(path).ok())
             })
-            .ok_or_else(|| BackendError::Gpu(format!("seat {seat} has no GPU")))?;
+            .ok_or_else(|| BackendError::NoGpuOnSeat {
+                seat: seat.to_string(),
+            })?;
         Ok(primary
             .node_with_type(NodeType::Primary)
             .and_then(Result::ok)
@@ -697,7 +699,7 @@ impl DrmBackend {
         }) {
             Ok(ticket)
         } else {
-            Err(CaptureError::Draw("the render thread is gone".to_owned()))
+            Err(CaptureError::RenderThreadGone)
         }
     }
 
@@ -710,7 +712,7 @@ impl DrmBackend {
     pub(crate) fn take_capture_into(&mut self, ticket: u64) -> Result<(), CaptureError> {
         self.finished_into
             .remove(&ticket)
-            .unwrap_or_else(|| Err(CaptureError::Draw("the capture was not drawn".to_owned())))
+            .unwrap_or_else(|| Err(CaptureError::NotDrawn))
     }
 
     /// Has the render thread draw `view` for a screenshot, and tell the
@@ -732,7 +734,7 @@ impl DrmBackend {
             shape,
         };
         if !self.thread.send(RenderRequest::Capture(Box::new(request))) {
-            return Err(CaptureError::Draw("the render thread is gone".to_owned()));
+            return Err(CaptureError::RenderThreadGone);
         }
         Ok(PendingCapture::remote(ticket))
     }
@@ -750,7 +752,7 @@ impl DrmBackend {
     pub(crate) fn take_capture(&mut self, ticket: u64) -> Result<CapturedImage, CaptureError> {
         self.finished_captures
             .remove(&ticket)
-            .unwrap_or_else(|| Err(CaptureError::Draw("the capture was not drawn".to_owned())))
+            .unwrap_or_else(|| Err(CaptureError::NotDrawn))
     }
 
     /// Follows the render thread's news of GPU `node`'s headsets.
