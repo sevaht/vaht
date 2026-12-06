@@ -140,10 +140,11 @@ pub(crate) enum FramePart {
 }
 
 impl FramePart {
-    /// Returns what dragging the part does unless a binding says
-    /// otherwise: a border moves the window, as Fluxbox's does; the handle
-    /// resizes the bottom edge and a grip its corner. The titlebar does
-    /// nothing of its own (its bindings move the window).
+    /// Returns what dragging the part does unless a binding says otherwise.
+    ///
+    /// A border moves the window, as Fluxbox's does; the handle resizes the
+    /// bottom edge and a grip its corner. The titlebar does nothing of its own
+    /// (its bindings move the window).
     pub(crate) fn default_drag(self) -> Option<WindowDrag> {
         let bottom = |horizontal| WindowDrag::Resize {
             edges: ResizeEdges {
@@ -411,9 +412,11 @@ impl FrameGeometry {
         )
     }
 
-    /// Returns `pixel` in the titlebar's own pixels: the nearest of them,
-    /// for a pixel on the strip's lines (see [`Self::titlebar_region`]), so a
-    /// button reaches them; otherwise where it is, outside the titlebar.
+    /// Returns `pixel` in the titlebar's own pixels.
+    ///
+    /// For a pixel on the strip's lines (see [`Self::titlebar_region`]) it is
+    /// the nearest of them, so a button reaches them; otherwise it is where it
+    /// is, outside the titlebar.
     pub(crate) fn titlebar_point(&self, pixel: Point<i32, Logical>) -> vaht_ui::Point {
         let inside = pixel - self.titlebar.loc;
         if !self.titlebar_region().contains(pixel) {
@@ -493,9 +496,10 @@ impl FrameGeometry {
         })
     }
 
-    /// Returns how wide `handle`'s grips are, with lines `border` wide
-    /// beside them: none when they and their lines would not leave room for
-    /// any handle between them, as Fluxbox draws it.
+    /// Returns how wide `handle`'s grips are, with lines `border` wide beside them.
+    ///
+    /// None when they and their lines would not leave room for any handle
+    /// between them, as Fluxbox draws it.
     fn grip_width(handle: Rectangle<i32, Logical>, border: u32) -> Option<u32> {
         let needed = 2 * (Self::GRIP_WIDTH + border);
         (!handle.is_empty() && to_u32(handle.size.w) > needed).then_some(Self::GRIP_WIDTH)

@@ -161,9 +161,10 @@ impl SettingChange {
         table.get(last)
     }
 
-    /// Sets the key in `table` to the value, making the tables on the way;
-    /// or takes the key out of `table`, if the change puts it back to its
-    /// default.
+    /// Sets the key in `table` to the value, making the tables on the way.
+    ///
+    /// If the change puts the key back to its default, it is taken out of
+    /// `table` instead.
     ///
     /// # Errors
     ///

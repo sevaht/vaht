@@ -409,10 +409,10 @@ impl<'state> Scene<'state> {
             .or_else(|| layer(&BELOW_WINDOWS, true))
     }
 
-    /// Takes the presentation feedback of the client surfaces `output`
-    /// shows best, after a frame was drawn on it with the elements
-    /// `states`; the backend sends it when the frame shows. A surface on
-    /// two outputs is told of the one showing most of it.
+    /// Takes the presentation feedback of the client surfaces `output` shows best, after a frame was drawn on it with the elements `states`.
+    ///
+    /// The backend sends it when the frame shows. A surface on two outputs is
+    /// told of the one showing most of it.
     pub(crate) fn presentation_feedback(
         &self,
         output: &Output,
@@ -610,9 +610,10 @@ impl<'state> Scene<'state> {
         described
     }
 
-    /// Returns what window `id` draws itself, at `scale`, with the corner
-    /// of its content at the origin: no frame, nor anything over it, as a
-    /// window shared to a stream shows. Nothing for a window not there.
+    /// Returns what window `id` draws itself, at `scale`, with the corner of its content at the origin.
+    ///
+    /// It has no frame, nor anything over it, as a window shared to a stream
+    /// shows. Nothing for a window not there.
     fn window_picture_of(&self, id: WindowId, part: WindowPart, scale: Scale<f64>) -> Picture {
         let (Some(window), Some(toplevel)) =
             (self.window_manager.window(id), self.toplevels.get(id))

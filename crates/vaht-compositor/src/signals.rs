@@ -106,9 +106,10 @@ impl ProcessSignals {
         start()
     }
 
-    /// Returns whether every signal vaht reads as an event is blocked in the
-    /// calling thread: a thread where one is not could receive it and end
-    /// the process, or lose it.
+    /// Returns whether every signal vaht reads as an event is blocked in the calling thread.
+    ///
+    /// A thread where one is not could receive it and end the process, or lose
+    /// it.
     pub(crate) fn are_blocked_here() -> bool {
         let Ok(blocked) = nix::sys::signal::SigSet::thread_get_mask() else {
             return false;

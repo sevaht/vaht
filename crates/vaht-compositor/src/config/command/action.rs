@@ -18,10 +18,11 @@ pub(crate) enum Action {
     WindowManager(WindowManagerAction),
     /// Runs a command line with `sh -c` (`exec <command line>`).
     Exec(String),
-    /// Brings the topmost window of an application forward, as the taskbar
-    /// does (restored, its workspace shown, raised, focused), if it has one;
-    /// otherwise runs the command line (`focus-or-exec <app id> <command
-    /// line>`).
+    /// Brings the topmost window of an application forward, if it has one; otherwise runs the command line.
+    ///
+    /// It is written `focus-or-exec <app id> <command line>`. Bringing forward
+    /// is as the taskbar does it (restored, its workspace shown, raised,
+    /// focused).
     FocusOrExec {
         /// The application id of the window to look for, compared without
         /// regard to case.
@@ -67,9 +68,10 @@ pub(crate) enum Action {
     SaveSettings,
     /// Applies the output profile with this name (`outputs.toml`).
     ApplyProfile(String),
-    /// Writes the outputs as they are now as the output profile with this
-    /// name (`save-profile <name>`): in place of the one of that name in
-    /// `outputs.toml`, or after the others.
+    /// Writes the outputs as they are now as the output profile with this name (`save-profile <name>`).
+    ///
+    /// It goes in place of the one of that name in `outputs.toml`, or after
+    /// the others.
     SaveProfile(String),
     /// Asks for a name, in a dialog, and saves the outputs as they are now
     /// as the output profile of that name.
@@ -111,9 +113,10 @@ pub(crate) enum Action {
     HideMenus,
     /// Something done with the taskbar.
     Taskbar(TaskbarAction),
-    /// Makes the keys bound in `[key_modes.<name>]` the only ones bound,
-    /// until the mode's end key goes back to `[keys]` (`key-mode <name>
-    /// [<end chord>]`, Escape unless given; `key-mode default` goes back).
+    /// Makes the keys bound in `[key_modes.<name>]` the only ones bound, until the mode's end key goes back to `[keys]`.
+    ///
+    /// It is written `key-mode <name> [<end chord>]`, Escape unless given;
+    /// `key-mode default` goes back.
     KeyMode(KeyModeSwitch),
 }
 
@@ -325,9 +328,10 @@ pub(crate) enum WindowManagerAction {
     /// Toggles the window showing only the wallpaper through its
     /// transparent parts, not the windows behind it.
     PseudoTransparent,
-    /// Places the window on a cell of the usable area, given in thousandths
-    /// of its width and height (`tile <x> <y> <width> <height>`; the left
-    /// half is `tile 0 0 500 1000`).
+    /// Places the window on a cell of the usable area (`tile <x> <y> <width> <height>`).
+    ///
+    /// The cell is given in thousandths of the area's width and height; the
+    /// left half is `tile 0 0 500 1000`.
     Tile(TileCell),
     /// Takes one step of the snap ladder (`snap-step left|right|up|down`).
     SnapStep(Direction),

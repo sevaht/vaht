@@ -83,9 +83,10 @@ pub fn pick(title: Option<String>, format: OutputFormat) -> ExitCode {
     send(&Request::Pick { title, items }, format)
 }
 
-/// Subscribes to the lists `events` and prints each as vaht sends it, as
-/// JSON when `format` is JSON, else for a person to read (a blank line after each),
-/// until vaht stops.
+/// Subscribes to the lists `events` and prints each as vaht sends it, until vaht stops.
+///
+/// It prints JSON when `format` is JSON, else text for a person to read (a
+/// blank line after each).
 ///
 /// # Panics
 ///

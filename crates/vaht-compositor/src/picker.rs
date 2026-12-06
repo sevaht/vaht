@@ -23,9 +23,10 @@ pub(crate) struct Pick {
 }
 
 impl Compositor {
-    /// Shows `items` as a menu titled `title` for IPC connection
-    /// `connection`, answered once the user chooses; at once with none if
-    /// there is nothing to pick or the session is locked.
+    /// Shows `items` as a menu titled `title` for IPC connection `connection`, answered once the user chooses.
+    ///
+    /// The answer is at once, with none, if there is nothing to pick or the
+    /// session is locked.
     pub(crate) fn start_pick(
         &mut self,
         connection: u64,

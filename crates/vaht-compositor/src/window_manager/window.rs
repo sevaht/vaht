@@ -109,8 +109,9 @@ const DRAG_THRESHOLD: i32 = 4;
 /// A drag of the window in progress.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum DragProgress {
-    /// A press that may become a drag of a window that is not floating,
-    /// which is restored only once the pointer has moved: a click on its
+    /// A press that may become a drag of a window that is not floating.
+    ///
+    /// The window is restored only once the pointer has moved: a click on its
     /// edge leaves it as it is.
     Pending {
         /// What the drag will be.
@@ -787,9 +788,10 @@ impl Window {
         })
     }
 
-    /// Follows the drag in progress after the pointer moved `delta` since
-    /// it began: moves the window, its edges snapping as `snap` says, or
-    /// asks the client for the size the resize has reached.
+    /// Follows the drag in progress after the pointer moved `delta` since it began.
+    ///
+    /// It moves the window, its edges snapping as `snap` says, or asks the
+    /// client for the size the resize has reached.
     pub(crate) fn follow_drag(
         &mut self,
         delta: Point<i32, Logical>,

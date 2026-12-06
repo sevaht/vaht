@@ -38,9 +38,11 @@ pub(crate) struct TouchRoutes {
 }
 
 impl TouchRoutes {
-    /// Returns where a touch landing at `slot` goes: to the client it is
-    /// on, if it `is_on_client`; else as the pointer, unless another
-    /// point is the pointer already, when it goes nowhere.
+    /// Returns where a touch landing at `slot` goes.
+    ///
+    /// It goes to the client it is on, if it `is_on_client`; else it is the
+    /// pointer, unless another point is the pointer already, when it goes
+    /// nowhere.
     pub(crate) fn down(&mut self, slot: TouchSlot, is_on_client: bool) -> Option<TouchRoute> {
         self.down.retain(|(known, _)| *known != slot);
         let route = if is_on_client {

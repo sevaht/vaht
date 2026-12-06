@@ -508,9 +508,10 @@ impl Compositor {
     /// How many waits vaht finishes in before it gives up and says so.
     const QUIESCE_PASSES: usize = 20;
 
-    /// Returns whether nothing is left to do for what clients released:
-    /// no cleanup waiting, no frame due to drop the last references, and
-    /// every client that left counted as gone.
+    /// Returns whether nothing is left to do for what clients released.
+    ///
+    /// That is no cleanup waiting, no frame due to drop the last references,
+    /// and every client that left counted as gone.
     fn is_idle(&self) -> bool {
         self.client_cleanup
             .is_settled(self.ledger.count(ResourceKind::Client).live)
@@ -896,9 +897,10 @@ impl Compositor {
         self.backend.schedule_render();
     }
 
-    /// Follows each output's report of the frame it drew: tells clients which
-    /// buffers suit the output now, and keeps the feedback of the frame sent
-    /// to it until the frame shows.
+    /// Follows each output's report of the frame it drew.
+    ///
+    /// It tells clients which buffers suit the output now, and keeps the
+    /// feedback of the frame sent to it until the frame shows.
     fn follow_frames_drawn(
         scene: &Scene<'_>,
         reports: Vec<FrameReport>,
@@ -1222,9 +1224,10 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Brings every frame's pixels up to date with what it shows; drawing a
-    /// frame and taking a screenshot both start here, so a screenshot shows
-    /// the same as the screen would.
+    /// Brings every frame's pixels up to date with what it shows.
+    ///
+    /// Drawing a frame and taking a screenshot both start here, so a
+    /// screenshot shows the same as the screen would.
     pub(crate) fn prepare_frames(&mut self) {
         // Panels are painted at the scale of the screen they are shown on.
         self.typesetter.set_scale(self.outputs.ui_scale());
@@ -1329,9 +1332,10 @@ impl Compositor {
         Some((window, attached.offset))
     }
 
-    /// Moves the window attached to the drag in progress, if there is one,
-    /// so the pointer holds it where its program said: as the pointer
-    /// moves, and as it maps.
+    /// Moves the window attached to the drag in progress, if there is one.
+    ///
+    /// The pointer then holds it where its program said, as the pointer moves,
+    /// and as it maps.
     pub(crate) fn follow_toplevel_drag(&mut self) {
         let Some((window, offset)) = self.dragged_window() else {
             return;
@@ -1639,10 +1643,11 @@ impl Compositor {
         }
     }
 
-    /// Starts `drag` on the window of `surface`, as its client asks, if the
-    /// request is genuine: the pointer button behind `serial` is still
-    /// held, on a surface of the same client. Anything else is a stale or
-    /// forged request, and is ignored.
+    /// Starts `drag` on the window of `surface`, as its client asks, if the request is genuine.
+    ///
+    /// It is genuine if the pointer button behind `serial` is still held, on a
+    /// surface of the same client. Anything else is a stale or forged request,
+    /// and is ignored.
     pub(crate) fn start_requested_drag(
         &mut self,
         surface: &ToplevelSurface,
@@ -1698,9 +1703,10 @@ impl Compositor {
         self.icons.pending() + self.backdrop.pending()
     }
 
-    /// Carries out what the window manager decided since the last call:
-    /// places windows can be put, what clients are asked, where keyboard
-    /// focus goes, and whether a frame is needed.
+    /// Carries out what the window manager decided since the last call.
+    ///
+    /// That is places windows can be put, what clients are asked, where
+    /// keyboard focus goes, and whether a frame is needed.
     pub(crate) fn settle(&mut self) {
         self.refresh_output_area();
         let updates = self.window_manager.take_client_updates();
@@ -1985,11 +1991,11 @@ impl Compositor {
         pointer.set_grab(self, grab, serial, Focus::Clear);
     }
 
-    /// Tells what `scene` shows on the outputs in `drawn` (those drawn in
-    /// this pass) that they may draw their next frame, and every shown
-    /// window the outputs it is on. A program told on every pass, whatever
-    /// its monitor, would draw as fast as vaht passes (every commit of any
-    /// program), not as fast as its monitor shows frames.
+    /// Tells what `scene` shows on the outputs in `drawn` (those drawn in this pass) that they may draw their next frame.
+    ///
+    /// Every shown window is told for the outputs it is on. A program told on
+    /// every pass, whatever its monitor, would draw as fast as vaht passes
+    /// (every commit of any program), not as fast as its monitor shows frames.
     fn tell_frames_drawn(&self, scene: &Scene<'_>, drawn: &[Output], time: Duration) {
         for (window, toplevel) in scene.windows() {
             let area = window.content_area();
@@ -2040,9 +2046,10 @@ impl Compositor {
         }
     }
 
-    /// Reports that what a gone client held is let go, once the frames due
-    /// are drawn and the last has returned (and with it what it held), for
-    /// the tests that wait for it.
+    /// Reports that what a gone client held is let go, for the tests that wait for it.
+    ///
+    /// That is once the frames due are drawn and the last has returned (and
+    /// with it what it held).
     fn report_cleanup(&mut self) {
         // Counted when nothing is being found or painted on a thread: a file
         // one is reading just then is not a descriptor held for good.
@@ -2202,9 +2209,10 @@ pub struct RunOptions {
 /// Work that waits for a better moment than the one it is asked at.
 #[derive(Debug, Clone, Copy)]
 struct DueLater {
-    /// The count of the descriptors held at start: it waits for the work
-    /// threads to be done, since a file one is reading at that moment is not
-    /// held for good.
+    /// The count of the descriptors held at start.
+    ///
+    /// It waits for the work threads to be done, since a file one is reading
+    /// at that moment is not held for good.
     at_start: bool,
     /// The same count after the clients that left were let go of, for the
     /// tests that wait for it.

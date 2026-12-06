@@ -53,9 +53,9 @@ impl<'settings> Arrangement<'settings> {
         Self { on, off }
     }
 
-    /// Has `backend` turn the outputs on and off and set their modes and
-    /// transforms, then sets their scales and positions: those an entry
-    /// places first, the rest side by side to their right.
+    /// Has `backend` turn the outputs on and off and set their modes and transforms, then sets their scales and positions.
+    ///
+    /// Those an entry places go first, the rest side by side to their right.
     pub(super) fn apply(&self, backend: &mut impl OutputControl) {
         for output in &self.off {
             backend.set_enabled(output, false);

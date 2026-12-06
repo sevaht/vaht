@@ -70,9 +70,10 @@ impl ConfigProblem {
         }
     }
 
-    /// Returns the problem in a line short enough for a banner: without the
-    /// list of what would have been valid (`, expected one of ...`) that a
-    /// reader adds to its message.
+    /// Returns the problem in a line short enough for a banner.
+    ///
+    /// It is without the list of what would have been valid (`, expected one
+    /// of ...`) that a reader adds to its message.
     pub(crate) fn brief(&self) -> String {
         let message = self
             .message
@@ -312,10 +313,10 @@ impl Config {
         (settings, layout, dropped_overrides)
     }
 
-    /// Reads the layout `user`'s settings name, as a table of settings that
-    /// are all valid and all presentation: what is not is left out, and noted
-    /// against the layout's own file. Returns it (empty if there is none, or it
-    /// cannot be used) and the name.
+    /// Reads the layout `user`'s settings name, as a table of settings that are all valid and all presentation.
+    ///
+    /// What is not is left out, and noted against the layout's own file.
+    /// Returns it (empty if there is none, or it cannot be used) and the name.
     fn lenient_layout(
         directory: &Path,
         user: &toml::Table,

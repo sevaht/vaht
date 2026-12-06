@@ -10,8 +10,9 @@ use crate::log_fields;
 use crate::session_environment::LiveSessionSettings;
 
 impl Compositor {
-    /// Reads the configuration again and applies all of it that is valid: a
-    /// file that is not stays as it was, and a setting that is not is the
+    /// Reads the configuration again and applies all of it that is valid.
+    ///
+    /// A file that is not stays as it was, and a setting that is not is the
     /// default. What was left out is logged and shown on every output.
     pub(crate) fn reload_configuration(&mut self) {
         self.config_state

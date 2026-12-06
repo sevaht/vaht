@@ -236,9 +236,10 @@ impl Taskbars {
         self.tray.as_ref()?.pid_of(key)
     }
 
-    /// Wakes vaht to draw the clocks anew when their text next changes,
-    /// after `now`: each second if a shown one shows seconds, else each
-    /// minute; not at all while none shows.
+    /// Wakes vaht to draw the clocks anew when their text next changes, after `now`.
+    ///
+    /// That is each second if a shown one shows seconds, else each minute; not
+    /// at all while none shows.
     pub(crate) fn schedule_clock(&mut self, now: &ZonedDateTime, event_loop: EventLoopHandles<'_>) {
         let clocks: Vec<bool> = self
             .bars

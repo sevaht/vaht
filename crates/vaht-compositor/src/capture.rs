@@ -184,9 +184,10 @@ impl<Mapping> PendingImage<Mapping> {
     }
 }
 
-/// Draws what `scene` shows on `output` with `renderer` into an image of
-/// the renderer's own and asks the GPU for its pixels, without waiting for
-/// them: [`finish_capture`] takes them once they are there.
+/// Draws what `scene` shows on `output` with `renderer` into an image of the renderer's own.
+///
+/// It asks the GPU for the pixels without waiting for them: [`finish_capture`]
+/// takes them once they are there.
 ///
 /// # Errors
 ///
@@ -567,9 +568,9 @@ impl Compositor {
         }
     }
 
-    /// Returns what a capture of `part` of the window `id` draws, at the
-    /// scale of the output showing most of it; none once it is gone or is
-    /// not placed.
+    /// Returns what a capture of `part` of the window `id` draws, at the scale of the output showing most of it.
+    ///
+    /// None once it is gone or is not placed.
     pub(crate) fn window_capture_view(
         &self,
         id: WindowId,

@@ -31,9 +31,10 @@ impl XdgDecorationHandler for Compositor {
         set_decoration_mode(&toplevel, Mode::ServerSide);
     }
 
-    /// The program's choice is honored, as fluxland honored it: one that
-    /// draws its own frame (Chromium's tab strip, unless its "use system
-    /// title bar" is on) gets none from vaht, rather than two.
+    /// The program's choice is honored, as fluxland honored it.
+    ///
+    /// One that draws its own frame (Chromium's tab strip, unless its "use
+    /// system title bar" is on) gets none from vaht, rather than two.
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: Mode) {
         set_decoration_mode(&toplevel, mode);
     }
@@ -118,9 +119,9 @@ impl Compositor {
         }
     }
 
-    /// Notes that the program of `surface` asked for the server's frame, and
-    /// tells its window, if it has one yet; one made after is told as it is
-    /// made (`window_made`).
+    /// Notes that the program of `surface` asked for the server's frame, and tells its window, if it has one yet.
+    ///
+    /// One made after is told as it is made (`window_made`).
     fn frame_by_vaht(&mut self, surface: &WlSurface) {
         self.protocols.kde_decorated.retain(IsAlive::alive);
         if !self.protocols.kde_decorated.contains(surface) {

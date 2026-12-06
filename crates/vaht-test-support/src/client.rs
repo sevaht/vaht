@@ -374,8 +374,9 @@ impl TestClient {
         }
     }
 
-    /// Lets vaht find what a picture of the screen needs and paint it: the
-    /// first look asks for the icons and wallpaper windows brought, and
+    /// Lets vaht find what a picture of the screen needs and paint it.
+    ///
+    /// The first look asks for the icons and wallpaper windows brought, and
     /// they are there for the next.
     fn settle(&mut self, output: &wl_output::WlOutput) {
         self.wait_for_background_work();
@@ -448,9 +449,10 @@ impl TestClient {
         );
     }
 
-    /// Asks vaht for a frame callback on window `index` again each time
-    /// one comes, as a game drawing as fast as it is told it may does, for
-    /// `duration`; returns how many came.
+    /// Asks vaht for a frame callback on window `index` again each time one comes, for `duration`.
+    ///
+    /// A game drawing as fast as it is told it may does the same. Returns how
+    /// many came.
     ///
     /// # Panics
     ///
@@ -614,9 +616,10 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Opens a window that asks to draw its own decorations and to be
-    /// maximized before it first draws, as Brave's restored window does, and
-    /// waits until it is shown once.
+    /// Opens a window that asks to draw its own decorations and to be maximized before it first draws.
+    ///
+    /// Brave's restored window does the same. It waits until the window is
+    /// shown once.
     ///
     /// # Panics
     ///

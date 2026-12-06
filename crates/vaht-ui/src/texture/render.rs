@@ -165,9 +165,10 @@ impl GradientImage {
     }
 }
 
-/// Returns `count` colors stepped from `from` toward `to`, each channel
-/// times `scale` and cut to a whole number, as Fluxbox's tables are: the
-/// last is one step short of `to`.
+/// Returns `count` colors stepped from `from` toward `to`.
+///
+/// Each channel is times `scale` and cut to a whole number, as Fluxbox's
+/// tables are: the last is one step short of `to`.
 fn table(count: u32, from: Color, to: Color, scale: f64) -> Vec<Color> {
     let channel = |start: u8, end: u8, index: u32| {
         let step = (f64::from(end) - f64::from(start)) / f64::from(count);

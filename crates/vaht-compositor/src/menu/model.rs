@@ -540,9 +540,10 @@ impl<'state> MenuBuilder<'state> {
         })
     }
 
-    /// Returns `option` as a submenu of its choices, the one in effect
-    /// checked: the default first, a line under it, then the choices in no
-    /// group, then a submenu for each group.
+    /// Returns `option` as a submenu of its choices, the one in effect checked.
+    ///
+    /// The default is first, a line under it, then the choices in no group,
+    /// then a submenu for each group.
     fn option_submenu(option: &ListedOption) -> MenuItem {
         let item_of = |choice: &String| MenuItem::Choice {
             label: vaht_ipc::choice_title(choice),

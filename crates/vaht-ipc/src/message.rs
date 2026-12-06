@@ -105,11 +105,11 @@ pub enum Request {
         /// The file.
         file: ConfigFile,
     },
-    /// Shows `items` as a vaht menu at the pointer, titled `title`, and
-    /// answers with the one the user chooses, or none if they close the
-    /// menu: a dmenu-style picker (the screen-share portal's chooser). The
-    /// reply waits for the user; requests sent meanwhile on the
-    /// connection are answered after it, in order.
+    /// Shows `items` as a vaht menu at the pointer, titled `title`, and answers with the one the user chooses.
+    ///
+    /// The answer is none if they close the menu: a dmenu-style picker (the
+    /// screen-share portal's chooser). The reply waits for the user; requests
+    /// sent meanwhile on the connection are answered after it, in order.
     Pick {
         /// The menu's title, if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]

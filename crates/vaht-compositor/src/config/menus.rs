@@ -75,9 +75,10 @@ impl Menus {
         inferred
     }
 
-    /// Returns what to look the icon `icon` up by: a style's icon name as
-    /// it is, or a file's path, `~/` read as the home directory and a
-    /// relative path taken from `config_directory`.
+    /// Returns what to look the icon `icon` up by.
+    ///
+    /// It is a style's icon name as it is, or a file's path, `~/` read as the
+    /// home directory and a relative path taken from `config_directory`.
     pub(crate) fn icon_lookup(icon: &str, config_directory: &Path) -> Option<String> {
         if icon.contains('/') {
             super::settings::file_path(icon, config_directory)

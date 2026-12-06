@@ -136,9 +136,10 @@ impl Compositor {
         }
     }
 
-    /// Draws what `target` shows as the screen shows it now (the focused
-    /// `window` alone, or the outputs it names laid out as they are), and
-    /// asks for the pixels without waiting for them.
+    /// Draws what `target` shows as the screen shows it now, and asks for the pixels without waiting for them.
+    ///
+    /// What it shows is the focused `window` alone, or the outputs it names
+    /// laid out as they are.
     ///
     /// # Errors
     ///

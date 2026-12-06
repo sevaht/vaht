@@ -148,9 +148,10 @@ impl<State: 'static> EventSource<State> {
         )
     }
 
-    /// Registers `source` as [`Self::insert`] does, called `name` where
-    /// work that holds the loop up is logged; with an empty `name` its
-    /// callbacks are not timed, for one that times its own work.
+    /// Registers `source` as [`Self::insert`] does, called `name` where work that holds the loop up is logged.
+    ///
+    /// With an empty `name` its callbacks are not timed, for one that times
+    /// its own work.
     ///
     /// # Errors
     ///

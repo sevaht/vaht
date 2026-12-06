@@ -647,9 +647,10 @@ impl Outputs {
             .fold(self.primary_geometry(), Rectangle::merge)
     }
 
-    /// Returns the scale vaht's own panels are painted at: the largest
-    /// scale of any output, so a panel is sharp wherever it is shown (and
-    /// shown slightly smaller, smoothly, on the others). At least 1.
+    /// Returns the scale vaht's own panels are painted at, at least 1.
+    ///
+    /// It is the largest scale of any output, so a panel is sharp wherever it
+    /// is shown (and shown slightly smaller, smoothly, on the others).
     pub(crate) fn ui_scale(&self) -> f64 {
         self.iter()
             .map(|output| output.current_scale().fractional_scale())

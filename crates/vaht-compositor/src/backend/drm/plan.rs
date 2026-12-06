@@ -51,7 +51,8 @@ pub(crate) enum FrameState {
         /// Whether a frame was asked for while this one was on its way.
         is_again_due: bool,
     },
-    /// The last frame changed nothing, so nothing went to the monitor;
+    /// The last frame changed nothing, so nothing went to the monitor.
+    ///
     /// vaht waits a refresh interval before drawing again, so a client
     /// committing unchanged frames does not make vaht spin.
     Throttled {

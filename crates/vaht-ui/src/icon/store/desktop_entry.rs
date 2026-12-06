@@ -13,9 +13,10 @@ pub(super) struct DesktopEntryIconKeys {
     pub(super) window_class: Option<String>,
     /// The name of the program `Exec` runs.
     pub(super) program: Option<String>,
-    /// Whether `Exec` runs it with nothing but field codes (`%U`) after it:
-    /// the application itself, not one of its parts (a web app a browser
-    /// installed runs the browser with `--app-id=...`).
+    /// Whether `Exec` runs it with nothing but field codes (`%U`) after it.
+    ///
+    /// That makes it the application itself, not one of its parts (a web app a
+    /// browser installed runs the browser with `--app-id=...`).
     pub(super) is_plain: bool,
     /// The `Name`.
     pub(super) name: Option<String>,

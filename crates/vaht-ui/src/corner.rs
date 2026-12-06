@@ -122,9 +122,9 @@ impl CornerRadii {
     /// Every corner square.
     pub const SQUARE: Self = Self { radii: [0; 4] };
 
-    /// How far along a quarter circle's ends its cubic Bézier's control
-    /// points sit, as a fraction of the radius: 4/3 · (√2 − 1), the closest
-    /// a cubic comes to a circle.
+    /// How far along a quarter circle's ends its cubic Bézier's control points sit, as a fraction of the radius.
+    ///
+    /// It is 4/3 · (√2 − 1), the closest a cubic comes to a circle.
     const KAPPA: f32 = 0.552_284_8;
 
     /// Returns `corners` rounded by `radius`, the others square.

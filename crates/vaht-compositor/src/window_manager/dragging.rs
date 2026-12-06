@@ -43,9 +43,10 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Ends the drag of `window`: a move let go over a snap zone, or a
-    /// cell of the layout picker, puts the window there, to be restored to
-    /// where the move began.
+    /// Ends the drag of `window`.
+    ///
+    /// A move let go over a snap zone, or a cell of the layout picker, puts
+    /// the window there, to be restored to where the move began.
     pub(crate) fn end_drag(&mut self, window: WindowId) {
         let snap = self
             .drag_snap

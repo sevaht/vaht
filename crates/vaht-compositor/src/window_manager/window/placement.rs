@@ -419,9 +419,10 @@ impl TileCell {
         Rectangle::new((left, top).into(), (right - left, bottom - top).into())
     }
 
-    /// Returns whether a window covering `area` sits on this cell of
-    /// `usable`: placed within a few pixels, and sized within a character
-    /// cell, since a terminal cannot be exactly half an output.
+    /// Returns whether a window covering `area` sits on this cell of `usable`.
+    ///
+    /// It is placed within a few pixels, and sized within a character cell,
+    /// since a terminal cannot be exactly half an output.
     fn is_occupied_by(self, area: Area, usable: Area) -> bool {
         /// How far, in pixels, a window may be from a cell's corner.
         const POSITION_SLACK: i32 = 2;

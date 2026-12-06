@@ -424,8 +424,9 @@ impl<'pixmap> Canvas<'pixmap> {
         }
     }
 
-    /// Draws a solid area's bevel: its edges in `color` made lighter and
-    /// darker, as Fluxbox's `drawBevelRectangle` draws them, the bottom and
+    /// Draws a solid area's bevel: its edges in `color` made lighter and darker.
+    ///
+    /// It is as Fluxbox's `drawBevelRectangle` draws them, the bottom and
     /// right first, then the top and left over their corners.
     fn draw_solid_bevel(&mut self, bevel: Bevel, color: Color, rect: Rect) {
         let rect = self.physical(rect);
@@ -520,9 +521,10 @@ impl<'pixmap> Canvas<'pixmap> {
         path.finish()
     }
 
-    /// Returns the lines that stroke `glyph` in the square of `side` at
-    /// `left`, `top`, a logical pixel being `unit` of the pixmap's; empty for
-    /// a glyph that is filled instead.
+    /// Returns the lines that stroke `glyph` in the square of `side` at `left`, `top`.
+    ///
+    /// A logical pixel is `unit` of the pixmap's. Empty for a glyph that is
+    /// filled instead.
     fn strokes(glyph: Glyph, left: f32, top: f32, side: f32, unit: f32) -> PathBuilder {
         let (right, bottom) = (left + side, top + side);
         let mut path = PathBuilder::new();

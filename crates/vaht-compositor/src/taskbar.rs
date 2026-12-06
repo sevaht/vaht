@@ -224,10 +224,11 @@ impl Taskbar {
         tracing::debug!(visibility = ?self.visibility, "taskbar toggled");
     }
 
-    /// Follows the pointer, now at global `point` on an output covering
-    /// `whole`: an auto-hiding taskbar shows when the pointer touches its
-    /// edge, and hides a while after the pointer leaves it. Returns whether
-    /// it showed, so the output is drawn again.
+    /// Follows the pointer, now at global `point` on an output covering `whole`.
+    ///
+    /// An auto-hiding taskbar shows when the pointer touches its edge, and
+    /// hides a while after the pointer leaves it. Returns whether it showed,
+    /// so the output is drawn again.
     pub(crate) fn follow_pointer(
         &mut self,
         point: Point<f64, Logical>,
@@ -374,9 +375,10 @@ impl Taskbar {
             .then_some(self.clock_shows_seconds)
     }
 
-    /// Returns the tooltip for global `point`: a window list entry's title
-    /// if it does not fit, as `style` and `typesetter` lay it out, or a
-    /// tray item's text; none elsewhere.
+    /// Returns the tooltip for global `point`; none elsewhere.
+    ///
+    /// It is a window list entry's title if it does not fit, as `style` and
+    /// `typesetter` lay it out, or a tray item's text.
     pub(crate) fn tooltip_at(
         &self,
         point: Point<f64, Logical>,
@@ -714,9 +716,10 @@ impl TaskbarContent {
         count.div_ceil(rows).max(1)
     }
 
-    /// Returns the window list: its entries in order, wrapped across the
-    /// taskbar's rows, every entry as wide as the rest; a short last row
-    /// leaves the rest of it empty.
+    /// Returns the window list: its entries in order, wrapped across the taskbar's rows.
+    ///
+    /// Every entry is as wide as the rest; a short last row leaves the rest of
+    /// it empty.
     fn window_list(&self) -> Widget<TaskbarHit> {
         let per_row = if self.rows <= 1 {
             self.entries.len()

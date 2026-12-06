@@ -319,9 +319,9 @@ impl GpuDevice {
             .collect()
     }
 
-    /// Sets up the monitor on `connector`, driven by `crtc`, in the mode
-    /// nearest `wanted` (its preferred one without it); none if it is not a
-    /// desktop monitor or cannot be driven.
+    /// Sets up the monitor on `connector`, driven by `crtc`, in the mode nearest `wanted` (its preferred one without it).
+    ///
+    /// None if it is not a desktop monitor or cannot be driven.
     fn connect(
         &mut self,
         connector: connector::Info,
@@ -619,9 +619,10 @@ impl GpuDevice {
         }
     }
 
-    /// Puts the monitor of the output `key`, if it is this device's, into
-    /// HDR as `request` says, or out of it with none or when it cannot;
-    /// returns whether that changed what it shows.
+    /// Puts the monitor of the output `key`, if it is this device's, into HDR as `request` says.
+    ///
+    /// With none, or when it cannot, it is taken out of HDR. Returns whether
+    /// that changed what it shows.
     pub(super) fn set_hdr(&mut self, key: OutputKey, request: Option<HdrRequest>) -> bool {
         let device = self.manager.device();
         let Some(connected_output) = self
@@ -726,8 +727,9 @@ impl GpuDevice {
         }
     }
 
-    /// Draws `scene` on each of this device's outputs that is due and on;
-    /// returns those outputs, and the CRTCs of those that changed nothing,
+    /// Draws `scene` on each of this device's outputs that is due and on.
+    ///
+    /// Returns those outputs, and the CRTCs of those that changed nothing,
     /// which wait a refresh before the next frame.
     pub(super) fn render(
         &mut self,
@@ -764,9 +766,10 @@ impl GpuDevice {
             .is_some_and(|connected_output| connected_output.frames.finished())
     }
 
-    /// Notes that `crtc`'s frame was shown, as its page flip's `metadata`
-    /// says; returns when and how, if it was a frame that clients wait on,
-    /// and whether another frame is due.
+    /// Notes that `crtc`'s frame was shown, as its page flip's `metadata` says.
+    ///
+    /// Returns when and how, if it was a frame that clients wait on, and
+    /// whether another frame is due.
     pub(super) fn frame_shown(
         &mut self,
         crtc: crtc::Handle,

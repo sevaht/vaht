@@ -57,9 +57,9 @@ impl Mailbox {
         Ok((Self { sender }, source))
     }
 
-    /// Has the compositor run `delivery`, called `name` where work that
-    /// holds the compositor up is logged, on its thread; returns false if
-    /// it has stopped, and there is no one to run it.
+    /// Has the compositor run `delivery` on its thread, called `name` where work that holds the compositor up is logged.
+    ///
+    /// Returns false if it has stopped, and there is no one to run it.
     pub(crate) fn post(
         &self,
         name: &'static str,

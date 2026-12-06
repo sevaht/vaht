@@ -123,9 +123,10 @@ impl Compositor {
         }
     }
 
-    /// Returns the command line that runs the `autostart` script in the
-    /// configuration directory, if there is one to run: a program that
-    /// starts what the session needs, such as services and tray programs.
+    /// Returns the command line that runs the `autostart` script in the configuration directory, if there is one to run.
+    ///
+    /// The script is a program that starts what the session needs, such as
+    /// services and tray programs.
     pub(crate) fn autostart_command(&self) -> Option<String> {
         use std::os::unix::fs::PermissionsExt as _;
         let path = self.config_state.source.directory().join(AUTOSTART_SCRIPT);

@@ -493,9 +493,10 @@ impl<Texture> SurfaceTextures<Texture> {
         self.imported.retain(|_, imported| imported.is_used);
     }
 
-    /// Drops the textures of surfaces that are gone, without waiting for
-    /// the next frame: a texture of a client's shared memory keeps that
-    /// memory open, and a client that left should not.
+    /// Drops the textures of surfaces that are gone, without waiting for the next frame.
+    ///
+    /// A texture of a client's shared memory keeps that memory open, and a
+    /// client that left should not.
     pub(crate) fn drop_dead(&mut self) {
         self.imported
             .retain(|_, imported| imported.surface.upgrade().is_ok());

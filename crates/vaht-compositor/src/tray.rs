@@ -170,8 +170,9 @@ pub(crate) struct Tray<State: 'static> {
     news: Option<StreamSource<State>>,
     /// Schedules the tray's calls and reads.
     scheduler: Scheduler<TrayEvent>,
-    /// Keeps the watcher's channel open while the tray lives: calloop
-    /// removes a channel's source once its last sender goes, which the
+    /// Keeps the watcher's channel open while the tray lives.
+    ///
+    /// Calloop removes a channel's source once its last sender goes, which the
     /// watcher's would as a connection fails, leaving `_watcher_events`
     /// registered in name only.
     _events: channel::Sender<TrayEvent>,
@@ -240,9 +241,11 @@ impl<State: 'static> Tray<State> {
         })
     }
 
-    /// Returns the items, those `pin_left` names (by id, in any case)
-    /// first in that order, those `pin_right` names last, the others
-    /// between in the order they came, as Fluxbox orders its tray.
+    /// Returns the items in the order Fluxbox orders its tray.
+    ///
+    /// Those `pin_left` names (by id, in any case) come first in that order,
+    /// those `pin_right` names last, the others between in the order they
+    /// came.
     pub(crate) fn ordered(&self, pin_left: &[String], pin_right: &[String]) -> Vec<&TrayItem> {
         let position =
             |pins: &[String], id: &str| pins.iter().position(|pin| pin.eq_ignore_ascii_case(id));

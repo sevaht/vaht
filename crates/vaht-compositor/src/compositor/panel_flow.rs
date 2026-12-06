@@ -9,8 +9,9 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::outputs::Outputs;
 
 impl Compositor {
-    /// Changes the laptop screen's brightness by `change` and shows what it
-    /// is now, on the screen that brightness is of (the laptop's own while
+    /// Changes the laptop screen's brightness by `change` and shows what it is now.
+    ///
+    /// It is shown on the screen that brightness is of (the laptop's own while
     /// it is on, else the primary output).
     pub(crate) fn change_brightness(&mut self, change: BrightnessChange) {
         let Some(percent) = self.brightness.change(

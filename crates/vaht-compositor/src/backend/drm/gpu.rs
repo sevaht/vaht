@@ -398,9 +398,10 @@ impl DrmGpu {
         }
     }
 
-    /// Follows what a rescan found on GPU `node`: the monitors plugged in
-    /// or unplugged since are set up or dropped, and another rescan starts
-    /// if a change was reported while this one ran.
+    /// Follows what a rescan found on GPU `node`.
+    ///
+    /// The monitors plugged in or unplugged since are set up or dropped, and
+    /// another rescan starts if a change was reported while this one ran.
     fn finish_rescan(&mut self, node: DrmNode, found: std::io::Result<DrmScanResult>) {
         let primary = self.primary_render_node;
         let Some(device) = self.devices.get_mut(&node) else {

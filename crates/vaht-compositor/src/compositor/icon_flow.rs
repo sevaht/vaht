@@ -34,8 +34,9 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Returns an icon store that finds icons on a thread of its own and
-    /// has the compositor look at what it found, once for any number of
+    /// Returns an icon store that finds icons on a thread of its own.
+    ///
+    /// It has the compositor look at what it found, once for any number of
     /// icons found together.
     pub(crate) fn icons_in_background(mailbox: &Mailbox) -> vaht_ui::IconStore {
         let is_posted = Arc::new(AtomicBool::new(false));

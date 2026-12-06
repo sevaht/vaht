@@ -410,9 +410,10 @@ impl ElementStylePatch {
             || self.border.is_some_and(|border| border.width.uses_line())
     }
 
-    /// Overrides in `style` every property this patch sets, a length in `em`
-    /// being `em` pixels (the size of the element's final font) and one in
-    /// `lh` being `line` pixels (its height).
+    /// Overrides in `style` every property this patch sets.
+    ///
+    /// A length in `em` is `em` pixels (the size of the element's final font)
+    /// and one in `lh` is `line` pixels (its height).
     fn apply_to(&self, style: &mut ElementStyle, em: f32, line: f32) {
         if let Some(texture) = &self.texture {
             style.texture = texture.clone();

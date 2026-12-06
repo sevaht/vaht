@@ -25,9 +25,10 @@ pub(crate) struct TaskbarSettings {
     /// Whether there is one.
     #[schemars(extend("x-vaht-group" = "Taskbar"))]
     pub(crate) enabled: bool,
-    /// How many rows tall it is: a number, or `"auto"` for one row and another
-    /// whenever the window list reaches its `row_limit` (and fewer again when
-    /// it no longer does), up to `max_rows`.
+    /// How many rows tall it is: a number, or `"auto"`.
+    ///
+    /// `"auto"` is one row and another whenever the window list reaches its
+    /// `row_limit` (and fewer again when it no longer does), up to `max_rows`.
     #[schemars(extend("x-vaht-group" = "Taskbar"))]
     pub(crate) rows: TaskbarRows,
     /// The most rows an `"auto"` taskbar grows to.

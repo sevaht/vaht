@@ -42,9 +42,10 @@ impl Compositor {
         }
     }
 
-    /// Opens the menus again as `snapshot` found them, built from the
-    /// configuration as it is now: what a choice changed (the style, the
-    /// checked item) shows, and the pointer's place in the menus stays.
+    /// Opens the menus again as `snapshot` found them, built from the configuration as it is now.
+    ///
+    /// What a choice changed (the style, the checked item) shows, and the
+    /// pointer's place in the menus stays.
     pub(crate) fn reopen_menus(&mut self, snapshot: &MenuSnapshot) {
         self.menus.close();
         if self.open_menu_at(&snapshot.request, snapshot.window, snapshot.at) {
@@ -58,8 +59,9 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Opens the menu `request` names, its corner at the pointer, about
-    /// `window` (the window menu's; the focused window when none); asked
+    /// Opens the menu `request` names, its corner at the pointer, about `window`.
+    ///
+    /// `window` is the window menu's; the focused window when none. Asked
     /// again while it is open, as fluxland does, it closes.
     pub(crate) fn open_menu(&mut self, request: &MenuRequest, window: Option<WindowId>) {
         if self.menus.is_opened_by(request) {
@@ -253,9 +255,10 @@ impl Compositor {
             .collect()
     }
 
-    /// Returns the icons `menus.toml` names, by the name written, those
-    /// found, sized for menu items; and, if the settings want them, the icons
-    /// of the programs its items run, by [`InferredIcon::key`].
+    /// Returns the icons `menus.toml` names, by the name written, those found, sized for menu items.
+    ///
+    /// If the settings want them, it also returns the icons of the programs
+    /// its items run, by [`InferredIcon::key`].
     pub(crate) fn named_icons_for_menus(
         &mut self,
         (extra, extra_inferred): (&[&str], &[InferredIcon]),

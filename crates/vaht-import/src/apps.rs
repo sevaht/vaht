@@ -96,7 +96,8 @@ impl<'text> AppsFile<'text> {
         Some(Value::InlineTable(position))
     }
 
-    /// Returns the `focus_stealing` `[FocusProtection]`'s `value` asks for:
+    /// Returns the `focus_stealing` `[FocusProtection]`'s `value` asks for.
+    ///
     /// `Gain` lets the window take focus, `Deny` and `Refuse` keep it from
     /// doing so, `None` is the default; none for `Lock`, which vaht lacks.
     fn focus_stealing(value: &str) -> Option<&'static str> {

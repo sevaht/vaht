@@ -61,9 +61,11 @@ impl ResizeEdges {
         }
     }
 
-    /// Returns the edges a point on `outer`'s border means: the side it is
-    /// on, plus the adjacent side when it is within `corner` pixels of a
-    /// corner, so a border's ends resize diagonally.
+    /// Returns the edges a point on `outer`'s border means.
+    ///
+    /// It is the side the point is on, plus the adjacent side when it is
+    /// within `corner` pixels of a corner, so a border's ends resize
+    /// diagonally.
     pub(crate) fn for_border_point(
         outer: Rectangle<i32, Logical>,
         point: Point<i32, Logical>,

@@ -162,9 +162,10 @@ enum ZoneNews {
     Unheard,
 }
 
-/// How a [`WallClock`] reaches its owner: what to call when the time of
-/// day changed, and how to find the clock again in the owner's state, as
-/// the clock changes how it listens.
+/// How a [`WallClock`] reaches its owner.
+///
+/// It holds what to call when the time of day changed, and how to find the
+/// clock again in the owner's state, as the clock changes how it listens.
 pub(crate) struct ClockHooks<State: 'static> {
     /// Called when the time shown may have changed.
     pub(crate) on_change: fn(&mut State),

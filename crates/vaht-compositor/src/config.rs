@@ -172,10 +172,11 @@ impl Config {
         schema::schema_of(file)
     }
 
-    /// Returns every problem in the configuration in `directory`, a sentence
-    /// each (the file, the setting, what is wrong, and what vaht uses
-    /// instead): empty if all of it is valid. Where [`Config::load`] stops
-    /// at the first, this finds them all, as a running vaht does.
+    /// Returns every problem in the configuration in `directory`, a sentence each.
+    ///
+    /// A sentence has the file, the setting, what is wrong, and what vaht uses
+    /// instead; empty if all of it is valid. Where [`Config::load`] stops at
+    /// the first, this finds them all, as a running vaht does.
     #[must_use]
     pub fn problems(directory: &Path) -> Vec<String> {
         Self::load_lenient(directory, &SettingOverrides::default(), None)

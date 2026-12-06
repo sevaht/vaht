@@ -358,8 +358,9 @@ fn fold_group(group: &Group, entries: &[Entry]) -> Option<ConvertedStyle> {
     build(&variants, family, names, &choices, &folds)
 }
 
-/// Returns the parts of `name` after `family` and its separator, `count` of
-/// them (joined with `_`; a single part may hold `-`), or for a style named
+/// Returns the parts of `name` after `family` and its separator, `count` of them.
+///
+/// They are joined with `_` (a single part may hold `-`); for a style named
 /// `family` itself, `original`.
 fn parts_of(name: &str, family: &str, count: usize) -> Option<Vec<String>> {
     if name == family && count == 1 {

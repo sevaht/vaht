@@ -235,9 +235,10 @@ impl ConfigSource {
         table.insert(name, toml_edit::Item::Value(value));
     }
 
-    /// Moves the file's opening comment, which belongs to its first table,
-    /// onto the top-level key `name` just added: a key is written above
-    /// every table, and the comment would otherwise follow it.
+    /// Moves the file's opening comment, which belongs to its first table, onto the top-level key `name` just added.
+    ///
+    /// A key is written above every table, and the comment would otherwise
+    /// follow it.
     fn keep_leading_comment_first(document: &mut toml_edit::DocumentMut, name: &str) {
         let first_table = document
             .iter_mut()

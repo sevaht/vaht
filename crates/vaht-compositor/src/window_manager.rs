@@ -306,8 +306,9 @@ impl WindowManager {
         )
     }
 
-    /// Starts managing a new window on `workspace`, focused if `is_focused`:
-    /// for one that takes the place of another of its program's, which
+    /// Starts managing a new window on `workspace`, focused if `is_focused`.
+    ///
+    /// It is for one that takes the place of another of its program's, which
     /// keeps where the other was and whether it had the focus.
     pub(crate) fn add_window_on(
         &mut self,

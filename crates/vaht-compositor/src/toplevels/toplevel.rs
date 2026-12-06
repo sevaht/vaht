@@ -412,10 +412,10 @@ impl Toplevel {
         }
     }
 
-    /// Tells an X11 window that its content now covers `area` (global
-    /// coordinates), unless it was told so last: an X11 program places its
-    /// menus by where it thinks its window is. A Wayland window needs no
-    /// telling.
+    /// Tells an X11 window that its content now covers `area` (global coordinates), unless it was told so last.
+    ///
+    /// An X11 program places its menus by where it thinks its window is. A
+    /// Wayland window needs no telling.
     pub(crate) fn place(&mut self, area: Rectangle<i32, Logical>) {
         let Some(surface) = self.x11() else {
             return;
@@ -630,9 +630,10 @@ impl Toplevel {
         }
     }
 
-    /// Returns the window the client says this one is a dialog of, and
-    /// whether it is modal: an xdg toplevel's parent and xdg-dialog hint,
-    /// or an X11 window's `WM_TRANSIENT_FOR` and modal state.
+    /// Returns the window the client says this one is a dialog of, and whether it is modal.
+    ///
+    /// For an xdg toplevel that is its parent and xdg-dialog hint, for an X11
+    /// window its `WM_TRANSIENT_FOR` and modal state.
     pub(crate) fn family(&self) -> (Option<ParentLink>, bool) {
         if let Some(surface) = self.x11() {
             return (

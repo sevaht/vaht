@@ -239,9 +239,10 @@ pub enum IconPlacement {
     /// padding.
     #[default]
     BeforeText,
-    /// In the padding, where a menu keeps room for a check mark: the text
-    /// stays where it would be without an icon, unless the icon is wider
-    /// than the padding.
+    /// In the padding, where a menu keeps room for a check mark.
+    ///
+    /// The text stays where it would be without an icon, unless the icon is
+    /// wider than the padding.
     InMargin,
 }
 

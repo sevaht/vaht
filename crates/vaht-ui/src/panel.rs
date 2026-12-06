@@ -273,9 +273,10 @@ impl<Content: PanelContent> Panel<Content> {
         true
     }
 
-    /// Returns where each widget of `content` goes in a panel of `size`,
-    /// as `style` styles it: what painting lays out, and what content can
-    /// try before settling on its shape.
+    /// Returns where each widget of `content` goes in a panel of `size`, as `style` styles it.
+    ///
+    /// It is what painting lays out, and what content can try before settling
+    /// on its shape.
     pub fn lay_out(
         content: &Content,
         size: Size,
@@ -1290,9 +1291,10 @@ mod tests {
             .collect()
     }
 
-    /// Returns whether the three by three pixels at each of the four corners
-    /// of `drawing`'s footprint (its marked pixels' bounds) have a mark:
-    /// top left, top right, bottom left, bottom right.
+    /// Returns whether the three by three pixels at each of the four corners of `drawing`'s footprint have a mark.
+    ///
+    /// The footprint is its marked pixels' bounds; the corners are top left,
+    /// top right, bottom left, bottom right.
     fn corners_marked(drawing: &[String]) -> [bool; 4] {
         let marks: Vec<(usize, usize)> = drawing
             .iter()

@@ -698,9 +698,9 @@ mod tests {
         );
     }
 
-    /// Returns how many pixels of `text` show when it is drawn into an area
-    /// `padding` pixels taller than its line, in a pixmap that has room for
-    /// all of it.
+    /// Returns how many pixels of `text` show when it is drawn into an area `padding` pixels taller than its line.
+    ///
+    /// The pixmap has room for all of it.
     fn inked_pixels(text: &str, padding: u32) -> usize {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let style = TextStyle {

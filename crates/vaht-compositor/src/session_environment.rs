@@ -135,9 +135,9 @@ pub(crate) const fn forget_display_command() -> &'static str {
     "dbus-update-activation-environment --systemd DISPLAY="
 }
 
-/// Returns `export`, the command updating the activation environment as
-/// the session starts, followed by starting the session target afresh:
-/// stopped first, in case a vaht that crashed left it running.
+/// Returns `export`, the command updating the activation environment as the session starts, followed by starting the session target afresh.
+///
+/// The target is stopped first, in case a vaht that crashed left it running.
 pub(crate) fn starting_command(export: &str) -> String {
     format!(
         "{export} && {{ systemctl --user stop {SESSION_TARGET}; \

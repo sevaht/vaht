@@ -35,9 +35,10 @@ pub(crate) enum GrabKind {
     Hold,
     /// Drags a window.
     Drag(WindowDrag),
-    /// Will drag a window once the pointer moves: until then the window is
-    /// left as it is, so a press that never moves changes nothing (a
-    /// maximized window stays maximized).
+    /// Will drag a window once the pointer moves.
+    ///
+    /// Until then the window is left as it is, so a press that never moves
+    /// changes nothing (a maximized window stays maximized).
     Pending(WindowDrag),
 }
 

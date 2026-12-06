@@ -123,9 +123,10 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Follows the outputs being set up again: layer surfaces on outputs
-    /// gone are closed, windows are placed again, the taskbar is laid out
-    /// anew, and the hooks are told of `changes`.
+    /// Follows the outputs being set up again.
+    ///
+    /// Layer surfaces on outputs gone are closed, windows are placed again,
+    /// the taskbar is laid out anew, and the hooks are told of `changes`.
     pub(crate) fn follow_output_changes(&mut self, changes: &OutputChanges) {
         self.layers.close_off(&self.outputs);
         for taskbar in self.taskbars.iter_mut() {

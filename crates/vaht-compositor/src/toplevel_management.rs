@@ -199,9 +199,10 @@ impl ToplevelManagement {
         self.managers.retain(|bound| bound != manager);
     }
 
-    /// Follows the windows now open, `windows`, each with its facts, in
-    /// the order they opened: new ones are announced to every manager,
-    /// changed ones told again, and gone ones closed.
+    /// Follows the windows now open, `windows`, each with its facts, in the order they opened.
+    ///
+    /// New ones are announced to every manager, changed ones told again, and
+    /// gone ones closed.
     pub(crate) fn follow(
         &mut self,
         windows: Vec<(WindowId, WindowFacts<Output>)>,

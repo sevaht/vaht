@@ -102,10 +102,11 @@ pub enum Subcommand {
         #[command(subcommand)]
         source: ImportSource,
     },
-    /// Checks that vaht and this machine are set up to work together, and
-    /// prints what it finds: the session, the graphics, the configuration,
-    /// the programs vaht works with, and what its log recorded. Exits with
-    /// failure if anything warns. Run it first when reporting a bug.
+    /// Checks that vaht and this machine are set up to work together, and prints what it finds.
+    ///
+    /// It covers the session, the graphics, the configuration, the programs
+    /// vaht works with, and what its log recorded. Exits with failure if
+    /// anything warns. Run it first when reporting a bug.
     Doctor,
     /// Writes shell completions and man pages, for packaging.
     #[command(hide = true)]
@@ -221,10 +222,10 @@ pub enum LiveCommand {
         /// How long the frame stalls, in milliseconds.
         milliseconds: u32,
     },
-    /// Shows the lines read from standard input as a vaht menu at the
-    /// pointer and prints the one the user chooses; exits with 1, printing
-    /// nothing, if they close the menu. A dmenu-style chooser: the
-    /// screen-share portal runs `vaht pick --title Share`.
+    /// Shows the lines read from standard input as a vaht menu at the pointer and prints the one the user chooses.
+    ///
+    /// It exits with 1, printing nothing, if they close the menu. A dmenu-
+    /// style chooser: the screen-share portal runs `vaht pick --title Share`.
     Pick {
         /// The menu's title.
         #[arg(long)]
@@ -251,8 +252,9 @@ pub enum ConfigCommand {
         #[arg(value_enum, default_value_t)]
         file: ConfigFileArgument,
     },
-    /// Lists the files that can be read, whether each has changes not
-    /// written, the styles there are, and what vaht left out of the files
+    /// Lists the files that can be read, and whether each has changes not written.
+    ///
+    /// It also lists the styles there are, and what vaht left out of the files
     /// because it could not use it.
     Files,
     /// Prints what a file says now, a `key = value` line each, the keys

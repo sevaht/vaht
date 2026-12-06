@@ -46,9 +46,10 @@ impl Compositor {
         )
     }
 
-    /// Puts a taskbar on each output that has one by the settings, for the
-    /// output areas about to be worked out, which then take their room;
-    /// returns whether any came or went.
+    /// Puts a taskbar on each output that has one by the settings, for the output areas about to be worked out.
+    ///
+    /// The areas then take the taskbars' room. Returns whether any came or
+    /// went.
     pub(crate) fn sync_taskbars_quietly(&mut self) -> bool {
         let main = self.taskbar_output().name();
         let others: Vec<String> = self.outputs.iter().map(Output::name).collect();

@@ -35,14 +35,17 @@ pub fn choice_title(choice: &str) -> String {
 /// program vaht starts.
 pub const SOCKET_VARIABLE: &str = "VAHT_SOCKET";
 
-/// The longest message either side accepts, in bytes, its newline
-/// included: far more than any request needs, so a peer that sends more is
+/// The longest message either side accepts, in bytes, its newline included.
+///
+/// That is far more than any request needs, so a peer that sends more is
 /// broken or hostile, and is disconnected rather than buffered.
 pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
-/// Returns the protocol's JSON Schema (draft 2020-12): every message is a
-/// [`Request`], a [`Reply`] or an [`Event`], each defined in `$defs`, which
-/// is how other languages can check or generate their own types.
+/// Returns the protocol's JSON Schema (draft 2020-12).
+///
+/// Every message is a [`Request`], a [`Reply`] or an [`Event`], each defined
+/// in `$defs`, which is how other languages can check or generate their own
+/// types.
 ///
 /// # Panics
 ///

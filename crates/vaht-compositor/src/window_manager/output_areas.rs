@@ -177,9 +177,10 @@ impl OutputAreas {
         heads.get(chosen).copied()
     }
 
-    /// Returns where `area`'s corner goes, carried from the output `from`
-    /// to `to`: as far into `to`'s usable area as it was into `from`'s,
-    /// in proportion, and wholly within it where it fits.
+    /// Returns where `area`'s corner goes, carried from the output `from` to `to`.
+    ///
+    /// It goes as far into `to`'s usable area as it was into `from`'s, in
+    /// proportion, and wholly within it where it fits.
     pub(crate) fn carried(area: Area, from: OutputArea, to: OutputArea) -> Point<i32, Logical> {
         let along = |offset: i32, from_length: i32, length: i32, to_start: i32, to_length: i32| {
             let room_from = i64::from((from_length - length).max(1));

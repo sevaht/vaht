@@ -20,9 +20,10 @@ impl ItemAddress {
     /// Where an item is when it names only its bus name.
     pub(crate) const DEFAULT_PATH: &str = "/StatusNotifierItem";
 
-    /// Returns where the item registering as `service`, from the connection
-    /// `sender`, is: `service` names its bus name (the object at the
-    /// default path), or its object path on the sender's connection.
+    /// Returns where the item registering as `service`, from the connection `sender`, is.
+    ///
+    /// `service` names its bus name (the object at the default path), or its
+    /// object path on the sender's connection.
     pub(crate) fn registered(service: &str, sender: &str) -> Self {
         if service.starts_with('/') {
             Self {

@@ -30,9 +30,10 @@ impl HdrCapability {
     /// modest HDR monitor's.
     const ASSUMED_PEAK: f64 = 400.0;
 
-    /// Returns what a monitor whose EDID says `takes_hdr10` (PQ in
-    /// BT.2020 RGB) can show, with its desired peak, frame average and
-    /// black luminances (0 when it gives none); none if it cannot.
+    /// Returns what a monitor whose EDID says `takes_hdr10` (PQ in BT.2020 RGB) can show; none if it cannot.
+    ///
+    /// The desired peak, frame average and black luminances come with it (0
+    /// when it gives none).
     pub(crate) fn of(takes_hdr10: bool, [peak, frame_average, black]: [f32; 3]) -> Option<Self> {
         let known = |value: f32| (value > 0.0).then_some(f64::from(value));
         let peak = known(peak).unwrap_or(Self::ASSUMED_PEAK);

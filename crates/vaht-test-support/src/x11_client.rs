@@ -352,9 +352,10 @@ impl X11Client {
         window
     }
 
-    /// Asks the window manager to move `window` with the pointer, which is
-    /// at `pointer` on the X screen with its left button held: what a
-    /// frameless window's own title bar does (`_NET_WM_MOVERESIZE`).
+    /// Asks the window manager to move `window` with the pointer, which is at `pointer` on the X screen with its left button held.
+    ///
+    /// It is what a frameless window's own title bar does
+    /// (`_NET_WM_MOVERESIZE`).
     ///
     /// # Panics
     ///

@@ -81,9 +81,10 @@ impl WindowManager {
         focus
     }
 
-    /// Returns `window` and its dialogs, theirs too, each parent before its
-    /// dialogs and dialogs of one parent bottom-up: the order to raise
-    /// them in so the family keeps its order, above all else.
+    /// Returns `window` and its dialogs, theirs too, in the order to raise them in.
+    ///
+    /// Each parent comes before its dialogs and dialogs of one parent bottom-
+    /// up, so the family keeps its order, above all else.
     pub(super) fn family_bottom_up(&self, window: WindowId) -> Vec<WindowId> {
         let mut family = vec![window];
         let mut next = 0;

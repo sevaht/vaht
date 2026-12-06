@@ -399,9 +399,11 @@ impl HeadlessVaht {
             .collect()
     }
 
-    /// Waits until vaht has logged `count` client disconnections and then
-    /// that it let go of what the clients held ("client resources
-    /// released", logged by the frame that drops their last references).
+    /// Waits until vaht has logged `count` client disconnections.
+    ///
+    /// It then waits until vaht let go of what the clients held ("client
+    /// resources released", logged by the frame that drops their last
+    /// references).
     ///
     /// Waiting for that event, not for some frame, is what makes the
     /// descriptor counts after it the same every time.
@@ -420,9 +422,9 @@ impl HeadlessVaht {
         });
     }
 
-    /// Returns how many frames vaht drew between the last time its log said
-    /// `from` and the first time after that it said `to`; none if it has not
-    /// said both.
+    /// Returns how many frames vaht drew between the last time its log said `from` and the first time after that it said `to`.
+    ///
+    /// None if it has not said both.
     #[must_use]
     pub fn frames_drawn_between(&self, from: &str, to: &str) -> usize {
         let log = self.read_log();
@@ -515,9 +517,10 @@ impl HeadlessVaht {
         std::fs::read_to_string(self.logs.path().join("vaht.log")).unwrap_or_default()
     }
 
-    /// Saves vaht's whole log, complete once vaht has stopped, if the test
-    /// is failing, and says where: a failure is then explained whatever
-    /// printed it, and after its output has scrolled away.
+    /// Saves vaht's whole log, complete once vaht has stopped, if the test is failing, and says where.
+    ///
+    /// A failure is then explained whatever printed it, and after its output
+    /// has scrolled away.
     fn save_log_if_failing(&self) {
         if std::thread::panicking() {
             let failure = FAILURE.with_borrow_mut(Option::take);
@@ -718,9 +721,10 @@ impl ExitReport {
             .and_then(|count| count.parse().ok())
     }
 
-    /// Asserts that nothing vaht acquired for clients outlived them, and
-    /// that it holds as many descriptors as when it started: when the last
-    /// client's resources were let go, and again as it stopped.
+    /// Asserts that nothing vaht acquired for clients outlived them.
+    ///
+    /// It also asserts that vaht holds as many descriptors as when it started:
+    /// when the last client's resources were let go, and again as it stopped.
     ///
     /// # Panics
     ///

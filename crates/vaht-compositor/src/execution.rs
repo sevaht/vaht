@@ -30,9 +30,10 @@ pub(crate) struct ExecutionContext<'grab> {
     /// The button press, for a mouse binding; `start-moving` and
     /// `start-resizing` need one.
     pub(crate) press: Option<Press>,
-    /// The pointer grab a drag binding runs in: `start-moving` and
-    /// `start-resizing` turn it into a move or resize instead of starting a
-    /// new grab, which cannot be done from inside one.
+    /// The pointer grab a drag binding runs in.
+    ///
+    /// `start-moving` and `start-resizing` turn it into a move or resize
+    /// instead of starting a new grab, which cannot be done from inside one.
     pub(crate) grab: Option<&'grab mut GrabKind>,
 }
 

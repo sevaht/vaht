@@ -118,9 +118,10 @@ impl Layers {
         }
     }
 
-    /// Closes the layer surfaces on outputs no longer among `outputs` (one
-    /// unplugged or turned off): each client is told, as the protocol
-    /// asks, and may open its surface again on another output.
+    /// Closes the layer surfaces on outputs no longer among `outputs` (one unplugged or turned off).
+    ///
+    /// Each client is told, as the protocol asks, and may open its surface
+    /// again on another output.
     pub(crate) fn close_off(&mut self, outputs: &Outputs) {
         let keyboard = &mut self.keyboard;
         self.mapped.retain(|(layer, output, _)| {
@@ -279,9 +280,10 @@ impl<'outputs> LayerMaps<'outputs> {
             .map(|output| OutputLayers::new(output, Outputs::geometry(output)))
     }
 
-    /// Returns the surface of `layers` under `point`, topmost first, with
-    /// its origin in global coordinates; a layer surface lies within its
-    /// output, so only the output under `point` is looked at.
+    /// Returns the surface of `layers` under `point`, topmost first, with its origin in global coordinates.
+    ///
+    /// A layer surface lies within its output, so only the output under
+    /// `point` is looked at.
     pub(crate) fn surface_under(
         self,
         layers: &[Layer],
@@ -314,9 +316,11 @@ impl<'outputs> LayerMaps<'outputs> {
         self.each_by_output(|_| layers, &mut visit);
     }
 
-    /// Calls `visit` with each layer surface on every output, in the layers
-    /// `layers_for` chooses for the output given the area it covers,
-    /// topmost first within each, and its origin in global coordinates.
+    /// Calls `visit` with each layer surface on every output.
+    ///
+    /// The layers are those `layers_for` chooses for the output given the area
+    /// it covers, topmost first within each, and each surface's origin is in
+    /// global coordinates.
     pub(crate) fn each_by_output<'layers>(
         self,
         layers_for: impl Fn(Rectangle<i32, Logical>) -> &'layers [Layer],

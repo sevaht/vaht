@@ -41,10 +41,11 @@ impl<'text> ClientPattern<'text> {
         (matcher, losses)
     }
 
-    /// Adds `criterion` (`workspace=[current]`, `class!=steam`, a bare
+    /// Adds `criterion` to `matcher`; returns whether vaht can match it.
+    ///
+    /// A criterion is `workspace=[current]`, `class!=steam`, a bare
     /// `workspace`, which means the current one, or a bare regex, which
-    /// Fluxbox matches against the name property) to `matcher`; returns
-    /// whether vaht can match it.
+    /// Fluxbox matches against the name property.
     fn add_criterion(matcher: &mut InlineTable, criterion: &str) -> bool {
         if !criterion.contains('=') && !criterion.trim().eq_ignore_ascii_case("workspace") {
             return Self::add_criterion(matcher, &format!("name={criterion}"));

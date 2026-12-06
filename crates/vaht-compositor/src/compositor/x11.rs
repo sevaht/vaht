@@ -397,9 +397,10 @@ impl Compositor {
         }
     }
 
-    /// Brings the X11 window `surface` forward, as its program asks, if
-    /// its focus-stealing rule allows: an X program moving between its own
-    /// windows (the one active is an X11 window) is asked for.
+    /// Brings the X11 window `surface` forward, as its program asks, if its focus-stealing rule allows.
+    ///
+    /// An X program moving between its own windows (the one active is an X11
+    /// window) is asked for.
     pub(crate) fn activate_x11_window(
         &mut self,
         surface: &X11Surface,
@@ -435,9 +436,10 @@ impl Compositor {
         }
     }
 
-    /// Returns the focus an X program's keyboard grab of its window's
-    /// `surface` holds the keyboard on: the window, if it has the keyboard
-    /// now; a window in the background cannot take it.
+    /// Returns the focus an X program's keyboard grab of its window's `surface` holds the keyboard on.
+    ///
+    /// It is the window, if it has the keyboard now; a window in the
+    /// background cannot take it.
     pub(crate) fn x11_keyboard_grab_target(&self, surface: &WlSurface) -> Option<FocusTarget> {
         self.keyboard_focus
             .clone()

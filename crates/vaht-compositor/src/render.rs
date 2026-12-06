@@ -83,9 +83,11 @@ mod boundary {
         "cleanup_texture_cache",
     ];
 
-    /// Where the GPU's types may be named: the render thread's code, the
-    /// windowed backend (inline, for development only), and the code that is
-    /// generic over renderers or only describes what they draw.
+    /// Where the GPU's types may be named.
+    ///
+    /// They are the render thread's code, the windowed backend (inline, for
+    /// development only), and the code that is generic over renderers or only
+    /// describes what they draw.
     const ALLOWED: [&str; 12] = [
         "render.rs",
         "render/",

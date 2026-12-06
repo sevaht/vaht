@@ -405,10 +405,10 @@ impl Sources {
         }
     }
 
-    /// Returns the resources behind a menu `element` in `state`, as
-    /// fluxland's `load_menu` reads them: `menu.hilite` for the hovered
-    /// item, `menu.frame.disableColor` for a disabled one, and the frame
-    /// showing behind the others.
+    /// Returns the resources behind a menu `element` in `state`, as fluxland's `load_menu` reads them.
+    ///
+    /// `menu.hilite` is for the hovered item, `menu.frame.disableColor` for a
+    /// disabled one, and the frame shows behind the others.
     fn of_menu(element: StyleElement, state: WidgetState) -> Self {
         let is_hovered = state == WidgetState::Hovered;
         match element {
@@ -1001,9 +1001,10 @@ impl StyleFile {
             .collect()
     }
 
-    /// Adds a menu item's bullet to `cell`: `menu.bullet` (a word found
-    /// anywhere in it; none by default) and its side, `menu.bullet.position`
-    /// (left unless it says right), as fluxland reads them.
+    /// Adds a menu item's bullet to `cell`, as fluxland reads it.
+    ///
+    /// `menu.bullet` is a word found anywhere in it (none by default) and
+    /// `menu.bullet.position` its side (left unless it says right).
     fn add_bullet(&mut self, cell: &mut Cell) {
         let bullet = self
             .database

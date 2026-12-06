@@ -314,9 +314,10 @@ impl MenuStack {
         true
     }
 
-    /// Lets go of the button with the pointer at global `point`: an item
-    /// there opens its submenu, or is chosen, which closes every menu and
-    /// returns the choice; with `keep_open`, the menus stay.
+    /// Lets go of the button with the pointer at global `point`.
+    ///
+    /// An item there opens its submenu, or is chosen, which closes every menu
+    /// and returns the choice; with `keep_open`, the menus stay.
     pub(crate) fn release(
         &mut self,
         point: Point<f64, Logical>,
@@ -337,9 +338,10 @@ impl MenuStack {
         self.choose_highlighted(style, keep_open)
     }
 
-    /// Returns how the menus are open now, to open them again as they were
-    /// (after what a choice changed): what opened them, for which window,
-    /// where, and the item highlighted in each menu.
+    /// Returns how the menus are open now, to open them again as they were (after what a choice changed).
+    ///
+    /// That is what opened them, for which window, where, and the item
+    /// highlighted in each menu.
     pub(crate) fn snapshot(&self) -> Option<MenuSnapshot> {
         Some(MenuSnapshot {
             request: self.opened_by.clone()?,

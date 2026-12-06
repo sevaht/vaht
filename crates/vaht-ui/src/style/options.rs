@@ -149,10 +149,11 @@ impl Variables {
         value
     }
 
-    /// Returns `value` with every variable it refers to replaced: a string
-    /// that is `"$name"` by the variable's value, whatever it is, and
-    /// `$name` inside a string by the variable's text. A variable's value may
-    /// itself refer to variables.
+    /// Returns `value` with every variable it refers to replaced.
+    ///
+    /// A string that is `"$name"` becomes the variable's value, whatever it
+    /// is, and `$name` inside a string the variable's text. A variable's value
+    /// may itself refer to variables.
     pub(super) fn substitute(&self, value: toml::Value) -> Result<toml::Value, String> {
         self.substitute_in(value, &mut Vec::new())
     }

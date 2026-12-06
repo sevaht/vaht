@@ -87,9 +87,9 @@ pub(crate) struct Toplevels {
 }
 
 impl Toplevels {
-    /// Notes what the surface of the window that was just removed
-    /// remembers of it, in case its program gives the surface a new
-    /// toplevel; what the surfaces destroyed since remembered is dropped.
+    /// Notes what the surface of the window that was just removed remembers of it, in case its program gives the surface a new toplevel.
+    ///
+    /// What the surfaces destroyed since remembered is dropped.
     pub(crate) fn expect_successor(&mut self, succession: Option<Succession>) {
         self.successions.retain(Succession::is_alive);
         if let Some(succession) = succession {

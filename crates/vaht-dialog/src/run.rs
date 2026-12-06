@@ -120,9 +120,10 @@ impl RunDialog {
         saved.map(|()| Outcome::Close)
     }
 
-    /// Finishes the word before the cursor as far as every name that could
-    /// finish it agrees; with nothing more to add, the next presses go
-    /// through the names one by one.
+    /// Finishes the word before the cursor as far as every name that could finish it agrees.
+    ///
+    /// With nothing more to add, the next presses go through the names one by
+    /// one.
     fn complete(&mut self) {
         if let Some(cycle) = &mut self.cycle {
             self.line

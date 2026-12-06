@@ -86,9 +86,10 @@ pub(crate) struct IpcServer {
 }
 
 impl IpcServer {
-    /// Listens at `path`, replacing a socket file left there: the path is
-    /// named after a Wayland socket that vaht holds the lock of, so no
-    /// other vaht can be using it.
+    /// Listens at `path`, replacing a socket file left there.
+    ///
+    /// The path is named after a Wayland socket that vaht holds the lock of,
+    /// so no other vaht can be using it.
     ///
     /// # Errors
     ///

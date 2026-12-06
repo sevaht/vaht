@@ -604,9 +604,10 @@ impl IconStore {
         directories
     }
 
-    /// Returns the file of the icon `name` best for `size` in `directories`:
-    /// a picture exactly that big, then a scalable one, then the closest
-    /// bigger picture, then the closest smaller.
+    /// Returns the file of the icon `name` best for `size` in `directories`.
+    ///
+    /// A picture exactly that big is best, then a scalable one, then the
+    /// closest bigger picture, then the closest smaller.
     fn best_in(directories: &[ThemeDirectory], name: &str, size: u32) -> Option<PathBuf> {
         let mut ranked: Vec<&ThemeDirectory> = directories.iter().collect();
         ranked.sort_by_key(|directory| directory.rank(size));
