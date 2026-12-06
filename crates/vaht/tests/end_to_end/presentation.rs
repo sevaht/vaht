@@ -5,10 +5,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, Presentation, TestClient, monotonic_now};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// `CLOCK_MONOTONIC`, as `clock_gettime` numbers it.
 const CLOCK_MONOTONIC: u32 = 1;

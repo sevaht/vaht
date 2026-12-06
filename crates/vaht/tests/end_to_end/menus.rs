@@ -3,13 +3,11 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{
     BUTTON_LEFT, BUTTON_RIGHT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys, solid_png,
     wait_for_file,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Where the menu is opened: right-clicked on the desktop.
 const OPENED_AT: (u32, u32) = (300, 300);

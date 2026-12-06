@@ -24,6 +24,7 @@ use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::c
 use smithay_client_toolkit::shm::raw::RawPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 
+use crate::queue::dispatch_until;
 use crate::screenshot::Screenshot;
 use crate::wait::PATIENCE;
 
@@ -155,13 +156,10 @@ impl WindowCapturer {
 
     /// Reads vaht's events until `is_done` holds of what they said.
     fn dispatch_until(&mut self, is_done: impl Fn(&CapturerState) -> bool) {
-        let deadline = std::time::Instant::now() + PATIENCE;
-        while !is_done(&self.state) {
-            assert!(std::time::Instant::now() < deadline, "vaht answers in time");
-            self.queue
-                .blocking_dispatch(&mut self.state)
-                .expect("vaht answers the request, or the test has found a bug");
-        }
+        assert!(
+            dispatch_until(&mut self.queue, &mut self.state, PATIENCE, is_done),
+            "vaht answers in time"
+        );
     }
 }
 

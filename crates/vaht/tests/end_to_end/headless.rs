@@ -7,10 +7,8 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient, TestLayer};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Starts a headless vaht for one test.
 fn start_vaht() -> HeadlessVaht {

@@ -5,13 +5,11 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{
     ForeignToplevelClient, HeadlessVaht, ManagedWindow, PagedWorkspace, Pager, TestClient,
     WINDOW_COLOR, WINDOW_SIZE, WindowCapturer, WindowList,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 #[test]
 fn a_dock_sees_windows_open_and_close() {

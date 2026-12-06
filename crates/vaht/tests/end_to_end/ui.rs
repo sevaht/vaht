@@ -7,13 +7,11 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, HeadlessVaht, Screenshot, TestClient,
     WINDOW_COLOR, WINDOW_SIZE, keys,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// The built-in style's border color, the focused accent (`grey55`).
 const BORDER_COLOR: [u8; 3] = [140, 140, 140];

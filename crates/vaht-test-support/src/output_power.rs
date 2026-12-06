@@ -2,15 +2,14 @@
 //! `wlopm` does, as tests drive it.
 
 use std::path::Path;
-use std::time::Instant;
 
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_registry};
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
 use smithay_client_toolkit::reexports::protocols_wlr::output_power_management::v1::client::zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1;
 use smithay_client_toolkit::reexports::protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::{self, Mode, ZwlrOutputPowerV1};
 
+use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;
 
 /// A connection controlling the power of vaht's first output.
@@ -83,26 +82,9 @@ impl OutputPowerControl {
     ///
     /// Panics if the connection to vaht fails.
     pub fn wait_for(&mut self, is_on: bool) -> bool {
-        let deadline = Instant::now() + PATIENCE;
-        loop {
-            self.queue
-                .dispatch_pending(&mut self.state)
-                .expect("vaht answers the request, or the test has found a bug");
-            let left = deadline.saturating_duration_since(Instant::now());
-            if self.state.is_on == Some(is_on) || left.is_zero() {
-                return self.state.is_on == Some(is_on);
-            }
-            self.queue
-                .flush()
-                .expect("vaht answers the request, or the test has found a bug");
-            if let Some(guard) = self.queue.prepare_read() {
-                let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
-                let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);
-                if poll(&mut fds, PollTimeout::from(millis)).unwrap_or(0) > 0 {
-                    let _ = guard.read();
-                }
-            }
-        }
+        dispatch_until(&mut self.queue, &mut self.state, PATIENCE, |state| {
+            state.is_on == Some(is_on)
+        })
     }
 }
 

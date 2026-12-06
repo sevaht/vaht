@@ -63,6 +63,7 @@ use self::state::{
     HandMadeRole, KeyboardEvents, LockEvents, LockSurfaceEvents, NoEvents, PointerEvents,
     PresentationEvents, RelativeMotionEvents, SessionLockEvents, TextFieldEvents, bind,
 };
+use crate::queue::dispatch_until;
 use crate::screenshot::Screenshot;
 
 /// A layer of the layer shell, for [`TestClient::open_bar`] and
@@ -1834,40 +1835,14 @@ impl TestClient {
     /// returns whether `done` said so. It waits on the connection, never
     /// spinning.
     fn dispatch_for(&mut self, patience: Duration, done: impl Fn(&ClientState) -> bool) -> bool {
-        let deadline = Instant::now() + patience;
-        loop {
-            self.queue
-                .dispatch_pending(&mut self.state)
-                .expect("the connection to vaht stays up");
-            if done(&self.state) {
-                return true;
-            }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return false;
-            }
-            self.queue.flush().expect("the connection to vaht stays up");
-            if let Some(guard) = self.queue.prepare_read() {
-                let mut fds = [nix::poll::PollFd::new(
-                    guard.connection_fd(),
-                    nix::poll::PollFlags::POLLIN,
-                )];
-                let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);
-                let ready =
-                    nix::poll::poll(&mut fds, nix::poll::PollTimeout::from(millis)).unwrap_or(0);
-                if ready > 0 {
-                    let _ = guard.read();
-                }
-            }
-        }
+        dispatch_until(&mut self.queue, &mut self.state, patience, done)
     }
 
-    /// Handles events until `done` holds.
+    /// Handles events until `done` holds; the test fails if it never does.
     fn dispatch_until(&mut self, done: impl Fn(&ClientState) -> bool) {
-        while !done(&self.state) {
-            self.queue
-                .blocking_dispatch(&mut self.state)
-                .expect("the connection to vaht stays up");
-        }
+        assert!(
+            self.dispatch_for(crate::wait::PATIENCE, done),
+            "vaht answers in time"
+        );
     }
 }

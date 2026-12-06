@@ -6,11 +6,9 @@
 //! the developer's seat. That exercises everything up to the backend
 //! without opening windows on the developer's screen or taking it over.
 
+use crate::common::EXECUTABLE;
 use std::path::Path;
 use std::process::{Command, Output};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Part of the error vaht reports when it has nowhere to run.
 const NO_BACKEND_MESSAGE: &str = "could not take the seat";

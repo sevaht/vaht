@@ -3,10 +3,8 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient, solid_xcursor};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Where the tests put the pointer.
 const POINTER: (u32, u32) = (400, 300);

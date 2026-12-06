@@ -5,10 +5,8 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, Sandbox};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// What only unrestricted programs are offered.
 const PRIVILEGED: [&str; 17] = [

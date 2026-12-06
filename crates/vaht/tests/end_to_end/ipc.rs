@@ -4,22 +4,11 @@
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 
+use crate::common::{EXECUTABLE, message};
 use vaht_ipc::{Client, ConfigFile, Reply, Request, WindowDescription};
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
-
-/// Runs `vaht` with `arguments` against the running vaht.
-fn message(vaht: &HeadlessVaht, arguments: &[&str]) -> Output {
-    Command::new(EXECUTABLE)
-        .args(arguments)
-        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .output()
-        .expect("vaht runs")
-}
 
 /// Runs `vaht --json` with `arguments` and returns the reply.
 fn ask(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {

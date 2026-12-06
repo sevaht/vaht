@@ -3,10 +3,8 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, InputMethod, TestClient};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 #[test]
 fn an_input_method_types_into_the_focused_window() {

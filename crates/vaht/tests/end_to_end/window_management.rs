@@ -8,14 +8,12 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::common::EXECUTABLE;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, DragEnd, HeadlessVaht, Screenshot, TestClient,
     WINDOW_COLOR, WINDOW_SIZE, keys,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// How far each new window is placed from the one before, in pixels.
 const CASCADE_STEP: u32 = 32;

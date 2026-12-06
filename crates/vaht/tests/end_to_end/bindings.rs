@@ -9,12 +9,10 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{
     BUTTON_LEFT, HeadlessVaht, KeyboardFocus, TestClient, WINDOW_COLOR, keys, wait_for_file,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Super+T, as typed.
 const SUPER_T: [u32; 2] = [keys::LEFT_SUPER, keys::LETTER_T];

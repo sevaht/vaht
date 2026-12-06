@@ -4,13 +4,11 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{
     BUTTON_LEFT, BUTTON_RIGHT, Bounds, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR,
     solid_png,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// The taskbar's height in the test style, in pixels.
 const HEIGHT: u32 = 20;

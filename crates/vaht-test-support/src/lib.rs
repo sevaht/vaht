@@ -20,6 +20,7 @@ mod output_configurator;
 mod output_power;
 mod pager;
 mod picture;
+mod queue;
 mod sandbox;
 mod screenshot;
 mod toplevel_manager;

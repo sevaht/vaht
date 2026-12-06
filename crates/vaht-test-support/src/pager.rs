@@ -2,9 +2,7 @@
 //! workspaces module is, as tests drive it.
 
 use std::path::Path;
-use std::time::Instant;
 
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::wl_registry;
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, event_created_child};
@@ -12,6 +10,7 @@ use smithay_client_toolkit::reexports::protocols::ext::workspace::v1::client::ex
 use smithay_client_toolkit::reexports::protocols::ext::workspace::v1::client::ext_workspace_handle_v1::{self, ExtWorkspaceHandleV1};
 use smithay_client_toolkit::reexports::protocols::ext::workspace::v1::client::ext_workspace_manager_v1::{self, ExtWorkspaceManagerV1};
 
+use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;
 
 /// A workspace as the pager knows it: its name, and whether it is shown.
@@ -71,32 +70,17 @@ impl Pager {
     ///
     /// Panics if the connection to vaht fails.
     pub fn wait_for(&mut self, is_done: impl Fn(&[PagedWorkspace]) -> bool) -> Vec<PagedWorkspace> {
-        let deadline = Instant::now() + PATIENCE;
-        loop {
-            self.queue
-                .dispatch_pending(&mut self.state)
-                .expect("vaht answers the request, or the test has found a bug");
-            let workspaces: Vec<PagedWorkspace> = self
-                .state
+        let workspaces_of = |state: &PagerState| -> Vec<PagedWorkspace> {
+            state
                 .workspaces
                 .iter()
                 .map(|(_, workspace)| workspace.clone())
-                .collect();
-            let left = deadline.saturating_duration_since(Instant::now());
-            if is_done(&workspaces) || left.is_zero() {
-                return workspaces;
-            }
-            self.queue
-                .flush()
-                .expect("vaht answers the request, or the test has found a bug");
-            if let Some(guard) = self.queue.prepare_read() {
-                let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
-                let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);
-                if poll(&mut fds, PollTimeout::from(millis)).unwrap_or(0) > 0 {
-                    let _ = guard.read();
-                }
-            }
-        }
+                .collect()
+        };
+        dispatch_until(&mut self.queue, &mut self.state, PATIENCE, |state| {
+            is_done(&workspaces_of(state))
+        });
+        workspaces_of(&self.state)
     }
 
     /// Shows workspace `index`, in the order sent.

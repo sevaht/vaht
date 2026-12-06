@@ -3,10 +3,8 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient, WINDOW_COLOR, keys, solid_png};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// The wallpaper's color.
 const SKY: [u8; 3] = [0x30, 0xa0, 0x50];

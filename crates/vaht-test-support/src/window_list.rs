@@ -5,9 +5,7 @@
 //! renamed or closed, as docks and window switchers do.
 
 use std::path::Path;
-use std::time::Instant;
 
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::backend::ObjectId;
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::wl_registry;
@@ -15,6 +13,7 @@ use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue
 use smithay_client_toolkit::reexports::protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1};
 use smithay_client_toolkit::reexports::protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1};
 
+use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;
 
 /// A window as the list shows it: its title and its program's app id.
@@ -87,36 +86,15 @@ impl WindowList {
     ///
     /// Panics if the connection to vaht fails.
     pub fn wait_for(&mut self, expected: &[(&str, &str)]) -> bool {
-        let deadline = Instant::now() + PATIENCE;
-        loop {
-            self.queue
-                .dispatch_pending(&mut self.state)
-                .expect("vaht answers the request, or the test has found a bug");
-            let listed = self.state.listed();
-            let is_expected = listed.len() == expected.len()
+        dispatch_until(&mut self.queue, &mut self.state, PATIENCE, |state| {
+            let listed = state.listed();
+            listed.len() == expected.len()
                 && listed.iter().zip(expected).all(
                     |((title, app_id), (want_title, want_app_id))| {
                         title == want_title && app_id == want_app_id
                     },
-                );
-            if is_expected {
-                return true;
-            }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return false;
-            }
-            self.queue
-                .flush()
-                .expect("vaht answers the request, or the test has found a bug");
-            if let Some(guard) = self.queue.prepare_read() {
-                let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
-                let millis = u16::try_from(left.as_millis()).unwrap_or(u16::MAX);
-                if poll(&mut fds, PollTimeout::from(millis)).unwrap_or(0) > 0 {
-                    let _ = guard.read();
-                }
-            }
-        }
+                )
+        })
     }
 }
 

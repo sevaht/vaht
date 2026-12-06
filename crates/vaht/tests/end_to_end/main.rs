@@ -9,6 +9,7 @@ mod blur;
 mod clipboard;
 mod color;
 mod command_line;
+mod common;
 mod config;
 mod config_problems;
 mod cursor;

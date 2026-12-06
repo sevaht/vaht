@@ -3,13 +3,11 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR,
     WINDOW_SIZE, wait_for_file,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Starts vaht with `settings` as its `settings.toml`, and a client.
 fn start(settings: &str) -> (HeadlessVaht, TestClient) {

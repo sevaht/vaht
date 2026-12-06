@@ -4,13 +4,10 @@
 //! through the workspaces' names, which `vaht workspaces` lists.
 
 use std::path::Path;
-use std::process::Output;
 
+use crate::common::{EXECUTABLE, config, message};
 use vaht_ipc::{Client, ConfigEdit, ConfigFile, ConfigPath, EventKind, Reply, Request};
 use vaht_test_support::HeadlessVaht;
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// What the settings file says at the start of most tests.
 const SETTINGS: &str = "# Mine.\n[workspaces]\nnames = [\"one\", \"two\"] # how many\n";
@@ -18,22 +15,6 @@ const SETTINGS: &str = "# Mine.\n[workspaces]\nnames = [\"one\", \"two\"] # how 
 /// Starts vaht with `settings` as its `settings.toml`.
 fn start(settings: &str) -> HeadlessVaht {
     HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", settings)])
-}
-
-/// Runs `vaht <arguments>` against `vaht`.
-fn message(vaht: &HeadlessVaht, arguments: &[&str]) -> Output {
-    std::process::Command::new(EXECUTABLE)
-        .args(arguments)
-        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .output()
-        .expect("vaht runs")
-}
-
-/// Runs `vaht config <arguments>`, which must succeed.
-fn config(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
-    let output = message(vaht, &[&["config"], arguments].concat());
-    assert!(output.status.success(), "{output:?}");
-    String::from_utf8(output.stdout).expect("UTF-8")
 }
 
 /// Returns the names of the workspaces vaht has.

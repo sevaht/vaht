@@ -6,10 +6,8 @@
 use std::path::Path;
 use std::process::Output;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::HeadlessVaht;
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// A layout of a taskbar with just a clock and three rows.
 const SLIM: &str = "[taskbar]\nwidgets = [\"clock\"]\nrows = 3\n";

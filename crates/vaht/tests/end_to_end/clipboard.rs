@@ -3,10 +3,8 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{ClipboardManager, HeadlessVaht, Selection};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 #[test]
 fn what_one_program_copies_another_pastes() {

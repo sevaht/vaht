@@ -4,10 +4,8 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Settings that choose the style `mine`.
 const SETTINGS: &str = "style = \"mine\"\n";

@@ -3,13 +3,11 @@
 
 use std::path::Path;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, HeadlessVaht, KeyboardFocus, TestClient, TestLayer,
     WINDOW_COLOR, keys, wait_for_file,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// A panel's color.
 const PANEL_COLOR: [u8; 3] = [0xc0, 0x30, 0x30];

@@ -6,15 +6,13 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use crate::common::EXECUTABLE;
 use vaht_ipc::{OutputDescription, Reply};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, ConfigurationResult, GammaControl, HeadChange,
     HeadlessVaht, OutputConfigurator, OutputPowerControl, Screenshot, TestClient, TestLayer,
     WINDOW_COLOR, WINDOW_SIZE, keys, solid_png, wait_for_file,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// Two outputs of different sizes, side by side.
 const OUTPUTS: &str = "800x600,640x480";

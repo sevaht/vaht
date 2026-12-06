@@ -5,10 +5,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient};
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// How long without input counts as idle, in the tests.
 const IDLE_AFTER: Duration = Duration::from_millis(100);

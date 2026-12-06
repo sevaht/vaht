@@ -5,14 +5,12 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::common::EXECUTABLE;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUTTON_LEFT, Bounds, ClipboardManager, HeadlessVaht, Selection, TestClient, WINDOW_COLOR,
     X11Client, keys,
 };
-
-/// The executable cargo built for these tests.
-const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
 /// The X window's color.
 const X_COLOR: [u8; 3] = [0x40, 0xb0, 0x60];
