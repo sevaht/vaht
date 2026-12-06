@@ -1,0 +1,363 @@
+//! Opening menus (root, window, tray, pipe and style-option menus) and carrying
+//! out what is chosen.
+
+use std::collections::HashMap;
+
+use smithay::output::Output;
+use smithay::utils::{Logical, Point};
+
+use super::Compositor;
+use crate::config::{
+    InferredIcon, LayoutFile, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
+};
+use crate::event_loop_handles::EventLoopHandles;
+use crate::execution::ExecutionContext;
+use crate::menu::{
+    MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuSnapshot, OutputChoices, PipeRead,
+    parse_printed,
+};
+use crate::tray::TrayMenu;
+use crate::window_manager::WindowId;
+
+impl Compositor {
+    /// Carries out what a click or key on the menus `chosen`, which were open
+    /// as `snapshot` says; the menus that stayed open (the choice keeps them
+    /// so, or the click was a middle or Shift one) are opened again from the
+    /// configuration as it is after.
+    pub(crate) fn finish_menu_choice(
+        &mut self,
+        chosen: Option<MenuChoice>,
+        snapshot: Option<MenuSnapshot>,
+    ) {
+        let stayed_open = self.menus.is_open();
+        self.start_pipe_menu();
+        self.schedule_render();
+        let Some(choice) = chosen else {
+            return;
+        };
+        self.choose_from_menu(choice);
+        if stayed_open && let Some(snapshot) = snapshot {
+            self.reopen_menus(&snapshot);
+        }
+    }
+
+    /// Opens the menus again as `snapshot` found them, built from the
+    /// configuration as it is now: what a choice changed (the style, the
+    /// checked item) shows, and the pointer's place in the menus stays.
+    pub(crate) fn reopen_menus(&mut self, snapshot: &MenuSnapshot) {
+        self.menus.close();
+        if self.open_menu_at(&snapshot.request, snapshot.window, snapshot.at) {
+            self.menus.restore(
+                &snapshot.path,
+                &snapshot.moved,
+                snapshot.bounds,
+                (&self.config.style, &mut self.typesetter),
+            );
+        }
+        self.schedule_render();
+    }
+
+    /// Opens the menu `request` names, its corner at the pointer, about
+    /// `window` (the window menu's; the focused window when none); asked
+    /// again while it is open, as fluxland does, it closes.
+    pub(crate) fn open_menu(&mut self, request: &MenuRequest, window: Option<WindowId>) {
+        if self.menus.is_opened_by(request) {
+            self.menus.close();
+            self.schedule_render();
+            return;
+        }
+        let at = self.pointer_location().to_i32_round();
+        self.open_menu_at(request, window, at);
+        self.schedule_render();
+    }
+
+    /// Opens the menu `request` names with its corner at `at`; returns
+    /// whether there was such a menu to open.
+    pub(crate) fn open_menu_at(
+        &mut self,
+        request: &MenuRequest,
+        window: Option<WindowId>,
+        at: Point<i32, Logical>,
+    ) -> bool {
+        let window = window.or_else(|| self.window_manager.focused());
+        let model = self.with_menu_builder(window, (&[], &[]), |builder| match request {
+            MenuRequest::Root => builder.build(Menus::ROOT),
+            MenuRequest::Window => window.and_then(|_| builder.build(Menus::WINDOW)),
+            MenuRequest::Workspace => builder.build(Menus::WORKSPACE),
+            MenuRequest::WindowList => Some(builder.generated(MenuGenerator::WindowList, None)),
+            MenuRequest::Custom(name) => builder.build(name),
+        });
+        let Some(model) = model else {
+            tracing::warn!(?request, "no such menu, or no window for it");
+            return false;
+        };
+        // Off the taskbar, as fluxland keeps menus in the usable area of
+        // the output the pointer is on.
+        let bounds = self.output_areas().at(at).usable;
+        self.menus.open(
+            model,
+            at,
+            bounds,
+            (&self.config.style, &mut self.typesetter),
+        );
+        self.menus.mark_opened_by(request.clone(), window);
+        true
+    }
+
+    /// Runs `build` with a builder of menus about `window`, as the
+    /// configuration and vaht's state make them, with the icons
+    /// `menus.toml` and `extra_icons` name found.
+    pub(crate) fn with_menu_builder<T>(
+        &mut self,
+        window: Option<WindowId>,
+        extra_icons: (&[&str], &[InferredIcon]),
+        build: impl FnOnce(&MenuBuilder<'_>) -> T,
+    ) -> T {
+        let icons = self.window_icons_for_menus();
+        let named_icons = self.named_icons_for_menus(extra_icons);
+        let builder = MenuBuilder::new(&self.config.menus, &self.window_manager, window)
+            .with_named_icons(named_icons)
+            .with_styles(
+                StyleFile::available(self.config_state.source.directory()),
+                Some(
+                    self.config
+                        .settings
+                        .style
+                        .as_deref()
+                        .unwrap_or(vaht_ui::Style::DEFAULT_NAME),
+                ),
+            )
+            .with_layouts(
+                LayoutFile::available(self.config_state.source.directory()),
+                // No `layout` setting is the default layout, `default`.
+                Some(
+                    self.config
+                        .settings
+                        .layout
+                        .as_deref()
+                        .unwrap_or(vaht_ui::Style::DEFAULT_NAME),
+                ),
+            )
+            .with_style_options(
+                crate::config::options::OptionLibrary::new(self.config_state.source.directory())
+                    .listed(&self.config.style),
+            )
+            .with_taskbar_edge(match self.config.settings.taskbar.edge {
+                crate::config::TaskbarEdge::Top => "top",
+                crate::config::TaskbarEdge::Bottom => "bottom",
+            })
+            .with_window_icons(icons)
+            .with_outputs({
+                let (profiles, unavailable) =
+                    self.outputs.profile_availability(&self.config.outputs);
+                OutputChoices {
+                    profiles,
+                    unavailable,
+                    profile: self.outputs.profile().map(str::to_owned),
+                    outputs: self.outputs.iter().map(Output::name).collect(),
+                    brightness: self.brightness.percent(),
+                }
+            });
+        build(&builder)
+    }
+
+    /// Runs the command of the pipe menu just opened, if one did, reading
+    /// its output as it comes.
+    pub(crate) fn start_pipe_menu(&mut self) {
+        let Some((number, command)) = self.menus.take_pipe_command() else {
+            return;
+        };
+        tracing::debug!(command, "pipe menu opened");
+        let started = self
+            .launcher
+            .run_reading(&command)
+            .map_err(|error| error.to_string())
+            .and_then(|reader| {
+                PipeRead::start(
+                    number,
+                    reader,
+                    EventLoopHandles::new(&self.loop_handle, &self.ledger),
+                )
+                .map_err(|error| error.to_string())
+            });
+        match started {
+            Ok(read) => self.menus.read_pipe(read),
+            Err(error) => {
+                tracing::warn!(error, command, "a pipe menu's command could not start");
+                self.fill_pipe_menu(number, Err(error));
+            }
+        }
+    }
+
+    /// Fills pipe menu `number` with what its command printed, now that it
+    /// ended.
+    pub(crate) fn finish_pipe_menu(&mut self, number: u64) {
+        if let Some(output) = self.menus.take_pipe_output(number) {
+            self.fill_pipe_menu(number, output);
+        }
+    }
+
+    /// Fills pipe menu `number` with the menu `output` holds, or says why
+    /// there is none.
+    pub(crate) fn fill_pipe_menu(&mut self, number: u64, output: Result<Vec<u8>, String>) {
+        let printed = output.and_then(|output| parse_printed(&output));
+        let model = match printed {
+            Ok(definition) => {
+                let icons: Vec<String> = definition
+                    .items
+                    .iter()
+                    .filter_map(MenuEntry::icon)
+                    .map(str::to_owned)
+                    .collect();
+                let icons: Vec<&str> = icons.iter().map(String::as_str).collect();
+                let inferred: Vec<InferredIcon> = definition
+                    .items
+                    .iter()
+                    .filter_map(MenuEntry::inferred_icon)
+                    .collect();
+                let window = self.menus.opened_for();
+                self.with_menu_builder(window, (&icons, &inferred), |builder| {
+                    builder.build_printed(&definition)
+                })
+            }
+            Err(error) => {
+                tracing::warn!(error, "a pipe menu's command printed no menu");
+                MenuModel {
+                    title: None,
+                    items: vec![MenuItem::Inert {
+                        label: "(no menu)".to_owned(),
+                    }],
+                }
+            }
+        };
+        if self
+            .menus
+            .fill_pipe(number, model, (&self.config.style, &mut self.typesetter))
+        {
+            tracing::debug!(number, "pipe menu filled");
+            self.schedule_render();
+        }
+    }
+
+    /// Returns each placed window's icon at the size a menu item shows it;
+    /// none if the settings want no icons in menus.
+    pub(crate) fn window_icons_for_menus(&mut self) -> HashMap<WindowId, vaht_ui::Icon> {
+        if !self.config.settings.menus.icons || !self.config.settings.menus.window_icons {
+            return HashMap::new();
+        }
+        let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
+        self.window_manager
+            .windows_top_down()
+            .filter_map(|window| Some((window.id(), window.icon_in(&mut self.icons, size)?)))
+            .collect()
+    }
+
+    /// Returns the icons `menus.toml` names, by the name written, those
+    /// found, sized for menu items; and, if the settings want them, the icons
+    /// of the programs its items run, by [`InferredIcon::key`].
+    pub(crate) fn named_icons_for_menus(
+        &mut self,
+        (extra, extra_inferred): (&[&str], &[InferredIcon]),
+    ) -> HashMap<String, vaht_ui::Icon> {
+        if !self.config.settings.menus.icons {
+            return HashMap::new();
+        }
+        let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
+        let directory = self.config_state.source.directory();
+        let mut found: HashMap<String, vaht_ui::Icon> = self
+            .config
+            .menus
+            .icons()
+            .into_iter()
+            .chain(extra.iter().copied())
+            .filter_map(|icon| {
+                let lookup = Menus::icon_lookup(icon, directory)?;
+                Some((icon.to_owned(), self.icons.named(&lookup, size)?))
+            })
+            .collect();
+        if self.config.settings.menus.infer_icons {
+            let inferred = self.config.menus.inferred_icons();
+            for inferred in inferred.iter().chain(extra_inferred) {
+                let icon = inferred.names().iter().find_map(|name| {
+                    self.icons
+                        .app_icon(name, size)
+                        .or_else(|| self.icons.named(name, size))
+                });
+                if let Some(icon) = icon {
+                    found.insert(inferred.key(), icon);
+                }
+            }
+        }
+        found
+    }
+
+    /// Opens the submenu of the item highlighted in the last menu: the
+    /// pointer has rested on it.
+    pub(crate) fn open_highlighted_submenu(&mut self) {
+        self.menus
+            .open_highlighted_submenu((&self.config.style, &mut self.typesetter));
+        self.start_pipe_menu();
+        self.schedule_render();
+    }
+
+    /// Shows `menu`, a tray item's, where the click that opened it was,
+    /// kept clear of the taskbar.
+    pub(crate) fn show_tray_menu(&mut self, menu: &TrayMenu) {
+        if menu.entries.is_empty() {
+            tracing::debug!("a tray item's menu is empty");
+            return;
+        }
+        let model = MenuModel::of_tray_menu(menu);
+        let bounds = self.output_areas().at(menu.at).usable;
+        self.menus.open(
+            model,
+            menu.at,
+            bounds,
+            (&self.config.style, &mut self.typesetter),
+        );
+        self.schedule_render();
+    }
+
+    /// Does what the menu item chosen does.
+    pub(crate) fn choose_from_menu(&mut self, choice: MenuChoice) {
+        tracing::debug!(?choice, "menu item chosen");
+        match choice {
+            MenuChoice::Run { command, window } => {
+                self.execute(&command, &mut ExecutionContext::for_window(window));
+            }
+            MenuChoice::Activate(window) => self.window_manager.activate(window),
+            MenuChoice::TrayMenuEntry { item, id } => {
+                self.taskbars.choose_tray_menu_entry(item, id);
+            }
+            MenuChoice::AnswerPick(index) => self.answer_pick(Some(index)),
+            MenuChoice::AnswerInputEmulation {
+                client,
+                is_allowed,
+                from_now_on,
+            } => {
+                if let Some(emulation) = &mut self.input_emulation {
+                    let emulated = emulation.answer(client, is_allowed);
+                    self.carry_out_emulated(emulated);
+                }
+                if let Some(program) = from_now_on {
+                    self.remember_emulation_answer(&program, is_allowed);
+                }
+            }
+        }
+        self.schedule_render();
+    }
+
+    /// Opens `model` as a menu with its corner at the pointer, kept on the
+    /// usable part of the output there: a question for the user.
+    pub(crate) fn open_menu_at_pointer(&mut self, model: MenuModel) {
+        let at = self.pointer_location().to_i32_round();
+        let bounds = self.output_areas().at(at).usable;
+        self.menus.open(
+            model,
+            at,
+            bounds,
+            (&self.config.style, &mut self.typesetter),
+        );
+        self.schedule_render();
+    }
+}

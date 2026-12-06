@@ -1,0 +1,249 @@
+//! Keeping the taskbars in step with the outputs and windows, and carrying out
+//! what is done on them.
+
+use std::time::Instant;
+
+use jiff::ZonedDateTime;
+use smithay::output::Output;
+use smithay::utils::{Logical, Point};
+
+use super::Compositor;
+use crate::config::{
+    CycleOrder, SettingChange, TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction,
+};
+use crate::event_loop_handles::EventLoopHandles;
+use crate::layers::OutputLayers;
+use crate::outputs::Outputs;
+use crate::scene::PointerTarget;
+use crate::taskbar::TaskbarHit;
+use crate::tray::TrayAction;
+use crate::window_manager::{OutputArea, OutputAreas, WorkspaceTarget};
+
+impl Compositor {
+    /// Returns the parts of each output windows can be placed in: all of
+    /// it, and what panels, the taskbar among them, leave free.
+    pub(crate) fn output_areas(&self) -> OutputAreas {
+        let area_of = |output: &Output| {
+            let whole = Outputs::geometry(output);
+            let usable = OutputLayers::new(output, whole).usable_area();
+            let usable = match self.taskbars.on_output(&output.name()) {
+                Some(taskbar) => {
+                    taskbar.reserve(usable, whole, self.config.style.metrics().taskbar_height)
+                }
+                None => usable,
+            };
+            OutputArea { whole, usable }
+        };
+        OutputAreas::new(
+            area_of(self.outputs.primary()),
+            self.outputs.others().map(area_of).collect(),
+        )
+        .named(
+            std::iter::once(self.outputs.primary())
+                .chain(self.outputs.others())
+                .map(Output::name)
+                .collect(),
+        )
+    }
+
+    /// Puts a taskbar on each output that has one by the settings, for the
+    /// output areas about to be worked out, which then take their room;
+    /// returns whether any came or went.
+    pub(crate) fn sync_taskbars_quietly(&mut self) -> bool {
+        let main = self.taskbar_output().name();
+        let others: Vec<String> = self.outputs.iter().map(Output::name).collect();
+        let has_changed = self
+            .taskbars
+            .follow_outputs(&main, others.iter().map(String::as_str));
+        if has_changed {
+            self.start_taskbar_services();
+        }
+        has_changed
+    }
+
+    /// Puts a taskbar on each output that has one by the settings, the
+    /// windows kept off those that came.
+    pub(crate) fn sync_taskbars(&mut self) {
+        if self.sync_taskbars_quietly() {
+            self.refresh_output_area();
+        }
+    }
+
+    /// Returns the output the main taskbar shows on: the one the settings
+    /// name, or the primary one.
+    pub(crate) fn taskbar_output(&self) -> &Output {
+        self.config
+            .settings
+            .taskbar
+            .output
+            .as_deref()
+            .and_then(|name| self.outputs.named(name))
+            .unwrap_or_else(|| self.outputs.primary())
+    }
+
+    /// Returns the connector of the output `target` names, from the one
+    /// the taskbar shows on; none if there is no such head.
+    pub(crate) fn taskbar_output_named(&self, target: &TaskbarOutput) -> Option<String> {
+        let head = match target {
+            TaskbarOutput::Connector(connector) => return Some(connector.clone()),
+            TaskbarOutput::Head(head) => *head,
+        };
+        let areas = Self::bare_output_areas(&self.outputs);
+        let from = areas.at(Outputs::geometry(self.taskbar_output()).loc);
+        let to = areas.target(from, head)?;
+        std::iter::once(self.outputs.primary())
+            .chain(self.outputs.others())
+            .find(|output| Outputs::geometry(output) == to.whole)
+            .map(Output::name)
+    }
+
+    /// Returns each of `outputs` whole, before panels take any of it.
+    pub(crate) fn bare_output_areas(outputs: &Outputs) -> OutputAreas {
+        let area_of = |output: &Output| {
+            let whole = Outputs::geometry(output);
+            OutputArea {
+                whole,
+                usable: whole,
+            }
+        };
+        OutputAreas::new(
+            area_of(outputs.primary()),
+            outputs.others().map(area_of).collect(),
+        )
+    }
+
+    /// Draws the time anew, and wakes vaht when it next changes: the
+    /// taskbar's clock's moment came, or the time of day jumped.
+    pub(crate) fn show_time_change(&mut self) {
+        self.schedule_render();
+        self.schedule_clock();
+    }
+
+    /// Starts what the taskbar keeps running: its clock's alarm and its
+    /// tray, as it shows them.
+    pub(crate) fn start_taskbar_services(&mut self) {
+        self.schedule_clock();
+        self.taskbars
+            .start_tray(EventLoopHandles::new(&self.loop_handle, &self.ledger));
+    }
+
+    /// Wakes vaht when a taskbar's clock next changes, if one shows.
+    pub(crate) fn schedule_clock(&mut self) {
+        self.taskbars.schedule_clock(
+            &ZonedDateTime::now(),
+            EventLoopHandles::new(&self.loop_handle, &self.ledger),
+        );
+    }
+
+    /// Hands a wheel turn of `steps` (in 120ths of a notch, positive down)
+    /// to the tray item under the pointer; returns whether one was there.
+    pub(crate) fn scroll_tray_item(&mut self, steps: Option<f64>, notches: i32) -> bool {
+        let location = self.pointer_location();
+        let Some(PointerTarget::Taskbar(Some(TaskbarHit::TrayItem(item)))) =
+            self.scene().target_at(location)
+        else {
+            return false;
+        };
+        if steps.is_some() && notches != 0 {
+            self.taskbars
+                .act_on_tray(item, TrayAction::Scroll(notches), location);
+        }
+        true
+    }
+
+    /// Lets go of a held taskbar button with the pointer at `location`,
+    /// doing what clicking it means if the pointer is still on it.
+    pub(crate) fn release_taskbar_button(&mut self, location: Point<f64, Logical>) {
+        let Some(clicked) = self
+            .taskbars
+            .iter_mut()
+            .find_map(|taskbar| taskbar.release(location))
+        else {
+            return;
+        };
+        tracing::debug!(?clicked, "taskbar button clicked");
+        match clicked {
+            TaskbarHit::WorkspacePrevious => self.window_manager.run(
+                &WindowManagerAction::Workspace(WorkspaceTarget::Previous),
+                None,
+            ),
+            TaskbarHit::WorkspaceNext => self
+                .window_manager
+                .run(&WindowManagerAction::Workspace(WorkspaceTarget::Next), None),
+            TaskbarHit::WindowPrevious | TaskbarHit::WindowNext => {
+                // Through the windows the window list shows, in its order.
+                let cycle = WindowCycle {
+                    windows: self.config.settings.taskbar.window_list.show.clone(),
+                    order: CycleOrder::Opening,
+                };
+                let action = if clicked == TaskbarHit::WindowNext {
+                    WindowManagerAction::NextWindow(cycle)
+                } else {
+                    WindowManagerAction::PreviousWindow(cycle)
+                };
+                self.window_manager.run(&action, None);
+            }
+            TaskbarHit::Entry(window) => self.window_manager.activate_or_minimize(window),
+            // Never held down: neither is a button, and tray items act as
+            // they are pressed.
+            TaskbarHit::WorkspaceName | TaskbarHit::Clock | TaskbarHit::TrayItem(_) => {}
+        }
+        self.schedule_render();
+    }
+
+    /// Runs one action on the taskbar.
+    pub(crate) fn run_taskbar_action(&mut self, action: &TaskbarAction) {
+        match action {
+            TaskbarAction::Toggle => {
+                if self.taskbars.is_enabled() {
+                    self.taskbars.toggle();
+                    // Their room is given back or taken, and their clocks
+                    // rest while they are off.
+                    self.refresh_output_area();
+                    self.schedule_clock();
+                    self.schedule_render();
+                }
+            }
+            TaskbarAction::ActivateEntry(number) => {
+                // The taskbar on the output the pointer is on lists the
+                // entries counted; the main one otherwise.
+                let pointer_output = self.outputs.at(self.pointer_location()).map(Output::name);
+                let taskbar = pointer_output
+                    .and_then(|name| self.taskbars.on_output(&name))
+                    .or_else(|| self.taskbars.main());
+                let window = taskbar.and_then(|taskbar| {
+                    let whole = self
+                        .outputs
+                        .named(taskbar.output())
+                        .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
+                    taskbar.entry(
+                        &self.window_manager,
+                        &self.config.settings.taskbar,
+                        (*number, whole),
+                    )
+                });
+                if let Some(window) = window {
+                    self.window_manager.activate_or_minimize(window);
+                    self.schedule_render();
+                }
+            }
+            TaskbarAction::TrayItem { number, request } => {
+                if let Some((item, location)) = self.taskbars.tray_item(*number) {
+                    self.taskbars.act_on_tray(item, request.action(), location);
+                    self.tray_grant = self
+                        .taskbars
+                        .tray_item_pid(item)
+                        .map(|pid| (pid, Instant::now()));
+                }
+            }
+            TaskbarAction::ToOutput(target) => {
+                if let Some(connector) = self.taskbar_output_named(target) {
+                    self.change_setting(SettingChange::new(
+                        &["taskbar", "output"],
+                        &toml::Value::String(connector),
+                    ));
+                }
+            }
+        }
+    }
+}

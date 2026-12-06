@@ -115,7 +115,11 @@ and still needs `&mut Compositor` (an IPC answer in `ipc/answers.rs`, the
 picker, locked screens, screen capture, a protocol's requests in
 `protocols/`) has its own `impl Compositor` block in that topic's file, so
 the framework state type is split by topic and not by size (R-M2's
-exception for a state type that callbacks re-borrow). The handler traits are
+exception for a state type that callbacks re-borrow). The methods of one
+topic (X11 windows, menus, the pointer, the keyboard, outputs, taskbars,
+configuration, icons, input emulation, the session's environment, screenshots)
+are in a child module of `compositor` (`compositor/x11.rs`, …), so they read
+the compositor's private fields without widening them. The handler traits are
 separate trait impls, which R-M2 allows.
 
 **Settling.** The window manager's decisions are carried out in one place,

@@ -1,0 +1,443 @@
+//! X11 windows under Xwayland: starting and stopping the server, and following
+//! the windows, their requests and their drags.
+
+use std::io;
+use std::io::Read as _;
+
+use smithay::backend::input::InputTime;
+use smithay::input::pointer::GrabStartData;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
+use smithay::xwayland::{X11Surface, X11Wm};
+
+use super::{Activation, Autostart, Compositor};
+use crate::config::FocusStealing;
+use crate::event_loop_handles::EventLoopHandles;
+use crate::focus_target::FocusTarget;
+use crate::input_emulation::InputEmulation;
+use crate::toplevels::Toplevel;
+use crate::window_manager::{ClientRequest, PlacementKind, Window, WindowDrag, WindowId};
+use crate::xwayland::XwaylandServer;
+use crate::{log_fields, session_environment};
+
+impl Compositor {
+    /// Turns Xwayland off with vaht running: the X11 windows go, as do
+    /// their programs' connections, and programs started from now on find
+    /// no `DISPLAY`.
+    pub(crate) fn stop_xwayland(&mut self) {
+        if self.xwayland.is_none() {
+            return;
+        }
+        tracing::info!("turning Xwayland off");
+        for surface in self.toplevels.x11_surfaces() {
+            self.forget_x11_window(&surface);
+        }
+        // Dropping the server ends Xwayland's connection to vaht, and so
+        // Xwayland; its window manager stays until the X connection closes.
+        if let Some(mut server) = self.xwayland.take() {
+            self.xwayland_lifecycle.retired_wm = server.take_wm();
+        }
+        self.input_emulation = None;
+        self.launcher.unset_environment("DISPLAY");
+        if self.activation != Activation::Left {
+            self.launcher
+                .run(session_environment::forget_display_command());
+        }
+        self.schedule_render();
+    }
+
+    /// Starts Xwayland, unless the settings, or `allows`, turn it off.
+    pub(crate) fn start_xwayland(&mut self, allows: bool) {
+        if !allows {
+            tracing::info!("Xwayland is off (--no-xwayland)");
+            return;
+        }
+        if !self.config.settings.xwayland.enabled {
+            tracing::info!("Xwayland is off ([xwayland] enabled)");
+            return;
+        }
+        match InputEmulation::start(&self.loop_handle, &self.ledger) {
+            Ok(emulation) => self.input_emulation = Some(emulation),
+            Err(error) => tracing::warn!(
+                error = log_fields::error_chain(&error),
+                "no input emulation for X programs"
+            ),
+        }
+        let socket = self.input_emulation.as_ref().map(InputEmulation::socket);
+        match XwaylandServer::start(
+            &self.loop_handle,
+            &self.display_handle,
+            &self.ledger,
+            socket,
+        ) {
+            Ok(server) => self.xwayland = Some(server),
+            Err(error) => {
+                tracing::warn!(error = log_fields::error_chain(&error), "no X11 programs");
+            }
+        }
+    }
+
+    /// Becomes the window manager of Xwayland, ready on `socket` for
+    /// `display_number`, whose Wayland client is `client`; programs started
+    /// from now on, the autostart programs first, find it in `DISPLAY`.
+    pub(crate) fn xwayland_ready(
+        &mut self,
+        socket: std::os::unix::net::UnixStream,
+        display_number: u32,
+        client: smithay::reexports::wayland_server::Client,
+    ) {
+        let mut wm = match X11Wm::start_wm(
+            self.loop_handle.clone(),
+            &self.display_handle,
+            socket,
+            client,
+        ) {
+            Ok(wm) => wm,
+            Err(error) => {
+                tracing::warn!(%error, "could not become Xwayland's window manager");
+                self.finish_xwayland_start();
+                return;
+            }
+        };
+        let frame = self.cursor.default_frame();
+        let narrow = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
+        if let Err(error) = wm.set_cursor(
+            &frame.pixels,
+            (narrow(frame.size.0), narrow(frame.size.1)).into(),
+            (narrow(frame.hotspot.0), narrow(frame.hotspot.1)).into(),
+        ) {
+            tracing::debug!(%error, "X programs keep Xwayland's own pointer");
+        }
+        self.load_x_resources(display_number);
+        if let Some(server) = &mut self.xwayland {
+            server.manage(
+                wm,
+                display_number,
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
+            );
+            if let Some(name) = server.display_name() {
+                self.launcher.set_environment("DISPLAY".to_owned(), name);
+            }
+        }
+        // Services and programs started from now on find X too.
+        self.finish_xwayland_start();
+    }
+
+    /// Runs the autostart programs held for Xwayland, if they still wait;
+    /// else tells the activation environment what changed.
+    pub(crate) fn finish_xwayland_start(&mut self) {
+        if self.autostart == Autostart::WaitingForXwayland {
+            self.run_autostart();
+        } else {
+            self.update_activation_environment(false);
+        }
+    }
+
+    /// Hears that Xwayland stopped before it was ready: the autostart
+    /// programs run without it.
+    pub(crate) fn xwayland_failed(&mut self) {
+        tracing::warn!("Xwayland stopped before it was ready; autostart runs without X");
+        self.finish_xwayland_start();
+    }
+
+    /// Loads the X resources file the settings name into Xwayland on
+    /// `display_number`, before programs started from now on read it.
+    pub(crate) fn load_x_resources(&self, display_number: u32) {
+        /// The largest resources file loaded, as fluxland had it.
+        const MAX_BYTES: u64 = 1024 * 1024;
+        let Some(path) = self
+            .config
+            .settings
+            .xwayland
+            .resources_path(self.config_state.source.directory())
+        else {
+            return;
+        };
+        let resources = std::fs::File::open(&path).and_then(|file| {
+            let mut text = Vec::new();
+            file.take(MAX_BYTES).read_to_end(&mut text).map(|_| text)
+        });
+        // A home with no `.Xresources` is the usual case, and no fault.
+        if let Err(error) = &resources
+            && error.kind() == io::ErrorKind::NotFound
+            && self.config.settings.xwayland.resources.is_default()
+        {
+            tracing::debug!(path = %path.display(), "no X resources file");
+            return;
+        }
+        let loaded = resources
+            .map_err(|error| error.to_string())
+            .and_then(|text| {
+                XwaylandServer::load_resources(&format!(":{display_number}"), &text)
+                    .map_err(|error| log_fields::error_chain(&error))
+            });
+        match loaded {
+            Ok(()) => tracing::info!(path = %path.display(), "X resources loaded"),
+            Err(error) => tracing::warn!(error, path = %path.display(), "X resources not loaded"),
+        }
+    }
+
+    /// Starts managing the X11 window `surface`, which asked to be mapped.
+    pub(crate) fn add_x11_window(&mut self, surface: X11Surface) {
+        let window = self
+            .window_manager
+            .add_window(&self.config.settings, &self.ledger);
+        self.toplevels
+            .insert(window, Toplevel::from_x11(surface), &self.ledger);
+        // An X11 window's size and class are known already: it is placed
+        // now, as an xdg-shell window is at its first commit.
+        self.commit_toplevel(window);
+        self.schedule_render();
+    }
+
+    /// Stops showing the X11 window `surface`, unmapped or gone.
+    pub(crate) fn forget_x11_window(&mut self, surface: &X11Surface) {
+        if self
+            .xwayland
+            .as_mut()
+            .is_some_and(|server| server.forget_unmanaged(surface))
+        {
+            self.schedule_render();
+            return;
+        }
+        if let Some(server) = &mut self.xwayland {
+            server.untrack_shape(surface);
+            server.untrack_icon(surface);
+        }
+        if let Some(window) = self.toplevels.remove_x11(surface) {
+            self.window_manager.remove_window(window);
+            self.settle();
+            self.schedule_render();
+        }
+    }
+
+    /// Reads the X11 windows' icons that changed, and shows them.
+    pub(crate) fn xwayland_icons_changed(&mut self) {
+        let Some(server) = &mut self.xwayland else {
+            return;
+        };
+        let changed = server.follow_icons();
+        let toplevels = &self.toplevels;
+        let windows: Vec<WindowId> = self
+            .window_manager
+            .windows_top_down()
+            .map(Window::id)
+            .filter(|&window| {
+                toplevels
+                    .get(window)
+                    .and_then(Toplevel::x11)
+                    .is_some_and(|surface| changed.contains(&surface.window_id()))
+            })
+            .collect();
+        for window in windows {
+            self.commit_toplevel(window);
+        }
+        self.schedule_render();
+    }
+
+    /// Reads the X11 windows' shapes that changed, and draws again if any
+    /// did.
+    pub(crate) fn xwayland_shapes_changed(&mut self) {
+        let toplevels = &self.toplevels;
+        let windows: Vec<X11Surface> = self
+            .window_manager
+            .windows_top_down()
+            .filter_map(|window| toplevels.get(window.id())?.x11().cloned())
+            .collect();
+        let Some(server) = &mut self.xwayland else {
+            return;
+        };
+        let unmanaged: Vec<X11Surface> = server.unmanaged().cloned().collect();
+        let size_of = |id: u32| {
+            windows
+                .iter()
+                .chain(&unmanaged)
+                .find(|window| window.window_id() == id)
+                .map(|window| window.last_configure().size)
+        };
+        if server.follow_shapes(size_of) {
+            self.schedule_render();
+        }
+    }
+
+    /// Follows the X11 window `surface`'s title, class or decorations hint
+    /// changing.
+    pub(crate) fn x11_properties_changed(&mut self, surface: &X11Surface) {
+        if let Some(window) = self.toplevels.window_of_x11(surface) {
+            self.commit_toplevel(window);
+        }
+    }
+
+    /// Answers the X11 window `surface` asking to cover `asked`: a window
+    /// vaht does not manage yet goes where it asks; a managed floating one
+    /// takes the size it asks where it is; any other keeps its place.
+    pub(crate) fn answer_x11_configure(
+        &mut self,
+        surface: &X11Surface,
+        asked: Rectangle<i32, Logical>,
+    ) {
+        let Some(window) = self.toplevels.window_of_x11(surface) else {
+            if let Err(error) = surface.configure(asked) {
+                tracing::debug!(%error, "an X11 window could not be configured");
+            }
+            return;
+        };
+        let Some(managed) = self.window_manager.window(window) else {
+            return;
+        };
+        let area = if managed.placement().kind() == PlacementKind::Floating {
+            Rectangle::new(managed.content_area().loc, asked.size)
+        } else {
+            managed.content_area()
+        };
+        tracing::debug!(
+            x_window = surface.window_id(),
+            ?asked,
+            answer = ?area,
+            "an X11 window asks to be moved or resized"
+        );
+        // X expects an answer, even one that changes nothing.
+        if let Some(toplevel) = self.toplevels.get_mut(window) {
+            toplevel.answer(area);
+        }
+    }
+
+    /// Notes that the X server has the X11 window `surface`'s content at
+    /// `origin`; if the pointer is on it, tells the window where the pointer
+    /// is again, now that the X server agrees where the window is.
+    pub(crate) fn x11_position_confirmed(
+        &mut self,
+        surface: &X11Surface,
+        origin: Point<i32, Logical>,
+    ) {
+        let Some(window) = self.toplevels.window_of_x11(surface) else {
+            return;
+        };
+        let Some(toplevel) = self.toplevels.get_mut(window) else {
+            return;
+        };
+        toplevel.confirm_position(origin);
+        let own = toplevel.wl_surface();
+        let pointer = self
+            .seat
+            .get_pointer()
+            .expect("the seat gets a pointer at startup");
+        let is_pointed_at = own.is_some_and(|own| {
+            pointer.current_focus().as_ref() == Some(&own)
+                || pointer
+                    .grab_start_data()
+                    .and_then(|start| start.focus)
+                    .is_some_and(|(focus, _)| focus == own)
+        });
+        if is_pointed_at {
+            self.move_pointer_to(self.pointer_location(), InputTime::now());
+        }
+    }
+
+    /// Returns where the pointer goes during a drag of `window` that began
+    /// at `start`: for an X11 window dragged from its own surface (it asked
+    /// to move), its surface, relative to where the X server has it; none
+    /// for any other drag.
+    pub(crate) fn x11_drag_focus(
+        &self,
+        window: WindowId,
+        start: &GrabStartData<Self>,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let toplevel = self.toplevels.get(window)?;
+        toplevel.x11()?;
+        let surface = toplevel.wl_surface()?;
+        let (pressed, _) = start.focus.as_ref()?;
+        if *pressed != surface {
+            return None;
+        }
+        let placed = self.window_manager.window(window)?.surface_origin();
+        Some((surface, toplevel.pointer_origin(placed).to_f64()))
+    }
+
+    /// Passes the X11 window `surface`'s `request` on to the window manager.
+    pub(crate) fn honor_x11_request(&mut self, surface: &X11Surface, request: ClientRequest) {
+        if let Some(window) = self.toplevels.window_of_x11(surface) {
+            self.window_manager.honor(window, request);
+            self.settle();
+        }
+    }
+
+    /// Starts `drag` on the X11 window `surface`, as its program asks (its
+    /// own title bar dragged), while a button pressed on it is held.
+    pub(crate) fn start_x11_drag(&mut self, surface: &X11Surface, drag: WindowDrag) {
+        let x_window = surface.window_id();
+        tracing::debug!(x_window, ?drag, "an X11 window asks to be dragged");
+        let Some(window) = self.toplevels.window_of_x11(surface) else {
+            tracing::debug!(x_window, "not dragged: vaht does not manage it");
+            return;
+        };
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let Some(start) = pointer.grab_start_data() else {
+            tracing::debug!(x_window, "not dragged: no button is held");
+            return;
+        };
+        let is_on_window = start.focus.as_ref().is_some_and(|(focus, _)| {
+            self.toplevels
+                .get(window)
+                .is_some_and(|toplevel| toplevel.has_surface(focus))
+        });
+        if is_on_window {
+            self.start_window_grab(window, drag, start, SERIAL_COUNTER.next_serial());
+        } else {
+            tracing::debug!(
+                x_window,
+                "not dragged: the button held was pressed elsewhere"
+            );
+        }
+    }
+
+    /// Brings the X11 window `surface` forward, as its program asks, if
+    /// its focus-stealing rule allows: an X program moving between its own
+    /// windows (the one active is an X11 window) is asked for.
+    pub(crate) fn activate_x11_window(
+        &mut self,
+        surface: &X11Surface,
+        currently_active: Option<&X11Surface>,
+    ) {
+        let Some(window) = self.toplevels.window_of_x11(surface) else {
+            return;
+        };
+        let is_asked_for =
+            currently_active.is_some() && matches!(self.keyboard_focus, Some(FocusTarget::X11(_)));
+        let policy = self
+            .window_manager
+            .window(window)
+            .map_or(FocusStealing::Default, Window::focus_stealing);
+        if policy.honors(is_asked_for) {
+            self.window_manager.activate(window);
+            self.settle();
+        }
+    }
+
+    /// Tells Xwayland how the X11 windows are stacked, topmost first.
+    pub(crate) fn restack_x11_windows(&mut self) {
+        if self.xwayland.is_none() {
+            return;
+        }
+        let order: Vec<X11Surface> = self
+            .window_manager
+            .windows_top_down()
+            .filter_map(|window| self.toplevels.get(window.id())?.x11().cloned())
+            .collect();
+        if let Some(xwayland) = &mut self.xwayland {
+            xwayland.restack(&order);
+        }
+    }
+
+    /// Returns the focus an X program's keyboard grab of its window's
+    /// `surface` holds the keyboard on: the window, if it has the keyboard
+    /// now; a window in the background cannot take it.
+    pub(crate) fn x11_keyboard_grab_target(&self, surface: &WlSurface) -> Option<FocusTarget> {
+        self.keyboard_focus
+            .clone()
+            .filter(|focus| matches!(focus, FocusTarget::X11(_)))
+            .filter(|focus| focus.surface().as_ref() == Some(surface))
+    }
+}
