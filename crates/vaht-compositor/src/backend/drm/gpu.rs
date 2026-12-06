@@ -72,6 +72,30 @@ const COLOR_FORMATS: [Fourcc; 4] = [
     Fourcc::Argb8888,
 ];
 
+/// Why a GPU could not be opened.
+#[derive(Debug, thiserror::Error)]
+enum OpenDeviceError {
+    /// The device is not a DRM device.
+    #[error("not a DRM device")]
+    NotDrm(#[source] smithay::backend::drm::DrmError),
+
+    /// The device has no GBM.
+    #[error("no GBM")]
+    NoGbm(#[source] std::io::Error),
+
+    /// The device cannot render, and no other GPU is there to render for it.
+    #[error("it cannot render, and there is no primary GPU to render for it")]
+    NothingToRenderWith,
+
+    /// The device's renderer could not be made.
+    #[error("no renderer")]
+    NoRenderer(#[source] Box<dyn std::error::Error + Send + Sync>),
+
+    /// The device's events could not be registered with the event loop.
+    #[error("its events cannot be registered")]
+    Register(#[source] calloop::Error),
+}
+
 /// What the render thread is started with.
 pub(crate) struct DrmStart {
     /// The GPU that composes, by its primary node.
@@ -213,14 +237,18 @@ impl DrmGpu {
                 self.announce(events);
             }
             Err(error) => {
-                tracing::warn!(error, path = %path.display(), "a GPU is not used");
+                tracing::warn!(
+                    error = log_fields::error_chain(&error),
+                    path = %path.display(),
+                    "a GPU is not used"
+                );
             }
         }
     }
 
     /// Opens the GPU `node`: its display side, and its renderer if it can
     /// render.
-    fn open_device(&mut self, node: DrmNode, fd: DrmDeviceFd) -> Result<(), String> {
+    fn open_device(&mut self, node: DrmNode, fd: DrmDeviceFd) -> Result<(), OpenDeviceError> {
         // Smithay can blank every connector, plane and CRTC with one atomic
         // commit as it opens the device. On NVIDIA's driver that commit took
         // ten seconds with three screens lit (the console's), and none of
@@ -231,14 +259,13 @@ impl DrmGpu {
         // the first commits do not clear.
         let reset = std::env::var_os("VAHT_RESET_DISPLAYS").is_some();
         let started = Instant::now();
-        let (drm, notifier) = DrmDevice::new(fd.clone(), reset)
-            .map_err(|error| format!("not a DRM device: {error}"))?;
+        let (drm, notifier) = DrmDevice::new(fd.clone(), reset).map_err(OpenDeviceError::NotDrm)?;
         tracing::info!(
             elapsed_milliseconds = log_fields::milliseconds(started.elapsed()),
             reset,
             "the display device is open"
         );
-        let gbm = GbmDevice::new(fd).map_err(|error| format!("no GBM: {error}"))?;
+        let gbm = GbmDevice::new(fd).map_err(OpenDeviceError::NoGbm)?;
         let render_node = self.add_renderer(node, &gbm);
         let allocator = match render_node {
             Some(_) => GbmAllocator::new(
@@ -249,13 +276,13 @@ impl DrmGpu {
                 .devices
                 .get(&self.primary_gpu)
                 .map(|primary| primary.manager.allocator().clone())
-                .ok_or("it cannot render, and there is no primary GPU to render for it")?,
+                .ok_or(OpenDeviceError::NothingToRenderWith)?,
         };
         let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
         let render_formats: FormatSet = self
             .gpus
             .single_renderer(&render_node.unwrap_or(self.primary_render_node))
-            .map_err(|error| format!("no renderer: {error}"))?
+            .map_err(|error| OpenDeviceError::NoRenderer(Box::new(error)))?
             .as_mut()
             .egl_context()
             .dmabuf_render_formats()
@@ -291,7 +318,7 @@ impl DrmGpu {
                 DrmEvent::Error(error) => tracing::warn!(%error, gpu = %node, "GPU error"),
             },
         )
-        .map_err(|error| format!("its events cannot be registered: {}", error.error))?;
+        .map_err(|error| OpenDeviceError::Register(error.error))?;
         tracing::info!(gpu = %node, ?quirks, "GPU opened");
         self.devices.insert(
             node,

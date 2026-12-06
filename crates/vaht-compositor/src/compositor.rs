@@ -1426,7 +1426,10 @@ impl Compositor {
         }
         match InputEmulation::start(&self.loop_handle, &self.ledger) {
             Ok(emulation) => self.input_emulation = Some(emulation),
-            Err(error) => tracing::warn!(error, "no input emulation for X programs"),
+            Err(error) => tracing::warn!(
+                error = log_fields::error_chain(&error),
+                "no input emulation for X programs"
+            ),
         }
         let socket = self.input_emulation.as_ref().map(InputEmulation::socket);
         match XwaylandServer::start(

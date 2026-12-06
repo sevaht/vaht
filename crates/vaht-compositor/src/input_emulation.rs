@@ -137,6 +137,19 @@ pub(crate) struct InputEmulation {
     _listener: EventSource<Compositor>,
 }
 
+/// Why input emulation could not start.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum InputEmulationError {
+    /// The socket could not be made: there is no runtime directory, or it
+    /// is not writable.
+    #[error("the socket cannot be made")]
+    Bind(#[source] eis::BindError),
+
+    /// The socket's listener could not be registered with the event loop.
+    #[error("the socket cannot be registered")]
+    Register(#[source] calloop::Error),
+}
+
 impl InputEmulation {
     /// Listens on a socket in `XDG_RUNTIME_DIR` for Xwayland, on `handle`'s
     /// loop.
@@ -148,8 +161,8 @@ impl InputEmulation {
     pub(crate) fn start(
         handle: &LoopHandle<'static, Compositor>,
         ledger: &ResourceLedger,
-    ) -> Result<Self, String> {
-        let listener = eis::Listener::bind_auto().map_err(|error| error.to_string())?;
+    ) -> Result<Self, InputEmulationError> {
+        let listener = eis::Listener::bind_auto().map_err(InputEmulationError::Bind)?;
         let socket = listener.path().to_path_buf();
         let source = EventSource::insert(
             handle,
@@ -160,7 +173,7 @@ impl InputEmulation {
                 Ok(PostAction::Continue)
             },
         )
-        .map_err(|error| error.error.to_string())?;
+        .map_err(|error| InputEmulationError::Register(error.error))?;
         tracing::info!(socket = %socket.display(), "input emulation listening");
         Ok(Self {
             socket,

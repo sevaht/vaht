@@ -117,7 +117,7 @@ pub(crate) struct ItemRead {
 #[derive(Debug)]
 pub(crate) enum TrayEvent {
     /// The tray is on the bus, or could not get there.
-    Connected(Result<TrayConnection, String>),
+    Connected(Result<TrayConnection, zbus::Error>),
     /// An item registered.
     Registered(ItemAddress),
     /// An item left.
@@ -137,10 +137,10 @@ pub(crate) enum TrayEvent {
         /// The item.
         address: ItemAddress,
         /// What was read of it, or why it could not be.
-        properties: Result<ItemRead, String>,
+        properties: Result<ItemRead, zbus::Error>,
     },
     /// A call to an item, or to the watcher, failed.
-    CallFailed(String),
+    CallFailed(zbus::Error),
     /// An item's menu was read, to show.
     MenuRead(TrayMenu),
     /// Something done, with nothing to tell.
@@ -225,13 +225,8 @@ impl<State: 'static> Tray<State> {
             })
             .map_err(|error| error.error)?;
         let watcher = Watcher::new(events.clone());
-        let connected = scheduler.schedule(async move {
-            TrayEvent::Connected(
-                Self::connect(&bus, watcher)
-                    .await
-                    .map_err(|error| error.to_string()),
-            )
-        });
+        let connected = scheduler
+            .schedule(async move { TrayEvent::Connected(Self::connect(&bus, watcher).await) });
         if connected.is_err() {
             tracing::warn!("the tray could not start");
         }
@@ -318,10 +313,7 @@ impl<State: 'static> Tray<State> {
                 (called, ..) => called.map(|()| TrayEvent::Done),
             }
         };
-        self.schedule(async move {
-            call.await
-                .unwrap_or_else(|error: zbus::Error| TrayEvent::CallFailed(error.to_string()))
-        });
+        self.schedule(async move { call.await.unwrap_or_else(TrayEvent::CallFailed) });
     }
 
     /// Reads the menu of the item `key` at `menu` (its connection and its
@@ -370,10 +362,8 @@ impl<State: 'static> Tray<State> {
                 .await
         };
         self.schedule(async move {
-            call.await.map_or_else(
-                |error: zbus::Error| TrayEvent::CallFailed(error.to_string()),
-                |()| TrayEvent::Done,
-            )
+            call.await
+                .map_or_else(TrayEvent::CallFailed, |()| TrayEvent::Done)
         });
     }
 
@@ -441,7 +431,7 @@ impl<State: 'static> Tray<State> {
     fn take_properties(
         &mut self,
         address: ItemAddress,
-        properties: Result<ItemRead, String>,
+        properties: Result<ItemRead, zbus::Error>,
     ) -> bool {
         let ItemRead {
             owner,
@@ -488,10 +478,9 @@ impl<State: 'static> Tray<State> {
         {
             let name = name.to_owned();
             self.schedule(async move {
-                Self::unlist(&connection, &name).await.map_or_else(
-                    |error| TrayEvent::CallFailed(error.to_string()),
-                    |()| TrayEvent::Done,
-                )
+                Self::unlist(&connection, &name)
+                    .await
+                    .map_or_else(TrayEvent::CallFailed, |()| TrayEvent::Done)
             });
         }
         self.items.len() != before
@@ -503,9 +492,7 @@ impl<State: 'static> Tray<State> {
             return;
         };
         self.schedule(async move {
-            let properties = Self::read(&connection, &address)
-                .await
-                .map_err(|error| error.to_string());
+            let properties = Self::read(&connection, &address).await;
             TrayEvent::Fetched {
                 address,
                 properties,
