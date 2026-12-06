@@ -369,7 +369,9 @@ impl GpuDevice {
         // Every mode the monitor offers, so a program that arranges outputs
         // (wdisplays, wlr-randr) can offer them all.
         ConnectedOutput::advertise_modes(&output, &connector);
-        output.set_preferred(output_mode);
+        // The monitor's own preferred mode, not the one wanted now: the
+        // layout falls back on it when no mode is asked for.
+        output.set_preferred(ConnectedOutput::preferred_mode_of(&connector).unwrap_or(output_mode));
         output.change_current_state(Some(output_mode), None, None, None);
         let planes = self.manager.device().planes(&crtc).ok().map(|mut planes| {
             if !self.quirks.allows_overlay_planes {

@@ -164,13 +164,23 @@ impl ConnectedOutput {
         }
     }
 
+    /// Returns the mode the monitor itself prefers, whatever mode is wanted.
+    ///
+    /// The output advertises it as its preferred mode, and the render thread
+    /// chooses it when no mode is asked for, so the layout is made with the
+    /// size the monitor will really be in.
+    pub(in crate::backend::drm) fn preferred_mode_of(
+        connector: &connector::Info,
+    ) -> Option<OutputModeInfo> {
+        let (index, _) = plan::choose_mode(&Self::modes_of(connector), None)?;
+        Some(OutputModeInfo::from(connector.modes()[index]))
+    }
+
     /// Notes the monitor's preferred mode anew (its EDID arrived late).
     pub(in crate::backend::drm) fn set_preferred_mode(&self) {
-        let modes = Self::modes_of(&self.connector);
         Self::advertise_modes(&self.output, &self.connector);
-        if let Some((index, _)) = plan::choose_mode(&modes, None) {
-            self.output
-                .set_preferred(OutputModeInfo::from(self.connector.modes()[index]));
+        if let Some(preferred) = Self::preferred_mode_of(&self.connector) {
+            self.output.set_preferred(preferred);
         }
     }
 
