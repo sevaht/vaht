@@ -24,10 +24,10 @@ path = "src/bin/vaht-dialog.rs"
 anyhow.workspace = true
 eframe.workspace = true
 serde_json.workspace = true
-vaht-dialog = { path = "../vaht-dialog" }
-vaht-ipc = { path = "../vaht-ipc" }
-vaht-settings-model = { path = "../vaht-settings-model" }
-vaht-ui = { path = "../vaht-ui" }
+vaht-dialog.workspace = true
+vaht-ipc.workspace = true
+vaht-settings-model.workspace = true
+vaht-ui.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true

@@ -670,7 +670,7 @@ mod tests {
     }
 
     #[test]
-    fn my_taskbar_scrolling_cycles_in_opening_order() {
+    fn scrolling_the_toolbar_cycles_windows_in_opening_order_and_reports_what_it_drops() {
         let translated = FluxboxCommand("PrevWindow {static groups} (iconhidden=no)")
             .to_vaht()
             .expect("translated");

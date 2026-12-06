@@ -20,34 +20,55 @@ publish = false
 # Every dependency's version is chosen once, here (P5); crates name them with
 # `dependency.workspace = true`.
 [workspace.dependencies]
+# Error context in the programs' `main`, where a failure is only reported.
 anyhow = "1"
 # The version Smithay uses, so the two unify into one event loop type.
 calloop = { version = "0.14.5", features = ["executor", "signals"] }
+# The command lines of `vaht` and its helpers.
 clap = { version = "4", features = ["derive", "env"] }
+# Shell completions, generated from the command line's definition.
 clap_complete = "4"
+# The man page, generated from the command line's definition.
 clap_mangen = "0.3"
+# Text shaping and layout for titles, menus and the taskbar.
 cosmic-text = "0.19"
-# `StreamExt`, to read D-Bus signal streams; zbus already depends on it.
 # The settings window's toolkit: Wayland only (no `x11`), OpenGL rather than
 # wgpu, AccessKit for screen readers, system fonts for the glyphs the bundled
 # ones lack.
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "system_fonts", "wayland"] }
-# Tests the window without a display, through AccessKit's tree.
-egui_kittest = { version = "0.38", features = ["snapshot"] }
+# Tests the settings window without a display, through AccessKit's tree.
+egui_kittest = "0.38"
+# `StreamExt`, to read D-Bus signal streams; zbus already depends on it.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# Raster images (wallpapers, icons) in every common format, chosen by their
+# contents; no encoders or threads, which vaht does not need.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
+# Dates and time zones, for screenshot file names and logs.
 jiff = "1"
+# What smithay-drm-extras parses EDIDs with; named only to turn on the
+# libdisplay-info 0.3 API (HDR metadata, colorimetry) the system has.
+libdisplay-info = { version = "0.3.0", features = ["v0_3"] }
 # What cosmic-text logs through; the upstream probes read it.
 log = "0.4"
+# Signals, inotify, poll and sockets, as safe wrappers.
 nix = { version = "0.32", features = ["inotify", "poll", "process", "signal", "socket", "time"] }
+# What vaht's own process uses (memory, descriptors), for the resource ledger.
 procfs = { version = "0.18", default-features = false }
+# Property tests, for invariants over many inputs.
 proptest = "1"
+# Window rule patterns and the desktop file and style parsers.
 regex = "1"
+# The libei side of input emulation for Xwayland and portals.
 reis = { version = "0.7", features = ["calloop"] }
+# Application icons drawn as SVG; no text or fonts, which icons do not need.
+resvg = { version = "0.50", default-features = false, features = ["raster-images"] }
+# Table tests; no default features, as the async runtime is not needed.
 rstest = { version = "0.29", default-features = false }
 # The IPC protocol's JSON Schema, from its message types.
 # preserve_order: a schema lists its properties as the code declares them, which
 # is the order the settings window shows them in.
 schemars = { version = "1.0", features = ["preserve_order"] }
+# Reading and writing every configuration and protocol type.
 serde = { version = "1", features = ["derive"] }
 # The IPC protocol's messages: one JSON value per line.
 # preserve_order: the settings window shows a schema's properties in the order
@@ -63,44 +84,50 @@ serde_path_to_error = "0.1"
 # 2026-12-02; the newest release on crates.io was still 0.7.0). Switch to a
 # release when one has what vaht uses.
 smithay = { version = "0.7.0", git = "https://github.com/Smithay/smithay", rev = "ae6921bbbf464ae90122f0c184e95e89093a4257", default-features = false, features = ["backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "renderer_multi", "renderer_pixman", "wayland_frontend", "xwayland", "backend_libei"] }
-# Connectors appearing and going, and what their monitors' EDID says.
-smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "ae6921bbbf464ae90122f0c184e95e89093a4257" }
-# What smithay-drm-extras parses EDIDs with; named only to turn on the
-# libdisplay-info 0.3 API (HDR metadata, colorimetry) the system has.
-libdisplay-info = { version = "0.3.0", features = ["v0_3"] }
 # Test clients and the dialogs. No default features here: the dialogs ask
 # for the event loop and keymap code they need, test clients need neither.
 smithay-client-toolkit = { version = "0.21", default-features = false }
+# Connectors appearing and going, and what their monitors' EDID says.
+smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "ae6921bbbf464ae90122f0c184e95e89093a4257" }
+# Enumerating and naming variants of the closed sets of settings.
 strum = { version = "0.28", features = ["derive"] }
+# Temporary directories in tests, and atomic writes of files.
 tempfile = "3"
+# The error types of the libraries (R-E1).
 thiserror = "2"
+# The software rasterizer the frames, menus and panels are drawn with.
 tiny-skia = { version = "0.12", features = ["png-format"] }
-# Raster images (wallpapers, icons) in every common format, chosen by their
-# contents; no encoders or threads, which vaht does not need.
-image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
-# Application icons drawn as SVG; no text or fonts, which icons do not need.
-resvg = { version = "0.50", default-features = false, features = ["raster-images"] }
+# Reading the configuration files.
 toml = "1"
+# Editing the configuration files while keeping their comments and layout.
+toml_edit = "0.25"
+# Structured logging everywhere (GENERAL E9).
+tracing = "0.1"
+# The rotating log file.
+tracing-appender = "0.2"
+# Logging to the systemd journal.
+tracing-journald = "0.3"
+# Filtering and formatting what `tracing` records.
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # X11 windows' shapes, for vaht and the X11 test client.
 x11rb = { version = "0.14", features = ["shape", "xtest"] }
 # Pointer pictures from the xcursor theme, on outputs vaht draws the pointer on.
 xcursor = "0.3"
-toml_edit = "0.25"
-tracing = "0.1"
-tracing-appender = "0.2"
-tracing-journald = "0.3"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# The XDG base directories, for a Linux-only program (RUST.md §11).
+xdg = "3"
 # D-Bus: system services (timedated) and, later, the tray. Its own runtime
 # (the default) keeps tokio out; vaht polls its futures on the event loop.
 zbus = "6.2"
+
+# The workspace's own crates.
+vaht-audio = { path = "crates/vaht-audio" }
 vaht-compositor = { path = "crates/vaht-compositor" }
 vaht-dialog = { path = "crates/vaht-dialog" }
 vaht-import = { path = "crates/vaht-import" }
-vaht-audio = { path = "crates/vaht-audio" }
 vaht-ipc = { path = "crates/vaht-ipc" }
-vaht-ui = { path = "crates/vaht-ui" }
+vaht-settings-model = { path = "crates/vaht-settings-model" }
 vaht-test-support = { path = "crates/vaht-test-support" }
-xdg = "3"
+vaht-ui = { path = "crates/vaht-ui" }
 
 # Dev builds keep only file and line tables for vaht's own crates, and no
 # debug info for dependencies: enough for backtraces, and it keeps each

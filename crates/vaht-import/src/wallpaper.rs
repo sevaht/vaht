@@ -210,7 +210,7 @@ command -v dunst &>/dev/null && dunst &>dunst.log &
 ";
 
     #[test]
-    fn my_swaybg_line_is_found() {
+    fn a_swaybg_line_in_the_startup_script_is_found_with_its_image_and_fit() {
         assert_eq!(
             StartupWallpaper::find(MY_STARTUP),
             Some(StartupWallpaper {

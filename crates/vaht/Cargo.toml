@@ -40,7 +40,7 @@ rstest.workspace = true
 serde_json.workspace = true
 smithay.workspace = true
 tempfile.workspace = true
-vaht-settings-model = { path = "../vaht-settings-model" }
+vaht-settings-model.workspace = true
 vaht-test-support.workspace = true
 
 [lints]

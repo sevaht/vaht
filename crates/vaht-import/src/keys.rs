@@ -363,7 +363,7 @@ Left = "move -10 0"
     }
 
     #[test]
-    fn my_keys_convert() {
+    fn a_keys_file_converts_into_bindings_and_mouse_tables() {
         let mut report = Report::default();
         let document = KeysFile::new(Path::new("keys"), KEYS).convert(&mut report);
         let expected = r#"[keys]

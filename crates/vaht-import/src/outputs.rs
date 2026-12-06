@@ -218,7 +218,7 @@ session.output.eDP-1.enabled:\tfalse
 ";
 
     #[test]
-    fn my_outputs_convert() {
+    fn per_output_resources_convert_into_outputs_with_modes_and_positions() {
         let mut resources = Resources::parse(Path::new("init"), INIT);
         let mut report = Report::default();
         let outputs = OutputResources::convert(&mut resources, &mut report);

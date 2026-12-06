@@ -394,7 +394,7 @@ mod tests {
 ";
 
     #[test]
-    fn my_apps_convert() {
+    fn an_apps_file_converts_into_one_rule_per_group_with_its_settings() {
         let mut report = Report::default();
         let document = AppsFile::new(Path::new("apps"), APPS).convert(&mut report);
         assert_eq!(
