@@ -71,6 +71,7 @@ use vaht_ui::Typesetter;
 use crate::backend::{
     Backend, BackendChoice, BackendError, OutputEvent, PendingCapture, TopWindow, virtual_terminal,
 };
+use crate::log_fields;
 use std::collections::HashMap;
 
 use crate::backend::{FrameReport, Readiness, RenderError, RenderPass};
@@ -123,6 +124,7 @@ use crate::picker::Pick;
 use crate::pointer_lock::{self, PointerHold};
 use crate::presentation::{PresentationQueue, PresentationTicket};
 use crate::protocols::{OutputControls, ProtocolStates};
+use crate::rate_limit::RateLimit;
 use crate::render::{OutputKey, RenderEvent};
 use crate::render_failures::{FailureResponse, RenderFailures};
 use crate::resources::{self, ResourceKind, ResourceLedger};
@@ -157,6 +159,13 @@ use smithay::xwayland::{X11Surface, X11Wm};
 /// The script in the configuration directory that vaht runs once when it
 /// starts, for the session's services and tray programs.
 const AUTOSTART_SCRIPT: &str = "autostart";
+
+thread_local! {
+    /// Lets a frame that took long to prepare be warned of once a second,
+    /// counting those left out.
+    static SLOW_FRAMES: Cell<RateLimit> =
+        const { Cell::new(RateLimit::new(Duration::from_secs(1))) };
+}
 
 /// Where the autostart programs are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -407,7 +416,7 @@ impl Compositor {
         compositor.backend.prepare_to_let_go();
         drop(compositor);
         tracing::info!(
-            took_milliseconds = u64::try_from(letting_go.elapsed().as_millis()).unwrap_or(u64::MAX),
+            took_milliseconds = log_fields::milliseconds(letting_go.elapsed()),
             "let go of the outputs and the GPU"
         );
         Ok(())
@@ -467,13 +476,12 @@ impl Compositor {
         }
         let total = started.elapsed();
         if total >= event_source::hold::LIMIT {
-            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
             tracing::warn!(
-                total_milliseconds = millis(total),
-                clients_milliseconds = millis(clients_dispatched),
+                total_milliseconds = log_fields::milliseconds(total),
+                clients_milliseconds = log_fields::milliseconds(clients_dispatched),
                 slowest_client = %self.describe_slowest_client(handled),
-                releasing_milliseconds = millis(released),
-                other_milliseconds = millis(
+                releasing_milliseconds = log_fields::milliseconds(released),
+                other_milliseconds = log_fields::milliseconds(
                     total
                         .saturating_sub(clients_dispatched)
                         .saturating_sub(released)
@@ -829,7 +837,7 @@ impl Compositor {
         let started = Instant::now();
         let loaded = Config::load_lenient(source.directory(), &SettingOverrides::default(), None);
         tracing::info!(
-            elapsed_milliseconds = started.elapsed().as_millis(),
+            elapsed_milliseconds = log_fields::milliseconds(started.elapsed()),
             "the configuration is read"
         );
         Self::log_problems(&loaded.problems);
@@ -2071,13 +2079,15 @@ impl Compositor {
         self.toplevel_management.follow(facts, &self.display_handle);
         tracing::trace!("frame drawn");
         let total = started.elapsed();
-        if total >= event_source::hold::LIMIT {
-            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+        if total >= event_source::hold::LIMIT
+            && let Some(skipped) = RateLimit::note_in(&SLOW_FRAMES, Instant::now())
+        {
             tracing::warn!(
-                preparing_milliseconds = millis(prepared),
-                backend_milliseconds = millis(backend_took),
-                copying_milliseconds = millis(copying),
-                other_milliseconds = millis(
+                skipped,
+                preparing_milliseconds = log_fields::milliseconds(prepared),
+                backend_milliseconds = log_fields::milliseconds(backend_took),
+                copying_milliseconds = log_fields::milliseconds(copying),
+                other_milliseconds = log_fields::milliseconds(
                     total
                         .saturating_sub(prepared)
                         .saturating_sub(backend_took)

@@ -39,7 +39,9 @@ use super::plan::{GpuQuirks, Rescan};
 use crate::backend::{BackendError, OutputEvent, RenderError};
 use crate::capture::{self, CaptureError};
 use crate::config::OutputSettings;
+use crate::debug_hooks::DebugHooks;
 use crate::event_source::{EventSource, Timer};
+use crate::log_fields;
 use crate::mailbox::Mailbox;
 use crate::presentation::PresentationTickets;
 use crate::render::thread::RenderWork;
@@ -232,7 +234,7 @@ impl DrmGpu {
         let (drm, notifier) = DrmDevice::new(fd.clone(), reset)
             .map_err(|error| format!("not a DRM device: {error}"))?;
         tracing::info!(
-            elapsed_milliseconds = started.elapsed().as_millis(),
+            elapsed_milliseconds = log_fields::milliseconds(started.elapsed()),
             reset,
             "the display device is open"
         );
@@ -667,9 +669,7 @@ impl DrmGpu {
             HashMap::new()
         };
         if let Some(stall) = self.stall.take() {
-            tracing::warn!(stall_milliseconds = stall.as_millis(), "render stall begun");
-            std::thread::sleep(stall);
-            tracing::warn!("render stall ended");
+            DebugHooks::stall_for(stall);
         }
         let primary = self.primary_render_node;
         let mut failure = None;

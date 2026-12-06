@@ -8,6 +8,8 @@
 
 use std::time::{Duration, Instant};
 
+use crate::rate_limit::RateLimit;
+
 /// When a frame was asked for and when its pictures arrived: the render
 /// thread's part of the clock.
 #[derive(Debug, Clone, Copy)]
@@ -53,42 +55,26 @@ impl Lateness {
     }
 }
 
-/// Keeps late frames from filling the log: one is logged at a time, with
-/// how many were left out since.
-#[derive(Debug, Default)]
-pub(super) struct LateLog {
-    /// When one was last logged.
-    last: Option<Instant>,
-    /// How many were left out since.
-    skipped: u32,
-}
-
-impl LateLog {
-    /// The shortest time between two lines.
-    const GAP: Duration = Duration::from_secs(1);
-
-    /// Notes a late frame at `now`; returns how many were left out since the
-    /// last line if this one is to be logged.
-    pub(super) fn note(&mut self, now: Instant) -> Option<u32> {
-        if self
-            .last
-            .is_some_and(|last| now.saturating_duration_since(last) < Self::GAP)
-        {
-            self.skipped += 1;
-            return None;
-        }
-        self.last = Some(now);
-        Some(std::mem::take(&mut self.skipped))
-    }
-}
-
 /// One output's watch for late frames.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct LateWatch {
     /// Since when a frame has been due, if one is.
     due_since: Option<Instant>,
-    /// Keeps late frames from filling the log.
-    pub(super) log: LateLog,
+    /// Keeps late frames from filling the log: one a second.
+    pub(super) log: RateLimit,
+    /// Keeps frames that took long to compose from filling the log: one a
+    /// second.
+    pub(super) slow_frame_log: RateLimit,
+}
+
+impl Default for LateWatch {
+    fn default() -> Self {
+        Self {
+            due_since: None,
+            log: RateLimit::new(Duration::from_secs(1)),
+            slow_frame_log: RateLimit::new(Duration::from_secs(1)),
+        }
+    }
 }
 
 impl LateWatch {
@@ -147,16 +133,5 @@ mod tests {
         watch.note_due(start + ms(5));
         assert_eq!(watch.take_due(), Some(start));
         assert_eq!(watch.take_due(), None);
-    }
-
-    #[test]
-    fn only_one_late_frame_a_second_is_logged_with_the_count_left_out() {
-        let start = Instant::now();
-        let mut log = LateLog::default();
-        assert_eq!(log.note(start), Some(0));
-        assert_eq!(log.note(start + ms(100)), None);
-        assert_eq!(log.note(start + ms(900)), None);
-        assert_eq!(log.note(start + ms(1000)), Some(2));
-        assert_eq!(log.note(start + ms(2500)), Some(0));
     }
 }

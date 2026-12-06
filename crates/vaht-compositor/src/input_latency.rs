@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 
 use smithay::backend::input::InputTime;
 
+use crate::log_fields;
 use crate::presentation;
+use crate::rate_limit::RateLimit;
 
 /// How long input may wait unremarked: more than a frame, less than a key
 /// press.
@@ -29,8 +31,8 @@ const IMPLAUSIBLE: Duration = Duration::from_secs(10);
 pub(crate) const TRACE_TARGET: &str = "vaht_compositor::input_latency::trace";
 
 thread_local! {
-    /// When a late event was last warned of, and how many came since.
-    static LAST: Cell<Option<(Instant, u32)>> = const { Cell::new(None) };
+    /// Lets a late event be warned of once a second, counting those left out.
+    static LIMIT: Cell<RateLimit> = const { Cell::new(RateLimit::new(EVERY)) };
 }
 
 /// Notes that the key or button `code` (`is_down` or released) that the
@@ -42,33 +44,19 @@ pub(crate) fn note(kind: &'static str, code: u32, is_down: bool, time: InputTime
         kind,
         code,
         is_down,
-        waited_milliseconds = u64::try_from(waited.as_millis()).unwrap_or(u64::MAX),
+        waited_milliseconds = log_fields::milliseconds(waited),
         "input taken up"
     );
     if waited < LATE || waited > IMPLAUSIBLE {
         return;
     }
-    let now = Instant::now();
-    let skipped = LAST.with(|last| match last.get() {
-        Some((then, skipped)) if now.duration_since(then) < EVERY => {
-            last.set(Some((then, skipped + 1)));
-            None
-        }
-        Some((_, skipped)) => {
-            last.set(Some((now, 0)));
-            Some(skipped)
-        }
-        None => {
-            last.set(Some((now, 0)));
-            Some(0)
-        }
-    });
+    let skipped = RateLimit::note_in(&LIMIT, Instant::now());
     if let Some(skipped) = skipped {
         tracing::warn!(
             kind,
             is_down,
             thread = std::thread::current().name(),
-            waited_milliseconds = u64::try_from(waited.as_millis()).unwrap_or(u64::MAX),
+            waited_milliseconds = log_fields::milliseconds(waited),
             also_late_since_last = skipped,
             "input waited for vaht"
         );

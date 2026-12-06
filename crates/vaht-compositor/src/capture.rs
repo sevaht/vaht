@@ -35,6 +35,7 @@ use crate::Compositor;
 use crate::backend::Readiness;
 use crate::color::ImageDescription;
 use crate::layers::LayerMaps;
+use crate::log_fields;
 use crate::readback::{GlAccess, GlTarget, PixelBuffer};
 use crate::resources::{ResourceKind, Tracked};
 use crate::scene::{
@@ -278,7 +279,7 @@ where
         tracing::warn!(
             width,
             height,
-            took_milliseconds = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+            took_milliseconds = log_fields::milliseconds(took),
             "reading a capture's pixels was slow"
         );
     }

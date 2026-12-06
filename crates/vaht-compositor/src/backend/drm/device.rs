@@ -45,6 +45,7 @@ use crate::color::ImageDescription;
 use crate::config::{HdrRequest, OutputMode, OutputSettings, Vrr};
 use crate::event_source::{EventSource, Timer};
 use crate::gamma::GammaRamps;
+use crate::log_fields;
 use crate::outputs::{Outputs, OwnedIdentity};
 use crate::presentation::{self, FrameShown, PresentationTicket, PresentationTickets};
 use crate::render::{DrawnOutput, OutputKey};
@@ -1069,15 +1070,14 @@ impl Screen {
         let Some(skipped) = self.late_watch.log.note(Instant::now()) else {
             return;
         };
-        let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
         tracing::warn!(
             output = self.output.name(),
-            late_milliseconds = millis(lateness.total()),
-            interval_milliseconds = millis(interval),
-            before_asking_milliseconds = millis(lateness.before_asking),
-            waiting_for_pictures_milliseconds = millis(lateness.waiting_for_pictures),
-            drawing_and_queueing_milliseconds = millis(lateness.drawing_and_queueing),
-            drawing_began_ms_ago = millis(started.elapsed()),
+            late_milliseconds = log_fields::milliseconds(lateness.total()),
+            interval_milliseconds = log_fields::milliseconds(interval),
+            before_asking_milliseconds = log_fields::milliseconds(lateness.before_asking),
+            waiting_for_pictures_milliseconds = log_fields::milliseconds(lateness.waiting_for_pictures),
+            drawing_and_queueing_milliseconds = log_fields::milliseconds(lateness.drawing_and_queueing),
+            drawing_began_milliseconds_ago = log_fields::milliseconds(started.elapsed()),
             scanout = ?self.scanout,
             skipped,
             "a frame was sent to the monitor late: a refresh showed the earlier frame again"
@@ -1135,13 +1135,15 @@ impl Screen {
                 self.note_lateness(Lateness::of(due_since, timing, Instant::now()), started);
             }
         }
-        if started.elapsed() >= crate::event_source::hold::LIMIT {
-            let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+        if started.elapsed() >= crate::event_source::hold::LIMIT
+            && let Some(skipped) = self.late_watch.slow_frame_log.note(Instant::now())
+        {
             tracing::warn!(
                 output = self.output.name(),
-                gathering_milliseconds = millis(gathered),
-                drawing_milliseconds = millis(drawn.saturating_sub(gathered)),
-                queueing_milliseconds = millis(queued),
+                skipped,
+                gathering_milliseconds = log_fields::milliseconds(gathered),
+                drawing_milliseconds = log_fields::milliseconds(drawn.saturating_sub(gathered)),
+                queueing_milliseconds = log_fields::milliseconds(queued),
                 is_changed,
                 elements = elements.len(),
                 ?scanout_before,

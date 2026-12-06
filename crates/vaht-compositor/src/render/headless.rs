@@ -18,6 +18,7 @@ use super::{
 };
 use crate::backend::{BackendError, RenderError};
 use crate::capture::{self, CaptureError};
+use crate::debug_hooks::DebugHooks;
 use crate::event_source::Timer;
 use crate::mailbox::Mailbox;
 use crate::presentation::{self, FrameCounter, PresentationTickets};
@@ -194,9 +195,7 @@ impl HeadlessRenderer {
             .picture
             .realize(&mut Realizer::new(renderer, &mut output.caches));
         if let Some(stall) = self.stall.take() {
-            tracing::warn!(stall_milliseconds = stall.as_millis(), "render stall begun");
-            std::thread::sleep(stall);
-            tracing::warn!("render stall ended");
+            DebugHooks::stall_for(stall);
         }
         let view = input.view;
         let tracker = match &mut output.tracker {

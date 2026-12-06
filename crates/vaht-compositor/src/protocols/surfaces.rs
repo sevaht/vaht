@@ -22,6 +22,7 @@ use smithay::xwayland::XWaylandClientData;
 
 use crate::Compositor;
 use crate::client::ClientState;
+use crate::rate_limit::RateLimit;
 
 impl CompositorHandler for Compositor {
     fn compositor_state(&mut self) -> &mut CompositorState {
@@ -86,12 +87,13 @@ impl Compositor {
     /// what it asks. Told at most once in ten seconds, as such a client may
     /// do it every frame.
     fn note_buffer_without_toplevel(&self, surface: &WlSurface) {
-        thread_local! {
-            /// When one was last told.
-            static LAST: std::cell::Cell<Option<std::time::Instant>> =
-                const { std::cell::Cell::new(None) };
-        }
+        /// The most often a client is told of it.
         const EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+        thread_local! {
+            /// Lets one be warned of once in ten seconds.
+            static LIMIT: std::cell::Cell<RateLimit> =
+                const { std::cell::Cell::new(RateLimit::new(EVERY)) };
+        }
         let is_unconfigured_buffer = with_states(surface, |states| {
             let attaches_buffer = matches!(
                 states
@@ -122,14 +124,9 @@ impl Compositor {
         {
             return;
         }
-        let now = std::time::Instant::now();
-        if LAST.with(|last| {
-            last.get()
-                .is_some_and(|then| now.duration_since(then) < EVERY)
-        }) {
+        if RateLimit::note_in(&LIMIT, std::time::Instant::now()).is_none() {
             return;
         }
-        LAST.with(|last| last.set(Some(now)));
         let pid = self
             .display_handle
             .get_client(surface.id())

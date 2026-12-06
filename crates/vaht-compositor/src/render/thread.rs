@@ -11,6 +11,7 @@ use calloop::{EventLoop, LoopHandle};
 use super::{RenderEvent, RenderRequest};
 use crate::backend::BackendError;
 use crate::event_source::EventSource;
+use crate::log_fields;
 use crate::mailbox::Mailbox;
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 
@@ -221,7 +222,7 @@ impl Drop for RenderThread {
             let _ = thread.join();
         } else {
             tracing::warn!(
-                wait_milliseconds = Self::SHUTDOWN_WAIT.as_millis(),
+                wait_milliseconds = log_fields::milliseconds(Self::SHUTDOWN_WAIT),
                 "the render thread did not stop in time and is left behind"
             );
         }

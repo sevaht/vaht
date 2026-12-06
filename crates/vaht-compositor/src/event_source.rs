@@ -37,6 +37,9 @@ pub(crate) mod hold {
     use std::panic::Location;
     use std::time::{Duration, Instant};
 
+    use crate::log_fields;
+    use crate::rate_limit::RateLimit;
+
     /// How long work may hold the loop up unremarked: about a frame at 60
     /// Hz.
     pub(crate) const LIMIT: Duration = Duration::from_millis(16);
@@ -45,8 +48,8 @@ pub(crate) mod hold {
     const EVERY: Duration = Duration::from_secs(1);
 
     thread_local! {
-        /// When one was last logged, and how many came since.
-        static LAST: Cell<Option<(Instant, u32)>> = const { Cell::new(None) };
+        /// Lets one be logged once a second, counting those left out.
+        static WARNINGS: Cell<RateLimit> = const { Cell::new(RateLimit::new(EVERY)) };
     }
 
     /// Logs that `what` (registered at `at`, if known) held the loop up for
@@ -56,27 +59,13 @@ pub(crate) mod hold {
         if took < LIMIT {
             return;
         }
-        let now = Instant::now();
-        let skipped = LAST.with(|last| match last.get() {
-            Some((then, skipped)) if now.duration_since(then) < EVERY => {
-                last.set(Some((then, skipped + 1)));
-                None
-            }
-            Some((_, skipped)) => {
-                last.set(Some((now, 0)));
-                Some(skipped)
-            }
-            None => {
-                last.set(Some((now, 0)));
-                Some(0)
-            }
-        });
+        let skipped = RateLimit::note_in(&WARNINGS, Instant::now());
         if let Some(skipped) = skipped {
             tracing::warn!(
                 what,
                 thread = std::thread::current().name(),
                 at = at.map(tracing::field::display),
-                took_milliseconds = u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                took_milliseconds = log_fields::milliseconds(took),
                 also_slow_since_last = skipped,
                 "work held the event loop up"
             );

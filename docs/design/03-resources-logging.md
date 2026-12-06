@@ -319,6 +319,19 @@ millisecond a 1080p frame), the
 startup (fonts, configuration), and reading and parsing configuration files
 on a reload, all small and none per frame.
 
+### 4.6 Conventions for what a line records
+
+- A condition that can repeat (a late frame, a slow handler, a client that
+  breaks the protocol every frame) is logged through a `RateLimit`
+  (`rate_limit.rs`): one line per gap, carrying how many were left out since
+  (`skipped`, or a name that says what was skipped). A warning inside a
+  per-frame path without one is a bug.
+- A duration is a field named `*_milliseconds` holding the whole milliseconds
+  from `log_fields::milliseconds`; an interpolated number in the message text
+  is a field instead.
+- An error is the field `error`, recorded as its text; a message names the
+  domain event ("a frame was sent to the monitor late"), not the function.
+
 ## 5. Resolved questions
 
 1. **File sink:** 10 MB × 5 files, plus a rotation at each start.

@@ -7,6 +7,7 @@
 //! off unless vaht starts with [`DebugHooks::VARIABLE`] set, so a stall
 //! cannot be asked for by accident or by a program that finds the socket.
 
+use crate::log_fields;
 use std::time::Duration;
 
 /// Which deliberate misbehaviors are allowed, and which one is waiting.
@@ -54,8 +55,8 @@ impl DebugHooks {
         }
         if duration > Self::LONGEST_STALL {
             return Err(format!(
-                "a stall may last at most {} ms",
-                Self::LONGEST_STALL.as_millis()
+                "a stall may last at most {} milliseconds",
+                log_fields::milliseconds(Self::LONGEST_STALL)
             ));
         }
         self.stall = Some(duration);
@@ -71,10 +72,19 @@ impl DebugHooks {
     /// lock would hold the frame being drawn up.
     pub(crate) fn stall_if_asked(&mut self) {
         if let Some(stall) = self.take_stall() {
-            tracing::warn!(stall_milliseconds = stall.as_millis(), "render stall begun");
-            std::thread::sleep(stall);
-            tracing::warn!("render stall ended");
+            Self::stall_for(stall);
         }
+    }
+
+    /// Sleeps for `stall` as a driver lock would hold up the frame being
+    /// drawn, logging when it begins and ends.
+    pub(crate) fn stall_for(stall: Duration) {
+        tracing::warn!(
+            stall_milliseconds = log_fields::milliseconds(stall),
+            "render stall begun"
+        );
+        std::thread::sleep(stall);
+        tracing::warn!("render stall ended");
     }
 }
 
