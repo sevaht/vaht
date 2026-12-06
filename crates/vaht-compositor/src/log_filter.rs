@@ -29,29 +29,53 @@ pub trait LogFilterControl: fmt::Debug + Send + Sync {
 #[derive(Debug, Clone)]
 pub struct LogFilterHandle(Arc<dyn LogFilterControl>);
 
+/// What to do to the log filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FilterChange<'directives> {
+    /// Nothing: only read it.
+    Keep,
+    /// Set it to these directives.
+    Set(&'directives str),
+    /// Put it back to the one vaht started with.
+    Reset,
+}
+
 impl LogFilterHandle {
     /// Returns a handle on `control`.
     pub fn new(control: impl LogFilterControl + 'static) -> Self {
         Self(Arc::new(control))
     }
 
-    /// Changes the filter to `directives`, or back to the one vaht started
-    /// with if `reset`, or not at all with neither; returns the filter in
-    /// effect.
+    /// Makes `change` to the filter; returns the filter in effect.
     ///
     /// # Errors
     ///
-    /// Returns why not: both were asked, or the change failed.
-    pub(crate) fn change(&self, directives: Option<&str>, reset: bool) -> Result<String, String> {
-        match (directives, reset) {
-            (Some(_), true) => {
-                return Err("give a filter or reset, not both".to_owned());
-            }
-            (Some(directives), false) => self.0.set(directives)?,
-            (None, true) => self.0.reset()?,
-            (None, false) => {}
+    /// Returns why not: the directives are not a filter.
+    pub(crate) fn change(&self, change: FilterChange<'_>) -> Result<String, String> {
+        match change {
+            FilterChange::Keep => {}
+            FilterChange::Set(directives) => self.0.set(directives)?,
+            FilterChange::Reset => self.0.reset()?,
         }
         Ok(self.0.directives())
+    }
+
+    /// Makes the change a request asks for: `directives` to set, or `reset`,
+    /// or neither to only read the filter.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not: both were asked.
+    pub(crate) fn change_asked(
+        directives: Option<&str>,
+        reset: bool,
+    ) -> Result<FilterChange<'_>, String> {
+        match (directives, reset) {
+            (Some(_), true) => Err("give a filter or reset, not both".to_owned()),
+            (Some(directives), false) => Ok(FilterChange::Set(directives)),
+            (None, true) => Ok(FilterChange::Reset),
+            (None, false) => Ok(FilterChange::Keep),
+        }
     }
 }
 
@@ -96,21 +120,24 @@ mod tests {
     #[test]
     fn a_filter_is_told_set_and_reset() {
         let handle = LogFilterHandle::new(Remembering(Mutex::new("info".to_owned())));
-        assert_eq!(handle.change(None, false), Ok("info".to_owned()));
-        assert_eq!(handle.change(Some("debug"), false), Ok("debug".to_owned()));
-        assert_eq!(handle.change(None, true), Ok("info".to_owned()));
+        assert_eq!(handle.change(FilterChange::Keep), Ok("info".to_owned()));
+        assert_eq!(
+            handle.change(FilterChange::Set("debug")),
+            Ok("debug".to_owned())
+        );
+        assert_eq!(handle.change(FilterChange::Reset), Ok("info".to_owned()));
     }
 
     #[test]
     fn a_bad_filter_or_both_at_once_is_refused() {
         let handle = LogFilterHandle::new(Remembering(Mutex::new("info".to_owned())));
         assert_eq!(
-            handle.change(Some("bad"), false),
+            handle.change(FilterChange::Set("bad")),
             Err("not a filter".to_owned())
         );
-        assert!(handle.change(Some("debug"), true).is_err());
+        assert!(LogFilterHandle::change_asked(Some("debug"), true).is_err());
         assert_eq!(
-            handle.change(None, false),
+            handle.change(FilterChange::Keep),
             Ok("info".to_owned()),
             "unchanged"
         );

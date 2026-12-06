@@ -30,7 +30,7 @@ use smithay::utils::{Physical, Rectangle, Size, Transform};
 
 use crate::Compositor;
 use crate::backend::{PendingCapture, Readiness};
-use crate::capture::{CaptureError, CaptureView, CapturedImage};
+use crate::capture::{CaptureError, CaptureView, CapturedImage, CapturedPointer};
 use crate::client::ClientState;
 
 /// The bytes of one pixel, `XRGB8888`.
@@ -239,9 +239,10 @@ impl Compositor {
             tracing::debug!(output = name, "a screen copy is the last one again");
             return Ok(Picture::Kept(Arc::clone(&kept.image)));
         }
-        let pending = self.with_capture_scene(draws_pointer, |backend, scene| {
-            backend.begin_capture(scene, view)
-        })?;
+        let pending = self.with_capture_scene(
+            CapturedPointer::from_drawn(draws_pointer),
+            |backend, scene| backend.begin_capture(scene, view),
+        )?;
         Ok(Picture::Coming {
             pending,
             keep_as: name.map(|name| (name, changes)),
@@ -281,9 +282,10 @@ impl Compositor {
                 return;
             }
             let dmabuf = dmabuf.clone();
-            let drawn = self.with_capture_scene(data.draws_pointer, |backend, scene| {
-                backend.capture_into(scene, &view, &dmabuf)
-            });
+            let drawn = self.with_capture_scene(
+                CapturedPointer::from_drawn(data.draws_pointer),
+                |backend, scene| backend.capture_into(scene, &view, &dmabuf),
+            );
             match drawn {
                 Ok(ticket) => {
                     self.when_capture_done(

@@ -14,6 +14,8 @@ use std::process::ExitCode;
 use vaht_compositor::Config;
 use vaht_ipc::{OutputDescription, Reply};
 
+use crate::message::OutputFormat;
+
 /// How many lines of the log's trouble the report shows.
 const LOG_LINE_COUNT: usize = 20;
 
@@ -606,9 +608,13 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
 }
 
 /// Prints the report of this machine and the running vaht, as JSON when
-/// `is_json`; fails when anything warns.
+/// `format` is JSON; fails when anything warns.
 #[must_use]
-pub fn run(config_directory: &Path, log_directory: Option<PathBuf>, is_json: bool) -> ExitCode {
+pub fn run(
+    config_directory: &Path,
+    log_directory: Option<PathBuf>,
+    format: OutputFormat,
+) -> ExitCode {
     let machine = ThisMachine;
     let mut doctor = Doctor::new(&machine);
     doctor.check_session();
@@ -617,7 +623,7 @@ pub fn run(config_directory: &Path, log_directory: Option<PathBuf>, is_json: boo
     doctor.check_configuration(config_directory, &Config::problems(config_directory));
     doctor.check_companions();
     doctor.check_log(log_file(log_directory).as_deref());
-    if is_json {
+    if format == OutputFormat::Json {
         crate::terminal::print(&format!("{:#}\n", doctor.json()));
     } else {
         crate::terminal::print(&doctor.text());

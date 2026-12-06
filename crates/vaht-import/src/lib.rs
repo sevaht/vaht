@@ -481,17 +481,17 @@ impl ConvertedStyle {
     }
 
     /// Writes the style to `<directory>/<name>.toml`, creating the directory;
-    /// returns the path. An existing file is replaced only with `replace`.
+    /// returns the path. An existing file is replaced only with [`Overwrite::Replace`].
     /// The style is read as vaht reads one first, so nothing invalid is
     /// written.
     ///
     /// # Errors
     ///
-    /// Returns an error if the file exists and `replace` is false, the style is
+    /// Returns an error if the file exists and `overwrite` is [`Overwrite::Keep`], the style is
     /// not valid (a bug in the conversion), or the file cannot be written.
-    pub fn write(&self, directory: &Path, replace: bool) -> Result<PathBuf, ImportError> {
+    pub fn write(&self, directory: &Path, overwrite: Overwrite) -> Result<PathBuf, ImportError> {
         let path = directory.join(format!("{}.toml", self.name));
-        if !replace && path.exists() {
+        if overwrite == Overwrite::Keep && path.exists() {
             return Err(ImportError::Exists(path));
         }
         std::fs::create_dir_all(directory).map_err(|error| ImportError::Write {
@@ -593,19 +593,19 @@ impl Conversion {
     }
 
     /// Writes the files into `directory`, creating it if needed. Existing
-    /// files are replaced only with `replace`. The result is then read as
+    /// files are replaced only with [`Overwrite::Replace`]. The result is then read as
     /// vaht reads it.
     ///
     /// # Errors
     ///
-    /// Returns an error if a file exists and `replace` is false, a file
+    /// Returns an error if a file exists and `overwrite` is [`Overwrite::Keep`], a file
     /// cannot be written, the target is the source, or vaht would not
     /// accept the result.
-    pub fn write(&self, directory: &Path, replace: bool) -> Result<(), ImportError> {
+    pub fn write(&self, directory: &Path, overwrite: Overwrite) -> Result<(), ImportError> {
         if directory == self.source {
             return Err(ImportError::SameDirectory(directory.to_path_buf()));
         }
-        if !replace
+        if overwrite == Overwrite::Keep
             && let Some(existing) = self
                 .files
                 .iter()
@@ -631,6 +631,23 @@ impl Conversion {
         }
         vaht_compositor::Config::load(directory).map_err(ImportError::Invalid)?;
         Ok(())
+    }
+}
+
+/// What a conversion does with a file that is already there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overwrite {
+    /// Leaves it alone, and says so.
+    Keep,
+    /// Replaces it.
+    Replace,
+}
+
+impl Overwrite {
+    /// Returns what a `--force` flag asks for: replace if it is given.
+    #[must_use]
+    pub const fn from_force_flag(is_forced: bool) -> Self {
+        if is_forced { Self::Replace } else { Self::Keep }
     }
 }
 
@@ -701,14 +718,14 @@ mod tests {
             .convert();
         let target = tempfile::tempdir().expect("a temporary directory");
         conversion
-            .write(target.path(), false)
+            .write(target.path(), Overwrite::Keep)
             .expect("written and valid");
         assert!(
-            conversion.write(target.path(), false).is_err(),
+            conversion.write(target.path(), Overwrite::Keep).is_err(),
             "existing files are kept"
         );
         conversion
-            .write(target.path(), true)
+            .write(target.path(), Overwrite::Replace)
             .expect("replaced on request");
         let bindings =
             std::fs::read_to_string(target.path().join("bindings.toml")).expect("written");
@@ -740,7 +757,7 @@ mod tests {
             .convert();
         let target = tempfile::tempdir().expect("a temporary directory");
         conversion
-            .write(target.path(), false)
+            .write(target.path(), Overwrite::Keep)
             .expect("written and valid");
         let bindings =
             std::fs::read_to_string(target.path().join("bindings.toml")).expect("written");
@@ -801,7 +818,9 @@ mod tests {
             "{settings}"
         );
         let target = tempfile::tempdir().expect("a temporary directory");
-        conversion.write(target.path(), false).expect("valid");
+        conversion
+            .write(target.path(), Overwrite::Keep)
+            .expect("valid");
     }
 
     /// A small Fluxbox style.
@@ -848,7 +867,7 @@ mod tests {
             converted.text()
         );
         let styles = directory.path().join("out");
-        let written = converted.write(&styles, false).expect("written");
+        let written = converted.write(&styles, Overwrite::Keep).expect("written");
         assert_eq!(written, styles.join("Mine.toml"));
         assert!(
             vaht_ui::style::StyleLayers::from_toml(
@@ -858,10 +877,12 @@ mod tests {
             "what is written is a style vaht reads"
         );
         assert!(matches!(
-            converted.write(&styles, false),
+            converted.write(&styles, Overwrite::Keep),
             Err(ImportError::Exists(_))
         ));
-        converted.write(&styles, true).expect("replaced on request");
+        converted
+            .write(&styles, Overwrite::Replace)
+            .expect("replaced on request");
     }
 
     #[test]

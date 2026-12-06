@@ -14,6 +14,7 @@ use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
 use crate::config::{Action, Command, LayoutFile, SettingChange, StyleFile, schema};
 use crate::execution::ExecutionContext;
+use crate::log_filter::LogFilterHandle;
 use crate::outputs::Outputs;
 use crate::xwayland::XwaylandServer;
 
@@ -205,7 +206,9 @@ impl Compositor {
                 profile: self.outputs.profile().map(str::to_owned),
             },
             Request::LogFilter { directives, reset } => match &self.log_filter {
-                Some(filter) => match filter.change(directives.as_deref(), reset) {
+                Some(filter) => match LogFilterHandle::change_asked(directives.as_deref(), reset)
+                    .and_then(|change| filter.change(change))
+                {
                     Ok(now) => {
                         if reset || directives.is_some() {
                             tracing::info!(directives = now, "log filter changed");

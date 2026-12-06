@@ -56,20 +56,28 @@ impl<S: Source> HeldCancel<S> {
     }
 }
 
+/// How a drag ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DragEnd {
+    /// The source was dropped on a target.
+    Drop,
+    /// The drag was canceled.
+    Cancel,
+}
+
 /// What the compositor tells a drag's source when the drag has ended.
 pub(crate) trait EndsDrag: Send + Sync {
-    /// Tells the source it was dropped (`as_drop`), or canceled, if it
-    /// asked to be canceled and was not told.
-    fn end(&self, as_drop: bool);
+    /// Tells the source it was dropped or canceled (`how`), if it asked to
+    /// be and was not told.
+    fn end(&self, how: DragEnd);
 }
 
 impl<S: Source> EndsDrag for HeldCancel<S> {
-    fn end(&self, as_drop: bool) {
+    fn end(&self, how: DragEnd) {
         if self.is_held.swap(false, Ordering::AcqRel) {
-            if as_drop {
-                self.source.drop_performed();
-            } else {
-                self.source.cancel();
+            match how {
+                DragEnd::Drop => self.source.drop_performed(),
+                DragEnd::Cancel => self.source.cancel(),
             }
         }
     }
@@ -78,7 +86,7 @@ impl<S: Source> EndsDrag for HeldCancel<S> {
 impl<S: Source> Drop for HeldCancel<S> {
     fn drop(&mut self) {
         // A drag that ended in no way the compositor was told of is canceled.
-        self.end(false);
+        self.end(DragEnd::Cancel);
     }
 }
 

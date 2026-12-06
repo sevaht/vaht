@@ -28,6 +28,7 @@ use smithay::wayland::selection::data_device::{
 };
 
 use crate::Compositor;
+use crate::protocols::toplevel_drag::DragEnd;
 use crate::protocols::toplevel_drag::{HeldCancel, HeldSource};
 use std::sync::Arc;
 
@@ -124,14 +125,18 @@ impl DndGrabHandler for Compositor {
         // drop: its program is told the drag was dropped, not canceled.
         let is_window_dragged = self.dragged_window().is_some();
         if let Some(held) = self.held_drag.take() {
-            held.end(is_window_dragged);
+            held.end(if is_window_dragged {
+                DragEnd::Drop
+            } else {
+                DragEnd::Cancel
+            });
         }
         self.dragged_source = None;
     }
 
     fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
         if let Some(held) = self.held_drag.take() {
-            held.end(false);
+            held.end(DragEnd::Cancel);
         }
         self.dragged_source = None;
     }

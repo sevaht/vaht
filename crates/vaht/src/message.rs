@@ -7,24 +7,41 @@ use vaht_ipc::{Client, ClientError, EventKind, OutputDescription, Reply, Request
 
 use crate::terminal;
 
+/// How a command prints what vaht answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFormat {
+    /// For a person to read.
+    Text,
+    /// As JSON, one object a line, for a program to read.
+    Json,
+}
+
+impl OutputFormat {
+    /// Returns the format the `--json` flag asks for: JSON if it is given.
+    #[must_use]
+    pub const fn from_json_flag(is_json: bool) -> Self {
+        if is_json { Self::Json } else { Self::Text }
+    }
+}
+
 /// Sends `request` to the vaht this runs under and prints the reply: as
-/// its JSON when `json`, else for a person to read.
+/// its JSON when `format` is JSON, else for a person to read.
 ///
 /// # Panics
 ///
 /// Never: replies are plain data that always encode.
 #[must_use]
-pub fn send(request: &Request, json: bool) -> ExitCode {
+pub fn send(request: &Request, format: OutputFormat) -> ExitCode {
     let reply = Client::connect_from_environment().and_then(|mut client| client.request(request));
     match reply {
-        Ok(Reply::Error { message }) if !json => {
+        Ok(Reply::Error { message }) if format == OutputFormat::Text => {
             terminal::report_error(&anyhow::anyhow!(message));
             ExitCode::FAILURE
         }
         Ok(reply) => {
             // A pick closed without a choice fails too, as dmenu does.
             let failed = matches!(reply, Reply::Error { .. } | Reply::Picked { choice: None });
-            terminal::print(&if json {
+            terminal::print(&if format == OutputFormat::Json {
                 let mut line = serde_json::to_string(&reply)
                     .expect("replies are plain data, always encodable");
                 line.push('\n');
@@ -47,11 +64,11 @@ pub fn send(request: &Request, json: bool) -> ExitCode {
 
 /// Reads lines from standard input and asks vaht to show them as a menu
 /// titled `title`, printing the line the user chooses (as JSON when
-/// `json`): a dmenu-style chooser. Empty lines are left out. Fails,
+/// `format`): a dmenu-style chooser. Empty lines are left out. Fails,
 /// printing nothing, if the user closed the menu, or there was nothing to
 /// pick.
 #[must_use]
-pub fn pick(title: Option<String>, json: bool) -> ExitCode {
+pub fn pick(title: Option<String>, format: OutputFormat) -> ExitCode {
     let items: Vec<String> = match std::io::read_to_string(std::io::stdin()) {
         Ok(text) => text
             .lines()
@@ -63,18 +80,18 @@ pub fn pick(title: Option<String>, json: bool) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    send(&Request::Pick { title, items }, json)
+    send(&Request::Pick { title, items }, format)
 }
 
 /// Subscribes to the lists `events` and prints each as vaht sends it, as
-/// JSON when `json`, else for a person to read (a blank line after each),
+/// JSON when `format` is JSON, else for a person to read (a blank line after each),
 /// until vaht stops.
 ///
 /// # Panics
 ///
 /// Never: events are plain data that always encode.
 #[must_use]
-pub fn follow(events: Vec<EventKind>, json: bool) -> ExitCode {
+pub fn follow(events: Vec<EventKind>, format: OutputFormat) -> ExitCode {
     let mut client = match Client::connect_from_environment()
         .and_then(|mut client| client.subscribe(events).map(|()| client))
     {
@@ -86,7 +103,7 @@ pub fn follow(events: Vec<EventKind>, json: bool) -> ExitCode {
     };
     loop {
         match client.next_event() {
-            Ok(event) => terminal::print(&if json {
+            Ok(event) => terminal::print(&if format == OutputFormat::Json {
                 let mut line =
                     serde_json::to_string(&event).expect("events are plain data, always encodable");
                 line.push('\n');

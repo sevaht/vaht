@@ -14,7 +14,7 @@ use smithay::utils::{Logical, Rectangle, Transform};
 
 use crate::Compositor;
 use crate::backend::{PendingCapture, Readiness};
-use crate::capture::CaptureView;
+use crate::capture::{CaptureView, CapturedPointer};
 use crate::outputs::Outputs;
 use crate::scene::WindowPart;
 use crate::screenshot::{OutputShot, Screenshot, ScreenshotTarget, Shots};
@@ -150,7 +150,9 @@ impl Compositor {
                 .and_then(|id| self.window_capture_view(id, part))
                 .ok_or_else(|| "no window is focused".to_owned())?;
             let image = self
-                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
+                .with_capture_scene(CapturedPointer::Hidden, |backend, scene| {
+                    backend.begin_capture(scene, &view)
+                })
                 .map_err(|error| error.to_string())?;
             return Ok(PendingShots::Window(image));
         }
@@ -168,7 +170,9 @@ impl Compositor {
         for output in outputs {
             let view = CaptureView::Output(output.clone());
             let image = self
-                .with_capture_scene(false, |backend, scene| backend.begin_capture(scene, &view))
+                .with_capture_scene(CapturedPointer::Hidden, |backend, scene| {
+                    backend.begin_capture(scene, &view)
+                })
                 .map_err(|error| error.to_string())?;
             parts.push(PendingOutput {
                 image,

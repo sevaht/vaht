@@ -5,7 +5,10 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 
+use vaht::import::{NoteDetail, StyleImportOptions};
+use vaht::message::OutputFormat;
 use vaht::{Arguments, ConfigCommand, GenerateCommand, ImportSource, LiveCommand, Subcommand};
+use vaht_import::Overwrite;
 
 /// Runs `vaht config`: what needs no running vaht here, the rest by asking
 /// the running one.
@@ -25,27 +28,27 @@ fn run_config(command: &ConfigCommand, arguments: &Arguments) -> ExitCode {
         | ConfigCommand::Save
         | ConfigCommand::Revert { .. } => {
             command.to_request().map_or(ExitCode::FAILURE, |request| {
-                vaht::message::send(&request, arguments.json)
+                vaht::message::send(&request, OutputFormat::from_json_flag(arguments.json))
             })
         }
     }
 }
 
 /// Runs a command that asks the running vaht, printing its reply as JSON
-/// when `json`.
-fn run_live(command: &LiveCommand, json: bool) -> ExitCode {
+/// when `format` is JSON.
+fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
     match command {
         LiveCommand::Subscribe { events } => {
-            vaht::message::follow(events.iter().map(|list| list.kind()).collect(), json)
+            vaht::message::follow(events.iter().map(|list| list.kind()).collect(), format)
         }
-        LiveCommand::Pick { title } => vaht::message::pick(title.clone(), json),
+        LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
         LiveCommand::Version
         | LiveCommand::Run { .. }
         | LiveCommand::Windows
         | LiveCommand::Workspaces
         | LiveCommand::Outputs
         | LiveCommand::LogFilter { .. }
-        | LiveCommand::StallRender { .. } => vaht::message::send(&command.to_request(), json),
+        | LiveCommand::StallRender { .. } => vaht::message::send(&command.to_request(), format),
     }
 }
 
@@ -60,7 +63,7 @@ fn main() -> ExitCode {
             source: ImportSource::Fluxbox { from, to, force },
         }) => {
             let to = to.clone().unwrap_or_else(|| arguments.config_directory());
-            return vaht::import::fluxbox(from.as_deref(), &to, *force);
+            return vaht::import::fluxbox(from.as_deref(), &to, Overwrite::from_force_flag(*force));
         }
         Some(Subcommand::Import {
             source:
@@ -80,13 +83,17 @@ fn main() -> ExitCode {
                 is_separate: *separate,
                 option_names: options,
             };
-            return vaht::import::fluxbox_styles(paths, &to, (*force, *notes), &folding);
+            let options = StyleImportOptions {
+                overwrite: Overwrite::from_force_flag(*force),
+                notes: NoteDetail::from_notes_flag(*notes),
+            };
+            return vaht::import::fluxbox_styles(paths, &to, options, &folding);
         }
         Some(Subcommand::Doctor) => {
             return vaht::doctor::run(
                 &arguments.config_directory(),
                 arguments.logging.log_directory.clone(),
-                arguments.json,
+                OutputFormat::from_json_flag(arguments.json),
             );
         }
         Some(Subcommand::Generate { what }) => {
@@ -98,7 +105,9 @@ fn main() -> ExitCode {
             };
         }
         Some(Subcommand::IpcSchema) => return vaht::message::print_schema(),
-        Some(Subcommand::Live(command)) => return run_live(command, arguments.json),
+        Some(Subcommand::Live(command)) => {
+            return run_live(command, OutputFormat::from_json_flag(arguments.json));
+        }
         None => {}
     }
     // Before any thread starts: logging starts the first one.

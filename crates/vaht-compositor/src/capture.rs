@@ -455,9 +455,10 @@ impl ImageCopyCaptureHandler for Compositor {
         let (transform, time) = (view.transform(), self.start_time.elapsed());
         if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(&frame.buffer()) {
             let dmabuf = dmabuf.clone();
-            let drawn = self.with_capture_scene(session.draw_cursor(), |backend, scene| {
-                backend.capture_into(scene, &view, &dmabuf)
-            });
+            let drawn = self.with_capture_scene(
+                CapturedPointer::from_drawn(session.draw_cursor()),
+                |backend, scene| backend.capture_into(scene, &view, &dmabuf),
+            );
             match drawn {
                 // The client reads the buffer once the GPU is done with it.
                 Ok(ticket) => self.when_capture_done(
@@ -471,9 +472,10 @@ impl ImageCopyCaptureHandler for Compositor {
                 Err(error) => ScreenCapture::finish(frame, Err(error), transform, time),
             }
         } else {
-            let begun = self.with_capture_scene(session.draw_cursor(), |backend, scene| {
-                backend.begin_capture(scene, &view)
-            });
+            let begun = self.with_capture_scene(
+                CapturedPointer::from_drawn(session.draw_cursor()),
+                |backend, scene| backend.begin_capture(scene, &view),
+            );
             match begun {
                 Ok(pending) => {
                     let readiness = pending.readiness();
@@ -492,12 +494,29 @@ impl ImageCopyCaptureHandler for Compositor {
     }
 }
 
+/// Whether a capture shows the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CapturedPointer {
+    /// Without the pointer.
+    Hidden,
+    /// With the pointer drawn where it is.
+    Drawn,
+}
+
+impl CapturedPointer {
+    /// Returns what a client's request for the pointer to be drawn (`is_drawn`)
+    /// asks for.
+    pub(crate) const fn from_drawn(is_drawn: bool) -> Self {
+        if is_drawn { Self::Drawn } else { Self::Hidden }
+    }
+}
+
 impl Compositor {
     /// Runs `draw` with the backend and the scene as it is now, the
-    /// pointer drawn in it if `draws_pointer`: what a capture shows.
+    /// pointer drawn in it if `pointer` says so: what a capture shows.
     pub(crate) fn with_capture_scene<T>(
         &mut self,
-        draws_pointer: bool,
+        pointer_in_capture: CapturedPointer,
         draw: impl FnOnce(&mut crate::backend::Backend, &dyn PictureSource) -> T,
     ) -> T {
         self.prepare_frames();
@@ -521,7 +540,7 @@ impl Compositor {
             LayerMaps::new(&self.outputs),
         );
         let pointer = self.pointer_location();
-        let scene = if draws_pointer {
+        let scene = if pointer_in_capture == CapturedPointer::Drawn {
             scene.with_pointer(&self.cursor, pointer)
         } else {
             scene

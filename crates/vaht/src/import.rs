@@ -8,14 +8,14 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vaht_import::{FluxboxSetup, ImportError};
+use vaht_import::{FluxboxSetup, ImportError, Overwrite};
 
 use crate::terminal;
 
 /// Converts the Fluxbox setup in `from` (or `~/.fluxbox`) into `to`,
-/// replacing existing files only with `replace`.
+/// replacing existing files only with [`Overwrite::Replace`].
 #[must_use]
-pub fn fluxbox(from: Option<&Path>, to: &Path, replace: bool) -> ExitCode {
+pub fn fluxbox(from: Option<&Path>, to: &Path, overwrite: Overwrite) -> ExitCode {
     let from = from.map_or_else(default_fluxbox_directory, Path::to_path_buf);
     let conversion = match FluxboxSetup::read(&from) {
         Ok(setup) => setup.convert(),
@@ -24,7 +24,7 @@ pub fn fluxbox(from: Option<&Path>, to: &Path, replace: bool) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if let Err(error) = conversion.write(to, replace) {
+    if let Err(error) = conversion.write(to, overwrite) {
         terminal::report_error(&anyhow::Error::new(error));
         return ExitCode::FAILURE;
     }
@@ -67,11 +67,37 @@ pub struct Folding<'names> {
     pub option_names: &'names [String],
 }
 
+/// Whether every line of a style that was not converted is printed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteDetail {
+    /// Only how many.
+    Count,
+    /// Each line.
+    All,
+}
+
+impl NoteDetail {
+    /// Returns what a `--notes` flag asks for: every line if it is given.
+    #[must_use]
+    pub const fn from_notes_flag(is_all: bool) -> Self {
+        if is_all { Self::All } else { Self::Count }
+    }
+}
+
+/// How a run of style conversions treats what is there and what it says.
+#[derive(Debug, Clone, Copy)]
+pub struct StyleImportOptions {
+    /// What is done with a style that exists.
+    pub overwrite: Overwrite,
+    /// How much is said about lines not converted.
+    pub notes: NoteDetail,
+}
+
 /// Converts the Fluxbox styles at `paths` (each a style, or a directory of
 /// them) into the directory `to`, one `<name>.toml` each (variants of one
-/// style folded into one, unless `folding` keeps them apart). `replace`
-/// replaces styles that exist; `all_notes` prints every line not converted
-/// (one style prints them anyway).
+/// style folded into one, unless `folding` keeps them apart). `options` says
+/// whether styles that exist are replaced, and whether every line not
+/// converted is printed (one style prints them anyway).
 ///
 /// A style that fails does not stop the others. The exit code is a failure if
 /// any failed, or if the one style asked for was left alone.
@@ -79,7 +105,7 @@ pub struct Folding<'names> {
 pub fn fluxbox_styles(
     paths: &[PathBuf],
     to: &Path,
-    (replace, all_notes): (bool, bool),
+    options: StyleImportOptions,
     folding: &Folding<'_>,
 ) -> ExitCode {
     let mut styles = Vec::new();
@@ -118,10 +144,14 @@ pub fn fluxbox_styles(
         converted = vaht_import::fold_variants(converted, folding.option_names);
     }
     let folded = unfolded - converted.len();
-    let show_notes = all_notes || sources == 1;
+    let notes = if sources == 1 {
+        NoteDetail::All
+    } else {
+        options.notes
+    };
     let mut taken = HashSet::new();
     for style in &converted {
-        outcomes.push(write_one(style, to, (replace, show_notes), &mut taken));
+        outcomes.push(write_one(style, to, (options.overwrite, notes), &mut taken));
     }
     let written = outcomes
         .iter()
@@ -152,7 +182,7 @@ pub fn fluxbox_styles(
                 format!("{written} of {sources} styles")
             },
             to.display(),
-            if all_notes {
+            if options.notes == NoteDetail::All {
                 ""
             } else {
                 " (--notes lists them)"
@@ -170,7 +200,7 @@ pub fn fluxbox_styles(
 fn write_one(
     converted: &vaht_import::ConvertedStyle,
     to: &Path,
-    (replace, show_notes): (bool, bool),
+    (overwrite, notes_shown): (Overwrite, NoteDetail),
     taken: &mut HashSet<String>,
 ) -> Outcome {
     if !taken.insert(converted.name().to_owned()) {
@@ -182,7 +212,7 @@ fn write_one(
         ));
         return Outcome::Failed;
     }
-    match converted.write(to, replace) {
+    match converted.write(to, overwrite) {
         Ok(written) => {
             let notes = converted.report().notes().len();
             let mut output = format!("Wrote {}", written.display());
@@ -199,7 +229,7 @@ fn write_one(
                     .expect("writing to a String cannot fail");
             }
             output.push('\n');
-            if show_notes && notes > 0 {
+            if notes_shown == NoteDetail::All && notes > 0 {
                 write!(output, "\n{}\n", converted.report())
                     .expect("writing to a String cannot fail");
             }
