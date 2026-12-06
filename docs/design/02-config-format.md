@@ -1025,9 +1025,11 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   Alpha is blended in PQ rather than linear light, so translucent edges
   differ slightly from SDR.
 - **Profiles (built).** A profile applies itself at start, on reload and
-  when outputs come and go, if every output its `when_connected` lists is
-  there (the one listing most wins, the first written on a tie); a
-  profile applied stays while its outputs are connected. `apply-profile
+  when a monitor is connected, if every output its `when_connected` lists
+  is there (the one listing most wins, the first written on a tie). A
+  monitor turned off or unplugged applies nothing: the others stay as they
+  are, the profile stays named, and none that was off comes on, except that
+  if none is left on, one is turned on. `apply-profile
   <name>`, `cycle-profile` (the next one written whose outputs are all
   connected) and `cycle-primary-output` (through the profile's `primary`
   candidates, else the outputs on, left to right) act at once;

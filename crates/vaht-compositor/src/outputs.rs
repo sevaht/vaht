@@ -312,10 +312,15 @@ impl Outputs {
         }
     }
 
-    /// Removes `output`, which the backend lost (a monitor unplugged), and
-    /// sets the rest up again. While no output is connected the layout
-    /// stays as it was, showing nothing, so windows keep their places
-    /// until one comes.
+    /// Removes `output`, which the backend lost (a monitor unplugged or
+    /// turned off).
+    ///
+    /// The others stay as they are: the profile is not applied again, no
+    /// mode changes and no output that was off comes on. If the primary
+    /// output went, the next one on is primary. Only when none is left on
+    /// is the rest set up again, which turns one on. While no output is
+    /// connected the layout stays as it was, showing nothing, so windows
+    /// keep their places until one comes.
     pub(crate) fn disconnect(
         &mut self,
         output: &Output,
@@ -329,7 +334,20 @@ impl Outputs {
             self.others.clear();
             return OutputChanges::default();
         }
-        self.configure(settings, backend)
+        let before = self.primary.name();
+        self.others.retain(|other| other != output);
+        if self.primary == *output {
+            if self.others.is_empty() {
+                tracing::warn!("no output is left on; one is turned on");
+                return self.configure(settings, backend);
+            }
+            self.primary = self.others.remove(0);
+        }
+        let primary = self.primary.name();
+        OutputChanges {
+            applied_profile: None,
+            primary: (primary != before).then_some(primary),
+        }
     }
 
     /// Sets the outputs up exactly as `settings` say, no profile applying:
@@ -1119,11 +1137,59 @@ position = [0, 0]
         assert_eq!(
             areas,
             [
-                Rectangle::new((0, 0).into(), (1280, 720).into()),
-                Rectangle::new((1280, 0).into(), (800, 600).into()),
+                Rectangle::new((1920, 0).into(), (1280, 720).into()),
+                Rectangle::new((3200, 0).into(), (800, 600).into()),
             ],
-            "the rest close up from the left"
+            "the rest stay where they were"
         );
+    }
+
+    #[test]
+    fn turning_off_a_monitor_applies_no_profile_and_lights_no_other() {
+        let mut outputs = Outputs::in_a_row(
+            output("eDP-1", 1920, 1080),
+            vec![output("HDMI-A-1", 1920, 1080), output("DP-2", 1920, 1080)],
+        );
+        let settings: OutputSettings = toml::from_str(
+            r#"
+[[profile]]
+name = "both"
+when_connected = [{ connector = "HDMI-A-1" }, { connector = "DP-2" }]
+outputs = [{ match = { connector = "HDMI-A-1" } }, { match = { connector = "DP-2" } }]
+"#,
+        )
+        .expect("valid");
+        let mut backend = FakeBackend::default();
+        outputs.configure(&settings, &mut backend);
+        assert_eq!(backend.off, ["eDP-1"]);
+        assert_eq!(outputs.profile(), Some("both"));
+        let gone = outputs.named("DP-2").cloned().expect("on");
+        let changes = outputs.disconnect(&gone, &settings, &mut backend);
+        assert_eq!(changes.applied_profile, None);
+        assert_eq!(backend.off, ["eDP-1"], "the laptop's screen stays off");
+        assert_eq!(outputs.profile(), Some("both"), "the profile is kept");
+        assert_eq!(outputs.primary().name(), "HDMI-A-1");
+    }
+
+    #[test]
+    fn when_the_last_output_on_goes_one_that_was_off_is_turned_on() {
+        let (mut outputs, settings, mut backend) = laptop_with_television(
+            r#"
+[[profile]]
+name = "television"
+when_connected = [{ connector = "HDMI-A-1" }]
+outputs = [{ match = { connector = "HDMI-A-1" } }]
+"#,
+        );
+        assert_eq!(backend.off, ["eDP-1"]);
+        let television = outputs.primary().clone();
+        let _ = outputs.disconnect(&television, &settings, &mut backend);
+        assert_eq!(
+            backend.off,
+            Vec::<String>::new(),
+            "the laptop's screen is on"
+        );
+        assert_eq!(outputs.primary().name(), "eDP-1");
     }
 
     #[test]
