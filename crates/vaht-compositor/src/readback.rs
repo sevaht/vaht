@@ -65,6 +65,33 @@ impl GlTarget for Image<'static, 'static> {
     }
 }
 
+/// Why the pixels of a texture could not be copied out through OpenGL ES.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReadbackError {
+    /// The image's size is negative.
+    #[error("the image has no size")]
+    NoSize(#[source] std::num::TryFromIntError),
+
+    /// The image has more bytes than a buffer can hold.
+    #[error("the image is too large")]
+    TooLarge(#[source] std::num::TryFromIntError),
+
+    /// OpenGL ES refused the copy, with `code` (`glGetError`).
+    #[error("OpenGL ES refused the copy (error {code:#x})")]
+    Refused {
+        /// What `glGetError` returned.
+        code: u32,
+    },
+
+    /// The texture cannot be read from: its framebuffer is incomplete.
+    #[error("the texture cannot be read from")]
+    Unreadable,
+
+    /// The buffer holding the pixels could not be mapped for reading.
+    #[error("the pixels could not be mapped")]
+    Unmapped,
+}
+
 /// Pixels the GPU is copying into a buffer of its own.
 #[derive(Debug)]
 pub(crate) struct PixelBuffer {
@@ -87,11 +114,10 @@ impl PixelBuffer {
         gl: &ffi::Gles2,
         texture: u32,
         (width, height): (i32, i32),
-    ) -> Result<Self, String> {
+    ) -> Result<Self, ReadbackError> {
         let bytes = usize::try_from(i64::from(width) * i64::from(height) * 4)
-            .map_err(|_negative| "the image has no size".to_owned())?;
-        let length =
-            isize::try_from(bytes).map_err(|_large| "the image is too large".to_owned())?;
+            .map_err(ReadbackError::NoSize)?;
+        let length = isize::try_from(bytes).map_err(ReadbackError::TooLarge)?;
         // SAFETY: the renderer's context is current while `with_gl` runs
         // this. Every pointer passed is to a local that outlives its call
         // or null (a read into the bound buffer starts at its offset 0).
@@ -146,9 +172,9 @@ impl PixelBuffer {
             if !is_complete || error != ffi::NO_ERROR {
                 gl.DeleteBuffers(1, &raw const name);
                 return Err(if is_complete {
-                    format!("OpenGL ES refused the copy (error {error:#x})")
+                    ReadbackError::Refused { code: error }
                 } else {
-                    "the texture cannot be read from".to_owned()
+                    ReadbackError::Unreadable
                 });
             }
             Ok(Self { name, bytes })
@@ -162,8 +188,8 @@ impl PixelBuffer {
     ///
     /// Returns why the pixels could not be read.
     #[expect(unsafe_code, reason = "OpenGL ES calls are unsafe functions")]
-    pub(crate) fn take(self, gl: &ffi::Gles2) -> Result<Vec<u8>, String> {
-        let length = isize::try_from(self.bytes).map_err(|_large| "the image is too large")?;
+    pub(crate) fn take(self, gl: &ffi::Gles2) -> Result<Vec<u8>, ReadbackError> {
+        let length = isize::try_from(self.bytes).map_err(ReadbackError::TooLarge)?;
         // SAFETY: as in `start`. The mapped pointer is read for exactly the
         // `length` bytes the buffer was made with, before it is unmapped,
         // and not used after.
@@ -173,7 +199,7 @@ impl PixelBuffer {
             gl.BindBuffer(ffi::PIXEL_PACK_BUFFER, self.name);
             let mapped = gl.MapBufferRange(ffi::PIXEL_PACK_BUFFER, 0, length, ffi::MAP_READ_BIT);
             let pixels = if mapped.is_null() {
-                Err("the pixels could not be mapped".to_owned())
+                Err(ReadbackError::Unmapped)
             } else {
                 let pixels =
                     std::slice::from_raw_parts(mapped.cast::<u8>().cast_const(), self.bytes)

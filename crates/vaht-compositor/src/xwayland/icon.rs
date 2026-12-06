@@ -23,6 +23,7 @@ use x11rb::rust_connection::RustConnection;
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
+use crate::xwayland::XwaylandError;
 
 /// Each X11 window's icon, followed over vaht's own X connection.
 #[derive(Debug)]
@@ -51,20 +52,23 @@ impl IconTracker {
         display: &str,
         handle: &LoopHandle<'static, Compositor>,
         ledger: &ResourceLedger,
-    ) -> Result<Self, String> {
-        let (connection, _) = x11rb::connect(Some(display))
-            .map_err(|error| format!("cannot reach {display}: {error}"))?;
+    ) -> Result<Self, XwaylandError> {
+        let (connection, _) =
+            x11rb::connect(Some(display)).map_err(|source| XwaylandError::Connect {
+                display: display.to_owned(),
+                source,
+            })?;
         let net_wm_icon = connection
             .intern_atom(false, b"_NET_WM_ICON")
-            .map_err(|error| error.to_string())?
+            .map_err(XwaylandError::Request)?
             .reply()
-            .map_err(|error| error.to_string())?
+            .map_err(XwaylandError::Reply)?
             .atom;
         let readable: OwnedFd = connection
             .stream()
             .as_fd()
             .try_clone_to_owned()
-            .map_err(|error| error.to_string())?;
+            .map_err(XwaylandError::Watch)?;
         let source = EventSource::insert(
             handle,
             ledger,
@@ -74,7 +78,7 @@ impl IconTracker {
                 Ok(PostAction::Continue)
             },
         )
-        .map_err(|error| format!("cannot register the connection: {}", error.error))?;
+        .map_err(|error| XwaylandError::Register(error.error))?;
         Ok(Self {
             connection,
             net_wm_icon,

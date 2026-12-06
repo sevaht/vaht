@@ -1436,7 +1436,9 @@ impl Compositor {
             socket,
         ) {
             Ok(server) => self.xwayland = Some(server),
-            Err(error) => tracing::warn!(error, "no X11 programs"),
+            Err(error) => {
+                tracing::warn!(error = log_fields::error_chain(&error), "no X11 programs");
+            }
         }
     }
 
@@ -1549,7 +1551,10 @@ impl Compositor {
         }
         let loaded = resources
             .map_err(|error| error.to_string())
-            .and_then(|text| XwaylandServer::load_resources(&format!(":{display_number}"), &text));
+            .and_then(|text| {
+                XwaylandServer::load_resources(&format!(":{display_number}"), &text)
+                    .map_err(|error| log_fields::error_chain(&error))
+            });
         match loaded {
             Ok(()) => tracing::info!(path = %path.display(), "X resources loaded"),
             Err(error) => tracing::warn!(error, path = %path.display(), "X resources not loaded"),

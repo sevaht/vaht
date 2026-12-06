@@ -23,6 +23,7 @@ use x11rb::rust_connection::RustConnection;
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
+use crate::xwayland::XwaylandError;
 
 /// The part of a window that shows: rectangles relative to its top left
 /// corner. Under each shape, the window's surfaces are new elements to the
@@ -118,19 +119,22 @@ impl ShapeTracker {
         display: &str,
         handle: &LoopHandle<'static, Compositor>,
         ledger: &ResourceLedger,
-    ) -> Result<Self, String> {
-        let (connection, _) = x11rb::connect(Some(display))
-            .map_err(|error| format!("cannot reach {display}: {error}"))?;
+    ) -> Result<Self, XwaylandError> {
+        let (connection, _) =
+            x11rb::connect(Some(display)).map_err(|source| XwaylandError::Connect {
+                display: display.to_owned(),
+                source,
+            })?;
         connection
             .shape_query_version()
-            .map_err(|error| error.to_string())?
+            .map_err(XwaylandError::Request)?
             .reply()
-            .map_err(|error| format!("{display} has no Shape extension: {error}"))?;
+            .map_err(XwaylandError::NoShape)?;
         let readable: OwnedFd = connection
             .stream()
             .as_fd()
             .try_clone_to_owned()
-            .map_err(|error| error.to_string())?;
+            .map_err(XwaylandError::Watch)?;
         let source = EventSource::insert(
             handle,
             ledger,
@@ -140,7 +144,7 @@ impl ShapeTracker {
                 Ok(PostAction::Continue)
             },
         )
-        .map_err(|error| format!("cannot register the connection: {}", error.error))?;
+        .map_err(|error| XwaylandError::Register(error.error))?;
         Ok(Self {
             connection,
             shapes: HashMap::new(),

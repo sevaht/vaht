@@ -36,7 +36,7 @@ use crate::backend::Readiness;
 use crate::color::ImageDescription;
 use crate::layers::LayerMaps;
 use crate::log_fields;
-use crate::readback::{GlAccess, GlTarget, PixelBuffer};
+use crate::readback::{GlAccess, GlTarget, PixelBuffer, ReadbackError};
 use crate::resources::{ResourceKind, Tracked};
 use crate::scene::{
     self, Drawn, Picture, PictureSource, Realizer, RenderCaches, Scene, SceneRenderer, WindowPart,
@@ -217,8 +217,11 @@ where
     let buffer = texture.and_then(|texture| {
         renderer
             .with_gl(|gl| PixelBuffer::start(gl, texture, (size.w, size.h)))?
-            .inspect_err(|reason| {
-                tracing::debug!(reason, "reading a capture back the usual way");
+            .inspect_err(|error| {
+                tracing::debug!(
+                    error = log_fields::error_chain(error),
+                    "reading a capture back the usual way"
+                );
             })
             .ok()
     });
@@ -267,8 +270,8 @@ where
     let pixels = match pending.read {
         Read::Buffer(buffer) => renderer
             .with_gl(|gl| buffer.take(gl))
-            .ok_or_else(|| CaptureError::Draw("the renderer lost its OpenGL ES".to_owned()))?
-            .map_err(CaptureError::Draw)?,
+            .ok_or(CaptureError::LostOpenGl)?
+            .map_err(CaptureError::Readback)?,
         Read::Mapping(mapping) => renderer
             .map_texture(&mapping)
             .map_err(CaptureError::renderer)?
@@ -364,6 +367,8 @@ impl ScreenCapture {
                     CaptureError::EmptyOutput
                     | CaptureError::Renderer(_)
                     | CaptureError::Draw(_)
+                    | CaptureError::Readback(_)
+                    | CaptureError::LostOpenGl
                     | CaptureError::BackendChanged => CaptureFailureReason::Unknown,
                 };
                 frame.fail(reason);
@@ -575,6 +580,14 @@ pub(crate) enum CaptureError {
     /// Drawing the scene failed.
     #[error("could not draw the capture: {0}")]
     Draw(String),
+
+    /// The pixels could not be copied out of the drawn image.
+    #[error("could not read the capture's pixels")]
+    Readback(#[source] ReadbackError),
+
+    /// The renderer no longer has an OpenGL ES to read the pixels with.
+    #[error("the renderer lost its OpenGL ES")]
+    LostOpenGl,
 
     /// The client's buffer could not be written.
     #[error("could not write the client's buffer")]

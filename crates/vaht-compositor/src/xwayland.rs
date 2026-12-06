@@ -12,6 +12,7 @@
 mod icon;
 mod shape;
 
+use std::io;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::process::Stdio;
@@ -43,6 +44,7 @@ pub(crate) use self::shape::WindowShape;
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::focus_target::FocusTarget;
+use crate::log_fields;
 use crate::resources::ResourceLedger;
 use crate::signals::ProcessSignals;
 use crate::window_manager::{ClientRequest, HorizontalEdge, ResizeEdges, VerticalEdge, WindowDrag};
@@ -68,6 +70,37 @@ impl XwaylandLifecycle {
     }
 }
 
+/// Why Xwayland, or a connection to it, did not work.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum XwaylandError {
+    /// The server could not be started: it is not installed.
+    #[error("Xwayland did not start")]
+    Spawn(#[source] io::Error),
+    /// The server's events could not be registered with the event loop.
+    #[error("the events cannot be registered")]
+    Register(#[source] calloop::Error),
+    /// The display could not be reached.
+    #[error("cannot reach {display}")]
+    Connect {
+        /// The display, such as `:1`.
+        display: String,
+        /// Why not.
+        #[source]
+        source: x11rb::errors::ConnectError,
+    },
+    /// The server did not take a request.
+    #[error("the server did not take a request")]
+    Request(#[source] x11rb::errors::ConnectionError),
+    /// The server's answer was an error, or did not come.
+    #[error("the server's answer was an error")]
+    Reply(#[source] x11rb::errors::ReplyError),
+    /// The display has no Shape extension.
+    #[error("the display has no Shape extension")]
+    NoShape(#[source] x11rb::errors::ReplyError),
+    /// The connection's socket could not be watched.
+    #[error("the connection cannot be watched")]
+    Watch(#[source] io::Error),
+}
 /// Xwayland, and vaht as its window manager.
 #[derive(Debug)]
 pub(crate) struct XwaylandServer {
@@ -100,7 +133,7 @@ impl XwaylandServer {
         display: &DisplayHandle,
         ledger: &ResourceLedger,
         input_emulation: Option<&Path>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, XwaylandError> {
         // XTest input goes to vaht's EIS socket, if it serves one.
         let environment = input_emulation.map(|socket| {
             (
@@ -122,7 +155,7 @@ impl XwaylandServer {
                 |_| (),
             )
         })
-        .map_err(|error| format!("Xwayland did not start: {error}"))?;
+        .map_err(XwaylandError::Spawn)?;
         let source =
             EventSource::insert(
                 handle,
@@ -136,7 +169,7 @@ impl XwaylandServer {
                     XWaylandEvent::Error => compositor.xwayland_failed(),
                 },
             )
-            .map_err(|error| format!("Xwayland's events cannot be registered: {}", error.error))?;
+            .map_err(|error| XwaylandError::Register(error.error))?;
         Ok(Self {
             wm: None,
             display_number: None,
@@ -163,13 +196,18 @@ impl XwaylandServer {
         self.shapes = ShapeTracker::connect(&display, handle, ledger)
             .inspect_err(|error| {
                 tracing::warn!(
-                    error,
+                    error = log_fields::error_chain(error),
                     "X11 windows' shapes are not followed; shaped windows show whole"
                 );
             })
             .ok();
         self.icons = IconTracker::connect(&display, handle, ledger)
-            .inspect_err(|error| tracing::warn!(error, "X11 windows' icons are not read"))
+            .inspect_err(|error| {
+                tracing::warn!(
+                    error = log_fields::error_chain(error),
+                    "X11 windows' icons are not read"
+                );
+            })
             .ok();
         tracing::info!(display = display_number, "Xwayland is ready");
     }
@@ -238,9 +276,12 @@ impl XwaylandServer {
     /// # Errors
     ///
     /// Returns why not: the server cannot be reached or refused.
-    pub(crate) fn load_resources(display: &str, resources: &[u8]) -> Result<(), String> {
-        let (connection, screen) = x11rb::connect(Some(display))
-            .map_err(|error| format!("cannot reach {display}: {error}"))?;
+    pub(crate) fn load_resources(display: &str, resources: &[u8]) -> Result<(), XwaylandError> {
+        let (connection, screen) =
+            x11rb::connect(Some(display)).map_err(|source| XwaylandError::Connect {
+                display: display.to_owned(),
+                source,
+            })?;
         let root = connection.setup().roots[screen].root;
         connection
             .change_property8(
@@ -250,13 +291,13 @@ impl XwaylandServer {
                 AtomEnum::STRING,
                 resources,
             )
-            .map_err(|error| error.to_string())?;
+            .map_err(XwaylandError::Request)?;
         // A round trip: the property is set before the connection closes.
         connection
             .get_input_focus()
-            .map_err(|error| error.to_string())?
+            .map_err(XwaylandError::Request)?
             .reply()
-            .map_err(|error| error.to_string())?;
+            .map_err(XwaylandError::Reply)?;
         Ok(())
     }
 
