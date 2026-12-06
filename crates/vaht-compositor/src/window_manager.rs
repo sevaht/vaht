@@ -24,7 +24,7 @@ mod window;
 mod windows;
 mod workspaces;
 
-use smithay::utils::{Logical, Point, Rectangle};
+use smithay::utils::{Logical, Point};
 use vaht_ui::style::Metrics;
 use vaht_ui::{IconStore, Style, Typesetter, WidgetIcon};
 
@@ -47,11 +47,18 @@ pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
 use self::workspaces::Workspaces;
 pub(crate) use self::workspaces::{Workspace, WorkspaceTarget};
-use crate::config::{
-    Config, CycleOrder, FocusStealing, FrameSettings, RuleFrame, RuleOutput, RuleSettings,
-    Settings, SnapSettings, WindowCycle, WindowManagerAction,
-};
+use crate::config::{Config, FrameSettings, Settings, SnapSettings, WindowManagerAction};
 use crate::resources::ResourceLedger;
+
+mod dragging;
+
+mod titlebar;
+
+mod placing;
+
+mod focusing;
+
+mod workspace_moves;
 
 /// Where the window being moved would snap.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -255,18 +262,6 @@ impl WindowManager {
             .map(|workspace| (workspace, self.workspaces.name(workspace)))
     }
 
-    /// Adds a workspace at the end, named `name`, or as workspaces are by
-    /// default if `name` is empty.
-    pub(crate) fn add_workspace_named(&mut self, name: &str) {
-        let added = if name.is_empty() {
-            self.workspaces.add()
-        } else {
-            self.workspaces.add_named(name)
-        };
-        tracing::debug!(workspace = %added, "workspace added");
-        self.is_redraw_needed = true;
-    }
-
     /// Returns the name of the workspace shown.
     pub(crate) fn current_workspace_name(&self) -> &str {
         self.workspaces.name(self.workspaces.current())
@@ -297,17 +292,6 @@ impl WindowManager {
     /// hit-testing use.
     pub(crate) fn shown_top_down(&self) -> impl Iterator<Item = &Window> + '_ {
         self.windows.shown_top_down(self.workspaces.current())
-    }
-
-    /// Returns whether a titlebar button of `window` is at `location`.
-    pub(crate) fn has_titlebar_button_at(
-        &self,
-        window: WindowId,
-        location: Point<f64, Logical>,
-    ) -> bool {
-        self.windows
-            .get(window)
-            .is_some_and(|target| target.has_titlebar_button_at(location, self.metrics))
     }
 
     /// Starts managing a new window, on top of the current workspace and
@@ -394,106 +378,6 @@ impl WindowManager {
             // decoration mode it acknowledged changed): what it covers is
             // worked out again.
             self.refit_window(id);
-        }
-    }
-
-    /// Gives keyboard focus to `window`, or with `None` to nothing. A
-    /// window out of sight cannot have it, so focus stays where it is.
-    pub(crate) fn focus(&mut self, window: Option<WindowId>) {
-        // A modal dialog keeps the focus from the window it belongs to.
-        let window = window.map(|id| self.focus_for(id));
-        let current = self.workspaces.current();
-        let is_focusable = window.is_none_or(|id| {
-            self.windows
-                .get(id)
-                .is_some_and(|window| window.is_shown_on(current))
-        });
-        if !is_focusable {
-            return;
-        }
-        let previous = self.focused();
-        if previous != window {
-            if let Some(unfocused) = previous.and_then(|id| self.window_mut(id)) {
-                unfocused.set_focused(false);
-            }
-            if let Some(focused) = window.and_then(|id| self.window_mut(id)) {
-                focused.set_focused(true);
-                // The application, not the title: titles name documents,
-                // pages and people, and the log keeps them on disk.
-                tracing::debug!(window = %focused.id(), app_id = focused.app_id(), "focused");
-            }
-        }
-        self.focus.set(window);
-    }
-
-    /// Brings `window` into view and gives it focus: restores it, with its
-    /// dialogs, if it is minimized, shows its workspace, and raises it.
-    pub(crate) fn activate(&mut self, window: WindowId) {
-        for member in self.family_bottom_up(window) {
-            if let Some(member) = self.window_mut(member) {
-                member.set_minimized(false);
-            }
-        }
-        let Some(target) = self.windows.get(window) else {
-            return;
-        };
-        let (workspace, is_sticky) = (target.workspace(), target.state().is_sticky);
-        if !is_sticky {
-            self.show(workspace);
-        }
-        self.raise(window);
-        self.focus(Some(window));
-    }
-
-    /// Minimizes `window` if it has focus and is shown, as clicking the
-    /// focused window's taskbar entry does; otherwise brings it into view
-    /// and gives it focus.
-    pub(crate) fn activate_or_minimize(&mut self, window: WindowId) {
-        let current = self.workspaces.current();
-        let is_in_front = self.focused() == Some(window)
-            && self
-                .windows
-                .get(window)
-                .is_some_and(|target| target.is_shown_on(current));
-        if is_in_front {
-            self.minimize(Some(window));
-        } else {
-            self.activate(window);
-        }
-    }
-
-    /// Returns where `window` stands in the order windows had focus in.
-    pub(crate) fn focus_place_of(&self, window: WindowId) -> FocusPlace {
-        self.focus.place_of(window)
-    }
-
-    /// Puts `window` where `place` was in the order windows had focus in.
-    pub(crate) fn give_focus_place(&mut self, window: WindowId, place: FocusPlace) {
-        self.focus.give_place(window, place);
-    }
-
-    /// Returns the window directly above `window`, if one is.
-    pub(crate) fn window_above(&self, window: WindowId) -> Option<WindowId> {
-        self.windows.above(window)
-    }
-
-    /// Moves `window` to directly below `other`, if both are in the same
-    /// layer.
-    pub(crate) fn place_below(&mut self, window: WindowId, other: WindowId) {
-        self.is_redraw_needed |= self.windows.place_below(window, other);
-    }
-
-    /// Moves `window` above all others, its dialogs above it.
-    pub(crate) fn raise(&mut self, window: WindowId) {
-        for member in self.family_bottom_up(window) {
-            self.is_redraw_needed |= self.windows.raise(member);
-        }
-    }
-
-    /// Moves `window` below all others, its dialogs still above it.
-    pub(crate) fn lower(&mut self, window: WindowId) {
-        for member in self.family_bottom_up(window).into_iter().rev() {
-            self.is_redraw_needed |= self.windows.lower(member);
         }
     }
 
@@ -602,48 +486,6 @@ impl WindowManager {
         }
     }
 
-    /// Moves `window` to the output `target` names: a floating window to
-    /// the same place in proportion, a maximized or tiled one filling its
-    /// part of the new output.
-    fn send_to_output(&mut self, window: Option<WindowId>, target: OutputTarget) {
-        let outputs = self.outputs.clone();
-        self.change_window(window, |window, metrics| {
-            let outer = window.outer_area(metrics);
-            let from = outputs.for_area(outer);
-            let Some(to) = outputs.target(from, target) else {
-                return;
-            };
-            let placement = window.placement().clone();
-            if placement == Placement::Floating {
-                let corner = OutputAreas::carried(outer, from, to);
-                window.move_by(corner - outer.loc, metrics);
-            } else {
-                window.place(placement, to, metrics);
-            }
-        });
-        self.is_redraw_needed = true;
-    }
-
-    /// Puts `window` back on the output covering `to`, its corner at
-    /// `corner` if it floats; maximized or tiled, it fills its part there.
-    pub(crate) fn return_to(
-        &mut self,
-        window: WindowId,
-        to: OutputArea,
-        corner: Point<i32, Logical>,
-    ) {
-        self.change_window(Some(window), |window, metrics| {
-            let placement = window.placement().clone();
-            if placement == Placement::Floating {
-                let outer = window.outer_area(metrics);
-                window.move_by(corner - outer.loc, metrics);
-            } else {
-                window.place(placement, to, metrics);
-            }
-        });
-        self.is_redraw_needed = true;
-    }
-
     /// Tiles the windows shown on the output of `window` (or the primary
     /// one) as `style` arranges them, in the order they opened.
     fn arrange(&mut self, window: Option<WindowId>, style: ArrangeStyle) {
@@ -668,44 +510,6 @@ impl WindowManager {
                 cell,
                 restore: placement.restore_area(current),
             });
-        }
-    }
-
-    /// Marks `window` with `key`, which then marks it alone.
-    fn mark(&mut self, window: Option<WindowId>, key: &str) {
-        if let Some(window) = window {
-            self.marks
-                .retain(|(known, marked)| *marked != window && known != key);
-            self.marks.push((key.to_owned(), window));
-        }
-    }
-
-    /// Brings forward the window `key` marks, if one is.
-    fn go_to_marked(&mut self, key: &str) {
-        let marked = self
-            .marks
-            .iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, window)| *window);
-        if let Some(window) = marked {
-            self.activate(window);
-        }
-    }
-
-    /// Focuses and raises the nearest window shown in `direction` from the
-    /// focused one.
-    fn focus_direction(&mut self, direction: Direction) {
-        let Some(from) = self.focused().and_then(|focused| self.window(focused)) else {
-            return;
-        };
-        let (from_id, from_area) = (from.id(), from.content_area());
-        let shown = self
-            .shown_top_down()
-            .filter(|window| window.id() != from_id)
-            .map(|window| (window.id(), window.content_area()));
-        if let Some(window) = direction::nearest_in(from_area, direction, shown) {
-            self.focus(Some(window));
-            self.raise(window);
         }
     }
 
@@ -751,216 +555,6 @@ impl WindowManager {
             }
         }
         applies
-    }
-
-    /// Ends what lasts while modifiers are held, now that none is: window
-    /// cycling, and undoing a snap step's minimize.
-    pub(crate) fn modifiers_released(&mut self) {
-        self.focus.finish_cycle();
-        self.snap_minimized = None;
-    }
-
-    /// Ends window cycling, as a click does.
-    pub(crate) fn finish_cycle(&mut self) {
-        self.focus.finish_cycle();
-    }
-
-    /// Starts `drag` on `window` with the pointer at `pointer`; returns
-    /// whether the window exists.
-    pub(crate) fn begin_drag(
-        &mut self,
-        window: WindowId,
-        drag: WindowDrag,
-        pointer: Point<f64, Logical>,
-    ) -> bool {
-        let (metrics, style) = (self.metrics, self.resize_style);
-        let Some(target) = self.window_mut(window) else {
-            return false;
-        };
-        target.begin_drag(drag, pointer, style, metrics);
-        tracing::debug!(%window, ?drag, "drag started");
-        true
-    }
-
-    /// Follows the drag of `window` after the pointer moved `delta` since
-    /// it began; a move snaps to edges within `snap_distance` pixels.
-    pub(crate) fn follow_drag(
-        &mut self,
-        window: WindowId,
-        delta: Point<i32, Logical>,
-        snap_distance: u16,
-    ) {
-        let snap = self.edge_snap_for(window, snap_distance);
-        let metrics = self.metrics;
-        if let Some(target) = self.window_mut(window) {
-            target.follow_drag(delta, &snap, metrics);
-        }
-        // An outline moves without the window changing.
-        self.is_redraw_needed = true;
-    }
-
-    /// Ends the drag of `window`: a move let go over a snap zone, or a
-    /// cell of the layout picker, puts the window there, to be restored to
-    /// where the move began.
-    pub(crate) fn end_drag(&mut self, window: WindowId) {
-        let snap = self
-            .drag_snap
-            .take()
-            .filter(|snap| snap.window == window)
-            .and_then(|snap| snap.target);
-        if let Some(target) = self.window_mut(window) {
-            match snap {
-                Some(_) => target.cancel_move(),
-                None => target.end_drag(),
-            }
-            tracing::debug!(%window, ?snap, "drag ended");
-        }
-        match snap {
-            Some(SnapTarget::Maximize) => {
-                self.change_placement(Some(window), |placement, current| match placement {
-                    Placement::Floating => placement.with_maximized_toggled(Axes::Both, current),
-                    other @ (Placement::Maximized { .. }
-                    | Placement::Tiled { .. }
-                    | Placement::Fullscreen { .. }) => other,
-                });
-            }
-            Some(SnapTarget::Cell(cell)) => {
-                self.change_placement(Some(window), |_, current| Placement::Tiled {
-                    cell,
-                    restore: current,
-                });
-            }
-            None => {}
-        }
-        self.is_redraw_needed = true;
-    }
-
-    /// Follows the pointer, at `pointer`, of a move of `window`: over a
-    /// snap zone or the layout picker's cells, the window would go there.
-    pub(crate) fn follow_drag_pointer(&mut self, window: WindowId, pointer: Point<i32, Logical>) {
-        let is_moving = self.windows.get(window).is_some_and(Window::is_moving);
-        if !self.snapping.enabled || !is_moving {
-            self.drag_snap = None;
-            return;
-        }
-        let usable = self.outputs.at(pointer).usable;
-        let distance = i32::from(self.snapping.zone_distance);
-        let zone = SnapTarget::at(pointer, usable, distance);
-        let was_picking = self
-            .drag_snap
-            .as_ref()
-            .is_some_and(|snap| snap.picker.is_some());
-        let mut target = zone;
-        let mut picker = None;
-        if self.snapping.layout_picker
-            && let Some(layout) = LayoutPicker::new(
-                self.snapping.layouts.len(),
-                usable,
-                self.snapping.thumbnail_size(),
-                self.snapping.picker_columns,
-                distance,
-            )
-            && (zone == Some(SnapTarget::Maximize)
-                || (was_picking && layout.holds(pointer, usable)))
-        {
-            let hit = layout.hit(&self.snapping.layouts, pointer);
-            if let Some((index, cell)) = hit {
-                target = Some(SnapTarget::Cell(self.snapping.layouts[index][cell]));
-            } else if zone != Some(SnapTarget::Maximize) {
-                // Between the picker's cells: nowhere.
-                target = None;
-            }
-            picker = Some((layout, hit));
-        }
-        let snap = DragSnap {
-            window,
-            target,
-            usable,
-            picker,
-        };
-        if self.drag_snap.as_ref() != Some(&snap) {
-            self.drag_snap = Some(snap);
-            self.is_redraw_needed = true;
-        }
-    }
-
-    /// Returns where the window being moved would snap, with its id.
-    pub(crate) fn snap_preview(&self) -> Option<(WindowId, Area)> {
-        let snap = self.drag_snap.as_ref()?;
-        Some((snap.window, snap.target?.area_in(snap.usable)))
-    }
-
-    /// Returns the layout picker shown, the layouts and the cell under the
-    /// pointer, while a move shows it.
-    pub(crate) fn layout_picker(&self) -> Option<ShownPicker<'_>> {
-        let (picker, hovered) = self.drag_snap.as_ref()?.picker.as_ref()?;
-        Some(ShownPicker {
-            picker,
-            layouts: &self.snapping.layouts,
-            hovered: *hovered,
-        })
-    }
-
-    /// Holds down the titlebar button of `window` at `location`, if there
-    /// is one; returns whether there was.
-    pub(crate) fn press_titlebar_button(
-        &mut self,
-        window: WindowId,
-        location: Point<f64, Logical>,
-    ) -> bool {
-        let metrics = self.metrics;
-        let is_pressed = self
-            .window_mut(window)
-            .is_some_and(|target| target.press_titlebar_button(location, metrics));
-        if is_pressed {
-            self.held_titlebar = Some(window);
-        }
-        is_pressed
-    }
-
-    /// Notes the pointer is on a window's titlebar at `at` (a window and the
-    /// pointer's place), or on none; the button it is on shows it. Returns
-    /// whether anything shown changed.
-    pub(crate) fn hover_titlebar(&mut self, at: Option<(WindowId, Point<f64, Logical>)>) -> bool {
-        let metrics = self.metrics;
-        let mut changed = false;
-        if let Some(previous) = self.hovered_titlebar
-            && at.map(|(window, _)| window) != Some(previous)
-        {
-            changed |= self
-                .window_mut(previous)
-                .is_some_and(|target| target.hover_titlebar_button(None, metrics));
-            self.hovered_titlebar = None;
-        }
-        if let Some((window, location)) = at
-            && let Some(target) = self.window_mut(window)
-        {
-            changed |= target.hover_titlebar_button(Some(location), metrics);
-            self.hovered_titlebar = Some(window);
-        }
-        changed
-    }
-
-    /// Lets go of a held titlebar button with the pointer at `location`,
-    /// running its action if the pointer is still on it. Returns the window
-    /// whose menu button was clicked, which is the compositor's to open.
-    pub(crate) fn release_titlebar_button(
-        &mut self,
-        location: Point<f64, Logical>,
-    ) -> Option<WindowId> {
-        let window = self.held_titlebar.take()?;
-        let metrics = self.metrics;
-        let clicked = self
-            .window_mut(window)
-            .and_then(|target| target.release_titlebar_button(location, metrics));
-        match clicked?.action() {
-            Some(action) => {
-                tracing::debug!(%action, %window, "titlebar button clicked");
-                self.run(&action, Some(window));
-                None
-            }
-            None => Some(window),
-        }
     }
 
     /// Brings what follows the settings up to date with them: the
@@ -1050,320 +644,11 @@ impl WindowManager {
         std::mem::replace(&mut self.is_redraw_needed, false)
     }
 
-    /// Places maximized, tiled and fullscreen windows again, each in its
-    /// output's areas and with frames sized as they are now; a floating
-    /// window no output shows any more, its output gone, moves onto the
-    /// primary one.
-    fn refit_placed_windows(&mut self) {
-        let ids: Vec<WindowId> = self
-            .windows
-            .top_down()
-            .filter(|window| window.is_placed())
-            .map(Window::id)
-            .collect();
-        for id in ids {
-            self.refit_window(id);
-        }
-        self.is_redraw_needed = true;
-    }
-
-    /// Places the window `id` again as it is placed: a maximized, tiled or
-    /// fullscreen one fills its output's areas as they are now, with its
-    /// frame (or none) as it is now; a floating one no output shows any
-    /// more moves onto the output that shows it.
-    fn refit_window(&mut self, id: WindowId) {
-        let metrics = self.metrics;
-        let Some(window) = self.windows.get_mut(id) else {
-            return;
-        };
-        let outer = window.outer_area(metrics);
-        let placement = window.placement().clone();
-        if placement == Placement::Floating {
-            let corner = self.outputs.corner_shown(outer);
-            if corner != outer.loc {
-                window.move_by(corner - outer.loc, metrics);
-            }
-        } else {
-            window.place(placement, self.outputs.for_area(outer), metrics);
-        }
-        self.is_redraw_needed = true;
-    }
-
     /// Returns the window with `id` to change it; the change shows.
     fn window_mut(&mut self, id: WindowId) -> Option<&mut Window> {
         let window = self.windows.get_mut(id)?;
         self.is_redraw_needed = true;
         Some(window)
-    }
-
-    /// Gives the window `id` its first place, by `config`'s placement
-    /// settings and rules, among the windows already shown, on the output
-    /// the `pointer` is on.
-    fn place_new_window(&mut self, id: WindowId, config: &Config, pointer: Point<i32, Logical>) {
-        let (metrics, current) = (self.metrics, self.workspaces.current());
-        let Some(window) = self.windows.get(id) else {
-            return;
-        };
-        let rule = config.rules.for_window(window, current);
-        let ruled_output = rule.output.as_ref().and_then(|output| match output {
-            RuleOutput::Head(number) => self.outputs.head(*number),
-            RuleOutput::Named(name) => self.outputs.by_name(name),
-        });
-        let output = ruled_output.unwrap_or_else(|| self.outputs.at(pointer));
-        // Before its size is read: the frame is part of it.
-        if let Some(frame) = rule.frame
-            && let Some(window) = self.window_mut(id)
-        {
-            window.set_framed(frame == RuleFrame::Full);
-        }
-        let room = Room {
-            usable: output.usable,
-            occupied: self
-                .windows
-                .shown_top_down(current)
-                .filter(|window| window.id() != id && window.is_placed())
-                .map(|window| window.outer_area(metrics))
-                .collect(),
-            pointer,
-        };
-        let Some(window) = self.windows.get(id) else {
-            return;
-        };
-        let size = rule.size().unwrap_or(window.outer_area(metrics).size);
-        // A dialog opens over its parent, unless a rule places it.
-        let over_parent = ruled_output
-            .is_none()
-            .then(|| self.dialog_area(id, size))
-            .flatten();
-        let corner = match (rule.position, over_parent) {
-            (Some(position), _) => position.corner(room.usable, size),
-            // vaht's own dialogs open in the middle of the output the pointer
-            // is on, unless a rule says otherwise.
-            (None, _) if Self::OWN_DIALOGS.contains(&window.app_id()) => Point::from((
-                room.usable.loc.x + (room.usable.size.w - size.w) / 2,
-                room.usable.loc.y + (room.usable.size.h - size.h) / 2,
-            )),
-            (None, Some(over_parent)) => over_parent.loc,
-            (None, None) => config.settings.placement.place(size, &room),
-        };
-        let outer = Rectangle::new(corner, size);
-        if let Some(window) = self.window_mut(id) {
-            window.place_initially(outer, metrics);
-            // A program that asks to open maximized (or fullscreen) is
-            // placed so before it has a size or has said who draws its
-            // frame; now that it has, it fills the area again, not the size
-            // it has.
-            let placement = window.placement().clone();
-            if placement != Placement::Floating {
-                window.place(placement, output, metrics);
-            }
-        }
-        self.apply_rule(id, &rule, outer, output);
-        // Its first focus too: Fluxbox's [FocusProtection] {Gain} and
-        // {Refuse} decide it over focusNewWindows.
-        match rule.focus_stealing {
-            Some(FocusStealing::Allow) => self.focus(Some(id)),
-            Some(FocusStealing::Deny) => self.give_focus_back(id),
-            Some(FocusStealing::Default) | None => {}
-        }
-        // A rule may have sent the new window out of sight.
-        self.focus_most_recent();
-    }
-
-    /// Gives the window `id`, just placed at `outer` on `output`, the
-    /// states and traits `rule` says.
-    fn apply_rule(&mut self, id: WindowId, rule: &RuleSettings, outer: Area, output: OutputArea) {
-        let metrics = self.metrics;
-        let workspace = rule
-            .workspace
-            .map(Workspace::numbered)
-            .filter(|workspace| self.workspaces.contains(*workspace));
-        if let Some(layer) = rule.layer {
-            self.windows.set_layer(id, layer);
-        }
-        let Some(window) = self.window_mut(id) else {
-            return;
-        };
-        if let Some(workspace) = workspace {
-            window.move_to_workspace(workspace);
-        }
-        if let Some(is_sticky) = rule.sticky {
-            window.set_sticky(is_sticky);
-        }
-        if let Some(is_minimized) = rule.minimized {
-            window.set_minimized(is_minimized);
-        }
-        if let Some(placement) = rule.placement {
-            window.place(placement.placement(outer), output, metrics);
-        }
-        if let Some(is_pseudo_transparent) = rule.pseudo_transparent {
-            window.set_pseudo_transparent(is_pseudo_transparent);
-        }
-        if let Some(is_shaded) = rule.shaded {
-            window.set_shaded(is_shaded);
-        }
-        if let Some(alpha) = rule.alpha {
-            window.set_alpha(alpha.alpha());
-        }
-        for (exemption, is_exempt) in &rule.exemptions {
-            window.set_exempt(*exemption, *is_exempt);
-        }
-        if let Some(focus_stealing) = rule.focus_stealing {
-            window.set_focus_stealing(focus_stealing);
-        }
-    }
-
-    /// Gives every open window the traits `config`'s rules say now: frame,
-    /// layer, stickiness, opacity, pseudo-transparency, exemptions and
-    /// focus stealing. Where a window goes and how large it is, its
-    /// workspace and its state are for a window opening, and are left.
-    pub(crate) fn reapply_rule_traits(&mut self, config: &Config) {
-        let current = self.workspaces.current();
-        let ids: Vec<WindowId> = self.windows.top_down().map(Window::id).collect();
-        for id in ids {
-            let Some(window) = self.windows.get(id) else {
-                continue;
-            };
-            let rule = config.rules.for_window(window, current);
-            if let Some(layer) = rule.layer {
-                self.windows.set_layer(id, layer);
-            }
-            let Some(window) = self.window_mut(id) else {
-                continue;
-            };
-            if let Some(frame) = rule.frame {
-                window.set_framed(frame == RuleFrame::Full);
-            }
-            if let Some(is_sticky) = rule.sticky {
-                window.set_sticky(is_sticky);
-            }
-            if let Some(is_pseudo_transparent) = rule.pseudo_transparent {
-                window.set_pseudo_transparent(is_pseudo_transparent);
-            }
-            if let Some(alpha) = rule.alpha {
-                window.set_alpha(alpha.alpha());
-            }
-            for (exemption, is_exempt) in &rule.exemptions {
-                window.set_exempt(*exemption, *is_exempt);
-            }
-            if let Some(focus_stealing) = rule.focus_stealing {
-                window.set_focus_stealing(focus_stealing);
-            }
-        }
-        // A frame may have come or gone: content stays, or fills its place.
-        self.refit_placed_windows();
-    }
-
-    /// Moves `window`, floating, so its content's corner is at `corner`;
-    /// returns whether it moved.
-    pub(crate) fn move_content_to(
-        &mut self,
-        window: WindowId,
-        corner: Point<i32, Logical>,
-    ) -> bool {
-        let metrics = self.metrics;
-        let Some(target) = self.window_mut(window) else {
-            return false;
-        };
-        let delta = corner - target.content_area().loc;
-        if delta == Point::default() {
-            return false;
-        }
-        target.move_by(delta, metrics);
-        self.is_redraw_needed = true;
-        true
-    }
-
-    /// Applies `change` to `window`, given the style's metrics.
-    fn change_window(
-        &mut self,
-        window: Option<WindowId>,
-        change: impl FnOnce(&mut Window, Metrics),
-    ) {
-        let metrics = self.metrics;
-        if let Some(target) = window.and_then(|id| self.window_mut(id)) {
-            change(target, metrics);
-        }
-    }
-
-    /// Places `window` where `change` says, given its placement and the
-    /// area it covers now.
-    fn change_placement(
-        &mut self,
-        window: Option<WindowId>,
-        change: impl FnOnce(Placement, Area) -> Placement,
-    ) {
-        let outputs = self.outputs.clone();
-        self.change_window(window, |target, metrics| {
-            let current = target.outer_area(metrics);
-            let placement = change(target.placement().clone(), current);
-            target.place(placement, outputs.for_area(current), metrics);
-        });
-    }
-
-    /// Takes a step of the snap ladder with `window`. A step up right after
-    /// a step down minimized a window, its modifiers still held, restores
-    /// it; anything else then does nothing, since the window it would act
-    /// on is out of sight.
-    fn snap_step(&mut self, window: Option<WindowId>, direction: Direction) {
-        if let Some(minimized) = self.snap_minimized {
-            if direction == Direction::Up {
-                self.snap_minimized = None;
-                self.activate(minimized);
-            }
-            return;
-        }
-        let metrics = self.metrics;
-        let Some(target) = window.and_then(|id| self.windows.get(id)) else {
-            return;
-        };
-        let current = target.outer_area(metrics);
-        let usable = self.outputs.for_area(current).usable;
-        match target
-            .placement()
-            .clone()
-            .snap_step(direction, current, usable)
-        {
-            SnapStep::Place(placement) => self.change_placement(window, |_, _| placement),
-            SnapStep::Onward(placement) => {
-                self.snap_onward(window, direction, placement, current);
-            }
-            SnapStep::Minimize => {
-                self.minimize(window);
-                self.snap_minimized = window;
-            }
-            SnapStep::Unchanged => {}
-        }
-    }
-
-    /// Places `window`, at the edge of its output towards `direction`, as
-    /// `placement` says on the output that way, if there is one; the area
-    /// it returns to when floating again goes along, as far into the new
-    /// output as it was into the old.
-    fn snap_onward(
-        &mut self,
-        window: Option<WindowId>,
-        direction: Direction,
-        placement: Placement,
-        current: Area,
-    ) {
-        let from = self.outputs.for_area(current);
-        let Some(next) = self.outputs.beside(from, direction) else {
-            return;
-        };
-        let placement = match placement {
-            Placement::Tiled { cell, restore } => Placement::Tiled {
-                cell,
-                restore: Area::new(OutputAreas::carried(restore, from, next), restore.size),
-            },
-            other @ (Placement::Floating
-            | Placement::Maximized { .. }
-            | Placement::Fullscreen { .. }) => other,
-        };
-        self.change_window(window, |target, metrics| {
-            target.place(placement, next, metrics);
-        });
-        self.is_redraw_needed = true;
     }
 
     /// Minimizes `window`; focus goes to the window that had it before.
@@ -1412,145 +697,11 @@ impl WindowManager {
         }
     }
 
-    /// Puts `window` on the workspace `target` means; returns that
-    /// workspace, if it exists.
-    fn send_to_workspace(
-        &mut self,
-        window: Option<WindowId>,
-        target: WorkspaceTarget,
-    ) -> Option<Workspace> {
-        let workspace = self.workspaces.resolve(target)?;
-        self.change_window(window, |target, _| target.move_to_workspace(workspace));
-        self.focus_most_recent();
-        Some(workspace)
-    }
-
-    /// Removes the last workspace; its windows move to the one before.
-    fn remove_last_workspace(&mut self) {
-        let Some(removed) = self.workspaces.remove_last() else {
-            return;
-        };
-        let last = self.workspaces.last();
-        for window in self.windows.iter_mut() {
-            if window.workspace() == removed {
-                window.move_to_workspace(last);
-            }
-        }
-        tracing::debug!(workspace = %removed, "workspace removed");
-        self.focus_most_recent();
-        self.is_redraw_needed = true;
-    }
-
-    /// Focuses and raises the next window in `direction` among those the
-    /// cycle's matcher matches, in its order. Minimized windows count only
-    /// if the matcher asks for them.
-    fn cycle_focus(&mut self, cycle: &WindowCycle, direction: CycleDirection) {
-        let current = self.workspaces.current();
-        let windows = &cycle.windows;
-        let mut candidates = self
-            .windows
-            .top_down()
-            .filter(|window| {
-                (windows.admits_minimized() || !window.state().is_minimized)
-                    && !window.is_exempt(Exemption::Cycling)
-                    && windows.matches(window, current)
-            })
-            .map(Window::id)
-            .collect::<Vec<_>>();
-        let next = match cycle.order {
-            CycleOrder::Focus => {
-                let ordered = self.focus.by_recency(candidates);
-                self.focus.step(ordered, direction)
-            }
-            CycleOrder::Opening => {
-                candidates.sort();
-                Self::step_from(&candidates, self.focused(), direction)
-            }
-        };
-        if let Some(next) = next {
-            self.activate(next);
-        }
-    }
-
-    /// Returns the window a step in `direction` from `from` goes to among
-    /// `windows`, wrapping around; the first or last when `from` is not
-    /// among them.
-    fn step_from(
-        windows: &[WindowId],
-        from: Option<WindowId>,
-        direction: CycleDirection,
-    ) -> Option<WindowId> {
-        let count = windows.len();
-        let position = from.and_then(|from| windows.iter().position(|id| *id == from));
-        let index = match (position, direction) {
-            (_, _) if count == 0 => return None,
-            (Some(position), CycleDirection::Forward) => (position + 1) % count,
-            (Some(position), CycleDirection::Backward) => (position + count - 1) % count,
-            (None, CycleDirection::Forward) => 0,
-            (None, CycleDirection::Backward) => count - 1,
-        };
-        windows.get(index).copied()
-    }
-
-    /// Minimizes every window shown, or, when none is, restores the
-    /// minimized windows of the current workspace.
-    fn show_desktop(&mut self) {
-        let current = self.workspaces.current();
-        let is_desktop_shown = self.windows.shown_top_down(current).next().is_none();
-        for window in self.windows.iter_mut() {
-            if window.state().is_sticky || window.workspace() == current {
-                window.set_minimized(!is_desktop_shown);
-            }
-        }
-        self.focus_most_recent();
-        self.is_redraw_needed = true;
-    }
-
     /// Asks `window` to end as `ending` says.
     fn end(&mut self, window: Option<WindowId>, ending: Ending) {
         if let Some(window) = window.filter(|id| self.windows.get(*id).is_some()) {
             self.endings.push((window, ending));
         }
-    }
-
-    /// Takes focus from `window`, a new window whose rule refuses it, and
-    /// gives it back to the most recently focused other window shown.
-    fn give_focus_back(&mut self, window: WindowId) {
-        if self.focused() != Some(window) {
-            return;
-        }
-        self.focus.forget(window);
-        let current = self.workspaces.current();
-        let others = self
-            .windows
-            .shown_top_down(current)
-            .map(Window::id)
-            .filter(|id| *id != window)
-            .collect::<Vec<_>>();
-        let most_recent = self.focus.by_recency(others).first().copied();
-        self.focus(most_recent);
-    }
-
-    /// Gives focus to the window that had it most recently among those
-    /// shown, if the focused one is not shown: it was minimized, closed,
-    /// or left on another workspace.
-    fn focus_most_recent(&mut self) {
-        let current = self.workspaces.current();
-        let is_shown = |id| {
-            self.windows
-                .get(id)
-                .is_some_and(|window| window.is_shown_on(current))
-        };
-        if self.focused().is_some_and(is_shown) {
-            return;
-        }
-        let shown = self
-            .windows
-            .shown_top_down(current)
-            .map(Window::id)
-            .collect::<Vec<_>>();
-        let most_recent = self.focus.by_recency(shown).first().copied();
-        self.focus(most_recent);
     }
 
     /// Returns the edges a move of `window` snaps to within `distance`
@@ -1573,6 +724,8 @@ mod tests {
     use proptest::prelude::*;
     use rstest::rstest;
     use smithay::utils::Size;
+
+    use smithay::utils::Rectangle;
 
     use super::*;
     use crate::config::{Action, Rules};
