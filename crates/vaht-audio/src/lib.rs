@@ -21,6 +21,7 @@
 pub mod arguments;
 pub mod backend;
 pub mod rules;
+pub mod run;
 pub mod select;
 pub mod terminal;
 

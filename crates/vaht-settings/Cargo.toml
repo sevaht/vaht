@@ -22,8 +22,11 @@ path = "src/bin/vaht-dialog.rs"
 
 [dependencies]
 anyhow.workspace = true
+clap.workspace = true
 eframe.workspace = true
 serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
 vaht-dialog.workspace = true
 vaht-ipc.workspace = true
 vaht-settings-model.workspace = true

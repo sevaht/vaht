@@ -1,31 +1,61 @@
-//! `vaht-dialog`: one of vaht's dialogs (`run`, `command`, `profile`, or
-//! `title --window <id>`), a window with a line to type in. vaht starts it for
-//! the `run-dialog`, `command-dialog`, `save-profile-dialog` and
-//! `set-title-dialog` actions.
+//! `vaht-dialog`: one of vaht's dialogs, a window with a line to type in.
+//! vaht starts it for the `run-dialog`, `command-dialog`,
+//! `save-profile-dialog` and `set-title-dialog` actions.
+//!
+//! It lives in this crate, not in `vaht-dialog`, because the window is drawn
+//! with the toolkit this crate has; the `vaht-dialog` library stays free of it.
 
+use std::process::ExitCode;
+
+use clap::{Parser as _, Subcommand};
 use vaht_dialog::{CommandDialog, LineDialog, ProfileDialog, RunDialog, TitleDialog};
 use vaht_ipc::{Client, Reply, Request};
 use vaht_settings::dialog::DialogApp;
+use vaht_settings::entry;
 
-fn main() -> anyhow::Result<()> {
-    DialogApp::run(dialog()?)
+/// One of vaht's dialogs.
+#[derive(Debug, clap::Parser)]
+#[command(version, about)]
+struct Arguments {
+    /// Which dialog to show.
+    #[command(subcommand)]
+    dialog: DialogKind,
 }
 
-/// Returns the dialog the command line asks for.
-fn dialog() -> anyhow::Result<Box<dyn LineDialog>> {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["run"] => Ok(Box::new(RunDialog::new())),
-        ["command"] => Ok(Box::new(CommandDialog::new())),
-        ["profile"] => Ok(Box::new(ProfileDialog::new())),
-        ["title", "--window", id] => {
-            let window: u64 = id
-                .parse()
-                .map_err(|error| anyhow::anyhow!("`{id}` is not a window id: {error}"))?;
-            Ok(Box::new(TitleDialog::new(window, &title_of(window)?)))
-        }
-        _ => anyhow::bail!("usage: vaht-dialog run | command | profile | title --window <id>"),
-    }
+/// The dialogs there are.
+#[derive(Debug, Subcommand)]
+enum DialogKind {
+    /// Runs a program, from a command line typed.
+    Run,
+    /// Runs a vaht command typed.
+    Command,
+    /// Saves the outputs as a profile, named by what is typed.
+    Profile,
+    /// Sets the title of a window to what is typed.
+    Title {
+        /// The window's id.
+        #[arg(long)]
+        window: u64,
+    },
+}
+
+fn main() -> ExitCode {
+    let arguments = Arguments::parse();
+    entry::install_tracing();
+    entry::finish(
+        "vaht-dialog",
+        dialog(&arguments.dialog).and_then(DialogApp::run),
+    )
+}
+
+/// Returns the dialog `kind` names.
+fn dialog(kind: &DialogKind) -> anyhow::Result<Box<dyn LineDialog>> {
+    Ok(match kind {
+        DialogKind::Run => Box::new(RunDialog::new()),
+        DialogKind::Command => Box::new(CommandDialog::new()),
+        DialogKind::Profile => Box::new(ProfileDialog::new()),
+        DialogKind::Title { window } => Box::new(TitleDialog::new(*window, &title_of(*window)?)),
+    })
 }
 
 /// Returns the title of the window `window` (by id), asking vaht.
