@@ -1143,3 +1143,15 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
             .any(|profile| profile.name == "desk")
     );
 }
+
+#[test]
+fn applying_a_profile_with_audio_sets_it_and_one_without_does_not() {
+    // A pattern no sink has, so nothing on this machine changes.
+    let outputs = "[[profile]]\nname = \"quiet\"\noutputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\n\
+                   [[profile]]\nname = \"loud\"\naudio = [\"vaht-test-no-such-sink\"]\n\
+                   outputs = [{ match = { connector = \"HEADLESS-2\" } }]\n";
+    let (vaht, _client) = start_with("", outputs);
+    run(&vaht, &["apply-profile", "quiet"]);
+    run(&vaht, &["apply-profile", "loud"]);
+    vaht.wait_for_logged("setting the profile's audio", 1);
+}

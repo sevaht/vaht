@@ -32,8 +32,8 @@ pub(crate) struct OutputProfile {
     /// The outputs it turns on and how; the rest are off.
     outputs: Vec<OutputEntry>,
     /// The audio sinks it prefers, as regular expressions on their names,
-    /// best first. vaht does not read them: `vaht-audio` does, to set the
-    /// default sink when the profile is applied and to cycle among them.
+    /// best first. `vaht-audio` reads them, to set the default sink when vaht
+    /// runs it as the profile is applied, and to cycle among them.
     #[serde(default)]
     audio: Vec<String>,
 }
@@ -100,6 +100,11 @@ impl OutputProfile {
             missing,
             is_applied,
         }
+    }
+
+    /// Returns whether it prefers any audio sink.
+    pub(crate) fn has_audio(&self) -> bool {
+        !self.audio.is_empty()
     }
 
     /// Returns its name.

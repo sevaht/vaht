@@ -8,7 +8,7 @@ use smithay::output::Output;
 use super::Compositor;
 use crate::backend::{Backend, OutputEvent, TopWindow};
 use crate::config::{
-    Config, OutputEntry, OutputMode, OutputScale, OutputTransform, SmithayTransform,
+    Config, OutputEntry, OutputMode, OutputProfile, OutputScale, OutputTransform, SmithayTransform,
 };
 use crate::frame_pacing::FramePacing;
 use crate::lid::Lid;
@@ -144,6 +144,16 @@ impl Compositor {
         let hooks = &self.config.outputs.hooks;
         if let Some(profile) = &changes.applied_profile {
             tracing::info!(profile, "output profile applied");
+            if self
+                .config
+                .outputs
+                .profile(profile)
+                .is_some_and(OutputProfile::has_audio)
+            {
+                tracing::info!(profile, "setting the profile's audio");
+                self.launcher
+                    .set_profile_audio(profile, self.config_state.source.directory());
+            }
             if let Some(hook) = &hooks.profile_applied {
                 self.launcher.run_hook(hook, profile);
             }

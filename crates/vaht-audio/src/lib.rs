@@ -12,7 +12,7 @@
 //! audio = ['alsa_output\.pci-.*\.analog-stereo', 'alsa_output\.usb-.*']
 //! ```
 //!
-//! `vaht-audio for-profile` (run by vaht's `profile_applied` hook) sets the
+//! `vaht-audio for-profile` (run by vaht as a profile is applied) sets the
 //! default sink to the first of those that matches, and `vaht-audio cycle`
 //! (on a key) steps through the sinks they pick, or through all of them
 //! where the profile names none. Sinks are found and set with `pactl`, which

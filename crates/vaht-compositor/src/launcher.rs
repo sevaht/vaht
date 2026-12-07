@@ -279,33 +279,66 @@ impl Launcher {
         self.start_helper(&executable, &[OsStr::new("vaht-settings")], "settings");
     }
 
+    /// Sets the audio sink the output profile `profile` prefers, with the
+    /// `vaht-audio` installed beside vaht, reading the configuration in
+    /// `configuration`.
+    pub(crate) fn set_profile_audio(&mut self, profile: &str, configuration: &Path) {
+        let executable = self.executable.with_file_name("vaht-audio");
+        let arguments = [
+            OsStr::new("vaht-audio"),
+            OsStr::new("--config-directory"),
+            configuration.as_os_str(),
+            OsStr::new("for-profile"),
+            OsStr::new(profile),
+        ];
+        // Its process is not trusted with anything: it asks vaht nothing.
+        self.start_logged(&executable, &arguments, "the profile's audio", "audio");
+    }
+
     /// Starts `executable` as one of vaht's own windows called `name`: its
     /// errors are logged, and its process is trusted with IPC commands.
     fn start_helper(&mut self, executable: &Path, arguments: &[&OsStr], name: &str) {
         let what = format!("the {name} window");
+        if let Some(pid) = self.start_logged(executable, arguments, &what, name) {
+            self.dialogs.push(pid);
+        }
+    }
+
+    /// Starts `executable`, described as `what`, logging what it writes to
+    /// its errors as from `name`; returns its process, if it started.
+    fn start_logged(
+        &mut self,
+        executable: &Path,
+        arguments: &[&OsStr],
+        what: &str,
+        name: &str,
+    ) -> Option<Pid> {
         let started = std::io::pipe()
             .map_err(SpawnError::Pipe)
             .and_then(|(reader, writer)| {
-                // vaht's end of the writing side closes once the dialog has
-                // its own, so the pipe ends when the dialog does.
+                // vaht's end of the writing side closes once the program has
+                // its own, so the pipe ends when the program does.
                 let writer = std::os::fd::OwnedFd::from(writer);
                 let streams = Streams {
                     errors: Some(&writer),
                     ..Streams::default()
                 };
-                let pid = self.start(executable, arguments, &what, streams)?;
+                let pid = self.start(executable, arguments, what, streams)?;
                 Ok((pid, reader))
             });
         match started {
             Ok((pid, reader)) => {
-                self.dialogs.push(pid);
                 self.read_errors(pid, reader, name.to_owned());
+                Some(pid)
             }
-            Err(error) => Self::warn_not_started(&error, &what),
+            Err(error) => {
+                Self::warn_not_started(&error, what);
+                None
+            }
         }
     }
 
-    /// Logs what the dialog `name`, process `pid`, writes to `reader`, a
+    /// Logs what the program `name`, process `pid`, writes to `reader`, a
     /// line at a time, until it closes it.
     fn read_errors(&mut self, pid: Pid, reader: std::io::PipeReader, name: String) {
         let reader = File::from(std::os::fd::OwnedFd::from(reader));
@@ -329,13 +362,13 @@ impl Launcher {
                 while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
                     let line: Vec<u8> = pending.drain(..=end).collect();
                     let line = String::from_utf8_lossy(&line);
-                    tracing::warn!(dialog = name, "{}", line.trim_end());
+                    tracing::warn!(program = name, "{}", line.trim_end());
                 }
                 if !is_ended {
                     return Ok(PostAction::Continue);
                 }
                 if !pending.is_empty() {
-                    tracing::warn!(dialog = name, "{}", String::from_utf8_lossy(&pending));
+                    tracing::warn!(program = name, "{}", String::from_utf8_lossy(&pending));
                 }
                 compositor.launcher.ended_outputs.push(key);
                 Ok(PostAction::Remove)

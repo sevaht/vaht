@@ -566,7 +566,7 @@ My `keys`, converted (repetitive lines shortened):
 "Super+L"         = "exec xlock -mode noof -delay 7500"
 "Super+minus"     = "cycle-profile"           # was av-output-switcher --cycle-profile
 "Super+backslash" = "cycle-primary-output"    # was --cycle-primary
-"Super+apostrophe" = "exec av-output-switcher --cycle-pactl-sink"   # audio stays external
+"Super+apostrophe" = "exec vaht-audio cycle" # the applied profile's audio sinks
 
 "XF86AudioRaiseVolume"     = { repeat = "exec amixer sset Master 2%+" }
 "XF86AudioLowerVolume"     = { repeat = "exec amixer sset Master 2%-" }
@@ -995,12 +995,12 @@ outputs = [
 ]
 # cycle = false           # leave it out of `cycle-profile`; menus and `apply-profile` still apply it
 # outputs not listed are turned off while this profile is applied
-audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # read by vaht-audio, not vaht
+audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
 
 lid_closed = "disconnect"    # or "ignore": what a closed laptop lid does to its screen
 
 [hooks]
-profile_applied = "vaht-audio for-profile"     # the profile's name as $1
+profile_applied = "~/bin/on-profile"           # the profile's name as $1
 primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 ```
 
@@ -1085,9 +1085,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 - **Audio (built, `vaht-audio`).** Which speakers sound is the sound
   server's business, so it is a program of its own, beside vaht. A profile may
   list `audio`, regular expressions on sink names (matched at the start of
-  the name), best first; vaht only carries it. `vaht-audio for-profile`
-  (vaht's `profile_applied` hook, which gives it the profile's name) makes the
-  default sink the first one a pattern finds, so audio follows video;
+  the name), best first. When a profile that lists any is applied, vaht runs
+  `vaht-audio for-profile <name>` (the one installed beside it), which makes
+  the default sink the first one a pattern finds, so audio follows video;
   `vaht-audio cycle` (on a key: `"Super+apostrophe" = "exec vaht-audio
   cycle"`) steps through the sinks the applied profile picks, or through every
   sound card and Bluetooth sink where it picks none (`vaht-audio list` shows
@@ -1712,6 +1712,5 @@ ask the running vaht and the dialogs use too.
 1. **Reload on change:** yes, with inotify, debounced, all or nothing (§2).
 2. **Colors:** hex or X11 names (§10.1).
 3. **Commands:** both string and table forms (§4).
-4. **Profile keys:** vaht's own profile actions. Audio stays on
-   av-output-switcher for now. Tighter audio integration is a later topic, and
-   the profile hook (`outputs.toml [hooks]`) is the seam for it.
+4. **Profile keys:** vaht's own profile actions, and `vaht-audio` for the
+   audio sinks.
