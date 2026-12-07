@@ -43,6 +43,39 @@ impl Monitor {
         &self.setup.connector
     }
 
+    /// Returns the widths and heights its modes have, each once, the largest
+    /// first.
+    #[must_use]
+    pub fn resolutions(&self) -> Vec<[i32; 2]> {
+        let mut resolutions: Vec<[i32; 2]> = self
+            .description
+            .modes
+            .iter()
+            .map(|mode| [mode.width, mode.height])
+            .collect();
+        resolutions.sort_by_key(|&[width, height]| {
+            std::cmp::Reverse((i64::from(width) * i64::from(height), width))
+        });
+        resolutions.dedup();
+        resolutions
+    }
+
+    /// Returns the refresh rates it has at `resolution`, in millihertz, each
+    /// once, the fastest first.
+    #[must_use]
+    pub fn refresh_rates(&self, resolution: [i32; 2]) -> Vec<i32> {
+        let mut rates: Vec<i32> = self
+            .description
+            .modes
+            .iter()
+            .filter(|mode| [mode.width, mode.height] == resolution)
+            .map(|mode| mode.refresh_millihertz)
+            .collect();
+        rates.sort_by_key(|&rate| std::cmp::Reverse(rate));
+        rates.dedup();
+        rates
+    }
+
     /// Returns the width and height it covers in the layout, in logical
     /// pixels.
     #[must_use]
@@ -246,6 +279,30 @@ impl Arrangement {
     /// Sets the mode of the monitor on `connector`.
     pub fn set_mode(&mut self, connector: &str, mode: ModeDescription) {
         self.reshape(connector, |setup| setup.mode = Some(mode));
+    }
+
+    /// Sets the width and height of the monitor on `connector`, at the rate it
+    /// has now if it has that one there, else its fastest.
+    pub fn set_resolution(&mut self, connector: &str, resolution: [i32; 2]) {
+        let Some(monitor) = self.monitor(connector) else {
+            return;
+        };
+        let rates = monitor.refresh_rates(resolution);
+        let current = monitor.setup.mode.map(|mode| mode.refresh_millihertz);
+        let rate = current
+            .filter(|rate| rates.contains(rate))
+            .or_else(|| rates.first().copied());
+        if let Some(refresh_millihertz) = rate {
+            let [width, height] = resolution;
+            self.set_mode(
+                connector,
+                ModeDescription {
+                    width,
+                    height,
+                    refresh_millihertz,
+                },
+            );
+        }
     }
 
     /// Sets how much larger everything is drawn on `connector`.

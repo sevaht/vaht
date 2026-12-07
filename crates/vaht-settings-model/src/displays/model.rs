@@ -45,6 +45,11 @@ impl Displays {
     /// them.
     pub fn read_outputs(&mut self, outputs: &[OutputDescription]) {
         let live = Arrangement::of(outputs);
+        if !live.has_the_monitors_of(&self.live) {
+            // vaht sets the outputs up afresh for a monitor come or gone,
+            // and goes back from nothing.
+            self.revert_at = None;
+        }
         // What vaht says of a monitor besides how it is set up (whether a
         // game's frames reach it directly) changes while one is arranged.
         let is_moved = live.request() != self.live.request();

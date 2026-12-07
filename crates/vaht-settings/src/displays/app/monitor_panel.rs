@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{ModeDescription, OutputTransform};
-use vaht_settings_model::displays::Monitor;
+use vaht_settings_model::displays::{Arrangement, Monitor};
 
 use super::DisplaysApp;
 use crate::displays::canvas::Gesture;
@@ -50,32 +50,16 @@ impl<L: Link> DisplaysApp<L> {
             arrangement.set_enabled(connector, is_enabled);
         }
         ui.add_enabled_ui(setup.is_enabled, |ui| {
+            Self::mode_row(ui, monitor, arrangement);
             ui.horizontal(|ui| {
-                let label = ui.label("Mode");
-                let current = setup.mode.map_or_else(String::new, Self::mode_name);
-                egui::ComboBox::from_id_salt("mode")
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        for &mode in &description.modes {
-                            let is_current = setup.mode == Some(mode);
-                            if ui
-                                .selectable_label(is_current, Self::mode_name(mode))
-                                .clicked()
-                            {
-                                arrangement.set_mode(connector, mode);
-                            }
-                        }
-                    })
-                    .response
-                    .labelled_by(label.id);
                 let label = ui.label("Scale");
                 egui::ComboBox::from_id_salt("scale")
-                    .selected_text(format!("{}", setup.scale))
+                    .selected_text(Self::scale_name(setup.scale))
                     .show_ui(ui, |ui| {
                         for scale in SCALES {
                             let is_current = (setup.scale - scale).abs() < f64::EPSILON;
                             if ui
-                                .selectable_label(is_current, format!("{scale}"))
+                                .selectable_label(is_current, Self::scale_name(scale))
                                 .clicked()
                             {
                                 arrangement.set_scale(connector, scale);
@@ -101,17 +85,84 @@ impl<L: Link> DisplaysApp<L> {
                     .response
                     .labelled_by(label.id);
             });
+            if (setup.scale - 1.0).abs() > f64::EPSILON {
+                ui.weak(format!(
+                    "Everything is drawn larger: the desktop here is {} of space.",
+                    Self::resolution_name(monitor.size())
+                ));
+            }
             if ui.radio(setup.is_primary, "Primary").clicked() {
                 arrangement.set_primary(connector);
             }
         });
     }
 
-    /// Returns how a mode is listed: `1920×1080 @ 60 Hz`.
-    pub(super) fn mode_name(mode: ModeDescription) -> String {
-        let refresh = format!("{:.2}", f64::from(mode.refresh_millihertz) / 1000.0);
-        let refresh = refresh.trim_end_matches('0').trim_end_matches('.');
-        format!("{}×{} @ {refresh} Hz", mode.width, mode.height)
+    /// Draws the choice of `monitor`'s resolution, and then of the rates it
+    /// has at that resolution.
+    fn mode_row(ui: &mut Ui, monitor: &Monitor, arrangement: &mut Arrangement) {
+        let connector = monitor.connector();
+        ui.horizontal(|ui| {
+            let label = ui.label("Resolution");
+            let resolution = monitor.setup.mode.map(|mode| [mode.width, mode.height]);
+            egui::ComboBox::from_id_salt("resolution")
+                .selected_text(resolution.map_or_else(String::new, Self::resolution_name))
+                .show_ui(ui, |ui| {
+                    for offered in monitor.resolutions() {
+                        let is_current = resolution == Some(offered);
+                        if ui
+                            .selectable_label(is_current, Self::resolution_name(offered))
+                            .clicked()
+                        {
+                            arrangement.set_resolution(connector, offered);
+                        }
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+            let label = ui.label("Refresh rate");
+            let rate = monitor.setup.mode.map(|mode| mode.refresh_millihertz);
+            egui::ComboBox::from_id_salt("refresh")
+                .selected_text(rate.map_or_else(String::new, Self::rate_name))
+                .show_ui(ui, |ui| {
+                    let Some(mode) = monitor.setup.mode else {
+                        return;
+                    };
+                    for offered in monitor.refresh_rates([mode.width, mode.height]) {
+                        let is_current = rate == Some(offered);
+                        if ui
+                            .selectable_label(is_current, Self::rate_name(offered))
+                            .clicked()
+                        {
+                            arrangement.set_mode(
+                                connector,
+                                ModeDescription {
+                                    refresh_millihertz: offered,
+                                    ..mode
+                                },
+                            );
+                        }
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+        });
+    }
+
+    /// Returns how a resolution is listed: `1920×1080`.
+    pub(super) fn resolution_name([width, height]: [i32; 2]) -> String {
+        format!("{width}×{height}")
+    }
+
+    /// Returns how a refresh rate is listed: `59.95 Hz`.
+    pub(super) fn rate_name(millihertz: i32) -> String {
+        let rate = format!("{:.2}", f64::from(millihertz) / 1000.0);
+        let rate = rate.trim_end_matches('0').trim_end_matches('.');
+        format!("{rate} Hz")
+    }
+
+    /// Returns how a scale is listed: `150%`.
+    pub(super) fn scale_name(scale: f64) -> String {
+        format!("{:.0}%", scale * 100.0)
     }
 
     /// Returns how a turn is listed.

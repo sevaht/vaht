@@ -16,6 +16,23 @@ pub fn rule(pattern: &str) -> Result<Regex, regex::Error> {
     Regex::new(&format!("^(?:{pattern})"))
 }
 
+/// Returns every sink of `sinks` that `pattern` matches, in the order the
+/// server lists them: the first is the one a profile gets.
+///
+/// # Errors
+///
+/// Returns an error if `pattern` is not a regular expression.
+pub fn matching<'sinks>(
+    sinks: &'sinks [Sink],
+    pattern: &str,
+) -> Result<Vec<&'sinks Sink>, regex::Error> {
+    let rule = rule(pattern)?;
+    Ok(sinks
+        .iter()
+        .filter(|sink| rule.is_match(&sink.name))
+        .collect())
+}
+
 /// Returns the sinks to cycle through.
 ///
 /// For each of `rules`, in order, it is the first sink of `sinks` it matches
@@ -102,6 +119,15 @@ mod tests {
         let rule = rule(r"alsa_output\.pci-.*\.analog-stereo").expect("valid");
         assert!(rule.is_match("alsa_output.pci-0000_06.analog-stereo"));
         assert!(!rule.is_match("x.alsa_output.pci-0000_06.analog-stereo"));
+    }
+
+    #[test]
+    fn every_sink_a_pattern_matches_is_listed_in_the_servers_order() {
+        let all = sinks(&ALL);
+        let found = matching(&all, "alsa_output.pci").expect("a pattern");
+        assert_eq!(names(&found), [ALL[1], ALL[2]]);
+        assert_eq!(names(&matching(&all, "bluez").expect("a pattern")), [""; 0]);
+        assert!(matching(&all, "(").is_err());
     }
 
     #[test]

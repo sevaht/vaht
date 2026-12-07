@@ -2,7 +2,7 @@
 //! itself, and its audio sinks.
 
 use eframe::egui::{self, Ui};
-use vaht_audio::select;
+use vaht_audio::{Sink, select};
 use vaht_ipc::ProfileFields;
 
 use super::DisplaysApp;
@@ -10,6 +10,47 @@ use crate::displays::link::{Command, Link};
 
 /// How wide the box a sink's pattern is written in is, in points.
 const PATTERN_WIDTH: f32 = 320.0;
+
+/// What a pattern finds among the sinks there are.
+struct PatternFinds {
+    /// What to say of it.
+    says: String,
+    /// The sink it would get now.
+    picked: Option<String>,
+    /// Whether it finds exactly one, as a pattern should.
+    is_one: bool,
+}
+
+impl PatternFinds {
+    /// Returns what `pattern` finds among `sinks`.
+    fn of(pattern: &str, sinks: &[Sink]) -> Self {
+        let Ok(found) = select::matching(sinks, pattern) else {
+            return Self {
+                says: "not a valid regular expression".to_owned(),
+                picked: None,
+                is_one: false,
+            };
+        };
+        let says = match found.as_slice() {
+            [] => "matches no device now".to_owned(),
+            [one] => format!("matches {}", one.description),
+            several => format!(
+                "matches {} devices, and the first is used: {}",
+                several.len(),
+                several
+                    .iter()
+                    .map(|sink| sink.description.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+        Self {
+            says,
+            picked: found.first().map(|sink| sink.name.clone()),
+            is_one: found.len() == 1,
+        }
+    }
+}
 
 impl<L: Link> DisplaysApp<L> {
     /// Draws what can be set of the selected profile, or of a new one.
@@ -44,18 +85,15 @@ impl<L: Link> DisplaysApp<L> {
     /// Draws the audio sinks `fields` prefers, and changes them.
     fn audio(&mut self, ui: &mut Ui, fields: &mut ProfileFields) {
         ui.label("Audio, best first:");
+        ui.weak(
+            "Each line is a regular expression, matched against the start of a device's name. \
+             The first line that finds a device picks it.",
+        );
         let count = fields.audio.len();
         let mut moved = None;
         let mut removed = None;
         for (index, pattern) in fields.audio.iter_mut().enumerate() {
-            let matched = select::rule(pattern)
-                .ok()
-                .map(|rule| self.sinks.iter().find(|sink| rule.is_match(&sink.name)));
-            let (says, matched) = match matched {
-                None => ("not a pattern".to_owned(), None),
-                Some(None) => ("matches nothing now".to_owned(), None),
-                Some(Some(sink)) => (sink.description.clone(), Some(sink.name.clone())),
-            };
+            let found = PatternFinds::of(pattern, &self.sinks);
             ui.horizontal(|ui| {
                 let number = ui.label(format!("{}.", index + 1));
                 ui.add(egui::TextEdit::singleline(pattern).desired_width(PATTERN_WIDTH))
@@ -73,14 +111,20 @@ impl<L: Link> DisplaysApp<L> {
                     removed = Some(index);
                 }
                 if ui
-                    .add_enabled(matched.is_some(), egui::Button::new("Use now"))
+                    .add_enabled(found.picked.is_some(), egui::Button::new("Use now"))
                     .clicked()
-                    && let Some(name) = matched
+                    && let Some(name) = found.picked.clone()
                 {
                     self.send(Command::UseSink(name));
                 }
             });
-            ui.indent(index, |ui| ui.weak(says));
+            ui.indent(index, |ui| {
+                if found.is_one {
+                    ui.weak(&found.says);
+                } else {
+                    ui.colored_label(ui.visuals().error_fg_color, &found.says);
+                }
+            });
         }
         if let Some(index) = moved {
             fields.audio.swap(index, index + 1);

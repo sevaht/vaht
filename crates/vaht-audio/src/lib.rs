@@ -25,8 +25,10 @@ pub mod rules;
 pub mod run;
 pub mod select;
 pub mod terminal;
+pub mod watch;
 
 pub mod commands;
 
 pub use arguments::{Arguments, Command};
 pub use backend::{Backend, Pactl, Sink};
+pub use watch::SinkWatch;

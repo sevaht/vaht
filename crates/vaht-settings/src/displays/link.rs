@@ -3,7 +3,7 @@
 use std::sync::mpsc;
 use std::thread;
 
-use vaht_audio::{Backend as _, Pactl, Sink};
+use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
     Client, ClientError, EventKind, OutputArrangement, OutputDescription, ProfileDescription,
     ProfileEdit, Reply, Request,
@@ -65,6 +65,8 @@ pub struct VahtLink {
     commands: mpsc::Sender<Command>,
     /// Updates from it.
     updates: mpsc::Receiver<Update>,
+    /// Hears of sinks coming and going, where it can.
+    _sinks: Option<SinkWatch>,
 }
 
 impl VahtLink {
@@ -81,6 +83,16 @@ impl VahtLink {
         let (commands, command_queue) = mpsc::channel();
         let (update_sender, updates) = mpsc::channel();
         let reload = commands.clone();
+        let heard = commands.clone();
+        let sinks = Pactl
+            .watch_sinks(move || {
+                // The window is closing if nothing takes it.
+                let _is_closing = heard.send(Command::Reload);
+            })
+            .inspect_err(|error| {
+                tracing::warn!(error = %error, "audio devices are not followed");
+            })
+            .ok();
         let _events = thread::Builder::new()
             .name("vaht-displays events".to_owned())
             .spawn(move || {
@@ -103,7 +115,11 @@ impl VahtLink {
                     }
                 }
             });
-        Ok(Self { commands, updates })
+        Ok(Self {
+            commands,
+            updates,
+            _sinks: sinks,
+        })
     }
 
     /// Carries out `command` and returns what the window should be told.

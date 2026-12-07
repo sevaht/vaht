@@ -176,6 +176,17 @@ fn profiles_move_within_the_list_and_take_only_free_names() {
 }
 
 #[test]
+fn a_monitor_coming_or_going_ends_the_wait_to_keep() {
+    let mut displays = window();
+    let now = Instant::now();
+    displays.tried(now);
+    displays.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
+    assert_eq!(displays.seconds_to_keep(now), Some(15));
+    displays.read_outputs(&[output("A", 0, true)]);
+    assert_eq!(displays.seconds_to_keep(now), None);
+}
+
+#[test]
 fn what_was_tried_waits_the_seconds_left() {
     let mut displays = window();
     let now = Instant::now();
@@ -189,5 +200,42 @@ fn what_was_tried_waits_the_seconds_left() {
     assert_eq!(
         displays.seconds_to_keep(now + Duration::from_secs(15)),
         None
+    );
+}
+
+#[test]
+fn a_new_resolution_keeps_the_rate_if_it_has_it_and_else_takes_the_fastest() {
+    let mode = |width, height, refresh_millihertz| ModeDescription {
+        width,
+        height,
+        refresh_millihertz,
+    };
+    let mut many = output("A", 0, true);
+    many.modes = vec![
+        mode(1280, 720, 50_000),
+        MODE,
+        mode(1920, 1080, 50_000),
+        mode(1280, 720, 60_000),
+        MODE,
+        mode(800, 600, 75_000),
+    ];
+    let mut arrangement = Arrangement::of(&[many]);
+    let monitor = arrangement.monitor("A").expect("A");
+    assert_eq!(
+        monitor.resolutions(),
+        [[1920, 1080], [1280, 720], [800, 600]]
+    );
+    assert_eq!(monitor.refresh_rates([1920, 1080]), [60_000, 50_000]);
+    let set = |arrangement: &mut Arrangement, resolution| {
+        arrangement.set_resolution("A", resolution);
+        arrangement.monitor("A").expect("A").setup.mode
+    };
+    assert_eq!(
+        set(&mut arrangement, [1280, 720]),
+        Some(mode(1280, 720, 60_000))
+    );
+    assert_eq!(
+        set(&mut arrangement, [800, 600]),
+        Some(mode(800, 600, 75_000))
     );
 }

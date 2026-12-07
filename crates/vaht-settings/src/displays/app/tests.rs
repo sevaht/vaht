@@ -104,8 +104,8 @@ fn the_window_shows_the_monitors_the_profiles_and_what_each_pattern_finds() {
     harness.get_by_label("Monitor HDMI-A-1");
     harness.get_by_label("Monitor DP-2");
     harness.get_by_label("office");
-    harness.get_by_label("Built-in Speakers");
-    harness.get_by_label("matches nothing now");
+    harness.get_by_label("matches Built-in Speakers");
+    harness.get_by_label("matches no device now");
     harness.get_by_label("Save to \"office\"");
 }
 
@@ -159,17 +159,24 @@ fn turning_a_monitor_off_is_applied_as_an_arrangement() {
 }
 
 #[test]
-fn modes_are_named_by_size_and_rate() {
-    assert_eq!(
-        DisplaysApp::<FakeLink>::mode_name(MODE),
-        "1920×1080 @ 59.95 Hz"
-    );
-    let whole = ModeDescription {
-        refresh_millihertz: 60_000,
-        ..MODE
+fn resolutions_rates_and_scales_are_named_apart() {
+    type App = DisplaysApp<FakeLink>;
+    assert_eq!(App::resolution_name([1920, 1080]), "1920×1080");
+    assert_eq!(App::rate_name(59_951), "59.95 Hz");
+    assert_eq!(App::rate_name(60_000), "60 Hz");
+    assert_eq!(App::scale_name(1.25), "125%");
+}
+
+#[test]
+fn a_pattern_finding_several_devices_says_which_and_that_the_first_is_used() {
+    let (mut app, link) = window();
+    let sink = |name: &str| Sink {
+        name: format!("alsa_output.pci-{name}"),
+        description: name.to_owned(),
     };
-    assert_eq!(
-        DisplaysApp::<FakeLink>::mode_name(whole),
-        "1920×1080 @ 60 Hz"
-    );
+    if let Some(Update::Reading { sinks, .. }) = link.to_tell.borrow_mut().front_mut() {
+        *sinks = Ok(vec![sink("Speakers"), sink("Television")]);
+    }
+    let harness = harness_of(&mut app);
+    harness.get_by_label("matches 2 devices, and the first is used: Speakers, Television");
 }
