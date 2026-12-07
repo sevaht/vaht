@@ -5,6 +5,7 @@ use vaht_ipc::{ModeDescription, OutputTransform};
 use vaht_settings_model::displays::{Arrangement, Monitor};
 
 use super::DisplaysApp;
+use super::spinner::Spinner;
 use crate::displays::canvas::Gesture;
 use crate::displays::link::Link;
 
@@ -19,8 +20,8 @@ impl<L: Link> DisplaysApp<L> {
             .show(ui, self.displays.arrangement(), self.monitor.as_deref());
         match gesture {
             Some(Gesture::Select(connector)) => self.monitor = Some(connector),
-            Some(Gesture::Move(connector, wanted)) => {
-                self.displays.arrangement_mut().move_to(&connector, wanted);
+            Some(Gesture::Arrange(arrangement)) => {
+                *self.displays.arrangement_mut() = arrangement;
             }
             None => {}
         }
@@ -44,11 +45,6 @@ impl<L: Link> DisplaysApp<L> {
             description.make, description.model
         ));
         let arrangement = self.displays.arrangement_mut();
-        let on_count = arrangement
-            .monitors()
-            .iter()
-            .filter(|other| other.setup.is_enabled)
-            .count();
         let setup = &monitor.setup;
         let mut is_enabled = setup.is_enabled;
         if ui.checkbox(&mut is_enabled, "On").changed() {
@@ -96,38 +92,39 @@ impl<L: Link> DisplaysApp<L> {
                     Self::resolution_name(monitor.size())
                 ));
             }
-            // A monitor alone is always at the top left.
-            ui.add_enabled_ui(on_count > 1, |ui| {
-                Self::position_row(ui, monitor, arrangement);
-            });
+            Self::position_row(ui, monitor, arrangement);
             if ui.radio(setup.is_primary, "Primary").clicked() {
                 arrangement.set_primary(connector);
             }
         });
     }
 
-    /// Draws where `monitor` is, to be typed or dragged.
+    /// Draws where `monitor` is from the primary one, to be stepped along the
+    /// side it shares with another.
     fn position_row(ui: &mut Ui, monitor: &Monitor, arrangement: &mut Arrangement) {
-        let mut position = monitor.setup.position;
+        let connector = monitor.connector();
+        let mut offset = arrangement.offset(connector);
         // One monitor's half-typed number is not another's.
-        ui.push_id(monitor.connector(), |ui| {
+        ui.push_id(connector, |ui| {
             ui.horizontal(|ui| {
                 let mut is_changed = false;
-                for (name, value) in ["Position X", "Y"].into_iter().zip(&mut position) {
-                    let label = ui.label(name);
-                    // Taken when done: "1" on the way to "1920" is no place.
-                    let field = egui::DragValue::new(value).update_while_editing(false);
-                    is_changed |= ui.add(field).labelled_by(label.id).changed();
+                for (axis, (name, value)) in
+                    ["Position X", "Y"].into_iter().zip(&mut offset).enumerate()
+                {
+                    let range = arrangement.offset_range(connector, axis);
+                    is_changed |= Spinner::new(name, value, range).show(ui);
                 }
                 if is_changed {
-                    arrangement.place_at(monitor.connector(), position);
+                    arrangement.set_offset(connector, offset);
                 }
             });
         });
-        ui.weak(
-            "Pixels from the desktop's top left corner. Monitors always touch and never \
-             overlap, so a number that would break that is adjusted.",
-        );
+        ui.weak(if monitor.setup.is_primary {
+            "The other monitors are placed from the primary one: select one to move it."
+        } else {
+            "From the primary monitor. It slides along the side it shares; drag it to \
+             another side."
+        });
     }
 
     /// Draws the choice of `monitor`'s resolution, and then of the rates it

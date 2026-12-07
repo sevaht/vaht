@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use vaht_ipc::{
     ModeDescription, OutputDescription, OutputTransform, ProfileDescription, ProfileFields,
 };
@@ -179,4 +179,47 @@ fn a_pattern_finding_several_devices_says_which_and_that_the_first_is_used() {
     }
     let harness = harness_of(&mut app);
     harness.get_by_label("matches 2 devices, and the first is used: Speakers, Television");
+}
+
+#[test]
+fn an_arrow_steps_the_position_along_the_shared_side() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Monitor DP-2").click();
+    harness.run();
+    harness.get_by_label("Increase Y").click();
+    harness.run();
+    harness.get_by_label("Apply").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let [Command::Arrange(outputs)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(outputs[1].position, [1920, 1]);
+}
+
+#[test]
+fn a_dragged_monitor_moves_and_its_position_follows_before_it_is_let_go() {
+    let (mut app, _link) = window();
+    let mut harness = harness_of(&mut app);
+    let start = harness.get_by_label("Monitor DP-2").rect().center();
+    harness.drag_at(start);
+    harness.run();
+    // Far down: past the primary one's side to below it.
+    harness.hover_at(start + egui::vec2(-300.0, 200.0));
+    harness.run();
+    let dragged = harness.get_by_label("Monitor DP-2").rect().center();
+    let other = harness.get_by_label("Monitor HDMI-A-1").rect().center();
+    assert!(dragged.y > other.y, "{dragged:?} is not below {other:?}");
+    harness.get_by_label(
+        "From the primary monitor. It slides along the side it shares; drag it to another side.",
+    );
+    assert!(
+        harness
+            .get_by_label("Increase Y")
+            .accesskit_node()
+            .is_disabled()
+    );
+    harness.drop_at(start + egui::vec2(-300.0, 200.0));
+    harness.run();
 }

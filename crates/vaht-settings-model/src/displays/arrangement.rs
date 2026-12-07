@@ -1,6 +1,8 @@
 //! Where the monitors are, as the person arranging them moves them: each
 //! beside another, none over another, starting at the origin.
 
+use std::ops::RangeInclusive;
+
 use vaht_ipc::{ModeDescription, OutputArrangement, OutputDescription, OutputTransform};
 
 /// How close, in logical pixels, a dragged monitor's edge comes to another's
@@ -119,6 +121,17 @@ impl Area {
         })
     }
 
+    /// Returns whether it lies against `other` such that it can move along
+    /// `axis` and stay against it.
+    fn slides_along(self, other: Self, axis: usize) -> bool {
+        let across = 1 - axis;
+        let is_against = self.position[across] + self.size[across] == other.position[across]
+            || other.position[across] + other.size[across] == self.position[across];
+        is_against
+            && self.position[axis] < other.position[axis] + other.size[axis]
+            && other.position[axis] < self.position[axis] + self.size[axis]
+    }
+
     /// Returns where an area of `size` wanted at `wanted` goes: against one
     /// side of one of `others`, over none of them, as near as can be, its
     /// ends lining up with that one's when within `snap` of them.
@@ -224,10 +237,54 @@ impl Arrangement {
         self.put(connector, wanted, SNAP_DISTANCE);
     }
 
-    /// Puts the monitor on `connector` at exactly `wanted`, as typed, if that
-    /// is against another and over none; else as near as can be.
-    pub fn place_at(&mut self, connector: &str, wanted: [i32; 2]) {
-        self.put(connector, wanted, 0);
+    /// Returns how far the monitor on `connector` is right of and below the
+    /// primary one.
+    #[must_use]
+    pub fn offset(&self, connector: &str) -> [i32; 2] {
+        let origin = self.primary_position();
+        self.monitor(connector).map_or([0; 2], |monitor| {
+            [0, 1].map(|axis| monitor.setup.position[axis] - origin[axis])
+        })
+    }
+
+    /// Returns the offsets the monitor on `connector` can slide between along
+    /// `axis` (0 across, 1 down) while still touching: none if it is the
+    /// primary one, which the offsets are from, or has no neighbor to slide
+    /// along that way.
+    #[must_use]
+    pub fn offset_range(&self, connector: &str, axis: usize) -> Option<RangeInclusive<i32>> {
+        let monitor = self.monitor(connector)?;
+        if monitor.setup.is_primary || !monitor.setup.is_enabled {
+            return None;
+        }
+        let area = Self::area(monitor);
+        let origin = self.primary_position()[axis];
+        self.monitors
+            .iter()
+            .filter(|other| other.connector() != connector && other.setup.is_enabled)
+            .map(Self::area)
+            .filter(|other| area.slides_along(*other, axis))
+            .map(|other| {
+                let start = other.position[axis] - area.size[axis] + 1 - origin;
+                let end = other.position[axis] + other.size[axis] - 1 - origin;
+                start..=end
+            })
+            .reduce(|one, two| *one.start().min(two.start())..=*one.end().max(two.end()))
+    }
+
+    /// Puts the monitor on `connector` exactly `offset` from the primary one,
+    /// if that is against another and over none; else as near as can be.
+    pub fn set_offset(&mut self, connector: &str, offset: [i32; 2]) {
+        let origin = self.primary_position();
+        self.put(connector, [0, 1].map(|axis| origin[axis] + offset[axis]), 0);
+    }
+
+    /// Returns where the primary monitor is.
+    fn primary_position(&self) -> [i32; 2] {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.setup.is_primary)
+            .map_or([0; 2], |monitor| monitor.setup.position)
     }
 
     /// Moves the monitor on `connector` towards `wanted`, lining edges up

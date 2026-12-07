@@ -246,13 +246,30 @@ fn a_typed_place_is_taken_exactly_where_a_drag_would_catch_an_edge() {
     let place = |arrangement: &Arrangement| arrangement.monitor("B").expect("B").setup.position;
     arrangement.move_to("B", [1920, 40]);
     assert_eq!(place(&arrangement), [1920, 0]);
-    arrangement.place_at("B", [1920, 40]);
+    arrangement.set_offset("B", [1920, 40]);
     assert_eq!(place(&arrangement), [1920, 40]);
     // Changing something else leaves the offset alone.
-    arrangement.set_primary("B");
     arrangement.set_transform("B", OutputTransform::Turned180);
     assert_eq!(place(&arrangement), [1920, 40]);
     // Apart from the other monitor, it goes back against it.
-    arrangement.place_at("B", [2500, 40]);
+    arrangement.set_offset("B", [2500, 40]);
     assert_eq!(place(&arrangement), [1920, 40]);
+}
+
+#[test]
+fn a_monitor_slides_only_along_the_side_it_shares_and_only_so_far_as_to_touch() {
+    let mut arrangement = Arrangement::of(&[output("A", 0, true), output("B", 1920, false)]);
+    assert_eq!(arrangement.offset("B"), [1920, 0]);
+    // Beside A: down and up, not across.
+    assert_eq!(arrangement.offset_range("B", 0), None);
+    assert_eq!(arrangement.offset_range("B", 1), Some(-1079..=1079));
+    // The offsets are from the primary one, which does not move.
+    assert_eq!(arrangement.offset_range("A", 1), None);
+    // Higher than the primary one is below nothing: the offset says so.
+    arrangement.set_offset("B", [1920, -1079]);
+    assert_eq!(arrangement.offset("B"), [1920, -1079]);
+    // Below A: across, not down.
+    arrangement.move_to("B", [200, 2000]);
+    assert_eq!(arrangement.offset_range("B", 0), Some(-1919..=1919));
+    assert_eq!(arrangement.offset_range("B", 1), None);
 }

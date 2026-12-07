@@ -15,6 +15,7 @@ use super::link::{Command, Link, Update, VahtLink};
 mod monitor_panel;
 mod profile_panel;
 mod sidebar;
+mod spinner;
 
 /// The size the window opens at, in points.
 const WINDOW_SIZE: [f32; 2] = [920.0, 720.0];

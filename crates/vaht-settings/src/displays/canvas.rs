@@ -19,8 +19,26 @@ const DETAIL_LINE: (f32, f32) = (10.0, 12.0);
 /// The picture's state between frames.
 #[derive(Debug, Default)]
 pub(super) struct Canvas {
-    /// The monitor being dragged, and how far, in points.
-    drag: Option<(String, Vec2)>,
+    /// The drag going on, if one is.
+    drag: Option<Drag>,
+}
+
+/// A monitor being dragged.
+#[derive(Debug)]
+struct Drag {
+    /// The monitor, by connector.
+    connector: String,
+    /// The monitors as they were when it began: each place of the pointer is
+    /// tried from these, so passing through leaves nothing moved.
+    start: Arrangement,
+    /// A monitor that stays where it is drawn meanwhile, by connector.
+    anchor: String,
+    /// Where the anchor is drawn.
+    anchor_on_screen: Pos2,
+    /// Points to a logical pixel, as when it began.
+    zoom: f32,
+    /// How far the pointer has gone, in points.
+    moved: Vec2,
 }
 
 /// What the person did to the picture.
@@ -28,8 +46,8 @@ pub(super) struct Canvas {
 pub(super) enum Gesture {
     /// Selected this monitor.
     Select(String),
-    /// Let this monitor go here, in logical pixels.
-    Move(String, [i32; 2]),
+    /// Dragged a monitor, which makes the monitors this.
+    Arrange(Arrangement),
 }
 
 /// How the layout's logical pixels become points on screen.
@@ -101,6 +119,53 @@ impl View {
     }
 }
 
+impl Drag {
+    /// Returns a drag of the monitor on `connector`, beginning with
+    /// `arrangement` drawn as `view` does.
+    fn begin(connector: &str, arrangement: &Arrangement, view: View) -> Option<Self> {
+        let anchor = arrangement
+            .monitors()
+            .iter()
+            .find(|other| other.setup.is_enabled && other.connector() != connector)
+            .or_else(|| arrangement.monitor(connector))?;
+        Some(Self {
+            connector: connector.to_owned(),
+            start: arrangement.clone(),
+            anchor: anchor.connector().to_owned(),
+            anchor_on_screen: view.on_screen(View::layout_rect(anchor, arrangement)).min,
+            zoom: view.zoom,
+            moved: Vec2::ZERO,
+        })
+    }
+
+    /// Returns the view that draws the anchor of `arrangement` where it was.
+    fn view(&self, arrangement: &Arrangement) -> Option<View> {
+        let anchor = arrangement.monitor(&self.anchor)?;
+        let layout = View::layout_rect(anchor, arrangement).min;
+        Some(View {
+            origin: self.anchor_on_screen - layout.to_vec2() * self.zoom,
+            zoom: self.zoom,
+        })
+    }
+
+    /// Returns the monitors with the one dragged where the pointer has taken
+    /// it.
+    fn arrangement(&self) -> Arrangement {
+        let mut arrangement = self.start.clone();
+        if let Some(monitor) = self.start.monitor(&self.connector) {
+            let [x, y] = monitor.setup.position;
+            let moved = self.moved / self.zoom;
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a drag within the window is a small number of pixels"
+            )]
+            let by = [moved.x.round() as i32, moved.y.round() as i32];
+            arrangement.move_to(&self.connector, [x + by[0], y + by[1]]);
+        }
+        arrangement
+    }
+}
+
 impl Canvas {
     /// Draws `arrangement` with the monitor on `selected` marked, and returns
     /// what the person did.
@@ -114,11 +179,23 @@ impl Canvas {
             ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
         ui.painter()
             .rect_filled(area, 4.0, ui.visuals().extreme_bg_color);
-        let view = View::fitting(arrangement, area);
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|drag| !drag.start.has_the_monitors_of(arrangement))
+        {
+            self.drag = None;
+        }
+        // While one is dragged, the picture neither rescales nor recenters.
+        let view = self
+            .drag
+            .as_ref()
+            .and_then(|drag| drag.view(arrangement))
+            .unwrap_or_else(|| View::fitting(arrangement, area));
         let mut gesture = None;
         for monitor in arrangement.monitors() {
             let connector = monitor.connector();
-            let mut rect = view.on_screen(View::layout_rect(monitor, arrangement));
+            let rect = view.on_screen(View::layout_rect(monitor, arrangement));
             let sense = if monitor.setup.is_enabled {
                 Sense::click_and_drag()
             } else {
@@ -131,21 +208,16 @@ impl Canvas {
                 gesture = Some(Gesture::Select(connector.to_owned()));
             }
             if response.drag_started() {
-                self.drag = Some((connector.to_owned(), Vec2::ZERO));
+                self.drag = Drag::begin(connector, arrangement, view);
             }
-            if let Some((dragged, offset)) = &mut self.drag
-                && dragged == connector
+            if let Some(drag) = &mut self.drag
+                && drag.connector == connector
             {
-                *offset += response.drag_delta();
-                rect = rect.translate(*offset);
+                drag.moved += response.drag_delta();
+                if !response.drag_started() {
+                    gesture = Some(Gesture::Arrange(drag.arrangement()));
+                }
                 if response.drag_stopped() {
-                    let layout = (rect.min - view.origin) / view.zoom;
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        reason = "a drag within the window is a small number of pixels"
-                    )]
-                    let wanted = [layout.x.round() as i32, layout.y.round() as i32];
-                    gesture = Some(Gesture::Move(connector.to_owned(), wanted));
                     self.drag = None;
                 }
             }
