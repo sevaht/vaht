@@ -1050,7 +1050,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   <name>` (or "Save Outputs As Profile..." in the `vaht` menu, which asks for the
   name) writes the outputs as they are now as `[[profile]] name`: in place of
   the profile of that name, else after the others, the rest of the file and its
-  comments untouched. Its `when_connected` is every output connected now (so it
+  comments untouched; a profile saved over keeps its `audio` and `cycle`. Its
+  `when_connected` is every output connected now (so it
   applies itself when that same set is), its `outputs` the ones on with their
   mode, position, scale and rotation (and the `vrr` and HDR settings of the
   entry they followed), the others off, and its `primary` candidates the

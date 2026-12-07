@@ -108,12 +108,13 @@ impl ConfigSource {
         if let Some(slot) = position.and_then(|index| profiles.get_mut(index)) {
             // The same place in the file, with what was written before it.
             let (decor, position) = (slot.decor().clone(), slot.position());
-            // What a layout does not say, the audio sinks the profile
-            // prefers, stays.
-            let audio = slot.get("audio").cloned();
+            // What a layout does not say stays: the audio sinks the profile
+            // prefers, and whether it is cycled.
             let mut table = table;
-            if let Some(audio) = audio.filter(|_| !table.contains_key("audio")) {
-                table.insert("audio", audio);
+            for key in ["audio", "cycle"] {
+                if let Some(kept) = slot.get(key).filter(|_| !table.contains_key(key)) {
+                    table.insert(key, kept.clone());
+                }
             }
             *slot = table;
             *slot.decor_mut() = decor;
@@ -462,10 +463,10 @@ mod tests {
             "replaced where it was, the new one last: {text}"
         );
         assert_eq!(text.matches("name = \"one\"").count(), 1, "{text}");
-        // A profile saved over keeps the audio sinks it prefers.
+        // A profile saved over keeps its audio sinks and `cycle`.
         std::fs::write(
             &path,
-            "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output.*\"]\noutputs = []\n",
+            "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output.*\"]\ncycle = false\noutputs = []\n",
         )
         .expect("written");
         source
@@ -473,7 +474,9 @@ mod tests {
             .expect("replaced");
         let kept = std::fs::read_to_string(&path).expect("read");
         assert!(
-            kept.contains("audio = [\"alsa_output.*\"]") && kept.contains("DP-2"),
+            kept.contains("audio = [\"alsa_output.*\"]")
+                && kept.contains("cycle = false")
+                && kept.contains("DP-2"),
             "{kept}"
         );
         // A file that is not TOML is left as it is, and the error says where.
