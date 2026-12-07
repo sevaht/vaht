@@ -993,6 +993,7 @@ outputs = [
     { match = { connector = "HDMI-A-1" }, mode = "1920x1080@60", position = [0, 0] },
     { match = { connector = "DP-2" },     mode = "1920x1080@60", position = [1920, 0] },
 ]
+# cycle = false           # leave it out of `cycle-profile`; menus and `apply-profile` still apply it
 # outputs not listed are turned off while this profile is applied
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # read by vaht-audio, not vaht
 
@@ -1039,7 +1040,7 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   are, the profile stays named, and none that was off comes on, except that
   if none is left on, one is turned on. `apply-profile
   <name>`, `cycle-profile` (the next one written whose outputs are all
-  connected) and `cycle-primary-output` (through the profile's `primary`
+  connected, leaving out any with `cycle = false`) and `cycle-primary-output` (through the profile's `primary`
   candidates, else the outputs on, left to right) act at once;
   `set-primary-output <connector>` picks one. A primary output chosen so
   stays while it is on. Menus list them with `generate = "profiles"` and

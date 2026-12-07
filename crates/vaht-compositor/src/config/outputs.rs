@@ -376,8 +376,9 @@ impl OutputSettings {
     }
 
     /// Returns the profile `cycle-profile` goes to from `current`: the next
-    /// written after it, round to the start, whose outputs are all among
-    /// `connected`; from none, the first such.
+    /// written after it, round to the start, that is cycled (`cycle` is not
+    /// `false`) and whose outputs are all among `connected`; from none, the
+    /// first such.
     pub(crate) fn profile_after(
         &self,
         current: Option<&str>,
@@ -393,7 +394,7 @@ impl OutputSettings {
         let count = self.profiles.len();
         (0..count)
             .map(|step| &self.profiles[(start + step) % count])
-            .filter(|profile| Some(profile.name()) != current)
+            .filter(|profile| Some(profile.name()) != current && profile.is_cycled())
             .find(|profile| profile.fits(connected))
     }
 }
@@ -752,6 +753,25 @@ profile_applied = "~/bin/on-profile"
             None,
             "office needs HDMI-A-1"
         );
+    }
+
+    #[test]
+    fn cycling_skips_a_profile_that_says_cycle_false_but_it_still_applies_by_name() {
+        let text = format!(
+            "{PROFILES}\n[[profile]]\nname = \"hdmi\"\ncycle = false\n\
+             outputs = [{{ match = {{ connector = \"HDMI-A-1\" }} }}]\n"
+        );
+        let settings: OutputSettings = toml::from_str(&text).expect("valid");
+        let both = [identity("DP-2", "", ""), identity("HDMI-A-1", "", "")];
+        for (from, to) in [
+            (None, "single"),
+            (Some("single"), "office"),
+            (Some("office"), "single"),
+            (Some("hdmi"), "single"),
+        ] {
+            assert_eq!(profile_name(settings.profile_after(from, &both)), Some(to));
+        }
+        assert!(settings.profile("hdmi").is_some(), "still there by name");
     }
 
     #[test]

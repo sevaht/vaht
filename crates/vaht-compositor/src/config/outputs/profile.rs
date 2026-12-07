@@ -23,6 +23,10 @@ pub(crate) struct OutputProfile {
     /// and `cycle-primary-output` steps through them.
     #[serde(default)]
     primary: Vec<OutputMatcher>,
+    /// Whether `cycle-profile` stops at it; `false` leaves it to be applied
+    /// by name (menus list it) or by itself.
+    #[serde(default = "OutputProfile::cycles_by_default")]
+    cycle: bool,
     /// The outputs it turns on and how; the rest are off.
     outputs: Vec<OutputEntry>,
     /// The audio sinks it prefers, as regular expressions on their names,
@@ -44,6 +48,17 @@ pub(crate) struct OutputHooks {
 }
 
 impl OutputProfile {
+    /// Returns whether a profile that does not say is one `cycle-profile`
+    /// stops at.
+    const fn cycles_by_default() -> bool {
+        true
+    }
+
+    /// Returns whether `cycle-profile` stops at it.
+    pub(crate) const fn is_cycled(&self) -> bool {
+        self.cycle
+    }
+
     /// Returns its name.
     pub(crate) fn name(&self) -> &str {
         &self.name
