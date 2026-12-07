@@ -902,6 +902,24 @@ mod tests {
     }
 
     #[test]
+    fn the_built_in_styles_grips_stand_out_from_its_handle() {
+        let style = Style::built_in();
+        for state in [WidgetState::Focused, WidgetState::Unfocused] {
+            let texture = |element| style.element_style(element, state).texture.clone();
+            assert_eq!(
+                texture(StyleElement::Grip).bevel,
+                crate::texture::Bevel::Raised,
+                "{state:?}: a grip is raised"
+            );
+            assert_eq!(
+                texture(StyleElement::Handle).bevel,
+                crate::texture::Bevel::Flat,
+                "{state:?}: the strip between them is flat"
+            );
+        }
+    }
+
+    #[test]
     fn the_metrics_come_from_the_bars_and_the_border() {
         let metrics = Style::built_in().metrics();
         assert_eq!(
@@ -909,7 +927,7 @@ mod tests {
             Metrics {
                 titlebar_height: 20,
                 border_width: 1,
-                handle_height: 1,
+                handle_height: 6,
                 taskbar_height: 20,
                 frame_corners: CornerRadii::SQUARE,
                 menu: MenuMetrics {

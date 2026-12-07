@@ -383,18 +383,20 @@ glyph_color = "$uf_dim"
 [window.button.pressed]
 texture = "$tb_pressed"
 
+# The strip along the bottom of a frame that shows one (windows.frame.handle):
+# the titlebar's face, with a bevelled grip at each end to press and drag.
 [window.handle]
 texture = "$fc_face"
-height = 1
+height = 6
 
 [window.handle.unfocused]
 texture = "$uf_face"
 
 [window.grip]
-texture = "$fc_face"
+texture = { gradient = "vertical", from = "$fc_accent", to = "$fc_fade", bevel = "raised" }
 
 [window.grip.unfocused]
-texture = "$uf_face"
+texture = { gradient = "vertical", from = "$uf_shade_mid", to = "$uf_shade_dark", bevel = "raised" }
 
 [window.border]
 border = { width = 1, color = "$fc_accent" }
