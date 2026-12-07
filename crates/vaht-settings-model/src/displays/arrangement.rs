@@ -120,14 +120,15 @@ impl Area {
     }
 
     /// Returns where an area of `size` wanted at `wanted` goes: against one
-    /// side of one of `others`, over none of them, as near as can be.
-    fn beside(wanted: [i32; 2], size: [i32; 2], others: &[Self]) -> [i32; 2] {
+    /// side of one of `others`, over none of them, as near as can be, its
+    /// ends lining up with that one's when within `snap` of them.
+    fn beside(wanted: [i32; 2], size: [i32; 2], others: &[Self], snap: i32) -> [i32; 2] {
         others
             .iter()
             .flat_map(|other| {
                 [0, 1].into_iter().flat_map(move |axis| {
                     let along = 1 - axis;
-                    let slid = other.slide(along, wanted[along], size[along]);
+                    let slid = other.slide(along, wanted[along], size[along], snap);
                     [
                         other.position[axis] - size[axis],
                         other.position[axis] + other.size[axis],
@@ -153,14 +154,15 @@ impl Area {
     }
 
     /// Returns where along `axis` a side of length `length` wanted at
-    /// `wanted` goes to touch this area, lining its ends up when close.
-    fn slide(self, axis: usize, wanted: i32, length: i32) -> i32 {
+    /// `wanted` goes to touch this area, lining its ends up when within
+    /// `snap`.
+    fn slide(self, axis: usize, wanted: i32, length: i32, snap: i32) -> i32 {
         let start = self.position[axis];
         let end = start + self.size[axis];
         let slid = wanted.clamp(start - length + 1, end - 1);
-        if (slid - start).abs() <= SNAP_DISTANCE {
+        if (slid - start).abs() <= snap {
             start
-        } else if (slid + length - end).abs() <= SNAP_DISTANCE {
+        } else if (slid + length - end).abs() <= snap {
             end - length
         } else {
             slid
@@ -216,9 +218,21 @@ impl Arrangement {
             .eq(other.monitors.iter().map(Monitor::connector))
     }
 
-    /// Moves the monitor on `connector` as near to `wanted` as it can be
-    /// while against another and over none.
+    /// Drags the monitor on `connector` as near to `wanted` as it can be
+    /// while against another and over none, its edges catching on theirs.
     pub fn move_to(&mut self, connector: &str, wanted: [i32; 2]) {
+        self.put(connector, wanted, SNAP_DISTANCE);
+    }
+
+    /// Puts the monitor on `connector` at exactly `wanted`, as typed, if that
+    /// is against another and over none; else as near as can be.
+    pub fn place_at(&mut self, connector: &str, wanted: [i32; 2]) {
+        self.put(connector, wanted, 0);
+    }
+
+    /// Moves the monitor on `connector` towards `wanted`, lining edges up
+    /// within `snap`.
+    fn put(&mut self, connector: &str, wanted: [i32; 2], snap: i32) {
         let Some(index) = self.index(connector) else {
             return;
         };
@@ -231,7 +245,7 @@ impl Arrangement {
             .collect();
         let monitor = &mut self.monitors[index];
         let size = monitor.size();
-        monitor.setup.position = Area::beside(wanted, size, &others);
+        monitor.setup.position = Area::beside(wanted, size, &others, snap);
         self.settle();
     }
 
@@ -350,7 +364,7 @@ impl Arrangement {
             let monitor = &mut self.monitors[index];
             let size = monitor.size();
             if !placed.is_empty() {
-                monitor.setup.position = Area::beside(monitor.setup.position, size, &placed);
+                monitor.setup.position = Area::beside(monitor.setup.position, size, &placed, 0);
             }
             placed.push(Self::area(monitor));
         }

@@ -44,6 +44,11 @@ impl<L: Link> DisplaysApp<L> {
             description.make, description.model
         ));
         let arrangement = self.displays.arrangement_mut();
+        let on_count = arrangement
+            .monitors()
+            .iter()
+            .filter(|other| other.setup.is_enabled)
+            .count();
         let setup = &monitor.setup;
         let mut is_enabled = setup.is_enabled;
         if ui.checkbox(&mut is_enabled, "On").changed() {
@@ -91,10 +96,38 @@ impl<L: Link> DisplaysApp<L> {
                     Self::resolution_name(monitor.size())
                 ));
             }
+            // A monitor alone is always at the top left.
+            ui.add_enabled_ui(on_count > 1, |ui| {
+                Self::position_row(ui, monitor, arrangement);
+            });
             if ui.radio(setup.is_primary, "Primary").clicked() {
                 arrangement.set_primary(connector);
             }
         });
+    }
+
+    /// Draws where `monitor` is, to be typed or dragged.
+    fn position_row(ui: &mut Ui, monitor: &Monitor, arrangement: &mut Arrangement) {
+        let mut position = monitor.setup.position;
+        // One monitor's half-typed number is not another's.
+        ui.push_id(monitor.connector(), |ui| {
+            ui.horizontal(|ui| {
+                let mut is_changed = false;
+                for (name, value) in ["Position X", "Y"].into_iter().zip(&mut position) {
+                    let label = ui.label(name);
+                    // Taken when done: "1" on the way to "1920" is no place.
+                    let field = egui::DragValue::new(value).update_while_editing(false);
+                    is_changed |= ui.add(field).labelled_by(label.id).changed();
+                }
+                if is_changed {
+                    arrangement.place_at(monitor.connector(), position);
+                }
+            });
+        });
+        ui.weak(
+            "Pixels from the desktop's top left corner. Monitors always touch and never \
+             overlap, so a number that would break that is adjusted.",
+        );
     }
 
     /// Draws the choice of `monitor`'s resolution, and then of the rates it

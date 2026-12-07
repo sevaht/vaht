@@ -239,3 +239,20 @@ fn a_new_resolution_keeps_the_rate_if_it_has_it_and_else_takes_the_fastest() {
         Some(mode(800, 600, 75_000))
     );
 }
+
+#[test]
+fn a_typed_place_is_taken_exactly_where_a_drag_would_catch_an_edge() {
+    let mut arrangement = Arrangement::of(&[output("A", 0, true), output("B", 1920, false)]);
+    let place = |arrangement: &Arrangement| arrangement.monitor("B").expect("B").setup.position;
+    arrangement.move_to("B", [1920, 40]);
+    assert_eq!(place(&arrangement), [1920, 0]);
+    arrangement.place_at("B", [1920, 40]);
+    assert_eq!(place(&arrangement), [1920, 40]);
+    // Changing something else leaves the offset alone.
+    arrangement.set_primary("B");
+    arrangement.set_transform("B", OutputTransform::Turned180);
+    assert_eq!(place(&arrangement), [1920, 40]);
+    // Apart from the other monitor, it goes back against it.
+    arrangement.place_at("B", [2500, 40]);
+    assert_eq!(place(&arrangement), [1920, 40]);
+}
