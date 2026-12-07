@@ -125,6 +125,9 @@ impl WindowManager {
         if let Some(is_pseudo_transparent) = rule.pseudo_transparent {
             window.set_pseudo_transparent(is_pseudo_transparent);
         }
+        if let Some(is_blur_allowed) = rule.blur {
+            window.set_blur_allowed(is_blur_allowed);
+        }
         if let Some(is_shaded) = rule.shaded {
             window.set_shaded(is_shaded);
         }
@@ -165,6 +168,9 @@ impl WindowManager {
             }
             if let Some(is_pseudo_transparent) = rule.pseudo_transparent {
                 window.set_pseudo_transparent(is_pseudo_transparent);
+            }
+            if let Some(is_blur_allowed) = rule.blur {
+                window.set_blur_allowed(is_blur_allowed);
             }
             if let Some(alpha) = rule.alpha {
                 window.set_alpha(alpha.alpha());

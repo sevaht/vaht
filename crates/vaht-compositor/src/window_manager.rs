@@ -422,6 +422,7 @@ impl WindowManager {
             WindowManagerAction::Shade => self.toggle_shaded(window),
             WindowManagerAction::Stick => self.toggle_sticky(window),
             WindowManagerAction::PseudoTransparent => self.toggle_pseudo_transparent(window),
+            WindowManagerAction::Blur => self.toggle_blur(window),
             WindowManagerAction::Move(distance) => {
                 self.change_window(window, |target, metrics| target.move_by(*distance, metrics));
             }
@@ -675,6 +676,14 @@ impl WindowManager {
     fn toggle_pseudo_transparent(&mut self, window: Option<WindowId>) {
         self.change_window(window, |target, _| {
             target.set_pseudo_transparent(!target.is_pseudo_transparent());
+        });
+    }
+
+    /// Switches `window` between having what is behind it blurred where its
+    /// program asks, and not.
+    fn toggle_blur(&mut self, window: Option<WindowId>) {
+        self.change_window(window, |target, _| {
+            target.set_blur_allowed(!target.is_blur_allowed());
         });
     }
 
@@ -1696,6 +1705,26 @@ mod tests {
             Rectangle::new((560, 240).into(), Size::from((800, 600))),
             "centered at the size the rule sets"
         );
+    }
+
+    #[test]
+    fn a_window_has_blur_unless_a_rule_or_the_blur_action_turns_it_off() {
+        let mut config = Config::built_in();
+        config.rules =
+            toml::from_str::<Rules>("[[rule]]\nmatch = { app_id = \"frosted\" }\nblur = false\n")
+                .expect("valid rules");
+        let mut desk = Desk::with_config(config);
+        let plain = desk.open();
+        let frosted = desk.open_app("frosted", (300, 200));
+        assert!(desk.window(plain).is_blur_allowed(), "on without a rule");
+        assert!(!desk.window(frosted).is_blur_allowed(), "the rule's");
+        desk.manager.run(&WindowManagerAction::Blur, Some(plain));
+        assert!(
+            !desk.window(plain).is_blur_allowed(),
+            "the action turns it off"
+        );
+        desk.manager.run(&WindowManagerAction::Blur, Some(plain));
+        assert!(desk.window(plain).is_blur_allowed(), "and on again");
     }
 
     #[test]

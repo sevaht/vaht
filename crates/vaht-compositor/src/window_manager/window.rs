@@ -79,6 +79,15 @@ pub(crate) enum WindowDrag {
     },
 }
 
+/// Whether what is behind a window is blurred where its program asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BlurPermission {
+    /// It is.
+    Allowed,
+    /// It is not: a rule or the window menu refused it.
+    Refused,
+}
+
 /// What the user has done to a window besides placing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) struct WindowState {
@@ -179,6 +188,9 @@ pub(crate) struct Window {
     /// Whether only the wallpaper shows through it where it is
     /// translucent, as a rule says.
     is_pseudo_transparent: bool,
+    /// Whether what is behind it is blurred where its program asks; a rule
+    /// or the window menu turns it off.
+    blur: BlurPermission,
     /// Its opacity, as `set-alpha` set it; the settings' when none.
     alpha: Option<WindowAlpha>,
     /// Its title, as `set-title` set it; its client's when none.
@@ -246,6 +258,7 @@ impl Window {
             workspace,
             awaits_placement: true,
             is_pseudo_transparent: false,
+            blur: BlurPermission::Allowed,
             alpha: None,
             title: None,
             focus_stealing: FocusStealing::Default,
@@ -356,6 +369,12 @@ impl Window {
     /// `defaults`.
     pub(crate) fn change_alpha(&mut self, change: AlphaChange, defaults: WindowAlpha) {
         self.alpha = change.applied(self.alpha.unwrap_or(defaults));
+    }
+
+    /// Returns whether what is behind the window is blurred where its program
+    /// asks for that.
+    pub(crate) const fn is_blur_allowed(&self) -> bool {
+        matches!(self.blur, BlurPermission::Allowed)
     }
 
     /// Returns whether only the wallpaper shows through the window where it
@@ -610,6 +629,16 @@ impl Window {
     /// Shows the window on every workspace, or only its own.
     pub(crate) const fn set_sticky(&mut self, is_sticky: bool) {
         self.state.is_sticky = is_sticky;
+    }
+
+    /// Lets what is behind the window be blurred where its program asks, or
+    /// not.
+    pub(crate) const fn set_blur_allowed(&mut self, is_blur_allowed: bool) {
+        self.blur = if is_blur_allowed {
+            BlurPermission::Allowed
+        } else {
+            BlurPermission::Refused
+        };
     }
 
     /// Lets only the wallpaper show through the window where it is

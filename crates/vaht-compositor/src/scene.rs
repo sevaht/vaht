@@ -735,6 +735,7 @@ impl<'state> Scene<'state> {
                 items.extend(
                     toplevel
                         .wl_surface()
+                        .filter(|_| window.is_blur_allowed())
                         .and_then(|surface| {
                             BlurElement::beneath(&surface, origin, scale, self.drawn.blur)
                         })

@@ -466,6 +466,16 @@ mod tests {
             .map_err(|error| error.message().to_owned())
     }
 
+    /// The actions that switch a window state on and off.
+    const fn window_toggles() -> [WindowManagerAction; 4] {
+        [
+            WindowManagerAction::Shade,
+            WindowManagerAction::Stick,
+            WindowManagerAction::PseudoTransparent,
+            WindowManagerAction::Blur,
+        ]
+    }
+
     /// One of each action, with arguments where it takes them.
     fn every_action() -> Vec<Action> {
         let managed = [
@@ -478,9 +488,6 @@ mod tests {
             WindowManagerAction::Maximize(Axes::Vertical),
             WindowManagerAction::Minimize,
             WindowManagerAction::Fullscreen,
-            WindowManagerAction::Shade,
-            WindowManagerAction::Stick,
-            WindowManagerAction::PseudoTransparent,
             WindowManagerAction::SnapStep(Direction::Left),
             WindowManagerAction::Tile(TileCell::new(500, 0, 500, 500).expect("a valid cell")),
             WindowManagerAction::Move((-10, 20).into()),
@@ -561,6 +568,7 @@ mod tests {
             }),
         ];
         actions.extend(managed.into_iter().map(Action::WindowManager));
+        actions.extend(window_toggles().map(Action::WindowManager));
         actions.extend(ResizeFrom::EDGES.iter().map(|&(_, horizontal, vertical)| {
             Action::StartResizing(ResizeFrom::Edges(ResizeEdges {
                 horizontal,

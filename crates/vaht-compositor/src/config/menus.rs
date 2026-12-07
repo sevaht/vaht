@@ -495,6 +495,8 @@ pub(crate) enum WindowToggle {
     Stick,
     /// Showing only the wallpaper through its transparent parts.
     PseudoTransparent,
+    /// Having what is behind it blurred, where its program asks.
+    Blur,
     /// Maximized.
     Maximize,
     /// Minimized.
@@ -510,6 +512,7 @@ impl WindowToggle {
             Self::Shade => "Shade",
             Self::Stick => "Stick",
             Self::PseudoTransparent => "Pseudo-Transparent",
+            Self::Blur => "Blur",
             Self::Maximize => "Maximize",
             Self::Minimize => "Minimize",
             Self::Fullscreen => "Fullscreen",
@@ -522,6 +525,7 @@ impl WindowToggle {
             Self::Shade => WindowManagerAction::Shade,
             Self::Stick => WindowManagerAction::Stick,
             Self::PseudoTransparent => WindowManagerAction::PseudoTransparent,
+            Self::Blur => WindowManagerAction::Blur,
             Self::Maximize => WindowManagerAction::Maximize(Axes::Both),
             Self::Minimize => WindowManagerAction::Minimize,
             Self::Fullscreen => WindowManagerAction::Fullscreen,

@@ -69,6 +69,9 @@ struct Rule {
     /// Whether what shows through them, where they are translucent, is
     /// only the wallpaper, not the windows below.
     pseudo_transparent: Option<bool>,
+    /// Whether what is behind them is blurred where their program asks;
+    /// `false` keeps it from them.
+    blur: Option<bool>,
     /// The stacking layer they open in.
     #[serde(default, deserialize_with = "deserialize_layer")]
     layer: Option<StackLayer>,
@@ -203,6 +206,7 @@ impl Rule {
             position: self.position,
             size: self.size,
             pseudo_transparent: self.pseudo_transparent,
+            blur: self.blur,
             layer: self.layer,
             focus_stealing: self.focus_stealing,
         }
@@ -236,6 +240,8 @@ pub(crate) struct RuleSettings {
     size: Option<[u16; 2]>,
     /// Whether only the wallpaper shows through it.
     pub(crate) pseudo_transparent: Option<bool>,
+    /// Whether what is behind it is blurred where its program asks.
+    pub(crate) blur: Option<bool>,
     /// The stacking layer it opens in.
     pub(crate) layer: Option<StackLayer>,
     /// Whether it may come forward when its program asks.
@@ -269,6 +275,7 @@ impl RuleSettings {
             position: later.position.or(self.position),
             size: later.size.or(self.size),
             pseudo_transparent: later.pseudo_transparent.or(self.pseudo_transparent),
+            blur: later.blur.or(self.blur),
             layer: later.layer.or(self.layer),
             focus_stealing: later.focus_stealing.or(self.focus_stealing),
         }

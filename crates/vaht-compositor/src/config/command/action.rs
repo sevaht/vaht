@@ -325,6 +325,9 @@ pub(crate) enum WindowManagerAction {
     /// Toggles the window showing only the wallpaper through its
     /// transparent parts, not the windows behind it.
     PseudoTransparent,
+    /// Toggles whether the window's program may have what is behind it
+    /// blurred, where it asks.
+    Blur,
     /// Places the window on a cell of the usable area (`tile <x> <y> <width> <height>`).
     ///
     /// The cell is given in thousandths of the area's width and height; the
@@ -565,12 +568,13 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 72] = [
+pub const ACTION_NAMES: [&str; 73] = [
     "activate-tray-item",
     "activate-window-list-entry",
     "add-workspace",
     "apply-profile",
     "arrange",
+    "blur",
     "brightness",
     "close",
     "command-dialog",
@@ -715,6 +719,7 @@ impl WindowManagerAction {
             "shade" => without_arguments(Self::Shade),
             "stick" => without_arguments(Self::Stick),
             "pseudo-transparent" => without_arguments(Self::PseudoTransparent),
+            "blur" => without_arguments(Self::Blur),
             "snap-step" => arguments.parse().map(Self::SnapStep).map_err(|_unknown| {
                 format!("`snap-step` takes left, right, up or down, not `{arguments}`")
             }),
@@ -830,6 +835,7 @@ impl fmt::Display for WindowManagerAction {
             Self::Shade => formatter.write_str("shade"),
             Self::Stick => formatter.write_str("stick"),
             Self::PseudoTransparent => formatter.write_str("pseudo-transparent"),
+            Self::Blur => formatter.write_str("blur"),
             Self::Tile(cell) => write!(formatter, "tile {cell}"),
             Self::SnapStep(direction) => write!(formatter, "snap-step {direction}"),
             Self::Move(distance) => write!(formatter, "move {} {}", distance.x, distance.y),

@@ -498,7 +498,7 @@ A command is written in one of three forms:
 | Area | Actions |
 |---|---|
 | Programs and session | `exec <command line>`, `focus-or-exec <app id> <command line>` (brings the topmost window with that application id forward, as the taskbar does, or runs the command if there is none; the id is compared without regard to case), `reload`, `exit`, `set-environment NAME value`, `set-setting key value`, `unset-setting key`, `save-settings` |
-| Window state | `close`, `kill`, `minimize`, `maximize [horizontal\|vertical]`, `fullscreen`, `shade`, `stick`, `pseudo-transparent` (toggles showing only the wallpaper through the window's clear parts, as the rule of that name does), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>` |
+| Window state | `close`, `kill`, `minimize`, `maximize [horizontal\|vertical]`, `fullscreen`, `shade`, `stick`, `pseudo-transparent` (toggles showing only the wallpaper through the window's clear parts, as the rule of that name does), `blur` (toggles whether what is behind the window is blurred where its program asks, as the rule of that name does; the window menu has it as a checkbox), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>` |
 | Window placement | `move <dx> <dy>`, `move-to <x> <y>`, `resize <dw> <dh>`, `resize-to <w> <h>`, `snap-step <direction>`, `tile <cell>`, `send-to-output next\|previous\|<n>`, `arrange <style>` |
 | Grabs | `start-moving`, `start-resizing [nearest-corner\|<corner>]` |
 | Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` |
@@ -786,7 +786,9 @@ focus_stealing = "allow"        # FocusProtection {Gain}; also "deny", "default"
   - frame and appearance: `frame` (`full`, `titlebar-only`, `border-only`,
     `none`), `alpha` (focused, unfocused);
   - behavior: `focus_stealing`, `hidden_from_window_list`,
-    `hidden_from_cycling`, `pseudo_transparent`, `ignore_size_hints`,
+    `hidden_from_cycling`, `pseudo_transparent`, `blur` (`false` keeps
+    what is behind a window from being blurred where its program asks),
+    `ignore_size_hints`,
     `refuse_maximize`, `refuse_fullscreen`.
 - Rules apply in file order, and later matching rules override earlier ones
   key by key.
