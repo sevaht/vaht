@@ -95,6 +95,19 @@ impl Compositor {
         if self.window_manager.hover_titlebar(on_titlebar) {
             self.schedule_render();
         }
+        // Over a frame the pointer shows vaht's picture for the part: the
+        // resize arrows over the handle. Mid-drag it keeps the one it had.
+        if !pointer.is_grabbed() {
+            let icon = match &target {
+                Some(PointerTarget::Window(WindowTarget::Frame { part, .. })) => {
+                    Some(part.pointer_icon())
+                }
+                _ => None,
+            };
+            if self.cursor.set_frame_icon(icon) {
+                self.schedule_render();
+            }
+        }
         // Over a frame, no client has the pointer: the frame is vaht's.
         let under = target.as_ref().and_then(PointerTarget::client_surface);
         let moved_from = pointer.current_location();

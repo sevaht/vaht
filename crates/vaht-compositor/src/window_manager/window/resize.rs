@@ -5,6 +5,7 @@
 //! [`ResizeEdges::anchored_location`] keeps the opposite edges still. All of
 //! it is plain values, testable without a compositor.
 
+use smithay::input::pointer::CursorIcon;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
 /// Which vertical side of a window moves.
@@ -90,6 +91,22 @@ impl ResizeEdges {
         Self {
             horizontal,
             vertical,
+        }
+    }
+
+    /// Returns the pointer's picture over the edges: the arrow pointing the
+    /// way they move.
+    pub(crate) const fn cursor_icon(self) -> CursorIcon {
+        match (self.horizontal, self.vertical) {
+            (HorizontalEdge::None, VerticalEdge::None) => CursorIcon::Default,
+            (HorizontalEdge::Left, VerticalEdge::None) => CursorIcon::WResize,
+            (HorizontalEdge::Right, VerticalEdge::None) => CursorIcon::EResize,
+            (HorizontalEdge::None, VerticalEdge::Top) => CursorIcon::NResize,
+            (HorizontalEdge::None, VerticalEdge::Bottom) => CursorIcon::SResize,
+            (HorizontalEdge::Left, VerticalEdge::Top) => CursorIcon::NwResize,
+            (HorizontalEdge::Right, VerticalEdge::Top) => CursorIcon::NeResize,
+            (HorizontalEdge::Left, VerticalEdge::Bottom) => CursorIcon::SwResize,
+            (HorizontalEdge::Right, VerticalEdge::Bottom) => CursorIcon::SeResize,
         }
     }
 
@@ -195,6 +212,30 @@ pub(crate) struct ResizeAnchor {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_pointer_points_the_way_the_edges_move() {
+        use super::CursorIcon::{
+            Default, EResize, NResize, NeResize, NwResize, SResize, SeResize, SwResize, WResize,
+        };
+        let edges = |horizontal, vertical| ResizeEdges {
+            horizontal,
+            vertical,
+        };
+        for (edges, icon) in [
+            (edges(HorizontalEdge::None, VerticalEdge::None), Default),
+            (edges(HorizontalEdge::Left, VerticalEdge::None), WResize),
+            (edges(HorizontalEdge::Right, VerticalEdge::None), EResize),
+            (edges(HorizontalEdge::None, VerticalEdge::Top), NResize),
+            (edges(HorizontalEdge::None, VerticalEdge::Bottom), SResize),
+            (edges(HorizontalEdge::Left, VerticalEdge::Top), NwResize),
+            (edges(HorizontalEdge::Right, VerticalEdge::Top), NeResize),
+            (edges(HorizontalEdge::Left, VerticalEdge::Bottom), SwResize),
+            (edges(HorizontalEdge::Right, VerticalEdge::Bottom), SeResize),
+        ] {
+            assert_eq!(edges.cursor_icon(), icon, "{edges:?}");
+        }
+    }
+
     use super::*;
 
     /// No limits beyond the 1 × 1 minimum.

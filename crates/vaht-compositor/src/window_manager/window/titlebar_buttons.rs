@@ -131,9 +131,6 @@ impl TitlebarButtons {
 pub(crate) enum TitlebarArrangement {
     /// The menu on the left; everything else on the right, as Windows has it.
     Right,
-    /// Fluxbox's stock arrangement: the menu and stick on the left; shade,
-    /// minimize, maximize and close on the right.
-    Fluxbox,
     /// Close, minimize and maximize on the left, as macOS has them, then
     /// shade and stick; the menu on the right.
     Left,
@@ -141,13 +138,12 @@ pub(crate) enum TitlebarArrangement {
 
 impl TitlebarArrangement {
     /// Every arrangement, in the order the menu lists them.
-    pub(crate) const ALL: [Self; 3] = [Self::Right, Self::Fluxbox, Self::Left];
+    pub(crate) const ALL: [Self; 2] = [Self::Right, Self::Left];
 
     /// Returns what the arrangement is called.
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Right => "Buttons on the Right",
-            Self::Fluxbox => "Fluxbox",
             Self::Left => "Buttons on the Left",
         }
     }
@@ -158,7 +154,6 @@ impl TitlebarArrangement {
         use TitlebarButton::{Close, Maximize, Menu, Minimize, Shade, Stick};
         match self {
             Self::Right => (&[Menu], &[Shade, Stick, Minimize, Maximize, Close]),
-            Self::Fluxbox => (&[Menu, Stick], &[Shade, Minimize, Maximize, Close]),
             Self::Left => (&[Close, Minimize, Maximize, Shade, Stick], &[Menu]),
         }
     }
@@ -175,15 +170,6 @@ mod tests {
             TitlebarButtons::default().arrangement(),
             Some(TitlebarArrangement::Right)
         );
-    }
-
-    #[test]
-    fn fluxbox_stock_buttons_are_the_fluxbox_arrangement() {
-        let buttons = TitlebarButtons {
-            left: vec![Stick],
-            right: vec![Shade, Minimize, Maximize, Close],
-        };
-        assert_eq!(buttons.arrangement(), Some(TitlebarArrangement::Fluxbox));
     }
 
     #[test]
@@ -209,11 +195,11 @@ mod tests {
             }
         );
         assert_eq!(
-            buttons.arranged(TitlebarArrangement::Fluxbox),
-            TitlebarButtons {
-                left: Vec::new(),
-                right: vec![Minimize, Maximize, Close],
-            }
+            buttons
+                .arranged(TitlebarArrangement::Left)
+                .arranged(TitlebarArrangement::Right),
+            buttons,
+            "and back"
         );
     }
 
@@ -227,11 +213,6 @@ mod tests {
         );
         assert_eq!(buttons.with(Menu).left, [Menu], "on its own side");
         assert_eq!(buttons.with(Close), buttons, "already shown");
-        let fluxbox = TitlebarButtons {
-            left: vec![Stick],
-            right: vec![Close],
-        };
-        assert_eq!(fluxbox.with(Menu).left, [Menu, Stick]);
     }
 
     #[test]

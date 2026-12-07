@@ -54,3 +54,63 @@ fn without_a_cursor_theme_the_pointer_is_vahts_arrow() {
         "nothing above and left of its tip"
     );
 }
+
+#[test]
+fn the_pointer_shows_resize_arrows_over_the_handle_and_each_grip() {
+    const GRIP_COLORS: [(&str, [u8; 3]); 4] = [
+        ("default", CURSOR_COLOR),
+        ("sw-resize", [0x30, 0xe0, 0x30]),
+        ("se-resize", [0x30, 0x30, 0xe0]),
+        ("s-resize", [0xe0, 0xe0, 0x30]),
+    ];
+    let pictures: Vec<(String, Vec<u8>)> = GRIP_COLORS
+        .iter()
+        .map(|(name, color)| {
+            (
+                format!("icons/default/cursors/{name}"),
+                solid_xcursor(16, *color),
+            )
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = pictures
+        .iter()
+        .map(|(path, picture)| (path.as_str(), picture.as_slice()))
+        .collect();
+    let vaht = HeadlessVaht::start_with_files(
+        Path::new(EXECUTABLE),
+        &[(
+            "settings.toml",
+            b"[windows.frame]\nhandle = true\n[placement]\nstrategy = \"cascade\"\n",
+        )],
+        &files,
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let content = client
+        .screenshot()
+        .bounds_of(vaht_test_support::WINDOW_COLOR)
+        .expect("shown");
+    // The handle's row, a few pixels inside it.
+    let row = content.bottom + 4;
+    let middle = u32::midpoint(content.left, content.right);
+    for (x, expected, place) in [
+        (content.left + 5, "sw-resize", "the left grip"),
+        (content.right - 5, "se-resize", "the right grip"),
+        (middle, "s-resize", "the handle between"),
+        (middle, "default", "the titlebar"),
+    ] {
+        let y = if expected == "default" {
+            content.top - 5
+        } else {
+            row
+        };
+        client.move_pointer_to(x, y);
+        let shown = client.screenshot_with_pointer();
+        let color = GRIP_COLORS
+            .iter()
+            .find(|(name, _)| *name == expected)
+            .map(|(_, color)| *color)
+            .expect("listed");
+        assert_eq!(shown.rgb(x, y), color, "over {place}");
+    }
+}

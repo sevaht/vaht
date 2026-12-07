@@ -436,10 +436,10 @@ mod tests {
         let items = Preferences::new(&settings).items();
         let buttons = submenu(&items, "Titlebar Buttons");
         assert_eq!(mark(buttons, "Buttons on the Right"), Some(true));
-        assert_eq!(mark(buttons, "Fluxbox"), Some(false));
+        assert_eq!(mark(buttons, "Buttons on the Left"), Some(false));
         assert_eq!(
-            asks_for(find(buttons, "Fluxbox")),
-            "windows.frame.titlebar_buttons { left = [], right = [\"minimize\", \"maximize\", \"close\"] }",
+            asks_for(find(buttons, "Buttons on the Left")),
+            "windows.frame.titlebar_buttons { left = [\"close\", \"minimize\", \"maximize\"], right = [] }",
             "the buttons shown, in that arrangement's order"
         );
         assert_eq!(mark(buttons, "Close"), Some(true));

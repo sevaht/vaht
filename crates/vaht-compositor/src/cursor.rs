@@ -61,6 +61,9 @@ struct CursorTheme {
 pub(crate) struct Cursor {
     /// What the client under the pointer asked for.
     status: CursorImageStatus,
+    /// What vaht asks for over a part of a window's frame, which no client
+    /// owns; it is shown in place of `status` while there is one.
+    frame_icon: Option<CursorIcon>,
     /// Where named cursors come from.
     theme: CursorTheme,
     /// Each named cursor picture, as the renderer takes it.
@@ -262,6 +265,7 @@ impl Cursor {
     pub(crate) fn from_environment() -> Self {
         Self {
             status: CursorImageStatus::default_named(),
+            frame_icon: None,
             theme: CursorTheme::from_environment(),
             images: HashMap::new(),
             showing: None,
@@ -278,6 +282,21 @@ impl Cursor {
             .clone()
     }
 
+    /// Shows `icon` in place of what a client asked for, while the pointer is
+    /// over part of a frame; none puts the client's back. Returns whether
+    /// that changed what shows.
+    pub(crate) fn set_frame_icon(&mut self, icon: Option<CursorIcon>) -> bool {
+        let changed = self.frame_icon != icon;
+        self.frame_icon = icon;
+        changed
+    }
+
+    /// Returns what shows: the frame's picture, else what the client asked for.
+    fn shown(&self) -> CursorImageStatus {
+        self.frame_icon
+            .map_or_else(|| self.status.clone(), CursorImageStatus::Named)
+    }
+
     /// Shows what a client asked for from now on.
     pub(crate) fn set_status(&mut self, status: CursorImageStatus) {
         self.status = status;
@@ -286,7 +305,7 @@ impl Cursor {
     /// Returns whether the picture changes by itself over time, so the
     /// outputs it is on must be drawn again for it.
     pub(crate) fn is_animated(&mut self) -> bool {
-        match &self.status {
+        match &self.shown() {
             CursorImageStatus::Named(icon) => self.theme.frames(*icon).is_animated(),
             CursorImageStatus::Hidden | CursorImageStatus::Surface(_) => false,
         }
@@ -302,7 +321,7 @@ impl Cursor {
         {
             self.status = CursorImageStatus::default_named();
         }
-        self.showing = match &self.status {
+        self.showing = match &self.shown() {
             CursorImageStatus::Named(icon) => {
                 let icon = *icon;
                 let (index, frame) = self.theme.frames(icon).frame_at(elapsed);
@@ -337,7 +356,7 @@ impl Cursor {
         location: Point<f64, Logical>,
         scale: Scale<f64>,
     ) -> Vec<SceneItem> {
-        match &self.status {
+        match &self.shown() {
             CursorImageStatus::Hidden => Vec::new(),
             CursorImageStatus::Named(_) => {
                 let Some((image, hotspot)) = &self.showing else {

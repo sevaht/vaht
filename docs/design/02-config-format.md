@@ -1340,9 +1340,8 @@ no preset or file of its own; the root menu's **vaht ▸ Preferences** (the
 `preferences` list) shows each as a checkbox or a choice, and the settings
 window shows them with the rest.
 
-- **Titlebar Buttons** offers three arrangements of every button (buttons on
-  the right, as Windows has them; Fluxbox's stock; buttons on the left, as
-  macOS has them) and a checkbox for each button. `windows.frame.titlebar_buttons`
+- **Titlebar Buttons** offers two arrangements of every button (buttons on
+  the right, as Windows has them; buttons on the left, as macOS has them) and a checkbox for each button. `windows.frame.titlebar_buttons`
   is one table (`left` and `right`), so each choice is one change.
 - Each choice is one `set-setting`, and leaves the menus open so several can be
   tried. **Reset All to Defaults** unsets every setting the list holds.

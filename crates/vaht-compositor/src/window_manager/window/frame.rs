@@ -23,6 +23,7 @@
 //! part from the window's content area and the style's metrics, so the frame
 //! cannot drift from the window it surrounds.
 
+use smithay::input::pointer::CursorIcon;
 use smithay::utils::{Logical, Point, Rectangle};
 use vaht_ui::style::Metrics;
 use vaht_ui::{
@@ -150,6 +151,18 @@ impl FramePart {
             Self::Handle => Some(bottom(HorizontalEdge::None)),
             Self::Grip(GripSide::Left) => Some(bottom(HorizontalEdge::Left)),
             Self::Grip(GripSide::Right) => Some(bottom(HorizontalEdge::Right)),
+        }
+    }
+}
+
+impl FramePart {
+    /// Returns the pointer's picture over the part: the arrow of the edges
+    /// dragging it resizes, else the ordinary one (a frame is vaht's, so
+    /// whatever a client last asked for does not show over it).
+    pub(crate) fn pointer_icon(self) -> CursorIcon {
+        match self.default_drag() {
+            Some(WindowDrag::Resize { edges }) => edges.cursor_icon(),
+            Some(WindowDrag::Move) | None => CursorIcon::Default,
         }
     }
 }
