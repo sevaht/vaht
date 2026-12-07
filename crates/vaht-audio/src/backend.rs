@@ -11,6 +11,9 @@ pub struct Sink {
     /// Its name, as the sound server calls it, such as
     /// `alsa_output.pci-0000_06_00.6.analog-stereo`.
     pub name: String,
+    /// What to call it for a person, such as "Built-in Audio Analog Stereo";
+    /// its name where the server says nothing else.
+    pub description: String,
 }
 
 /// What `vaht-audio` needs of the sound server.
@@ -84,8 +87,13 @@ impl Pactl {
                     .get("device.api")
                     .and_then(serde_json::Value::as_str)
                     .is_some_and(|api| api.starts_with("bluez"));
+                let description = sink
+                    .get("description")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(name);
                 (is_card || is_bluetooth).then(|| Sink {
                     name: name.to_owned(),
+                    description: description.to_owned(),
                 })
             })
             .collect())

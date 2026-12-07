@@ -75,6 +75,7 @@ mod tests {
             .iter()
             .map(|name| Sink {
                 name: (*name).to_owned(),
+                description: String::new(),
             })
             .collect()
     }

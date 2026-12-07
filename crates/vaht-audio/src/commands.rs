@@ -78,6 +78,7 @@ mod tests {
                     .iter()
                     .map(|name| Sink {
                         name: (*name).to_owned(),
+                        description: String::new(),
                     })
                     .collect(),
                 default: RefCell::new(default.to_owned()),

@@ -20,6 +20,7 @@
 
 pub mod arguments;
 pub mod backend;
+pub mod pattern;
 pub mod rules;
 pub mod run;
 pub mod select;

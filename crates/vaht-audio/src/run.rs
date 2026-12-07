@@ -104,6 +104,7 @@ mod tests {
             Ok(["speakers", "headphones"]
                 .map(|name| Sink {
                     name: name.to_owned(),
+                    description: String::new(),
                 })
                 .to_vec())
         }
