@@ -41,6 +41,8 @@ impl<'settings> Preferences<'settings> {
     const AUTO_HIDE_KEY: Key = &["taskbar", "auto_hide"];
     /// What the taskbar shows.
     const WIDGETS_KEY: Key = &["taskbar", "widgets"];
+    /// How the taskbar's clock writes the time.
+    const CLOCK_FORMAT_KEY: Key = &["taskbar", "clock", "format"];
     /// Whether menus show icons.
     const MENU_ICONS_KEY: Key = &["menus", "icons"];
     /// Whether lists of windows show each window's icon.
@@ -53,7 +55,7 @@ impl<'settings> Preferences<'settings> {
     const BLUR_KEY: Key = &["blur", "enabled"];
 
     /// Every setting the list changes: what "Reset All to Defaults" puts back.
-    const KEYS: [Key; 14] = [
+    const KEYS: [Key; 15] = [
         Self::BUTTONS_KEY,
         Self::HANDLE_KEY,
         Self::TITLEBAR_ICON_KEY,
@@ -63,6 +65,7 @@ impl<'settings> Preferences<'settings> {
         Self::ROWS_KEY,
         Self::AUTO_HIDE_KEY,
         Self::WIDGETS_KEY,
+        Self::CLOCK_FORMAT_KEY,
         Self::MENU_ICONS_KEY,
         Self::WINDOW_ICONS_KEY,
         Self::INFERRED_ICONS_KEY,
@@ -86,10 +89,18 @@ impl<'settings> Preferences<'settings> {
         (TaskbarWidget::WorkspaceName, "Workspace Name"),
         (TaskbarWidget::WorkspaceNext, "Next Workspace"),
         (TaskbarWidget::WindowPrevious, "Previous Window"),
-        (TaskbarWidget::WindowNext, "Next Window"),
         (TaskbarWidget::WindowList, "Window List"),
+        (TaskbarWidget::WindowNext, "Next Window"),
         (TaskbarWidget::Tray, "Tray"),
         (TaskbarWidget::Clock, "Clock"),
+    ];
+
+    /// The clock formats offered, as a label and `strftime`'s way of writing it.
+    const CLOCK_FORMATS: [(&'static str, &'static str); 4] = [
+        ("24-hour", "%k:%M"),
+        ("24-hour with Seconds", "%k:%M:%S"),
+        ("12-hour", "%l:%M %p"),
+        ("12-hour with Seconds", "%l:%M:%S %p"),
     ];
 
     /// The opacities offered, as a label and 0 to 255.
@@ -256,6 +267,7 @@ impl<'settings> Preferences<'settings> {
                 TaskbarRows::fixed(count) == Some(taskbar.rows),
             )
         }));
+        let clock = taskbar.clock.format.to_string();
         let mut items = vec![
             Self::submenu(
                 "Position",
@@ -273,6 +285,20 @@ impl<'settings> Preferences<'settings> {
             ),
             Self::submenu("Rows", rows),
             Self::checkbox("Auto-hide", Self::AUTO_HIDE_KEY, taskbar.auto_hide),
+            Self::submenu(
+                "Clock Format",
+                Self::CLOCK_FORMATS
+                    .iter()
+                    .map(|&(label, format)| {
+                        Self::choice(
+                            label,
+                            Self::CLOCK_FORMAT_KEY,
+                            &toml::Value::from(format),
+                            clock == format,
+                        )
+                    })
+                    .collect(),
+            ),
             MenuItem::Separator,
         ];
         items.extend(Self::WIDGETS.iter().map(|&(widget, label)| {
@@ -476,11 +502,18 @@ mod tests {
         assert_eq!(mark(taskbar, "Next Window"), Some(false));
         assert_eq!(
             asks_for(find(taskbar, "Next Window")),
-            "taskbar.widgets [\"workspace-previous\", \"workspace-name\", \"workspace-next\", \"window-next\", \"window-list\", \"tray\", \"clock\"]"
+            "taskbar.widgets [\"workspace-previous\", \"workspace-name\", \"workspace-next\", \"window-list\", \"window-next\", \"tray\", \"clock\"]"
         );
         assert_eq!(
             asks_for(find(submenu(taskbar, "Position"), "Top")),
             "taskbar.edge \"top\""
+        );
+        let formats = submenu(taskbar, "Clock Format");
+        assert_eq!(mark(formats, "24-hour"), Some(true));
+        assert_eq!(mark(formats, "12-hour"), Some(false));
+        assert_eq!(
+            asks_for(find(formats, "12-hour")),
+            "taskbar.clock.format \"%l:%M %p\""
         );
         assert_eq!(mark(submenu(taskbar, "Rows"), "Automatic"), Some(true));
         assert_eq!(

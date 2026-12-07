@@ -410,8 +410,8 @@ impl TaskbarWidget {
         ("workspace-name", Self::WorkspaceName),
         ("workspace-next", Self::WorkspaceNext),
         ("window-previous", Self::WindowPrevious),
-        ("window-next", Self::WindowNext),
         ("window-list", Self::WindowList),
+        ("window-next", Self::WindowNext),
         ("tray", Self::Tray),
         ("clock", Self::Clock),
     ];
@@ -481,8 +481,8 @@ impl<'de> serde::Deserialize<'de> for TaskbarWidget {
             .ok_or_else(|| {
                 de::Error::custom(format!(
                     "`{name}` is no taskbar widget; they are workspace-previous, \
-                     workspace-name, workspace-next, window-previous, window-next, \
-                     window-list, tray and clock"
+                     workspace-name, workspace-next, window-previous, window-list, \
+                     window-next, tray and clock"
                 ))
             })
     }
@@ -1038,6 +1038,39 @@ mod widget_tests {
             [WorkspaceName, WindowList, Tray, Clock]
         );
         assert_eq!(Clock.added_to(&[Tray]), [Tray, Clock]);
+    }
+
+    #[test]
+    fn the_clock_formats_the_menu_offers_read_as_they_say() {
+        use super::ClockFormat;
+        let time = jiff::civil::date(2026, 1, 1)
+            .at(15, 4, 5, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .expect("a time");
+        for (format, shown) in [
+            ("%k:%M", "15:04"),
+            ("%k:%M:%S", "15:04:05"),
+            ("%l:%M %p", " 3:04 PM"),
+            ("%l:%M:%S %p", " 3:04:05 PM"),
+        ] {
+            let format: ClockFormat =
+                serde::Deserialize::deserialize(toml::Value::from(format)).expect("valid");
+            assert_eq!(format.format(&time), shown);
+        }
+    }
+
+    #[test]
+    fn the_window_arrows_go_either_side_of_the_window_list() {
+        use super::TaskbarWidget::{WindowNext, WindowPrevious, WorkspaceNext};
+        let widgets = [WorkspaceNext, WindowList, Tray, Clock];
+        assert_eq!(
+            WindowPrevious.added_to(&widgets),
+            [WorkspaceNext, WindowPrevious, WindowList, Tray, Clock]
+        );
+        assert_eq!(
+            WindowNext.added_to(&widgets),
+            [WorkspaceNext, WindowList, WindowNext, Tray, Clock]
+        );
     }
 
     #[test]
