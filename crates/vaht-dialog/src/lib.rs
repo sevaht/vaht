@@ -7,8 +7,7 @@
 //! environment, and vaht reaps it.
 //!
 //! [`LineDialog`] is what a dialog is: a line, and what its keys do.
-//! [`RunDialog`] runs a program, [`CommandDialog`] a vaht command,
-//! [`ProfileDialog`] saves the outputs as a profile, and
+//! [`RunDialog`] runs a program, [`CommandDialog`] a vaht command, and
 //! [`TitleDialog`] retitles a window; each asks vaht through a
 //! [`Commander`]. The window (egui, in `vaht-settings`) draws the field and
 //! edits its text.
@@ -18,7 +17,6 @@ mod commander;
 mod dialog;
 mod key;
 mod line;
-mod profile;
 mod run;
 mod title;
 
@@ -26,7 +24,6 @@ pub use command::CommandDialog;
 pub use commander::{CommandError, Commander, IpcCommander};
 pub use dialog::Dialog;
 pub use key::EditKey;
-pub use profile::ProfileDialog;
 pub use run::RunDialog;
 pub use title::TitleDialog;
 

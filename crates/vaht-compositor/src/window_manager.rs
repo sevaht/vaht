@@ -156,8 +156,7 @@ impl WindowManager {
     /// The application ids of vaht's own dialogs (`vaht-dialog`: run,
     /// command, set title, save profile), which open in the middle of the
     /// output the pointer is on.
-    const OWN_DIALOGS: [&'static str; 4] =
-        ["vaht-run", "vaht-command", "vaht-title", "vaht-profile"];
+    const OWN_DIALOGS: [&'static str; 3] = ["vaht-run", "vaht-command", "vaht-title"];
 
     /// Creates a window manager with no windows, its workspaces and frames
     /// as `settings` say, placing windows on `output` with frames sized by
@@ -1641,14 +1640,13 @@ mod tests {
 
     #[test]
     fn the_application_ids_of_vahts_dialogs_are_the_ones_the_dialogs_have() {
-        use vaht_dialog::{CommandDialog, ProfileDialog, RunDialog, TitleDialog};
+        use vaht_dialog::{CommandDialog, RunDialog, TitleDialog};
         assert_eq!(
             WindowManager::OWN_DIALOGS,
             [
                 RunDialog::APP_ID,
                 CommandDialog::APP_ID,
-                TitleDialog::APP_ID,
-                ProfileDialog::APP_ID
+                TitleDialog::APP_ID
             ]
         );
     }

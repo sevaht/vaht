@@ -1,0 +1,264 @@
+//! What the Displays window shows and decides: the monitors as arranged, the
+//! profiles, the one selected and what is changed about it.
+
+use std::time::{Duration, Instant};
+
+use vaht_ipc::{OutputDescription, ProfileDescription, ProfileEdit, ProfileFields};
+
+use super::Arrangement;
+
+/// How long an arrangement tried waits to be kept before vaht goes back.
+pub const REVERT_AFTER_SECONDS: u32 = 15;
+
+/// The Displays window's state.
+#[derive(Debug, Default)]
+pub struct Displays {
+    /// The monitors as vaht says they are.
+    live: Arrangement,
+    /// The monitors as the person is arranging them.
+    arranged: Arrangement,
+    /// The profiles, in the order written.
+    profiles: Vec<ProfileDescription>,
+    /// The profile selected, by name.
+    selected: Option<String>,
+    /// The profile vaht last said it applies.
+    applied: Option<String>,
+    /// What the person has chosen for the selected profile, where it differs
+    /// from what the file says.
+    draft: Option<ProfileFields>,
+    /// When vaht goes back on what was tried, unless kept.
+    revert_at: Option<Instant>,
+}
+
+impl Displays {
+    /// Follows vaht saying what the outputs are. What the person is arranging
+    /// stays while the same monitors are connected and nothing else moved
+    /// them.
+    pub fn read_outputs(&mut self, outputs: &[OutputDescription]) {
+        let live = Arrangement::of(outputs);
+        let is_unchanged = live == self.live;
+        if !is_unchanged || !live.has_the_monitors_of(&self.arranged) {
+            self.arranged = live.clone();
+        }
+        self.live = live;
+    }
+
+    /// Follows vaht saying what the profiles are. The selection follows the
+    /// profile applied when that changes.
+    pub fn read_profiles(&mut self, profiles: Vec<ProfileDescription>) {
+        let applied = profiles
+            .iter()
+            .find(|profile| profile.is_applied)
+            .map(|profile| profile.name.clone());
+        let is_newly_applied = applied.is_some() && applied != self.applied;
+        let is_gone = self
+            .selected
+            .as_ref()
+            .is_some_and(|name| !profiles.iter().any(|profile| &profile.name == name));
+        self.profiles = profiles;
+        if is_newly_applied || is_gone {
+            self.choose(applied.clone());
+        }
+        self.applied = applied;
+        if self.draft.as_ref() == self.selected_profile().map(|profile| &profile.fields) {
+            self.draft = None;
+        }
+    }
+
+    /// Returns the monitors as the person is arranging them.
+    #[must_use]
+    pub const fn arrangement(&self) -> &Arrangement {
+        &self.arranged
+    }
+
+    /// Returns the monitors, to arrange.
+    pub const fn arrangement_mut(&mut self) -> &mut Arrangement {
+        &mut self.arranged
+    }
+
+    /// Returns whether the arrangement shown is not the one in effect.
+    #[must_use]
+    pub fn is_arranged(&self) -> bool {
+        self.arranged != self.live
+    }
+
+    /// Shows the monitors as they are again.
+    pub fn reset_arrangement(&mut self) {
+        self.arranged = self.live.clone();
+    }
+
+    /// Returns the profiles, in the order written.
+    #[must_use]
+    pub fn profiles(&self) -> &[ProfileDescription] {
+        &self.profiles
+    }
+
+    /// Returns the profile selected, if one is.
+    #[must_use]
+    pub fn selected_profile(&self) -> Option<&ProfileDescription> {
+        let selected = self.selected.as_ref()?;
+        self.profiles
+            .iter()
+            .find(|profile| &profile.name == selected)
+    }
+
+    /// Selects the profile `name`, and returns whether it is one to apply: all
+    /// its outputs are connected and it is not the one applied.
+    pub fn select(&mut self, name: &str) -> bool {
+        self.choose(Some(name.to_owned()));
+        self.selected_profile()
+            .is_some_and(|profile| profile.missing.is_empty() && !profile.is_applied)
+    }
+
+    /// Makes `name` the profile selected, forgetting changes not saved.
+    fn choose(&mut self, name: Option<String>) {
+        if name != self.selected {
+            self.draft = None;
+        }
+        self.selected = name;
+    }
+
+    /// Returns what the selected profile is to say, or what a new one would.
+    #[must_use]
+    pub fn fields(&self) -> ProfileFields {
+        self.draft.clone().unwrap_or_else(|| {
+            self.selected_profile().map_or_else(
+                || ProfileFields {
+                    is_cycled: true,
+                    is_automatic: true,
+                    audio: Vec::new(),
+                },
+                |profile| profile.fields.clone(),
+            )
+        })
+    }
+
+    /// Changes what the selected profile is to say.
+    pub fn set_fields(&mut self, fields: ProfileFields) {
+        let is_as_written = self
+            .selected_profile()
+            .is_some_and(|profile| profile.fields == fields);
+        self.draft = (!is_as_written).then_some(fields);
+    }
+
+    /// Returns whether the selected profile has changes not saved.
+    #[must_use]
+    pub const fn has_unsaved_fields(&self) -> bool {
+        self.draft.is_some()
+    }
+
+    /// Returns the edit that saves the selected profile: its layout as the
+    /// monitors are now and its fields, or only its fields when its monitors
+    /// are not all here.
+    #[must_use]
+    pub fn save(&self) -> Option<ProfileEdit> {
+        let profile = self.selected_profile()?;
+        let name = profile.name.clone();
+        let fields = self.fields();
+        Some(if profile.missing.is_empty() {
+            ProfileEdit::Save { name, fields }
+        } else {
+            ProfileEdit::SetFields { name, fields }
+        })
+    }
+
+    /// Returns the edit that saves the monitors as they are as a new profile
+    /// `name`, which is then selected; none if the name is empty or taken.
+    pub fn save_new(&mut self, name: &str) -> Option<ProfileEdit> {
+        let name = name.trim();
+        if !self.is_free_name(name) {
+            return None;
+        }
+        let fields = self.fields();
+        self.selected = Some(name.to_owned());
+        self.draft = None;
+        Some(ProfileEdit::Save {
+            name: name.to_owned(),
+            fields,
+        })
+    }
+
+    /// Returns the edit that renames the selected profile to `name`; none if
+    /// the name is empty or taken.
+    pub fn rename(&mut self, name: &str) -> Option<ProfileEdit> {
+        let name = name.trim();
+        if !self.is_free_name(name) {
+            return None;
+        }
+        let from = self.selected_profile()?.name.clone();
+        // Followed at once, so the selection is not lost when vaht tells.
+        for profile in &mut self.profiles {
+            if profile.name == from {
+                name.clone_into(&mut profile.name);
+            }
+        }
+        if self.applied.as_deref() == Some(from.as_str()) {
+            self.applied = Some(name.to_owned());
+        }
+        self.selected = Some(name.to_owned());
+        Some(ProfileEdit::Rename {
+            from,
+            to: name.to_owned(),
+        })
+    }
+
+    /// Returns whether a profile could be called `name`.
+    #[must_use]
+    pub fn is_free_name(&self, name: &str) -> bool {
+        let name = name.trim();
+        !name.is_empty() && !self.profiles.iter().any(|profile| profile.name == name)
+    }
+
+    /// Returns the edit that removes the selected profile.
+    #[must_use]
+    pub fn delete(&self) -> Option<ProfileEdit> {
+        Some(ProfileEdit::Delete {
+            name: self.selected_profile()?.name.clone(),
+        })
+    }
+
+    /// Returns the edit that moves the selected profile one place earlier in
+    /// the cycle, or later; none at that end.
+    #[must_use]
+    pub fn move_selected(&self, is_earlier: bool) -> Option<ProfileEdit> {
+        let name = &self.selected_profile()?.name;
+        let index = self
+            .profiles
+            .iter()
+            .position(|profile| &profile.name == name)?;
+        let index = if is_earlier {
+            index.checked_sub(1)?
+        } else {
+            Some(index + 1).filter(|&next| next < self.profiles.len())?
+        };
+        Some(ProfileEdit::Move {
+            name: name.clone(),
+            index,
+        })
+    }
+
+    /// Notes that vaht made the change tried at `now`, and waits to be told
+    /// to keep it.
+    pub fn tried(&mut self, now: Instant) {
+        self.revert_at = Some(now + Duration::from_secs(REVERT_AFTER_SECONDS.into()));
+    }
+
+    /// Notes that what was tried is kept or gone back from.
+    pub const fn settled(&mut self) {
+        self.revert_at = None;
+    }
+
+    /// Returns how many seconds, rounded up, are left to keep what was tried;
+    /// none if nothing waits.
+    #[must_use]
+    pub fn seconds_to_keep(&self, now: Instant) -> Option<u64> {
+        let left = self.revert_at?.checked_duration_since(now)?;
+        Some(
+            left.as_millis()
+                .div_ceil(1000)
+                .try_into()
+                .unwrap_or(u64::MAX),
+        )
+        .filter(|&seconds| seconds > 0)
+    }
+}

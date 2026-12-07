@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs vaht and the files it needs from the system: the executables (vaht,
-# vaht-settings, its settings window, vaht-dialog, its run and command dialogs,
+# vaht-settings, its settings window, vaht-displays, its window for monitors and
+# output profiles, vaht-dialog, its run and command dialogs,
 # and vaht-audio, which cycles the default audio sink), the
 # login-screen entry (wayland-sessions/vaht.desktop), the portal choice
 # (xdg-desktop-portal/vaht-portals.conf) and the session target
@@ -18,6 +19,7 @@
 # What it installs, system-wide (PREFIX is /usr unless given):
 #   PREFIX/bin/vaht
 #   PREFIX/bin/vaht-settings
+#   PREFIX/bin/vaht-displays
 #   PREFIX/bin/vaht-dialog
 #   PREFIX/bin/vaht-audio
 #   PREFIX/share/applications/vaht-settings.desktop    the settings window, in launchers
@@ -36,6 +38,7 @@
 # and for one user (--user):
 #   ~/.local/bin/vaht
 #   ~/.local/bin/vaht-settings
+#   ~/.local/bin/vaht-displays
 #   ~/.local/bin/vaht-dialog
 #   ~/.local/bin/vaht-audio
 #   ~/.config/xdg-desktop-portal/vaht-portals.conf
@@ -107,6 +110,7 @@ generated=target/release/generated
 files=(
     "target/release/vaht ${bin_dir}/vaht 755"
     "target/release/vaht-settings ${bin_dir}/vaht-settings 755"
+    "target/release/vaht-displays ${bin_dir}/vaht-displays 755"
     "target/release/vaht-dialog ${bin_dir}/vaht-dialog 755"
     "target/release/vaht-audio ${bin_dir}/vaht-audio 755"
     "data/vaht-portals.conf ${portal_dir}/vaht-portals.conf 644"
@@ -165,7 +169,7 @@ fi
 if [[ ${build} == yes ]]; then
     cargo build --release --locked -p vaht -p vaht-settings -p vaht-audio
 fi
-for program in vaht vaht-settings vaht-dialog vaht-audio; do
+for program in vaht vaht-settings vaht-displays vaht-dialog vaht-audio; do
     if [[ ! -x target/release/${program} ]]; then
         echo "install.sh: target/release/${program} is not built; run without --no-build" >&2
         exit 1

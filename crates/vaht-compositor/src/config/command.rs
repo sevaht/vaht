@@ -512,7 +512,7 @@ mod tests {
                 command_line: "spotify-launcher --flag".to_owned(),
             },
             Action::SaveProfile("my desk".to_owned()),
-            Action::SaveProfileDialog,
+            Action::Displays,
             Action::Screenshot {
                 target: ScreenshotTarget::All,
                 directory: None,

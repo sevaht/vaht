@@ -1881,6 +1881,7 @@ impl Compositor {
             Action::RunDialog => self.launcher.show_dialog("run"),
             Action::CommandDialog => self.launcher.show_dialog("command"),
             Action::Settings => self.launcher.show_settings(),
+            Action::Displays => self.launcher.show_displays(),
             Action::SetStyle(name) => self.change_setting(SettingChange::style(name)),
             Action::SetSetting(change) | Action::UnsetSetting(change) => {
                 self.change_setting(change.clone());
@@ -1895,7 +1896,6 @@ impl Compositor {
                     tracing::warn!(message, "the outputs were not saved as a profile");
                 }
             }
-            Action::SaveProfileDialog => self.launcher.show_dialog("profile"),
             Action::Brightness(change) => self.change_brightness(*change),
             Action::ScreensOff => self.put_screens_to_sleep(),
             Action::Screenshot { target, directory } => {

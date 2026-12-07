@@ -4672,6 +4672,7 @@ dependencies = [
  "serde_json",
  "tracing",
  "tracing-subscriber",
+ "vaht-audio",
  "vaht-dialog",
  "vaht-ipc",
  "vaht-settings-model",

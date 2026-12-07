@@ -1,6 +1,6 @@
 //! `vaht-dialog`: one of vaht's dialogs, a window with a line to type in.
-//! vaht starts it for the `run-dialog`, `command-dialog`,
-//! `save-profile-dialog` and `set-title-dialog` actions.
+//! vaht starts it for the `run-dialog`, `command-dialog` and
+//! `set-title-dialog` actions.
 //!
 //! It lives in this crate, not in `vaht-dialog`, because the window is drawn
 //! with the toolkit this crate has; the `vaht-dialog` library stays free of it.
@@ -8,7 +8,7 @@
 use std::process::ExitCode;
 
 use clap::{Parser as _, Subcommand};
-use vaht_dialog::{CommandDialog, Dialog, ProfileDialog, RunDialog, TitleDialog};
+use vaht_dialog::{CommandDialog, Dialog, RunDialog, TitleDialog};
 use vaht_ipc::{Client, Reply, Request};
 use vaht_settings::dialog::DialogApp;
 use vaht_settings::entry;
@@ -29,8 +29,6 @@ enum DialogKind {
     Run,
     /// Runs a vaht command typed.
     Command,
-    /// Saves the outputs as a profile, named by what is typed.
-    Profile,
     /// Sets the title of a window to what is typed.
     Title {
         /// The window's id.
@@ -53,7 +51,6 @@ fn dialog(kind: &DialogKind) -> anyhow::Result<Dialog> {
     Ok(match kind {
         DialogKind::Run => RunDialog::new().into(),
         DialogKind::Command => CommandDialog::new().into(),
-        DialogKind::Profile => ProfileDialog::new().into(),
         DialogKind::Title { window } => TitleDialog::new(*window, &title_of(*window)?).into(),
     })
 }

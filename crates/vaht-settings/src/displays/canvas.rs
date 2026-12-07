@@ -1,0 +1,186 @@
+//! The picture of the monitors: drawn to scale, fitted to the middle of the
+//! window, clicked to select and dragged to arrange.
+
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use vaht_settings_model::displays::{Arrangement, Monitor};
+
+/// How tall the picture is, in points.
+const HEIGHT: f32 = 260.0;
+
+/// The room left around the monitors, in points.
+const MARGIN: f32 = 24.0;
+
+/// The picture's state between frames.
+#[derive(Debug, Default)]
+pub(super) struct Canvas {
+    /// The monitor being dragged, and how far, in points.
+    drag: Option<(String, Vec2)>,
+}
+
+/// What the person did to the picture.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Gesture {
+    /// Selected this monitor.
+    Select(String),
+    /// Let this monitor go here, in logical pixels.
+    Move(String, [i32; 2]),
+}
+
+/// How the layout's logical pixels become points on screen.
+#[derive(Debug, Clone, Copy)]
+struct View {
+    /// Where the layout's origin is drawn.
+    origin: Pos2,
+    /// Points to a logical pixel.
+    zoom: f32,
+}
+
+impl View {
+    /// Returns the view that fits all of `arrangement` in the middle of
+    /// `area`.
+    fn fitting(arrangement: &Arrangement, area: Rect) -> Self {
+        let mut bounds = Rect::NOTHING;
+        for monitor in arrangement.monitors() {
+            bounds = bounds.union(Self::layout_rect(monitor, arrangement));
+        }
+        let room = area.size() - Vec2::splat(MARGIN * 2.0);
+        let zoom = (room.x / bounds.width()).min(room.y / bounds.height());
+        let zoom = if zoom.is_finite() {
+            zoom.max(0.01)
+        } else {
+            0.1
+        };
+        Self {
+            origin: area.center() - bounds.center().to_vec2() * zoom,
+            zoom,
+        }
+    }
+
+    /// Returns where `monitor` is in the layout; one that is off sits in a
+    /// row below those that are on.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a layout's coordinates are small numbers"
+    )]
+    fn layout_rect(monitor: &Monitor, arrangement: &Arrangement) -> Rect {
+        let size = monitor.size();
+        let size = Vec2::new(size[0] as f32, size[1] as f32);
+        if monitor.setup.is_enabled {
+            let [x, y] = monitor.setup.position;
+            return Rect::from_min_size(Pos2::new(x as f32, y as f32), size);
+        }
+        let bottom = arrangement
+            .monitors()
+            .iter()
+            .filter(|monitor| monitor.setup.is_enabled)
+            .map(|monitor| monitor.setup.position[1] + monitor.size()[1])
+            .max()
+            .unwrap_or(0);
+        let before: i32 = arrangement
+            .monitors()
+            .iter()
+            .filter(|other| !other.setup.is_enabled)
+            .take_while(|other| other.connector() != monitor.connector())
+            .map(|other| other.size()[0] / 2 + 80)
+            .sum();
+        Rect::from_min_size(Pos2::new(before as f32, (bottom + 120) as f32), size / 2.0)
+    }
+
+    /// Returns where `layout` is drawn.
+    fn on_screen(self, layout: Rect) -> Rect {
+        Rect::from_min_size(
+            self.origin + layout.min.to_vec2() * self.zoom,
+            layout.size() * self.zoom,
+        )
+    }
+}
+
+impl Canvas {
+    /// Draws `arrangement` with the monitor on `selected` marked, and returns
+    /// what the person did.
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui,
+        arrangement: &Arrangement,
+        selected: Option<&str>,
+    ) -> Option<Gesture> {
+        let (area, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
+        ui.painter()
+            .rect_filled(area, 4.0, ui.visuals().extreme_bg_color);
+        let view = View::fitting(arrangement, area);
+        let mut gesture = None;
+        for monitor in arrangement.monitors() {
+            let connector = monitor.connector();
+            let mut rect = view.on_screen(View::layout_rect(monitor, arrangement));
+            let sense = if monitor.setup.is_enabled {
+                Sense::click_and_drag()
+            } else {
+                Sense::click()
+            };
+            let response = ui.interact(rect, ui.scope_id().with(connector), sense);
+            let label = format!("Monitor {connector}");
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+            if response.clicked() || response.drag_started() {
+                gesture = Some(Gesture::Select(connector.to_owned()));
+            }
+            if response.drag_started() {
+                self.drag = Some((connector.to_owned(), Vec2::ZERO));
+            }
+            if let Some((dragged, offset)) = &mut self.drag
+                && dragged == connector
+            {
+                *offset += response.drag_delta();
+                rect = rect.translate(*offset);
+                if response.drag_stopped() {
+                    let layout = (rect.min - view.origin) / view.zoom;
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "a drag within the window is a small number of pixels"
+                    )]
+                    let wanted = [layout.x.round() as i32, layout.y.round() as i32];
+                    gesture = Some(Gesture::Move(connector.to_owned(), wanted));
+                    self.drag = None;
+                }
+            }
+            Self::paint(ui, rect, monitor, selected == Some(connector));
+        }
+        gesture
+    }
+
+    /// Paints `monitor` over `rect`.
+    fn paint(ui: &Ui, rect: Rect, monitor: &Monitor, is_selected: bool) {
+        let visuals = ui.visuals();
+        let (fill, text) = if monitor.setup.is_enabled {
+            (
+                visuals.widgets.inactive.bg_fill,
+                visuals.strong_text_color(),
+            )
+        } else {
+            (Color32::TRANSPARENT, visuals.weak_text_color())
+        };
+        let stroke = if is_selected {
+            Stroke::new(3.0, visuals.selection.bg_fill)
+        } else {
+            Stroke::new(1.0, visuals.widgets.noninteractive.fg_stroke.color)
+        };
+        let painter = ui.painter();
+        painter.rect(rect, 4.0, fill, stroke, egui::StrokeKind::Inside);
+        let second = if !monitor.setup.is_enabled {
+            "off"
+        } else if monitor.setup.is_primary {
+            "primary"
+        } else {
+            monitor.description.model.as_str()
+        };
+        for (line, offset, size) in [(monitor.connector(), -9.0, 15.0), (second, 10.0, 12.0)] {
+            painter.text(
+                rect.center() + Vec2::new(0.0, offset),
+                Align2::CENTER_CENTER,
+                line,
+                FontId::proportional(size),
+                text,
+            );
+        }
+    }
+}

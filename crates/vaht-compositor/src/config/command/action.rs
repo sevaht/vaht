@@ -48,6 +48,9 @@ pub(crate) enum Action {
     CommandDialog,
     /// Shows the settings window: the configuration, to edit.
     Settings,
+    /// Shows the displays window: the monitors and the output profiles, to
+    /// arrange and change.
+    Displays,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
     /// Uses a style in place of the settings' (`set-style <name>`), until
@@ -70,9 +73,6 @@ pub(crate) enum Action {
     /// It goes in place of the one of that name in `outputs.toml`, or after
     /// the others.
     SaveProfile(String),
-    /// Asks for a name, in a dialog, and saves the outputs as they are now
-    /// as the output profile of that name.
-    SaveProfileDialog,
     /// Puts every screen to sleep now, as `wlopm --off` does; any input
     /// wakes them.
     ScreensOff,
@@ -429,6 +429,7 @@ impl Action {
             "run-dialog" => without_arguments(Self::RunDialog),
             "command-dialog" => without_arguments(Self::CommandDialog),
             "settings" => without_arguments(Self::Settings),
+            "displays" => without_arguments(Self::Displays),
             "set-title-dialog" => without_arguments(Self::SetTitleDialog),
             "set-style" if arguments.is_empty() => {
                 Err("`set-style` needs a style's name".to_owned())
@@ -446,7 +447,6 @@ impl Action {
                 Err("`save-profile` needs the name of the profile".to_owned())
             }
             "save-profile" => Ok(Self::SaveProfile(arguments.to_owned())),
-            "save-profile-dialog" => without_arguments(Self::SaveProfileDialog),
             "brightness" => BrightnessChange::parse(arguments).map(Self::Brightness),
             "screens-off" => without_arguments(Self::ScreensOff),
             "screenshot" => ScreenshotTarget::parse(arguments)
@@ -581,6 +581,7 @@ pub const ACTION_NAMES: [&str; 73] = [
     "custom-menu",
     "cycle-primary-output",
     "cycle-profile",
+    "displays",
     "exec",
     "exit",
     "focus",
@@ -610,7 +611,6 @@ pub const ACTION_NAMES: [&str; 73] = [
     "root-menu",
     "run-dialog",
     "save-profile",
-    "save-profile-dialog",
     "save-settings",
     "screens-off",
     "screenshot",
@@ -660,6 +660,7 @@ impl fmt::Display for Action {
             Self::RunDialog => formatter.write_str("run-dialog"),
             Self::CommandDialog => formatter.write_str("command-dialog"),
             Self::Settings => formatter.write_str("settings"),
+            Self::Displays => formatter.write_str("displays"),
             Self::SetTitleDialog => formatter.write_str("set-title-dialog"),
             Self::SetStyle(name) => write!(formatter, "set-style {name}"),
             Self::SaveSettings => formatter.write_str("save-settings"),
@@ -668,7 +669,6 @@ impl fmt::Display for Action {
             Self::SetSetting(change) => write!(formatter, "set-setting {change}"),
             Self::ApplyProfile(name) => write!(formatter, "apply-profile {name}"),
             Self::SaveProfile(name) => write!(formatter, "save-profile {name}"),
-            Self::SaveProfileDialog => formatter.write_str("save-profile-dialog"),
             Self::Brightness(change) => change.fmt(formatter),
             Self::ScreensOff => formatter.write_str("screens-off"),
             Self::Screenshot { target, directory } => match directory {

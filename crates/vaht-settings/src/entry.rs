@@ -1,4 +1,4 @@
-//! What both programs of this crate do around their work: log to standard
+//! What each program of this crate does around their work: log to standard
 //! error, and turn the result into an exit code (R-A4).
 
 use std::process::ExitCode;

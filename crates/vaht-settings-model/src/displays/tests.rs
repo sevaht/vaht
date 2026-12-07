@@ -1,0 +1,187 @@
+use std::time::{Duration, Instant};
+
+use vaht_ipc::{
+    ModeDescription, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
+    ProfileFields,
+};
+
+use super::*;
+
+/// The mode every monitor here has.
+const MODE: ModeDescription = ModeDescription {
+    width: 1920,
+    height: 1080,
+    refresh_millihertz: 60_000,
+};
+
+/// Returns a 1920 by 1080 monitor on `connector` at `x`.
+fn output(connector: &str, x: i32, is_primary: bool) -> OutputDescription {
+    OutputDescription {
+        connector: connector.to_owned(),
+        make: String::new(),
+        model: String::new(),
+        serial: String::new(),
+        is_enabled: true,
+        is_primary,
+        mode: Some(MODE),
+        modes: vec![MODE],
+        preferred_mode: Some(MODE),
+        position: [x, 0],
+        scale: 1.0,
+        transform: OutputTransform::Normal,
+        is_scanned_out: false,
+    }
+}
+
+/// Two monitors side by side.
+fn pair() -> Arrangement {
+    Arrangement::of(&[output("A", 0, true), output("B", 1920, false)])
+}
+
+/// Returns each monitor's position.
+fn positions(arrangement: &Arrangement) -> Vec<[i32; 2]> {
+    arrangement
+        .monitors()
+        .iter()
+        .map(|monitor| monitor.setup.position)
+        .collect()
+}
+
+#[test]
+fn a_dragged_monitor_goes_against_the_nearest_side_lined_up_when_close() {
+    let mut arrangement = pair();
+    arrangement.move_to("B", [-1900, 30]);
+    assert_eq!(positions(&arrangement), [[1920, 0], [0, 0]], "left of A");
+    let mut arrangement = pair();
+    arrangement.move_to("B", [300, 1000]);
+    assert_eq!(positions(&arrangement), [[0, 0], [300, 1080]], "below A");
+    let mut arrangement = pair();
+    arrangement.move_to("B", [3000, 400]);
+    assert_eq!(
+        positions(&arrangement),
+        [[0, 0], [1920, 400]],
+        "not left floating"
+    );
+}
+
+#[test]
+fn a_monitor_that_changes_size_leaves_no_gap_and_no_overlap() {
+    let mut arrangement = pair();
+    arrangement.set_scale("A", 2.0);
+    assert_eq!(positions(&arrangement), [[0, 0], [960, 0]]);
+    arrangement.set_scale("A", 1.0);
+    arrangement.set_transform("A", OutputTransform::Turned90);
+    assert_eq!(positions(&arrangement), [[0, 0], [1080, 0]]);
+}
+
+#[test]
+fn turning_a_monitor_off_moves_the_primary_place_and_the_last_stays_on() {
+    let mut arrangement = pair();
+    arrangement.set_enabled("A", false);
+    let right = arrangement.monitor("B").expect("B");
+    assert!(right.setup.is_primary);
+    assert_eq!(right.setup.position, [0, 0]);
+    arrangement.set_enabled("B", false);
+    assert!(arrangement.monitor("B").expect("B").setup.is_enabled);
+    arrangement.set_enabled("A", true);
+    assert_eq!(positions(&arrangement), [[1920, 0], [0, 0]]);
+}
+
+/// Returns a profile, its monitors here unless `missing` names one.
+fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription {
+    ProfileDescription {
+        name: name.to_owned(),
+        fields: ProfileFields {
+            is_cycled: true,
+            is_automatic: false,
+            audio: Vec::new(),
+        },
+        connections: Vec::new(),
+        missing: missing.iter().map(|&output| output.to_owned()).collect(),
+        is_applied,
+    }
+}
+
+/// Returns a window told of `office` (applied), `single` and `away`.
+fn window() -> Displays {
+    let mut displays = Displays::default();
+    displays.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
+    displays.read_profiles(vec![
+        profile("office", true, &[]),
+        profile("single", false, &[]),
+        profile("away", false, &["C"]),
+    ]);
+    displays
+}
+
+/// Returns the selected profile's name.
+fn selected(displays: &Displays) -> Option<&str> {
+    displays
+        .selected_profile()
+        .map(|profile| profile.name.as_str())
+}
+
+#[test]
+fn the_applied_profile_is_selected_and_only_one_that_fits_is_to_be_applied() {
+    let mut displays = window();
+    assert_eq!(selected(&displays), Some("office"));
+    assert!(!displays.select("office"), "applied already");
+    assert!(displays.select("single"));
+    assert!(!displays.select("away"), "C is not connected");
+    assert!(matches!(
+        displays.save(),
+        Some(ProfileEdit::SetFields { .. })
+    ));
+    // The cycle key applied another: the selection follows.
+    displays.read_profiles(vec![
+        profile("office", false, &[]),
+        profile("single", true, &[]),
+        profile("away", false, &["C"]),
+    ]);
+    assert_eq!(selected(&displays), Some("single"));
+    assert!(matches!(displays.save(), Some(ProfileEdit::Save { .. })));
+}
+
+#[test]
+fn an_arrangement_being_made_survives_news_that_changes_nothing() {
+    let mut displays = window();
+    displays.arrangement_mut().set_scale("A", 2.0);
+    displays.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
+    assert!(displays.is_arranged());
+    displays.read_outputs(&[output("A", 0, true)]);
+    assert!(!displays.is_arranged(), "a monitor went");
+}
+
+#[test]
+fn profiles_move_within_the_list_and_take_only_free_names() {
+    let mut displays = window();
+    assert_eq!(displays.move_selected(true), None, "already first");
+    assert_eq!(
+        displays.move_selected(false),
+        Some(ProfileEdit::Move {
+            name: "office".to_owned(),
+            index: 1
+        })
+    );
+    assert_eq!(displays.rename("single"), None);
+    assert_eq!(displays.save_new("  "), None);
+    assert!(displays.rename("desk").is_some());
+    assert_eq!(selected(&displays), Some("desk"));
+}
+
+#[test]
+fn what_was_tried_waits_the_seconds_left() {
+    let mut displays = window();
+    let now = Instant::now();
+    assert_eq!(displays.seconds_to_keep(now), None);
+    displays.tried(now);
+    assert_eq!(displays.seconds_to_keep(now), Some(15));
+    assert_eq!(
+        displays.seconds_to_keep(now + Duration::from_millis(14_500)),
+        Some(1)
+    );
+    assert_eq!(
+        displays.seconds_to_keep(now + Duration::from_secs(15)),
+        None
+    );
+}

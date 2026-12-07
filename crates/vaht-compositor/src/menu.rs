@@ -1134,7 +1134,7 @@ mod tests {
                 "Reload Config",
                 "Save Config",
                 "-",
-                "Save Outputs As Profile...",
+                "Displays...",
                 "-",
                 "Exit"
             ]
@@ -1170,13 +1170,13 @@ mod tests {
             outputs: Vec::new(),
             brightness: None,
         });
-        // Above the item that saves, and above exit, each under a line.
+        // Above the displays window, and above exit, each under a line.
         assert_eq!(
             text[text.len() - 5..],
             [
                 "-",
                 "Output Profiles[desk,*office,-,Unavailable[(tv),(lone)]]",
-                "Save Outputs As Profile...",
+                "Displays...",
                 "-",
                 "Exit"
             ]

@@ -506,7 +506,7 @@ A command is written in one of three forms:
 | Keys | `key-mode <name> [<end chord>]` |
 | Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
-| Outputs | `apply-profile <name>`, `save-profile <name>`, `save-profile-dialog`, `cycle-profile`, `cycle-primary-output` |
+| Outputs | `apply-profile <name>`, `save-profile <name>`, `displays` (the Displays window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a small panel shows the result; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
 | Screens | `screens-off`: puts every screen to sleep now, as `wlopm --off` does (still connected, nothing rearranged); any input wakes them. Unbound by default |
@@ -773,9 +773,8 @@ match = { app_id = "steam" }
 focus_stealing = "allow"        # FocusProtection {Gain}; also "deny", "default"
 ```
 
-- vaht's own dialogs have the application ids `vaht-run`, `vaht-command`,
-  `vaht-title` (set window title) and `vaht-profile` (save outputs as a
-  profile). They open in the middle of the output the pointer is on without
+- vaht's own dialogs have the application ids `vaht-run`, `vaht-command`
+  and `vaht-title` (set window title). They open in the middle of the output the pointer is on without
   any rule; a rule with a `position` (or an `output`) places one elsewhere.
   `vaht import` turns a rule for `fluxland-run` or `fbrun` into one for
   `vaht-run`, which still overrides.
@@ -893,7 +892,7 @@ items = [
     backlight), and `vaht`, vaht's own menu (Styles, Style Options
     and Preferences as submenus; Advanced Configuration..., vaht
     Command, Reload Config and Save Config; Brightness (with a backlight),
-    Output Profiles (once there are any) and Save Outputs As Profile...; and Exit, each group under a line),
+    Output Profiles (once there are any) and Displays...; and Exit, each group under a line),
     the same wherever it is put;
   - `pipe` (a command whose output is a menu in this same TOML form);
   - `separator`;
@@ -1045,18 +1044,33 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `set-primary-output <connector>` picks one. A primary output chosen so
   stays while it is on. Menus list them with `generate = "profiles"` and
   `generate = "outputs"`.
-- **Making profiles (built).** Arrange the monitors with any program that
-  speaks `wlr-output-management` (wdisplays, wlr-randr), then `save-profile
-  <name>` (or "Save Outputs As Profile..." in the `vaht` menu, which asks for the
-  name) writes the outputs as they are now as `[[profile]] name`: in place of
-  the profile of that name, else after the others, the rest of the file and its
-  comments untouched; a profile saved over keeps its `audio` and `cycle`. Its
-  `when_connected` is every output connected now (so it
-  applies itself when that same set is), its `outputs` the ones on with their
-  mode, position, scale and rotation (and the `vrr` and HDR settings of the
-  entry they followed), the others off, and its `primary` candidates the
-  primary output first. Matches are by connector. Arrange again, save under
-  another name, and `cycle-profile` steps through them.
+- **The Displays window (built, `vaht-displays`).** The `displays` action, or
+  "Displays..." in the `vaht` menu. It draws the monitors to scale, fitted to
+  the window, to be dragged into place (each against another, none over
+  another), turned on or off, and given a mode, scale, rotation and the primary
+  place. **Apply** tries the arrangement: vaht goes back after 15 seconds
+  unless told to keep it, so a mode the monitor cannot show undoes itself.
+  Choosing a profile whose monitors are connected tries it the same way. For
+  each profile it sets whether `cycle-profile` stops there, whether it applies
+  itself, its place in the cycle, its name, and its audio sinks, picked from
+  the sinks there are (any device of that kind, or that one), and it makes
+  profiles from the monitors as they are and deletes them. It writes
+  `outputs.toml` itself, keeping the comments.
+- **Making profiles (built).** The window, or by hand: arrange the monitors
+  with any program that speaks `wlr-output-management` (wlr-randr), then
+  `save-profile <name>` writes the outputs as they are now as
+  `[[profile]] name`: in place of the profile of that name, else after the
+  others, the rest of the file and its comments untouched; a profile saved over
+  keeps its `audio` and `cycle`. A new profile's `when_connected` is every
+  output connected now (so it applies itself when that same set is), its
+  `outputs` the ones on with their mode, position, scale and rotation (and the
+  `vrr` and HDR settings of the entry they followed), the others off, and its
+  `primary` candidates the primary output first. Matches are by connector.
+- **Over IPC (built).** `profiles` describes them; `apply-profile` and
+  `arrange-outputs` take `revert_after_seconds`, kept with `keep-outputs` and
+  gone back from with `revert-outputs` (monitors coming or going, or a new
+  `outputs.toml`, end the wait); `edit-profiles` saves, renames, reorders,
+  changes and deletes them. `outputs` lists each output's modes and rotation.
 - **Laptop lid (built).** While the lid is closed, `lid_closed = "disconnect"`
   (the default) makes the laptop's own screen (connectors `eDP`, `LVDS`
   and `DSI`) count as unplugged: profiles that list it do not apply or

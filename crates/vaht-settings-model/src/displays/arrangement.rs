@@ -1,0 +1,324 @@
+//! Where the monitors are, as the person arranging them moves them: each
+//! beside another, none over another, starting at the origin.
+
+use vaht_ipc::{ModeDescription, OutputArrangement, OutputDescription, OutputTransform};
+
+/// How close, in logical pixels, a dragged monitor's edge comes to another's
+/// to line up with it.
+const SNAP_DISTANCE: i32 = 80;
+
+/// One connected monitor and how it is to be set up.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Monitor {
+    /// What it is and what it can do, as vaht said.
+    pub description: OutputDescription,
+    /// How it is to be set up.
+    pub setup: OutputArrangement,
+}
+
+impl Monitor {
+    /// Returns the monitor as `description` says it is now.
+    fn of(description: &OutputDescription) -> Self {
+        let mode = description
+            .mode
+            .or(description.preferred_mode)
+            .or_else(|| description.modes.first().copied());
+        Self {
+            setup: OutputArrangement {
+                connector: description.connector.clone(),
+                is_enabled: description.is_enabled,
+                mode,
+                position: description.position,
+                scale: description.scale,
+                transform: description.transform,
+                is_primary: description.is_primary,
+            },
+            description: description.clone(),
+        }
+    }
+
+    /// Returns its connector's name.
+    #[must_use]
+    pub fn connector(&self) -> &str {
+        &self.setup.connector
+    }
+
+    /// Returns the width and height it covers in the layout, in logical
+    /// pixels.
+    #[must_use]
+    pub fn size(&self) -> [i32; 2] {
+        let (width, height) = self
+            .setup
+            .mode
+            .map_or((1920, 1080), |mode| (mode.width, mode.height));
+        let scaled = |pixels: i32| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a screen's size over a scale of at least a quarter fits"
+            )]
+            let logical = (f64::from(pixels) / self.setup.scale).round() as i32;
+            logical.max(1)
+        };
+        let size = [scaled(width), scaled(height)];
+        if self.setup.transform.swaps_sides() {
+            [size[1], size[0]]
+        } else {
+            size
+        }
+    }
+}
+
+/// A rectangle of the layout.
+#[derive(Debug, Clone, Copy)]
+struct Area {
+    /// Its top left corner.
+    position: [i32; 2],
+    /// Its width and height.
+    size: [i32; 2],
+}
+
+impl Area {
+    /// Returns whether it and `other` share any of the layout.
+    fn overlaps(self, other: Self) -> bool {
+        [0, 1].into_iter().all(|axis| {
+            self.position[axis] < other.position[axis] + other.size[axis]
+                && other.position[axis] < self.position[axis] + self.size[axis]
+        })
+    }
+
+    /// Returns where an area of `size` wanted at `wanted` goes: against one
+    /// side of one of `others`, over none of them, as near as can be.
+    fn beside(wanted: [i32; 2], size: [i32; 2], others: &[Self]) -> [i32; 2] {
+        others
+            .iter()
+            .flat_map(|other| {
+                [0, 1].into_iter().flat_map(move |axis| {
+                    let along = 1 - axis;
+                    let slid = other.slide(along, wanted[along], size[along]);
+                    [
+                        other.position[axis] - size[axis],
+                        other.position[axis] + other.size[axis],
+                    ]
+                    .map(|against| {
+                        let mut position = [0; 2];
+                        position[axis] = against;
+                        position[along] = slid;
+                        position
+                    })
+                })
+            })
+            .filter(|&position| {
+                let area = Self { position, size };
+                !others.iter().any(|other| area.overlaps(*other))
+            })
+            .min_by_key(|position| {
+                let across = i64::from(position[0] - wanted[0]);
+                let down = i64::from(position[1] - wanted[1]);
+                across * across + down * down
+            })
+            .unwrap_or(wanted)
+    }
+
+    /// Returns where along `axis` a side of length `length` wanted at
+    /// `wanted` goes to touch this area, lining its ends up when close.
+    fn slide(self, axis: usize, wanted: i32, length: i32) -> i32 {
+        let start = self.position[axis];
+        let end = start + self.size[axis];
+        let slid = wanted.clamp(start - length + 1, end - 1);
+        if (slid - start).abs() <= SNAP_DISTANCE {
+            start
+        } else if (slid + length - end).abs() <= SNAP_DISTANCE {
+            end - length
+        } else {
+            slid
+        }
+    }
+}
+
+/// Every connected monitor.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Arrangement {
+    /// The monitors, in the order vaht found them.
+    monitors: Vec<Monitor>,
+}
+
+impl Arrangement {
+    /// Returns the monitors as `outputs` say they are now.
+    #[must_use]
+    pub fn of(outputs: &[OutputDescription]) -> Self {
+        Self {
+            monitors: outputs.iter().map(Monitor::of).collect(),
+        }
+    }
+
+    /// Returns the monitors, in the order vaht found them.
+    #[must_use]
+    pub fn monitors(&self) -> &[Monitor] {
+        &self.monitors
+    }
+
+    /// Returns the monitor on `connector`.
+    #[must_use]
+    pub fn monitor(&self, connector: &str) -> Option<&Monitor> {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.connector() == connector)
+    }
+
+    /// Returns what to ask vaht for.
+    #[must_use]
+    pub fn request(&self) -> Vec<OutputArrangement> {
+        self.monitors
+            .iter()
+            .map(|monitor| monitor.setup.clone())
+            .collect()
+    }
+
+    /// Returns whether `other` has the same monitors connected.
+    #[must_use]
+    pub fn has_the_monitors_of(&self, other: &Self) -> bool {
+        self.monitors
+            .iter()
+            .map(Monitor::connector)
+            .eq(other.monitors.iter().map(Monitor::connector))
+    }
+
+    /// Moves the monitor on `connector` as near to `wanted` as it can be
+    /// while against another and over none.
+    pub fn move_to(&mut self, connector: &str, wanted: [i32; 2]) {
+        let Some(index) = self.index(connector) else {
+            return;
+        };
+        let others: Vec<Area> = self
+            .monitors
+            .iter()
+            .enumerate()
+            .filter(|&(other, monitor)| other != index && monitor.setup.is_enabled)
+            .map(|(_, monitor)| Self::area(monitor))
+            .collect();
+        let monitor = &mut self.monitors[index];
+        let size = monitor.size();
+        monitor.setup.position = Area::beside(wanted, size, &others);
+        self.settle();
+    }
+
+    /// Turns the monitor on `connector` on, at the right of the others, or
+    /// off; the last one on stays on.
+    pub fn set_enabled(&mut self, connector: &str, is_enabled: bool) {
+        let Some(index) = self.index(connector) else {
+            return;
+        };
+        let enabled_count = self
+            .monitors
+            .iter()
+            .filter(|monitor| monitor.setup.is_enabled)
+            .count();
+        if !is_enabled && enabled_count <= 1 && self.monitors[index].setup.is_enabled {
+            return;
+        }
+        let right = self
+            .monitors
+            .iter()
+            .filter(|monitor| monitor.setup.is_enabled)
+            .map(|monitor| monitor.setup.position[0] + monitor.size()[0])
+            .max()
+            .unwrap_or(0);
+        let monitor = &mut self.monitors[index];
+        if is_enabled && !monitor.setup.is_enabled {
+            monitor.setup.position = [right, 0];
+        }
+        monitor.setup.is_enabled = is_enabled;
+        self.settle();
+    }
+
+    /// Makes the monitor on `connector` the primary one, if it is on.
+    pub fn set_primary(&mut self, connector: &str) {
+        if self
+            .monitor(connector)
+            .is_some_and(|monitor| monitor.setup.is_enabled)
+        {
+            for monitor in &mut self.monitors {
+                monitor.setup.is_primary = monitor.setup.connector == connector;
+            }
+        }
+    }
+
+    /// Sets the mode of the monitor on `connector`.
+    pub fn set_mode(&mut self, connector: &str, mode: ModeDescription) {
+        self.reshape(connector, |setup| setup.mode = Some(mode));
+    }
+
+    /// Sets how much larger everything is drawn on `connector`.
+    pub fn set_scale(&mut self, connector: &str, scale: f64) {
+        self.reshape(connector, |setup| setup.scale = scale);
+    }
+
+    /// Sets how the monitor on `connector` is turned.
+    pub fn set_transform(&mut self, connector: &str, transform: OutputTransform) {
+        self.reshape(connector, |setup| setup.transform = transform);
+    }
+
+    /// Changes what `connector` covers with `change`, and closes up around it.
+    fn reshape(&mut self, connector: &str, change: impl FnOnce(&mut OutputArrangement)) {
+        if let Some(index) = self.index(connector) {
+            change(&mut self.monitors[index].setup);
+            self.settle();
+        }
+    }
+
+    /// Returns where the monitor on `connector` is in the list.
+    fn index(&self, connector: &str) -> Option<usize> {
+        self.monitors
+            .iter()
+            .position(|monitor| monitor.connector() == connector)
+    }
+
+    /// Returns what `monitor` covers.
+    fn area(monitor: &Monitor) -> Area {
+        Area {
+            position: monitor.setup.position,
+            size: monitor.size(),
+        }
+    }
+
+    /// Puts each monitor that is on against those before it, left to right,
+    /// starts the layout at the origin, and gives one the primary place.
+    fn settle(&mut self) {
+        let mut order: Vec<usize> = (0..self.monitors.len())
+            .filter(|&index| self.monitors[index].setup.is_enabled)
+            .collect();
+        order.sort_by_key(|&index| self.monitors[index].setup.position);
+        let mut placed: Vec<Area> = Vec::new();
+        for &index in &order {
+            let monitor = &mut self.monitors[index];
+            let size = monitor.size();
+            if !placed.is_empty() {
+                monitor.setup.position = Area::beside(monitor.setup.position, size, &placed);
+            }
+            placed.push(Self::area(monitor));
+        }
+        let origin = [0, 1].map(|axis| {
+            placed
+                .iter()
+                .map(|area| area.position[axis])
+                .min()
+                .unwrap_or(0)
+        });
+        for &index in &order {
+            let position = &mut self.monitors[index].setup.position;
+            *position = [position[0] - origin[0], position[1] - origin[1]];
+        }
+        let has_primary = self
+            .monitors
+            .iter()
+            .any(|monitor| monitor.setup.is_enabled && monitor.setup.is_primary);
+        let first = order.first().copied();
+        for (index, monitor) in self.monitors.iter_mut().enumerate() {
+            if !has_primary {
+                monitor.setup.is_primary = Some(index) == first;
+            } else if !monitor.setup.is_enabled {
+                monitor.setup.is_primary = false;
+            }
+        }
+    }
+}

@@ -10,6 +10,7 @@
 pub mod app;
 pub mod controls;
 pub mod dialog;
+pub mod displays;
 pub mod entry;
 pub mod fonts;
 pub mod link;

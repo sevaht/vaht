@@ -1,6 +1,6 @@
 //! The dialogs there are, as one type a window can hold.
 
-use crate::{CommandDialog, EditKey, LineDialog, Outcome, ProfileDialog, RunDialog, TitleDialog};
+use crate::{CommandDialog, EditKey, LineDialog, Outcome, RunDialog, TitleDialog};
 
 /// One of vaht's dialogs.
 pub enum Dialog {
@@ -8,8 +8,6 @@ pub enum Dialog {
     Run(RunDialog),
     /// Runs a vaht command.
     Command(CommandDialog),
-    /// Saves the outputs as a profile.
-    Profile(ProfileDialog),
     /// Retitles a window.
     Title(TitleDialog),
 }
@@ -35,12 +33,6 @@ impl From<CommandDialog> for Dialog {
     }
 }
 
-impl From<ProfileDialog> for Dialog {
-    fn from(dialog: ProfileDialog) -> Self {
-        Self::Profile(dialog)
-    }
-}
-
 impl From<TitleDialog> for Dialog {
     fn from(dialog: TitleDialog) -> Self {
         Self::Title(dialog)
@@ -53,7 +45,6 @@ impl Dialog {
         match self {
             Self::Run(dialog) => dialog,
             Self::Command(dialog) => dialog,
-            Self::Profile(dialog) => dialog,
             Self::Title(dialog) => dialog,
         }
     }
@@ -63,7 +54,6 @@ impl Dialog {
         match self {
             Self::Run(dialog) => dialog,
             Self::Command(dialog) => dialog,
-            Self::Profile(dialog) => dialog,
             Self::Title(dialog) => dialog,
         }
     }
