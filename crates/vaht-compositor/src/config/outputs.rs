@@ -105,6 +105,15 @@ pub(crate) struct OutputEntry {
 }
 
 impl OutputEntry {
+    /// Takes from `other` what it asks of the monitor besides the layout:
+    /// its VRR and HDR settings.
+    pub(crate) fn keep_monitor_settings(&mut self, other: &Self) {
+        self.vrr = other.vrr;
+        self.hdr = other.hdr;
+        self.sdr_white = other.sdr_white;
+        self.hdr_peak = other.hdr_peak;
+    }
+
     /// Returns what its HDR settings ask for: none unless it is in HDR.
     pub(crate) fn hdr_request(&self) -> Option<HdrRequest> {
         self.hdr.then_some(HdrRequest {

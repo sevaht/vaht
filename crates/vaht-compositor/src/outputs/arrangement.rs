@@ -54,6 +54,14 @@ impl<'settings> Arrangement<'settings> {
         Self { on, off }
     }
 
+    /// Returns the entry each output on follows, where it follows one.
+    pub(super) fn followed(&self) -> Vec<(Output, OutputEntry)> {
+        self.on
+            .iter()
+            .filter_map(|(output, entry)| Some((output.clone(), (*entry)?.clone())))
+            .collect()
+    }
+
     /// Has `backend` turn the outputs on and off and set their modes and transforms, then sets their scales and positions.
     ///
     /// Those an entry places go first, the rest side by side to their right.

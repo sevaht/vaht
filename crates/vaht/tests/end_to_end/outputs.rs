@@ -1155,3 +1155,27 @@ fn applying_a_profile_with_audio_sets_it_and_one_without_does_not() {
     run(&vaht, &["apply-profile", "loud"]);
     vaht.wait_for_logged("setting the profile's audio", 1);
 }
+
+#[test]
+fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_monitor() {
+    let outputs = "[[profile]]\nname = \"desk\"\nwhen_connected = [{ connector = \"HEADLESS-1\" }]\n\
+                   outputs = [\n  { match = { connector = \"HEADLESS-1\" }, vrr = \"off\" },\n  \
+                   { match = { connector = \"HEADLESS-2\" } },\n]\n";
+    let (vaht, _client) = start_with("", outputs);
+    // Twice: the second starts from an arrangement no file says.
+    for _ in 0..2 {
+        assert_eq!(ask(&vaht, &turn_second_off(None)), Reply::Done {});
+    }
+    let edit = ProfileEdit::Save {
+        name: "desk".to_owned(),
+        fields: ProfileFields {
+            is_cycled: true,
+            is_automatic: true,
+            audio: Vec::new(),
+        },
+    };
+    assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+    let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
+        .expect("outputs.toml is there");
+    assert!(text.contains("vrr = \"off\""), "{text}");
+}

@@ -19,8 +19,8 @@ use smithay::utils::{Logical, Point, Rectangle, Transform};
 
 use self::arrangement::Arrangement;
 use crate::config::{
-    HdrRequest, LidClosed, LiveOutput, OutputIdentity, OutputMode, OutputPlan, OutputProfile,
-    OutputSettings, OutputTransform, SmithayTransform, Vrr,
+    HdrRequest, LidClosed, LiveOutput, OutputEntry, OutputIdentity, OutputMode, OutputPlan,
+    OutputProfile, OutputSettings, OutputTransform, SmithayTransform, Vrr,
 };
 
 /// What only the backend can do to an output.
@@ -76,6 +76,10 @@ pub(crate) struct Outputs {
     chosen_primary: Option<String>,
     /// Whether the laptop's lid is closed.
     is_lid_closed: bool,
+    /// The entry each output on was last set up by, where one was for it:
+    /// what it asks of the monitor besides the layout (VRR, HDR) holds for
+    /// an arrangement made by hand too, which no file says.
+    followed: Vec<(Output, OutputEntry)>,
 }
 
 impl Outputs {
@@ -101,6 +105,7 @@ impl Outputs {
             profile: None,
             chosen_primary: None,
             is_lid_closed: false,
+            followed: Vec::new(),
         };
         Self::lay_out_in_a_row(0, outputs.iter());
         outputs
@@ -135,6 +140,7 @@ impl Outputs {
             profile: None,
             chosen_primary: None,
             is_lid_closed: false,
+            followed: Vec::new(),
         }
     }
 
@@ -198,32 +204,24 @@ impl Outputs {
         self.configure_choosing(settings, backend, true)
     }
 
-    /// Returns the `vrr` setting `output` follows now: its entry's, under
-    /// the profile applied.
-    pub(crate) fn vrr_of(&self, output: &Output, settings: &OutputSettings) -> Vrr {
-        let profile = self
-            .profile
-            .as_deref()
-            .and_then(|name| settings.profile(name));
-        let identity = Self::identity(output);
-        match settings.plan(profile, identity.as_identity()) {
-            OutputPlan::Follows(entry) => entry.vrr,
-            OutputPlan::Unlisted | OutputPlan::Off => Vrr::default(),
-        }
+    /// Returns the entry `output` was last set up by, if one was for it.
+    pub(crate) fn followed(&self, output: &Output) -> Option<&OutputEntry> {
+        self.followed
+            .iter()
+            .find(|(followed, _)| followed == output)
+            .map(|(_, entry)| entry)
+    }
+
+    /// Returns the `vrr` setting `output` follows now.
+    pub(crate) fn vrr_of(&self, output: &Output) -> Vrr {
+        self.followed(output)
+            .map_or_else(Vrr::default, |entry| entry.vrr)
     }
 
     /// Returns what `output`'s HDR settings ask for: none unless it is to
     /// be in HDR.
-    pub(crate) fn hdr_of(&self, output: &Output, settings: &OutputSettings) -> Option<HdrRequest> {
-        let profile = self
-            .profile
-            .as_deref()
-            .and_then(|name| settings.profile(name));
-        let identity = Self::identity(output);
-        match settings.plan(profile, identity.as_identity()) {
-            OutputPlan::Follows(entry) => entry.hdr_request(),
-            OutputPlan::Unlisted | OutputPlan::Off => None,
-        }
+    pub(crate) fn hdr_of(&self, output: &Output) -> Option<HdrRequest> {
+        self.followed(output).and_then(OutputEntry::hdr_request)
     }
 
     /// Returns the name of the profile applied, if one is.
@@ -467,6 +465,7 @@ impl Outputs {
         let hidden = self.hidden_by_lid(settings);
         let arrangement = Arrangement::plan(&self.connected, settings, profile, &hidden);
         arrangement.apply(backend);
+        self.followed = arrangement.followed();
         let (primary, others) = arrangement.into_layout(self.chosen_primary.as_deref(), profile);
         self.primary = primary;
         self.others = others;
@@ -603,7 +602,10 @@ impl Outputs {
                     });
                 let location = output.current_location();
                 LiveOutput {
-                    entry: settings.entry_for(identity.as_identity()).cloned(),
+                    entry: self
+                        .followed(output)
+                        .or_else(|| settings.entry_for(identity.as_identity()))
+                        .cloned(),
                     connector: identity.connector,
                     is_enabled,
                     is_primary: output == self.primary(),

@@ -224,8 +224,12 @@ impl Compositor {
             let mut entry = OutputEntry::for_connector(&output.name());
             entry.primary = output == self.outputs.primary();
             let identity = Outputs::identity(output);
-            if let Some(written) = self.config.outputs.entry_for(identity.as_identity()) {
-                entry.vrr = written.vrr;
+            if let Some(followed) = self
+                .outputs
+                .followed(output)
+                .or_else(|| self.config.outputs.entry_for(identity.as_identity()))
+            {
+                entry.keep_monitor_settings(followed);
             }
             let Some(asked) = asked else {
                 entry.enabled = false;
@@ -326,7 +330,7 @@ impl Compositor {
             return;
         };
         for output in self.outputs.iter() {
-            let request = self.outputs.hdr_of(output, &self.config.outputs);
+            let request = self.outputs.hdr_of(output);
             backend.set_hdr(output, request);
         }
     }
@@ -354,7 +358,7 @@ impl Compositor {
             } else {
                 TopWindow::Other
             };
-            let vrr = self.outputs.vrr_of(output, &self.config.outputs);
+            let vrr = self.outputs.vrr_of(output);
             backend.set_vrr(output, vrr, top);
         }
     }
