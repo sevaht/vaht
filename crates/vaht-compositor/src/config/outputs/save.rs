@@ -7,7 +7,7 @@
 
 use toml_edit::{Array, InlineTable, Table, Value, value};
 
-use super::{OutputEntry, OutputMode, OutputTransform, SdrWhite, Vrr};
+use super::{OutputEntry, OutputMode, OutputScale, OutputTransform, SdrWhite, Vrr};
 
 /// One connected output as it is now.
 #[derive(Debug, Clone, PartialEq)]
@@ -91,6 +91,25 @@ fn entry_of(output: &LiveOutput) -> InlineTable {
         }
     }
     table
+}
+
+impl LiveOutput {
+    /// Returns the entry that sets it up as it is, keeping what the entry it
+    /// follows says besides.
+    pub(crate) fn to_entry(&self) -> OutputEntry {
+        let mut entry = self
+            .entry
+            .clone()
+            .unwrap_or_else(|| OutputEntry::for_connector(&self.connector));
+        entry.matcher = OutputEntry::for_connector(&self.connector).matcher;
+        entry.enabled = self.is_enabled;
+        entry.primary = self.is_primary;
+        entry.mode = self.mode;
+        entry.position = Some(self.position);
+        entry.scale = OutputScale::new(self.scale);
+        entry.transform = self.transform;
+        entry
+    }
 }
 
 /// Returns the `[[profile]]` named `name` for `outputs` as they are now.

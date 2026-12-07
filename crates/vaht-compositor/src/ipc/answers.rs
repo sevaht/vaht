@@ -2,17 +2,22 @@
 
 use vaht_ipc::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, Reply, Request, StyleOptionChoice, WindowDescription, WorkspaceDescription,
+    OutputDescription, OutputTransform, Reply, Request, StyleOptionChoice, WindowDescription,
+    WorkspaceDescription,
 };
 
 use std::time::Duration;
+
+use smithay::output::Mode;
 
 use super::{Answer, IpcClient, IpcResponder, IpcServer};
 use crate::Compositor;
 use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
-use crate::config::{Action, Command, SettingChange, Settings, StyleFile, schema};
+use crate::config::{
+    Action, Command, SettingChange, Settings, SmithayTransform, StyleFile, schema,
+};
 use crate::execution::ExecutionContext;
 use crate::log_filter::LogFilterHandle;
 use crate::outputs::Outputs;
@@ -36,6 +41,67 @@ impl Compositor {
         (!self.config.settings.ipc.allow_commands && !is_own_dialog).then(|| Reply::Error {
             message: "commands from other programs are turned off ([ipc] allow_commands)"
                 .to_owned(),
+        })
+    }
+
+    /// Makes `change` for the process `peer`, if it may run commands, and
+    /// returns what to answer.
+    fn change_outputs_for(
+        &mut self,
+        peer: Option<nix::unistd::Pid>,
+        change: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Reply {
+        if let Some(refused) = self.refuse_commands_from(peer) {
+            return refused;
+        }
+        match change(self) {
+            Ok(()) => Reply::Done {},
+            Err(message) => Reply::Error { message },
+        }
+    }
+
+    /// Runs `command` on the window `window`, or the focused one, for the
+    /// process `peer`.
+    fn run_for(
+        &mut self,
+        peer: Option<nix::unistd::Pid>,
+        command: &str,
+        window: Option<u64>,
+    ) -> Reply {
+        if let Some(refused) = self.refuse_commands_from(peer) {
+            return refused;
+        }
+        let action = match Action::parse(command) {
+            Ok(action) => action,
+            Err(message) => return Reply::Error { message },
+        };
+        let window = match window.map(WindowId::new) {
+            Some(id) if self.window_manager.window(id).is_none() => {
+                return Reply::Error {
+                    message: format!("there is no window {}", id.get()),
+                };
+            }
+            Some(id) => Some(id),
+            None => self.window_manager.focused(),
+        };
+        tracing::debug!(command, "running a command for an IPC client");
+        self.execute(
+            &Command::Run(action),
+            &mut ExecutionContext::for_window(window),
+        );
+        Reply::Done {}
+    }
+
+    /// Makes `change` to the outputs for the process `peer`, to be gone back
+    /// from after `revert_after_seconds` unless kept.
+    fn try_outputs_for(
+        &mut self,
+        peer: Option<nix::unistd::Pid>,
+        revert_after_seconds: Option<u32>,
+        change: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Reply {
+        self.change_outputs_for(peer, |compositor| {
+            compositor.try_outputs(revert_after_seconds, change)
         })
     }
 
@@ -170,30 +236,33 @@ impl Compositor {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             Request::Diagnostics {} => self.diagnostics(),
-            Request::Run { command, window } => {
-                if let Some(refused) = self.refuse_commands_from(peer) {
-                    return refused;
-                }
-                let action = match Action::parse(&command) {
-                    Ok(action) => action,
-                    Err(message) => return Reply::Error { message },
-                };
-                let window = match window.map(WindowId::new) {
-                    Some(id) if self.window_manager.window(id).is_none() => {
-                        return Reply::Error {
-                            message: format!("there is no window {}", id.get()),
-                        };
-                    }
-                    Some(id) => Some(id),
-                    None => self.window_manager.focused(),
-                };
-                tracing::debug!(command, "running a command for an IPC client");
-                self.execute(
-                    &Command::Run(action),
-                    &mut ExecutionContext::for_window(window),
-                );
-                Reply::Done {}
+            Request::Profiles {} => Reply::Profiles {
+                profiles: self.profile_descriptions(),
+            },
+            Request::ApplyProfile {
+                name,
+                revert_after_seconds,
+            } => self.try_outputs_for(peer, revert_after_seconds, |compositor| {
+                compositor.apply_profile(&name)
+            }),
+            Request::ArrangeOutputs {
+                outputs,
+                revert_after_seconds,
+            } => self.try_outputs_for(peer, revert_after_seconds, |compositor| {
+                compositor.arrange_outputs(&outputs)
+            }),
+            Request::KeepOutputs {} => self.change_outputs_for(peer, |compositor| {
+                compositor.keep_outputs();
+                Ok(())
+            }),
+            Request::RevertOutputs {} => self.change_outputs_for(peer, |compositor| {
+                compositor.revert_outputs();
+                Ok(())
+            }),
+            Request::EditProfiles { edit } => {
+                self.change_outputs_for(peer, |compositor| compositor.edit_profiles(edit))
             }
+            Request::Run { command, window } => self.run_for(peer, &command, window),
             Request::Windows {} => Reply::Windows {
                 windows: self.window_infos(),
             },
@@ -337,6 +406,15 @@ impl Compositor {
     }
 }
 
+/// Describes `mode` for IPC.
+fn mode_info(mode: Mode) -> ModeDescription {
+    ModeDescription {
+        width: mode.size.w,
+        height: mode.size.h,
+        refresh_millihertz: mode.refresh,
+    }
+}
+
 /// Describes each of `outputs`, on or off, for IPC.
 fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputDescription> {
     outputs
@@ -352,15 +430,11 @@ fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputDescription> 
                 serial: identity.serial,
                 is_enabled,
                 is_primary: output == outputs.primary(),
-                mode: output
-                    .current_mode()
-                    .filter(|_| is_enabled)
-                    .map(|mode| ModeDescription {
-                        width: mode.size.w,
-                        height: mode.size.h,
-                        refresh_millihertz: mode.refresh,
-                    }),
+                mode: output.current_mode().filter(|_| is_enabled).map(mode_info),
                 position: [location.x, location.y],
+                modes: output.modes().into_iter().map(mode_info).collect(),
+                preferred_mode: output.preferred_mode().map(mode_info),
+                transform: OutputTransform::from_smithay(output.current_transform()),
                 scale: output.current_scale().fractional_scale(),
                 is_scanned_out: is_enabled && backend.is_scanned_out(output),
             }

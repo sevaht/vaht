@@ -104,30 +104,6 @@ impl Compositor {
         self.apply_loaded(loaded);
     }
 
-    /// Writes the outputs as they are now as the output profile `name` in
-    /// `outputs.toml`: the watch then reads the file again.
-    ///
-    /// # Errors
-    ///
-    /// Returns what is wrong: no name, no outputs, or a file that cannot be
-    /// read or written.
-    pub(crate) fn save_profile(&mut self, name: &str) -> Result<(), String> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err("a profile needs a name".to_owned());
-        }
-        let live = self.outputs.live(&self.config.outputs);
-        if live.is_empty() {
-            return Err("there are no outputs to save".to_owned());
-        }
-        self.config_state
-            .source
-            .write_profile(crate::config::profile_table(name, &live))
-            .map_err(|error| error.to_string())?;
-        tracing::info!(name, "the outputs were saved as a profile");
-        Ok(())
-    }
-
     /// Writes the settings changed in place into their file.
     ///
     /// # Errors
@@ -158,8 +134,11 @@ impl Compositor {
                 taskbar.invalidate();
             }
         }
-        let output_changes = (config.outputs != self.config.outputs)
-            .then(|| self.outputs.configure(&config.outputs, &mut self.backend));
+        let output_changes = (config.outputs != self.config.outputs).then(|| {
+            // The configuration applies afresh: nothing is left to go back to.
+            self.pending_revert = None;
+            self.outputs.configure(&config.outputs, &mut self.backend)
+        });
         self.backdrop.apply(&config.settings.wallpaper);
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&config.settings.input);

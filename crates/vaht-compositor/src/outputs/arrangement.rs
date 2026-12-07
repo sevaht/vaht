@@ -6,6 +6,7 @@ use smithay::output::{Output, Scale};
 use super::{OutputControl, Outputs};
 use crate::config::{
     OutputEntry, OutputPlan, OutputProfile, OutputScale, OutputSettings, OutputTransform,
+    SmithayTransform,
 };
 
 /// What the settings make of the connected outputs.

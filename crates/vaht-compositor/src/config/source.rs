@@ -10,7 +10,7 @@ use std::time::Duration;
 use smithay::reexports::calloop::LoopHandle;
 
 use super::watch::ConfigWatch;
-use super::{Config, ConfigError};
+use super::{Config, ConfigError, ProfileList};
 use crate::Compositor;
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
@@ -76,62 +76,23 @@ impl ConfigSource {
         Self::write_document(path, &document)
     }
 
-    /// Writes the output profile `table` into `outputs.toml`.
-    ///
-    /// It goes in place of the profile of the same name, else after the
-    /// others, keeping the rest of the file (comments and all) as it is; the
-    /// watch then reloads the configuration.
+    /// Changes the profiles in `outputs.toml` as `change` does, keeping the
+    /// rest of the file (comments and all) as it is; the watch then reloads
+    /// the configuration.
     ///
     /// # Errors
     ///
-    /// Returns an error if `outputs.toml` cannot be read, parsed or written.
-    pub(crate) fn write_profile(&self, table: toml_edit::Table) -> Result<(), ConfigError> {
-        let (path, mut document) = self.read_document("outputs.toml")?;
-        let name = table
-            .get("name")
-            .and_then(toml_edit::Item::as_str)
-            .map(str::to_owned);
-        let profiles = document
-            .entry("profile")
-            .or_insert_with(|| toml_edit::Item::ArrayOfTables(toml_edit::ArrayOfTables::new()));
-        let Some(profiles) = profiles.as_array_of_tables_mut() else {
-            return Err(ConfigError::Invalid {
-                path,
-                line: 1,
-                column: 1,
-                message: "`profile` is not a list of [[profile]] tables".to_owned(),
-            });
-        };
-        let position = profiles.iter().position(|profile| {
-            profile.get("name").and_then(toml_edit::Item::as_str) == name.as_deref()
-        });
-        if let Some(slot) = position.and_then(|index| profiles.get_mut(index)) {
-            // The same place in the file, with what was written before it.
-            let (decor, position) = (slot.decor().clone(), slot.position());
-            // What a layout does not say stays: the audio sinks the profile
-            // prefers, and whether it is cycled.
-            let mut table = table;
-            for key in ["audio", "cycle"] {
-                if let Some(kept) = slot.get(key).filter(|_| !table.contains_key(key)) {
-                    table.insert(key, kept.clone());
-                }
-            }
-            *slot = table;
-            *slot.decor_mut() = decor;
-            slot.set_position(position);
-        } else {
-            // After the last profile, and before what follows it.
-            let mut table = table;
-            if let Some(position) = profiles
-                .iter()
-                .filter_map(toml_edit::Table::position)
-                .last()
-            {
-                table.set_position(Some(position));
-            }
-            profiles.push(table);
-        }
-        Self::write_document(path, &document)
+    /// Returns what is wrong, for a person: `outputs.toml` cannot be read,
+    /// parsed or written, or `change` refuses; nothing is written then.
+    pub(crate) fn edit_profiles(
+        &self,
+        change: impl FnOnce(&mut ProfileList<'_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let (path, mut document) = self
+            .read_document("outputs.toml")
+            .map_err(|error| error.to_string())?;
+        change(&mut ProfileList::of(&mut document)?)?;
+        Self::write_document(path, &document).map_err(|error| error.to_string())
     }
 
     /// Reads `file` in the configuration directory as a document, or an empty
@@ -416,6 +377,14 @@ mod tests {
         table
     }
 
+    /// Returns the change that writes `table` among the profiles.
+    fn put(table: toml_edit::Table) -> impl FnOnce(&mut ProfileList<'_>) -> Result<(), String> {
+        |profiles| {
+            profiles.put(table);
+            Ok(())
+        }
+    }
+
     #[test]
     fn a_profile_is_written_after_the_rest_and_replaces_one_of_its_name_in_place() {
         let directory = tempfile::tempdir().expect("a temporary directory");
@@ -423,7 +392,7 @@ mod tests {
         let source = ConfigSource::new(directory.path().to_path_buf());
         // No file yet: one is made.
         source
-            .write_profile(profile("desk", "DP-2"))
+            .edit_profiles(put(profile("desk", "DP-2")))
             .expect("written");
         assert!(
             std::fs::read_to_string(&path)
@@ -439,10 +408,10 @@ mod tests {
         )
         .expect("written");
         source
-            .write_profile(profile("one", "HDMI-A-1"))
+            .edit_profiles(put(profile("one", "HDMI-A-1")))
             .expect("replaced");
         source
-            .write_profile(profile("three", "DP-1"))
+            .edit_profiles(put(profile("three", "DP-1")))
             .expect("added");
         let text = std::fs::read_to_string(&path).expect("read");
         assert!(
@@ -470,7 +439,7 @@ mod tests {
         )
         .expect("written");
         source
-            .write_profile(profile("desk", "DP-2"))
+            .edit_profiles(put(profile("desk", "DP-2")))
             .expect("replaced");
         let kept = std::fs::read_to_string(&path).expect("read");
         assert!(
@@ -481,7 +450,7 @@ mod tests {
         );
         // A file that is not TOML is left as it is, and the error says where.
         std::fs::write(&path, "[[profile\n").expect("written");
-        assert!(source.write_profile(profile("x", "y")).is_err());
+        assert!(source.edit_profiles(put(profile("x", "y"))).is_err());
         assert_eq!(std::fs::read_to_string(&path).expect("read"), "[[profile\n");
     }
 }

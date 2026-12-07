@@ -7,7 +7,10 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::common::EXECUTABLE;
-use vaht_ipc::{OutputDescription, Reply};
+use vaht_ipc::{
+    Client, OutputArrangement, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
+    ProfileFields, Reply, Request,
+};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, ConfigurationResult, GammaControl, HeadChange,
     HeadlessVaht, OutputConfigurator, OutputPowerControl, Screenshot, TestClient, TestLayer,
@@ -985,5 +988,158 @@ fn a_screen_copied_again_while_nothing_changed_is_the_picture_taken_before() {
         (0..600).map(|y| changed.rgb(100, y)).collect::<Vec<_>>(),
         (0..600).map(|y| first.rgb(100, y)).collect::<Vec<_>>(),
         "the window is in the new picture"
+    );
+}
+
+/// Returns `vaht`'s answer to `request`.
+fn ask(vaht: &HeadlessVaht, request: &Request) -> Reply {
+    Client::connect(&vaht.ipc_socket())
+        .expect("connected")
+        .request(request)
+        .expect("answered")
+}
+
+/// Returns the profiles `vaht` describes.
+fn described_profiles(vaht: &HeadlessVaht) -> Vec<ProfileDescription> {
+    let reply = ask(vaht, &Request::Profiles {});
+    let Reply::Profiles { profiles } = reply else {
+        panic!("not profiles: {reply:?}");
+    };
+    profiles
+}
+
+/// Returns the arrangement that turns HEADLESS-2 off, to be gone back from
+/// after `revert_after_seconds`.
+fn turn_second_off(revert_after_seconds: Option<u32>) -> Request {
+    Request::ArrangeOutputs {
+        outputs: vec![OutputArrangement {
+            connector: "HEADLESS-2".to_owned(),
+            is_enabled: false,
+            mode: None,
+            position: [0, 0],
+            scale: 1.0,
+            transform: OutputTransform::Normal,
+            is_primary: false,
+        }],
+        revert_after_seconds,
+    }
+}
+
+#[test]
+fn an_arrangement_not_kept_in_time_goes_back_and_a_kept_one_stays() {
+    let (vaht, _client) = start_with("", "");
+    let both = outputs_on(&vaht);
+    assert_eq!(ask(&vaht, &turn_second_off(Some(1))), Reply::Done {});
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
+    vaht.wait_for_logged("the outputs go back to what they were", 1);
+    assert_eq!(outputs_on(&vaht), both);
+
+    assert_eq!(ask(&vaht, &turn_second_off(Some(600))), Reply::Done {});
+    assert_eq!(ask(&vaht, &Request::KeepOutputs {}), Reply::Done {});
+    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"], "nothing to go back to");
+}
+
+#[test]
+fn an_arrangement_that_cannot_be_made_is_refused_with_why() {
+    let (vaht, _client) = start_with("", "");
+    let Request::ArrangeOutputs { mut outputs, .. } = turn_second_off(None) else {
+        panic!("an arrangement");
+    };
+    outputs[0].connector = "DP-9".to_owned();
+    let reply = ask(
+        &vaht,
+        &Request::ArrangeOutputs {
+            outputs,
+            revert_after_seconds: None,
+        },
+    );
+    assert!(
+        matches!(&reply, Reply::Error { message } if message.contains("DP-9 is not connected")),
+        "{reply:?}"
+    );
+}
+
+#[test]
+fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
+    let results = tempfile::tempdir().expect("a directory for the hooks");
+    let (vaht, _client) = start_with("", &format!("# Mine.\n\n{}", profiles(results.path())));
+    let described = described_profiles(&vaht);
+    assert_eq!(
+        described
+            .iter()
+            .map(|profile| (profile.name.as_str(), profile.is_applied))
+            .collect::<Vec<_>>(),
+        [("right", true), ("both", false)]
+    );
+    assert_eq!(described[1].connections, ["HEADLESS-1", "HEADLESS-2"]);
+    assert_eq!(described[1].missing, Vec::<String>::new());
+
+    let apply = Request::ApplyProfile {
+        name: "both".to_owned(),
+        revert_after_seconds: None,
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1", "HEADLESS-2"]);
+
+    let fields = ProfileFields {
+        is_cycled: false,
+        is_automatic: false,
+        audio: vec!["hdmi".to_owned()],
+    };
+    let edit = |edit: ProfileEdit| {
+        let reloads = vaht.logged_count("configuration reloaded");
+        assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+        vaht.wait_for_logged("configuration reloaded", reloads + 1);
+    };
+    edit(ProfileEdit::Rename {
+        from: "both".to_owned(),
+        to: "desk".to_owned(),
+    });
+    edit(ProfileEdit::SetFields {
+        name: "desk".to_owned(),
+        fields: fields.clone(),
+    });
+    edit(ProfileEdit::Move {
+        name: "desk".to_owned(),
+        index: 0,
+    });
+    let described = described_profiles(&vaht);
+    assert_eq!(described[0].name, "desk");
+    assert_eq!(described[0].fields, fields);
+    assert!(
+        described[0].is_applied,
+        "renamed, it is still the one applied"
+    );
+    let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
+        .expect("outputs.toml is there");
+    assert!(
+        text.starts_with("# Mine.\n\n[[profile]]\nname = \"desk\""),
+        "{text}"
+    );
+
+    // An arrangement saved as a profile counts as that profile applied.
+    assert_eq!(ask(&vaht, &turn_second_off(None)), Reply::Done {});
+    edit(ProfileEdit::Save {
+        name: "left".to_owned(),
+        fields: ProfileFields {
+            is_cycled: true,
+            is_automatic: false,
+            audio: Vec::new(),
+        },
+    });
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
+    assert!(
+        described_profiles(&vaht)
+            .iter()
+            .any(|profile| profile.name == "left" && profile.is_applied)
+    );
+    edit(ProfileEdit::Delete {
+        name: "desk".to_owned(),
+    });
+    assert!(
+        !described_profiles(&vaht)
+            .iter()
+            .any(|profile| profile.name == "desk")
     );
 }

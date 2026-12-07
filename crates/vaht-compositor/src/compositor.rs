@@ -140,6 +140,9 @@ mod taskbar_flow;
 
 mod output_flow;
 
+/// Arranging displays and changing output profiles, as asked.
+mod displays_flow;
+
 mod keyboard_flow;
 
 mod pointer_flow;
@@ -329,6 +332,8 @@ pub struct Compositor {
     pub(crate) launcher: Launcher,
     /// Registers timers and other sources with the event loop.
     pub(crate) loop_handle: LoopHandle<'static, Self>,
+    /// What was tried on the outputs and goes back unless kept.
+    pub(crate) pending_revert: Option<displays_flow::PendingRevert>,
     /// When vaht started; frame times are measured from it.
     pub(crate) start_time: Instant,
     /// False once vaht has been asked to stop.
@@ -675,6 +680,7 @@ impl Compositor {
             config,
             config_state: ConfigState::new(config_source, config_banner),
             launcher,
+            pending_revert: None,
             loop_handle: handle.clone(),
             start_time: Instant::now(),
             is_running: true,
@@ -1880,12 +1886,8 @@ impl Compositor {
                 self.change_setting(change.clone());
             }
             Action::ApplyProfile(name) => {
-                match self
-                    .outputs
-                    .apply_profile(name, &self.config.outputs, &mut self.backend)
-                {
-                    Ok(changes) => self.follow_output_changes(&changes),
-                    Err(message) => tracing::warn!(message, "the profile was not applied"),
+                if let Err(message) = self.apply_profile(name) {
+                    tracing::warn!(message, "the profile was not applied");
                 }
             }
             Action::SaveProfile(name) => {

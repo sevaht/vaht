@@ -227,6 +227,12 @@ fn readable(reply: &Reply) -> String {
                 output_lines(&mut text, output);
             }
         }
+        Reply::Profiles { profiles } => {
+            for profile in profiles {
+                let mark = if profile.is_applied { '*' } else { ' ' };
+                writeln!(text, "{mark} {}", profile.name).expect("writing to a String cannot fail");
+            }
+        }
         Reply::ConfigFiles {
             files,
             styles,
@@ -452,6 +458,9 @@ mod tests {
                     }),
                     position: [0, 0],
                     scale: 1.0,
+                    modes: Vec::new(),
+                    preferred_mode: None,
+                    transform: vaht_ipc::OutputTransform::Normal,
                     is_scanned_out: false,
                 },
                 OutputDescription {
@@ -464,6 +473,9 @@ mod tests {
                     mode: None,
                     position: [0, 0],
                     scale: 1.0,
+                    modes: Vec::new(),
+                    preferred_mode: None,
+                    transform: vaht_ipc::OutputTransform::Normal,
                     is_scanned_out: false,
                 },
             ],

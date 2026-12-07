@@ -16,6 +16,8 @@ use serde::de::{self, Deserializer};
 use smithay::utils::Transform;
 
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
+pub(crate) use vaht_ipc::OutputTransform;
+
 pub(crate) use self::save::{LiveOutput, profile_table};
 
 /// `outputs.toml`.
@@ -253,36 +255,6 @@ pub(crate) struct OutputMode {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct OutputScale(f64);
 
-/// How an output is turned, clockwise, and whether it is mirrored first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
-pub(crate) enum OutputTransform {
-    /// As it is.
-    #[default]
-    #[serde(rename = "normal")]
-    Normal,
-    /// A quarter turn.
-    #[serde(rename = "90")]
-    Turned90,
-    /// Upside down.
-    #[serde(rename = "180")]
-    Turned180,
-    /// Three quarters of a turn.
-    #[serde(rename = "270")]
-    Turned270,
-    /// Mirrored.
-    #[serde(rename = "flipped")]
-    Flipped,
-    /// Mirrored, then a quarter turn.
-    #[serde(rename = "flipped-90")]
-    Flipped90,
-    /// Mirrored, then upside down.
-    #[serde(rename = "flipped-180")]
-    Flipped180,
-    /// Mirrored, then three quarters of a turn.
-    #[serde(rename = "flipped-270")]
-    Flipped270,
-}
-
 /// When an output's refresh rate follows what is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -343,6 +315,11 @@ impl OutputSettings {
                 .entry_for(output)
                 .map_or(OutputPlan::Unlisted, OutputPlan::Follows),
         }
+    }
+
+    /// Returns the profiles, in the order written.
+    pub(crate) fn profiles(&self) -> &[OutputProfile] {
+        &self.profiles
     }
 
     /// Returns the profiles' names, in the order written.
@@ -426,9 +403,16 @@ impl TryFrom<RawOutputSettings> for OutputSettings {
     }
 }
 
-impl OutputTransform {
+/// An [`OutputTransform`] in Smithay's terms.
+pub(crate) trait SmithayTransform {
     /// Returns Smithay's transform for this one.
-    pub(crate) const fn to_smithay(self) -> Transform {
+    fn to_smithay(self) -> Transform;
+    /// Returns the transform Smithay's `transform` is.
+    fn from_smithay(transform: Transform) -> Self;
+}
+
+impl SmithayTransform for OutputTransform {
+    fn to_smithay(self) -> Transform {
         match self {
             Self::Normal => Transform::Normal,
             Self::Turned90 => Transform::_90,
@@ -441,22 +425,7 @@ impl OutputTransform {
         }
     }
 
-    /// Returns how `outputs.toml` writes this one.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Normal => "normal",
-            Self::Turned90 => "90",
-            Self::Turned180 => "180",
-            Self::Turned270 => "270",
-            Self::Flipped => "flipped",
-            Self::Flipped90 => "flipped-90",
-            Self::Flipped180 => "flipped-180",
-            Self::Flipped270 => "flipped-270",
-        }
-    }
-
-    /// Returns the transform Smithay's `transform` is.
-    pub(crate) const fn from_smithay(transform: Transform) -> Self {
+    fn from_smithay(transform: Transform) -> Self {
         match transform {
             Transform::Normal => Self::Normal,
             Transform::_90 => Self::Turned90,
@@ -467,6 +436,21 @@ impl OutputTransform {
             Transform::Flipped180 => Self::Flipped180,
             Transform::Flipped270 => Self::Flipped270,
         }
+    }
+}
+
+impl fmt::Display for OutputMatcher {
+    /// What the matcher is of, for a person: its connector, else the rest of
+    /// what it gives.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(connector) = &self.connector {
+            return formatter.write_str(connector);
+        }
+        let given: Vec<&str> = [&self.make, &self.model, &self.serial]
+            .into_iter()
+            .filter_map(|part| part.as_deref())
+            .collect();
+        formatter.write_str(&given.join(" "))
     }
 }
 

@@ -56,6 +56,7 @@ impl Commander for IpcCommander {
             | Reply::Windows { .. }
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }
+            | Reply::Profiles { .. }
             | Reply::LogFilter { .. }
             | Reply::Picked { .. }
             | Reply::ConfigFiles { .. }

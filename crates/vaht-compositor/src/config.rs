@@ -22,6 +22,7 @@ mod menus;
 pub(crate) mod options;
 mod outputs;
 mod overrides;
+mod profile_list;
 mod rules;
 pub(crate) mod schema;
 mod settings;
@@ -51,9 +52,11 @@ pub(crate) use self::menus::{
 };
 pub(crate) use self::outputs::{
     HdrRequest, LidClosed, LiveOutput, OutputEntry, OutputIdentity, OutputMode, OutputPlan,
-    OutputProfile, OutputScale, OutputSettings, OutputTransform, Vrr, profile_table,
+    OutputProfile, OutputScale, OutputSettings, OutputTransform, SmithayTransform, Vrr,
+    profile_table,
 };
 pub(crate) use self::overrides::{SettingChange, SettingOverrides};
+pub(crate) use self::profile_list::ProfileList;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::settings::{
     AccelProfile, AccelSpeed, BlurSettings, ClickMethod, DeviceSettings, FileCount, FocusModel,

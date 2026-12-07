@@ -1,0 +1,392 @@
+//! Changing the `[[profile]]` tables of `outputs.toml` in place, keeping what
+//! the person wrote around them.
+//!
+//! What is above a profile is in two parts. Everything up to the last blank
+//! line belongs to the place in the file (its spacing, and a heading such as
+//! the file's first comment); what follows belongs to the profile (the comment
+//! about it). Reordering and removing profiles move only the second.
+
+use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, Value};
+use vaht_ipc::ProfileFields;
+
+/// The profiles of one `outputs.toml` document.
+#[derive(Debug)]
+pub(crate) struct ProfileList<'document> {
+    /// The `[[profile]]` tables; a file left with none writes nothing.
+    profiles: &'document mut ArrayOfTables,
+}
+
+/// A profile with its own comment, apart from the place it was in.
+struct Entry {
+    /// The profile's table.
+    table: Table,
+    /// The comment about it.
+    comment: String,
+}
+
+/// A place in the file a profile is written at.
+struct Place {
+    /// Where the table goes among the file's tables.
+    position: Option<isize>,
+    /// The spacing and headings above it.
+    heading: String,
+}
+
+impl<'document> ProfileList<'document> {
+    /// The key the profiles are under.
+    const KEY: &'static str = "profile";
+
+    /// Returns the profiles of `document`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `profile` is something other than `[[profile]]`
+    /// tables.
+    pub(crate) fn of(document: &'document mut DocumentMut) -> Result<Self, String> {
+        let profiles = document
+            .entry(Self::KEY)
+            .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
+            .as_array_of_tables_mut()
+            .ok_or_else(|| "`profile` is not a list of [[profile]] tables".to_owned())?;
+        Ok(Self { profiles })
+    }
+
+    /// Writes the layout `table` says into the profile of its name, which
+    /// keeps whatever else it says, or after the others if there is none.
+    pub(crate) fn put(&mut self, table: Table) {
+        let name = table.get("name").and_then(Item::as_str).map(str::to_owned);
+        let index = name.as_deref().and_then(|name| self.index_of(name));
+        let profiles = &mut *self.profiles;
+        if let Some(slot) = index.and_then(|index| profiles.get_mut(index)) {
+            for (key, item) in &table {
+                if key != "name" {
+                    slot.insert(key, item.clone());
+                }
+            }
+        } else {
+            // After the last profile, and before what follows it.
+            let mut table = table;
+            if let Some(position) = profiles.iter().filter_map(Table::position).last() {
+                table.set_position(Some(position));
+            }
+            profiles.push(table);
+        }
+    }
+
+    /// Makes the profile `name` say `fields`, leaving out what is as it would
+    /// be unsaid.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such profile.
+    pub(crate) fn set_fields(&mut self, name: &str, fields: &ProfileFields) -> Result<(), String> {
+        let table = self.table_named(name)?;
+        if fields.is_cycled {
+            table.remove("cycle");
+        } else {
+            table.insert("cycle", toml_edit::value(false));
+        }
+        Self::set_audio(table, &fields.audio);
+        if !fields.is_automatic {
+            table.remove("when_connected");
+        } else if table
+            .get("when_connected")
+            .and_then(Item::as_array)
+            .is_none_or(Array::is_empty)
+        {
+            let connections = Self::matches_of(table.get("outputs"));
+            table.insert("when_connected", toml_edit::value(connections));
+        }
+        Ok(())
+    }
+
+    /// Gives the profile `from` the name `to`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no profile `from`, `to` is empty, or
+    /// another profile is called `to`.
+    pub(crate) fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+        if to.is_empty() {
+            return Err("a profile needs a name".to_owned());
+        }
+        if from != to && self.index_of(to).is_some() {
+            return Err(format!("there is already a profile called {to}"));
+        }
+        self.table_named(from)?.insert("name", toml_edit::value(to));
+        Ok(())
+    }
+
+    /// Removes the profile `name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such profile.
+    pub(crate) fn remove(&mut self, name: &str) -> Result<(), String> {
+        let index = self.existing_index(name)?;
+        self.reorder(|entries| {
+            entries.remove(index);
+        });
+        Ok(())
+    }
+
+    /// Moves the profile `name` to be the one at `to`, or the last if there
+    /// are fewer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such profile.
+    pub(crate) fn move_to(&mut self, name: &str, to: usize) -> Result<(), String> {
+        let index = self.existing_index(name)?;
+        self.reorder(|entries| {
+            let entry = entries.remove(index);
+            entries.insert(to.min(entries.len()), entry);
+        });
+        Ok(())
+    }
+
+    /// Returns where the profile `name` is in the list.
+    fn index_of(&self, name: &str) -> Option<usize> {
+        self.profiles
+            .iter()
+            .position(|table| table.get("name").and_then(Item::as_str) == Some(name))
+    }
+
+    /// As [`Self::index_of`], with an error for a person if there is none.
+    fn existing_index(&self, name: &str) -> Result<usize, String> {
+        self.index_of(name)
+            .ok_or_else(|| format!("outputs.toml has no profile called {name}"))
+    }
+
+    /// Returns the table of the profile `name`.
+    fn table_named(&mut self, name: &str) -> Result<&mut Table, String> {
+        let index = self.existing_index(name)?;
+        self.profiles
+            .get_mut(index)
+            .ok_or_else(|| format!("outputs.toml has no profile called {name}"))
+    }
+
+    /// Lets `change` reorder or drop the profiles, each taking its comment
+    /// with it into the places the file had.
+    fn reorder(&mut self, change: impl FnOnce(&mut Vec<Entry>)) {
+        let profiles = &mut *self.profiles;
+        let (mut places, mut entries): (Vec<Place>, Vec<Entry>) = profiles
+            .iter()
+            .map(|table| {
+                let prefix = table
+                    .decor()
+                    .prefix()
+                    .and_then(|prefix| prefix.as_str())
+                    .unwrap_or_default();
+                let (heading, comment) = Self::split_prefix(prefix);
+                let place = Place {
+                    position: table.position(),
+                    heading: heading.to_owned(),
+                };
+                let entry = Entry {
+                    table: table.clone(),
+                    comment: comment.to_owned(),
+                };
+                (place, entry)
+            })
+            .unzip();
+        change(&mut entries);
+        // A heading above a place no longer filled moves up to the one that
+        // is now last.
+        let dropped: String = places
+            .split_off(entries.len().min(places.len()))
+            .into_iter()
+            .filter(|place| place.heading.contains('#'))
+            .map(|place| place.heading)
+            .collect();
+        if let Some(last) = places.last_mut() {
+            last.heading.push_str(&dropped);
+        }
+        profiles.clear();
+        for (place, Entry { mut table, comment }) in places.into_iter().zip(entries) {
+            table
+                .decor_mut()
+                .set_prefix(format!("{}{comment}", place.heading));
+            table.set_position(place.position);
+            profiles.push(table);
+        }
+    }
+
+    /// Splits what is above a table after its last blank line.
+    fn split_prefix(prefix: &str) -> (&str, &str) {
+        let mut end_of_blank = 0;
+        let mut offset = 0;
+        for line in prefix.split_inclusive('\n') {
+            offset += line.len();
+            if line.trim().is_empty() {
+                end_of_blank = offset;
+            }
+        }
+        prefix.split_at(end_of_blank)
+    }
+
+    /// Makes `table`'s `audio` list `patterns`, as written if it already does.
+    fn set_audio(table: &mut Table, patterns: &[String]) {
+        if patterns.is_empty() {
+            table.remove("audio");
+            return;
+        }
+        let written = table.get("audio").and_then(Item::as_array);
+        if written.is_some_and(|written| {
+            written
+                .iter()
+                .map(Value::as_str)
+                .eq(patterns.iter().map(|pattern| Some(pattern.as_str())))
+        }) {
+            return;
+        }
+        let mut array: Array = patterns.iter().map(String::as_str).collect();
+        for value in array.iter_mut() {
+            value.decor_mut().set_prefix("\n    ");
+        }
+        array.set_trailing_comma(true);
+        array.set_trailing("\n");
+        table.insert("audio", toml_edit::value(array));
+    }
+
+    /// Returns the `match` of each entry of a profile's `outputs`.
+    fn matches_of(outputs: Option<&Item>) -> Array {
+        outputs
+            .and_then(Item::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.as_inline_table()?.get("match").cloned())
+            .map(|mut matcher| {
+                matcher.decor_mut().clear();
+                matcher
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file as a person writes one: a heading, and a comment on each profile.
+    const FILE: &str = "\
+# My monitors.
+
+# At the desk.
+[[profile]]
+name = \"single\"
+# Only the small one.
+when_connected = [{ connector = \"DP-2\" }]
+outputs = [{ match = { connector = \"DP-2\" } }]
+
+# The television.
+[[profile]]
+name = \"hdmi\"
+outputs = [{ match = { connector = \"HDMI-A-1\" } }]
+
+# Both.
+[[profile]]
+name = \"office\"
+outputs = []
+
+[hooks]
+profile_applied = \"true\"
+";
+
+    /// Returns [`FILE`] after `change`.
+    fn changed(change: impl FnOnce(&mut ProfileList<'_>) -> Result<(), String>) -> String {
+        let mut document: DocumentMut = FILE.parse().expect("TOML");
+        change(&mut ProfileList::of(&mut document).expect("a list")).expect("changed");
+        document.to_string()
+    }
+
+    /// Returns the profiles' names in the order `text` writes them.
+    fn names(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter_map(|line| line.strip_prefix("name = "))
+            .collect()
+    }
+
+    #[test]
+    fn a_moved_profile_takes_its_comment_and_the_heading_stays_on_top() {
+        let text = changed(|profiles| profiles.move_to("office", 0));
+        assert_eq!(names(&text), ["\"office\"", "\"single\"", "\"hdmi\""]);
+        assert!(
+            text.starts_with("# My monitors.\n\n# Both.\n[[profile]]\nname = \"office\""),
+            "{text}"
+        );
+        assert!(text.contains("\n# At the desk.\n[[profile]]\nname = \"single\""));
+        assert!(text.ends_with("[hooks]\nprofile_applied = \"true\"\n"));
+    }
+
+    #[test]
+    fn a_removed_profile_takes_only_its_own_comment() {
+        let text = changed(|profiles| profiles.remove("single"));
+        assert_eq!(names(&text), ["\"hdmi\"", "\"office\""]);
+        assert!(
+            text.starts_with("# My monitors.\n\n# The television.\n"),
+            "{text}"
+        );
+        assert!(!text.contains("At the desk"), "{text}");
+    }
+
+    #[test]
+    fn fields_are_written_only_where_they_differ_from_what_is_unsaid() {
+        let fields = ProfileFields {
+            is_cycled: false,
+            is_automatic: true,
+            audio: vec!["alsa_output\\.usb-.*".to_owned()],
+        };
+        let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
+        assert!(text.contains("cycle = false"), "{text}");
+        assert!(
+            text.contains("when_connected = [{ connector = \"HDMI-A-1\" }]"),
+            "{text}"
+        );
+        assert!(text.contains("alsa_output\\.usb-.*"), "{text}");
+
+        let unsaid = ProfileFields {
+            is_cycled: true,
+            is_automatic: false,
+            audio: Vec::new(),
+        };
+        let text = changed(|profiles| profiles.set_fields("single", &unsaid));
+        assert!(
+            !text.contains("when_connected") && !text.contains("cycle"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn saving_a_layout_over_a_profile_keeps_the_rest_of_it_and_its_comments() {
+        let mut layout = Table::new();
+        layout["name"] = toml_edit::value("single");
+        layout["outputs"] = toml_edit::value(Array::new());
+        let text = changed(|profiles| {
+            profiles.put(layout);
+            Ok(())
+        });
+        assert!(
+            text.contains("# Only the small one.\nwhen_connected"),
+            "{text}"
+        );
+        assert!(text.contains("name = \"single\"\n# Only"), "{text}");
+        assert!(text.contains("outputs = []"), "{text}");
+    }
+
+    #[test]
+    fn mistakes_are_explained() {
+        let mut document: DocumentMut = FILE.parse().expect("TOML");
+        let mut profiles = ProfileList::of(&mut document).expect("a list");
+        for (result, expected) in [
+            (profiles.rename("hdmi", "office"), "already"),
+            (profiles.rename("hdmi", ""), "needs a name"),
+            (profiles.remove("tv"), "no profile called tv"),
+        ] {
+            let error = result.expect_err(expected);
+            assert!(error.contains(expected), "{error}");
+        }
+        let mut inline: DocumentMut = "profile = []\n".parse().expect("TOML");
+        assert!(ProfileList::of(&mut inline).is_err());
+    }
+}

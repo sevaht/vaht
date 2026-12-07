@@ -10,6 +10,9 @@
 //! the backend never keeps a copy.
 
 mod arrangement;
+mod snapshot;
+
+pub(crate) use self::snapshot::OutputsSnapshot;
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Transform};
@@ -17,7 +20,7 @@ use smithay::utils::{Logical, Point, Rectangle, Transform};
 use self::arrangement::Arrangement;
 use crate::config::{
     HdrRequest, LidClosed, LiveOutput, OutputIdentity, OutputMode, OutputPlan, OutputProfile,
-    OutputSettings, OutputTransform, Vrr,
+    OutputSettings, OutputTransform, SmithayTransform, Vrr,
 };
 
 /// What only the backend can do to an output.
@@ -486,7 +489,7 @@ impl Outputs {
 
     /// Returns what identifies each connected output that counts as
     /// connected: those a closed lid hides do not.
-    fn connected_identities(&self, settings: &OutputSettings) -> Vec<OwnedIdentity> {
+    pub(crate) fn connected_identities(&self, settings: &OutputSettings) -> Vec<OwnedIdentity> {
         let hidden = self.hidden_by_lid(settings);
         self.connected
             .iter()

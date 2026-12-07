@@ -11,6 +11,7 @@
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
 //! whole of each list it subscribed to, at once and whenever it changes.
 
+use crate::{OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +44,36 @@ pub enum Request {
     Workspaces {},
     /// The outputs, on and off, in the order vaht found them.
     Outputs {},
+    /// The output profiles, in the order `outputs.toml` writes them.
+    Profiles {},
+    /// Applies the profile `name`, answering `Done` or why it cannot be.
+    ApplyProfile {
+        /// The profile's name.
+        name: String,
+        /// How long until the outputs go back as they were, unless
+        /// [`Request::KeepOutputs`] comes first; never without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revert_after_seconds: Option<u32>,
+    },
+    /// Sets the outputs up as `outputs` say, those not listed staying as they
+    /// are, and answers `Done` or why it cannot.
+    ArrangeOutputs {
+        /// Each output to set up.
+        outputs: Vec<OutputArrangement>,
+        /// As [`Request::ApplyProfile`]'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revert_after_seconds: Option<u32>,
+    },
+    /// Keeps the outputs as they are: no going back.
+    KeepOutputs {},
+    /// Goes back now to the outputs as they were before what is waiting to be
+    /// kept.
+    RevertOutputs {},
+    /// Changes the profiles in `outputs.toml`, keeping its comments.
+    EditProfiles {
+        /// The change.
+        edit: ProfileEdit,
+    },
     /// Sends the lists `events` names now, and again whenever they change,
     /// as [`Event`]s on this connection.
     Subscribe {
@@ -349,6 +380,11 @@ pub enum Reply {
         /// The output profile applied, if one is.
         profile: Option<String>,
     },
+    /// The output profiles, for [`Request::Profiles`].
+    Profiles {
+        /// Each profile, in the order written.
+        profiles: Vec<ProfileDescription>,
+    },
     /// The log filter in effect, for [`Request::LogFilter`].
     LogFilter {
         /// The filter now in effect, in `RUST_LOG` form.
@@ -451,6 +487,12 @@ pub struct OutputDescription {
     pub is_primary: bool,
     /// Its mode, when it is on.
     pub mode: Option<ModeDescription>,
+    /// The modes it offers.
+    pub modes: Vec<ModeDescription>,
+    /// The mode it prefers, one of `modes`, if it says.
+    pub preferred_mode: Option<ModeDescription>,
+    /// How it is turned.
+    pub transform: OutputTransform,
     /// Where its top left corner is in the layout, in logical pixels.
     pub position: [i32; 2],
     /// How much larger everything is drawn on it.

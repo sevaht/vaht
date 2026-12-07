@@ -7,7 +7,9 @@ use smithay::output::Output;
 
 use super::Compositor;
 use crate::backend::{Backend, OutputEvent, TopWindow};
-use crate::config::{Config, OutputEntry, OutputMode, OutputScale, OutputTransform};
+use crate::config::{
+    Config, OutputEntry, OutputMode, OutputScale, OutputTransform, SmithayTransform,
+};
 use crate::frame_pacing::FramePacing;
 use crate::lid::Lid;
 use crate::output_management::{HeadRequest, HeadState};
@@ -18,6 +20,13 @@ impl Compositor {
     /// Follows the backend's outputs changing, as `events` say.
     pub(crate) fn handle_output_events(&mut self, events: Vec<OutputEvent>) {
         for event in events {
+            // The configuration applies afresh to a monitor come or gone.
+            if matches!(
+                event,
+                OutputEvent::Connected(_) | OutputEvent::Disconnected(_)
+            ) {
+                self.pending_revert = None;
+            }
             let settings = &self.config.outputs;
             let changes = match event {
                 OutputEvent::Connected(output) if self.is_layout_held() => {
@@ -174,8 +183,31 @@ impl Compositor {
         wanted: &[(Output, Option<HeadRequest>)],
         is_test: bool,
     ) -> bool {
-        if wanted.iter().all(|(_, asked)| asked.is_none()) {
+        let Ok(entries) = self.output_entries(wanted) else {
             return false;
+        };
+        if is_test {
+            return true;
+        }
+        let settings = self.config.outputs.exactly(entries);
+        let changes = self.outputs.arrange_exactly(&settings, &mut self.backend);
+        self.follow_output_changes(&changes);
+        tracing::info!("outputs arranged as a program asked");
+        true
+    }
+
+    /// Returns the entries that set up each of `wanted` as asked, or off.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it cannot be done, for a person: every output would be
+    /// off, a mode is not one the output has, or a scale is out of range.
+    pub(crate) fn output_entries(
+        &self,
+        wanted: &[(Output, Option<HeadRequest>)],
+    ) -> Result<Vec<OutputEntry>, String> {
+        if wanted.iter().all(|(_, asked)| asked.is_none()) {
+            return Err("at least one output has to stay on".to_owned());
         }
         let mut entries = Vec::new();
         for (output, asked) in wanted {
@@ -194,7 +226,7 @@ impl Compositor {
                 .scale
                 .unwrap_or_else(|| output.current_scale().fractional_scale());
             let Some(scale) = OutputScale::new(scale) else {
-                return false;
+                return Err(format!("{}: a scale is from 0.25 to 8", output.name()));
             };
             entry.scale = Some(scale);
             let mode = asked.mode.or_else(|| {
@@ -209,7 +241,10 @@ impl Compositor {
                         && refresh.is_none_or(|refresh| offered.refresh == refresh)
                 });
                 if !is_offered {
-                    return false;
+                    return Err(format!(
+                        "{} has no {width}x{height} mode at that rate",
+                        output.name()
+                    ));
                 }
                 entry.mode = Some(OutputMode {
                     width,
@@ -226,14 +261,7 @@ impl Compositor {
             );
             entries.push(entry);
         }
-        if is_test {
-            return true;
-        }
-        let settings = self.config.outputs.exactly(entries);
-        let changes = self.outputs.arrange_exactly(&settings, &mut self.backend);
-        self.follow_output_changes(&changes);
-        tracing::info!("outputs arranged as a program asked");
-        true
+        Ok(entries)
     }
 
     /// Turns `output` on or off (`is_on`), as a program asked.

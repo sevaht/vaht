@@ -6,6 +6,8 @@
 //! applied by name or by cycling, or by itself when the outputs its
 //! `when_connected` lists are there; the hooks are told.
 
+use vaht_ipc::{ProfileDescription, ProfileFields};
+
 use super::{OutputEntry, OutputIdentity, OutputMatcher};
 
 /// One `[[profile]]`.
@@ -32,8 +34,8 @@ pub(crate) struct OutputProfile {
     /// The audio sinks it prefers, as regular expressions on their names,
     /// best first. vaht does not read them: `vaht-audio` does, to set the
     /// default sink when the profile is applied and to cycle among them.
-    #[serde(default, rename = "audio")]
-    _audio: Vec<String>,
+    #[serde(default)]
+    audio: Vec<String>,
 }
 
 /// `outputs.toml`'s `[hooks]`: commands run when outputs change, each
@@ -57,6 +59,47 @@ impl OutputProfile {
     /// Returns whether `cycle-profile` stops at it.
     pub(crate) const fn is_cycled(&self) -> bool {
         self.cycle
+    }
+
+    /// Describes it for IPC, with `connected` the outputs there are and
+    /// `is_applied` whether it is the one applied.
+    pub(crate) fn describe(
+        &self,
+        connected: &[OutputIdentity<'_>],
+        is_applied: bool,
+    ) -> ProfileDescription {
+        let connections: Vec<String> = if self.when_connected.is_empty() {
+            self.outputs
+                .iter()
+                .map(|entry| entry.matcher.to_string())
+                .collect()
+        } else {
+            self.when_connected
+                .iter()
+                .map(OutputMatcher::to_string)
+                .collect()
+        };
+        let missing = self
+            .outputs
+            .iter()
+            .filter(|entry| {
+                !connected
+                    .iter()
+                    .any(|output| entry.matcher.matches(*output))
+            })
+            .map(|entry| entry.matcher.to_string())
+            .collect();
+        ProfileDescription {
+            name: self.name.clone(),
+            fields: ProfileFields {
+                is_cycled: self.cycle,
+                is_automatic: !self.when_connected.is_empty(),
+                audio: self.audio.clone(),
+            },
+            connections,
+            missing,
+            is_applied,
+        }
     }
 
     /// Returns its name.
