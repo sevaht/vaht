@@ -10,6 +10,12 @@ const HEIGHT: f32 = 260.0;
 /// The room left around the monitors, in points.
 const MARGIN: f32 = 24.0;
 
+/// The two lines written on a monitor: how far below its middle each is, and
+/// its text's size, both in points.
+const NAME_LINE: (f32, f32) = (-9.0, 15.0);
+/// See [`NAME_LINE`].
+const DETAIL_LINE: (f32, f32) = (10.0, 12.0);
+
 /// The picture's state between frames.
 #[derive(Debug, Default)]
 pub(super) struct Canvas {
@@ -173,7 +179,7 @@ impl Canvas {
         } else {
             monitor.description.model.as_str()
         };
-        for (line, offset, size) in [(monitor.connector(), -9.0, 15.0), (second, 10.0, 12.0)] {
+        for (line, (offset, size)) in [(monitor.connector(), NAME_LINE), (second, DETAIL_LINE)] {
             painter.text(
                 rect.center() + Vec2::new(0.0, offset),
                 Align2::CENTER_CENTER,

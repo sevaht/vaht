@@ -8,4 +8,4 @@ mod model;
 mod tests;
 
 pub use arrangement::{Arrangement, Monitor};
-pub use model::{Displays, REVERT_AFTER_SECONDS};
+pub use model::{CycleStep, Displays, REVERT_AFTER_SECONDS};

@@ -179,8 +179,8 @@ impl Compositor {
             .collect()
     }
 
-    /// Writes `edit` into `outputs.toml`; the watch then reads the file
-    /// again.
+    /// Writes `edit` into `outputs.toml` and reads the file again, so what is
+    /// asked next sees it.
     ///
     /// # Errors
     ///
@@ -215,6 +215,7 @@ impl Compositor {
                 source.edit_profiles(|profiles| profiles.move_to(&name, index))?;
             }
         }
+        self.reload_configuration();
         Ok(())
     }
 

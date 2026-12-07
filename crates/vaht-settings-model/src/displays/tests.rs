@@ -146,7 +146,9 @@ fn the_applied_profile_is_selected_and_only_one_that_fits_is_to_be_applied() {
 fn an_arrangement_being_made_survives_news_that_changes_nothing() {
     let mut displays = window();
     displays.arrangement_mut().set_scale("A", 2.0);
-    displays.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
+    let mut scanned_out = output("A", 0, true);
+    scanned_out.is_scanned_out = true;
+    displays.read_outputs(&[scanned_out, output("B", 1920, false)]);
     assert!(displays.is_arranged());
     displays.read_outputs(&[output("A", 0, true)]);
     assert!(!displays.is_arranged(), "a monitor went");
@@ -155,9 +157,13 @@ fn an_arrangement_being_made_survives_news_that_changes_nothing() {
 #[test]
 fn profiles_move_within_the_list_and_take_only_free_names() {
     let mut displays = window();
-    assert_eq!(displays.move_selected(true), None, "already first");
     assert_eq!(
-        displays.move_selected(false),
+        displays.move_selected(CycleStep::Earlier),
+        None,
+        "already first"
+    );
+    assert_eq!(
+        displays.move_selected(CycleStep::Later),
         Some(ProfileEdit::Move {
             name: "office".to_owned(),
             index: 1

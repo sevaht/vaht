@@ -10,6 +10,15 @@ use super::Arrangement;
 /// How long an arrangement tried waits to be kept before vaht goes back.
 pub const REVERT_AFTER_SECONDS: u32 = 15;
 
+/// Which way a profile moves in the cycle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CycleStep {
+    /// One place sooner.
+    Earlier,
+    /// One place later.
+    Later,
+}
+
 /// The Displays window's state.
 #[derive(Debug, Default)]
 pub struct Displays {
@@ -36,8 +45,10 @@ impl Displays {
     /// them.
     pub fn read_outputs(&mut self, outputs: &[OutputDescription]) {
         let live = Arrangement::of(outputs);
-        let is_unchanged = live == self.live;
-        if !is_unchanged || !live.has_the_monitors_of(&self.arranged) {
+        // What vaht says of a monitor besides how it is set up (whether a
+        // game's frames reach it directly) changes while one is arranged.
+        let is_moved = live.request() != self.live.request();
+        if is_moved || !live.has_the_monitors_of(&self.arranged) {
             self.arranged = live.clone();
         }
         self.live = live;
@@ -79,7 +90,7 @@ impl Displays {
     /// Returns whether the arrangement shown is not the one in effect.
     #[must_use]
     pub fn is_arranged(&self) -> bool {
-        self.arranged != self.live
+        self.arranged.request() != self.live.request()
     }
 
     /// Shows the monitors as they are again.
@@ -217,19 +228,18 @@ impl Displays {
         })
     }
 
-    /// Returns the edit that moves the selected profile one place earlier in
-    /// the cycle, or later; none at that end.
+    /// Returns the edit that moves the selected profile one place along the
+    /// cycle; none at that end.
     #[must_use]
-    pub fn move_selected(&self, is_earlier: bool) -> Option<ProfileEdit> {
+    pub fn move_selected(&self, step: CycleStep) -> Option<ProfileEdit> {
         let name = &self.selected_profile()?.name;
         let index = self
             .profiles
             .iter()
             .position(|profile| &profile.name == name)?;
-        let index = if is_earlier {
-            index.checked_sub(1)?
-        } else {
-            Some(index + 1).filter(|&next| next < self.profiles.len())?
+        let index = match step {
+            CycleStep::Earlier => index.checked_sub(1)?,
+            CycleStep::Later => Some(index + 1).filter(|&next| next < self.profiles.len())?,
         };
         Some(ProfileEdit::Move {
             name: name.clone(),

@@ -4,7 +4,9 @@ use std::rc::Rc;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use vaht_ipc::{OutputDescription, ProfileDescription};
+use vaht_ipc::{
+    ModeDescription, OutputDescription, OutputTransform, ProfileDescription, ProfileFields,
+};
 
 use super::*;
 
