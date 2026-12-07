@@ -25,11 +25,10 @@ one style with options, so a folder of 182 files becomes one style whose
 options choose its colors (`--separate` keeps them apart).
 
 Colors, fonts and textures are a *style* (`styles/<name>.toml`, the `style`
-setting). Which taskbar widgets, clock and window buttons are shown is a *layout*
-(`layouts/<name>.toml`, the `layout` setting); it lies under `settings.toml`,
-which wins, so swapping layouts (`vaht run set-layout <name>`) leaves your own
-settings alone. The two are chosen independently, so any style goes with any
-layout.
+setting). Which taskbar widgets, clock and window buttons are shown, whether
+frames have a resize handle, and the like, are *preferences*: ordinary settings
+in `settings.toml`, each also a checkbox or choice under the root menu's
+vaht ▸ Preferences, so they stay as they are whatever the style.
 
 ## Installing
 

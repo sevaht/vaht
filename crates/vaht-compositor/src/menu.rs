@@ -17,6 +17,7 @@
 mod content;
 mod model;
 mod pipe;
+mod preferences;
 
 use std::time::Duration;
 
@@ -942,11 +943,10 @@ mod tests {
     }
 
     #[test]
-    fn choosing_a_style_or_layout_leaves_the_menus_open_and_anything_else_closes_them() {
+    fn choosing_a_style_leaves_the_menus_open_and_anything_else_closes_them() {
         let (style, mut typesetter) = style();
         for (action, stays_open) in [
             (Action::SetStyle("a".to_owned()), true),
-            (Action::SetLayout("a".to_owned()), true),
             (Action::Reload, false),
         ] {
             let mut stack = MenuStack::default();
@@ -1025,7 +1025,7 @@ mod tests {
             OutputAreas::new(output, Vec::new()),
             config.style.metrics(),
         );
-        let root = MenuBuilder::new(&config.menus, &manager, None)
+        let root = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
             .build(Menus::ROOT)
             .expect("built in");
         let titled: Vec<(&str, Option<&str>)> = root
@@ -1056,7 +1056,7 @@ mod tests {
             OutputAreas::new(output, Vec::new()),
             config.style.metrics(),
         );
-        let builder = MenuBuilder::new(&config.menus, &manager, None);
+        let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None);
         let workspace = builder.build(Menus::WORKSPACE).expect("built in");
         let marks: Vec<Option<bool>> = workspace
             .items
@@ -1109,7 +1109,8 @@ mod tests {
             OutputAreas::new(output, Vec::new()),
             config.style.metrics(),
         );
-        let builder = MenuBuilder::new(&config.menus, &manager, None).with_outputs(choices);
+        let builder =
+            MenuBuilder::new(&config.menus, &config.settings, &manager, None).with_outputs(choices);
         let root = builder.build(Menus::ROOT).expect("built in");
         let Some(MenuItem::Submenu { label, menu, .. }) = root.items.last() else {
             panic!("the last item opens vaht's menu");
@@ -1121,11 +1122,11 @@ mod tests {
     #[test]
     fn the_root_menus_vaht_submenu_is_generated() {
         let text = vaht_menu_as_text(OutputChoices::default());
-        // The styles come first, in lists of their own, then the configuration,
-        // and at the end the outputs and exit.
+        // The styles and preferences come first, in lists of their own, then
+        // the configuration, and at the end the outputs and exit.
         let labels: Vec<&str> = text.iter().map(String::as_str).collect();
         assert_eq!(
-            labels[4..],
+            labels[3..],
             [
                 "-",
                 "Advanced Configuration...",
@@ -1139,7 +1140,7 @@ mod tests {
             ]
         );
         assert!(labels[0].starts_with("Styles["), "{labels:?}");
-        assert!(labels[3].starts_with("Position["), "{labels:?}");
+        assert!(labels[2].starts_with("Preferences["), "{labels:?}");
     }
 
     #[test]

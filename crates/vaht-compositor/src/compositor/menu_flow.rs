@@ -7,9 +7,7 @@ use smithay::output::Output;
 use smithay::utils::{Logical, Point};
 
 use super::Compositor;
-use crate::config::{
-    InferredIcon, LayoutFile, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
-};
+use crate::config::{InferredIcon, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::menu::{
@@ -118,49 +116,38 @@ impl Compositor {
     ) -> T {
         let icons = self.window_icons_for_menus();
         let named_icons = self.named_icons_for_menus(extra_icons);
-        let builder = MenuBuilder::new(&self.config.menus, &self.window_manager, window)
-            .with_named_icons(named_icons)
-            .with_styles(
-                StyleFile::available(self.config_state.source.directory()),
-                Some(
-                    self.config
-                        .settings
-                        .style
-                        .as_deref()
-                        .unwrap_or(vaht_ui::Style::DEFAULT_NAME),
-                ),
-            )
-            .with_layouts(
-                LayoutFile::available(self.config_state.source.directory()),
-                // No `layout` setting is the default layout, `default`.
-                Some(
-                    self.config
-                        .settings
-                        .layout
-                        .as_deref()
-                        .unwrap_or(vaht_ui::Style::DEFAULT_NAME),
-                ),
-            )
-            .with_style_options(
-                crate::config::options::OptionLibrary::new(self.config_state.source.directory())
-                    .listed(&self.config.style),
-            )
-            .with_taskbar_edge(match self.config.settings.taskbar.edge {
-                crate::config::TaskbarEdge::Top => "top",
-                crate::config::TaskbarEdge::Bottom => "bottom",
-            })
-            .with_window_icons(icons)
-            .with_outputs({
-                let (profiles, unavailable) =
-                    self.outputs.profile_availability(&self.config.outputs);
-                OutputChoices {
-                    profiles,
-                    unavailable,
-                    profile: self.outputs.profile().map(str::to_owned),
-                    outputs: self.outputs.iter().map(Output::name).collect(),
-                    brightness: self.brightness.percent(),
-                }
-            });
+        let builder = MenuBuilder::new(
+            &self.config.menus,
+            &self.config.settings,
+            &self.window_manager,
+            window,
+        )
+        .with_named_icons(named_icons)
+        .with_styles(
+            StyleFile::available(self.config_state.source.directory()),
+            Some(
+                self.config
+                    .settings
+                    .style
+                    .as_deref()
+                    .unwrap_or(vaht_ui::Style::DEFAULT_NAME),
+            ),
+        )
+        .with_style_options(
+            crate::config::options::OptionLibrary::new(self.config_state.source.directory())
+                .listed(&self.config.style),
+        )
+        .with_window_icons(icons)
+        .with_outputs({
+            let (profiles, unavailable) = self.outputs.profile_availability(&self.config.outputs);
+            OutputChoices {
+                profiles,
+                unavailable,
+                profile: self.outputs.profile().map(str::to_owned),
+                outputs: self.outputs.iter().map(Output::name).collect(),
+                brightness: self.brightness.percent(),
+            }
+        });
         build(&builder)
     }
 

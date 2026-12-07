@@ -1838,10 +1838,6 @@ impl Compositor {
     }
 
     /// Runs one action.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per action, each handing off"
-    )]
     fn run_action(&mut self, action: &Action, context: &mut ExecutionContext<'_>) {
         tracing::debug!(%action, window = ?context.window, "running an action");
         match action {
@@ -1880,7 +1876,6 @@ impl Compositor {
             Action::CommandDialog => self.launcher.show_dialog("command"),
             Action::Settings => self.launcher.show_settings(),
             Action::SetStyle(name) => self.change_setting(SettingChange::style(name)),
-            Action::SetLayout(name) => self.change_setting(SettingChange::layout(name)),
             Action::SetSetting(change) | Action::UnsetSetting(change) => {
                 self.change_setting(change.clone());
             }

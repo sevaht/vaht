@@ -26,7 +26,6 @@
 #   PREFIX/lib/systemd/user/vaht-session.target        the session, for the service manager
 #   /etc/xdg/xdg-desktop-portal-wlr/vaht               screen share picks with vaht's menu
 #   PREFIX/share/vaht/styles/default.toml                 the default style, to read and copy
-#   PREFIX/share/vaht/layouts/*.toml                   the default layout, and a few more
 #   PREFIX/share/vaht/options/palette/*.toml           color palettes for the default style
 #   PREFIX/share/bash-completion/completions/{vaht,vaht-audio}   shell completions,
 #   PREFIX/share/zsh/site-functions/{_vaht,_vaht-audio}          made by `vaht generate`
@@ -81,7 +80,6 @@ if [[ ${mode} == user ]]; then
     application_dir=
     doc_dir=
     styles_dir=
-    layouts_dir=
     palettes_dir=
     license_dir=
     completions_dir=
@@ -96,7 +94,6 @@ else
     application_dir=${destdir}${prefix}/share/applications
     doc_dir=${destdir}${prefix}/share/doc/vaht
     styles_dir=${destdir}${prefix}/share/vaht/styles
-    layouts_dir=${destdir}${prefix}/share/vaht/layouts
     palettes_dir=${destdir}${prefix}/share/vaht/options/palette
     license_dir=${destdir}${prefix}/share/licenses/vaht
     completions_dir=${destdir}${prefix}/share
@@ -120,9 +117,6 @@ if [[ -n ${session_dir} ]]; then
     files+=(
         "data/vaht.desktop ${session_dir}/vaht.desktop 644"
         "data/styles/default.toml ${styles_dir}/default.toml 644"
-        "data/layouts/default.toml ${layouts_dir}/default.toml 644"
-        "data/layouts/minimal.toml ${layouts_dir}/minimal.toml 644"
-        "data/layouts/classic.toml ${layouts_dir}/classic.toml 644"
         "data/options/palette/amber.toml ${palettes_dir}/amber.toml 644"
         "data/options/palette/blue.toml ${palettes_dir}/blue.toml 644"
         "data/options/palette/brown.toml ${palettes_dir}/brown.toml 644"
@@ -162,7 +156,7 @@ if [[ ${action} == uninstall ]]; then
             [[ -e ${page} ]] && rm -v -- "${page}"
         done
     fi
-    for directory in "${doc_dir}" "${license_dir}" "${styles_dir}" "${layouts_dir}" "${palettes_dir}" "${palettes_dir%/*}"; do
+    for directory in "${doc_dir}" "${license_dir}" "${styles_dir}" "${palettes_dir}" "${palettes_dir%/*}"; do
         [[ -n ${directory} && -d ${directory} ]] && rmdir --ignore-fail-on-non-empty -- "${directory}"
     done
     exit 0

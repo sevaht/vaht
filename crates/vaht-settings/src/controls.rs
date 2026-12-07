@@ -46,10 +46,7 @@ pub struct SettingView<'setting> {
     pub is_default: bool,
     /// Whether it is changed and not yet written.
     pub is_changed: bool,
-    /// Whether the layout supplies it (`settings.toml` does not set it).
-    pub is_from_layout: bool,
-    /// The names there are, for a setting that names a file (a style, a
-    /// layout).
+    /// The names there are, for a setting that names a file (a style).
     pub names: &'setting [String],
 }
 
@@ -111,9 +108,6 @@ impl SettingView<'_> {
             }
             if self.is_changed {
                 ui.small("unsaved");
-            } else if self.is_from_layout {
-                ui.small("from layout")
-                    .on_hover_text("The layout supplies this; set it here to override it");
             }
         });
         // What the chosen form means, then what the setting is for.

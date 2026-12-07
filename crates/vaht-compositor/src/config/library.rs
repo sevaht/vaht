@@ -1,5 +1,4 @@
-//! Named files of one kind, found by name: `styles/<name>.toml`,
-//! `layouts/<name>.toml` (02 §10).
+//! Named files of one kind, found by name: `styles/<name>.toml` (02 §10).
 //!
 //! Each kind has a directory in the configuration directory, where the user's
 //! files are, and one installed with vaht; [`Library::find`] looks in the
@@ -20,7 +19,7 @@ pub(crate) fn system_directory() -> PathBuf {
 /// One kind of named file, and where it is looked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Library {
-    /// What the files are called in messages: `style`, `layout`.
+    /// What the files are called in messages: `style`.
     pub(crate) kind: &'static str,
     /// The directory of the user's, inside the configuration directory.
     pub(crate) directory: &'static str,
@@ -33,14 +32,8 @@ impl Library {
         directory: "styles",
     };
 
-    /// The layouts (named sets of presentation settings).
-    pub(crate) const LAYOUTS: Self = Self {
-        kind: "layout",
-        directory: "layouts",
-    };
-
     /// Every kind: the directories the configuration watches.
-    pub(crate) const ALL: [Self; 2] = [Self::STYLES, Self::LAYOUTS];
+    pub(crate) const ALL: [Self; 1] = [Self::STYLES];
 
     /// Finds the file `name`: in the kind's directory of the configuration
     /// `directory`, then among the installed ones.
@@ -73,7 +66,7 @@ impl Library {
     }
 
     /// The name of the one of each kind that is built in, whose file is
-    /// optional: the default style and layout.
+    /// optional: the default style.
     pub(crate) const DEFAULT_NAME: &'static str = vaht_ui::Style::DEFAULT_NAME;
 
     /// Returns the names there are, each once: the default first (always
@@ -114,51 +107,34 @@ mod tests {
     #[test]
     fn a_file_in_the_users_directory_is_found_and_listed() {
         let configuration = tempfile::tempdir().expect("a temporary directory");
-        let directory = configuration.path().join("layouts");
+        let directory = configuration.path().join("styles");
         std::fs::create_dir(&directory).expect("a directory");
-        std::fs::write(directory.join("minimal.toml"), "").expect("written");
+        std::fs::write(directory.join("flat.toml"), "").expect("written");
         std::fs::write(directory.join("notes.txt"), "").expect("written");
         assert_eq!(
-            Library::LAYOUTS
-                .find(configuration.path(), "minimal")
+            Library::STYLES
+                .find(configuration.path(), "flat")
                 .expect("found"),
-            directory.join("minimal.toml")
+            directory.join("flat.toml")
         );
         // What is installed on this machine may be listed too.
         assert!(
-            Library::LAYOUTS
+            Library::STYLES
                 .available(configuration.path())
-                .contains(&"minimal".to_owned())
+                .contains(&"flat".to_owned())
         );
     }
 
     #[rstest]
-    #[case::missing("nowhere", "no layout `nowhere`")]
-    #[case::a_path("../settings", "not a layout name")]
-    #[case::hidden(".secret", "not a layout name")]
+    #[case::missing("nowhere", "no style `nowhere`")]
+    #[case::a_path("../settings", "not a style name")]
+    #[case::hidden(".secret", "not a style name")]
     fn a_name_that_cannot_be_found_is_explained(#[case] name: &str, #[case] expected: &str) {
         let configuration = tempfile::tempdir().expect("a temporary directory");
-        let error = Library::LAYOUTS
+        let error = Library::STYLES
             .find(configuration.path(), name)
             .expect_err(name);
         assert!(error.to_string().contains(expected), "{error}");
-    }
-
-    #[test]
-    fn each_kind_has_its_own_directory() {
-        let configuration = tempfile::tempdir().expect("a temporary directory");
-        std::fs::create_dir(configuration.path().join("styles")).expect("a directory");
-        std::fs::write(configuration.path().join("styles").join("a.toml"), "").expect("written");
-        assert!(
-            Library::STYLES
-                .available(configuration.path())
-                .contains(&"a".to_owned())
-        );
-        assert!(
-            !Library::LAYOUTS
-                .available(configuration.path())
-                .contains(&"a".to_owned())
-        );
     }
 
     #[test]

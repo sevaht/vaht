@@ -1,4 +1,4 @@
-//! Settings changed while vaht runs (`set-setting`, `set-style`, `set-layout`), kept
+//! Settings changed while vaht runs (`set-setting`, `set-style`), kept
 //! apart from the files until `save-settings` writes them there (00 §3,
 //! `SaveSettings`).
 //!
@@ -72,9 +72,9 @@ impl SettingChange {
         self.key.first().is_some_and(|part| part == "style_options")
     }
 
-    /// Returns the change of `layout` to `name`.
-    pub(crate) fn layout(name: &str) -> Self {
-        Self::new(&["layout"], &toml::Value::String(name.to_owned()))
+    /// Returns whether the change is of `key`, its parts.
+    pub(crate) fn is_of(&self, key: &[&str]) -> bool {
+        self.key.iter().eq(key.iter())
     }
 
     /// Returns the change of `key`, its parts, to `value`.

@@ -54,8 +54,7 @@ pub struct SettingsApp<L: Link> {
     status: Status,
     /// What vaht could not use of its configuration files and left out.
     problems: Vec<String>,
-    /// The names there are of each list a setting may name (`styles`,
-    /// `layouts`).
+    /// The names there are of each list a setting may name (`styles`).
     names: HashMap<String, Vec<String>>,
     /// The options the style in use declares, as vaht last said.
     style_options: Vec<StyleOptionChoice>,
@@ -129,18 +128,13 @@ impl<L: Link> SettingsApp<L> {
                     defaults,
                     changed,
                     styles,
-                    layouts,
                     style_options,
-                    layout,
-                    from_layout,
                     problems,
                 } => {
                     if let Some(editor) = &mut self.editor {
                         editor.read(value, defaults, &changed);
-                        editor.set_layout(layout, &from_layout);
                     }
                     self.names.insert("styles".to_owned(), styles);
-                    self.names.insert("layouts".to_owned(), layouts);
                     self.style_options = style_options;
                     self.pending_options.clear();
                     self.problems = problems;
@@ -266,13 +260,12 @@ impl<L: Link> SettingsApp<L> {
     ) {
         let is_searching = !self.search.trim().is_empty();
         let mut group: Option<&str> = None;
-        // The layout first, then the style (and its options, which come
-        // with it), then the rest, each in the order the schema has them.
+        // The style first (and its options, which come with it), then the
+        // rest, each in the order the schema has them.
         let mut settings: Vec<&Setting> = section.settings.iter().collect();
         settings.sort_by_key(|setting| match setting.path.to_string().as_str() {
-            "layout" => 0,
-            "style" => 1,
-            _ => 2,
+            "style" => 0,
+            _ => 1,
         });
         for setting in settings {
             if !editor.is_shown(setting) || setting.path.to_string() == "style_options" {
@@ -306,7 +299,6 @@ impl<L: Link> SettingsApp<L> {
                 is_default: editor.is_default(&setting.path)
                     && !self.pending.contains_key(&setting.path),
                 is_changed: editor.is_changed_in_place(&setting.path),
-                is_from_layout: editor.is_from_layout(&setting.path),
                 names: match &setting.kind {
                     SettingKind::Name(list) => self.names.get(list).map_or(&[], Vec::as_slice),
                     SettingKind::Toggle
@@ -638,10 +630,7 @@ mod tests {
                 defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
                 changed: Vec::new(),
                 styles: Vec::new(),
-            layouts: Vec::new(),
             style_options: Vec::new(),
-            layout: None,
-            from_layout: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -709,10 +698,7 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
-            layouts: Vec::new(),
             style_options: Vec::new(),
-            layout: None,
-            from_layout: Vec::new(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -738,10 +724,7 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: vec![vec!["focus".to_owned(), "model".to_owned()]],
             styles: Vec::new(),
-            layouts: Vec::new(),
             style_options: Vec::new(),
-            layout: None,
-            from_layout: Vec::new(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -807,10 +790,7 @@ mod tests {
                 defaults: json!({ "rows": 1 }),
                 changed: Vec::new(),
                 styles: Vec::new(),
-                layouts: Vec::new(),
                 style_options: Vec::new(),
-                layout: None,
-                from_layout: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -839,10 +819,7 @@ mod tests {
                 value,
                 changed: Vec::new(),
                 styles: Vec::new(),
-                layouts: Vec::new(),
                 style_options: Vec::new(),
-                layout: None,
-                from_layout: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -1031,10 +1008,7 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
-            layouts: Vec::new(),
             style_options: Vec::new(),
-            layout: None,
-            from_layout: Vec::new(),
             problems: vec![
                 "settings.toml: taskbar.windows: unknown field (using the default)".to_owned(),
             ],
@@ -1058,13 +1032,12 @@ mod tests {
         );
     }
 
-    /// Returns a window told `schema` and a reading with these `styles` and
-    /// `layouts` to choose from, `from_layout` supplied by the layout.
+    /// Returns a window told `schema` and a reading with these `styles` to
+    /// choose from.
     fn named_window(
         schema: Value,
         value: Value,
-        lists: (&[&str], &[&str]),
-        from_layout: Vec<Vec<String>>,
+        styles: &[&str],
     ) -> (SettingsApp<FakeLink>, FakeLink) {
         let link = FakeLink::default();
         let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
@@ -1074,11 +1047,8 @@ mod tests {
                 defaults: value.clone(),
                 value,
                 changed: Vec::new(),
-                styles: names(lists.0),
-                layouts: names(lists.1),
+                styles: names(styles),
                 style_options: Vec::new(),
-                layout: Some("slim".to_owned()),
-                from_layout,
                 problems: Vec::new(),
             },
         ]);
@@ -1096,12 +1066,7 @@ mod tests {
                 },
             },
         });
-        let (mut app, link) = named_window(
-            schema,
-            json!({ "style": null }),
-            (&["default", "nord"], &[]),
-            Vec::new(),
-        );
+        let (mut app, link) = named_window(schema, json!({ "style": null }), &["default", "nord"]);
         let mut harness = harness_of(&mut app);
         harness.run();
         harness.get_by_role(egui::accesskit::Role::ComboBox).click();
@@ -1116,34 +1081,6 @@ mod tests {
             }],
             "no Set box: choosing from the list sets it"
         );
-    }
-
-    #[test]
-    fn a_setting_the_layout_supplies_says_so() {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "focus": {
-                    "type": "object",
-                    "properties": {
-                        "raise_on_click": { "type": "boolean", "default": true },
-                        "model": { "enum": ["click", "sloppy"], "default": "click" },
-                    },
-                },
-            },
-        });
-        let value = json!({ "focus": { "raise_on_click": true, "model": "sloppy" } });
-        let (mut app, _link) = named_window(
-            schema,
-            value,
-            (&[], &[]),
-            vec![vec!["focus".to_owned(), "model".to_owned()]],
-        );
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness.get_by_label("Focus").click();
-        harness.run();
-        harness.get_by_label("from layout");
     }
 
     /// A window told a style with a `scheme` option (the default is
@@ -1170,7 +1107,6 @@ mod tests {
                 value: json!({ "style": null, "style_options": { "scheme": "blue" } }),
                 changed: Vec::new(),
                 styles: vec!["default".to_owned()],
-                layouts: vec!["default".to_owned()],
                 style_options: vec![
                     StyleOptionChoice {
                         name: "scheme".to_owned(),
@@ -1193,8 +1129,6 @@ mod tests {
                         groups: std::collections::BTreeMap::new(),
                     },
                 ],
-                layout: None,
-                from_layout: Vec::new(),
                 problems: Vec::new(),
             },
         ]);

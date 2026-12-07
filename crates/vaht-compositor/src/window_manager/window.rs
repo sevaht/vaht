@@ -20,6 +20,7 @@ mod exemptions;
 mod frame;
 mod placement;
 mod resize;
+mod titlebar_buttons;
 
 use std::fmt;
 
@@ -33,10 +34,10 @@ pub(crate) use edge_snap::EdgeSnap;
 pub(crate) use exemptions::{Exemption, Exemptions};
 pub(crate) use frame::{
     Frame, FrameGeometry, FramePart, FrameShape, GripSide, OuterLines, TitlebarButton,
-    TitlebarLayout,
 };
 pub(crate) use placement::{Area, Axes, Direction, OutputArea, Placement, SnapStep, TileCell};
 pub(crate) use resize::{HorizontalEdge, ResizeAnchor, ResizeEdges, SizeLimits, VerticalEdge};
+pub(crate) use titlebar_buttons::{TitlebarArrangement, TitlebarButtons};
 
 use super::workspaces::Workspace;
 use crate::config::FocusStealing;
@@ -500,7 +501,7 @@ impl Window {
     }
 
     /// Lays the titlebar's buttons out as `buttons`.
-    pub(crate) fn set_titlebar_buttons(&mut self, buttons: &TitlebarLayout) {
+    pub(crate) fn set_titlebar_buttons(&mut self, buttons: &TitlebarButtons) {
         self.frame.set_buttons(buttons);
     }
 

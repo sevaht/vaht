@@ -33,6 +33,7 @@ use vaht_ui::{
 use super::WindowDrag;
 use super::placement::Axes;
 use super::resize::{HorizontalEdge, ResizeEdges, VerticalEdge};
+use super::titlebar_buttons::TitlebarButtons;
 use crate::config::WindowManagerAction;
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 
@@ -115,15 +116,6 @@ pub(crate) struct WindowLook {
     /// Whether it is rolled up into its titlebar, so its shade button rolls
     /// it down.
     pub(crate) is_shaded: bool,
-}
-
-/// The buttons on either side of a titlebar's title.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct TitlebarLayout {
-    /// Left of the title, left to right.
-    pub(crate) left: Vec<TitlebarButton>,
-    /// Right of the title, left to right.
-    pub(crate) right: Vec<TitlebarButton>,
 }
 
 /// Which part of a frame is under a point.
@@ -524,7 +516,7 @@ pub(crate) struct Frame {
 impl Frame {
     /// Creates the frame of an unfocused, untitled window with no content
     /// yet, its titlebar's buttons laid out as `buttons`.
-    pub(crate) fn new(buttons: TitlebarLayout, ledger: &ResourceLedger) -> Self {
+    pub(crate) fn new(buttons: TitlebarButtons, ledger: &ResourceLedger) -> Self {
         Self {
             titlebar: Panel::new(
                 Titlebar {
@@ -609,7 +601,7 @@ impl Frame {
     }
 
     /// Lays the titlebar's buttons out as `buttons`.
-    pub(crate) fn set_buttons(&mut self, buttons: &TitlebarLayout) {
+    pub(crate) fn set_buttons(&mut self, buttons: &TitlebarButtons) {
         if &self.titlebar.content().buttons != buttons {
             self.titlebar
                 .update(|content| content.buttons.clone_from(buttons));
@@ -706,7 +698,7 @@ pub(crate) struct Titlebar {
     /// What the window is now, which its buttons show.
     look: WindowLook,
     /// The buttons either side of the title.
-    buttons: TitlebarLayout,
+    buttons: TitlebarButtons,
 }
 
 impl PanelContent for Titlebar {
@@ -1105,7 +1097,7 @@ mod tests {
             icon: None,
             is_focused: true,
             look: WindowLook::default(),
-            buttons: TitlebarLayout {
+            buttons: TitlebarButtons {
                 left: vec![TitlebarButton::Stick],
                 right: vec![
                     TitlebarButton::Shade,
@@ -1144,7 +1136,7 @@ mod tests {
                 is_maximized,
                 ..WindowLook::default()
             },
-            buttons: TitlebarLayout {
+            buttons: TitlebarButtons {
                 left: Vec::new(),
                 right: vec![button],
             },

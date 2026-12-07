@@ -1,7 +1,7 @@
 //! Noticing that a configuration file changed, without polling (02 §2).
 //!
 //! One inotify instance watches the configuration directory, and its
-//! `styles`, `layouts` and `options` directories (and the directories in
+//! `styles` and `options` directories (and the directories in
 //! `options` and `styles`) when there are any, and is registered with the event
 //! loop. Directories are watched rather than files, because editors save by
 //! writing a new file and renaming it over the old one, which a watch on
@@ -55,9 +55,9 @@ impl ConfigWatch {
         inotify
             .add_watch(directory, Self::EVENTS)
             .map_err(WatchError::Watch)?;
-        // Without a directory of styles or layouts yet, its creation is a
+        // Without a directory of styles yet, its creation is a
         // change like any other, and the next reload watches it.
-        // The directories of styles and layouts, the options' (a directory of
+        // The directory of styles, the options' (a directory of
         // choices for each option), and any directory inside `styles`, where a
         // style keeps the choice files it names.
         let mut watched: Vec<PathBuf> = Library::ALL
@@ -117,7 +117,7 @@ impl ConfigWatch {
                         })
                     }
                 });
-                // A directory of styles or layouts appearing or going needs a
+                // A directory of styles appearing or going needs a
                 // new watch.
                 let libraries_moved = events.iter().any(|event| {
                     if libraries.contains(&event.wd) {

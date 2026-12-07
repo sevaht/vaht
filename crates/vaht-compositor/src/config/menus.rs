@@ -552,16 +552,15 @@ pub(crate) enum MenuGenerator {
     /// The styles there are, the one in use checked: choosing one makes it
     /// the style.
     Styles,
-    /// The layouts there are, the one in use checked: choosing one makes it
-    /// the layout.
-    Layouts,
     /// The options the style in use declares, a submenu of each listing its
     /// choices with the one in effect checked: choosing one makes it the
     /// choice.
     StyleOptions,
-    /// The edges the taskbar can be on, the one it is on checked: choosing
-    /// one moves it.
-    Positions,
+    /// The settings a person sets once to suit themselves, whatever the
+    /// style: the titlebar's buttons, the handle, opacity, what the taskbar
+    /// shows and where, menu icons, the snap picker and blur. Each is a
+    /// checkbox or a choice, and choosing one leaves the menus open.
+    Preferences,
     /// The output profiles, the one applied checked: choosing one
     /// applies it.
     Profiles,
@@ -571,24 +570,23 @@ pub(crate) enum MenuGenerator {
     /// The laptop screen's brightness in steps of 10%, the nearest one
     /// checked: choosing one sets it. Empty without a backlight.
     Brightness,
-    /// vaht's own menu: the styles, their options, the layouts and the
-    /// taskbar's position, then settings, the command dialog, reload and
+    /// vaht's own menu: the styles, their options and the preferences, then
+    /// settings, the command dialog, reload and
     /// save, and exit. It is the same wherever it is put.
     Vaht,
 }
 
 impl MenuGenerator {
     /// The generators by name.
-    const NAMES: [(&str, Self); 13] = [
+    const NAMES: [(&str, Self); 12] = [
         ("workspaces", Self::Workspaces),
         ("send-to-workspace", Self::SendToWorkspace),
         ("window-list", Self::WindowList),
         ("alpha", Self::Alpha),
         ("layer", Self::Layer),
         ("styles", Self::Styles),
-        ("layouts", Self::Layouts),
         ("style-options", Self::StyleOptions),
-        ("positions", Self::Positions),
+        ("preferences", Self::Preferences),
         ("profiles", Self::Profiles),
         ("outputs", Self::Outputs),
         ("brightness", Self::Brightness),
@@ -604,9 +602,8 @@ impl MenuGenerator {
             Self::Alpha => "Transparency",
             Self::Layer => "Layer",
             Self::Styles => "Styles",
-            Self::Layouts => "Layouts",
             Self::StyleOptions => "Style Options",
-            Self::Positions => "Position",
+            Self::Preferences => "Preferences",
             Self::Profiles => "Output Profiles",
             Self::Outputs => "Primary Output",
             Self::Brightness => "Brightness",
@@ -624,7 +621,7 @@ impl<'de> serde::Deserialize<'de> for MenuGenerator {
             .map(|&(_, generator)| generator)
             .ok_or_else(|| {
                 de::Error::custom(format!(
-                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, alpha, layer, styles, layouts, style-options, positions, profiles, outputs, brightness and vaht"
+                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, alpha, layer, styles, style-options, preferences, profiles, outputs, brightness and vaht"
                 ))
             })
     }

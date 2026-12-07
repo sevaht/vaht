@@ -29,13 +29,13 @@ pub(crate) use self::input::{
 pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
 pub(crate) use self::taskbar::{
-    TaskbarAlign, TaskbarEdge, TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope,
+    TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WidthPercent,
+    WindowListScope,
 };
 use crate::input_emulation::InputEmulationSettings;
 use crate::session_environment::ActivationUpdate;
 use crate::window_manager::{
-    ColumnDirection, PlacementStrategy, Room, RowDirection, TileCell, TitlebarButton,
-    TitlebarLayout, WindowAlpha,
+    ColumnDirection, PlacementStrategy, Room, RowDirection, TileCell, TitlebarButtons, WindowAlpha,
 };
 
 /// Every setting.
@@ -51,11 +51,6 @@ pub(crate) struct Settings {
     /// option, such as `{ scheme = "blue" }`; an option left out has its
     /// default choice.
     pub(crate) style_options: BTreeMap<String, String>,
-    /// The layout: `layouts/<name>.toml`, a named set of presentation
-    /// settings (what the taskbar shows, the window buttons) that lies under
-    /// these settings, which win over it; none when absent.
-    #[schemars(extend("x-vaht-names" = "layouts"))]
-    pub(crate) layout: Option<String>,
     /// The taskbar's settings: whether it is on, its edge and rows, and what it holds.
     pub(crate) taskbar: TaskbarSettings,
     /// How windows behave and look.
@@ -233,6 +228,16 @@ pub(crate) struct WindowSettings {
 }
 
 impl WindowSettings {
+    /// Returns how opaque a focused window is, 0 to 255.
+    pub(crate) const fn focused_alpha(&self) -> u8 {
+        self.focused_alpha
+    }
+
+    /// Returns how opaque an unfocused window is, 0 to 255.
+    pub(crate) const fn unfocused_alpha(&self) -> u8 {
+        self.unfocused_alpha
+    }
+
     /// Returns the longest time between the presses of a double click.
     pub(crate) const fn double_click_interval(&self) -> Duration {
         Duration::from_millis(self.double_click_milliseconds)
@@ -366,10 +371,8 @@ impl Default for SnapSettings {
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct FrameSettings {
-    /// The buttons left of the title, left to right.
-    pub(crate) titlebar_left: Vec<TitlebarButton>,
-    /// The buttons right of the title, left to right.
-    pub(crate) titlebar_right: Vec<TitlebarButton>,
+    /// The buttons on each side of the title.
+    pub(crate) titlebar_buttons: TitlebarButtons,
     /// Whether frames have a handle along the bottom, with grips, as tall
     /// as the style's `window.handle` height.
     pub(crate) handle: bool,
@@ -396,25 +399,12 @@ impl FrameSettings {
             }
         }
     }
-
-    /// Returns the titlebar's button layout.
-    pub(crate) fn titlebar_layout(&self) -> TitlebarLayout {
-        TitlebarLayout {
-            left: self.titlebar_left.clone(),
-            right: self.titlebar_right.clone(),
-        }
-    }
 }
 
 impl Default for FrameSettings {
     fn default() -> Self {
         Self {
-            titlebar_left: Vec::new(),
-            titlebar_right: vec![
-                TitlebarButton::Minimize,
-                TitlebarButton::Maximize,
-                TitlebarButton::Close,
-            ],
+            titlebar_buttons: TitlebarButtons::default(),
             handle: false,
             icon: true,
             hide_outer_borders_when_maximized: true,

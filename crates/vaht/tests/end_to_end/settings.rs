@@ -80,7 +80,7 @@ fn row_placement_puts_windows_side_by_side_from_the_corner() {
 fn the_titlebar_has_the_buttons_settings_name() {
     let (_vaht, mut client) = start(
         "[placement]\nstrategy = \"center\"\n\
-         [windows.frame]\ntitlebar_left = [\"maximize\"]\ntitlebar_right = []\n",
+         [windows.frame.titlebar_buttons]\nleft = [\"maximize\"]\nright = []\n",
     );
     client.open_windows(1);
     let content = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");

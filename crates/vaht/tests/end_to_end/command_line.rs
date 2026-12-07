@@ -238,17 +238,10 @@ fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
     let settings = std::fs::read_to_string(target.path().join("settings.toml")).expect("written");
     assert!(settings.contains("model = \"sloppy\""), "{settings}");
     assert!(settings.contains("style = \"Night-Sky\""), "{settings}");
-    assert!(settings.contains("layout = \"Night-Sky\""), "{settings}");
+    assert!(settings.contains("auto_hide = true"), "{settings}");
     assert!(
-        !settings.contains("auto_hide"),
-        "what is shown is the layout's, not settings.toml's: {settings}"
-    );
-    let layout =
-        std::fs::read_to_string(target.path().join("layouts/Night-Sky.toml")).expect("written");
-    assert!(layout.contains("auto_hide = true"), "{layout}");
-    assert!(
-        !target.path().join("themes").exists(),
-        "there are no themes"
+        !target.path().join("layouts").exists(),
+        "there are no layouts"
     );
     let style =
         std::fs::read_to_string(target.path().join("styles/Night-Sky.toml")).expect("written");

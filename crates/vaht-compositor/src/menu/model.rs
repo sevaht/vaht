@@ -9,10 +9,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use super::preferences::Preferences;
 use crate::backlight::BrightnessChange;
 use crate::config::options::ListedOption;
 use crate::config::{
-    Action, Command, MenuDefinition, MenuEntry, MenuGenerator, Menus, SettingChange,
+    Action, Command, MenuDefinition, MenuEntry, MenuGenerator, Menus, SettingChange, Settings,
     WindowManagerAction, WindowToggle,
 };
 use crate::input_emulation::EmulatingClientId;
@@ -184,21 +185,17 @@ pub(crate) enum MenuChoice {
 
 impl MenuChoice {
     /// Returns whether choosing leaves the menus open, as Fluxbox's style
-    /// menus do, so one style or layout can be tried after another.
+    /// menus do, so one style or preference can be tried after another.
     pub(crate) fn keeps_menus_open(&self) -> bool {
-        matches!(
-            self,
-            Self::Run {
-                command: Command::Run(Action::SetStyle(_) | Action::SetLayout(_)),
-                ..
-            }
-        ) || matches!(
-            self,
-            Self::Run {
-                command: Command::Run(Action::SetSetting(change)),
-                ..
-            } if change.is_style_option()
-        )
+        let Self::Run { command, .. } = self else {
+            return false;
+        };
+        matches!(command, Command::Run(Action::SetStyle(_)))
+            || matches!(
+                command,
+                Command::Run(Action::SetSetting(change)) if change.is_style_option()
+            )
+            || Preferences::keeps_menus_open(command)
     }
 }
 
@@ -215,12 +212,8 @@ pub(crate) struct MenuBuilder<'state> {
     styles: Vec<String>,
     /// The style in use.
     current_style: Option<&'state str>,
-    /// The layouts there are, for the `layouts` list.
-    layouts: Vec<String>,
-    /// The layout in use, if there is one.
-    current_layout: Option<&'state str>,
-    /// The edge the taskbar is on, as the setting names it.
-    taskbar_edge: &'static str,
+    /// The settings in effect, for the `preferences` list.
+    settings: &'state Settings,
     /// The options of the style in use, for the `style-options` list.
     style_options: Vec<ListedOption>,
     /// Each window's icon, for lists of windows that show them.
@@ -267,18 +260,17 @@ impl<'state> MenuBuilder<'state> {
     /// A builder of menus about `window`.
     pub(crate) fn new(
         menus: &'state Menus,
+        settings: &'state Settings,
         window_manager: &'state WindowManager,
         window: Option<WindowId>,
     ) -> Self {
         Self {
             menus,
+            settings,
             window_manager,
             window,
             styles: Vec::new(),
             current_style: None,
-            layouts: Vec::new(),
-            current_layout: None,
-            taskbar_edge: "bottom",
             style_options: Vec::new(),
             window_icons: HashMap::new(),
             named_icons: HashMap::new(),
@@ -317,31 +309,10 @@ impl<'state> MenuBuilder<'state> {
         self
     }
 
-    /// Returns the builder listing `layouts` in the `layouts` list, `current`
-    /// checked.
-    #[must_use]
-    pub(crate) fn with_layouts(
-        mut self,
-        layouts: Vec<String>,
-        current: Option<&'state str>,
-    ) -> Self {
-        self.layouts = layouts;
-        self.current_layout = current;
-        self
-    }
-
     /// Returns the builder listing `options` in the `style-options` list.
     #[must_use]
     pub(crate) fn with_style_options(mut self, options: Vec<ListedOption>) -> Self {
         self.style_options = options;
-        self
-    }
-
-    /// Returns the builder with the taskbar on `edge` (`bottom` or `top`),
-    /// for the `positions` list.
-    #[must_use]
-    pub(crate) const fn with_taskbar_edge(mut self, edge: &'static str) -> Self {
-        self.taskbar_edge = edge;
         self
     }
 
@@ -502,7 +473,7 @@ impl<'state> MenuBuilder<'state> {
     }
 
     /// Returns a submenu titled `title` of `items`.
-    fn submenu_of(title: &str, items: Vec<MenuItem>) -> MenuItem {
+    pub(super) fn submenu_of(title: &str, items: Vec<MenuItem>) -> MenuItem {
         MenuItem::Submenu {
             label: title.to_owned(),
             menu: MenuModel {
@@ -670,8 +641,7 @@ impl<'state> MenuBuilder<'state> {
         let mut items = vec![
             list(MenuGenerator::Styles),
             list(MenuGenerator::StyleOptions),
-            list(MenuGenerator::Layouts),
-            list(MenuGenerator::Positions),
+            list(MenuGenerator::Preferences),
             MenuItem::Separator,
             Self::action_item("Advanced Configuration...", Action::Settings),
             Self::action_item("vaht Command", Action::CommandDialog),
@@ -865,20 +835,8 @@ impl<'state> MenuBuilder<'state> {
             MenuGenerator::Styles => {
                 Self::named_items(&self.styles, self.current_style, Action::SetStyle)
             }
-            MenuGenerator::Layouts => {
-                Self::named_items(&self.layouts, self.current_layout, Action::SetLayout)
-            }
             MenuGenerator::StyleOptions => Self::style_option_items(&self.style_options),
-            MenuGenerator::Positions => Self::named_items(
-                &["bottom".to_owned(), "top".to_owned()],
-                Some(self.taskbar_edge),
-                |edge| {
-                    Action::SetSetting(SettingChange::new(
-                        &["taskbar", "edge"],
-                        &toml::Value::String(edge),
-                    ))
-                },
-            ),
+            MenuGenerator::Preferences => Preferences::new(self.settings).items(),
             MenuGenerator::Profiles => self.profile_items(),
             MenuGenerator::Outputs => self.output_items(),
             MenuGenerator::Brightness => self.brightness_items(),

@@ -572,7 +572,7 @@ impl InitFile {
                 "an outline move (opaqueMove: false)".to_owned(),
             );
         }
-        for (side, key) in [("left", "titlebar_left"), ("right", "titlebar_right")] {
+        for side in ["left", "right"] {
             let Some(resource) = self
                 .resources
                 .claim(&format!("{SCREEN}titlebar.{side}"))
@@ -596,7 +596,10 @@ impl InitFile {
                     ),
                 }
             }
-            self.set(&["windows", "frame", key], Value::Array(buttons));
+            self.set(
+                &["windows", "frame", "titlebar_buttons", side],
+                Value::Array(buttons),
+            );
         }
         self.convert_decoration(report);
         self.convert_titlebar_icon();
@@ -1106,8 +1109,8 @@ mod tests {
             .settings;
         assert_eq!(
             document.to_string(),
-            "[windows.frame]\ntitlebar_left = [\"menu\", \"stick\"]\n\
-             titlebar_right = [\"close\"]\n"
+            "[windows.frame.titlebar_buttons]\nleft = [\"menu\", \"stick\"]\n\
+             right = [\"close\"]\n"
         );
         assert_eq!(report.notes().len(), 1, "LHalf has no button in vaht");
     }
@@ -1130,8 +1133,8 @@ session.screen0.toolbar.widthPercent:\t80
             .settings;
         assert_eq!(
             document.to_string(),
-            "[windows.frame]\n\
-             titlebar_right = [\"shade\", \"minimize\", \"maximize\", \"close\"]\n\n\
+            "[windows.frame.titlebar_buttons]\n\
+             right = [\"shade\", \"minimize\", \"maximize\", \"close\"]\n\n\
              [taskbar]\nwidth_percent = 80\n"
         );
         let reasons: Vec<_> = report

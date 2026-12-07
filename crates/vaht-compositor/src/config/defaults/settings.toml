@@ -5,14 +5,6 @@
 # or in /usr/share/vaht/styles. Without it, `default`, the default style.
 # style = "name"
 
-# The layout (a named set of presentation settings: what the taskbar shows,
-# the window buttons): layouts/<name>.toml in this directory, or in
-# /usr/share/vaht/layouts. It lies under this file: a setting set here wins over
-# the layout's, and one left out here comes from the layout. A layout may set
-# only what is shown and how it is arranged ([taskbar], [windows.frame], the snap
-# picker, blur, window opacity, menu icons), never behavior.
-# layout = "name"
-
 [focus]
 # click: a window takes focus when clicked. sloppy: when the pointer
 # enters it, keeping it while the pointer is on the desktop. strict-sloppy:
@@ -74,9 +66,6 @@ layouts = [
 ]
 
 [windows.frame]
-# Buttons: shade, stick, minimize, maximize, close, menu (the window menu).
-titlebar_left = []
-titlebar_right = ["minimize", "maximize", "close"]
 # A strip along the bottom, with a resize grip at each end; the style's
 # window.handle height sets how tall.
 handle = false
@@ -88,6 +77,12 @@ icon = true
 # and the line under it. A press on the screen's edge then reaches the
 # window's content, not a border that drags.
 hide_outer_borders_when_maximized = true
+
+[windows.frame.titlebar_buttons]
+# The buttons left and right of the title, each left to right: shade, stick,
+# minimize, maximize, close, menu (the window menu).
+left = []
+right = ["minimize", "maximize", "close"]
 
 [workspaces]
 names = ["Workspace 1", "Workspace 2", "Workspace 3", "Workspace 4"]

@@ -42,7 +42,7 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
 | `outputs.toml` | Per-output settings, output profiles, profile hooks | `session.output.*` in `init`; av-output-switcher's `profiles.json` (video part), converted by hand |
 | `styles/<name>.toml` | Styles; also read from `/usr/share/vaht/styles/` | `styles/*`, `overlay` |
 
-- **The installed copies** (styles, layouts, and option choices) are in
+- **The installed copies** (styles and option choices) are in
   `/usr/share/vaht/`, or in the directory the environment variable
   `VAHT_SYSTEM_DIRECTORY` names (the repository's `.cargo/config.toml` points
   it at a directory with none, so builds and tests made there do not depend on
@@ -121,11 +121,13 @@ double_click_milliseconds = 250
 tooltip_delay_milliseconds = 500
 
 [windows.frame]
-titlebar_left = []
-titlebar_right = ["shade", "minimize", "maximize", "close"]
 handle = false                  # defaultDeco 0x3fd = everything except the handle
 icon = true                     # tabs.intitlebar and tabs.usePixmap
 hide_outer_borders_when_maximized = true   # new: no outer lines (and square corners) while maximized
+
+[windows.frame.titlebar_buttons]
+left = []                       # titlebar.left
+right = ["shade", "minimize", "maximize", "close"]   # titlebar.right
 
 [windows.maximize]
 ignore_size_increments = true   # maxIgnoreIncrement
@@ -221,7 +223,7 @@ rest by name, so a setting never silently does nothing:
   while resizing, and the
   window takes the size when the drag ends; from Fluxbox's
   `opaqueResize`), and `[windows.frame]`
-  with `titlebar_left` and `titlebar_right` (buttons `shade`, `stick`,
+  with `titlebar_buttons` (a table of `left` and `right`, buttons `shade`, `stick`,
   `minimize`, `maximize`, `close`, `menu`; the `maximize` button is a box, and
   while its window is maximized, two boxes: a restore button, as that is what
   clicking it does; `stick` is a pinned square while the window is on every
@@ -877,13 +879,15 @@ items = [
   - `command` (with a `label`; a missing label defaults to the action's name);
   - `submenu`;
   - `toggle` (a window state shown with a check mark);
-  - `generate`: `styles` and `layouts` (the default, `default`, first and
-    a line under it if others follow), `style-options`, `positions` (the taskbar's edge,
-    `bottom` or `top`, the one in use checked; titled "Position"),
+  - `generate`: `styles` (the default, `default`, first and
+    a line under it if others follow), `style-options`, `preferences` (the
+    settings a person sets once and keeps whatever the style: titlebar
+    buttons, the resize handle, opacity, the taskbar, menu icons, the snap
+    picker and blur, each a checkbox or a choice, with Reset All to Defaults),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
-    backlight), and `vaht`, vaht's own menu (Styles, Style Options,
-    Layouts and Position as submenus; Advanced Configuration..., vaht
+    backlight), and `vaht`, vaht's own menu (Styles, Style Options
+    and Preferences as submenus; Advanced Configuration..., vaht
     Command, Reload Config and Save Config; Brightness (with a backlight),
     Output Profiles (once there are any) and Save Outputs As Profile...; and Exit, each group under a line),
     the same wherever it is put;
@@ -900,7 +904,7 @@ items = [
   default. Menus open with their corner at the pointer and stay on the
   output; a submenu opens beside its item after `[menus] submenu_delay_milliseconds`
   or at once on a click; releasing a button on an item chooses it (choosing a
-  style or layout leaves the menus open, as Fluxbox's style menus do,
+  style or a preference leaves the menus open, as Fluxbox's style menus do,
   so one can be tried after another, and the checked item moves; a middle or
   Shift click leaves any item's menus open); a menu's title is held and
   dragged to move that menu, within the output, and it stays where it was put
@@ -1326,42 +1330,24 @@ corner_radius = 5
 
 ---
 
-### 10.3 Layouts: `layouts/<name>.toml`
+### 10.3 Preferences
 
-A layout is a named set of *presentation* settings: what is shown and how it is
-arranged, as opposed to how it is colored (a style) or how vaht behaves. It is a
-partial `settings.toml`, in the same shape:
+A **preference** is a setting a person sets once to suit themselves and keeps
+when they change style: the titlebar's buttons, whether frames have a resize
+handle, window opacity, what the taskbar shows and where, menu icons, the snap
+picker and blur. A preference is an ordinary setting of `settings.toml`, with
+no preset or file of its own; the root menu's **vaht ▸ Preferences** (the
+`preferences` list) shows each as a checkbox or a choice, and the settings
+window shows them with the rest.
 
-```toml
-# layouts/slim.toml
-[taskbar]
-rows = 1
-widgets = ["window-list", "clock"]
-```
-
-`settings.toml` chooses one with `layout = "slim"`, found like a style: the
-configuration directory's `layouts/`, then `/usr/share/vaht/layouts`. The
-default layout, `default`, is what vaht does without one (its presentation
-settings, `data/layouts/default.toml`): installed to read and copy, and built in,
-so it needs no file.
-
-**Precedence, lowest to highest:** vaht's defaults, the layout, `settings.toml`,
-then changes made in place (`set-setting`, the settings window). `settings.toml`
-wins, so it is the user's overrides: it names only what differs from the layout,
-and swapping the layout (`set-layout <name>`, the `layouts` menu list, the
-settings window) never rewrites it. Tables merge key by key; a list or a value
-replaces. "Reset to default" in the settings window goes back to the layout's
-value, and a setting the layout supplies is marked "from layout".
-
-**Only presentation settings are allowed:** `[taskbar]`, `windows.frame`, the snap
-picker, blur, window transparency and menu icons. Anything else (focus, input,
-placement, session, ...) in a layout is reported against the layout's own file
-(`layouts/slim.toml`), left out, and the rest of the layout is used. A layout
-that names a missing file, or holds a bad value, is reported the same way and the
-configuration keeps running (the usual red banner, and `vaht config files`).
-
-`vaht config get` marks the settings a layout supplies with `+` (and the ones
-changed in place with `*`); `vaht config files` lists the layouts there are.
+- **Titlebar Buttons** offers three arrangements of every button (buttons on
+  the right, as Windows has them; Fluxbox's stock; buttons on the left, as
+  macOS has them) and a checkbox for each button. `windows.frame.titlebar_buttons`
+  is one table (`left` and `right`), so each choice is one change.
+- Each choice is one `set-setting`, and leaves the menus open so several can be
+  tried. **Reset All to Defaults** unsets every setting the list holds.
+- The settings are the same ones a file sets, so `set-setting`, `save-settings`
+  and `settings.toml` need no knowledge of the list.
 
 ### 10.5 Options: choices a style lets people make
 
@@ -1550,8 +1536,7 @@ vaht import fluxbox-style <path>... [--to ~/.config/vaht/styles] [--force] [--no
   `apps` to `rules.toml`, and the style `session.styleFile` names (a file,
   or a directory with `theme.cfg`) to `styles/<name>.toml`. What `init` sets
   that is presentation (the toolbar, the window buttons, ...) goes to
-  `layouts/<name>.toml`, and the converted `settings.toml` holds only
-  behavior and the `style` and `layout` that name them.
+  `settings.toml` with the rest, which also names the converted `style`.
   Every setting, binding or pattern vaht lacks is reported as "not in vaht
   yet", so importing again as features arrive picks them up. The first
   wallpaper `startup` sets with `swaybg`, `feh --bg-*` or `fbsetbg` becomes

@@ -12,7 +12,7 @@ use crate::Compositor;
 use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
-use crate::config::{Action, Command, LayoutFile, SettingChange, StyleFile, schema};
+use crate::config::{Action, Command, SettingChange, Settings, StyleFile, schema};
 use crate::execution::ExecutionContext;
 use crate::log_filter::LogFilterHandle;
 use crate::outputs::Outputs;
@@ -122,13 +122,12 @@ impl Compositor {
         }
     }
 
-    /// Returns the files and the styles and layouts there are.
+    /// Returns the files and the styles there are.
     fn config_files(&self) -> Reply {
         let directory = self.config_state.source.directory();
         Reply::ConfigFiles {
             files: self.config_file_infos(),
             styles: StyleFile::available(directory),
-            layouts: LayoutFile::available(directory),
             style_options: OptionLibrary::new(directory)
                 .listed(&self.config.style)
                 .into_iter()
@@ -230,10 +229,8 @@ impl Compositor {
             Request::ConfigRead { file } => match file {
                 ConfigFile::Settings => Reply::ConfigRead {
                     value: schema::settings_value(&self.config.settings),
-                    defaults: schema::settings_value(&self.config.layout.defaults),
+                    defaults: schema::settings_value(&Settings::default()),
                     changed: self.config_state.overrides.keys(),
-                    layout: self.config.layout.name.clone(),
-                    from_layout: self.config.layout.keys.clone(),
                 },
                 ConfigFile::Outputs
                 | ConfigFile::Bindings

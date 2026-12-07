@@ -46,9 +46,9 @@ pub enum SettingKind {
     },
     /// Free text.
     Text,
-    /// The name of a file of a kind there is a list of (the styles, the
-    /// layouts): one of those there are. The list is named here (`styles`,
-    /// `layouts`), and vaht says what is in it.
+    /// The name of a file of a kind there is a list of (the styles): one of
+    /// those there are. The list is named here (`styles`), and vaht says what
+    /// is in it.
     Name(String),
     /// A value written one of several ways: a number or the word `auto`,
     /// yes, no or `any`, a text or a pattern.

@@ -230,15 +230,9 @@ fn readable(reply: &Reply) -> String {
         Reply::ConfigFiles {
             files,
             styles,
-            layouts,
             style_options,
             problems,
-        } => config_files_lines(
-            &mut text,
-            files,
-            ([styles, layouts], style_options),
-            problems,
-        ),
+        } => config_files_lines(&mut text, files, (styles, style_options), problems),
         Reply::ConfigSchema { schema } => {
             writeln!(
                 text,
@@ -247,19 +241,9 @@ fn readable(reply: &Reply) -> String {
             )
             .expect("writing to a String cannot fail");
         }
-        Reply::ConfigRead {
-            value,
-            changed,
-            layout,
-            from_layout,
-            ..
-        } => {
-            if let Some(name) = layout {
-                writeln!(text, "layout {name}; + marks what it supplies")
-                    .expect("writing to a String cannot fail");
-            }
+        Reply::ConfigRead { value, changed, .. } => {
             let mut path = Vec::new();
-            setting_lines(&mut text, value, &mut path, (changed, from_layout));
+            setting_lines(&mut text, value, &mut path, changed);
         }
         Reply::Picked { choice } => {
             if let Some(choice) = choice {
@@ -274,12 +258,11 @@ fn readable(reply: &Reply) -> String {
 }
 
 /// Appends the lines of a `config files` reply to `text`: each file and its
-/// state, the `lists` of styles and layouts there are, and the
-/// `problems` left out.
+/// state, the `styles` there are, and the `problems` left out.
 fn config_files_lines(
     text: &mut String,
     files: &[vaht_ipc::ConfigFileStatus],
-    (lists, style_options): ([&[String]; 2], &[vaht_ipc::StyleOptionChoice]),
+    (styles, style_options): (&[String], &[vaht_ipc::StyleOptionChoice]),
     problems: &[String],
 ) {
     for info in files {
@@ -290,11 +273,7 @@ fn config_files_lines(
         writeln!(text, "{}\t{state}", info.file.file_name())
             .expect("writing to a String cannot fail");
     }
-    for (index, (kind, names)) in ["styles", "layouts"].iter().zip(lists).enumerate() {
-        let gap = if index == 0 { "\n" } else { "" };
-        writeln!(text, "{gap}{kind}: {}", names.join(", "))
-            .expect("writing to a String cannot fail");
-    }
+    writeln!(text, "\nstyles: {}", styles.join(", ")).expect("writing to a String cannot fail");
     for option in style_options {
         let choices: Vec<String> = option
             .choices
@@ -325,42 +304,35 @@ fn config_files_lines(
 
 /// Appends a `key = value` line to `text` for each setting in `value`, reached through `path`.
 ///
-/// `*` marks those changed in place and `+` those the layout supplies
-/// (`marks`, in that order); a setting with no value is written `unset`.
+/// `*` marks those in `changed`, changed in place; a setting with no value is
+/// written `unset`.
 fn setting_lines(
     text: &mut String,
     value: &serde_json::Value,
     path: &mut Vec<String>,
-    marks: (&[Vec<String>], &[Vec<String>]),
+    changed: &[Vec<String>],
 ) {
     match value {
         serde_json::Value::Object(table) if !table.is_empty() => {
             for (key, inner) in table {
                 path.push(key.clone());
-                setting_lines(text, inner, path, marks);
+                setting_lines(text, inner, path, changed);
                 path.pop();
             }
         }
-        serde_json::Value::Null => write_setting(text, path, "unset", marks),
+        serde_json::Value::Null => write_setting(text, path, "unset", changed),
         scalar @ (serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)
         | serde_json::Value::String(_)
         | serde_json::Value::Array(_)
-        | serde_json::Value::Object(_)) => write_setting(text, path, &scalar.to_string(), marks),
+        | serde_json::Value::Object(_)) => write_setting(text, path, &scalar.to_string(), changed),
     }
 }
 
 /// Appends the line of the setting at `path`, whose value is `shown`.
-fn write_setting(
-    text: &mut String,
-    path: &[String],
-    shown: &str,
-    (changed, from_layout): (&[Vec<String>], &[Vec<String>]),
-) {
+fn write_setting(text: &mut String, path: &[String], shown: &str, changed: &[Vec<String>]) {
     let mark = if changed.iter().any(|key| key == path) {
         '*'
-    } else if from_layout.iter().any(|key| key == path) {
-        '+'
     } else {
         ' '
     };

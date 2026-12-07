@@ -25,7 +25,6 @@ mod keys;
 mod menu;
 mod outputs;
 mod pattern;
-mod presentation;
 mod report;
 mod resources;
 mod settings;
@@ -138,7 +137,6 @@ impl FluxboxSetup {
         let init_path = self.init.path().to_path_buf();
         let init = InitFile::new(self.init).convert(&mut report);
         let mut settings = init.settings;
-        let layout = presentation::take_layout(&mut settings);
         let mut converted_style = None;
         if let Some(outputs) = init.outputs {
             files.push(OutputFile {
@@ -164,13 +162,9 @@ impl FluxboxSetup {
             Self::place_alphas(&init.alphas, None, &init_path, &mut report);
         }
         Self::convert_startup(self.startup.as_ref(), &mut settings, &mut report);
-        Self::place_look(
-            &layout,
-            converted_style.as_deref(),
-            &init_path,
-            &mut settings,
-            &mut files,
-        );
+        if let Some(style) = &converted_style {
+            settings.insert("style", toml_edit::value(style.as_str()));
+        }
         files.insert(
             0,
             OutputFile {
@@ -251,49 +245,6 @@ impl FluxboxSetup {
             };
             report.note(path, 1, Reason::NotYetInVaht, why);
         }
-    }
-
-    /// Names the converted `style` and the `layout` taken from `init` (at
-    /// `init_path`) in `settings`, and adds the layout's file to `files`.
-    fn place_look(
-        layout: &toml_edit::DocumentMut,
-        style: Option<&str>,
-        init_path: &Path,
-        settings: &mut toml_edit::DocumentMut,
-        files: &mut Vec<OutputFile>,
-    ) {
-        if let Some(style) = style {
-            settings.insert("style", toml_edit::value(style));
-        }
-        if let Some((name, file)) = Self::layout_file(layout, style, init_path) {
-            files.push(file);
-            settings.insert("layout", toml_edit::value(name));
-        }
-    }
-
-    /// Returns the layout file for the `layout` taken from `init` (at
-    /// `init_path`), and the name it has, if it has anything in it. What is
-    /// shown and how it is arranged go to a layout of its own, so
-    /// `settings.toml` is left with how vaht behaves and another layout swaps
-    /// the arrangement whole.
-    fn layout_file(
-        layout: &toml_edit::DocumentMut,
-        style: Option<&str>,
-        init_path: &Path,
-    ) -> Option<(String, OutputFile)> {
-        if layout.as_table().is_empty() {
-            return None;
-        }
-        let name = style.unwrap_or("fluxbox").to_owned();
-        let header = format!(
-            "# Converted from {} by vaht import fluxbox.\n\n",
-            init_path.display()
-        );
-        let file = OutputFile {
-            name: format!("layouts/{name}.toml"),
-            text: format!("{header}{layout}"),
-        };
-        Some((name, file))
     }
 
     /// Puts the `alphas` `init` (at `init_path`) sets into the converted

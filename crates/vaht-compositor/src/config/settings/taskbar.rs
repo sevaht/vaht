@@ -173,6 +173,13 @@ pub(crate) enum TaskbarRows {
     Auto,
 }
 
+impl TaskbarRows {
+    /// Returns always `count` rows; none for 0.
+    pub(crate) fn fixed(count: u32) -> Option<Self> {
+        NonZeroU32::new(count).map(Self::Fixed)
+    }
+}
+
 impl serde::Serialize for TaskbarRows {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
@@ -408,6 +415,38 @@ impl TaskbarWidget {
         ("tray", Self::Tray),
         ("clock", Self::Clock),
     ];
+
+    /// Returns where the widget comes among the others in the order they are
+    /// listed in, the one they are usually in.
+    fn rank(self) -> usize {
+        Self::NAMES
+            .iter()
+            .position(|(_, widget)| *widget == self)
+            .expect("every widget is in NAMES")
+    }
+
+    /// Returns `widgets` with this one as well, before the first that usually
+    /// comes after it; the order of the others is not touched.
+    pub(crate) fn added_to(self, widgets: &[Self]) -> Vec<Self> {
+        let mut added = widgets.to_vec();
+        if !added.contains(&self) {
+            let index = added
+                .iter()
+                .position(|other| other.rank() > self.rank())
+                .unwrap_or(added.len());
+            added.insert(index, self);
+        }
+        added
+    }
+
+    /// Returns `widgets` without this one.
+    pub(crate) fn removed_from(self, widgets: &[Self]) -> Vec<Self> {
+        widgets
+            .iter()
+            .copied()
+            .filter(|&widget| widget != self)
+            .collect()
+    }
 }
 
 impl serde::Serialize for TaskbarWidget {
@@ -985,5 +1024,37 @@ impl Default for TooltipSettings {
             enabled: true,
             delay_milliseconds: 500,
         }
+    }
+}
+
+#[cfg(test)]
+mod widget_tests {
+    use super::TaskbarWidget::{Clock, Tray, WindowList, WorkspaceName};
+
+    #[test]
+    fn a_widget_is_added_before_those_that_usually_follow_it() {
+        assert_eq!(
+            WindowList.added_to(&[WorkspaceName, Tray, Clock]),
+            [WorkspaceName, WindowList, Tray, Clock]
+        );
+        assert_eq!(Clock.added_to(&[Tray]), [Tray, Clock]);
+    }
+
+    #[test]
+    fn adding_a_widget_leaves_an_order_of_the_users_own_alone() {
+        assert_eq!(
+            WindowList.added_to(&[Clock, WorkspaceName]),
+            [WindowList, Clock, WorkspaceName],
+            "before the first that usually comes after it"
+        );
+        assert_eq!(Clock.added_to(&[Clock, Tray]), [Clock, Tray], "once");
+    }
+
+    #[test]
+    fn removing_a_widget_takes_only_it_out() {
+        assert_eq!(
+            Tray.removed_from(&[WorkspaceName, Tray, Clock]),
+            [WorkspaceName, Clock]
+        );
     }
 }

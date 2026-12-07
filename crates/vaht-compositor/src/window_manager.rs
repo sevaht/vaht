@@ -40,8 +40,8 @@ pub use self::window::WindowId;
 pub(crate) use self::window::{
     Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Ending, Frame, FrameGeometry,
     FramePart, GripSide, HorizontalEdge, MaximizedBorders, OutputArea, Placement, PlacementKind,
-    RequestedState, ResizeEdges, ResizeStyle, SizeLimits, SnapStep, TileCell, TitlebarButton,
-    TitlebarLayout, VerticalEdge, Window, WindowAlpha, WindowDrag,
+    RequestedState, ResizeEdges, ResizeStyle, SizeLimits, SnapStep, TileCell, TitlebarArrangement,
+    TitlebarButton, TitlebarButtons, VerticalEdge, Window, WindowAlpha, WindowDrag,
 };
 pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
@@ -317,7 +317,7 @@ impl WindowManager {
         workspace: Workspace,
         is_focused: bool,
     ) -> WindowId {
-        let frame = Frame::new(settings.windows.frame.titlebar_layout(), ledger);
+        let frame = Frame::new(settings.windows.frame.titlebar_buttons.clone(), ledger);
         let id = self.windows.insert(frame, workspace, ledger);
         if let Some(window) = self.windows.get_mut(id) {
             window.set_maximized_borders(MaximizedBorders::of_setting(
@@ -569,7 +569,7 @@ impl WindowManager {
                 }
             }
         }
-        let buttons = settings.windows.frame.titlebar_layout();
+        let buttons = settings.windows.frame.titlebar_buttons.clone();
         for window in self.windows.iter_mut() {
             window.set_titlebar_buttons(&buttons);
             window.set_maximized_borders(MaximizedBorders::of_setting(

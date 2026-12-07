@@ -511,7 +511,6 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     let Reply::ConfigFiles {
         files,
         styles,
-        layouts,
         style_options,
         problems,
     } = config(&vaht, &["files"])
@@ -526,11 +525,10 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
         }]
     );
     assert!(styles.contains(&"mine".to_owned()), "{styles:?}");
-    // Whatever is installed on this machine follows it.
     assert_eq!(
-        layouts.first().map(String::as_str),
+        styles.first().map(String::as_str),
         Some("default"),
-        "the default layout, which needs no file, first"
+        "the default style, which needs no file, first"
     );
     let declared: Vec<&str> = style_options
         .iter()
