@@ -52,10 +52,7 @@ impl Compositor {
         }
         self.follow_tooltip(location);
         if self.menus.is_dragging() {
-            let bounds = self.output_areas().at(location.to_i32_round()).usable;
-            if self.menus.drag_to(location, bounds) {
-                self.schedule_render();
-            }
+            self.drag_menu_to(location);
         }
         if self.menus.is_open()
             && self.menus.follow_pointer(

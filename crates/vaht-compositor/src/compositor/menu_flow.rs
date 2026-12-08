@@ -88,15 +88,7 @@ impl Compositor {
         at: Point<i32, Logical>,
     ) -> bool {
         let window = window.or_else(|| self.window_manager.focused());
-        let subject = (window, at.to_f64());
-        let model = self.with_menu_builder(subject, (&[], &[]), |builder| match request {
-            MenuRequest::Root => builder.build(Menus::ROOT),
-            MenuRequest::Window => window.and_then(|_| builder.build(Menus::WINDOW)),
-            MenuRequest::Workspace => builder.build(Menus::WORKSPACE),
-            MenuRequest::WindowList => Some(builder.generated(MenuGenerator::WindowList, None)),
-            MenuRequest::Custom(name) => builder.build(name),
-        });
-        let Some(model) = model else {
+        let Some(model) = self.menu_model(request, window, at.to_f64()) else {
             tracing::warn!(?request, "no such menu, or no window for it");
             return false;
         };
@@ -114,6 +106,51 @@ impl Compositor {
         );
         self.menus.mark_opened_by(request.clone(), window);
         true
+    }
+
+    /// Returns the menu `request` names about `window`, as built for the
+    /// output at `at`, if there is such a menu.
+    fn menu_model(
+        &mut self,
+        request: &MenuRequest,
+        window: Option<WindowId>,
+        at: Point<f64, Logical>,
+    ) -> Option<MenuModel> {
+        self.with_menu_builder((window, at), (&[], &[]), |builder| match request {
+            MenuRequest::Root => builder.build(Menus::ROOT),
+            MenuRequest::Window => window.and_then(|_| builder.build(Menus::WINDOW)),
+            MenuRequest::Workspace => builder.build(Menus::WORKSPACE),
+            MenuRequest::WindowList => Some(builder.generated(MenuGenerator::WindowList, None)),
+            MenuRequest::Custom(name) => builder.build(name),
+        })
+    }
+
+    /// Moves the menu held by its title to where the pointer is, at `point`.
+    ///
+    /// Carried to another output, the menus are made anew for it: its look,
+    /// and what they list about it.
+    pub(crate) fn drag_menu_to(&mut self, point: Point<f64, Logical>) {
+        let bounds = self.output_areas().at(point.to_i32_round()).usable;
+        let previous_bounds = self.menus.bounds();
+        let has_moved = self.menus.drag_to(point, bounds);
+        if bounds != previous_bounds {
+            let first = self
+                .menus
+                .snapshot()
+                .and_then(|snapshot| self.menu_model(&snapshot.request, snapshot.window, point));
+            self.menus.remake(
+                first,
+                (
+                    self.config.looks.style(self.look_at(point)),
+                    &mut self.typesetter,
+                ),
+            );
+            // Its size may differ here: keep it on the output.
+            self.menus.drag_to(point, bounds);
+        }
+        if has_moved || bounds != previous_bounds {
+            self.schedule_render();
+        }
     }
 
     /// Returns what the style lists of a menu at `at` show.
@@ -254,8 +291,8 @@ impl Compositor {
         }
     }
 
-    /// Returns which look the open menus are drawn with: the one where they
-    /// opened.
+    /// Returns which look the open menus are drawn with: that of the output
+    /// they are on.
     pub(crate) fn menu_look(&self) -> LookId {
         self.look_at(self.menus.bounds().loc.to_f64())
     }

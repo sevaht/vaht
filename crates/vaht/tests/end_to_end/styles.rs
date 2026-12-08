@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::common::{EXECUTABLE, run};
-use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys};
+use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys};
 
 /// Settings that choose the style `mine`.
 const SETTINGS: &str = "style = \"mine\"\n";
@@ -386,6 +386,52 @@ fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
         saved.contains("HEADLESS-1 = { style = \"mine\" }"),
         "{saved}"
     );
+}
+
+#[test]
+fn a_menu_dragged_to_another_output_takes_its_look_and_is_about_it() {
+    let menu_title =
+        |color: &str| format!("[menu.title]\nheight = 20\ntexture = {{ solid = \"{color}\" }}\n");
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[
+            (
+                "settings.toml",
+                b"style = \"mine\"\n[outputs.HEADLESS-2]\nstyle = \"other\"\n",
+            ),
+            ("styles/mine.toml", menu_title("#ff00ff").as_bytes()),
+            ("styles/other.toml", menu_title("#00ffff").as_bytes()),
+            (
+                "menus.toml",
+                b"[menu.looks]\ntitle = \"looks\"\nitems = [{ generate = \"styles\" }]\n",
+            ),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.move_pointer_to(300, 100);
+    run(&vaht, &["custom-menu", "looks"]);
+    // Just inside the left end of the title, clear of its text.
+    assert_eq!(
+        client.screenshot_of("HEADLESS-1").rgb(303, 105),
+        [0xff, 0x00, 0xff]
+    );
+    // Held by the title and carried one output to the right.
+    client.drag((310, 108), (1110, 108), BUTTON_LEFT);
+    assert_eq!(
+        client.screenshot_of("HEADLESS-2").rgb(303, 105),
+        [0x00, 0xff, 0xff],
+        "restyled without the pointer visiting an item"
+    );
+    // The check box in Styles is now that output's, whose own look it takes
+    // away.
+    for key in [keys::DOWN, keys::RIGHT, keys::DOWN, keys::ENTER] {
+        client.type_chord(&[key]);
+    }
+    run(&vaht, &["save-settings"]);
+    let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the settings");
+    assert!(!saved.contains("HEADLESS"), "{saved}");
 }
 
 #[test]
