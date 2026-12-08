@@ -137,7 +137,7 @@ impl Compositor {
     /// Layer surfaces on outputs gone are closed, windows are placed again,
     /// the taskbar is laid out anew, and the hooks are told of `changes`.
     pub(crate) fn follow_output_changes(&mut self, changes: &OutputChanges) {
-        self.layers.close_off(&self.outputs);
+        self.layers.follow_outputs(&self.outputs);
         for taskbar in self.taskbars.iter_mut() {
             taskbar.invalidate();
         }

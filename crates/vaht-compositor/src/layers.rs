@@ -118,11 +118,24 @@ impl Layers {
         }
     }
 
+    /// Follows the outputs being set up again: lays out the layer surfaces
+    /// of each output on anew, for its size may have changed, which also
+    /// works out again the area they leave free; and closes those on outputs
+    /// no longer among `outputs`.
+    pub(crate) fn follow_outputs(&mut self, outputs: &Outputs) {
+        self.close_off(outputs);
+        for output in outputs.iter() {
+            // Smithay keeps the free area from the last arrangement, so
+            // without this it stays that of the output's first size.
+            layer_map_for_output(output).arrange();
+        }
+    }
+
     /// Closes the layer surfaces on outputs no longer among `outputs` (one unplugged or turned off).
     ///
     /// Each client is told, as the protocol asks, and may open its surface
     /// again on another output.
-    pub(crate) fn close_off(&mut self, outputs: &Outputs) {
+    fn close_off(&mut self, outputs: &Outputs) {
         let keyboard = &mut self.keyboard;
         self.mapped.retain(|(layer, output, _)| {
             let is_on = outputs.iter().any(|on| on == output);

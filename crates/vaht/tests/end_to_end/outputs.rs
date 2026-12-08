@@ -1179,3 +1179,39 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_mon
         .expect("outputs.toml is there");
     assert!(text.contains("vrr = \"off\""), "{text}");
 }
+
+#[test]
+fn a_window_maximizes_to_the_size_an_output_has_after_it_changes() {
+    // Smithay keeps an output's free area from when its layer surfaces were
+    // last laid out: a monitor given 4K kept its 1080p corner for snapping
+    // and maximizing. Turning it changes its size as a new mode does.
+    let (vaht, mut client) = two_outputs();
+    let turned = Request::ArrangeOutputs {
+        outputs: vec![OutputArrangement {
+            connector: "HEADLESS-2".to_owned(),
+            is_enabled: true,
+            mode: None,
+            position: [i32::try_from(FIRST_WIDTH).expect("small"), 0],
+            scale: 1.0,
+            transform: OutputTransform::Turned90,
+            is_primary: false,
+        }],
+        revert_after_seconds: None,
+    };
+    assert_eq!(ask(&vaht, &turned), Reply::Done {});
+    client.move_pointer_to(FIRST_WIDTH + 100, 100);
+    client.open_windows(1);
+    client.type_chord(&[keys::LEFT_SUPER, keys::UP]);
+    let second = client.screenshot_of("HEADLESS-2");
+    assert!(second.height() > second.width(), "upright and turned");
+    let whole = Bounds {
+        left: 0,
+        top: 0,
+        right: second.width() - 1,
+        bottom: second.height() - 1,
+    };
+    assert_eq!(
+        second.bounds_of(WINDOW_COLOR),
+        Some(BUILT_IN_METRICS.content_within_borderless(whole))
+    );
+}
