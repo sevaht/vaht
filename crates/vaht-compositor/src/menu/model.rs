@@ -13,8 +13,8 @@ use super::preferences::Preferences;
 use crate::backlight::BrightnessChange;
 use crate::config::options::ListedOption;
 use crate::config::{
-    Action, Command, MenuDefinition, MenuEntry, MenuGenerator, Menus, SettingChange, Settings,
-    WindowManagerAction, WindowToggle,
+    Action, Command, InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, SettingChange,
+    Settings, WindowManagerAction, WindowToggle,
 };
 use crate::input_emulation::EmulatingClientId;
 use crate::tray::{TrayItemKey, TrayMenu, TrayMenuEntry};
@@ -623,6 +623,23 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
+    /// Returns a menu item running `action`, which opens one of vaht's
+    /// windows, with that window's icon.
+    fn window_item(&self, label: &str, action: Action) -> MenuItem {
+        let command = Command::Run(action);
+        let icon = InferredIcon::of(&command)
+            .and_then(|inferred| self.named_icons.get(&inferred.key()).cloned());
+        MenuItem::Choice {
+            label: label.to_owned(),
+            choice: MenuChoice::Run {
+                command,
+                window: None,
+            },
+            mark: None,
+            icon,
+        }
+    }
+
     /// Returns a menu item running `action`, with a check mark when
     /// `is_checked`.
     fn checked_action_item(label: &str, action: Action, is_checked: bool) -> MenuItem {
@@ -644,7 +661,7 @@ impl<'state> MenuBuilder<'state> {
             list(MenuGenerator::StyleOptions),
             list(MenuGenerator::Preferences),
             MenuItem::Separator,
-            Self::action_item("Advanced Configuration...", Action::Settings),
+            self.window_item("Settings...", Action::Settings),
             Self::action_item("vaht Command", Action::CommandDialog),
             Self::action_item("Reload Config", Action::Reload),
             Self::action_item("Save Config", Action::SaveSettings),
@@ -657,7 +674,7 @@ impl<'state> MenuBuilder<'state> {
         if !self.outputs.profiles.is_empty() || !self.outputs.unavailable.is_empty() {
             items.push(list(MenuGenerator::Profiles));
         }
-        items.push(Self::action_item("Outputs...", Action::OutputsWindow));
+        items.push(self.window_item("Outputs...", Action::OutputsWindow));
         items.push(MenuItem::Separator);
         items.push(Self::action_item("Exit", Action::Exit));
         items

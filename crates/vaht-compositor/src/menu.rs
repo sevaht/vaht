@@ -738,7 +738,7 @@ mod tests {
     use smithay::utils::Rectangle;
 
     use super::*;
-    use crate::config::{Action, Command, Config, Menus};
+    use crate::config::{Action, Command, Config, InferredIcon, Menus};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
 
     /// A 1920 × 1080 output.
@@ -1120,6 +1120,48 @@ mod tests {
     }
 
     #[test]
+    fn the_items_opening_vahts_windows_show_their_icons() {
+        let config = Config::built_in();
+        let output = OutputArea {
+            whole: bounds(),
+            usable: bounds(),
+        };
+        let manager = WindowManager::new(
+            &config.settings,
+            OutputAreas::new(output, Vec::new()),
+            config.style.metrics(),
+        );
+        let icon = vaht_ui::Icon::from_argb_bytes(1, 1, &[0; 4]).expect("one pixel");
+        let icons = InferredIcon::of_vaht_menu()
+            .into_iter()
+            .map(|inferred| (inferred.key(), icon.clone()))
+            .collect();
+        let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
+            .with_named_icons(icons);
+        let root = builder.build(Menus::ROOT).expect("built in");
+        let Some(MenuItem::Submenu { menu, .. }) = root.items.last() else {
+            panic!("the last item opens vaht's menu");
+        };
+        let with_icons: Vec<&str> = menu
+            .items
+            .iter()
+            .filter_map(|item| {
+                if let MenuItem::Choice {
+                    label,
+                    icon: Some(_),
+                    ..
+                } = item
+                {
+                    Some(label.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(with_icons, ["Settings...", "Outputs..."]);
+    }
+
+    #[test]
     fn the_root_menus_vaht_submenu_is_generated() {
         let text = vaht_menu_as_text(OutputChoices::default());
         // The styles and preferences come first, in lists of their own, then
@@ -1129,7 +1171,7 @@ mod tests {
             labels[3..],
             [
                 "-",
-                "Advanced Configuration...",
+                "Settings...",
                 "vaht Command",
                 "Reload Config",
                 "Save Config",

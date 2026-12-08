@@ -15,6 +15,7 @@ use std::path::Path;
 use serde::de::{self, Deserializer};
 
 use super::command::{Action, Command, WindowManagerAction};
+use crate::launcher::{OUTPUTS_PROGRAM, SETTINGS_PROGRAM};
 use crate::window_manager::Axes;
 
 /// Every menu, by name.
@@ -427,26 +428,60 @@ pub(crate) struct InferredIcon(Vec<String>);
 
 impl InferredIcon {
     /// Returns what `command` is looked up by, if it runs a program: `exec`
-    /// the program of its command line, and `focus-or-exec` the application
-    /// id, then that program.
+    /// the program of its command line, `focus-or-exec` the application id,
+    /// then that program, and `settings` and `outputs-window` the app ids of
+    /// vaht's own windows.
     pub(crate) fn of(command: &Command) -> Option<Self> {
         let Command::Run(action) = command else {
             return None;
         };
-        let names: Vec<String> = if let Action::Exec(command_line) = action {
-            program_of(command_line).into_iter().collect()
-        } else if let Action::FocusOrExec {
-            app_id,
-            command_line,
-        } = action
-        {
-            std::iter::once(app_id.clone())
+        let names: Vec<String> = match action {
+            Action::Exec(command_line) => program_of(command_line).into_iter().collect(),
+            Action::FocusOrExec {
+                app_id,
+                command_line,
+            } => std::iter::once(app_id.clone())
                 .chain(program_of(command_line))
-                .collect()
-        } else {
-            return None;
+                .collect(),
+            Action::Settings => vec![SETTINGS_PROGRAM.to_owned()],
+            Action::OutputsWindow => vec![OUTPUTS_PROGRAM.to_owned()],
+            Action::WindowManager(_)
+            | Action::StartMoving
+            | Action::StartResizing(_)
+            | Action::Reload
+            | Action::ReapplyRules
+            | Action::RunDialog
+            | Action::CommandDialog
+            | Action::SetTitleDialog
+            | Action::SetStyle(_)
+            | Action::SetSetting(_)
+            | Action::UnsetSetting(_)
+            | Action::SaveSettings
+            | Action::ApplyProfile(_)
+            | Action::SaveProfile(_)
+            | Action::ScreensOff
+            | Action::Brightness(_)
+            | Action::Screenshot { .. }
+            | Action::CycleProfile
+            | Action::CyclePrimaryOutput
+            | Action::SetPrimaryOutput(_)
+            | Action::Exit
+            | Action::SetEnvironment { .. }
+            | Action::OpenMenu(_)
+            | Action::HideMenus
+            | Action::Taskbar(_)
+            | Action::KeyMode(_) => return None,
         };
         (!names.is_empty()).then_some(Self(names))
+    }
+
+    /// Returns what the items of vaht's own menu that open its windows are
+    /// looked up by.
+    pub(crate) fn of_vaht_menu() -> Vec<Self> {
+        [Action::Settings, Action::OutputsWindow]
+            .into_iter()
+            .filter_map(|action| Self::of(&Command::Run(action)))
+            .collect()
     }
 
     /// Returns the names to look the icon up by, best first.

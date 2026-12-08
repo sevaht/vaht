@@ -890,7 +890,7 @@ items = [
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
     backlight), and `vaht`, vaht's own menu (Styles, Style Options
-    and Preferences as submenus; Advanced Configuration..., vaht
+    and Preferences as submenus; Settings..., vaht
     Command, Reload Config and Save Config; Brightness (with a backlight),
     Output Profiles (once there are any) and Outputs...; and Exit, each group under a line),
     the same wherever it is put;
@@ -936,7 +936,8 @@ items = [
   the program the line runs (a leading `NAME=value` and `exec` are skipped; a
   shell or wrapper such as `sh` and `env` gives none), and for
   `focus-or-exec <app id> <command line>`, the application's, then the
-  program's. They are found as a window's are: the desktop entry (by file
+  program's; `settings` and `outputs-window` show their windows' (also on
+  Settings... and Outputs... in the `vaht` menu). They are found as a window's are: the desktop entry (by file
   name, `StartupWMClass`, the program its `Exec` runs, or its `Name`), then
   the icon theme. `icon = ""` says an item has none. An icon is drawn in the
   margin left of the text, so the text stays where it would be without one.

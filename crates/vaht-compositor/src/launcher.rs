@@ -38,6 +38,12 @@ use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::session_environment::TOOLKIT_DEFAULTS;
 use crate::{Compositor, WindowId};
 
+/// The settings window's program, which is also its window's app id.
+pub(crate) const SETTINGS_PROGRAM: &str = "vaht-settings";
+
+/// The Outputs window's program, which is also its window's app id.
+pub(crate) const OUTPUTS_PROGRAM: &str = "vaht-outputs";
+
 /// Starts programs and reaps them.
 #[derive(Debug)]
 pub(crate) struct Launcher {
@@ -275,15 +281,19 @@ impl Launcher {
     /// beside vaht, which edits the configuration through vaht's IPC (and is
     /// trusted to, as the dialogs are).
     pub(crate) fn show_settings(&mut self) {
-        let executable = self.executable.with_file_name("vaht-settings");
-        self.start_helper(&executable, &[OsStr::new("vaht-settings")], "settings");
+        let executable = self.executable.with_file_name(SETTINGS_PROGRAM);
+        self.start_helper(&executable, &[OsStr::new(SETTINGS_PROGRAM)], "settings");
     }
 
     /// Shows the Outputs window: the `vaht-outputs` program installed
     /// beside vaht, trusted as the settings window is.
     pub(crate) fn show_outputs_window(&mut self) {
-        let executable = self.executable.with_file_name("vaht-outputs");
-        self.start_helper(&executable, &[OsStr::new("vaht-outputs")], "outputs-window");
+        let executable = self.executable.with_file_name(OUTPUTS_PROGRAM);
+        self.start_helper(
+            &executable,
+            &[OsStr::new(OUTPUTS_PROGRAM)],
+            "outputs-window",
+        );
     }
 
     /// Sets the audio sink the output profile `profile` prefers, with the

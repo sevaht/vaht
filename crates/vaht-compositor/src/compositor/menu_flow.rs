@@ -268,7 +268,8 @@ impl Compositor {
             .collect();
         if self.config.settings.menus.infer_icons {
             let inferred = self.config.menus.inferred_icons();
-            for inferred in inferred.iter().chain(extra_inferred) {
+            let own = InferredIcon::of_vaht_menu();
+            for inferred in inferred.iter().chain(extra_inferred).chain(&own) {
                 let icon = inferred.names().iter().find_map(|name| {
                     self.icons
                         .app_icon(name, size)
