@@ -23,6 +23,7 @@
 #   PREFIX/bin/vaht-dialog
 #   PREFIX/bin/vaht-audio
 #   PREFIX/share/applications/vaht-settings.desktop    the settings window, in launchers
+#   PREFIX/share/applications/vaht-outputs.desktop     the Outputs window, in launchers
 #   PREFIX/share/wayland-sessions/vaht.desktop        display managers list it
 #   PREFIX/share/xdg-desktop-portal/vaht-portals.conf  portals for XDG_CURRENT_DESKTOP=vaht
 #   PREFIX/lib/systemd/user/vaht-session.target        the session, for the service manager
@@ -142,6 +143,7 @@ if [[ -n ${session_dir} ]]; then
         "${generated}/fish/vaht.fish ${completions_dir}/fish/vendor_completions.d/vaht.fish 644"
         "${generated}/fish/vaht-audio.fish ${completions_dir}/fish/vendor_completions.d/vaht-audio.fish 644"
         "data/vaht-settings.desktop ${application_dir}/vaht-settings.desktop 644"
+        "data/vaht-outputs.desktop ${application_dir}/vaht-outputs.desktop 644"
         "README.md ${doc_dir}/README.md 644"
         "DESIGN.md ${doc_dir}/DESIGN.md 644"
         "LICENSE ${license_dir}/LICENSE 644"
