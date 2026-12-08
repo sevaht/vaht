@@ -1,38 +1,131 @@
-//! Writing a profile's `audio` pattern for a sink, so a person picks a
-//! device rather than writing a regular expression.
+//! Writing a profile's `audio` pattern for a sink, so a person picks which
+//! devices it is to find rather than writing a regular expression.
 
 use crate::backend::Sink;
 
+/// A pattern offered for a sink, and what to call it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PatternChoice {
+    /// What it finds, for a menu: "Analog output of any USB device".
+    pub label: String,
+    /// The pattern.
+    pub pattern: String,
+}
+
+/// A sink's name taken apart: `alsa_output.pci-0000_06_00.6.analog-stereo`
+/// is the API `alsa_output`, the address `pci-0000_06_00.6` and the output
+/// `analog-stereo`.
+#[derive(Debug, Clone, Copy)]
+struct NameParts<'name> {
+    /// The sound system's part: `alsa_output`, `bluez_output`.
+    api: &'name str,
+    /// Where the device is: its bus and its place there.
+    address: &'name str,
+    /// Which of its outputs, as the sound server's profile names it.
+    output: &'name str,
+}
+
+impl<'name> NameParts<'name> {
+    /// Returns `name` taken apart, if it has the three parts.
+    fn of(name: &'name str) -> Option<Self> {
+        let (api, rest) = name.split_once('.')?;
+        let (address, output) = rest.rsplit_once('.')?;
+        Some(Self {
+            api,
+            address,
+            output,
+        })
+    }
+
+    /// Returns the bus the device is on (`pci`, `usb`), if the address
+    /// says.
+    fn bus(self) -> Option<&'name str> {
+        self.address.split_once('-').map(|(bus, _)| bus)
+    }
+
+    /// Returns the output without the number that tells apart several of the
+    /// same on one card (`hdmi-stereo-extra2` is `hdmi-stereo`): patterns
+    /// match the start of a name, so this finds every one of them.
+    fn output_kind(self) -> &'name str {
+        self.output
+            .rsplit_once("-extra")
+            .filter(|(_, number)| number.chars().all(|digit| digit.is_ascii_digit()))
+            .map_or(self.output, |(kind, _)| kind)
+    }
+
+    /// Returns what a person calls the sort of device: "internal sound
+    /// card", "USB device".
+    fn device_words(self) -> String {
+        if self.api.starts_with("bluez") {
+            return "Bluetooth device".to_owned();
+        }
+        match self.bus() {
+            Some("pci") => "internal sound card".to_owned(),
+            Some("usb") => "USB device".to_owned(),
+            Some("platform") => "built-in device".to_owned(),
+            Some(bus) => format!("{bus} device"),
+            None => "device".to_owned(),
+        }
+    }
+
+    /// Returns what a person calls the output: "Analog output", "HDMI or
+    /// `DisplayPort` output".
+    fn output_words(self) -> String {
+        let kind = self.output_kind();
+        let words = if kind.starts_with("analog-surround") {
+            "Surround analog output"
+        } else if kind.starts_with("analog") {
+            "Analog output"
+        } else if kind.starts_with("hdmi") {
+            "HDMI or DisplayPort output"
+        } else if kind.starts_with("iec958") {
+            "Digital (S/PDIF) output"
+        } else {
+            return format!("Output {kind}");
+        };
+        words.to_owned()
+    }
+}
+
 impl Sink {
+    /// Returns the patterns offered for this sink, those finding the fewest
+    /// devices first: this device alone, then the same output of any device
+    /// like it, then for a USB or Bluetooth device any such device at all.
+    #[must_use]
+    pub fn pattern_choices(&self) -> Vec<PatternChoice> {
+        let mut choices = vec![PatternChoice {
+            label: "Only this device".to_owned(),
+            pattern: self.device_pattern(),
+        }];
+        if let Some(parts) = NameParts::of(&self.name) {
+            let api = Self::literal(parts.api);
+            let bus = parts
+                .bus()
+                .map_or_else(String::new, |bus| format!("{}-", Self::literal(bus)));
+            let any = format!("Any {}", parts.device_words());
+            let is_bluetooth = parts.api.starts_with("bluez");
+            if !is_bluetooth {
+                choices.push(PatternChoice {
+                    label: format!("{} of any {}", parts.output_words(), parts.device_words()),
+                    pattern: format!(r"{api}\.{bus}.*\.{}", Self::literal(parts.output_kind())),
+                });
+            }
+            if is_bluetooth || parts.bus() == Some("usb") {
+                choices.push(PatternChoice {
+                    label: any,
+                    pattern: format!(r"{api}\.{bus}"),
+                });
+            }
+        }
+        choices
+    }
+
     /// Returns the pattern that matches this sink and no other device.
     #[must_use]
     pub fn device_pattern(&self) -> String {
-        Self::literal(&self.name)
-    }
-
-    /// Returns the pattern that matches any sink of this one's kind: the
-    /// same sort of device with the same output, wherever it is plugged in.
-    ///
-    /// `alsa_output.pci-0000_06_00.6.analog-stereo` gives
-    /// `alsa_output\.pci-.*\.analog-stereo`. A name not made of those three
-    /// parts has no kind, and gives [`Self::device_pattern`].
-    #[must_use]
-    pub fn kind_pattern(&self) -> String {
-        let parts = self.name.split_once('.').and_then(|(api, rest)| {
-            let (address, output) = rest.rsplit_once('.')?;
-            Some((api, address, output))
-        });
-        let Some((api, address, output)) = parts else {
-            return self.device_pattern();
-        };
-        let bus = address
-            .split_once('-')
-            .map_or_else(String::new, |(bus, _)| format!("{}-", Self::literal(bus)));
-        format!(
-            r"{}\.{bus}.*\.{}",
-            Self::literal(api),
-            Self::literal(output)
-        )
+        // Patterns match the start of a name: the end is said, so that
+        // `hdmi-stereo` does not find `hdmi-stereo-extra1` too.
+        format!("{}$", Self::literal(&self.name))
     }
 
     /// Returns `text` as a regular expression matching it alone.
@@ -55,31 +148,105 @@ mod tests {
         }
     }
 
+    /// Returns the labels and patterns offered for `name`.
+    fn choices(name: &str) -> Vec<(String, String)> {
+        sink(name)
+            .pattern_choices()
+            .into_iter()
+            .map(|choice| (choice.label, choice.pattern))
+            .collect()
+    }
+
+    /// Returns whether `pattern` finds `name`.
+    fn finds(pattern: &str, name: &str) -> bool {
+        select::rule(pattern).expect("a pattern").is_match(name)
+    }
+
     #[test]
-    fn a_kind_keeps_the_sort_of_device_and_its_output_and_a_device_all_of_its_name() {
-        for (name, kind) in [
+    fn each_choice_says_what_it_finds_and_finds_the_sink_it_was_made_for() {
+        let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+            list.iter()
+                .map(|&(label, pattern)| (label.to_owned(), pattern.to_owned()))
+                .collect()
+        };
+        let cases = [
             (
                 "alsa_output.pci-0000_06_00.6.analog-stereo",
-                r"alsa_output\.pci-.*\.analog-stereo",
+                pairs(&[
+                    (
+                        "Only this device",
+                        r"alsa_output\.pci-0000_06_00\.6\.analog-stereo$",
+                    ),
+                    (
+                        "Analog output of any internal sound card",
+                        r"alsa_output\.pci-.*\.analog-stereo",
+                    ),
+                ]),
+            ),
+            (
+                "alsa_output.pci-0000_01_00.1.hdmi-stereo-extra2",
+                pairs(&[
+                    (
+                        "Only this device",
+                        r"alsa_output\.pci-0000_01_00\.1\.hdmi-stereo-extra2$",
+                    ),
+                    (
+                        "HDMI or DisplayPort output of any internal sound card",
+                        r"alsa_output\.pci-.*\.hdmi-stereo",
+                    ),
+                ]),
             ),
             (
                 "alsa_output.usb-Blue_Yeti_REV8-00.analog-stereo",
-                r"alsa_output\.usb-.*\.analog-stereo",
+                pairs(&[
+                    (
+                        "Only this device",
+                        r"alsa_output\.usb-Blue_Yeti_REV8-00\.analog-stereo$",
+                    ),
+                    (
+                        "Analog output of any USB device",
+                        r"alsa_output\.usb-.*\.analog-stereo",
+                    ),
+                    ("Any USB device", r"alsa_output\.usb-"),
+                ]),
             ),
-            ("bluez_output.AA_BB.1", r"bluez_output\..*\.1"),
-            ("easyeffects_sink", "easyeffects_sink"),
-        ] {
-            let sink = sink(name);
-            assert_eq!(sink.kind_pattern(), kind);
-            for pattern in [sink.kind_pattern(), sink.device_pattern()] {
-                let rule = select::rule(&pattern).expect("a pattern");
-                assert!(rule.is_match(name), "{pattern} matches {name}");
+            (
+                "bluez_output.AA_BB.1",
+                pairs(&[
+                    ("Only this device", r"bluez_output\.AA_BB\.1$"),
+                    ("Any Bluetooth device", r"bluez_output\."),
+                ]),
+            ),
+            (
+                "easyeffects_sink",
+                pairs(&[("Only this device", "easyeffects_sink$")]),
+            ),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(choices(name), expected, "{name}");
+            for (_, pattern) in &expected {
+                assert!(finds(pattern, name), "{pattern} finds {name}");
             }
         }
-        let other = "alsa_output.pci-0000_01_00.1.analog-stereo";
-        let one = sink("alsa_output.pci-0000_06_00.6.analog-stereo");
-        let matches = |pattern: String| select::rule(&pattern).expect("a pattern").is_match(other);
-        assert!(matches(one.kind_pattern()));
-        assert!(!matches(one.device_pattern()));
+    }
+
+    #[test]
+    fn only_this_device_finds_no_other_and_a_kind_finds_the_same_output_elsewhere() {
+        let one = sink("alsa_output.pci-0000_01_00.1.hdmi-stereo");
+        let patterns: Vec<String> = one
+            .pattern_choices()
+            .into_iter()
+            .map(|choice| choice.pattern)
+            .collect();
+        let [device, kind] = patterns.as_slice() else {
+            panic!("two choices: {patterns:?}");
+        };
+        let same_card_other_port = "alsa_output.pci-0000_01_00.1.hdmi-stereo-extra1";
+        let other_card = "alsa_output.pci-0000_08_00.1.hdmi-stereo";
+        assert!(!finds(device, same_card_other_port));
+        assert!(!finds(device, other_card));
+        assert!(finds(kind, same_card_other_port));
+        assert!(finds(kind, other_card));
+        assert!(!finds(kind, "alsa_output.pci-0000_06_00.6.analog-stereo"));
     }
 }

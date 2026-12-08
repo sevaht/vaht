@@ -31,4 +31,5 @@ pub mod commands;
 
 pub use arguments::{Arguments, Command};
 pub use backend::{Backend, Pactl, Sink};
+pub use pattern::PatternChoice;
 pub use watch::SinkWatch;

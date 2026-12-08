@@ -275,3 +275,25 @@ fn a_held_arrow_keeps_stepping_until_let_go() {
     let held = applied_y(&mut harness, &link);
     assert!((20..=40).contains(&held), "{held}");
 }
+
+#[test]
+fn adding_a_sink_offers_what_each_choice_finds_and_adds_its_pattern() {
+    let (mut app, _link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Add sink").click();
+    harness.run();
+    harness.get_by_label("Built-in Speakers").click();
+    harness.run();
+    harness.get_by_label("Only this device (1 connected now)");
+    harness
+        .get_by_label("Analog output of any internal sound card (1 connected now)")
+        .click();
+    harness.run();
+    // The new line's field, whose text shows on two of its nodes.
+    assert!(
+        harness
+            .query_all_by_value(r"alsa_output\.pci-.*\.analog-stereo")
+            .next()
+            .is_some()
+    );
+}

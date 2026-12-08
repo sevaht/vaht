@@ -138,13 +138,18 @@ impl<L: Link> OutputsApp<L> {
             }
             for sink in &self.sinks {
                 ui.menu_button(&sink.description, |ui| {
-                    if ui.button("Any device of this kind").clicked() {
-                        fields.audio.push(sink.kind_pattern());
-                        ui.close();
-                    }
-                    if ui.button("This device only").clicked() {
-                        fields.audio.push(sink.device_pattern());
-                        ui.close();
+                    for choice in sink.pattern_choices() {
+                        let found = select::matching(&self.sinks, &choice.pattern)
+                            .map_or(0, |found| found.len());
+                        let label = format!("{} ({found} connected now)", choice.label);
+                        if ui
+                            .button(label)
+                            .on_hover_text(format!("Adds the pattern {}", choice.pattern))
+                            .clicked()
+                        {
+                            fields.audio.push(choice.pattern);
+                            ui.close();
+                        }
                     }
                 });
             }
