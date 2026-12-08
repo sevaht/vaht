@@ -32,7 +32,9 @@
 //!
 //! Lookups are cached, misses too, until [`IconStore::forget`]. A store
 //! finding icons in the background then goes on showing what it had found
-//! until it has looked again, so nothing shown goes blank meanwhile.
+//! until it has looked again; and while it looks for an icon at a new size,
+//! it gives the one it has at another, which is resized as it is drawn. So
+//! nothing shown goes blank meanwhile.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -126,6 +128,53 @@ struct Background {
     forgotten_named: HashMap<NamedKey, Option<Icon>>,
     /// The same for applications' icons.
     forgotten_apps: HashMap<(String, u32), Option<Icon>>,
+}
+
+impl Background {
+    /// Returns what to give for `key`, an icon by name, while it is looked
+    /// up: what was found for it before everything was forgotten, else the
+    /// same icon at another size, among `found` and the forgotten.
+    fn named_meanwhile(
+        &self,
+        key: &NamedKey,
+        found: &HashMap<NamedKey, Option<Icon>>,
+    ) -> Option<Icon> {
+        if let Some(forgotten) = self.forgotten_named.get(key) {
+            return forgotten.clone();
+        }
+        let (name, _, own_directory) = key;
+        Self::largest(
+            found
+                .iter()
+                .chain(&self.forgotten_named)
+                .filter(|((other, _, directory), _)| other == name && directory == own_directory)
+                .map(|((_, size, _), icon)| (*size, icon)),
+        )
+    }
+
+    /// Returns what to give for `key`, an application's icon, while it is
+    /// looked up, as [`Self::named_meanwhile`] does.
+    fn app_meanwhile(&self, key: &(String, u32)) -> Option<Icon> {
+        if let Some(forgotten) = self.forgotten_apps.get(key) {
+            return forgotten.clone();
+        }
+        Self::largest(
+            self.apps
+                .iter()
+                .chain(&self.forgotten_apps)
+                .filter(|((app_id, _), _)| *app_id == key.0)
+                .map(|((_, size), icon)| (*size, icon)),
+        )
+    }
+
+    /// Returns the icon of the largest size among `sized` that has one: the
+    /// one that resizes best.
+    fn largest<'icon>(sized: impl Iterator<Item = (u32, &'icon Option<Icon>)>) -> Option<Icon> {
+        sized
+            .filter_map(|(size, icon)| Some((size, icon.as_ref()?)))
+            .max_by_key(|&(size, _)| size)
+            .map(|(_, icon)| icon.clone())
+    }
 }
 
 impl IconStore {
@@ -240,14 +289,14 @@ impl IconStore {
             if let Some(icon) = background.apps.get(&key) {
                 return icon.clone();
             }
-            let forgotten = background.forgotten_apps.get(&key).cloned().flatten();
+            let meanwhile = background.app_meanwhile(&key);
             if background.apps_asked.insert(key.clone()) {
                 // The worker is gone only while the store is dropped, when no answer is wanted.
                 let _ = background
                     .requests
                     .send(Request::App(background.generation, key));
             }
-            return forgotten;
+            return meanwhile;
         }
         let name = if let Some(name) = self.names_by_app_id.get(app_id) {
             name.clone()
@@ -285,14 +334,14 @@ impl IconStore {
             return icon.clone();
         }
         if let Some(background) = &mut self.background {
-            let forgotten = background.forgotten_named.get(&key).cloned().flatten();
+            let meanwhile = background.named_meanwhile(&key, &self.by_name);
             if background.asked.insert(key.clone()) {
                 // The worker is gone only while the store is dropped, when no answer is wanted.
                 let _ = background
                     .requests
                     .send(Request::Named(background.generation, key));
             }
-            return forgotten;
+            return meanwhile;
         }
         let icon = self.find_file(name, size, own_directory).and_then(|path| {
             Icon::load(&path, size)
@@ -954,6 +1003,34 @@ mod tests {
             found = await_icons(&mut store, &notified);
         }
         assert!(store.named("late", 20).is_some());
+    }
+
+    #[test]
+    fn a_background_store_gives_another_size_while_it_looks_for_a_new_one() {
+        let data = DataDirectory::new();
+        data.picture("pixmaps/editor.png", 64, Color::rgb(0, 255, 0));
+        data.file(
+            "applications/edit.desktop",
+            "[Desktop Entry]\nName=Edit\nIcon=editor\n",
+        );
+        let (notify, notified) = std::sync::mpsc::channel();
+        let notify = std::sync::Mutex::new(notify);
+        let mut store = data.store().in_background(move || {
+            let _ = notify.lock().expect("not poisoned").send(());
+        });
+        assert!(store.named("editor", 20).is_none());
+        assert!(store.app_icon("edit", 20).is_none());
+        while store.pending() > 0 {
+            await_icons(&mut store, &notified);
+        }
+        let size = |icon: Option<Icon>| icon.map(|icon| icon.size());
+        assert_eq!(size(store.named("editor", 40)), Some(20));
+        assert_eq!(size(store.app_icon("edit", 40)), Some(20));
+        while store.pending() > 0 {
+            await_icons(&mut store, &notified);
+        }
+        assert_eq!(size(store.named("editor", 40)), Some(40));
+        assert_eq!(size(store.app_icon("edit", 40)), Some(40));
     }
 
     #[test]
