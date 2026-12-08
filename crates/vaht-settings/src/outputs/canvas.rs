@@ -1,7 +1,7 @@
 //! The picture of the monitors: drawn to scale, fitted to the middle of the
 //! window, clicked to select and dragged to arrange.
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use vaht_settings_model::outputs::{Arrangement, Monitor};
 
 /// How tall the picture is, in points.
@@ -10,14 +10,16 @@ const HEIGHT: f32 = 260.0;
 /// The room left around the monitors, in points.
 const MARGIN: f32 = 24.0;
 
-/// The lines written on a monitor (its connector, its model, and whether it is
-/// primary or off): how far below its middle each is, and its text's size,
-/// both in points.
-const NAME_LINE: (f32, f32) = (-16.0, 15.0);
-/// See [`NAME_LINE`].
-const MODEL_LINE: (f32, f32) = (2.0, 12.0);
-/// See [`NAME_LINE`].
-const STATE_LINE: (f32, f32) = (18.0, 12.0);
+/// The size of a monitor's connector written on it, in points.
+const NAME_SIZE: f32 = 15.0;
+/// The size of the lines below it (its model, whether it is primary or off),
+/// in points.
+const DETAIL_SIZE: f32 = 12.0;
+/// The smallest text is made to fit a monitor, in points; lines that would
+/// need smaller are left out, the last first.
+const SMALLEST_SIZE: f32 = 8.0;
+/// The room kept between a monitor's lines and its edges, in points.
+const LABEL_PADDING: f32 = 4.0;
 
 /// The picture's state between frames.
 #[derive(Debug, Default)]
@@ -254,18 +256,54 @@ impl Canvas {
         } else {
             ""
         };
-        for (line, (offset, size)) in [
-            (monitor.connector(), NAME_LINE),
-            (monitor.description.model.as_str(), MODEL_LINE),
-            (state, STATE_LINE),
-        ] {
-            painter.text(
-                rect.center() + Vec2::new(0.0, offset),
-                Align2::CENTER_CENTER,
-                line,
-                FontId::proportional(size),
-                text,
-            );
+        let lines: Vec<(&str, f32)> = [
+            (monitor.connector(), NAME_SIZE),
+            (monitor.description.model.as_str(), DETAIL_SIZE),
+            (state, DETAIL_SIZE),
+        ]
+        .into_iter()
+        .filter(|(line, _)| !line.is_empty())
+        .collect();
+        Self::write_lines(&painter.with_clip_rect(rect), rect, &lines, text);
+    }
+
+    /// Writes `lines` (each with its size) in the middle of `rect`, as many
+    /// as fit, made smaller when they need to be.
+    fn write_lines(painter: &egui::Painter, rect: Rect, lines: &[(&str, f32)], color: Color32) {
+        let room = rect.shrink(LABEL_PADDING).size();
+        let galleys = |shown: &[(&str, f32)], fit: f32| -> Vec<_> {
+            shown
+                .iter()
+                .map(|&(line, size)| {
+                    painter.layout_no_wrap(line.to_owned(), FontId::proportional(size * fit), color)
+                })
+                .collect()
+        };
+        for count in (1..=lines.len()).rev() {
+            let shown = &lines[..count];
+            let natural = galleys(shown, 1.0);
+            let width = natural
+                .iter()
+                .map(|galley| galley.size().x)
+                .fold(0.0, f32::max);
+            let height: f32 = natural.iter().map(|galley| galley.size().y).sum();
+            let fit = (room.x / width).min(room.y / height).min(1.0);
+            let smallest = shown.iter().map(|&(_, size)| size).fold(f32::MAX, f32::min);
+            if fit * smallest < SMALLEST_SIZE && count > 1 {
+                continue;
+            }
+            let fitted = galleys(shown, fit);
+            let mut top = rect.center().y - height * fit / 2.0;
+            for galley in fitted {
+                let size = galley.size();
+                painter.galley(
+                    Pos2::new(rect.center().x - size.x / 2.0, top),
+                    galley,
+                    color,
+                );
+                top += size.y;
+            }
+            return;
         }
     }
 }

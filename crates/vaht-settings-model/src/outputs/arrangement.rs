@@ -413,12 +413,31 @@ impl Arrangement {
         self.reshape(connector, |setup| setup.transform = transform);
     }
 
-    /// Changes what `connector` covers with `change`, and closes up around it.
+    /// Changes what `connector` covers with `change`, and closes up around it:
+    /// each monitor past its right or bottom edge moves with that edge, so
+    /// every one stays on the side it was on.
     fn reshape(&mut self, connector: &str, change: impl FnOnce(&mut OutputArrangement)) {
-        if let Some(index) = self.index(connector) {
-            change(&mut self.monitors[index].setup);
-            self.settle();
+        let Some(index) = self.index(connector) else {
+            return;
+        };
+        let before = Self::area(&self.monitors[index]);
+        change(&mut self.monitors[index].setup);
+        let after = Self::area(&self.monitors[index]);
+        if self.monitors[index].setup.is_enabled {
+            let ends = [0, 1].map(|axis| before.position[axis] + before.size[axis]);
+            let growth = [0, 1].map(|axis| after.size[axis] - before.size[axis]);
+            for (other, monitor) in self.monitors.iter_mut().enumerate() {
+                if other == index || !monitor.setup.is_enabled {
+                    continue;
+                }
+                for axis in [0, 1] {
+                    if monitor.setup.position[axis] >= ends[axis] {
+                        monitor.setup.position[axis] += growth[axis];
+                    }
+                }
+            }
         }
+        self.settle();
     }
 
     /// Returns where the monitor on `connector` is in the list.

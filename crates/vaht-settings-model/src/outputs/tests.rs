@@ -75,6 +75,32 @@ fn a_monitor_that_changes_size_leaves_no_gap_and_no_overlap() {
 }
 
 #[test]
+fn a_monitor_that_grows_keeps_the_others_on_the_side_they_were() {
+    let four_k = ModeDescription {
+        width: 3840,
+        height: 2160,
+        refresh_millihertz: 60_000,
+    };
+    let mut arrangement = pair();
+    arrangement.set_mode("A", four_k);
+    assert_eq!(
+        positions(&arrangement),
+        [[0, 0], [3840, 0]],
+        "still right of A"
+    );
+    arrangement.set_mode("A", MODE);
+    assert_eq!(positions(&arrangement), [[0, 0], [1920, 0]]);
+    let mut arrangement = pair();
+    arrangement.move_to("B", [0, 1080]);
+    arrangement.set_mode("A", four_k);
+    assert_eq!(
+        positions(&arrangement),
+        [[0, 0], [0, 2160]],
+        "still below A"
+    );
+}
+
+#[test]
 fn turning_a_monitor_off_moves_the_primary_place_and_the_last_stays_on() {
     let mut arrangement = pair();
     arrangement.set_enabled("A", false);
