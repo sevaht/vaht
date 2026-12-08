@@ -9,7 +9,8 @@ use smithay::utils::{Logical, Point};
 
 use super::Compositor;
 use crate::config::{
-    CycleOrder, SettingChange, TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction,
+    CycleOrder, Looks, SettingChange, TaskbarAction, TaskbarOutput, WindowCycle,
+    WindowManagerAction,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::layers::OutputLayers;
@@ -17,7 +18,7 @@ use crate::outputs::Outputs;
 use crate::scene::PointerTarget;
 use crate::taskbar::TaskbarHit;
 use crate::tray::TrayAction;
-use crate::window_manager::{OutputArea, OutputAreas, WorkspaceTarget};
+use crate::window_manager::{FrameLook, OutputArea, OutputAreas, WorkspaceTarget};
 
 impl Compositor {
     /// Returns the parts of each output windows can be placed in: all of
@@ -26,13 +27,16 @@ impl Compositor {
         let area_of = |output: &Output| {
             let whole = Outputs::geometry(output);
             let usable = OutputLayers::new(output, whole).usable_area();
+            let look = Self::frame_look_on(&self.config.looks, output);
             let usable = match self.taskbars.on_output(&output.name()) {
-                Some(taskbar) => {
-                    taskbar.reserve(usable, whole, self.config.style.metrics().taskbar_height)
-                }
+                Some(taskbar) => taskbar.reserve(usable, whole, look.metrics.taskbar_height),
                 None => usable,
             };
-            OutputArea { whole, usable }
+            OutputArea {
+                whole,
+                usable,
+                look,
+            }
         };
         OutputAreas::new(
             area_of(self.outputs.primary()),
@@ -44,6 +48,15 @@ impl Compositor {
                 .map(Output::name)
                 .collect(),
         )
+    }
+
+    /// Returns how frames look on `output`.
+    fn frame_look_on(looks: &Looks, output: &Output) -> FrameLook {
+        let id = looks.id_on(&output.name());
+        FrameLook {
+            id,
+            metrics: looks.style(id).metrics(),
+        }
     }
 
     /// Puts a taskbar on each output that has one by the settings, for the output areas about to be worked out.
@@ -89,7 +102,7 @@ impl Compositor {
             TaskbarOutput::Connector(connector) => return Some(connector.clone()),
             TaskbarOutput::Target(head) => *head,
         };
-        let areas = Self::bare_output_areas(&self.outputs);
+        let areas = Self::bare_output_areas(&self.outputs, &self.config.looks);
         let from = areas.at(Outputs::geometry(self.taskbar_output()).loc);
         let to = areas.target(from, head)?;
         std::iter::once(self.outputs.primary())
@@ -99,12 +112,13 @@ impl Compositor {
     }
 
     /// Returns each of `outputs` whole, before panels take any of it.
-    pub(crate) fn bare_output_areas(outputs: &Outputs) -> OutputAreas {
+    pub(crate) fn bare_output_areas(outputs: &Outputs, looks: &Looks) -> OutputAreas {
         let area_of = |output: &Output| {
             let whole = Outputs::geometry(output);
             OutputArea {
                 whole,
                 usable: whole,
+                look: Self::frame_look_on(looks, output),
             }
         };
         OutputAreas::new(

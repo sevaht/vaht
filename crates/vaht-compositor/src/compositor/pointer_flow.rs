@@ -241,11 +241,10 @@ impl Compositor {
                     let keep_open =
                         button == button_codes::MIDDLE || self.held_modifiers().has_shift();
                     let snapshot = self.menus.snapshot();
-                    let chosen = self.menus.release(
-                        location,
-                        (&self.config.style, &mut self.typesetter),
-                        keep_open,
-                    );
+                    let style = self.config.looks.style(self.menu_look());
+                    let chosen =
+                        self.menus
+                            .release(location, (style, &mut self.typesetter), keep_open);
                     self.finish_menu_choice(chosen, snapshot);
                 }
                 // Opened after the menus above took this release, or it would

@@ -128,8 +128,8 @@ impl Compositor {
         self.menus.set_search(config.settings.menus.search);
         self.window_manager.apply_settings(&config.settings);
         self.taskbars.apply(&config.settings.taskbar);
-        if config.style != self.config.style {
-            self.window_manager.restyle(config.style.metrics());
+        if config.looks != self.config.looks {
+            self.window_manager.repaint_frames();
             for taskbar in self.taskbars.iter_mut() {
                 taskbar.invalidate();
             }
@@ -148,6 +148,8 @@ impl Compositor {
         self.forget_desktop_entries();
         self.input.bindings_changed(&config.bindings);
         self.config = config;
+        // The windows take the sizes of the styles as they are now.
+        self.refresh_output_area();
         self.warm_fonts();
         self.warm_menu_icons();
         self.follow_session_settings(&session_before);

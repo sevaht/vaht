@@ -5,9 +5,12 @@ use std::collections::HashMap;
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
+use vaht_ui::style::MenuMetrics;
 
 use super::Compositor;
-use crate::config::{InferredIcon, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile};
+use crate::config::{
+    InferredIcon, LookId, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
+};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::menu::{
@@ -51,7 +54,10 @@ impl Compositor {
                 &snapshot.path,
                 &snapshot.moved,
                 snapshot.bounds,
-                (&self.config.style, &mut self.typesetter),
+                (
+                    self.config.looks.style(self.look_at(snapshot.at.to_f64())),
+                    &mut self.typesetter,
+                ),
             );
         }
         self.schedule_render();
@@ -99,7 +105,10 @@ impl Compositor {
             model,
             at,
             bounds,
-            (&self.config.style, &mut self.typesetter),
+            (
+                self.config.looks.style(self.look_at(at.to_f64())),
+                &mut self.typesetter,
+            ),
         );
         self.menus.mark_opened_by(request.clone(), window);
         true
@@ -135,7 +144,11 @@ impl Compositor {
         )
         .with_style_options(
             crate::config::options::OptionLibrary::new(self.config_state.source.directory())
-                .listed(&self.config.style),
+                .listed(
+                    self.config
+                        .looks
+                        .style(self.look_at(self.pointer_location())),
+                ),
         )
         .with_window_icons(icons)
         .with_outputs({
@@ -220,13 +233,29 @@ impl Compositor {
                 }
             }
         };
-        if self
-            .menus
-            .fill_pipe(number, model, (&self.config.style, &mut self.typesetter))
-        {
+        if self.menus.fill_pipe(
+            number,
+            model,
+            (
+                self.config.looks.style(self.menu_look()),
+                &mut self.typesetter,
+            ),
+        ) {
             tracing::debug!(number, "pipe menu filled");
             self.schedule_render();
         }
+    }
+
+    /// Returns which look the open menus are drawn with: the one where they
+    /// opened.
+    pub(crate) fn menu_look(&self) -> LookId {
+        self.look_at(self.menus.bounds().loc.to_f64())
+    }
+
+    /// Returns the sizes of menus on the output the pointer is on.
+    fn menu_metrics_at_pointer(&self) -> MenuMetrics {
+        let look = self.look_at(self.pointer_location());
+        self.config.looks.style(look).metrics().menu
     }
 
     /// Returns each placed window's icon at the size a menu item shows it;
@@ -235,7 +264,7 @@ impl Compositor {
         if !self.config.settings.menus.icons || !self.config.settings.menus.window_icons {
             return HashMap::new();
         }
-        let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
+        let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at_pointer().item_height);
         self.window_manager
             .windows_top_down()
             .filter_map(|window| Some((window.id(), window.icon_in(&mut self.icons, size)?)))
@@ -253,7 +282,7 @@ impl Compositor {
         if !self.config.settings.menus.icons {
             return HashMap::new();
         }
-        let size = vaht_ui::WidgetIcon::side(self.config.style.metrics().menu.item_height);
+        let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at_pointer().item_height);
         let directory = self.config_state.source.directory();
         let mut found: HashMap<String, vaht_ui::Icon> = self
             .config
@@ -286,8 +315,10 @@ impl Compositor {
     /// Opens the submenu of the item highlighted in the last menu: the
     /// pointer has rested on it.
     pub(crate) fn open_highlighted_submenu(&mut self) {
-        self.menus
-            .open_highlighted_submenu((&self.config.style, &mut self.typesetter));
+        self.menus.open_highlighted_submenu((
+            self.config.looks.style(self.menu_look()),
+            &mut self.typesetter,
+        ));
         self.start_pipe_menu();
         self.schedule_render();
     }
@@ -305,7 +336,10 @@ impl Compositor {
             model,
             menu.at,
             bounds,
-            (&self.config.style, &mut self.typesetter),
+            (
+                self.config.looks.style(self.look_at(menu.at.to_f64())),
+                &mut self.typesetter,
+            ),
         );
         self.schedule_render();
     }
@@ -348,7 +382,10 @@ impl Compositor {
             model,
             at,
             bounds,
-            (&self.config.style, &mut self.typesetter),
+            (
+                self.config.looks.style(self.look_at(at.to_f64())),
+                &mut self.typesetter,
+            ),
         );
         self.schedule_render();
     }

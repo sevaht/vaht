@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, run};
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR};
 
 /// Settings that choose the style `mine`.
@@ -287,4 +287,38 @@ fn editing_a_choice_file_in_the_library_restyles_the_open_windows() {
     vaht.wait_for_logged("configuration reloaded", reloads + 1);
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     assert_eq!(color, [255, 255, 0]);
+}
+
+#[test]
+fn an_output_with_a_style_of_its_own_gives_it_to_the_windows_on_it() {
+    let settings = "style = \"mine\"\n[outputs.HEADLESS-2]\nstyle = \"other\"\n";
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[
+            ("settings.toml", settings.as_bytes()),
+            ("styles/mine.toml", style("#ff00ff", 30, 1).as_bytes()),
+            ("styles/other.toml", style("#00ffff", 18, 1).as_bytes()),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let titlebar = |client: &mut TestClient, output: &str| {
+        titlebar_above_content(&client.screenshot_of(output), [0, 0, 0])
+    };
+    assert_eq!(
+        titlebar(&mut client, "HEADLESS-1"),
+        ([0xff, 0x00, 0xff], 30)
+    );
+    run(&vaht, &["send-to-output", "2"]);
+    assert_eq!(
+        titlebar(&mut client, "HEADLESS-2"),
+        ([0x00, 0xff, 0xff], 18)
+    );
+    run(&vaht, &["send-to-output", "1"]);
+    assert_eq!(
+        titlebar(&mut client, "HEADLESS-1"),
+        ([0xff, 0x00, 0xff], 30),
+        "and back"
+    );
 }

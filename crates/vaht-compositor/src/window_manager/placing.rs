@@ -67,7 +67,7 @@ impl WindowManager {
         };
         let outer = Rectangle::new(corner, size);
         if let Some(window) = self.window_mut(id) {
-            window.place_initially(outer);
+            window.place_initially(outer, output.look);
             // A program that asks to open maximized (or fullscreen) is
             // placed so before it has a size or has said who draws its
             // frame; now that it has, it fills the area again, not the size

@@ -12,7 +12,7 @@ use std::num::NonZeroUsize;
 
 use smithay::utils::{Logical, Point};
 
-use super::window::{Area, Direction, OutputArea};
+use super::window::{Area, Direction, FrameLook, OutputArea};
 
 /// Which output `send-to-output` sends a window to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +75,12 @@ impl OutputAreas {
     #[cfg(test)]
     pub(crate) const fn primary(&self) -> OutputArea {
         self.primary
+    }
+
+    /// Returns how frames look on the primary output, as a window's does
+    /// before it is placed.
+    pub(crate) const fn primary_look(&self) -> FrameLook {
+        self.primary.look
     }
 
     /// Returns every output's areas, the primary output's first.
@@ -230,6 +236,7 @@ mod tests {
         OutputArea {
             whole,
             usable: whole,
+            look: FrameLook::test(),
         }
     }
 
@@ -246,6 +253,7 @@ mod tests {
             OutputArea {
                 whole,
                 usable: whole,
+                look: FrameLook::test(),
             }
         };
         let areas = [

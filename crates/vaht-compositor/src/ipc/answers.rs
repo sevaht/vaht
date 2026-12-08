@@ -196,7 +196,7 @@ impl Compositor {
             files: self.config_file_infos(),
             styles: StyleFile::available(directory),
             style_options: OptionLibrary::new(directory)
-                .listed(&self.config.style)
+                .listed(self.config.style())
                 .into_iter()
                 .map(|option| StyleOptionChoice {
                     name: option.name,

@@ -23,3 +23,10 @@ pub(crate) fn config(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
     assert!(output.status.success(), "{output:?}");
     String::from_utf8(output.stdout).expect("a command's output is UTF-8")
 }
+
+/// Runs the command `command` in `vaht`, as `vaht run` does, and waits
+/// until it is carried out.
+pub(crate) fn run(vaht: &HeadlessVaht, command: &[&str]) {
+    let output = message(vaht, &[&["run"], command].concat());
+    assert!(output.status.success(), "{command:?}: {output:?}");
+}

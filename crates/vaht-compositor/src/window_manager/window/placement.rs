@@ -14,8 +14,10 @@
 use std::fmt;
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
+use vaht_ui::style::Metrics;
 
 use super::client::PlacementKind;
+use crate::config::LookId;
 
 /// An area in global logical coordinates.
 pub(crate) type Area = Rectangle<i32, Logical>;
@@ -28,6 +30,42 @@ pub(crate) struct OutputArea {
     /// What panels such as the taskbar leave free: where windows are
     /// maximized and tiled.
     pub(crate) usable: Area,
+    /// How the frames of the windows on it look.
+    pub(crate) look: FrameLook,
+}
+
+/// How a window's frame looks: which style draws it, and the sizes that gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameLook {
+    /// The style, among the configuration's looks.
+    pub(crate) id: LookId,
+    /// That style's sizes, kept so that laying out never works them out.
+    pub(crate) metrics: Metrics,
+}
+
+#[cfg(test)]
+impl FrameLook {
+    /// A titlebar 20 pixels tall, lines 1 pixel wide and a handle 1 tall.
+    pub(crate) fn test() -> Self {
+        Self {
+            id: LookId::default(),
+            metrics: Metrics {
+                titlebar_height: 20,
+                border_width: 1,
+                handle_height: 1,
+                taskbar_height: 20,
+                frame_corners: vaht_ui::CornerRadii::SQUARE,
+                menu: vaht_ui::style::MenuMetrics {
+                    title_height: 20,
+                    item_height: 20,
+                    border_width: 1,
+                    corners: vaht_ui::CornerRadii::SQUARE,
+                    bullet: vaht_ui::style::Bullet::Triangle,
+                    bullet_side: vaht_ui::MarkSide::Right,
+                },
+            },
+        }
+    }
 }
 
 /// Where a window is.

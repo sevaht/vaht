@@ -72,10 +72,12 @@ impl Compositor {
         }
     }
 
-    /// Has the typesetter lay text out once in each typeface the style
-    /// uses, so the first of each is not paid for by a frame or a tooltip.
+    /// Has the typesetter lay text out once in each typeface the styles
+    /// use, so the first of each is not paid for by a frame or a tooltip.
     pub(crate) fn warm_fonts(&mut self) {
-        self.typesetter.warm(&self.config.style.fonts());
+        for style in self.config.looks.styles() {
+            self.typesetter.warm(&style.fonts());
+        }
     }
 
     /// Has the store start finding the icons the menus show, so they are

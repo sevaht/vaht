@@ -35,7 +35,9 @@ pub(crate) use exemptions::{Exemption, Exemptions};
 pub(crate) use frame::{
     Frame, FrameGeometry, FramePart, FrameShape, GripSide, OuterLines, TitlebarButton,
 };
-pub(crate) use placement::{Area, Axes, Direction, OutputArea, Placement, SnapStep, TileCell};
+pub(crate) use placement::{
+    Area, Axes, Direction, FrameLook, OutputArea, Placement, SnapStep, TileCell,
+};
 pub(crate) use resize::{HorizontalEdge, ResizeAnchor, ResizeEdges, SizeLimits, VerticalEdge};
 pub(crate) use titlebar_buttons::{TitlebarArrangement, TitlebarButtons};
 
@@ -203,6 +205,8 @@ pub(crate) struct Window {
     exemptions: Exemptions,
     /// Whether it has borders while maximized along both axes.
     maximized_borders: MaximizedBorders,
+    /// Whether its frame has the style's handle.
+    handle: FrameHandle,
     /// Counts the window while it exists.
     _tracked: Tracked,
 }
@@ -216,6 +220,26 @@ pub(crate) struct Dialog {
     /// Whether it keeps the focus from its parent while shown (a modal
     /// dialog).
     pub(crate) is_modal: bool,
+}
+
+/// Whether a window's frame has the style's handle along its bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FrameHandle {
+    /// The frame has it, as tall as the style says.
+    Shown,
+    /// The frame ends below the content.
+    Hidden,
+}
+
+impl FrameHandle {
+    /// Returns what the setting `handle` asks for.
+    pub(crate) const fn of_setting(has_handle: bool) -> Self {
+        if has_handle {
+            Self::Shown
+        } else {
+            Self::Hidden
+        }
+    }
 }
 
 /// Whether a window has borders while it is maximized along both axes.
@@ -265,6 +289,7 @@ impl Window {
             dialog: None,
             exemptions: Exemptions::default(),
             maximized_borders: MaximizedBorders::Shown,
+            handle: FrameHandle::Shown,
             _tracked: ledger.track(ResourceKind::Window),
         }
     }
@@ -410,13 +435,16 @@ impl Window {
             }
     }
 
-    /// Returns how the window's frame looks when placed as `placement`.
+    /// Returns the sizes and outer lines of the window's frame when placed as `placement`.
     ///
     /// It is the style's own or, if the window is maximized along both axes
     /// and its borders are hidden then, with no lines along its outer edges
     /// and square corners.
-    fn frame_look(&self, placement: &Placement) -> (Metrics, OuterLines) {
-        let metrics = self.frame.metrics();
+    fn drawn_sizes(&self, placement: &Placement) -> (Metrics, OuterLines) {
+        let mut metrics = self.frame.look().metrics;
+        if self.handle == FrameHandle::Hidden {
+            metrics.handle_height = 0;
+        }
         if self.maximized_borders == MaximizedBorders::Hidden && placement.is_fully_maximized() {
             (
                 Metrics {
@@ -441,7 +469,7 @@ impl Window {
     /// placed as `placement`) covers `outer`.
     fn content_within(&self, outer: Area, placement: &Placement) -> Area {
         if self.is_framed_when(placement) {
-            let (metrics, outer_lines) = self.frame_look(placement);
+            let (metrics, outer_lines) = self.drawn_sizes(placement);
             FrameGeometry::content_within(outer, metrics, outer_lines)
         } else {
             outer
@@ -476,7 +504,7 @@ impl Window {
         } else {
             FrameShape::Shaded
         };
-        let (metrics, outer_lines) = self.frame_look(&self.placement);
+        let (metrics, outer_lines) = self.drawn_sizes(&self.placement);
         FrameGeometry::around(self.content_area(), metrics, shape, outer_lines)
     }
 
@@ -525,9 +553,17 @@ impl Window {
         self.frame.invalidate();
     }
 
-    /// Sizes the frame by `metrics` and paints it again: its style changed.
-    pub(crate) fn restyle(&mut self, metrics: Metrics) {
-        self.frame.restyle(metrics);
+    /// Draws and sizes the frame as `look`, if it is not so already.
+    pub(crate) fn adopt_look(&mut self, look: FrameLook) {
+        self.frame.adopt(look);
+    }
+
+    /// Gives its frame the style's handle, or leaves it out.
+    pub(crate) fn set_handle(&mut self, handle: FrameHandle) {
+        if self.handle != handle {
+            self.handle = handle;
+            self.invalidate_frame();
+        }
     }
 
     /// Paints the frame if anything changed.
@@ -575,7 +611,8 @@ impl Window {
 
     /// Puts the window where it first goes: its frame at `outer`. If that
     /// is not its size, the client is asked for the content size that fits.
-    pub(crate) fn place_initially(&mut self, outer: Area) {
+    pub(crate) fn place_initially(&mut self, outer: Area, look: FrameLook) {
+        self.adopt_look(look);
         let content = self.content_within(outer, &self.placement);
         self.location = content.loc;
         if content.size != self.content_area().size {
@@ -596,6 +633,7 @@ impl Window {
             | Placement::Tiled { .. }
             | Placement::Fullscreen { .. } => placement.area(current, output.usable, output.whole),
         };
+        self.adopt_look(output.look);
         let content = self.content_within(outer, &placement);
         tracing::debug!(window = %self.id, ?placement, "placed");
         self.drag = None;
@@ -794,7 +832,7 @@ impl Window {
         Some(if self.has_frame() {
             FrameGeometry::around(
                 content,
-                self.frame.metrics(),
+                self.drawn_sizes(&Placement::Floating).0,
                 FrameShape::Open,
                 OuterLines::Shown,
             )

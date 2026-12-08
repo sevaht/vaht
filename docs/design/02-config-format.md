@@ -1377,6 +1377,22 @@ window shows them with the rest.
 - The settings are the same ones a file sets, so `set-setting`, `save-settings`
   and `settings.toml` need no knowledge of the list.
 
+### 10.4 Looks: a style for particular outputs
+
+`style` and `style_options` apply to every output. `[outputs.<connector>]`
+gives one output its own `style` and `style_options`, which replace both: a
+style left out there is `default`, not the common one.
+
+Everything vaht draws on an output has that output's look. A window has the
+look of the output showing the most of it, and takes that style's sizes with
+its colors: its content stays where it is while its frame changes around it,
+and a maximized or tiled window is fitted again. vaht's dialogs, which are
+separate programs, use the common style.
+
+Each distinct choice is read once, when the configuration is applied
+(`config/looks.rs`); each output's area carries its look's identity and sizes
+(`OutputArea::look`), which a window keeps while it is there.
+
 ### 10.5 Options: choices a style lets people make
 
 A style can offer named choices, such as a color palette or a size, so one file

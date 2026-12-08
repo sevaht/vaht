@@ -19,7 +19,6 @@ use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Size};
 use vaht_ui::WallpaperFit;
-use vaht_ui::style::Metrics;
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{
@@ -32,6 +31,7 @@ pub(crate) use self::taskbar::{
     TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WidthPercent,
     WindowListScope,
 };
+use super::LookChoice;
 use crate::input_emulation::InputEmulationSettings;
 use crate::session_environment::ActivationUpdate;
 use crate::window_manager::{
@@ -51,6 +51,9 @@ pub(crate) struct Settings {
     /// option, such as `{ scheme = "blue" }`; an option left out has its
     /// default choice.
     pub(crate) style_options: BTreeMap<String, String>,
+    /// The outputs, by connector, with a style and options of their own:
+    /// `[outputs.HDMI-A-1]`.
+    pub(crate) outputs: BTreeMap<String, LookChoice>,
     /// The taskbar's settings: whether it is on, its edge and rows, and what it holds.
     pub(crate) taskbar: TaskbarSettings,
     /// How windows behave and look.
@@ -83,6 +86,16 @@ pub(crate) struct Settings {
     pub(crate) ipc: IpcSettings,
     /// How big the log file may grow, and how many are kept.
     pub(crate) logging: LoggingSettings,
+}
+
+impl Settings {
+    /// Returns the look of every output without one of its own.
+    pub(crate) fn common_look(&self) -> LookChoice {
+        LookChoice {
+            style: self.style.clone(),
+            style_options: self.style_options.clone(),
+        }
+    }
 }
 
 impl Settings {
@@ -384,21 +397,6 @@ pub(crate) struct FrameSettings {
     /// There is nothing at the screen's edge to press by mistake, and the
     /// edge, thrown at with the pointer, reaches the window's content.
     pub(crate) hide_outer_borders_when_maximized: bool,
-}
-
-impl FrameSettings {
-    /// Returns the style's frame sizes as frames with these settings take
-    /// them: without a handle unless they show one.
-    pub(crate) const fn frame_metrics(&self, style: Metrics) -> Metrics {
-        if self.handle {
-            style
-        } else {
-            Metrics {
-                handle_height: 0,
-                ..style
-            }
-        }
-    }
 }
 
 impl Default for FrameSettings {

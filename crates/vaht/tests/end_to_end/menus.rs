@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, run};
 use vaht_test_support::{
     BUTTON_LEFT, BUTTON_RIGHT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys, solid_png,
     wait_for_file,
@@ -149,7 +149,7 @@ fn the_pointer_starts_in_the_middle_of_the_screen() {
     let files = tempfile::tempdir().expect("a temporary directory");
     let (vaht, mut client) = start(&files.path().join("touched"));
     // A menu opens at the pointer, so where it opens is where the pointer is.
-    run(&vaht, "root-menu");
+    run(&vaht, &["root-menu"]);
     let opened = client.screenshot();
     let (x, y) = (960, 540);
     let first_item = (
@@ -237,16 +237,6 @@ fn has_a_focused_window(vaht: &HeadlessVaht) -> bool {
     windows.iter().any(|window| window.is_focused)
 }
 
-/// Runs `vaht run <command>` on `vaht`.
-fn run(vaht: &HeadlessVaht, command: &str) {
-    let status = std::process::Command::new(EXECUTABLE)
-        .args(["run", command])
-        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .status()
-        .expect("vaht runs");
-    assert!(status.success(), "{command}");
-}
-
 #[test]
 fn opening_a_menu_from_the_desktop_lets_go_of_the_focus_as_a_click_there_does() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
@@ -267,7 +257,7 @@ fn a_style_option_changed_from_the_menu_leaves_the_windows_unfocused_while_it_st
     client.open_windows(1);
     client.click(1500, 900, BUTTON_RIGHT);
     assert!(!has_a_focused_window(&vaht), "the menu is up");
-    run(&vaht, "set-setting style_options.palette blue");
+    run(&vaht, &["set-setting", "style_options.palette", "blue"]);
     assert!(
         !has_a_focused_window(&vaht),
         "the reload did not hand the focus back to a window"
@@ -281,7 +271,7 @@ fn changing_a_style_option_does_not_give_the_focus_to_a_window_when_none_had_it(
     client.open_windows(1);
     client.click(1500, 900, BUTTON_LEFT);
     assert!(!has_a_focused_window(&vaht), "nothing has the focus");
-    run(&vaht, "set-setting style_options.palette blue");
+    run(&vaht, &["set-setting", "style_options.palette", "blue"]);
     assert!(
         !has_a_focused_window(&vaht),
         "the reload left nothing focused"

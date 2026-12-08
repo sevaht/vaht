@@ -4,6 +4,10 @@
 # The style (colors, fonts, textures): styles/<name>.toml in this directory,
 # or in /usr/share/vaht/styles. Without it, `default`, the default style.
 # style = "name"
+# An output, by connector, can have a style and options of its own:
+# [outputs.HDMI-A-1]
+# style = "name"
+# style_options = { palette = "red" }
 
 [focus]
 # click: a window takes focus when clicked. sloppy: when the pointer

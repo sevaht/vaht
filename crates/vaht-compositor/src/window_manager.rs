@@ -25,8 +25,7 @@ mod windows;
 mod workspaces;
 
 use smithay::utils::{Logical, Point};
-use vaht_ui::style::Metrics;
-use vaht_ui::{IconStore, Style, Typesetter, WidgetIcon};
+use vaht_ui::{IconStore, Typesetter, WidgetIcon};
 
 pub(crate) use self::arrange::ArrangeStyle;
 use self::focus::Focus;
@@ -39,15 +38,16 @@ pub(crate) use self::window::Exemption;
 pub use self::window::WindowId;
 pub(crate) use self::window::{
     Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Ending, Frame, FrameGeometry,
-    FramePart, GripSide, HorizontalEdge, MaximizedBorders, OutputArea, Placement, PlacementKind,
-    RequestedState, ResizeEdges, ResizeStyle, SizeLimits, SnapStep, TileCell, TitlebarArrangement,
-    TitlebarButton, TitlebarButtons, VerticalEdge, Window, WindowAlpha, WindowDrag,
+    FrameHandle, FrameLook, FramePart, GripSide, HorizontalEdge, MaximizedBorders, OutputArea,
+    Placement, PlacementKind, RequestedState, ResizeEdges, ResizeStyle, SizeLimits, SnapStep,
+    TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons, VerticalEdge, Window,
+    WindowAlpha, WindowDrag,
 };
 pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
 use self::workspaces::Workspaces;
 pub(crate) use self::workspaces::{Workspace, WorkspaceTarget};
-use crate::config::{Config, FrameSettings, Settings, SnapSettings, WindowManagerAction};
+use crate::config::{Config, FrameSettings, Looks, Settings, SnapSettings, WindowManagerAction};
 use crate::resources::ResourceLedger;
 
 mod dragging;
@@ -129,13 +129,8 @@ pub(crate) struct WindowManager {
     hovered_titlebar: Option<WindowId>,
     /// Where windows can be placed on each output.
     outputs: OutputAreas,
-    /// The style's frame sizes.
-    style_metrics: Metrics,
     /// What frames show, from the settings.
     frame: FrameSettings,
-    /// The frame sizes windows are laid out by: the style's, as `frame`
-    /// takes them.
-    metrics: Metrics,
     /// How a resize by hand is shown, from the settings.
     resize_style: ResizeStyle,
     /// How opaque windows are unless `set-alpha` says, from the settings.
@@ -159,9 +154,8 @@ impl WindowManager {
     const OWN_DIALOGS: [&'static str; 3] = ["vaht-run", "vaht-command", "vaht-title"];
 
     /// Creates a window manager with no windows, its workspaces and frames
-    /// as `settings` say, placing windows on `output` with frames sized by
-    /// the style's `metrics`.
-    pub(crate) fn new(settings: &Settings, outputs: OutputAreas, metrics: Metrics) -> Self {
+    /// as `settings` say, placing windows on `outputs`.
+    pub(crate) fn new(settings: &Settings, outputs: OutputAreas) -> Self {
         let frame = settings.windows.frame.clone();
         Self {
             windows: Windows::default(),
@@ -171,8 +165,6 @@ impl WindowManager {
             held_titlebar: None,
             hovered_titlebar: None,
             outputs,
-            style_metrics: metrics,
-            metrics: frame.frame_metrics(metrics),
             frame,
             resize_style: Self::resize_style(settings),
             default_alpha: settings.windows.alpha(),
@@ -310,7 +302,7 @@ impl WindowManager {
     ) -> WindowId {
         let frame = Frame::new(
             settings.windows.frame.titlebar_buttons.clone(),
-            self.metrics,
+            self.outputs.primary_look(),
             ledger,
         );
         let id = self.windows.insert(frame, workspace, ledger);
@@ -318,6 +310,7 @@ impl WindowManager {
             window.set_maximized_borders(MaximizedBorders::of_setting(
                 settings.windows.frame.hide_outer_borders_when_maximized,
             ));
+            window.set_handle(FrameHandle::of_setting(settings.windows.frame.handle));
         }
         tracing::debug!(window = %id, "window opened");
         if is_focused {
@@ -570,13 +563,15 @@ impl WindowManager {
             window.set_maximized_borders(MaximizedBorders::of_setting(
                 settings.windows.frame.hide_outer_borders_when_maximized,
             ));
+            window.set_handle(FrameHandle::of_setting(settings.windows.frame.handle));
         }
         self.resize_style = Self::resize_style(settings);
         self.default_alpha = settings.windows.alpha();
         self.snapping = settings.windows.snapping.clone();
         if settings.windows.frame != self.frame {
             self.frame = settings.windows.frame.clone();
-            self.restyle(self.style_metrics);
+            self.repaint_frames();
+            self.refit_placed_windows();
         }
         // A window is chosen to focus only where the focused one was taken
         // away (its workspace went); a reload never gives focus to a window
@@ -595,32 +590,39 @@ impl WindowManager {
         }
         self.outputs = outputs;
         self.refit_placed_windows();
+        self.adopt_looks();
     }
 
-    /// Lays windows out with frames sized by `metrics` from now on, and
-    /// paints every frame again: the style changed. A floating window's
-    /// content stays where it is; the others are placed again.
-    pub(crate) fn restyle(&mut self, metrics: Metrics) {
-        self.style_metrics = metrics;
-        self.metrics = self.frame.frame_metrics(metrics);
+    /// Paints every frame again, as when a style changed.
+    pub(crate) fn repaint_frames(&mut self) {
         for window in self.windows.iter_mut() {
-            window.restyle(self.metrics);
+            window.invalidate_frame();
         }
-        self.refit_placed_windows();
+        self.is_redraw_needed = true;
     }
 
-    /// Paints every window's frame that changed.
+    /// Gives each window the look of the output showing most of it, which a
+    /// window moved by hand may have left behind.
+    pub(crate) fn adopt_looks(&mut self) {
+        for window in self.windows.iter_mut().filter(|window| window.is_placed()) {
+            window.adopt_look(self.outputs.for_area(window.content_area()).look);
+        }
+    }
+
+    /// Paints every window's frame that changed, each with its style among
+    /// `looks`.
     pub(crate) fn paint_frames(
         &mut self,
-        style: &Style,
+        looks: &Looks,
         (typesetter, icons): (&mut Typesetter, &mut IconStore),
     ) {
-        let metrics = self.metrics;
-        let icon_size = WidgetIcon::side(metrics.titlebar_height);
-        let shows_icons = self.frame.icon && icon_size > 0;
+        self.adopt_looks();
         for window in self.windows.iter_mut() {
+            let look = window.frame().look();
+            let icon_size = WidgetIcon::side(look.metrics.titlebar_height);
+            let shows_icons = self.frame.icon && icon_size > 0;
             window.show_frame_icon(shows_icons.then_some(&mut *icons), icon_size);
-            window.paint_frame(style, typesetter);
+            window.paint_frame(looks.style(look.id), typesetter);
         }
     }
 
@@ -733,24 +735,10 @@ mod tests {
     use smithay::utils::Rectangle;
 
     use super::*;
-    use crate::config::{Action, Rules};
+    use vaht_ui::Style;
+    use vaht_ui::style::Metrics;
 
-    /// A titlebar 20 pixels tall, lines 1 pixel wide and a handle 1 tall.
-    const METRICS: Metrics = Metrics {
-        titlebar_height: 20,
-        border_width: 1,
-        handle_height: 1,
-        taskbar_height: 20,
-        frame_corners: vaht_ui::CornerRadii::SQUARE,
-        menu: vaht_ui::style::MenuMetrics {
-            title_height: 20,
-            item_height: 20,
-            border_width: 1,
-            corners: vaht_ui::CornerRadii::SQUARE,
-            bullet: vaht_ui::style::Bullet::Triangle,
-            bullet_side: vaht_ui::MarkSide::Right,
-        },
-    };
+    use crate::config::{Action, Rules};
 
     /// A 1920 × 1080 output, `panel` pixels of it at the bottom taken by a
     /// panel.
@@ -758,7 +746,11 @@ mod tests {
         let whole = Rectangle::from_size((1920, 1080).into());
         let mut usable = whole;
         usable.size.h -= panel;
-        OutputArea { whole, usable }
+        OutputArea {
+            whole,
+            usable,
+            look: FrameLook::test(),
+        }
     }
 
     /// Only the output [`output`] makes.
@@ -793,7 +785,7 @@ mod tests {
         /// An empty desk with `config`.
         fn with_config(config: Config) -> Self {
             Self {
-                manager: WindowManager::new(&config.settings, only(0), METRICS),
+                manager: WindowManager::new(&config.settings, only(0)),
                 config,
                 ledger: ResourceLedger::new(),
                 committed: HashMap::new(),
@@ -1039,6 +1031,7 @@ mod tests {
             vec![OutputArea {
                 whole: right,
                 usable: right,
+                look: FrameLook::test(),
             }],
         ));
         desk.run(&action("send-to-output next"));
@@ -1068,6 +1061,7 @@ mod tests {
             vec![OutputArea {
                 whole: right,
                 usable: right,
+                look: FrameLook::test(),
             }],
         ));
         desk.run(&action("snap-step right"));
@@ -1100,6 +1094,7 @@ mod tests {
             vec![OutputArea {
                 whole: right,
                 usable: right,
+                look: FrameLook::test(),
             }],
         ));
         desk.run(&action("snap-step left"));
@@ -1330,10 +1325,10 @@ mod tests {
         let window = desk.open();
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut icons = IconStore::from_environment();
-        let style = Style::built_in();
+        let looks = Looks::of_one(Style::built_in());
         let mut shows_maximized = |desk: &mut Desk| {
             desk.manager
-                .paint_frames(&style, (&mut typesetter, &mut icons));
+                .paint_frames(&looks, (&mut typesetter, &mut icons));
             desk.window(window).frame().shows_maximized()
         };
         assert!(!shows_maximized(&mut desk), "floating");
@@ -1391,9 +1386,18 @@ mod tests {
         desk.run(&action("maximize"));
         let taller = Metrics {
             titlebar_height: 40,
-            ..METRICS
+            ..FrameLook::test().metrics
         };
-        desk.manager.restyle(taller);
+        desk.manager.set_output_areas(OutputAreas::new(
+            OutputArea {
+                look: FrameLook {
+                    metrics: taller,
+                    ..FrameLook::test()
+                },
+                ..output(0)
+            },
+            Vec::new(),
+        ));
         desk.settle();
         assert_eq!(desk.window(floating).content_area(), content);
         assert_eq!(
@@ -1733,6 +1737,7 @@ mod tests {
         let right = OutputArea {
             whole: Rectangle::new((1920, 0).into(), (1920, 1080).into()),
             usable: Rectangle::new((1920, 0).into(), (1920, 1080).into()),
+            look: FrameLook::test(),
         };
         desk.manager.set_output_areas(
             OutputAreas::new(output(0), vec![right])

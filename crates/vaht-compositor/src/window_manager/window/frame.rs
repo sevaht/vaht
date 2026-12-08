@@ -33,6 +33,7 @@ use vaht_ui::{
 
 use super::WindowDrag;
 use super::placement::Axes;
+use super::placement::FrameLook;
 use super::resize::{HorizontalEdge, ResizeEdges, VerticalEdge};
 use super::titlebar_buttons::TitlebarButtons;
 use crate::config::WindowManagerAction;
@@ -522,19 +523,18 @@ pub(crate) struct Frame {
     titlebar: Panel<Titlebar>,
     /// The handle's content, layout and pixels.
     handle: Panel<HandleBar>,
-    /// The sizes it is laid out by, kept from the style so that laying out
-    /// never asks for them again.
-    metrics: Metrics,
+    /// The style it is drawn with, and the sizes that gives it.
+    look: FrameLook,
     /// Counts the frame while it exists.
     _tracked: Tracked,
 }
 
 impl Frame {
     /// Creates the frame of an unfocused, untitled window with no content
-    /// yet, sized by `metrics`, its titlebar's buttons laid out as `buttons`.
-    pub(crate) fn new(buttons: TitlebarButtons, metrics: Metrics, ledger: &ResourceLedger) -> Self {
+    /// yet, looking as `look`, its titlebar's buttons laid out as `buttons`.
+    pub(crate) fn new(buttons: TitlebarButtons, look: FrameLook, ledger: &ResourceLedger) -> Self {
         Self {
-            metrics,
+            look,
             titlebar: Panel::new(
                 Titlebar {
                     title: String::new(),
@@ -669,15 +669,17 @@ impl Frame {
         }
     }
 
-    /// Returns the sizes the frame is laid out by.
-    pub(crate) const fn metrics(&self) -> Metrics {
-        self.metrics
+    /// Returns which style draws the frame, and the sizes it is laid out by.
+    pub(crate) const fn look(&self) -> FrameLook {
+        self.look
     }
 
-    /// Sizes the frame by `metrics` and paints it again: its style changed.
-    pub(crate) fn restyle(&mut self, metrics: Metrics) {
-        self.metrics = metrics;
-        self.invalidate();
+    /// Takes `look`, painting again if it is not the one it has.
+    pub(crate) fn adopt(&mut self, look: FrameLook) {
+        if self.look != look {
+            self.look = look;
+            self.invalidate();
+        }
     }
 
     /// Marks the frame for painting again.

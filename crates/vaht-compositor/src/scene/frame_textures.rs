@@ -15,6 +15,7 @@ use smithay::utils::Scale;
 use vaht_ui::{Color, Corner, CornerArc, Style, StyleElement};
 
 use super::{CornerTexture, PanelTexture, SceneItem};
+use crate::config::Looks;
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::window_manager::{FrameGeometry, Window, WindowId, WindowManager};
 
@@ -27,11 +28,11 @@ pub(crate) struct FrameTextures {
 
 impl FrameTextures {
     /// Brings every window's buffers up to date with its frame, colored by
-    /// `style`, and forgets the buffers of windows that are gone.
+    /// its style among `looks`, and forgets the buffers of windows that are gone.
     pub(crate) fn update(
         &mut self,
         window_manager: &WindowManager,
-        style: &Style,
+        looks: &Looks,
         ledger: &ResourceLedger,
     ) {
         self.by_window
@@ -43,7 +44,7 @@ impl FrameTextures {
                 .update(
                     window,
                     &window.frame_geometry(),
-                    style,
+                    looks.style(window.frame().look().id),
                     window_manager.opacity(window),
                 );
         }

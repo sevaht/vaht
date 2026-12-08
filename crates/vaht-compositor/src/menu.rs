@@ -563,6 +563,11 @@ impl MenuStack {
         true
     }
 
+    /// Returns the area the menus keep within: part of the output they are on.
+    pub(crate) const fn bounds(&self) -> Area {
+        self.bounds
+    }
+
     /// Paints every menu that changed, as `style` styles menus.
     pub(crate) fn prepare(&mut self, style: &Style, typesetter: &mut Typesetter) {
         for menu in &mut self.menus {
@@ -1022,12 +1027,9 @@ mod tests {
         let output = OutputArea {
             whole: bounds(),
             usable: bounds(),
+            look: crate::window_manager::FrameLook::test(),
         };
-        let manager = WindowManager::new(
-            &config.settings,
-            OutputAreas::new(output, Vec::new()),
-            config.style.metrics(),
-        );
+        let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let root = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
             .build(Menus::ROOT)
             .expect("built in");
@@ -1053,12 +1055,9 @@ mod tests {
         let output = OutputArea {
             whole: bounds(),
             usable: bounds(),
+            look: crate::window_manager::FrameLook::test(),
         };
-        let manager = WindowManager::new(
-            &config.settings,
-            OutputAreas::new(output, Vec::new()),
-            config.style.metrics(),
-        );
+        let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None);
         let workspace = builder.build(Menus::WORKSPACE).expect("built in");
         let marks: Vec<Option<bool>> = workspace
@@ -1106,12 +1105,9 @@ mod tests {
         let output = OutputArea {
             whole: bounds(),
             usable: bounds(),
+            look: crate::window_manager::FrameLook::test(),
         };
-        let manager = WindowManager::new(
-            &config.settings,
-            OutputAreas::new(output, Vec::new()),
-            config.style.metrics(),
-        );
+        let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder =
             MenuBuilder::new(&config.menus, &config.settings, &manager, None).with_outputs(choices);
         let root = builder.build(Menus::ROOT).expect("built in");
@@ -1128,12 +1124,9 @@ mod tests {
         let output = OutputArea {
             whole: bounds(),
             usable: bounds(),
+            look: crate::window_manager::FrameLook::test(),
         };
-        let manager = WindowManager::new(
-            &config.settings,
-            OutputAreas::new(output, Vec::new()),
-            config.style.metrics(),
-        );
+        let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let icon = vaht_ui::Icon::from_argb_bytes(1, 1, &[0; 4]).expect("one pixel");
         let icons = InferredIcon::of_vaht_menu()
             .into_iter()
@@ -1171,12 +1164,9 @@ mod tests {
         let output = OutputArea {
             whole: bounds(),
             usable: bounds(),
+            look: crate::window_manager::FrameLook::test(),
         };
-        let manager = WindowManager::new(
-            &config.settings,
-            OutputAreas::new(output, Vec::new()),
-            config.style.metrics(),
-        );
+        let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
             .with_styles(vec!["dark".to_owned(), "light".to_owned()], Some(current))
             .with_style_options(options);

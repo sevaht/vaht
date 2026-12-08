@@ -5,6 +5,7 @@ use smithay::utils::{Logical, Point, Rectangle};
 
 use super::Compositor;
 use crate::backlight::BrightnessChange;
+use crate::config::LookId;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::outputs::Outputs;
 
@@ -28,6 +29,16 @@ impl Compositor {
         self.announce_level_on(format!("Brightness {percent}%"), bounds);
     }
 
+    /// Returns which look the output at `point` has, the primary output's
+    /// if none is there.
+    pub(crate) fn look_at(&self, point: Point<f64, Logical>) -> LookId {
+        let output = self
+            .outputs
+            .at(point)
+            .unwrap_or_else(|| self.outputs.primary());
+        self.config.looks.id_on(&output.name())
+    }
+
     /// Returns where the output the pointer is on is, where the level
     /// indicator shows by default.
     pub(crate) fn pointer_output_bounds(&self) -> Rectangle<i32, Logical> {
@@ -37,10 +48,11 @@ impl Compositor {
     /// Shows `text` in the level indicator low on the output covering
     /// `bounds`, for a moment.
     pub(crate) fn announce_level_on(&mut self, text: String, bounds: Rectangle<i32, Logical>) {
+        let look = self.look_at(bounds.loc.to_f64());
         self.level_indicator.announce(
             text,
             bounds,
-            (&self.config.style, &mut self.typesetter),
+            (self.config.looks.style(look), &mut self.typesetter),
             EventLoopHandles::new(&self.loop_handle, &self.ledger),
         );
         self.schedule_render();
@@ -57,9 +69,10 @@ impl Compositor {
     pub(crate) fn show_tooltip(&mut self) {
         let pointer = self.pointer_location();
         let bounds = self.outputs.geometry_at(pointer);
+        let style = self.config.looks.style(self.look_at(pointer));
         let pointer = pointer.to_i32_round();
         self.tooltip
-            .show(pointer, bounds, (&self.config.style, &mut self.typesetter));
+            .show(pointer, bounds, (style, &mut self.typesetter));
         tracing::debug!("tooltip shown");
         self.schedule_render();
     }
@@ -72,7 +85,8 @@ impl Compositor {
             .at(location)
             .filter(|_| !self.menus.is_open())
             .and_then(|taskbar| {
-                taskbar.tooltip_at(location, &self.config.style, &mut self.typesetter)
+                let style = self.config.looks.on(taskbar.output());
+                taskbar.tooltip_at(location, style, &mut self.typesetter)
             });
         let delay = self.config.settings.taskbar.tooltip_delay();
         if self.tooltip.follow(

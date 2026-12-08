@@ -11,11 +11,11 @@ use std::num::NonZeroUsize;
 
 use jiff::ZonedDateTime;
 use smithay::utils::{Logical, Point};
-use vaht_ui::{IconStore, Style, Typesetter};
+use vaht_ui::{IconStore, Typesetter};
 
 use crate::Compositor;
 use crate::bus::Bus;
-use crate::config::{TaskbarSettings, TaskbarWidget};
+use crate::config::{Looks, TaskbarSettings, TaskbarWidget};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::taskbar::{Taskbar, TaskbarView};
 use crate::tray::{Tray, TrayAction, TrayHooks, TrayItemKey};
@@ -105,7 +105,7 @@ impl Taskbars {
         &mut self,
         whole_of: impl Fn(&str) -> Area,
         state: (&WindowManager, &TaskbarSettings),
-        style: &Style,
+        looks: &Looks,
         tools: (&mut Typesetter, &mut IconStore),
     ) -> bool {
         let (window_manager, settings) = state;
@@ -121,6 +121,7 @@ impl Taskbars {
                 now: &now,
                 tray: tray.as_ref(),
             };
+            let style = looks.on(bar.output());
             has_resized |= bar.prepare(view, style, typesetter, icons);
         }
         has_resized

@@ -621,8 +621,7 @@ impl Compositor {
         let (outputs, output_changes) = Self::first_outputs(&mut backend, &config);
         let window_manager = WindowManager::new(
             &config.settings,
-            Self::bare_output_areas(&outputs),
-            config.style.metrics(),
+            Self::bare_output_areas(&outputs, &config.looks),
         );
         let mut launcher = Launcher::new(
             listener.socket_name().to_os_string(),
@@ -1283,31 +1282,34 @@ impl Compositor {
         // Panels are painted at the scale of the screen they are shown on.
         self.typesetter.set_scale(self.outputs.ui_scale());
         self.window_manager
-            .paint_frames(&self.config.style, (&mut self.typesetter, &mut self.icons));
+            .paint_frames(&self.config.looks, (&mut self.typesetter, &mut self.icons));
         self.frame_textures
-            .update(&self.window_manager, &self.config.style, &self.ledger);
+            .update(&self.window_manager, &self.config.looks, &self.ledger);
         self.sync_taskbars();
         let outputs = &self.outputs;
         let has_resized = self.taskbars.prepare(
             |name| outputs.geometry_named(name),
             (&self.window_manager, &self.config.settings.taskbar),
-            &self.config.style,
+            &self.config.looks,
             (&mut self.typesetter, &mut self.icons),
         );
         if has_resized {
             // A taskbar took or gave up a row: maximized windows follow.
             self.refresh_output_area();
         }
-        self.menus.prepare(&self.config.style, &mut self.typesetter);
+        let menu_style = self.config.looks.style(self.menu_look());
+        self.menus.prepare(menu_style, &mut self.typesetter);
         let output_areas: Vec<_> = self.outputs.iter().map(Outputs::geometry).collect();
         self.config_state
             .banner
             .prepare(&output_areas, &mut self.typesetter);
         self.backdrop
             .prepare(&output_areas, &self.window_manager, self.typesetter.scale());
+        let outline = self.window_manager.outline();
+        let outline_look = outline.map(|area| self.look_at(area.loc.to_f64()));
         self.outline.update(
-            self.window_manager.outline(),
-            &self.config.style,
+            outline,
+            self.config.looks.style(outline_look.unwrap_or_default()),
             self.typesetter.scale(),
         );
         self.snap_overlay.update(&self.window_manager);

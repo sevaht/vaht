@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, run};
 use vaht_ipc::{
     Client, OutputArrangement, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
     ProfileFields, Reply, Request,
@@ -127,18 +127,6 @@ fn listed_outputs(vaht: &HeadlessVaht) -> Vec<OutputDescription> {
         panic!("not an output list: {reply:?}");
     };
     outputs
-}
-
-/// Runs the command `command` in `vaht`, as `vaht run` does, and
-/// waits until it is carried out.
-fn run(vaht: &HeadlessVaht, command: &[&str]) {
-    let output = Command::new(EXECUTABLE)
-        .args(["run"])
-        .args(command)
-        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .output()
-        .expect("vaht runs");
-    assert!(output.status.success(), "{command:?}: {output:?}");
 }
 
 /// Has vaht take a `screenshot` of `target` and returns it.

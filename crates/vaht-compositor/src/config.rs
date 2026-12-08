@@ -17,6 +17,7 @@ mod bindings;
 mod command;
 mod lenient;
 mod library;
+mod looks;
 mod matcher;
 mod menus;
 pub(crate) mod options;
@@ -46,6 +47,7 @@ pub(crate) use self::command::{
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
 };
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
+pub(crate) use self::looks::{LookChoice, LookId, Looks};
 pub(crate) use self::matcher::WindowMatcher;
 pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,
@@ -124,8 +126,9 @@ pub struct Config {
     pub(crate) menus: Menus,
     /// How each output is set up (`outputs.toml`).
     pub(crate) outputs: OutputSettings,
-    /// How everything vaht draws looks: the style `settings.toml` names.
-    pub(crate) style: Style,
+    /// How everything vaht draws looks on each output: the styles
+    /// `settings.toml` names.
+    pub(crate) looks: Looks,
 }
 
 impl Config {
@@ -198,27 +201,34 @@ impl Config {
     ) -> Result<Self, ConfigError> {
         let [bindings, settings, rules, menus, outputs] = Self::FILES;
         let settings = Self::strict_settings(settings, directory, overrides)?;
-        // No style chosen is the default style, which is a file like any other
-        // (a user's, or the installed one) and only falls back to the copy built in.
-        let name = settings.style.as_deref().unwrap_or(Style::DEFAULT_NAME);
-        let style = StyleFile::load(directory, name, &settings.style_options)?;
-        if let Some(problem) = style.option_problems().first() {
-            return Err(ConfigError::StyleOption {
-                style: name.to_owned(),
-                message: problem.clone(),
-            });
-        }
+        let looks = Looks::read(&settings.common_look(), &settings.outputs, |_, choice| {
+            Self::strict_style(directory, choice)
+        })?;
         let config = Self {
             bindings: bindings.read(directory)?,
             settings,
             rules: rules.read(directory)?,
             menus: menus.read(directory)?,
             outputs: outputs.read(directory)?,
-            style,
+            looks,
         };
         config.check_custom_menus()?;
         config.check_key_modes()?;
         Ok(config)
+    }
+
+    /// Reads the style `choice` names; the first problem is an error.
+    fn strict_style(directory: &Path, choice: &LookChoice) -> Result<Style, ConfigError> {
+        // No style chosen is the default style, which is a file like any other
+        // (a user's, or the installed one) and only falls back to the copy built in.
+        let style = StyleFile::load(directory, choice.name(), &choice.style_options)?;
+        match style.option_problems().first() {
+            Some(problem) => Err(ConfigError::StyleOption {
+                style: choice.name().to_owned(),
+                message: problem.clone(),
+            }),
+            None => Ok(style),
+        }
     }
 
     /// Reads `file` (`settings.toml`) with `overrides`; the first problem is
@@ -292,11 +302,11 @@ impl Config {
         Ok(())
     }
 
-    /// Returns how everything vaht draws looks: the style the settings
-    /// name. vaht's dialogs, which are separate programs, draw with it too.
+    /// Returns the style the settings name for every output without one of
+    /// its own. vaht's dialogs, which are separate programs, draw with it.
     #[must_use]
-    pub const fn style(&self) -> &Style {
-        &self.style
+    pub fn style(&self) -> &Style {
+        self.looks.common()
     }
 
     /// Returns the built-in configuration, which every file's absence gives.
@@ -314,7 +324,7 @@ impl Config {
             rules: Rules::default(),
             menus: toml::from_str(menus.defaults).expect("the built-in menus are valid (tested)"),
             outputs: OutputSettings::default(),
-            style: Style::built_in(),
+            looks: Looks::of_one(Style::built_in()),
         }
     }
 }

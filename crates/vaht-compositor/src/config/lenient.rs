@@ -11,14 +11,15 @@
 //! [`ConfigProblem`], which vaht shows on every output until the files are
 //! fixed.
 
+use std::convert::Infallible;
 use std::fmt;
 use std::path::Path;
 
 use vaht_ui::Style;
 
 use super::{
-    Bindings, Config, ConfigFile, Menus, OutputSettings, Rules, SettingOverrides, Settings,
-    StyleFile,
+    Bindings, Config, ConfigFile, LookChoice, Looks, Menus, OutputSettings, Rules,
+    SettingOverrides, Settings, StyleFile,
 };
 
 /// What vaht used in place of something it could not.
@@ -148,25 +149,7 @@ impl Config {
             (fallback, instead),
             &mut problems,
         );
-        // No style chosen is the default style, which is a file like any other
-        // (a user's, or the installed one) and only falls back to the copy built in.
-        let name = settings.style.as_deref().unwrap_or(Style::DEFAULT_NAME);
-        let style =
-            StyleFile::load(directory, name, &settings.style_options).unwrap_or_else(|error| {
-                problems.push(ConfigProblem {
-                    file: format!("style {name}"),
-                    key: None,
-                    message: error.to_string(),
-                    instead: Instead::BuiltIn,
-                });
-                Style::built_in()
-            });
-        problems.extend(style.option_problems().iter().map(|message| ConfigProblem {
-            file: format!("style {name}"),
-            key: Some("style_options".to_owned()),
-            message: message.clone(),
-            instead: Instead::Left,
-        }));
+        let looks = Self::lenient_looks(directory, &settings, &mut problems);
         let mut config = Self {
             bindings: Self::lenient_file::<Bindings>(
                 bindings_file,
@@ -193,7 +176,7 @@ impl Config {
                 (&fallback.outputs, instead),
                 &mut problems,
             ),
-            style,
+            looks,
         };
         // Bindings and menus name each other's menus and key modes, so when
         // they disagree neither can be trusted: both are replaced.
@@ -237,6 +220,47 @@ impl Config {
             });
             fallback.0.clone()
         })
+    }
+
+    /// Reads the styles `settings` name: one that cannot be read is the
+    /// built-in one, and a choice of an option it has not is left out.
+    fn lenient_looks(
+        directory: &Path,
+        settings: &Settings,
+        problems: &mut Vec<ConfigProblem>,
+    ) -> Looks {
+        let read = |connector: Option<&str>, choice: &LookChoice| {
+            let name = choice.name();
+            let key = |setting: &str| {
+                connector.map_or_else(
+                    || setting.to_owned(),
+                    |connector| format!("outputs.{connector}.{setting}"),
+                )
+            };
+            // No style chosen is the default style, which is a file like any
+            // other and only falls back to the copy built in.
+            let style =
+                StyleFile::load(directory, name, &choice.style_options).unwrap_or_else(|error| {
+                    problems.push(ConfigProblem {
+                        file: format!("style {name}"),
+                        key: connector.map(|_| key("style")),
+                        message: error.to_string(),
+                        instead: Instead::BuiltIn,
+                    });
+                    Style::built_in()
+                });
+            problems.extend(style.option_problems().iter().map(|message| ConfigProblem {
+                file: format!("style {name}"),
+                key: Some(key("style_options")),
+                message: message.clone(),
+                instead: Instead::Left,
+            }));
+            Ok::<_, Infallible>(style)
+        };
+        match Looks::read(&settings.common_look(), &settings.outputs, read) {
+            Ok(looks) => looks,
+            Err(never) => match never {},
+        }
     }
 
     /// Reads `settings.toml` (with `overrides`), a setting at a time.
@@ -560,7 +584,7 @@ mod tests {
         let loaded = load(&configuration);
         assert_eq!(loaded.problems, []);
         assert_eq!(
-            loaded.config.style.metrics().titlebar_height,
+            loaded.config.looks.common().metrics().titlebar_height,
             33,
             "no `style` chosen, so the default's own file, not the copy built in"
         );
