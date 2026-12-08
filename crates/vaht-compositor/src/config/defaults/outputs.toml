@@ -17,3 +17,11 @@
 # [[output]]
 # match = { connector = "eDP-1" }
 # enabled = false
+#
+# Output profiles are made with the Outputs window or `save-profile`. One may
+# carry a look, in place of the style settings.toml names while it is in use:
+#
+# [[profile]]
+# name = "television"
+# outputs = [{ match = { connector = "HDMI-A-1" } }]
+# look = { style = "default", style_options = { palette = "red" } }

@@ -7,31 +7,10 @@
 
 use std::collections::BTreeMap;
 
+use vaht_ipc::LookChoice;
 use vaht_ui::Style;
 
 use super::SettingChange;
-
-/// A style and the choices of its options, as a configuration names them.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
-)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct LookChoice {
-    /// The style: `styles/<name>.toml`; `default` when absent.
-    #[schemars(extend("x-vaht-names" = "styles"))]
-    pub(crate) style: Option<String>,
-    /// The choice made of each option the style declares; one left out has
-    /// its default choice.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) style_options: BTreeMap<String, String>,
-}
-
-impl LookChoice {
-    /// Returns the name of the style chosen.
-    pub(crate) fn name(&self) -> &str {
-        self.style.as_deref().unwrap_or(Style::DEFAULT_NAME)
-    }
-}
 
 /// What a change of look is for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -48,7 +27,7 @@ impl LookScope {
     /// at first `look`.
     pub(crate) fn own(connector: &str, look: &LookChoice) -> SettingChange {
         let complete = LookChoice {
-            style: Some(look.name().to_owned()),
+            style: Some(Looks::style_name(look).to_owned()),
             style_options: look.style_options.clone(),
         };
         let value = toml::Value::try_from(complete).expect("a look is a table of strings");
@@ -108,6 +87,11 @@ pub(crate) struct Looks {
 }
 
 impl Looks {
+    /// Returns the name of the style `choice` chooses.
+    pub(crate) fn style_name(choice: &LookChoice) -> &str {
+        choice.style.as_deref().unwrap_or(Style::DEFAULT_NAME)
+    }
+
     /// Reads `common`, every output's look, and the looks `particular`
     /// outputs have of their own, `read` once per distinct choice.
     ///
@@ -202,7 +186,7 @@ mod tests {
         ]);
         let mut read = Vec::new();
         let looks = Looks::read(&choice("plain"), &particular, |_, choice| {
-            read.push(choice.name().to_owned());
+            read.push(Looks::style_name(choice).to_owned());
             Ok::<_, Infallible>(Style::built_in())
         })
         .expect("nothing fails");

@@ -175,12 +175,13 @@ impl OutputsWindow {
     }
 
     /// Returns what a profile says when nothing is said: in the cycle,
-    /// applying itself, no audio.
+    /// applying itself, no audio, no style.
     const fn default_fields() -> ProfileFields {
         ProfileFields {
             is_cycled: true,
             is_automatic: true,
             audio: Vec::new(),
+            look: None,
         }
     }
 

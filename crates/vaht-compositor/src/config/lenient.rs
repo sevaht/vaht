@@ -15,11 +15,12 @@ use std::convert::Infallible;
 use std::fmt;
 use std::path::Path;
 
+use vaht_ipc::LookChoice;
 use vaht_ui::Style;
 
 use super::{
-    Bindings, Config, ConfigFile, LookChoice, Looks, Menus, OutputSettings, Rules,
-    SettingOverrides, Settings, StyleFile,
+    Bindings, Config, ConfigFile, Looks, Menus, OutputSettings, Rules, SettingOverrides, Settings,
+    StyleFile,
 };
 
 /// What vaht used in place of something it could not.
@@ -230,7 +231,7 @@ impl Config {
         problems: &mut Vec<ConfigProblem>,
     ) -> Looks {
         let read = |connector: Option<&str>, choice: &LookChoice| {
-            let name = choice.name();
+            let name = Looks::style_name(choice);
             let key = |setting: &str| {
                 connector.map_or_else(
                     || setting.to_owned(),

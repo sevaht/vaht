@@ -7,7 +7,7 @@
 //! about it). Reordering and removing profiles move only the second.
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, Value};
-use vaht_ipc::ProfileFields;
+use vaht_ipc::{Look, ProfileFields};
 
 /// The profiles of one `outputs.toml` document.
 #[derive(Debug)]
@@ -87,6 +87,7 @@ impl<'document> ProfileList<'document> {
             table.insert("cycle", toml_edit::value(false));
         }
         Self::set_audio(table, &fields.audio);
+        Self::set_look(table, fields.look.as_ref())?;
         if !fields.is_automatic {
             table.remove("when_connected");
         } else if table
@@ -97,6 +98,21 @@ impl<'document> ProfileList<'document> {
             let connections = Self::matches_of(table.get("outputs"));
             table.insert("when_connected", toml_edit::value(connections));
         }
+        Ok(())
+    }
+
+    /// Makes the profile in `table` carry `look`, or none.
+    fn set_look(table: &mut Table, look: Option<&Look>) -> Result<(), String> {
+        let Some(look) = look else {
+            table.remove("look");
+            return Ok(());
+        };
+        let value: Value = toml::Value::try_from(look)
+            .map_err(|error| error.to_string())?
+            .to_string()
+            .parse()
+            .map_err(|error: toml_edit::TomlError| error.to_string())?;
+        table.insert("look", toml_edit::value(value));
         Ok(())
     }
 
@@ -331,11 +347,33 @@ profile_applied = \"true\"
     }
 
     #[test]
+    fn a_profiles_look_is_written_on_one_line_and_taken_away_again() {
+        let mut fields = ProfileFields {
+            is_cycled: true,
+            is_automatic: false,
+            audio: Vec::new(),
+            look: Some(Look {
+                style: Some("red".to_owned()),
+                ..Look::default()
+            }),
+        };
+        let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
+        assert!(text.contains("look = { style = \"red\" }"), "{text}");
+        fields.look = None;
+        let mut document: DocumentMut = text.parse().expect("TOML");
+        ProfileList::of(&mut document)
+            .and_then(|mut profiles| profiles.set_fields("hdmi", &fields))
+            .expect("changed");
+        assert!(!document.to_string().contains("look"), "{document}");
+    }
+
+    #[test]
     fn fields_are_written_only_where_they_differ_from_what_is_unsaid() {
         let fields = ProfileFields {
             is_cycled: false,
             is_automatic: true,
             audio: vec!["alsa_output\\.usb-.*".to_owned()],
+            look: None,
         };
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("cycle = false"), "{text}");
@@ -349,6 +387,7 @@ profile_applied = \"true\"
             is_cycled: true,
             is_automatic: false,
             audio: Vec::new(),
+            look: None,
         };
         let text = changed(|profiles| profiles.set_fields("single", &unsaid));
         assert!(

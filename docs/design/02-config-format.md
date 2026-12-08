@@ -998,6 +998,7 @@ outputs = [
 # cycle = false           # leave it out of `cycle-profile`; menus and `apply-profile` still apply it
 # outputs not listed are turned off while this profile is applied
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
+look = { style = "default" }          # the style while it is in use (§10.4)
 
 lid_closed = "disconnect"    # or "ignore": what a closed laptop lid does to its screen
 
@@ -1063,19 +1064,22 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   settings alone. **New profile** makes one from the monitors as they are
   with the settings a profile has when nothing is said (in the cycle,
   applying itself, no audio); **Save as new profile…** does so with the
-  settings shown, a copy. Profiles are deleted there too. It writes
+  settings shown, a copy. Under the audio, a profile's style: **Use current**
+  gives it the one on the monitors, **Update to current** replaces it and
+  **Remove style** takes it away. Profiles are deleted there too. It writes
   `outputs.toml` itself, keeping the comments.
 - **Making profiles (built).** The window, or by hand: arrange the monitors
   with any program that speaks `wlr-output-management` (wlr-randr), then
   `save-profile <name>` writes the outputs as they are now as
   `[[profile]] name`: in place of the profile of that name, else after the
   others, the rest of the file and its comments untouched; a profile saved over
-  keeps its `audio` and `cycle`. A new profile's `when_connected` is every
+  keeps its `audio`, `cycle` and `look`. A new profile's `when_connected` is every
   output connected now (so it applies itself when that same set is), its
   `outputs` the ones on with their mode, position, scale and rotation (and the
   `vrr` and HDR settings of the entry they followed), the others off, and its
   `primary` candidates the primary output first. Matches are by connector.
-- **Over IPC (built).** `profiles` describes them; `apply-profile` and
+- **Over IPC (built).** `profiles` describes them, and the look the outputs
+  have now (`current_look`); `apply-profile` and
   `arrange-outputs` take `revert_after_seconds`, kept with `keep-outputs` and
   gone back from with `revert-outputs` (monitors coming or going, or a new
   `outputs.toml`, end the wait); `edit-profiles` saves, renames, reorders,
@@ -1398,6 +1402,14 @@ choice, both are changes in place until `save-settings`.
 The settings window has "Style for" above the style, in the same cases: "All
 monitors", or one connector, with "A look of its own" to give or take it; the
 style and Style options below are then that monitor's.
+
+An output profile may carry a look: `look`, with the keys `style`,
+`style_options` and `outputs`, which together replace all three of the
+settings' while that profile is in use. A profile without one changes nothing.
+Style changes made while such a profile is in use (menu, settings window,
+`set-setting`) last until it is left: `save-settings` does not write them, and
+only the Outputs window's **Update to current** keeps them, in the profile.
+Going back from a tried profile takes its look back too.
 
 Each distinct choice is read once, when the configuration is applied
 (`config/looks.rs`); each output's area carries its look's identity and sizes

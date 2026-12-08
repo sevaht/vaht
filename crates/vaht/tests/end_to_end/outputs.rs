@@ -990,7 +990,7 @@ fn ask(vaht: &HeadlessVaht, request: &Request) -> Reply {
 /// Returns the profiles `vaht` describes.
 fn described_profiles(vaht: &HeadlessVaht) -> Vec<ProfileDescription> {
     let reply = ask(vaht, &Request::Profiles {});
-    let Reply::Profiles { profiles } = reply else {
+    let Reply::Profiles { profiles, .. } = reply else {
         panic!("not profiles: {reply:?}");
     };
     profiles
@@ -1074,6 +1074,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
         is_cycled: false,
         is_automatic: false,
         audio: vec!["hdmi".to_owned()],
+        look: None,
     };
     let edit = |edit: ProfileEdit| {
         let reloads = vaht.logged_count("configuration reloaded");
@@ -1114,6 +1115,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
             is_cycled: true,
             is_automatic: false,
             audio: Vec::new(),
+            look: None,
         },
     });
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
@@ -1160,6 +1162,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_mon
             is_cycled: true,
             is_automatic: true,
             audio: Vec::new(),
+            look: None,
         },
     };
     assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});

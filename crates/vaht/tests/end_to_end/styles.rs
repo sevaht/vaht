@@ -387,3 +387,42 @@ fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
         "{saved}"
     );
 }
+
+#[test]
+fn a_profiles_style_lasts_while_it_is_in_use_and_is_never_saved_into_the_settings() {
+    let outputs = "\
+        [[profile]]\nname = \"plain\"\noutputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\n\
+        [[profile]]\nname = \"styled\"\noutputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+        look = { style = \"theirs\" }\n";
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            ("settings.toml", SETTINGS),
+            ("outputs.toml", outputs),
+            ("styles/mine.toml", &style("#ff00ff", 30, 2)),
+            ("styles/theirs.toml", &style("#00ffff", 20, 2)),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let titlebar =
+        |client: &mut TestClient| titlebar_above_content(&client.screenshot(), [0, 0, 0]);
+    run(&vaht, &["apply-profile", "styled"]);
+    assert_eq!(titlebar(&mut client), ([0, 255, 255], 20));
+    run(&vaht, &["set-style", "default"]);
+    run(&vaht, &["save-settings"]);
+    let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the settings");
+    assert_eq!(
+        settings, SETTINGS,
+        "the profile's styles are not the user's"
+    );
+    run(&vaht, &["apply-profile", "plain"]);
+    assert_eq!(titlebar(&mut client), ([255, 0, 255], 30));
+    run(&vaht, &["apply-profile", "styled"]);
+    assert_eq!(
+        titlebar(&mut client),
+        ([0, 255, 255], 20),
+        "what was changed while it was in use is gone"
+    );
+}

@@ -121,6 +121,7 @@ fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription
             is_cycled: true,
             is_automatic: false,
             audio: Vec::new(),
+            look: None,
         },
         connections: Vec::new(),
         missing: missing.iter().map(|&output| output.to_owned()).collect(),
@@ -230,6 +231,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
         is_cycled: false,
         is_automatic: false,
         audio: vec!["bluez".to_owned()],
+        look: None,
     });
     let saved = |edit: Option<ProfileEdit>| match edit {
         Some(ProfileEdit::Save { name, fields }) => (name, fields),
@@ -243,6 +245,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
             is_cycled: true,
             is_automatic: true,
             audio: Vec::new(),
+            look: None,
         }
     );
     outputs.select("office");
@@ -250,6 +253,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
         is_cycled: false,
         is_automatic: false,
         audio: vec!["bluez".to_owned()],
+        look: None,
     });
     let (_, fields) = saved(outputs.save_new("copy", NewSettings::Shown));
     assert_eq!(fields.audio, ["bluez"]);

@@ -232,7 +232,7 @@ fn readable(reply: &Reply) -> String {
                 writeln!(text, "{name}").expect("writing to a String cannot fail");
             }
         }
-        Reply::Profiles { profiles } => {
+        Reply::Profiles { profiles, .. } => {
             for profile in profiles {
                 let mark = if profile.is_applied { '*' } else { ' ' };
                 writeln!(text, "{mark} {}", profile.name).expect("writing to a String cannot fail");

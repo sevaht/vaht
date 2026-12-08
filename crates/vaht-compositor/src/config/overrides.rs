@@ -8,197 +8,9 @@
 //! edits the same setting in its file, the file wins and the change is
 //! dropped.
 
-use std::fmt;
+use vaht_ipc::Look;
 
-use super::schema;
-use vaht_ipc::{ConfigEdit, ConfigPath};
-
-use super::{ConfigError, ConfigSource, Settings};
-
-/// One setting changed: its key and value.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SettingChange {
-    /// The key's parts: `["focus", "model"]` for `focus.model`.
-    key: Vec<String>,
-    /// The value, written as TOML; none for a key put back to its default
-    /// (taken out of the file when written).
-    value: Option<String>,
-}
-
-impl SettingChange {
-    /// Parses `<key> <value>`: the value in TOML (`true`, `30`,
-    /// `"sloppy"`), or a bare word taken as a string (`sloppy`). A change
-    /// `settings.toml` could not hold is refused.
-    ///
-    /// # Errors
-    ///
-    /// Returns what is wrong.
-    pub(crate) fn parse(arguments: &str) -> Result<Self, String> {
-        let (key, value) = Self::split_key(arguments)?;
-        let value = if value.is_empty() {
-            return Err("`set-setting` needs a key, then its value".to_owned());
-        } else {
-            toml::from_str::<toml::Table>(&format!("value = {value}"))
-                .ok()
-                .and_then(|mut table| table.remove("value"))
-                .unwrap_or_else(|| toml::Value::String(value.to_owned()))
-        };
-        let change = Self {
-            key,
-            value: Some(value.to_string()),
-        };
-        let mut table = toml::Table::new();
-        change.apply_to(&mut table)?;
-        Settings::from_table(table).map_err(|error| format!("`{}`: {error}", change.key()))?;
-        Ok(change)
-    }
-
-    /// Returns the change of `style` to `name`.
-    pub(crate) fn style(name: &str) -> Self {
-        Self::new(&["style"], &toml::Value::String(name.to_owned()))
-    }
-
-    /// Returns whether the change is of a look other than by naming the
-    /// common style: of a style's option, or of an output's look.
-    pub(crate) fn is_of_look(&self) -> bool {
-        self.key
-            .first()
-            .is_some_and(|part| part == "style_options" || part == "outputs")
-    }
-
-    /// Returns whether the change is of `key`, its parts.
-    pub(crate) fn is_of(&self, key: &[&str]) -> bool {
-        self.key.iter().eq(key.iter())
-    }
-
-    /// Returns the change of `key`, its parts, to `value`.
-    pub(crate) fn new(key: &[&str], value: &toml::Value) -> Self {
-        Self::set(key.iter().map(|&part| part.to_owned()).collect(), value)
-    }
-
-    /// Returns the change of `key`, its parts, to `value`.
-    pub(crate) fn set(key: Vec<String>, value: &toml::Value) -> Self {
-        Self {
-            key,
-            value: Some(value.to_string()),
-        }
-    }
-
-    /// Returns the change putting `key`, its parts, back to its default:
-    /// the setting is left out of the file.
-    pub(crate) const fn unset(key: Vec<String>) -> Self {
-        Self { key, value: None }
-    }
-
-    /// Returns the change `edit`, one an IPC client sent, asks for; it is
-    /// checked against the settings when made.
-    ///
-    /// # Errors
-    ///
-    /// Returns what in the edit cannot be a setting's value.
-    pub(crate) fn of_edit(edit: &ConfigEdit) -> Result<Self, String> {
-        match edit {
-            ConfigEdit::Set { path, value } => {
-                let converted = schema::toml_from_json(value)
-                    .map_err(|message| format!("`{path}`: {message}"))?;
-                Ok(Self::set(path.parts().to_vec(), &converted))
-            }
-            ConfigEdit::Unset { path } => Ok(Self::unset(path.parts().to_vec())),
-        }
-    }
-
-    /// Parses `<key>`, to put back to its default (`unset-setting`).
-    ///
-    /// # Errors
-    ///
-    /// Returns what is wrong.
-    pub(crate) fn parse_unset(arguments: &str) -> Result<Self, String> {
-        let (key, rest) = Self::split_key(arguments)?;
-        if !rest.is_empty() {
-            return Err("`unset-setting` takes only a key".to_owned());
-        }
-        Ok(Self::unset(key))
-    }
-
-    /// Reads the key `arguments` begins with, as its parts, and returns it
-    /// with the rest, the value.
-    fn split_key(arguments: &str) -> Result<(Vec<String>, &str), String> {
-        let (path, rest) = ConfigPath::parse_leading(arguments).map_err(|error| {
-            format!("`set-setting` needs a key, such as focus.model, then its value: {error}")
-        })?;
-        Ok((path.parts().to_vec(), rest))
-    }
-
-    /// Returns the key as written: `focus.model`.
-    fn key(&self) -> String {
-        ConfigPath::from_parts(self.key.clone()).map_or_else(String::new, |path| path.to_string())
-    }
-
-    /// Returns the value, if the change gives one.
-    fn value(&self) -> Option<toml::Value> {
-        let written = self.value.as_ref()?;
-        Some(
-            toml::from_str::<toml::Table>(&format!("value = {written}"))
-                .ok()
-                .and_then(|mut table| table.remove("value"))
-                .unwrap_or_else(|| toml::Value::String(written.clone())),
-        )
-    }
-
-    /// Returns what `table` says at the key, if anything.
-    fn read_from<'table>(&self, table: &'table toml::Table) -> Option<&'table toml::Value> {
-        let (last, path) = self.key.split_last()?;
-        let mut table = table;
-        for part in path {
-            table = table.get(part)?.as_table()?;
-        }
-        table.get(last)
-    }
-
-    /// Sets the key in `table` to the value, making the tables on the way.
-    ///
-    /// If the change puts the key back to its default, it is taken out of
-    /// `table` instead.
-    ///
-    /// # Errors
-    ///
-    /// Returns what is wrong if a part of the key is not a table there.
-    fn apply_to(&self, table: &mut toml::Table) -> Result<(), String> {
-        let Some((last, path)) = self.key.split_last() else {
-            return Err("a setting needs a key".to_owned());
-        };
-        let Some(value) = self.value() else {
-            // Nothing to take out where a table on the way is missing.
-            let mut table = Some(table);
-            for part in path {
-                table = table.and_then(|table| table.get_mut(part)?.as_table_mut());
-            }
-            if let Some(table) = table {
-                table.remove(last);
-            }
-            return Ok(());
-        };
-        let mut table = table;
-        for part in path {
-            table = table
-                .entry(part.clone())
-                .or_insert_with(|| toml::Value::Table(toml::Table::new()))
-                .as_table_mut()
-                .ok_or_else(|| format!("`{}`: `{part}` is not a table", self.key()))?;
-        }
-        table.insert(last.clone(), value);
-        Ok(())
-    }
-}
-
-impl fmt::Display for SettingChange {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.value {
-            Some(value) => write!(formatter, "{} {value}", self.key()),
-            None => formatter.write_str(&self.key()),
-        }
-    }
-}
+use super::{ConfigError, ConfigSource, SettingChange};
 
 /// A change made, and what the file said at its key then.
 #[derive(Debug, Clone, PartialEq)]
@@ -211,11 +23,43 @@ struct Override {
     file_said: Option<toml::Value>,
 }
 
+/// The look an output profile in use carries.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ProfileLook<'profile> {
+    /// The profile's name.
+    pub(crate) profile: &'profile str,
+    /// The look.
+    pub(crate) look: &'profile Look,
+}
+
+/// What the profile in use lays over the settings: its look, and the
+/// changes of look made while it is in use, which leaving it drops.
+#[derive(Debug, Clone, PartialEq)]
+struct ProfileLayer {
+    /// The profile's name.
+    profile: String,
+    /// The look it carries.
+    look: Look,
+    /// The changes made since, oldest first.
+    changes: Vec<SettingChange>,
+}
+
+impl ProfileLayer {
+    /// Returns every change the layer makes, in the order made.
+    fn every_change(&self) -> impl Iterator<Item = SettingChange> + '_ {
+        SettingChange::of_whole_look(&self.look)
+            .into_iter()
+            .chain(self.changes.iter().cloned())
+    }
+}
+
 /// The settings changed in place, not (yet) in the files.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct SettingOverrides {
     /// Each change, one per key, oldest first.
     changes: Vec<Override>,
+    /// What the profile in use lays over them, if it carries a look.
+    layer: Option<ProfileLayer>,
 }
 
 impl SettingOverrides {
@@ -224,6 +68,18 @@ impl SettingOverrides {
     /// file said when it was first changed leaves no change.
     #[must_use]
     pub(crate) fn with(&self, change: SettingChange, file: &toml::Table) -> Self {
+        let mut layer = self.layer.clone();
+        // While a profile's look is in use, a change of look is for as long.
+        if let Some(layer) = layer.as_mut().filter(|_| change.is_of_look()) {
+            layer
+                .changes
+                .retain(|made| !made.key.starts_with(&change.key));
+            layer.changes.push(change);
+            return Self {
+                changes: self.changes.clone(),
+                layer: Some(layer.clone()),
+            };
+        }
         let mut changes = self.changes.clone();
         // A change of a table replaces the changes made inside it.
         changes.retain(|made| {
@@ -240,7 +96,39 @@ impl SettingOverrides {
         if change.value() != file_said {
             changes.push(Override { change, file_said });
         }
-        Self { changes }
+        Self { changes, layer }
+    }
+
+    /// Lays the look of the profile in use over the settings, none if no
+    /// profile in use carries one. Returns whether that is not what was laid
+    /// over them; changes made for another are dropped.
+    pub(crate) fn follow_profile(&mut self, in_use: Option<ProfileLook<'_>>) -> bool {
+        let laid = self.layer.as_ref().map(|layer| ProfileLook {
+            profile: &layer.profile,
+            look: &layer.look,
+        });
+        if laid == in_use {
+            return false;
+        }
+        self.layer = in_use.map(|ProfileLook { profile, look }| ProfileLayer {
+            profile: profile.to_owned(),
+            look: look.clone(),
+            changes: Vec::new(),
+        });
+        true
+    }
+
+    /// Returns these without the changes made: the profile in use still lays
+    /// its look over the files.
+    #[must_use]
+    pub(crate) fn reverted(&self) -> Self {
+        Self {
+            changes: Vec::new(),
+            layer: self.layer.clone().map(|layer| ProfileLayer {
+                changes: Vec::new(),
+                ..layer
+            }),
+        }
     }
 
     /// Follows `settings.toml` read again as `file`: a change whose key
@@ -267,9 +155,14 @@ impl SettingOverrides {
             .collect()
     }
 
-    /// Returns whether nothing is changed.
+    /// Returns whether the settings are as the files say.
     pub(crate) fn is_empty(&self) -> bool {
-        self.changes.is_empty()
+        self.changes.is_empty() && self.layer.is_none()
+    }
+
+    /// Returns whether there are changes `save` would write.
+    pub(crate) fn has_unsaved(&self) -> bool {
+        !self.changes.is_empty()
     }
 
     /// Makes the changes in `table`, `settings.toml`'s.
@@ -280,7 +173,11 @@ impl SettingOverrides {
     pub(crate) fn apply_to(&self, table: &mut toml::Table) -> Result<(), String> {
         self.changes
             .iter()
-            .try_for_each(|made| made.change.apply_to(table))
+            .try_for_each(|made| made.change.apply_to(table))?;
+        self.layer
+            .iter()
+            .flat_map(ProfileLayer::every_change)
+            .try_for_each(|change| change.apply_to(table))
     }
 
     /// Writes the changes into the files `source` reads, and forgets them:
@@ -304,6 +201,7 @@ impl SettingOverrides {
 
 #[cfg(test)]
 mod tests {
+    use crate::config::Settings;
     use rstest::rstest;
 
     use super::*;
@@ -342,6 +240,29 @@ mod tests {
     fn a_change_settings_cannot_hold_is_refused(#[case] arguments: &str, #[case] expected: &str) {
         let error = SettingChange::parse(arguments).expect_err(arguments);
         assert!(error.contains(expected), "{error}");
+    }
+
+    #[test]
+    fn a_change_of_look_while_a_profile_carries_one_lasts_only_that_long() {
+        let own = file("style = \"mine\"\n");
+        let look = Look {
+            style: Some("red".to_owned()),
+            ..Look::default()
+        };
+        let mut overrides = SettingOverrides::default();
+        assert!(overrides.follow_profile(Some(ProfileLook {
+            profile: "tv",
+            look: &look,
+        })));
+        let mut changed = overrides.with(SettingChange::style("blue"), &own);
+        assert!(!changed.has_unsaved(), "nothing for save-settings to write");
+        let mut applied = own.clone();
+        changed.apply_to(&mut applied).expect("applies");
+        assert_eq!(applied["style"].as_str(), Some("blue"));
+        assert!(changed.follow_profile(None), "the profile is left");
+        let mut applied = own.clone();
+        changed.apply_to(&mut applied).expect("applies");
+        assert_eq!(applied["style"].as_str(), Some("mine"));
     }
 
     #[test]

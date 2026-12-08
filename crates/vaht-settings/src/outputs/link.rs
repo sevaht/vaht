@@ -5,7 +5,7 @@ use std::thread;
 
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
-    Client, ClientError, EventKind, OutputArrangement, OutputDescription, ProfileDescription,
+    Client, ClientError, EventKind, Look, OutputArrangement, OutputDescription, ProfileDescription,
     ProfileEdit, Reply, Request,
 };
 use vaht_settings_model::outputs::REVERT_AFTER_SECONDS;
@@ -38,6 +38,8 @@ pub enum Update {
         outputs: Vec<OutputDescription>,
         /// The profiles.
         profiles: Vec<ProfileDescription>,
+        /// How the outputs look now.
+        current_look: Look,
         /// The audio sinks, or why they cannot be listed.
         sinks: Result<Vec<Sink>, String>,
     },
@@ -169,12 +171,17 @@ impl VahtLink {
             return Err(Self::unexpected(&reply));
         };
         let reply = ask(Request::Profiles {})?;
-        let Reply::Profiles { profiles } = reply else {
+        let Reply::Profiles {
+            profiles,
+            current_look,
+        } = reply
+        else {
             return Err(Self::unexpected(&reply));
         };
         Ok(Update::Reading {
             outputs,
             profiles,
+            current_look,
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
         })
     }

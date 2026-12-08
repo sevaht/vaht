@@ -157,6 +157,8 @@ impl Compositor {
         self.refresh_layer_keyboard();
         self.settle();
         self.schedule_render();
+        // Last: it may apply the configuration again, which comes back here.
+        self.follow_profile_look();
     }
 
     /// Tells programs arranging outputs of the outputs, if anything about

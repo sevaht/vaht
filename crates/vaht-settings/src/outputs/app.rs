@@ -6,12 +6,13 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
-use vaht_ipc::ProfileEdit;
+use vaht_ipc::{Look, ProfileEdit};
 use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
 use super::canvas::Canvas;
 use super::link::{Command, Link, Update, VahtLink};
 
+mod look_summary;
 mod monitor_panel;
 mod profile_panel;
 mod sidebar;
@@ -21,7 +22,7 @@ mod spinner;
 const PROMPT_GAP: f32 = 8.0;
 
 /// The size the window opens at, in points.
-const WINDOW_SIZE: [f32; 2] = [920.0, 720.0];
+const WINDOW_SIZE: [f32; 2] = [920.0, 760.0];
 
 /// A name being typed.
 #[derive(Debug, Clone)]
@@ -46,6 +47,8 @@ pub struct OutputsApp<L: Link> {
     monitor: Option<String>,
     /// The audio sinks there are.
     sinks: Vec<Sink>,
+    /// How the outputs look now, which a profile can be given.
+    current_look: Look,
     /// The name being typed, if one is.
     naming: Option<Naming>,
     /// Whether Delete was pressed and waits to be meant.
@@ -94,6 +97,7 @@ impl<L: Link> OutputsApp<L> {
             canvas: Canvas::default(),
             monitor: None,
             sinks: Vec::new(),
+            current_look: Look::default(),
             naming: None,
             is_deleting: false,
             problem: None,
@@ -107,8 +111,10 @@ impl<L: Link> OutputsApp<L> {
                 Update::Reading {
                     outputs,
                     profiles,
+                    current_look,
                     sinks,
                 } => {
+                    self.current_look = current_look;
                     self.window.read_outputs(&outputs);
                     self.window.read_profiles(profiles);
                     match sinks {

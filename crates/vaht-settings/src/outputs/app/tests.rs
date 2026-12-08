@@ -64,6 +64,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
             is_cycled: true,
             is_automatic: false,
             audio: audio.iter().map(|&pattern| pattern.to_owned()).collect(),
+            look: None,
         },
         connections: vec!["DP-2".to_owned()],
         missing: Vec::new(),
@@ -75,6 +76,10 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
 fn window() -> (OutputsApp<FakeLink>, FakeLink) {
     let link = FakeLink::default();
     link.to_tell.borrow_mut().push_back(Update::Reading {
+        current_look: Look {
+            style: Some("dark".to_owned()),
+            ..Look::default()
+        },
         outputs: vec![output("HDMI-A-1", 0), output("DP-2", 1920)],
         profiles: vec![
             profile("office", true, &["alsa_output\\.pci-", "bluez"]),
@@ -160,6 +165,28 @@ fn escape_goes_back_from_what_was_tried() {
             .query_by_label("Keep these monitor settings?")
             .is_none()
     );
+}
+
+#[test]
+fn a_profile_is_given_the_current_style_and_has_it_taken_away_again() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Style: not changed");
+    harness.get_by_label("Use current").click();
+    harness.run();
+    harness.get_by_label("Style: dark");
+    harness.get_by_label("Remove style").click();
+    harness.run();
+    harness.get_by_label("Use current").click();
+    harness.run();
+    harness.get_by_label("Save to \"office\"").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let style = fields.look.as_ref().and_then(|look| look.style.as_deref());
+    assert_eq!(style, Some("dark"));
 }
 
 #[test]

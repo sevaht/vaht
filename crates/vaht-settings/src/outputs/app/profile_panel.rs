@@ -6,6 +6,7 @@ use vaht_audio::{PatternChoice, Sink, pattern, select};
 use vaht_ipc::ProfileFields;
 
 use super::OutputsApp;
+use super::look_summary::LookSummary;
 use crate::outputs::link::{Command, Link};
 
 /// How wide the box a sink's pattern is written in is, in points.
@@ -105,9 +106,42 @@ impl<L: Link> OutputsApp<L> {
             format!("Apply automatically when {when} connected"),
         );
         self.audio(ui, &mut fields);
+        self.style(ui, &mut fields);
         if fields != self.window.fields() {
             self.window.set_fields(fields);
         }
+    }
+
+    /// Draws which style `fields` gives the monitors, if it gives one, and
+    /// changes that: to the one they have now, or none.
+    fn style(&self, ui: &mut Ui, fields: &mut ProfileFields) {
+        ui.horizontal_wrapped(|ui| {
+            let Some(look) = &fields.look else {
+                ui.label("Style: not changed");
+                if ui
+                    .button("Use current")
+                    .on_hover_text("Gives the profile the style the monitors have now")
+                    .clicked()
+                {
+                    fields.look = Some(self.current_look.clone());
+                }
+                return;
+            };
+            ui.label(format!("Style: {}", LookSummary(look)));
+            if ui
+                .add_enabled(
+                    *look != self.current_look,
+                    egui::Button::new("Update to current"),
+                )
+                .on_disabled_hover_text("It is the style the monitors have now")
+                .clicked()
+            {
+                fields.look = Some(self.current_look.clone());
+            }
+            if ui.button("Remove style").clicked() {
+                fields.look = None;
+            }
+        });
     }
 
     /// Draws the audio sinks `fields` prefers, and changes them.

@@ -12,6 +12,7 @@
 
 mod client;
 mod config_path;
+mod look;
 mod message;
 mod output_setup;
 
@@ -20,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 pub use client::{Client, ClientError};
 pub use config_path::{ConfigPath, ConfigPathError};
+pub use look::{Look, LookChoice};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
     OutputDescription, OutputStyleOptions, Reply, Request, StyleOptionChoice, WindowDescription,

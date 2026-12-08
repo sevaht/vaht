@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::ModeDescription;
+use crate::{Look, ModeDescription};
 
 /// How an output is turned, clockwise, and whether it is mirrored first.
 ///
@@ -124,6 +124,10 @@ pub struct ProfileFields {
     pub is_automatic: bool,
     /// The audio sinks it prefers, as patterns on their names, best first.
     pub audio: Vec<String>,
+    /// How the outputs look while it is in use; without it, as the settings
+    /// say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
 }
 
 /// One change to the profiles in `outputs.toml`.

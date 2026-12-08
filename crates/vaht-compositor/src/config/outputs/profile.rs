@@ -6,7 +6,7 @@
 //! applied by name or by cycling, or by itself when the outputs its
 //! `when_connected` lists are there; the hooks are told.
 
-use vaht_ipc::{ProfileDescription, ProfileFields};
+use vaht_ipc::{Look, ProfileDescription, ProfileFields};
 
 use super::{OutputEntry, OutputIdentity, OutputMatcher};
 
@@ -36,6 +36,10 @@ pub(crate) struct OutputProfile {
     /// runs it as the profile is applied, and to cycle among them.
     #[serde(default)]
     audio: Vec<String>,
+    /// How the outputs look while it is in use, in place of what the
+    /// settings say.
+    #[serde(default)]
+    look: Option<Look>,
 }
 
 /// `outputs.toml`'s `[hooks]`: commands run when outputs change, each
@@ -95,11 +99,17 @@ impl OutputProfile {
                 is_cycled: self.cycle,
                 is_automatic: !self.when_connected.is_empty(),
                 audio: self.audio.clone(),
+                look: self.look.clone(),
             },
             connections,
             missing,
             is_applied,
         }
+    }
+
+    /// Returns how the outputs look while it is in use, if it says.
+    pub(crate) const fn look(&self) -> Option<&Look> {
+        self.look.as_ref()
     }
 
     /// Returns whether it prefers any audio sink.

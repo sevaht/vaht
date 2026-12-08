@@ -747,10 +747,10 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    use crate::config::LookChoice;
     use crate::config::options::ListedOption;
     use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, Menus};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
+    use vaht_ipc::LookChoice;
 
     /// A 1920 × 1080 output.
     fn bounds() -> Area {

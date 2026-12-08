@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Size};
+use vaht_ipc::{Look, LookChoice};
 use vaht_ui::WallpaperFit;
 
 pub(crate) use self::blur::BlurSettings;
@@ -31,7 +32,6 @@ pub(crate) use self::taskbar::{
     TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WidthPercent,
     WindowListScope,
 };
-use super::LookChoice;
 use crate::input_emulation::InputEmulationSettings;
 use crate::session_environment::ActivationUpdate;
 use crate::window_manager::{
@@ -94,6 +94,15 @@ impl Settings {
         LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
+        }
+    }
+
+    /// Returns what every output looks like by these settings.
+    pub(crate) fn whole_look(&self) -> Look {
+        Look {
+            style: self.style.clone(),
+            style_options: self.style_options.clone(),
+            outputs: self.outputs.clone(),
         }
     }
 }

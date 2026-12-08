@@ -6,9 +6,11 @@
 
 use std::collections::BTreeMap;
 
+use vaht_ipc::LookChoice;
+
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
-use crate::config::{Action, Command, LookChoice, LookScope, SettingChange};
+use crate::config::{Action, Command, LookScope, Looks, SettingChange};
 
 /// What the style lists show.
 #[derive(Debug, Clone, Default)]
@@ -33,9 +35,11 @@ impl StyleChoices {
     pub(super) fn styles(&self) -> Vec<MenuItem> {
         let scope = &self.scope;
         let mut items =
-            MenuBuilder::named_items(&self.names, Some(self.look.name()), |name| match scope {
-                LookScope::EveryOutput => Action::SetStyle(name),
-                LookScope::Output(_) => Action::SetSetting(scope.style(&name)),
+            MenuBuilder::named_items(&self.names, Some(Looks::style_name(&self.look)), |name| {
+                match scope {
+                    LookScope::EveryOutput => Action::SetStyle(name),
+                    LookScope::Output(_) => Action::SetSetting(scope.style(&name)),
+                }
             });
         if !self.options.is_empty() {
             for item in &mut items {

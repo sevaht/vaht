@@ -4,7 +4,9 @@ use std::time::Instant;
 
 use super::Compositor;
 use crate::backend::Backend;
-use crate::config::{Config, ConfigProblem, ConfigSource, Loaded, SettingChange, SettingOverrides};
+use crate::config::{
+    Config, ConfigProblem, ConfigSource, Loaded, ProfileLook, SettingChange, SettingOverrides,
+};
 use crate::config_banner::ConfigBanner;
 use crate::log_fields;
 use crate::session_environment::LiveSessionSettings;
@@ -28,7 +30,7 @@ impl Compositor {
         );
         if loaded.dropped_overrides {
             tracing::warn!("the settings changed in place no longer apply; they are dropped");
-            self.config_state.overrides = SettingOverrides::default();
+            self.config_state.overrides = self.config_state.overrides.reverted();
         }
         let problems = loaded.problems.len();
         self.apply_loaded(loaded);
@@ -95,12 +97,29 @@ impl Compositor {
     /// Puts the settings back to what `settings.toml` says: the changes
     /// made in place are dropped.
     pub(crate) fn revert_settings(&mut self) {
+        self.config_state.overrides = self.config_state.overrides.reverted();
+        self.load_overridden();
+    }
+
+    /// Takes the look of the output profile in use, if it carries one, in
+    /// place of the settings'; leaving such a profile takes it away.
+    pub(crate) fn follow_profile_look(&mut self) {
+        let in_use = self.outputs.profile().and_then(|profile| {
+            let look = self.config.outputs.profile(profile)?.look()?;
+            Some(ProfileLook { profile, look })
+        });
+        if self.config_state.overrides.follow_profile(in_use) {
+            self.load_overridden();
+        }
+    }
+
+    /// Reads the configuration again, with the changes in place on top.
+    fn load_overridden(&mut self) {
         let loaded = Config::load_lenient(
             self.config_state.source.directory(),
-            &SettingOverrides::default(),
+            &self.config_state.overrides,
             Some(&self.config),
         );
-        self.config_state.overrides = SettingOverrides::default();
         self.apply_loaded(loaded);
     }
 

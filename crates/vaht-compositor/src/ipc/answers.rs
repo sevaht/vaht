@@ -148,10 +148,10 @@ impl Compositor {
     fn config_file_infos(&self) -> Vec<ConfigFileStatus> {
         vec![ConfigFileStatus {
             file: ConfigFile::Settings,
-            state: if self.config_state.overrides.is_empty() {
-                ConfigState::Clean
-            } else {
+            state: if self.config_state.overrides.has_unsaved() {
                 ConfigState::Changed
+            } else {
+                ConfigState::Clean
             },
         }]
     }
@@ -258,6 +258,7 @@ impl Compositor {
             Request::Diagnostics {} => self.diagnostics(),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
+                current_look: self.config.settings.whole_look(),
             },
             Request::ApplyProfile {
                 name,

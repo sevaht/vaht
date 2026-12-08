@@ -26,6 +26,7 @@ mod overrides;
 mod profile_list;
 mod rules;
 pub(crate) mod schema;
+mod setting_change;
 mod settings;
 mod source;
 mod style;
@@ -36,6 +37,7 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use vaht_ipc::LookChoice;
 use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
@@ -47,7 +49,7 @@ pub(crate) use self::command::{
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
 };
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
-pub(crate) use self::looks::{LookChoice, LookId, LookScope, Looks};
+pub(crate) use self::looks::{LookId, LookScope, Looks};
 pub(crate) use self::matcher::WindowMatcher;
 pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,
@@ -57,9 +59,10 @@ pub(crate) use self::outputs::{
     OutputProfile, OutputScale, OutputSettings, OutputTransform, SmithayTransform, Vrr,
     profile_table,
 };
-pub(crate) use self::overrides::{SettingChange, SettingOverrides};
+pub(crate) use self::overrides::{ProfileLook, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
+pub(crate) use self::setting_change::SettingChange;
 pub(crate) use self::settings::{
     AccelProfile, AccelSpeed, BlurSettings, ClickMethod, DeviceSettings, FileCount, FocusModel,
     FrameSettings, InputSettings, KeyboardSettings, LoggingSettings, MenuSearch, ScrollMethod,
@@ -221,10 +224,10 @@ impl Config {
     fn strict_style(directory: &Path, choice: &LookChoice) -> Result<Style, ConfigError> {
         // No style chosen is the default style, which is a file like any other
         // (a user's, or the installed one) and only falls back to the copy built in.
-        let style = StyleFile::load(directory, choice.name(), &choice.style_options)?;
+        let style = StyleFile::load(directory, Looks::style_name(choice), &choice.style_options)?;
         match style.option_problems().first() {
             Some(problem) => Err(ConfigError::StyleOption {
-                style: choice.name().to_owned(),
+                style: Looks::style_name(choice).to_owned(),
                 message: problem.clone(),
             }),
             None => Ok(style),

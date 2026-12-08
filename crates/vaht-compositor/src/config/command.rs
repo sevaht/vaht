@@ -25,9 +25,9 @@ pub(crate) use self::action::{
 
 pub(crate) use self::completion::{KnownNames, complete};
 pub(crate) use self::forms::{Condition, Delay, Toggle};
+use super::SettingChange;
 use super::bindings::KeyChord;
 use super::matcher::WindowMatcher;
-use super::overrides::SettingChange;
 use crate::backlight::BrightnessChange;
 use crate::screenshot::ScreenshotTarget;
 use crate::tray::TrayAction;
