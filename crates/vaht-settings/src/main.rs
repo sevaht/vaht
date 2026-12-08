@@ -13,6 +13,5 @@ struct Arguments;
 
 fn main() -> ExitCode {
     Arguments::parse();
-    entry::install_tracing();
-    entry::finish("vaht-settings", SettingsApp::run())
+    entry::run("vaht-settings", SettingsApp::run)
 }

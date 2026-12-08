@@ -39,11 +39,9 @@ enum DialogKind {
 
 fn main() -> ExitCode {
     let arguments = Arguments::parse();
-    entry::install_tracing();
-    entry::finish(
-        "vaht-dialog",
-        dialog(&arguments.dialog).and_then(DialogApp::run),
-    )
+    entry::run("vaht-dialog", || {
+        dialog(&arguments.dialog).and_then(DialogApp::run)
+    })
 }
 
 /// Returns the dialog `kind` names.

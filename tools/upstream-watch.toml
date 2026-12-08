@@ -199,14 +199,15 @@ manual = "the end-to-end test xwayland_does_not_inherit_the_signals_vaht_blocks 
 
 [[issue]]
 id = 16
-title = "smithay-clipboard: the worker thread aborts its program when the compositor goes"
-workaround = "none"
-if_fixed = "nothing to remove; delete the entry"
-manual = "exit vaht with vaht-outputs open and focused, then coredumpctl list: a SIGABRT from vaht-outputs is the problem"
+title = "Wayland client libraries print with eprintln!, which aborts a window whose standard error is a broken pipe"
+workaround = "entry::Relay in vaht-settings, started by entry::run for each window"
+if_fixed = "drop entry::Relay and its use in entry::run, and nix's fs feature if nothing else uses it"
+manual = "remove the relay, start vaht-outputs from vaht's menu, exit vaht, then coredumpctl list: a SIGABRT from vaht-outputs is the problem"
 
   [[issue.check]]
-  crate = "smithay-clipboard"
-  version = "0.7"
-  repo = "Smithay/smithay-clipboard"
-  file = "src/state.rs"
-  present = 'impl Drop for ClipboardSeatState \{\s*fn drop\(&mut self\) \{\s*if let Some\(keyboard\) = self\.keyboard\.take\(\)'
+  crate = "calloop-wayland-source"
+  version = "0.4"
+  repo = "Smithay/calloop-wayland-source"
+  branch = "main"
+  file = "src/lib.rs"
+  present = 'use std::eprintln as log_error;'

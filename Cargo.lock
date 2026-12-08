@@ -4669,6 +4669,7 @@ dependencies = [
  "clap",
  "eframe",
  "egui_kittest",
+ "nix 0.32.0",
  "serde_json",
  "tracing",
  "tracing-subscriber",

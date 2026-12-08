@@ -50,8 +50,8 @@ jiff = "1"
 libdisplay-info = { version = "0.3.0", features = ["v0_3"] }
 # What cosmic-text logs through; the upstream probes read it.
 log = "0.4"
-# Signals, inotify, poll and sockets, as safe wrappers.
-nix = { version = "0.32", features = ["inotify", "poll", "process", "signal", "socket", "time"] }
+# Signals, inotify, poll, sockets and descriptors, as safe wrappers.
+nix = { version = "0.32", features = ["fs", "inotify", "poll", "process", "signal", "socket", "time"] }
 # What vaht's own process uses (memory, descriptors), for the resource ledger.
 procfs = { version = "0.18", default-features = false }
 # Property tests, for invariants over many inputs.

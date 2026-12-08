@@ -549,30 +549,34 @@ running Xwayland.
 
 ---
 
-## 16. smithay-clipboard: the worker thread aborts its program when the compositor goes
+## 16. Wayland client libraries print with `eprintln!`, which aborts a window whose standard error is a broken pipe
 
-- **Project:** smithay-clipboard 0.7.3 (through egui-winit), `src/state.rs`
-  and `src/worker.rs`.
-- **Status:** not filed; the first panic is not known.
+- **Project:** calloop-wayland-source and wayland-backend (the `Io error: …`
+  lines are a `WaylandError` printed to standard error), with smithay-clipboard
+  0.7.3 (through egui-winit) turning the panic into an abort.
+- **Status:** not filed.
 
 **Symptom.** `vaht-outputs` (and `vaht-displays` before the rename) left a core
 dump, SIGABRT, each of the three times it was open when vaht exited (Dec 7,
 16:40, 20:47 and 21:15). The thread that aborted is the clipboard worker
 (`smithay-clipboa`), in `panic_in_cleanup` from the drop of
-`smithay_clipboard::state::ClipboardSeatState`: a panic while unwinding from
-an earlier one, which Rust turns into an abort.
+`smithay_clipboard::state::ClipboardSeatState`.
 
-**Cause (partly known).** `ClipboardSeatState::drop` releases the seat's
-keyboard and pointer, requests on a connection that may be gone. What panicked
-first is unknown: the program's error output goes to vaht, which was stopping
-and did not log it. Several `.unwrap()`s on seat state in the seat handlers
-(`new_capability`, `remove_capability`) are suspects if vaht changes or removes
-the seat as it stops.
+**Cause.** vaht reads its windows' standard error through a pipe. When vaht
+exits, the pipe loses its reader; the Wayland libraries in the window print the
+lost connection with `eprintln!`, which panics when standard error is a broken
+pipe (Rust ignores SIGPIPE, so the write fails instead). The clipboard worker
+panics again while unwinding, which Rust turns into an abort. Shown with a
+headless vaht: the window with standard error a pipe whose reader went first
+aborted three times of three (exit 134); with standard error a file it exited
+with status 1 every time, and so it did when started from a terminal.
 
-**To gather next time.** Run `vaht-outputs` from a terminal inside vaht, with
-`RUST_BACKTRACE=1`, and exit vaht with it focused: the first panic shows there.
-Exiting a headless vaht under the window (focused or not) did not reproduce it
-six times out of six; the window exits with status 1 there instead.
+**Fix, if filed.** Libraries log through `log` or `tracing` (calloop-wayland-source
+has a `log` feature that does) rather than `eprintln!`, and smithay-clipboard's
+drop does nothing that can panic while unwinding.
 
-**vaht.** Nothing yet: the window is gone either way, and the core dump is the
-only harm.
+**What vaht does.** `entry::Relay` (vaht-settings, started by `entry::run`)
+makes each window's standard error a pipe that a thread of its own passes on
+to where it went, dropping what can no longer be delivered: writing to
+standard error then never fails. After it, the same headless test exits with
+status 1 three times of three.
