@@ -34,7 +34,7 @@ GPUs: cross-GPU copies need one `GpuManager`, and the driver's lock is
 device-wide, so more threads would protect input no better.
 
 The threads talk by typed one-way messages; the control thread waits on the
-render thread only at startup (`Settle`: the monitors found and what the
+render thread only at startup (`Settle`: the outputs found and what the
 renderer can do) and shutdown (a bounded wait, after which a thread stuck in
 the driver is left behind). A render thread that panics is noticed: vaht logs
 it and stops, instead of running on with a frozen screen. Winit (development,
@@ -131,16 +131,16 @@ the quiesce used by tests.
 ## Phase 3e as built
 
 `backend/drm.rs` is the control half (seat, libinput, udev, explicit sync,
-lease globals, the monitors' list); `backend/drm/gpu.rs` is the render half
+lease globals, the outputs' list); `backend/drm/gpu.rs` is the render half
 (`DrmGpu`, which implements `RenderWork`) with `device.rs` and its helpers.
 Where it differs from the plan above:
 
 - Mode changes are optimistic: the control thread gives the output the mode
   nearest the one asked for (the same planner, over the modes the output
-  advertises) and tells the render thread, which changes the monitor and
+  advertises) and tells the render thread, which changes the output and
   sends `ModeRefused` if it cannot; the output then goes back and the layout
   is made again without asking for the refused mode.
-- What the control thread reads of a monitor (gamma size, how the last frame
+- What the control thread reads of an output (gamma size, how the last frame
   reached it, whether a flip is on its way) is kept with the `Output` as
   `DrmOutputFacts`.
 - A lease of a headset is claimed ahead by the render thread and kept by the
@@ -152,7 +152,7 @@ Where it differs from the plan above:
 - The render thread gives up on a snapshot whose pictures never come after
   two seconds, so rendering cannot stop for good on a lost answer.
 - Startup waits (up to two minutes) for the render thread to say, through
-  `Settle`, which monitors it found and what the renderer can do.
+  `Settle`, which outputs it found and what the renderer can do.
 
 None of this can be exercised without a seat, so the hardware checklist in
 the plan is what verifies it.
@@ -161,8 +161,8 @@ the plan is what verifies it.
 
 - `tools/stall-watch` (main thread) and `tools/stall-watch --thread
   vaht-render` say what each thread waited on, from outside.
-- A frame sent to the monitor more than one refresh after it became due is
-  logged at `warn` ("a frame was sent to the monitor late"), at most once a
+- A frame sent to the output more than one refresh after it became due is
+  logged at `warn` ("a frame was sent to the output late"), at most once a
   second per output with how many were left out. Its time is split into
   *before asking* (the render thread's own delay), *waiting for pictures* (the
   control thread building the snapshot: look for held event loops on thread

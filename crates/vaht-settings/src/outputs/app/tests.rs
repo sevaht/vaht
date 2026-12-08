@@ -30,14 +30,14 @@ impl Link for FakeLink {
     }
 }
 
-/// The mode every monitor here has.
+/// The mode every output here has.
 const MODE: ModeDescription = ModeDescription {
     width: 1920,
     height: 1080,
     refresh_millihertz: 59_951,
 };
 
-/// Returns a monitor on `connector` at `x`.
+/// Returns an output on `connector` at `x`.
 fn output(connector: &str, x: i32) -> OutputDescription {
     OutputDescription {
         connector: connector.to_owned(),
@@ -56,7 +56,7 @@ fn output(connector: &str, x: i32) -> OutputDescription {
     }
 }
 
-/// Returns a profile with its monitors connected.
+/// Returns a profile with its outputs connected.
 fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
     ProfileDescription {
         name: name.to_owned(),
@@ -72,7 +72,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
     }
 }
 
-/// Returns a window told of two monitors, two profiles and one sink.
+/// Returns a window told of two outputs, two profiles and one sink.
 fn window() -> (OutputsApp<FakeLink>, FakeLink) {
     let link = FakeLink::default();
     link.to_tell.borrow_mut().push_back(Update::Reading {
@@ -97,7 +97,7 @@ fn window() -> (OutputsApp<FakeLink>, FakeLink) {
 fn harness_of(app: &mut OutputsApp<FakeLink>) -> Harness<'_> {
     let mut harness = Harness::builder()
         .with_size(WINDOW_SIZE)
-        // As often as a monitor shows frames, for what is held down.
+        // As often as an output shows frames, for what is held down.
         .with_step_dt(1.0 / 60.0)
         .build_ui(|ui| app.show(ui));
     harness.run();
@@ -105,11 +105,11 @@ fn harness_of(app: &mut OutputsApp<FakeLink>) -> Harness<'_> {
 }
 
 #[test]
-fn the_window_shows_the_monitors_the_profiles_and_what_each_pattern_finds() {
+fn the_window_shows_the_outputs_the_profiles_and_what_each_pattern_finds() {
     let (mut app, _link) = window();
     let harness = harness_of(&mut app);
-    harness.get_by_label("Monitor HDMI-A-1");
-    harness.get_by_label("Monitor DP-2");
+    harness.get_by_label("Output HDMI-A-1");
+    harness.get_by_label("Output DP-2");
     harness.get_by_label("office");
     harness.get_by_label("matches Built-in Speakers");
     harness.get_by_label("matches no device now");
@@ -155,14 +155,14 @@ fn escape_goes_back_from_what_was_tried() {
         .push_back(Update::Tried);
     harness.step();
     harness.step();
-    harness.get_by_label("Keep these monitor settings?");
+    harness.get_by_label("Keep these output settings?");
     harness.key_press(egui::Key::Escape);
     harness.step();
     harness.step();
     assert_eq!(link.sent.borrow().last(), Some(&Command::Revert));
     assert!(
         harness
-            .query_by_label("Keep these monitor settings?")
+            .query_by_label("Keep these output settings?")
             .is_none()
     );
 }
@@ -273,7 +273,7 @@ fn saving_as_a_new_profile_can_be_cancelled_or_named() {
 }
 
 #[test]
-fn turning_a_monitor_off_is_applied_as_an_arrangement() {
+fn turning_an_output_off_is_applied_as_an_arrangement() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     harness.get_by_label("On").click();
@@ -324,7 +324,7 @@ fn a_pattern_finding_several_devices_says_which_and_that_the_first_is_used() {
 fn an_arrow_steps_the_position_along_the_shared_side() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
-    harness.get_by_label("Monitor DP-2").click();
+    harness.get_by_label("Output DP-2").click();
     harness.run();
     harness.get_by_label("Increase Y").click();
     harness.run();
@@ -338,20 +338,20 @@ fn an_arrow_steps_the_position_along_the_shared_side() {
 }
 
 #[test]
-fn a_dragged_monitor_moves_and_its_position_follows_before_it_is_let_go() {
+fn a_dragged_output_moves_and_its_position_follows_before_it_is_let_go() {
     let (mut app, _link) = window();
     let mut harness = harness_of(&mut app);
-    let start = harness.get_by_label("Monitor DP-2").rect().center();
+    let start = harness.get_by_label("Output DP-2").rect().center();
     harness.drag_at(start);
     harness.run();
     // Far down: past the primary one's side to below it.
     harness.hover_at(start + egui::vec2(-300.0, 200.0));
     harness.run();
-    let dragged = harness.get_by_label("Monitor DP-2").rect().center();
-    let other = harness.get_by_label("Monitor HDMI-A-1").rect().center();
+    let dragged = harness.get_by_label("Output DP-2").rect().center();
+    let other = harness.get_by_label("Output HDMI-A-1").rect().center();
     assert!(dragged.y > other.y, "{dragged:?} is not below {other:?}");
     harness.get_by_label(
-        "From the primary monitor. It slides along the side it shares; drag it to another side.",
+        "From the primary output. It slides along the side it shares; drag it to another side.",
     );
     assert!(
         harness
@@ -363,7 +363,7 @@ fn a_dragged_monitor_moves_and_its_position_follows_before_it_is_let_go() {
     harness.run();
 }
 
-/// Returns the Y position `link` was last asked to arrange the second monitor
+/// Returns the Y position `link` was last asked to arrange the second output
 /// at, once Apply in `harness` is pressed.
 fn applied_y(harness: &mut Harness<'_>, link: &FakeLink) -> i32 {
     harness.get_by_label("Apply").click();
@@ -379,7 +379,7 @@ fn applied_y(harness: &mut Harness<'_>, link: &FakeLink) -> i32 {
 fn the_keyboards_arrows_step_the_position_while_it_is_being_typed() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
-    harness.get_by_label("Monitor DP-2").click();
+    harness.get_by_label("Output DP-2").click();
     harness.run();
     harness
         .get_by_role_and_label(egui::accesskit::Role::TextInput, "Y")
@@ -398,7 +398,7 @@ fn the_keyboards_arrows_step_the_position_while_it_is_being_typed() {
 fn a_held_arrow_keeps_stepping_until_let_go() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
-    harness.get_by_label("Monitor DP-2").click();
+    harness.get_by_label("Output DP-2").click();
     harness.run();
     let arrow = harness.get_by_label("Increase Y").rect().center();
     harness.hover_at(arrow);
@@ -476,7 +476,7 @@ fn a_pattern_can_be_typed_and_a_blank_one_says_so() {
 }
 
 #[test]
-fn the_resolution_the_monitor_prefers_is_marked() {
+fn the_resolution_the_output_prefers_is_marked() {
     let (mut app, _link) = window();
     let mut harness = harness_of(&mut app);
     harness.get_by_label("Resolution").click();

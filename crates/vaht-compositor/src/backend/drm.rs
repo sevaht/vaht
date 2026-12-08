@@ -1,12 +1,12 @@
 //! Running directly on the hardware, from a virtual terminal: DRM for the
-//! monitors, libinput for input, and libseat for the right to both.
+//! outputs, libinput for input, and libseat for the right to both.
 //!
 //! This is the control thread's half. The seat (logind or seatd) hands vaht
 //! the GPUs and input devices and takes them back when the user switches to
 //! another terminal ([`DrmBackend::pause`], [`DrmBackend::resume`]); udev
 //! says when a GPU comes or goes. The control thread opens each GPU through
 //! the seat and gives it to the render thread, which owns everything that
-//! can wait on the GPU's driver: the renderers, the monitors and their
+//! can wait on the GPU's driver: the renderers, the outputs and their
 //! frames ([`gpu::DrmGpu`]). The decisions are in [`plan`], tested without
 //! hardware. See `docs/design/05-render-thread.md`.
 
@@ -70,11 +70,11 @@ use crate::render::{
 use crate::resources::ResourceLedger;
 use crate::scene::PictureSource;
 
-/// How long the monitors found at start are waited for: setting up three
+/// How long the outputs found at start are waited for: setting up three
 /// screens on NVIDIA's driver took ten seconds once.
 const SETTLE_WAIT: Duration = Duration::from_secs(120);
 
-/// The monitors, GPUs and input devices of the seat vaht runs on.
+/// The outputs, GPUs and input devices of the seat vaht runs on.
 pub(crate) struct DrmBackend {
     /// The thread that draws, first so it is stopped before the seat goes.
     thread: RenderThread,
@@ -84,7 +84,7 @@ pub(crate) struct DrmBackend {
     primary_gpu: DrmNode,
     /// The GPUs handed to the render thread.
     gpus: HashSet<DrmNode>,
-    /// The monitors, as the render thread last told.
+    /// The outputs, as the render thread last told.
     outputs: Vec<Output>,
     /// What the primary GPU's renderer can do that clients ask about.
     capabilities: Option<RenderCapabilities>,
@@ -298,7 +298,7 @@ impl DrmBackend {
     }
 
     /// Opens the GPU `id` at `path` through the seat and hands it to the
-    /// render thread, which sets up its monitors.
+    /// render thread, which sets up its outputs.
     fn add_device(&mut self, id: DeviceNumber, path: &Path) {
         let node = match DrmNode::from_dev_id(id) {
             Ok(node) => node,
@@ -333,7 +333,7 @@ impl DrmBackend {
         }
     }
 
-    /// Follows udev: a GPU added, changed (a monitor plugged or unplugged)
+    /// Follows udev: a GPU added, changed (an output plugged or unplugged)
     /// or removed.
     pub(crate) fn device_event(&mut self, event: UdevEvent) {
         match event {
@@ -359,7 +359,7 @@ impl DrmBackend {
         }
     }
 
-    /// Follows the render thread's news of the monitors: keeps the list.
+    /// Follows the render thread's news of the outputs: keeps the list.
     pub(crate) fn note_outputs(&mut self, events: &[OutputEvent]) {
         for event in events {
             match event {
@@ -376,7 +376,7 @@ impl DrmBackend {
         }
     }
 
-    /// Returns the monitors, laid out side by side; with none plugged in,
+    /// Returns the outputs, laid out side by side; with none plugged in,
     /// a placeholder no client sees, until one is.
     pub(crate) fn outputs(&self) -> Outputs {
         let mut outputs = self.outputs.clone();
@@ -411,7 +411,7 @@ impl DrmBackend {
 
     /// Returns the mode `output` offers that is nearest `wanted` (its preferred one without it).
     ///
-    /// It is the one its monitor will be put in, chosen as the render thread
+    /// It is the one its output will be put in, chosen as the render thread
     /// chooses it, from the modes the output advertises.
     fn nearest_advertised(
         output: &Output,
@@ -443,7 +443,7 @@ impl DrmBackend {
     }
 
     /// Takes the devices back: vaht's terminal is shown again. Every output
-    /// is drawn anew, and monitors changed meanwhile are found.
+    /// is drawn anew, and outputs changed meanwhile are found.
     pub(crate) fn resume(&mut self) {
         tracing::info!("vaht's terminal is shown again; resuming");
         if self.libinput.resume().is_err() {
@@ -467,7 +467,7 @@ impl DrmBackend {
     }
 
     /// Has the render thread draw nothing more, and waits up to `wait` for it
-    /// to say so: from then on, no frame sets out for a monitor.
+    /// to say so: from then on, no frame sets out for an output.
     pub(crate) fn stop_drawing(&mut self, wait: Duration) {
         let (reply, answer) = mpsc::channel();
         if self.thread.send(RenderRequest::StopDrawing(reply)) && answer.recv_timeout(wait).is_err()
@@ -482,7 +482,7 @@ impl DrmBackend {
     }
 
     /// Returns the names of the outputs whose last frame was sent to the
-    /// monitor and not yet shown: a flip the driver still has to finish.
+    /// output and not yet shown: a flip the driver still has to finish.
     pub(crate) fn outputs_with_frame_on_its_way(&self) -> Vec<String> {
         self.outputs
             .iter()
@@ -576,7 +576,7 @@ impl DrmBackend {
         }
     }
 
-    /// Returns how `output`'s last changed frame reached its monitor.
+    /// Returns how `output`'s last changed frame reached the screen.
     pub(crate) fn scanout(output: &Output) -> Option<Scanout> {
         Self::facts(output).map(|facts| facts.scanout())
     }
@@ -597,7 +597,7 @@ impl DrmBackend {
         }
     }
 
-    /// Wakes `output`'s monitor, or puts it to sleep (`is_on` false),
+    /// Wakes `output`, or puts it to sleep (`is_on` false),
     /// keeping its place in the layout.
     pub(crate) fn set_power(&mut self, output: &Output, is_on: bool) {
         if let Some(key) = Self::key_of(output) {
@@ -613,7 +613,7 @@ impl DrmBackend {
         }
     }
 
-    /// Puts `output`'s monitor into HDR as `request` says, or out of it
+    /// Puts `output` into HDR as `request` says, or out of it
     /// with none; the render thread says if that changed anything.
     pub(crate) fn set_hdr(&mut self, output: &Output, request: Option<HdrRequest>) {
         if let Some(key) = Self::key_of(output) {
@@ -799,7 +799,7 @@ impl OutputControl for DrmBackend {
             return;
         };
         // The output has the mode at once, so the layout is made with it;
-        // the render thread changes the monitor and says if it cannot.
+        // the render thread changes the output and says if it cannot.
         if let Some(chosen) = Self::nearest_advertised(output, mode) {
             output.change_current_state(Some(chosen), None, None, None);
         }

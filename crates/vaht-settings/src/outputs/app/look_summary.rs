@@ -7,7 +7,7 @@ use vaht_ipc::Look;
 use vaht_ui::Style;
 
 /// A look as words: its style and the choices of its options, then the same
-/// for each monitor with a style of its own.
+/// for each output with a style of its own.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LookSummary<'look>(pub(super) &'look Look);
 
@@ -49,7 +49,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_look_names_its_style_options_and_each_monitors_own() {
+    fn a_look_names_its_style_options_and_each_outputs_own() {
         let options = |name: &str, choice: &str| (name.to_owned(), choice.to_owned());
         let look = Look {
             style: None,

@@ -18,26 +18,26 @@ pub(crate) struct ConnectorMode {
     pub(crate) height: i32,
     /// Its refresh rate, in millihertz.
     pub(crate) refresh_millihertz: i32,
-    /// Whether the monitor prefers it: its native resolution.
+    /// Whether the output prefers it: its native resolution.
     pub(crate) is_preferred: bool,
 }
 
 /// How well the mode chosen matches the one asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ModeFit {
-    /// No mode was asked for: the monitor's preferred one.
+    /// No mode was asked for: the output's preferred one.
     Preferred,
     /// The size and refresh rate asked for (the refresh rate within half a
     /// hertz), or the size asked for at its fastest refresh rate.
     Exact,
     /// The size asked for, at the refresh rate nearest the one asked for.
     NearestRefresh,
-    /// The monitor has no mode of the size asked for: its preferred one.
+    /// The output has no mode of the size asked for: its preferred one.
     Unavailable,
 }
 
 /// Where an output's frames are, between vaht drawing them and the
-/// monitor showing them.
+/// output showing them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum FrameState {
     /// Nothing to draw, nothing on its way.
@@ -45,13 +45,13 @@ pub(crate) enum FrameState {
     Idle,
     /// A frame should be drawn as soon as vaht gets to it.
     Due,
-    /// A frame is on its way to the monitor, which shows it at its next
+    /// A frame is on its way to the output, which shows it at its next
     /// vertical blank; `is_again_due` says another was asked for since.
     Queued {
         /// Whether a frame was asked for while this one was on its way.
         is_again_due: bool,
     },
-    /// The last frame changed nothing, so nothing went to the monitor.
+    /// The last frame changed nothing, so nothing went to the output.
     ///
     /// vaht waits a refresh interval before drawing again, so a client
     /// committing unchanged frames does not make vaht spin.
@@ -71,7 +71,7 @@ pub(crate) enum TopWindow {
 }
 
 /// Where a GPU's connector rescan is. A rescan probes each connector, which
-/// reads the monitor's identity over its cable and takes a tenth of a second
+/// reads the output's identity over its cable and takes a tenth of a second
 /// or more, so it runs on a thread, one at a time; a change reported while one
 /// runs is not lost, but asks for one more once it is done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -216,7 +216,7 @@ impl FrameState {
         matches!(self, Self::Due)
     }
 
-    /// Notes that a frame was drawn: `is_queued` if it went to the monitor,
+    /// Notes that a frame was drawn: `is_queued` if it went to the output,
     /// else it changed nothing and vaht waits a refresh interval.
     pub(crate) const fn drawn(&mut self, is_queued: bool) {
         *self = if is_queued {
@@ -269,7 +269,7 @@ mod tests {
 
     use super::*;
 
-    /// A monitor's modes: 1920×1080 at 60 (preferred), 144 and 59.94 Hz,
+    /// An output's modes: 1920×1080 at 60 (preferred), 144 and 59.94 Hz,
     /// and 1280×720 at 60 Hz.
     const MODES: [ConnectorMode; 4] = [
         mode(1920, 1080, 60_000, true),

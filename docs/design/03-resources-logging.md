@@ -330,7 +330,7 @@ on a reload, all small and none per frame.
   from `log_fields::milliseconds`; an interpolated number in the message text
   is a field instead.
 - An error is the field `error`, recorded as its text; a message names the
-  domain event ("a frame was sent to the monitor late"), not the function.
+  domain event ("a frame was sent to the output late"), not the function.
 
 ## 5. Resolved questions
 

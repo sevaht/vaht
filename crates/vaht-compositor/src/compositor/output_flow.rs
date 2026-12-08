@@ -21,7 +21,7 @@ impl Compositor {
     /// Follows the backend's outputs changing, as `events` say.
     pub(crate) fn handle_output_events(&mut self, events: Vec<OutputEvent>) {
         for event in events {
-            // The configuration applies afresh to a monitor come or gone.
+            // The configuration applies afresh to an output come or gone.
             if matches!(
                 event,
                 OutputEvent::Connected(_) | OutputEvent::Disconnected(_)
@@ -222,7 +222,7 @@ impl Compositor {
                 .followed(output)
                 .or_else(|| self.config.outputs.entry_for(identity.as_identity()))
             {
-                entry.keep_monitor_settings(followed);
+                entry.keep_output_settings(followed);
             }
             let Some(asked) = asked else {
                 entry.enabled = false;
@@ -279,7 +279,7 @@ impl Compositor {
         }
     }
 
-    /// Wakes or sleeps `output`'s monitor (`is_on`), where there is one.
+    /// Wakes or sleeps `output` (`is_on`), where there is one.
     pub(crate) fn power_backend(&mut self, output: &Output, is_on: bool) {
         self.backend.set_power(output, is_on);
         self.schedule_render();
@@ -300,15 +300,15 @@ impl Compositor {
         }
     }
 
-    /// Follows a monitor that would not take the mode the output was given:
+    /// Follows an output that would not take the mode it was given:
     /// the output goes back to the mode it is in, and the layout follows.
     pub(crate) fn follow_mode_refused(&mut self, key: OutputKey, mode: smithay::output::Mode) {
         let Some(output) = self.drm_output_known_as(key) else {
             return;
         };
-        tracing::warn!(output = output.name(), ?mode, "the monitor kept its mode");
+        tracing::warn!(output = output.name(), ?mode, "the output kept its mode");
         output.change_current_state(Some(mode), None, None, None);
-        // The layout is made again with the mode the monitor has; asking
+        // The layout is made again with the mode the output has; asking
         // for the refused one again would only be refused again.
         let changes = self
             .outputs
@@ -316,7 +316,7 @@ impl Compositor {
         self.follow_output_changes(&changes);
     }
 
-    /// Puts each monitor into HDR or out of it as its `hdr` setting says,
+    /// Puts each output into HDR or out of it as its `hdr` setting says,
     /// telling programs watching it when it changed.
     pub(crate) fn update_hdr(&mut self) {
         let Backend::Drm(backend) = &mut self.backend else {
@@ -328,7 +328,7 @@ impl Compositor {
         }
     }
 
-    /// Turns each monitor's variable refresh on or off as its `vrr` setting
+    /// Turns each output's variable refresh on or off as its `vrr` setting
     /// says, with a fullscreen window on top there or not.
     pub(crate) fn update_vrr(&mut self) {
         let Backend::Drm(backend) = &mut self.backend else {
@@ -375,7 +375,7 @@ impl Compositor {
     }
 
     /// Follows the headless backend's outputs file (at `path`) changing:
-    /// simulated monitors plugged in, unplugged or changed.
+    /// simulated outputs plugged in, unplugged or changed.
     pub(crate) fn reread_headless_outputs(&mut self, path: &Path) {
         let events = match &mut self.backend {
             Backend::Headless(backend) => backend.reread_output_file(path),
@@ -384,8 +384,8 @@ impl Compositor {
         self.handle_output_events(events);
     }
 
-    /// Follows udev's news of a GPU on the DRM backend: added, changed (a
-    /// monitor plugged or unplugged) or removed. The render thread says what
+    /// Follows udev's news of a GPU on the DRM backend: added, changed (an
+    /// output plugged or unplugged) or removed. The render thread says what
     /// that did to the outputs.
     pub(crate) fn drm_device_event(&mut self, event: smithay::backend::udev::UdevEvent) {
         if let Backend::Drm(backend) = &mut self.backend {

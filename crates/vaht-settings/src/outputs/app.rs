@@ -1,5 +1,5 @@
-//! The window itself: the profiles beside the picture of the monitors, what
-//! can be set of the monitor and profile selected, and along the bottom the
+//! The window itself: the profiles beside the picture of the outputs, what
+//! can be set of the output and profile selected, and along the bottom the
 //! buttons that try, keep and save.
 
 use std::time::{Duration, Instant};
@@ -13,7 +13,7 @@ use super::canvas::Canvas;
 use super::link::{Command, Link, Update, VahtLink};
 
 mod look_summary;
-mod monitor_panel;
+mod output_panel;
 mod profile_panel;
 mod sidebar;
 mod spinner;
@@ -41,10 +41,10 @@ pub struct OutputsApp<L: Link> {
     link: L,
     /// What is shown and what is changed.
     window: OutputsWindow,
-    /// The picture of the monitors.
+    /// The picture of the outputs.
     canvas: Canvas,
-    /// The monitor whose settings show, by connector.
-    monitor: Option<String>,
+    /// The output whose settings show, by connector.
+    output: Option<String>,
     /// The audio sinks there are.
     sinks: Vec<Sink>,
     /// How the outputs look now, which a profile can be given.
@@ -95,7 +95,7 @@ impl<L: Link> OutputsApp<L> {
             link,
             window: OutputsWindow::default(),
             canvas: Canvas::default(),
-            monitor: None,
+            output: None,
             sinks: Vec::new(),
             current_look: Look::default(),
             naming: None,
@@ -123,15 +123,15 @@ impl<L: Link> OutputsApp<L> {
                     }
                     let arrangement = self.window.arrangement();
                     if self
-                        .monitor
+                        .output
                         .as_deref()
-                        .is_none_or(|connector| arrangement.monitor(connector).is_none())
+                        .is_none_or(|connector| arrangement.output(connector).is_none())
                     {
-                        self.monitor = arrangement
-                            .monitors()
+                        self.output = arrangement
+                            .outputs()
                             .iter()
-                            .find(|monitor| monitor.setup.is_primary)
-                            .map(|monitor| monitor.connector().to_owned());
+                            .find(|output| output.setup.is_primary)
+                            .map(|output| output.connector().to_owned());
                     }
                 }
                 Update::Tried => self.window.tried(Instant::now()),
@@ -164,7 +164,7 @@ impl<L: Link> OutputsApp<L> {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    self.monitors(ui);
+                    self.outputs(ui);
                     ui.separator();
                     self.profile(ui);
                 });
@@ -181,9 +181,9 @@ impl<L: Link> OutputsApp<L> {
         // The count shows though nothing else happens.
         ui.ctx().request_repaint_after(Duration::from_millis(250));
         let modal = egui::Modal::new(egui::Id::unique("keep or go back")).show(ui.ctx(), |ui| {
-            ui.heading("Keep these monitor settings?");
+            ui.heading("Keep these output settings?");
             ui.label(format!(
-                "The monitors go back to how they were in {seconds} s."
+                "The outputs go back to how they were in {seconds} s."
             ));
             ui.add_space(PROMPT_GAP);
             ui.horizontal(|ui| {
@@ -219,7 +219,7 @@ impl<L: Link> OutputsApp<L> {
             let is_arranged = self.window.is_arranged();
             if ui
                 .add_enabled(is_arranged, egui::Button::new("Reset"))
-                .on_hover_text("Show the monitors as they are")
+                .on_hover_text("Show the outputs as they are")
                 .clicked()
             {
                 self.window.reset_arrangement();
@@ -236,7 +236,7 @@ impl<L: Link> OutputsApp<L> {
                 None => ("Save".to_owned(), ""),
                 Some(profile) if self.window.saves_arrangement() => (
                     format!("Save to \"{}\"", profile.name),
-                    "Saves the monitors as they are and these settings",
+                    "Saves the outputs as they are and these settings",
                 ),
                 Some(profile) => (
                     format!("Save settings to \"{}\"", profile.name),
@@ -253,7 +253,7 @@ impl<L: Link> OutputsApp<L> {
             }
             if ui
                 .add_enabled(!is_arranged, egui::Button::new("Save as new profile…"))
-                .on_hover_text("Saves the monitors as they are and these settings under a new name")
+                .on_hover_text("Saves the outputs as they are and these settings under a new name")
                 .on_disabled_hover_text("Apply the arrangement first")
                 .clicked()
             {

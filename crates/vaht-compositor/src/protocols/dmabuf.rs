@@ -4,7 +4,7 @@
 //! The global exists only when the backend's renderer can import them (the
 //! nested backend's GL renderer can, the headless software one cannot), so
 //! clients fall back to shared memory where it cannot. Explicit sync
-//! (`wp_linux_drm_syncobj_manager_v1`) is offered on a monitor's GPU that
+//! (`wp_linux_drm_syncobj_manager_v1`) is offered on an output's GPU that
 //! can wait on its timelines; [`crate::buffer_fences`] waits for them.
 
 use smithay::backend::allocator::dmabuf::Dmabuf;

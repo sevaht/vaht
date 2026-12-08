@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=vaht outputs
-Comment=Arrange the monitors of the running vaht and manage its output profiles
+Comment=Arrange the outputs of the running vaht and manage its output profiles
 Exec=vaht-outputs
 Icon=preferences-desktop-display
 Terminal=false

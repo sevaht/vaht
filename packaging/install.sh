@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs vaht and the files it needs from the system: the executables (vaht,
-# vaht-settings, its settings window, vaht-outputs, its window for monitors and
+# vaht-settings, its settings window, vaht-outputs, its window for outputs and
 # output profiles, vaht-dialog, its run and command dialogs,
 # and vaht-audio, which cycles the default audio sink), the
 # login-screen entry (wayland-sessions/vaht.desktop), the portal choice

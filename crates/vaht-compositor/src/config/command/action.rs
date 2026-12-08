@@ -48,7 +48,7 @@ pub(crate) enum Action {
     CommandDialog,
     /// Shows the settings window: the configuration, to edit.
     Settings,
-    /// Shows the Outputs window: the monitors and the output profiles, to
+    /// Shows the Outputs window: the outputs and the output profiles, to
     /// arrange and change.
     OutputsWindow,
     /// Shows the title dialog for the window: its title, to change.

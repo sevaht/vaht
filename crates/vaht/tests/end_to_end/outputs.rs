@@ -511,7 +511,7 @@ fn a_profile_applies_itself_and_cycling_moves_through_profiles_and_primaries() {
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-2"]);
 }
 
-/// A desk of two monitors whose outputs file is rewritten to plug and
+/// A desk of two outputs whose outputs file is rewritten to plug and
 /// unplug them, with a client.
 struct Desk {
     /// The compositor.
@@ -542,7 +542,7 @@ impl Desk {
         }
     }
 
-    /// Makes the monitors plugged in the ones `outputs` lists, and waits
+    /// Makes the outputs plugged in the ones `outputs` lists, and waits
     /// until vaht has followed: `event` logged once more.
     fn plug(&self, outputs: &str, event: &str) {
         let seen = self.vaht.logged_count(event);
@@ -562,7 +562,7 @@ const RIGHT_OFF: &[u8] = b"[[output]]\nmatch = { connector = \"RIGHT\" }\nenable
 const LOCKER_COLOR: [u8; 3] = [0x30, 0x30, 0x90];
 
 #[test]
-fn while_locked_a_monitor_going_lights_no_other_until_the_first_input() {
+fn while_locked_an_output_going_lights_no_other_until_the_first_input() {
     let mut desk = Desk::with_files(&[("outputs.toml", RIGHT_OFF)]);
     assert_eq!(outputs_on(&desk.vaht), ["*LEFT"]);
     assert!(desk.client.lock_session(LOCKER_COLOR));
@@ -585,7 +585,7 @@ fn while_locked_a_monitor_going_lights_no_other_until_the_first_input() {
 }
 
 #[test]
-fn while_locked_a_monitor_going_lights_another_at_once_if_the_settings_say() {
+fn while_locked_an_output_going_lights_another_at_once_if_the_settings_say() {
     let mut desk = Desk::with_files(&[
         ("outputs.toml", RIGHT_OFF),
         ("settings.toml", b"[lock]\nhold_outputs = false\n"),
@@ -596,7 +596,7 @@ fn while_locked_a_monitor_going_lights_another_at_once_if_the_settings_say() {
 }
 
 #[test]
-fn a_monitor_plugged_in_joins_the_layout_on_the_right() {
+fn an_output_plugged_in_joins_the_layout_on_the_right() {
     let mut desk = Desk::new();
     desk.plug(
         "LEFT 800x600\nRIGHT 640x480\nTHIRD 320x240\n",
@@ -613,7 +613,7 @@ fn a_monitor_plugged_in_joins_the_layout_on_the_right() {
 }
 
 #[test]
-fn unplugging_a_monitor_brings_its_windows_to_the_others() {
+fn unplugging_an_output_brings_its_windows_to_the_others() {
     let mut desk = Desk::new();
     desk.client.move_pointer_to(900, 100);
     desk.client.open_windows(1);
@@ -628,19 +628,19 @@ fn unplugging_a_monitor_brings_its_windows_to_the_others() {
     assert_eq!(
         outputs_on(&desk.vaht),
         ["*LEFT"],
-        "only the left monitor is left"
+        "only the left output is left"
     );
     assert!(
         desk.client
             .screenshot_of("LEFT")
             .bounds_of(WINDOW_COLOR)
             .is_some(),
-        "the window came to the left monitor"
+        "the window came to the left output"
     );
 }
 
 #[test]
-fn a_window_goes_back_to_its_monitor_when_it_is_plugged_in_again() {
+fn a_window_goes_back_to_its_output_when_it_is_plugged_in_again() {
     let mut desk = Desk::new();
     desk.client.move_pointer_to(900, 100);
     desk.client.open_windows(1);
@@ -671,7 +671,7 @@ fn a_window_goes_back_to_its_monitor_when_it_is_plugged_in_again() {
 }
 
 #[test]
-fn a_window_moved_while_its_monitor_was_away_stays_put() {
+fn a_window_moved_while_its_output_was_away_stays_put() {
     let mut desk = Desk::new();
     desk.client.move_pointer_to(900, 100);
     desk.client.open_windows(1);
@@ -688,7 +688,7 @@ fn a_window_moved_while_its_monitor_was_away_stays_put() {
 }
 
 #[test]
-fn unplugging_the_primary_monitor_moves_the_taskbar() {
+fn unplugging_the_primary_output_moves_the_taskbar() {
     let mut desk = Desk::new();
     desk.plug("RIGHT 640x480\n", "output disconnected");
     assert_eq!(outputs_on(&desk.vaht), ["*RIGHT"]);
@@ -696,12 +696,12 @@ fn unplugging_the_primary_monitor_moves_the_taskbar() {
     assert_ne!(
         right.rgb(5, right.height() - BUILT_IN_METRICS.taskbar_height / 2),
         right.rgb(5, 5),
-        "the taskbar is on the right monitor now"
+        "the taskbar is on the right output now"
     );
 }
 
 #[test]
-fn a_monitor_whose_mode_changes_is_laid_out_again() {
+fn an_output_whose_mode_changes_is_laid_out_again() {
     let desk = Desk::new();
     desk.plug("LEFT 1024x768\nRIGHT 640x480\n", "output changed");
     let listed = listed_outputs(&desk.vaht);
@@ -713,7 +713,7 @@ fn a_monitor_whose_mode_changes_is_laid_out_again() {
 }
 
 #[test]
-fn a_panel_on_a_monitor_unplugged_is_closed() {
+fn a_panel_on_an_output_unplugged_is_closed() {
     let mut desk = Desk::new();
     desk.client.move_pointer_to(900, 100);
     desk.client.open_backdrop(TestLayer::Background, BACKDROP);
@@ -746,7 +746,7 @@ fn an_output_turned_off_comes_on_again_when_asked_or_at_any_input() {
 fn a_window_is_told_to_draw_only_when_its_output_is_drawn() {
     // A window told it may draw whenever vaht draws anything, rather than
     // when its own output does, draws as fast as vaht goes: a game on
-    // native Wayland drew 154 frames a second on a 60 Hz monitor.
+    // native Wayland drew 154 frames a second on a 60 Hz output.
     let (vaht, mut client) = two_outputs();
     client.open_windows(1);
     // Counted from vaht's first frame on, which alone takes a third of a
@@ -1147,7 +1147,7 @@ fn applying_a_profile_with_audio_sets_it_and_one_without_does_not() {
 }
 
 #[test]
-fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_monitor() {
+fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_output() {
     let outputs = "[[profile]]\nname = \"desk\"\nwhen_connected = [{ connector = \"HEADLESS-1\" }]\n\
                    outputs = [\n  { match = { connector = \"HEADLESS-1\" }, vrr = \"off\" },\n  \
                    { match = { connector = \"HEADLESS-2\" } },\n]\n";
@@ -1174,7 +1174,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_mon
 #[test]
 fn a_window_maximizes_to_the_size_an_output_has_after_it_changes() {
     // Smithay keeps an output's free area from when its layer surfaces were
-    // last laid out: a monitor given 4K kept its 1080p corner for snapping
+    // last laid out: an output given 4K kept its 1080p corner for snapping
     // and maximizing. Turning it changes its size as a new mode does.
     let (vaht, mut client) = two_outputs();
     let turned = Request::ArrangeOutputs {

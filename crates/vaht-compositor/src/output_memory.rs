@@ -1,4 +1,4 @@
-//! Windows going back to their monitor when it is plugged in again.
+//! Windows going back to their output when it is plugged in again.
 //!
 //! When an output leaves, its windows are brought onto the outputs left
 //! ([`crate::window_manager::OutputAreas::corner_shown`]). [`OutputMemory`]

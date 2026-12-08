@@ -442,7 +442,7 @@ fn start_pick(vaht: &HeadlessVaht, items: &str) -> std::process::Child {
 fn a_pick_prints_the_item_chosen_from_vahts_menu() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());
-    let items = ["Monitor: HEADLESS-1", "Window: notes"];
+    let items = ["Output: HEADLESS-1", "Window: notes"];
     let pick = start_pick(&vaht, &format!("{}\n\n{}\n", items[0], items[1]));
     client.press_key(vaht_test_support::keys::DOWN);
     client.release_key(vaht_test_support::keys::DOWN);
@@ -465,7 +465,7 @@ fn a_pick_prints_the_item_chosen_from_vahts_menu() {
 fn a_pick_closed_without_a_choice_fails_and_prints_nothing() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());
-    let pick = start_pick(&vaht, "Monitor: HEADLESS-1\n");
+    let pick = start_pick(&vaht, "Output: HEADLESS-1\n");
     client.press_key(vaht_test_support::keys::ESCAPE);
     client.release_key(vaht_test_support::keys::ESCAPE);
     let output = pick.wait_with_output().expect("vaht pick ends");

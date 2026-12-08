@@ -1,4 +1,4 @@
-//! What the Outputs window shows and decides: the monitors as arranged, the
+//! What the Outputs window shows and decides: the outputs as arranged, the
 //! profiles, the one selected and what is changed about it.
 
 use std::time::{Duration, Instant};
@@ -33,9 +33,9 @@ pub enum NewSettings {
 /// The Outputs window's state.
 #[derive(Debug, Default)]
 pub struct OutputsWindow {
-    /// The monitors as vaht says they are.
+    /// The outputs as vaht says they are.
     live: Arrangement,
-    /// The monitors as the person is arranging them.
+    /// The outputs as the person is arranging them.
     arranged: Arrangement,
     /// The profiles, in the order written.
     profiles: Vec<ProfileDescription>,
@@ -52,19 +52,19 @@ pub struct OutputsWindow {
 
 impl OutputsWindow {
     /// Follows vaht saying what the outputs are. What the person is arranging
-    /// stays while the same monitors are connected and nothing else moved
+    /// stays while the same outputs are connected and nothing else moved
     /// them.
     pub fn read_outputs(&mut self, outputs: &[OutputDescription]) {
         let live = Arrangement::of(outputs);
-        if !live.has_the_monitors_of(&self.live) {
-            // vaht sets the outputs up afresh for a monitor come or gone,
+        if !live.has_the_outputs_of(&self.live) {
+            // vaht sets the outputs up afresh for an output come or gone,
             // and goes back from nothing.
             self.revert_at = None;
         }
-        // What vaht says of a monitor besides how it is set up (whether a
+        // What vaht says of an output besides how it is set up (whether a
         // game's frames reach it directly) changes while one is arranged.
         let is_moved = live.request() != self.live.request();
-        if is_moved || !live.has_the_monitors_of(&self.arranged) {
+        if is_moved || !live.has_the_outputs_of(&self.arranged) {
             self.arranged = live.clone();
         }
         self.live = live;
@@ -92,13 +92,13 @@ impl OutputsWindow {
         }
     }
 
-    /// Returns the monitors as the person is arranging them.
+    /// Returns the outputs as the person is arranging them.
     #[must_use]
     pub const fn arrangement(&self) -> &Arrangement {
         &self.arranged
     }
 
-    /// Returns the monitors, to arrange.
+    /// Returns the outputs, to arrange.
     pub const fn arrangement_mut(&mut self) -> &mut Arrangement {
         &mut self.arranged
     }
@@ -109,7 +109,7 @@ impl OutputsWindow {
         self.arranged.request() != self.live.request()
     }
 
-    /// Shows the monitors as they are again.
+    /// Shows the outputs as they are again.
     pub fn reset_arrangement(&mut self) {
         self.arranged = self.live.clone();
     }
@@ -143,8 +143,8 @@ impl OutputsWindow {
             .map(|profile| profile.name.as_str())
     }
 
-    /// Returns whether saving the selected profile writes the monitors as
-    /// they are into it: its monitors are all here, and what is on them is
+    /// Returns whether saving the selected profile writes the outputs as
+    /// they are into it: its outputs are all here, and what is on them is
     /// it or an arrangement made by hand, not another profile.
     #[must_use]
     pub fn saves_arrangement(&self) -> bool {
@@ -208,7 +208,7 @@ impl OutputsWindow {
     }
 
     /// Returns the edit that saves the selected profile: its layout as the
-    /// monitors are now and its fields, or only its fields when the monitors
+    /// outputs are now and its fields, or only its fields when the outputs
     /// are not arranged as it ([`Self::saves_arrangement`]).
     #[must_use]
     pub fn save(&self) -> Option<ProfileEdit> {
@@ -221,7 +221,7 @@ impl OutputsWindow {
         })
     }
 
-    /// Returns the edit that saves the monitors as they are as a new profile
+    /// Returns the edit that saves the outputs as they are as a new profile
     /// `name` whose settings start as `settings` says, which is then
     /// selected; none if the name is empty or taken.
     pub fn save_new(&mut self, name: &str, settings: NewSettings) -> Option<ProfileEdit> {

@@ -469,7 +469,7 @@ disagree.
 2. Each press steps through it.
 3. Releasing the modifier makes `Input` call `Focus::commit_cycle`.
 
-**Hotplug a monitor.**
+**Hotplug an output.**
 1. The backend reports a new connector, and `Outputs::add`.
 2. `DisplayProfiles::choose` picks a profile, then `Outputs::apply`.
 3. The taskbar and wallpaper for that output are created per config.

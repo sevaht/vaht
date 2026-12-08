@@ -7,14 +7,14 @@ use vaht_ipc::{
 
 use super::*;
 
-/// The mode every monitor here has.
+/// The mode every output here has.
 const MODE: ModeDescription = ModeDescription {
     width: 1920,
     height: 1080,
     refresh_millihertz: 60_000,
 };
 
-/// Returns a 1920 by 1080 monitor on `connector` at `x`.
+/// Returns a 1920 by 1080 output on `connector` at `x`.
 fn output(connector: &str, x: i32, is_primary: bool) -> OutputDescription {
     OutputDescription {
         connector: connector.to_owned(),
@@ -33,22 +33,22 @@ fn output(connector: &str, x: i32, is_primary: bool) -> OutputDescription {
     }
 }
 
-/// Two monitors side by side.
+/// Two outputs side by side.
 fn pair() -> Arrangement {
     Arrangement::of(&[output("A", 0, true), output("B", 1920, false)])
 }
 
-/// Returns each monitor's position.
+/// Returns each output's position.
 fn positions(arrangement: &Arrangement) -> Vec<[i32; 2]> {
     arrangement
-        .monitors()
+        .outputs()
         .iter()
-        .map(|monitor| monitor.setup.position)
+        .map(|output| output.setup.position)
         .collect()
 }
 
 #[test]
-fn a_dragged_monitor_goes_against_the_nearest_side_lined_up_when_close() {
+fn a_dragged_output_goes_against_the_nearest_side_lined_up_when_close() {
     let mut arrangement = pair();
     arrangement.move_to("B", [-1900, 30]);
     assert_eq!(positions(&arrangement), [[1920, 0], [0, 0]], "left of A");
@@ -65,7 +65,7 @@ fn a_dragged_monitor_goes_against_the_nearest_side_lined_up_when_close() {
 }
 
 #[test]
-fn a_monitor_that_changes_size_leaves_no_gap_and_no_overlap() {
+fn an_output_that_changes_size_leaves_no_gap_and_no_overlap() {
     let mut arrangement = pair();
     arrangement.set_scale("A", 2.0);
     assert_eq!(positions(&arrangement), [[0, 0], [960, 0]]);
@@ -75,7 +75,7 @@ fn a_monitor_that_changes_size_leaves_no_gap_and_no_overlap() {
 }
 
 #[test]
-fn a_monitor_that_grows_keeps_the_others_on_the_side_they_were() {
+fn an_output_that_grows_keeps_the_others_on_the_side_they_were() {
     let four_k = ModeDescription {
         width: 3840,
         height: 2160,
@@ -101,19 +101,19 @@ fn a_monitor_that_grows_keeps_the_others_on_the_side_they_were() {
 }
 
 #[test]
-fn turning_a_monitor_off_moves_the_primary_place_and_the_last_stays_on() {
+fn turning_an_output_off_moves_the_primary_place_and_the_last_stays_on() {
     let mut arrangement = pair();
     arrangement.set_enabled("A", false);
-    let right = arrangement.monitor("B").expect("B");
+    let right = arrangement.output("B").expect("B");
     assert!(right.setup.is_primary);
     assert_eq!(right.setup.position, [0, 0]);
     arrangement.set_enabled("B", false);
-    assert!(arrangement.monitor("B").expect("B").setup.is_enabled);
+    assert!(arrangement.output("B").expect("B").setup.is_enabled);
     arrangement.set_enabled("A", true);
     assert_eq!(positions(&arrangement), [[1920, 0], [0, 0]]);
 }
 
-/// Returns a profile, its monitors here unless `missing` names one.
+/// Returns a profile, its outputs here unless `missing` names one.
 fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription {
     ProfileDescription {
         name: name.to_owned(),
@@ -174,7 +174,7 @@ fn a_profile_takes_the_arrangement_only_from_itself_or_one_made_by_hand() {
     outputs.select("single");
     assert!(
         matches!(outputs.save(), Some(ProfileEdit::SetFields { .. })),
-        "office is what the monitors show"
+        "office is what the outputs show"
     );
     outputs.select("away");
     assert!(matches!(
@@ -200,7 +200,7 @@ fn an_arrangement_being_made_survives_news_that_changes_nothing() {
     outputs.read_outputs(&[scanned_out, output("B", 1920, false)]);
     assert!(outputs.is_arranged());
     outputs.read_outputs(&[output("A", 0, true)]);
-    assert!(!outputs.is_arranged(), "a monitor went");
+    assert!(!outputs.is_arranged(), "an output went");
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
 }
 
 #[test]
-fn a_monitor_coming_or_going_ends_the_wait_to_keep() {
+fn an_output_coming_or_going_ends_the_wait_to_keep() {
     let mut outputs = window();
     let now = Instant::now();
     outputs.tried(now);
@@ -302,15 +302,15 @@ fn a_new_resolution_keeps_the_rate_if_it_has_it_and_else_takes_the_fastest() {
         mode(800, 600, 75_000),
     ];
     let mut arrangement = Arrangement::of(&[many]);
-    let monitor = arrangement.monitor("A").expect("A");
+    let output = arrangement.output("A").expect("A");
     assert_eq!(
-        monitor.resolutions(),
+        output.resolutions(),
         [[1920, 1080], [1280, 720], [800, 600]]
     );
-    assert_eq!(monitor.refresh_rates([1920, 1080]), [60_000, 50_000]);
+    assert_eq!(output.refresh_rates([1920, 1080]), [60_000, 50_000]);
     let set = |arrangement: &mut Arrangement, resolution| {
         arrangement.set_resolution("A", resolution);
-        arrangement.monitor("A").expect("A").setup.mode
+        arrangement.output("A").expect("A").setup.mode
     };
     assert_eq!(
         set(&mut arrangement, [1280, 720]),
@@ -325,7 +325,7 @@ fn a_new_resolution_keeps_the_rate_if_it_has_it_and_else_takes_the_fastest() {
 #[test]
 fn a_typed_place_is_taken_exactly_where_a_drag_would_catch_an_edge() {
     let mut arrangement = Arrangement::of(&[output("A", 0, true), output("B", 1920, false)]);
-    let place = |arrangement: &Arrangement| arrangement.monitor("B").expect("B").setup.position;
+    let place = |arrangement: &Arrangement| arrangement.output("B").expect("B").setup.position;
     arrangement.move_to("B", [1920, 40]);
     assert_eq!(place(&arrangement), [1920, 0]);
     arrangement.set_offset("B", [1920, 40]);
@@ -333,13 +333,13 @@ fn a_typed_place_is_taken_exactly_where_a_drag_would_catch_an_edge() {
     // Changing something else leaves the offset alone.
     arrangement.set_transform("B", OutputTransform::Turned180);
     assert_eq!(place(&arrangement), [1920, 40]);
-    // Apart from the other monitor, it goes back against it.
+    // Apart from the other output, it goes back against it.
     arrangement.set_offset("B", [2500, 40]);
     assert_eq!(place(&arrangement), [1920, 40]);
 }
 
 #[test]
-fn a_monitor_slides_only_along_the_side_it_shares_and_only_so_far_as_to_touch() {
+fn an_output_slides_only_along_the_side_it_shares_and_only_so_far_as_to_touch() {
     let mut arrangement = Arrangement::of(&[output("A", 0, true), output("B", 1920, false)]);
     assert_eq!(arrangement.offset("B"), [1920, 0]);
     // Beside A: down and up, not across.
@@ -369,7 +369,7 @@ fn a_blank_audio_line_is_not_saved() {
 }
 
 #[test]
-fn the_resolution_the_monitor_prefers_comes_first_though_a_larger_one_is_offered() {
+fn the_resolution_the_output_prefers_comes_first_though_a_larger_one_is_offered() {
     let mode = |width, height, refresh_millihertz| ModeDescription {
         width,
         height,
@@ -384,11 +384,11 @@ fn the_resolution_the_monitor_prefers_comes_first_though_a_larger_one_is_offered
     ];
     television.preferred_mode = Some(mode(3840, 2160, 60_000));
     let arrangement = Arrangement::of(&[television]);
-    let monitor = arrangement.monitor("A").expect("A");
+    let output = arrangement.output("A").expect("A");
     assert_eq!(
-        monitor.resolutions(),
+        output.resolutions(),
         [[3840, 2160], [4096, 2160], [1920, 1080]]
     );
-    assert_eq!(monitor.recommended_rate([3840, 2160]), Some(60_000));
-    assert_eq!(monitor.recommended_rate([4096, 2160]), None);
+    assert_eq!(output.recommended_rate([3840, 2160]), Some(60_000));
+    assert_eq!(output.recommended_rate([4096, 2160]), None);
 }

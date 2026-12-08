@@ -345,7 +345,7 @@ impl HeadlessBackend {
             .unwrap_or_else(|| Err(CaptureError::NotDrawn))
     }
 
-    /// Puts `output`'s pretend monitor to sleep (`is_on` false) or wakes
+    /// Puts the pretend `output` to sleep (`is_on` false) or wakes
     /// it: asleep, it is not drawn, and nothing on it is told to draw.
     pub(crate) fn set_power(&mut self, output: &Output, is_on: bool) {
         if let Some(held_output) = self.held_output_mut(output) {

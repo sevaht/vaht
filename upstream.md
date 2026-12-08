@@ -202,7 +202,7 @@ ERROR drm_atomic: smithay::backend::drm::device::atomic: Failed to restore previ
 
 It appeared in every ended session log vaht had kept (four of four). In some
 exits the commit also waited about 3 seconds first (see issue 4), so the
-monitors sat on the last frame for that long.
+outputs sat on the last frame for that long.
 
 **Cause.** The drop path builds an atomic request from every property captured
 when the device was opened (`old_state`) and commits it with `ALLOW_MODESET`
@@ -259,7 +259,7 @@ the device (issue 3's workaround, so smithay made no restore commit) and
 closed it, the kernel's own console restore timed out on heads 0, 1 and 2,
 then on all three again: about 21 s, every 3 s apart in `journalctl -k`, then
 the `__nv_drm_handle_flip_event` WARNING as the late events arrived. vaht sat
-inside the kernel all that time, still holding the session: the monitors
+inside the kernel all that time, still holding the session: the outputs
 showed the console, a video kept playing, and the keyboard reached nothing.
 vaht had logged `a frame is still on its way to a monitor` for DP-2, with
 HDMI-A-1 newly at 4096×2160 60 Hz in HDMI 2.0 mode. An exit that morning with
@@ -272,9 +272,9 @@ frame on its way to land (`Compositor::land_frames`). Whether that avoids the
 timeouts is **not yet known**: the warning above now means a flip did not
 finish within 500 ms either.
 
-**To gather next time.** Does it need a client capturing, or a monitor in an
+**To gather next time.** Does it need a client capturing, or an output in an
 HDMI 2.0 mode? Does it still happen with vaht's wait? The exit log says
-`a frame is still on its way to a monitor as vaht lets go of it` if a flip
+`a frame is still on its way to an output as vaht lets go of it` if a flip
 outlasted the wait.
 
 ---
@@ -492,7 +492,7 @@ the client in a warning, which Smithay's line does not.
 - **Status:** not filed
 
 **Symptom.** When a game closes, the compositor's main thread is blocked for
-100-300 ms in whatever GPU call it makes next, so both monitors stop updating
+100-300 ms in whatever GPU call it makes next, so both outputs stop updating
 for that long: a frame's draw (113, 147 and 303 ms seen, in `render_frame`) or
 the handling of a screen-capture request (113 ms, from the desktop portal OBS
 captures through). Dark Souls Remastered under Proton and Arc Raiders; the
@@ -517,7 +517,7 @@ and closed), and whether newer drivers do it.
 (`docs/design/05-render-thread.md`), so a stall delays only the picture: input
 and clients, on the control thread, keep their pace. `tools/stall-watch
 --thread vaht-render` shows the render thread waiting. Each stall is logged
-with where it was (`a frame took long to compose and send to the monitor`,
+with where it was (`a frame took long to compose and send to the output`,
 `the work after a wait for events took long` with the client named).
 
 ## 15. smithay (Xwayland): the server inherits the compositor's blocked signals

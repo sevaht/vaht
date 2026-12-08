@@ -9,7 +9,7 @@
 //! plain values, so tests follow it alone. A configuration a program
 //! applies is carried out by the compositor as `[[output]]` entries laid
 //! out exactly ([`HeadRequest`]); it lasts until `outputs.toml` is read
-//! again or monitors come or go, when the configuration applies again.
+//! again or outputs come or go, when the configuration applies again.
 
 use std::sync::{Arc, Mutex};
 

@@ -21,7 +21,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 # go to journald (auto or off); the log file (~/.local/state/vaht/vaht.log)
 # gets them either way.
 #
-# Normally: warnings, errors and the notable things (monitors, profiles,
+# Normally: warnings, errors and the notable things (outputs, profiles,
 # configuration reloads), in the log file and the journal. Cheap enough to
 # leave on: a few lines a minute.
 log_filter='info'

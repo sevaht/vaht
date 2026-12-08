@@ -2,7 +2,7 @@
 //! `SteamVR` and Monado take a VR headset's connector, a CRTC and its
 //! planes, and show frames on it themselves, without vaht in between.
 //!
-//! vaht leaves non-desktop monitors (headsets) dark ([`super::device`]);
+//! vaht leaves non-desktop outputs (headsets) dark ([`super::device`]);
 //! each GPU offers the ones on its connectors here. A lease ends when its
 //! program lets go or quits, when the headset is unplugged, or when vaht
 //! gives the GPUs up for another terminal (the program asks again once
@@ -187,7 +187,7 @@ impl Leasing {
             .iter()
             .any(|headset| headset.connector == *wanted)
         {
-            tracing::warn!(?wanted, "a lease asked for a monitor that is no headset");
+            tracing::warn!(?wanted, "a lease asked for an output that is no headset");
             return Err(LeaseRejected::default());
         }
         self.prepared.remove(wanted).ok_or_else(|| {

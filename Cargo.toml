@@ -87,7 +87,7 @@ smithay = { version = "0.7.0", git = "https://github.com/Smithay/smithay", rev =
 # Test clients and the dialogs. No default features here: the dialogs ask
 # for the event loop and keymap code they need, test clients need neither.
 smithay-client-toolkit = { version = "0.21", default-features = false }
-# Connectors appearing and going, and what their monitors' EDID says.
+# Connectors appearing and going, and what their outputs' EDID says.
 smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "ae6921bbbf464ae90122f0c184e95e89093a4257" }
 # Enumerating and naming variants of the closed sets of settings.
 strum = { version = "0.28", features = ["derive"] }

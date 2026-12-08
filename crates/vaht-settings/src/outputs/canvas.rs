@@ -1,24 +1,24 @@
-//! The picture of the monitors: drawn to scale, fitted to the middle of the
+//! The picture of the outputs: drawn to scale, fitted to the middle of the
 //! window, clicked to select and dragged to arrange.
 
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
-use vaht_settings_model::outputs::{Arrangement, Monitor};
+use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 /// How tall the picture is, in points.
 const HEIGHT: f32 = 260.0;
 
-/// The room left around the monitors, in points.
+/// The room left around the outputs, in points.
 const MARGIN: f32 = 24.0;
 
-/// The size of a monitor's connector written on it, in points.
+/// The size of an output's connector written on it, in points.
 const NAME_SIZE: f32 = 15.0;
 /// The size of the lines below it (its model, whether it is primary or off),
 /// in points.
 const DETAIL_SIZE: f32 = 12.0;
-/// The smallest text is made to fit a monitor, in points; lines that would
+/// The smallest text is made to fit an output, in points; lines that would
 /// need smaller are left out, the last first.
 const SMALLEST_SIZE: f32 = 8.0;
-/// The room kept between a monitor's lines and its edges, in points.
+/// The room kept between an output's lines and its edges, in points.
 const LABEL_PADDING: f32 = 4.0;
 
 /// The picture's state between frames.
@@ -28,15 +28,15 @@ pub(super) struct Canvas {
     drag: Option<Drag>,
 }
 
-/// A monitor being dragged.
+/// An output being dragged.
 #[derive(Debug)]
 struct Drag {
-    /// The monitor, by connector.
+    /// The output, by connector.
     connector: String,
-    /// The monitors as they were when it began: each place of the pointer is
+    /// The outputs as they were when it began: each place of the pointer is
     /// tried from these, so passing through leaves nothing moved.
     start: Arrangement,
-    /// A monitor that stays where it is drawn meanwhile, by connector.
+    /// An output that stays where it is drawn meanwhile, by connector.
     anchor: String,
     /// Where the anchor is drawn.
     anchor_on_screen: Pos2,
@@ -49,9 +49,9 @@ struct Drag {
 /// What the person did to the picture.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Gesture {
-    /// Selected this monitor.
+    /// Selected this output.
     Select(String),
-    /// Dragged a monitor, which makes the monitors this.
+    /// Dragged an output, which makes the outputs this.
     Arrange(Arrangement),
 }
 
@@ -69,8 +69,8 @@ impl View {
     /// `area`.
     fn fitting(arrangement: &Arrangement, area: Rect) -> Self {
         let mut bounds = Rect::NOTHING;
-        for monitor in arrangement.monitors() {
-            bounds = bounds.union(Self::layout_rect(monitor, arrangement));
+        for output in arrangement.outputs() {
+            bounds = bounds.union(Self::layout_rect(output, arrangement));
         }
         let room = area.size() - Vec2::splat(MARGIN * 2.0);
         let zoom = (room.x / bounds.width()).min(room.y / bounds.height());
@@ -85,31 +85,31 @@ impl View {
         }
     }
 
-    /// Returns where `monitor` is in the layout; one that is off sits in a
+    /// Returns where `output` is in the layout; one that is off sits in a
     /// row below those that are on.
     #[expect(
         clippy::cast_precision_loss,
         reason = "a layout's coordinates are small numbers"
     )]
-    fn layout_rect(monitor: &Monitor, arrangement: &Arrangement) -> Rect {
-        let size = monitor.size();
+    fn layout_rect(output: &ArrangedOutput, arrangement: &Arrangement) -> Rect {
+        let size = output.size();
         let size = Vec2::new(size[0] as f32, size[1] as f32);
-        if monitor.setup.is_enabled {
-            let [x, y] = monitor.setup.position;
+        if output.setup.is_enabled {
+            let [x, y] = output.setup.position;
             return Rect::from_min_size(Pos2::new(x as f32, y as f32), size);
         }
         let bottom = arrangement
-            .monitors()
+            .outputs()
             .iter()
-            .filter(|monitor| monitor.setup.is_enabled)
-            .map(|monitor| monitor.setup.position[1] + monitor.size()[1])
+            .filter(|output| output.setup.is_enabled)
+            .map(|output| output.setup.position[1] + output.size()[1])
             .max()
             .unwrap_or(0);
         let before: i32 = arrangement
-            .monitors()
+            .outputs()
             .iter()
             .filter(|other| !other.setup.is_enabled)
-            .take_while(|other| other.connector() != monitor.connector())
+            .take_while(|other| other.connector() != output.connector())
             .map(|other| other.size()[0] / 2 + 80)
             .sum();
         Rect::from_min_size(Pos2::new(before as f32, (bottom + 120) as f32), size / 2.0)
@@ -125,14 +125,14 @@ impl View {
 }
 
 impl Drag {
-    /// Returns a drag of the monitor on `connector`, beginning with
+    /// Returns a drag of the output on `connector`, beginning with
     /// `arrangement` drawn as `view` does.
     fn begin(connector: &str, arrangement: &Arrangement, view: View) -> Option<Self> {
         let anchor = arrangement
-            .monitors()
+            .outputs()
             .iter()
             .find(|other| other.setup.is_enabled && other.connector() != connector)
-            .or_else(|| arrangement.monitor(connector))?;
+            .or_else(|| arrangement.output(connector))?;
         Some(Self {
             connector: connector.to_owned(),
             start: arrangement.clone(),
@@ -145,7 +145,7 @@ impl Drag {
 
     /// Returns the view that draws the anchor of `arrangement` where it was.
     fn view(&self, arrangement: &Arrangement) -> Option<View> {
-        let anchor = arrangement.monitor(&self.anchor)?;
+        let anchor = arrangement.output(&self.anchor)?;
         let layout = View::layout_rect(anchor, arrangement).min;
         Some(View {
             origin: self.anchor_on_screen - layout.to_vec2() * self.zoom,
@@ -153,12 +153,12 @@ impl Drag {
         })
     }
 
-    /// Returns the monitors with the one dragged where the pointer has taken
+    /// Returns the outputs with the one dragged where the pointer has taken
     /// it.
     fn arrangement(&self) -> Arrangement {
         let mut arrangement = self.start.clone();
-        if let Some(monitor) = self.start.monitor(&self.connector) {
-            let [x, y] = monitor.setup.position;
+        if let Some(output) = self.start.output(&self.connector) {
+            let [x, y] = output.setup.position;
             let moved = self.moved / self.zoom;
             #[expect(
                 clippy::cast_possible_truncation,
@@ -172,7 +172,7 @@ impl Drag {
 }
 
 impl Canvas {
-    /// Draws `arrangement` with the monitor on `selected` marked, and returns
+    /// Draws `arrangement` with the output on `selected` marked, and returns
     /// what the person did.
     pub(super) fn show(
         &mut self,
@@ -187,7 +187,7 @@ impl Canvas {
         if self
             .drag
             .as_ref()
-            .is_some_and(|drag| !drag.start.has_the_monitors_of(arrangement))
+            .is_some_and(|drag| !drag.start.has_the_outputs_of(arrangement))
         {
             self.drag = None;
         }
@@ -198,16 +198,16 @@ impl Canvas {
             .and_then(|drag| drag.view(arrangement))
             .unwrap_or_else(|| View::fitting(arrangement, area));
         let mut gesture = None;
-        for monitor in arrangement.monitors() {
-            let connector = monitor.connector();
-            let rect = view.on_screen(View::layout_rect(monitor, arrangement));
-            let sense = if monitor.setup.is_enabled {
+        for output in arrangement.outputs() {
+            let connector = output.connector();
+            let rect = view.on_screen(View::layout_rect(output, arrangement));
+            let sense = if output.setup.is_enabled {
                 Sense::click_and_drag()
             } else {
                 Sense::click()
             };
             let response = ui.interact(rect, ui.scope_id().with(connector), sense);
-            let label = format!("Monitor {connector}");
+            let label = format!("Output {connector}");
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
             if response.clicked() || response.drag_started() {
                 gesture = Some(Gesture::Select(connector.to_owned()));
@@ -226,15 +226,15 @@ impl Canvas {
                     self.drag = None;
                 }
             }
-            Self::paint(ui, rect, monitor, selected == Some(connector));
+            Self::paint(ui, rect, output, selected == Some(connector));
         }
         gesture
     }
 
-    /// Paints `monitor` over `rect`.
-    fn paint(ui: &Ui, rect: Rect, monitor: &Monitor, is_selected: bool) {
+    /// Paints `output` over `rect`.
+    fn paint(ui: &Ui, rect: Rect, output: &ArrangedOutput, is_selected: bool) {
         let visuals = ui.visuals();
-        let (fill, text) = if monitor.setup.is_enabled {
+        let (fill, text) = if output.setup.is_enabled {
             (
                 visuals.widgets.inactive.bg_fill,
                 visuals.strong_text_color(),
@@ -249,16 +249,16 @@ impl Canvas {
         };
         let painter = ui.painter();
         painter.rect(rect, 4.0, fill, stroke, egui::StrokeKind::Inside);
-        let state = if !monitor.setup.is_enabled {
+        let state = if !output.setup.is_enabled {
             "off"
-        } else if monitor.setup.is_primary {
+        } else if output.setup.is_primary {
             "primary"
         } else {
             ""
         };
         let lines: Vec<(&str, f32)> = [
-            (monitor.connector(), NAME_SIZE),
-            (monitor.description.model.as_str(), DETAIL_SIZE),
+            (output.connector(), NAME_SIZE),
+            (output.description.model.as_str(), DETAIL_SIZE),
             (state, DETAIL_SIZE),
         ]
         .into_iter()

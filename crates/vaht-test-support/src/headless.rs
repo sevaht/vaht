@@ -199,7 +199,7 @@ impl HeadlessVaht {
 
     /// Starts `executable` headless with the outputs the file at
     /// `outputs_file` lists (one `NAME WIDTHxHEIGHT` a line); rewriting the
-    /// file plugs and unplugs them as monitors. `files` are configuration
+    /// file plugs and unplugs them as outputs. `files` are configuration
     /// files, each a path in its directory and its contents.
     ///
     /// # Panics

@@ -135,7 +135,7 @@ pub(crate) enum RenderRequest {
         /// Whether it is on.
         is_enabled: bool,
     },
-    /// An output's monitor is awake, or asleep: only those awake are drawn.
+    /// An output is awake, or asleep: only those awake are drawn.
     SetPower {
         /// Which output it is.
         key: OutputKey,
@@ -198,7 +198,7 @@ pub(crate) enum RenderRequest {
         /// What is on top there.
         top: TopWindow,
     },
-    /// Puts an output's monitor in or out of HDR.
+    /// Puts an output in or out of HDR.
     SetHdr {
         /// The output.
         key: OutputKey,
@@ -248,10 +248,10 @@ impl std::fmt::Debug for Probed {
 }
 
 /// What the render thread has once everything asked of it before has been
-/// done: the monitors found, and what the renderer can do.
+/// done: the outputs found, and what the renderer can do.
 #[derive(Debug)]
 pub(crate) struct Settled {
-    /// The monitors found.
+    /// The outputs found.
     pub(crate) outputs: Vec<OutputEvent>,
     /// What the primary GPU's renderer can do, if it has one.
     pub(crate) capabilities: Option<RenderCapabilities>,
@@ -301,7 +301,7 @@ pub(crate) enum RenderEvent {
         /// Its image, or why not.
         result: Result<CapturedImage, CaptureError>,
     },
-    /// Monitors came, went or changed.
+    /// Outputs came, went or changed.
     Outputs(Vec<OutputEvent>),
     /// An output's frame showed, when it was a frame clients wait on.
     FrameShown {

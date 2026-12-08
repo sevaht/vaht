@@ -1,4 +1,4 @@
-//! One monitor's output on a GPU device: its frames and how they reach it.
+//! One output connected to a GPU device: its frames and how they reach it.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,15 +32,15 @@ use crate::scene::{self, OutputElement, Picture, Realizer, RenderCaches};
 
 use super::{GpuOutput, HdrMode};
 
-/// One monitor's output.
+/// One connected output.
 pub(in crate::backend::drm) struct ConnectedOutput {
     /// What the control thread knows the output by.
     pub(in crate::backend::drm) key: OutputKey,
-    /// Notices frames sent to the monitor late.
+    /// Notices frames sent to the output late.
     pub(in crate::backend::drm) late_watch: LateWatch,
     /// What the control thread may read of it.
     pub(in crate::backend::drm) facts: Arc<DrmOutputFacts>,
-    /// The mode its monitor is in, which the output's state may be ahead of
+    /// The mode the connector is in, which the output's state may be ahead of
     /// while a change is on its way.
     pub(in crate::backend::drm) applied_mode: OutputModeInfo,
     /// The output clients see.
@@ -55,17 +55,17 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) frames: FrameState,
     /// The wait after a frame that changed nothing.
     pub(in crate::backend::drm) throttle: Option<Timer<DrmGpu>>,
-    /// When the frame on its way went to the monitor, for the trace of
-    /// how long the monitor took to show it.
+    /// When the frame on its way went to the output, for the trace of
+    /// how long the output took to show it.
     pub(in crate::backend::drm) queued_at: Option<Instant>,
-    /// Whether its monitor is awake (`zwlr_output_power_v1`).
+    /// Whether it is awake (`zwlr_output_power_v1`).
     pub(in crate::backend::drm) is_powered: bool,
     /// How many values each of its gamma ramps has, if it has any: a fact
     /// of the CRTC, read once so asking never reaches the kernel.
     pub(in crate::backend::drm) gamma_size: Option<u32>,
     /// The colors a night-light tool set, if one did.
     pub(in crate::backend::drm) gamma: Option<GammaRamps>,
-    /// What its monitor can show in HDR, if it can.
+    /// What it can show in HDR, if it can.
     pub(in crate::backend::drm) hdr_capability: Option<HdrCapability>,
     /// Whether it is in HDR, and how.
     pub(in crate::backend::drm) hdr: HdrMode,
@@ -76,7 +76,7 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) dmabuf_feedback: Option<Arc<SurfaceDmabufFeedback>>,
     /// The textures of the surfaces it shows.
     pub(in crate::backend::drm) textures: RenderCaches<MultiTexture>,
-    /// How the last frame that changed anything reached the monitor.
+    /// How the last frame that changed anything reached the output.
     pub(in crate::backend::drm) scanout: Scanout,
 }
 
@@ -88,8 +88,8 @@ impl ConnectedOutput {
         }
     }
 
-    /// Returns whether frames are drawn for it: clients see it, and its
-    /// monitor is awake.
+    /// Returns whether frames are drawn for it: clients see it, and it is
+    /// awake.
     pub(in crate::backend::drm) const fn is_drawn(&self) -> bool {
         self.global.is_some() && self.is_powered
     }
@@ -104,7 +104,7 @@ impl ConnectedOutput {
         )
     }
 
-    /// Makes the output for the monitor on `connector`, which `identity`
+    /// Makes the output on `connector`, which `identity`
     /// (make, model, serial) says what it is.
     pub(in crate::backend::drm) fn new_output(
         name: String,
@@ -164,11 +164,11 @@ impl ConnectedOutput {
         }
     }
 
-    /// Returns the mode the monitor itself prefers, whatever mode is wanted.
+    /// Returns the mode the output itself prefers, whatever mode is wanted.
     ///
     /// The output advertises it as its preferred mode, and the render thread
     /// chooses it when no mode is asked for, so the layout is made with the
-    /// size the monitor will really be in.
+    /// size the output will really be in.
     pub(in crate::backend::drm) fn preferred_mode_of(
         connector: &connector::Info,
     ) -> Option<OutputModeInfo> {
@@ -176,7 +176,7 @@ impl ConnectedOutput {
         Some(OutputModeInfo::from(connector.modes()[index]))
     }
 
-    /// Notes the monitor's preferred mode anew (its EDID arrived late).
+    /// Notes the output's preferred mode anew (its EDID arrived late).
     pub(in crate::backend::drm) fn set_preferred_mode(&self) {
         Self::advertise_modes(&self.output, &self.connector);
         if let Some(preferred) = Self::preferred_mode_of(&self.connector) {
@@ -189,7 +189,7 @@ impl ConnectedOutput {
         presentation::frame_interval(&self.output)
     }
 
-    /// Turns the output on or off: off, its monitor sleeps and clients no
+    /// Turns the output on or off: off, it sleeps and clients no
     /// longer see it.
     pub(in crate::backend::drm) fn set_enabled(
         &mut self,
@@ -206,7 +206,7 @@ impl ConnectedOutput {
             (false, Some(global)) => {
                 display.remove_global::<Compositor>(global);
                 if let Err(error) = self.drm_output.with_compositor(DrmCompositor::clear) {
-                    tracing::warn!(%error, "could not turn the monitor off");
+                    tracing::warn!(%error, "could not turn the output off");
                 }
                 self.frames.reset();
             }
@@ -215,7 +215,7 @@ impl ConnectedOutput {
         }
     }
 
-    /// Wakes the monitor, or puts it to sleep (`is_on` false); the output
+    /// Wakes the output, or puts it to sleep (`is_on` false); the output
     /// stays on for clients either way.
     pub(in crate::backend::drm) fn set_powered(&mut self, is_on: bool) {
         if self.is_powered == is_on {
@@ -224,13 +224,13 @@ impl ConnectedOutput {
         self.is_powered = is_on;
         self.frames.reset();
         if is_on {
-            // The whole frame is drawn anew, so the monitor wakes to it.
+            // The whole frame is drawn anew, so the output wakes to it.
             self.drm_output
                 .with_compositor(DrmCompositor::reset_buffers);
             // Whether a frame was due already does not matter: one is wanted either way.
             let _ = self.frames.request();
         } else if let Err(error) = self.drm_output.with_compositor(DrmCompositor::clear) {
-            tracing::warn!(%error, "could not put the monitor to sleep");
+            tracing::warn!(%error, "could not put the output to sleep");
         }
     }
 
@@ -238,7 +238,7 @@ impl ConnectedOutput {
     ///
     /// # Errors
     ///
-    /// Returns the mode the monitor stays in if it could not be changed.
+    /// Returns the mode the output stays in if it could not be changed.
     pub(in crate::backend::drm) fn set_mode(
         &mut self,
         wanted: Option<OutputMode>,
@@ -253,12 +253,12 @@ impl ConnectedOutput {
             ModeFit::Unavailable => tracing::warn!(
                 output = name,
                 wanted = ?wanted,
-                "the monitor has no mode of that size; its preferred one is used"
+                "the output has no mode of that size; its preferred one is used"
             ),
             ModeFit::NearestRefresh => tracing::info!(
                 output = name,
                 wanted = ?wanted,
-                "the monitor lacks that refresh rate; the nearest is used"
+                "the output lacks that refresh rate; the nearest is used"
             ),
             ModeFit::Preferred | ModeFit::Exact => {}
         }
@@ -318,7 +318,7 @@ impl ConnectedOutput {
         }
     }
 
-    /// Logs a frame that was queued after the monitor's next refresh would
+    /// Logs a frame that was queued after the output's next refresh would
     /// have shown it, saying where the time went; `started` is when its
     /// drawing began.
     pub(in crate::backend::drm) fn note_lateness(&mut self, lateness: Lateness, started: Instant) {
@@ -339,7 +339,7 @@ impl ConnectedOutput {
             drawing_began_milliseconds_ago = log_fields::milliseconds(started.elapsed()),
             scanout = ?self.scanout,
             skipped,
-            "a frame was sent to the monitor late: a refresh showed the earlier frame again"
+            "a frame was sent to the output late: a refresh showed the earlier frame again"
         );
     }
 
@@ -351,7 +351,7 @@ impl ConnectedOutput {
     const FRAME_FLAGS: FrameFlags =
         FrameFlags::DEFAULT.union(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
 
-    /// Draws `scene` and sends the frame to the monitor if it changed
+    /// Draws `scene` and sends the frame to the output if it changed
     /// anything; returns what it says of the frame, with a ticket if it
     /// was sent.
     pub(in crate::backend::drm) fn render(
@@ -407,7 +407,7 @@ impl ConnectedOutput {
                 elements = elements.len(),
                 ?scanout_before,
                 scanout_after = ?self.scanout,
-                "a frame took long to compose and send to the monitor"
+                "a frame took long to compose and send to the output"
             );
         }
         tracing::trace!(

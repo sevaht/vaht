@@ -1,8 +1,8 @@
-//! Simulated monitors coming and going, for tests.
+//! Simulated outputs coming and going, for tests.
 //!
 //! With `VAHT_HEADLESS_OUTPUTS_FILE` set, the headless backend's outputs are
 //! the ones that file lists, one `NAME WIDTHxHEIGHT` a line, and rewriting
-//! it plugs in, unplugs and changes them as a real monitor would. What the
+//! it plugs in, unplugs and changes them as a real output would. What the
 //! file asks for ([`OutputList`]) and what that changes ([`OutputList::changes_from`])
 //! are plain values; the watch on the file only reads it in.
 

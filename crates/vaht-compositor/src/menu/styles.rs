@@ -75,7 +75,7 @@ impl StyleChoices {
     fn own_look_item(&self, connector: &str) -> MenuItem {
         let has_own = matches!(self.scope, LookScope::Output(_));
         MenuItem::Choice {
-            label: format!("Only this monitor ({connector})"),
+            label: format!("Only this output ({connector})"),
             choice: Self::change(if has_own {
                 LookScope::shared(connector)
             } else {

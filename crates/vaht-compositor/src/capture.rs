@@ -8,7 +8,7 @@
 //! backend's renderer is what lets windows drawn on the GPU show; every
 //! backend runs the same function, so the software one tests it. A capture
 //! never disturbs what the outputs show. A turned output is drawn as its
-//! monitor shows it, at its mode's size, and the frame says the transform,
+//! output shows it, at its mode's size, and the frame says the transform,
 //! which grim and the portal undo.
 
 use std::time::{Duration, Instant};

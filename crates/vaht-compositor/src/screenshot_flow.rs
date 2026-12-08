@@ -254,7 +254,7 @@ struct PendingOutput {
     area: Rectangle<i32, Logical>,
     /// How much larger than logical pixels its image is.
     scale: f64,
-    /// How its monitor is turned.
+    /// How its output is turned.
     transform: Transform,
 }
 

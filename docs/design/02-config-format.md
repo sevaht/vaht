@@ -312,7 +312,7 @@ rest by name, so a setting never silently does nothing:
   - `screens_off` (on) and `screens_off_after_seconds` (1 to 3600, 60):
     the screens go to sleep once nobody has used the locked session for
     the wait, counted from the last input, as `wlopm --off` puts them. The
-    monitors stay connected, so no profile changes and nothing is
+    outputs stay connected, so no profile changes and nothing is
     rearranged; any input wakes them and the wait starts again. Programs on
     a sleeping screen are not told to draw. A program blocking idle (a video
     playing) does not keep locked screens awake: nobody sees it. An
@@ -320,10 +320,10 @@ rest by name, so a setting never silently does nothing:
   - `swallow_waking_input` (on): the key press or click that wakes the
     screens, and its release, do only that; the lock screen does not get
     them, so no stray character lands in the password. Off, they reach it.
-  - `hold_outputs` (on): a monitor switched off at its button looks to vaht
+  - `hold_outputs` (on): an output switched off at its button looks to vaht
     the same as one unplugged, and would make vaht light another (a laptop's
     screen beside a television switched off for the night). While locked,
-    such a change is held: a monitor gone is dropped, one connected stays
+    such a change is held: an output gone is dropped, one connected stays
     off, and nothing else lights. At the first input, or the unlock, the
     outputs are set up as usual, at least one on, to unlock on. Off, they
     are set up at once.
@@ -973,7 +973,7 @@ scale = 1.0                           # 0.25 to 8; windows on it are told it
 transform = "normal"                  # 90, 180, 270, flipped, flipped-90, ...
 primary = true
 vrr = "fullscreen"                    # off | on | fullscreen (default)
-hdr = false                           # new: HDR10, if the monitor can
+hdr = false                           # new: HDR10, if the output can
 sdr_white = 203                       # in HDR: SDR content's white, cd/m²
 # hdr_peak = 600                      # in HDR: the peak, when the EDID is wrong
 
@@ -1017,11 +1017,11 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   turned off move to the primary one. The nested backend's one output
   is the host window: it cannot be turned off, and its size is its mode.
   `vrr` is read; only the DRM backend will act on it.
-- **Modes (built).** Every mode a monitor offers (its EDID's and the
+- **Modes (built).** Every mode an output offers (its EDID's and the
   kernel's, unfiltered) is told to programs that arrange outputs over
   `wlr-output-management` (wdisplays, wlr-randr), and any of them can be
   chosen, as `mode = "WxH@R"` in this file can.
-- **HDR (built, new).** `hdr = true` drives a monitor whose EDID says it
+- **HDR (built, new).** `hdr = true` drives an output whose EDID says it
   takes PQ in BT.2020 RGB in HDR10: vaht sets the connector's `Colorspace`
   to BT.2020 RGB and its `HDR_OUTPUT_METADATA` (the EDID's peak, or
   `hdr_peak`; its black and frame average), redraws everything in PQ, and
@@ -1029,17 +1029,17 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   HDR games and video send PQ and show as they were mastered. SDR content
   (windows, vaht's own panels) is shown with its white at `sdr_white`
   (80 to 1000 cd/m², 203 by default, BT.2408's reference white); HDR
-  content brighter than the monitor rolls off to its peak. A monitor that
+  content brighter than the output rolls off to its peak. An output that
   cannot is left in SDR; one the kernel refuses (a frame on its way) is
   asked again each frame, the refusal logged once. Leaving vaht takes
-  every monitor out of HDR. Only the DRM backend acts on it.
+  every output out of HDR. Only the DRM backend acts on it.
   Screenshots and streams stay sRGB, HDR content tone-mapped into them.
   Alpha is blended in PQ rather than linear light, so translucent edges
   differ slightly from SDR.
 - **Profiles (built).** A profile applies itself at start, on reload and
-  when a monitor is connected, if every output its `when_connected` lists
-  is there (the one listing most wins, the first written on a tie). A
-  monitor turned off or unplugged applies nothing: the others stay as they
+  when an output is connected, if every output its `when_connected` lists
+  is there (the one listing most wins, the first written on a tie). An
+  output turned off or unplugged applies nothing: the others stay as they
   are, the profile stays named, and none that was off comes on, except that
   if none is left on, one is turned on. `apply-profile
   <name>`, `cycle-profile` (the next one written whose outputs are all
@@ -1049,26 +1049,26 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   stays while it is on. Menus list them with `generate = "profiles"` and
   `generate = "outputs"`.
 - **The Outputs window (built, `vaht-outputs`).** The `outputs-window` action, or
-  "Outputs..." in the `vaht` menu. It draws the monitors to scale, fitted to
+  "Outputs..." in the `vaht` menu. It draws the outputs to scale, fitted to
   the window, to be dragged into place (each against another, none over
   another), turned on or off, and given a mode, scale, rotation and the primary
   place. **Apply** tries the arrangement: vaht goes back after 15 seconds
-  unless told to keep it, so a mode the monitor cannot show undoes itself.
+  unless told to keep it, so a mode the output cannot show undoes itself.
   Choosing a profile shows its settings without applying it; **Apply profile**
-  (or a double-click) tries one whose monitors are connected the same way.
+  (or a double-click) tries one whose outputs are connected the same way.
   For each profile it sets whether `cycle-profile` stops there, whether it
   applies itself, its place in the cycle, its name, and its audio sinks,
   picked from the sinks there are (any device of that kind, or that one).
-  Saving writes the monitors as they are into the profile only when they show
+  Saving writes the outputs as they are into the profile only when they show
   it or an arrangement made by hand, never another profile; else it saves its
-  settings alone. **New profile** makes one from the monitors as they are
+  settings alone. **New profile** makes one from the outputs as they are
   with the settings a profile has when nothing is said (in the cycle,
   applying itself, no audio); **Save as new profile…** does so with the
   settings shown, a copy. Under the audio, a profile's style: **Use current**
-  gives it the one on the monitors, **Update to current** replaces it and
+  gives it the one on the outputs, **Update to current** replaces it and
   **Remove style** takes it away. Profiles are deleted there too. It writes
   `outputs.toml` itself, keeping the comments.
-- **Making profiles (built).** The window, or by hand: arrange the monitors
+- **Making profiles (built).** The window, or by hand: arrange the outputs
   with any program that speaks `wlr-output-management` (wlr-randr), then
   `save-profile <name>` writes the outputs as they are now as
   `[[profile]] name`: in place of the profile of that name, else after the
@@ -1081,7 +1081,7 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 - **Over IPC (built).** `profiles` describes them, and the look the outputs
   have now (`current_look`); `apply-profile` and
   `arrange-outputs` take `revert_after_seconds`, kept with `keep-outputs` and
-  gone back from with `revert-outputs` (monitors coming or going, or a new
+  gone back from with `revert-outputs` (outputs coming or going, or a new
   `outputs.toml`, end the wait); `edit-profiles` saves, renames, reorders,
   changes and deletes them. `outputs` lists each output's modes and rotation.
 - **Laptop lid (built).** While the lid is closed, `lid_closed = "disconnect"`
@@ -1129,9 +1129,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 
 ---
 
-**Windows and monitors coming and going (as built).** When a monitor
-leaves, its windows come onto the monitors left. vaht remembers where each
-was, by the monitor's name; when a monitor of that name is plugged in
+**Windows and outputs coming and going (as built).** When an output
+leaves, its windows come onto the outputs left. vaht remembers where each
+was, by the output's name; when an output of that name is plugged in
 again, each window still where it was brought goes back to its place
 there (a maximized or tiled one fills its part of it), and one moved in
 the meantime stays where it was put (`output_memory.rs`).
@@ -1396,15 +1396,15 @@ settings, Outputs) are framed like any other.
 `set-style <name>` sets the common style; with `--output <connector>`, once
 per output, it sets those outputs' own instead.
 
-With several outputs, the `styles` list begins with an "Only this monitor"
+With several outputs, the `styles` list begins with an "Only this output"
 check box for the output the menu is on. Checking it copies the look in
 effect to `[outputs.<connector>]`, and the list's choices and options then
 change that output's; unchecking it takes its own look away. Like any menu
 choice, both are changes in place until `save-settings`.
 
 The settings window has "Style for" above the style, in the same cases: "All
-monitors", or one connector, with "A look of its own" to give or take it; the
-style and Style options below are then that monitor's.
+outputs", or one connector, with "A look of its own" to give or take it; the
+style and Style options below are then that output's.
 
 An output profile may carry a look: `look`, with the keys `style`,
 `style_options` and `outputs`, which together replace all three of the

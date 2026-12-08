@@ -90,14 +90,14 @@ impl<L: Link> OutputsApp<L> {
         ui.strong(heading);
         if self.window.selected_profile().is_some() && !self.window.saves_arrangement() {
             ui.weak(
-                "Not applied: the monitors above are as they are now, not as this profile \
+                "Not applied: the outputs above are as they are now, not as this profile \
                  arranges them. Apply it to see and change its arrangement.",
             );
         }
         let mut fields = self.window.fields();
         ui.checkbox(&mut fields.is_cycled, "Include in the profile cycle");
         let when = match connections.as_slice() {
-            [] => "these monitors are".to_owned(),
+            [] => "these outputs are".to_owned(),
             [one] => format!("{one} is"),
             several => format!("{} are", several.join(" and ")),
         };
@@ -112,7 +112,7 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws which style `fields` gives the monitors, if it gives one, and
+    /// Draws which style `fields` gives the outputs, if it gives one, and
     /// changes that: to the one they have now, or none.
     fn style(&self, ui: &mut Ui, fields: &mut ProfileFields) {
         ui.horizontal_wrapped(|ui| {
@@ -120,7 +120,7 @@ impl<L: Link> OutputsApp<L> {
                 ui.label("Style: not changed");
                 if ui
                     .button("Use current")
-                    .on_hover_text("Gives the profile the style the monitors have now")
+                    .on_hover_text("Gives the profile the style the outputs have now")
                     .clicked()
                 {
                     fields.look = Some(self.current_look.clone());
@@ -133,7 +133,7 @@ impl<L: Link> OutputsApp<L> {
                     *look != self.current_look,
                     egui::Button::new("Update to current"),
                 )
-                .on_disabled_hover_text("It is the style the monitors have now")
+                .on_disabled_hover_text("It is the style the outputs have now")
                 .clicked()
             {
                 fields.look = Some(self.current_look.clone());

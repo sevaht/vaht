@@ -7,7 +7,7 @@
 //!
 //! 1. the source's transfer function is undone, to linear light;
 //! 2. the source's reference white is scaled to the target's, so an SDR
-//!    window is as bright on an HDR monitor as the user chose;
+//!    window is as bright on an HDR output as the user chose;
 //! 3. the gamut is changed (BT.709 to BT.2020, say), adapting the white
 //!    point (Bradford) when the two differ;
 //! 4. light above the target's peak is rolled off to it (tone mapping),
@@ -214,8 +214,8 @@ pub(crate) struct ImageDescription {
     /// How bright black, the peak and reference white are.
     pub(crate) luminances: Luminances,
     /// The brightest light of its target color volume, when known, in
-    /// cd/m²: content's mastering display's peak (or its max CLL), a
-    /// monitor's own peak. Tone mapping works from it rather than the
+    /// cd/m²: content's mastering display's peak (or its max CLL), an
+    /// output's own peak. Tone mapping works from it rather than the
     /// encoding's range (PQ's 10 000).
     pub(crate) target_peak: Option<f64>,
 }
@@ -229,7 +229,7 @@ impl ImageDescription {
         target_peak: None,
     };
 
-    /// HDR10 (BT.2100 PQ) on a monitor reaching `peak` cd/m², with SDR
+    /// HDR10 (BT.2100 PQ) on an output reaching `peak` cd/m², with SDR
     /// white at `reference`.
     pub(crate) const fn hdr10(peak: f64, reference: f64) -> Self {
         Self {
@@ -637,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn sdr_white_on_an_hdr_monitor_is_the_chosen_white() {
+    fn sdr_white_on_an_hdr_output_is_the_chosen_white() {
         let output = ImageDescription::hdr10(500.0, 203.0);
         let white = Conversion::new(ImageDescription::SRGB, output).apply([1.0; 3]);
         let expected = TransferFunction::Pq.encode(203.0 / TransferFunction::PQ_PEAK);
@@ -647,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn sdr_black_stays_black_on_an_hdr_monitor() {
+    fn sdr_black_stays_black_on_an_hdr_output() {
         let output = ImageDescription::hdr10(500.0, 203.0);
         let black = Conversion::new(ImageDescription::SRGB, output).apply([0.0; 3]);
         for channel in black {
@@ -656,7 +656,7 @@ mod tests {
     }
 
     #[test]
-    fn hdr_brighter_than_the_monitor_is_rolled_off_to_its_peak() {
+    fn hdr_brighter_than_the_output_is_rolled_off_to_its_peak() {
         let content = ImageDescription::hdr10(10_000.0, 203.0);
         let output = ImageDescription::hdr10(500.0, 203.0);
         let conversion = Conversion::new(content, output);
@@ -690,7 +690,7 @@ mod tests {
     }
 
     #[test]
-    fn hdr_on_an_sdr_monitor_puts_reference_white_at_its_white() {
+    fn hdr_on_an_sdr_output_puts_reference_white_at_its_white() {
         let content = ImageDescription::hdr10(1000.0, 203.0);
         let conversion = Conversion::new(content, ImageDescription::SRGB);
         let white = TransferFunction::Pq.encode(203.0 / TransferFunction::PQ_PEAK);

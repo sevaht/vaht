@@ -4,8 +4,8 @@
 Reads vaht's log and counts, with the worst of each, the warnings that are
 vaht's doing:
 
-  late frames     a frame sent to the monitor more than a refresh after it
-                  was due (the monitor showed the earlier one again), with
+  late frames     a frame sent to the output more than a refresh after it
+                  was due (the output showed the earlier one again), with
                   where the time went: before the render thread asked for
                   pictures, waiting for the control thread to build them, or
                   drawing and sending

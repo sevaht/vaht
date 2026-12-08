@@ -128,7 +128,7 @@ These are structural problems in fluxland that vaht's design should avoid.
 | Minimize (iconify), urgency, attention flashing | | keep | |
 | Window marks, SetTitle, SetXProp | | keep | SetXProp only applies to X11 windows |
 | Remember (writes rules back to the apps file) | `rules.c` | **drop** (proposed) | Explicit rules only. A later convenience: a "rule for this window" action that copies a ready-made TOML rule (match plus current geometry) to the clipboard for you to paste |
-| Windows return to a monitor that comes back | `output_memory.c` | keep | My feature |
+| Windows return to an output that comes back | `output_memory.c` | keep | My feature |
 | Compositor-owned windows (dialogs as real windows) | `view_internal.c`, `dialog.c` | rework | Becomes panels hosted in a frame; there is no fake view backend |
 
 ## 3. Focus and stacking
@@ -157,10 +157,10 @@ These are structural problems in fluxland that vaht's design should avoid.
 | Per-output mode, position, enabled and adaptive sync | `output_config.c` | keep ★ | HDMI-A-1, DP-2, eDP-1 off |
 | Hot-plug and resume | `output.c` | keep | My latest commit fixes disabled outputs coming back on resume |
 | Output management protocol (wlr-randr, kanshi, av-output-switcher) | `output_management.c` | keep ★ | Still exposed for outside tools. Runtime changes are not written back to config |
-| **New: output profiles** (av-output-switcher's video half, built in) | none (external tool) | keep (decided) | Named layouts; automatic choice by which monitors are connected; `CycleProfile` and `ApplyProfile` actions. Monitors matched by make, model and serial, falling back to connector |
+| **New: output profiles** (av-output-switcher's video half, built in) | none (external tool) | keep (decided) | Named layouts; automatic choice by which outputs are connected; `CycleProfile` and `ApplyProfile` actions. Outputs matched by make, model and serial, falling back to connector |
 | **New: primary output** | none (external tool's own notion) | keep (decided) | Real inside vaht: where the taskbar goes, where new windows open, and RandR primary for Xwayland games. Cycled with `CyclePrimaryOutput` |
 | **New: profile hooks** | none | keep (decided) | On profile apply or primary change, run a user command with a JSON description (profile name, outputs, primary) on stdin, plus `VAHT_PROFILE` in the environment. Audio switching stays outside vaht, in a script the hook calls |
-| **New: profile editor GUI** | none | built (`vaht-outputs`) | A separate program speaking the IPC: arrange monitors, try them with a way back, and make, order and change profiles and their audio sinks |
+| **New: profile editor GUI** | none | built (`vaht-outputs`) | A separate program speaking the IPC: arrange outputs, try them with a way back, and make, order and change profiles and their audio sinks |
 | Output power, gamma control | | keep | |
 | Refer to heads by position | | keep | |
 

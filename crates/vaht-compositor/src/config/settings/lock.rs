@@ -2,10 +2,10 @@
 //! nobody looks at.
 //!
 //! A locked session's screens go to sleep a while after the last input,
-//! as `wlopm --off` puts them: the monitors stay connected, so nothing is
+//! as `wlopm --off` puts them: the outputs stay connected, so nothing is
 //! rearranged, and any input wakes them. The input that wakes them is,
 //! by default, only that: the lock screen does not get it. And while
-//! locked, a monitor switched off at its button (which looks the same as
+//! locked, an output switched off at its button (which looks the same as
 //! one unplugged) does not make vaht light another one: the outputs are
 //! set up again at the first input, or when the session is unlocked.
 
@@ -25,7 +25,7 @@ pub(crate) struct LockSettings {
     /// Whether the key press or click that wakes sleeping screens, while
     /// locked, does only that, and does not reach the lock screen.
     pub(crate) swallow_waking_input: bool,
-    /// Whether, while locked, a monitor connecting or going away leaves the other outputs as they are.
+    /// Whether, while locked, an output connecting or going away leaves the other outputs as they are.
     ///
     /// Switching one off at its button looks the same. They stay until the
     /// first input or the unlock, rather than lighting another.

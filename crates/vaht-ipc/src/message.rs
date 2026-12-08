@@ -266,7 +266,7 @@ pub enum ConfigEdit {
 pub enum ConfigFile {
     /// `settings.toml`: the settings.
     Settings,
-    /// `outputs.toml`: monitors and output profiles.
+    /// `outputs.toml`: outputs and output profiles.
     Outputs,
     /// `bindings.toml`: keys and mouse buttons.
     Bindings,

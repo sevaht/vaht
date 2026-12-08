@@ -1,10 +1,10 @@
 //! The GPU side of the hardware backend, which runs on the render thread:
-//! every GPU's renderer, its monitors, their frames, and what clients ask
+//! every GPU's renderer, its outputs, their frames, and what clients ask
 //! the renderer to try.
 //!
 //! The seat, input and Wayland's side stay with the control thread
 //! ([`super::DrmBackend`]), which hands over the GPUs the seat opened and
-//! the pictures to draw, and is told, through the mailbox, what monitors
+//! the pictures to draw, and is told, through the mailbox, what outputs
 //! came and went, what showed, and what the GPU said of a client's buffer.
 //! Nothing here waits on anything the control thread holds.
 
@@ -56,7 +56,7 @@ use crate::scene::{Picture, RenderCaches};
 /// The renderers of every GPU.
 type GpuRenderers = GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>;
 
-/// A renderer drawing on one GPU, perhaps for another's monitor.
+/// A renderer drawing on one GPU, perhaps for another's output.
 pub(crate) type DrmRenderer<'gpus> = MultiRenderer<
     'gpus,
     'gpus,
@@ -64,8 +64,8 @@ pub(crate) type DrmRenderer<'gpus> = MultiRenderer<
     GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
 >;
 
-/// The color formats monitors are driven in, best first: 10 bits per
-/// channel where the GPU and monitor can, else 8.
+/// The color formats outputs are driven in, best first: 10 bits per
+/// channel where the GPU and output can, else 8.
 const COLOR_FORMATS: [Fourcc; 4] = [
     Fourcc::Abgr2101010,
     Fourcc::Argb2101010,
@@ -103,7 +103,7 @@ pub(crate) struct DrmStart {
     pub(crate) primary_gpu: DrmNode,
     /// Where outputs' globals are advertised.
     pub(crate) display: DisplayHandle,
-    /// What `outputs.toml` says, for the monitors found at start.
+    /// What `outputs.toml` says, for the outputs found at start.
     pub(crate) first_outputs: OutputSettings,
 }
 
@@ -135,10 +135,10 @@ pub(crate) struct DrmGpu {
     mailbox: Mailbox,
     /// Where requests to this thread go, for what threads of its own find.
     requests: Sender<RenderRequest>,
-    /// What `outputs.toml` says, until the monitors found at start are set
+    /// What `outputs.toml` says, until the outputs found at start are set
     /// up (see [`DeviceContext::first_outputs`]).
     first_outputs: Option<OutputSettings>,
-    /// The monitors found while starting, handed over when asked to settle.
+    /// The outputs found while starting, handed over when asked to settle.
     found_at_start: Option<Vec<OutputEvent>>,
     /// The number the next output is known by.
     next_key: u32,
@@ -217,7 +217,7 @@ impl DrmGpu {
         });
     }
 
-    /// Tells the control thread what monitors came, went or changed; while
+    /// Tells the control thread what outputs came, went or changed; while
     /// starting, it is told all at once when it asks.
     fn announce(&mut self, events: Vec<OutputEvent>) {
         if events.is_empty() {
@@ -230,7 +230,7 @@ impl DrmGpu {
     }
 
     /// Opens the GPU `node`, which the seat opened as `fd` from `path`, and
-    /// sets up its monitors.
+    /// sets up its outputs.
     fn add_device(&mut self, node: DrmNode, fd: DrmDeviceFd, path: &Path) {
         match self.open_device(node, fd) {
             Ok(()) => {
@@ -400,7 +400,7 @@ impl DrmGpu {
 
     /// Follows what a rescan found on GPU `node`.
     ///
-    /// The monitors plugged in or unplugged since are set up or dropped, and
+    /// The outputs plugged in or unplugged since are set up or dropped, and
     /// another rescan starts if a change was reported while this one ran.
     fn finish_rescan(&mut self, node: DrmNode, found: std::io::Result<DrmScanResult>) {
         let primary = self.primary_render_node;
@@ -460,7 +460,7 @@ impl DrmGpu {
         }
     }
 
-    /// Follows udev's news that GPU `node` changed (a monitor plugged or
+    /// Follows udev's news that GPU `node` changed (an output plugged or
     /// unplugged).
     fn rescan_gpu(&mut self, node: DrmNode) {
         if let Some(device) = self.devices.get_mut(&node)
@@ -501,7 +501,7 @@ impl DrmGpu {
     }
 
     /// Takes the devices back: vaht's terminal is shown again. Every output
-    /// is drawn anew, and monitors changed meanwhile are found.
+    /// is drawn anew, and outputs changed meanwhile are found.
     fn resume(&mut self) {
         tracing::info!("vaht's terminal is shown again; resuming");
         self.is_active = true;

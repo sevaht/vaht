@@ -42,7 +42,7 @@ re-renders its buffer only when its content changes.
 | presentation-time, content-type, fractional-scale | `presentation.c` | `wayland::*` |
 | **fifo-v1, commit-timing-v1** | `frame_pacing.c` (736 lines, hand-written) | `wayland::{fifo, commit_timing}` |
 | linux-drm-syncobj (explicit sync), drm-lease | `drm_syncobj.c`, `drm_lease.c` | `wayland::{drm_syncobj, drm_lease}` |
-| ext-image-copy-capture, image-capture-source | `screencopy.c` | `wayland::{image_copy_capture, image_capture_source}`; vaht draws the output again (`capture.rs`): on the DRM backend straight into the client's GPU buffer (dmabuf, allocated on the primary GPU's render node in a format its renderer draws into), waiting for the GPU before the frame is ready, so screen sharing and OBS copy nothing through the CPU; else into shared memory. A turned output is drawn as its monitor shows it, the frame saying the transform for grim and the portal to undo. A single window is captured too (`ext_foreign_toplevel_image_capture_source_manager_v1`, from its `ext_foreign_toplevel_list_v1` handle): its content alone, without frame or what covers it, at the scale of the output showing most of it, sharing the same GPU and shared-memory paths |
+| ext-image-copy-capture, image-capture-source | `screencopy.c` | `wayland::{image_copy_capture, image_capture_source}`; vaht draws the output again (`capture.rs`): on the DRM backend straight into the client's GPU buffer (dmabuf, allocated on the primary GPU's render node in a format its renderer draws into), waiting for the GPU before the frame is ready, so screen sharing and OBS copy nothing through the CPU; else into shared memory. A turned output is drawn as its output shows it, the frame saying the transform for grim and the portal to undo. A single window is captured too (`ext_foreign_toplevel_image_capture_source_manager_v1`, from its `ext_foreign_toplevel_list_v1` handle): its content alone, without frame or what covers it, at the scale of the output showing most of it, sharing the same GPU and shared-memory paths |
 | ext-foreign-toplevel-list | `foreign_toplevel.c` | `wayland::foreign_toplevel_list` |
 | **libei / EIS** (emulated input from X11 programs, Steam Input) | `eis.c` (959 lines, hand-written) | `backend::libei` |
 | **Xwayland keyboard grab**, xwayland-shell | `xwayland_grab.c` | `wayland::{xwayland_keyboard_grab, xwayland_shell}` |
@@ -60,7 +60,7 @@ re-renders its buffer only when its content changes.
 | wlr-gamma-control | Night-light tools | **built** (§8.9) |
 | wlr-output-power-management | DPMS via `wlopm` | **built** (§8.8) |
 | **tearing-control** | Games | not built: needs async page flips, which Smithay lacks ([#1948](https://github.com/Smithay/smithay/pull/1948), §3 below) |
-| color-management | HDR | **built**, by vaht (Smithay#982 and #1143 are drafts): `wp_color_manager_v1` v1, parametric descriptions (named or given primaries; sRGB, gamma 2.2/2.8, BT.1886, linear and PQ; luminances and mastering metadata) and Windows-scRGB, no ICC (`protocols/color_management.rs`). Each element is converted from its surface's description into its output's by a texture shader of vaht's (`crate::color`, `scene/color_element.rs`); converted elements stay off planes. A monitor in HDR gets its connector's `Colorspace` and `HDR_OUTPUT_METADATA` set by vaht (`backend/drm/hdr.rs`), since Smithay sets neither. `tools/smithay-watch` follows both drafts |
+| color-management | HDR | **built**, by vaht (Smithay#982 and #1143 are drafts): `wp_color_manager_v1` v1, parametric descriptions (named or given primaries; sRGB, gamma 2.2/2.8, BT.1886, linear and PQ; luminances and mastering metadata) and Windows-scRGB, no ICC (`protocols/color_management.rs`). Each element is converted from its surface's description into its output's by a texture shader of vaht's (`crate::color`, `scene/color_element.rs`); converted elements stay off planes. An output in HDR gets its connector's `Colorspace` and `HDR_OUTPUT_METADATA` set by vaht (`backend/drm/hdr.rs`), since Smithay sets neither. `tools/smithay-watch` follows both drafts |
 | color-representation | YCbCr buffers' matrix and range | later |
 | transient-seat, export-dmabuf | | drop: unused or deprecated |
 
@@ -140,7 +140,7 @@ gateway). They are mechanical work, not design work.
    game asks for its frames to be shown at once rather than at the next
    refresh, trading a torn image for less input latency; nothing tears
    unless a program asks. Without it, vsync plus VRR keeps latency low on a
-   VRR monitor, and on others a frame waits at most one refresh. As of
+   VRR output, and on others a frame waits at most one refresh. As of
    November 2026 the work is open upstream, none of it merged:
    - [Smithay#1948](https://github.com/Smithay/smithay/pull/1948), "Initial
      support for DRM async page flip v2": the DRM backend side vaht needs
@@ -329,10 +329,10 @@ close a window go to the window manager. Sandboxed programs are not
 offered it. The test `a_taskbar_outside_vaht_sees_and_works_the_windows`
 works two windows through it.
 
-### 8.8 Monitors off and on
+### 8.8 Outputs off and on
 
 `zwlr_output_power_manager_v1` (`output_power.rs`) turns an output's
-monitor off without changing the layout, as `wlopm` and swayidle's
+output off without changing the layout, as `wlopm` and swayidle's
 `output * power off` ask: on the DRM backend its CRTC is cleared (DPMS
 off) and it is not drawn until turned on, when it is drawn anew. Any input
 turns every output that is off on again, so a screen is never left dark
@@ -361,7 +361,7 @@ new serial whenever anything changes (`HeadState`, compared after each
 loop). A configuration applied is checked (some output stays on, each mode
 is one the output has, scales from 0.25 to 8) and carried out as
 `[[output]]` entries arranged exactly, no profile applying; it lasts until
-`outputs.toml` is read again or monitors come or go, when `outputs.toml`
+`outputs.toml` is read again or outputs come or go, when `outputs.toml`
 applies again (kanshi applies its own again then too). A configuration
 made for outputs since changed is canceled. The test
 `a_program_arranging_outputs_sees_them_and_moves_them` swaps two outputs,
@@ -401,7 +401,7 @@ new ones for the same `wl_surface`: Wine does when a window gains a caption
 mapped), as a game does when it leaves fullscreen on losing the focus. To
 vaht that was one window closing and another opening, and a new window takes
 the focus and is placed under the pointer: leaving the game with Alt+Tab
-handed the focus straight back, and a game on one monitor followed the
+handed the focus straight back, and a game on one output followed the
 pointer to another. The window's identity to its program is its `wl_surface`,
 which outlives the toplevel, so the surface now remembers the window it had
 (`Succession`, in `toplevels.rs`) until it gets a new toplevel or is
@@ -418,12 +418,12 @@ tests are `a_window_that_replaces_its_toplevel_*` and
 The backend is two halves. The control thread keeps the seat, libinput, udev,
 explicit sync and the lease globals, and opens each GPU through the seat. The
 render thread (`backend/drm/gpu.rs`) owns every renderer, `DrmOutput` and
-frame, and tells the control thread what monitors came, what showed and what
+frame, and tells the control thread what outputs came, what showed and what
 the GPU said of a client's buffer; see `docs/design/05-render-thread.md`.
 
 `vaht` with no host compositor (or `--backend drm`) takes the seat with
 libseat (logind or seatd), opens every GPU udev lists, and drives each
-monitor with a `DrmOutput`. Everything that decides is in
+output with a `DrmOutput`. Everything that decides is in
 `backend/drm/plan.rs` and tested without hardware (RUST.md R-TEST8); the
 rest only carries the decisions out.
 
@@ -439,12 +439,12 @@ rest only carries the decisions out.
   Intel and the rest use every plane. Machines in mind: the RTX 3080
   Mobile laptop now (NVIDIA 615, one GPU) and a flagship AMD desktop to
   come; each new quirk is a row in that function and its test.
-- **Monitors.** Each connector is scanned when its GPU appears, on udev's
+- **Outputs.** Each connector is scanned when its GPU appears, on udev's
   change events (plugged and unplugged), and on resume. Outputs are named
   by connector (`HDMI-A-1`) and carry the EDID's make, model and serial,
   which `outputs.toml` matches. Modes come from `plan::choose_mode`: the
   size asked at the refresh rate nearest the one asked (within half a hertz
-  counts as exact), the fastest of that size without one, the monitor's
+  counts as exact), the fastest of that size without one, the output's
   preferred mode when it lacks the size. Color is 10 bits per channel
   where possible. VR headsets (`non-desktop`) get no output: each GPU
   offers its headsets for lease (`wp_drm_lease_device_v1`,
@@ -464,7 +464,7 @@ rest only carries the decisions out.
   plane), from the xcursor theme.
 - **Terminals.** Ctrl+Alt+F1…F12 switch terminals, before any binding or
   menu sees the key. Switching away pauses libinput and the GPUs; back,
-  they are resumed, monitors scanned again and every output drawn anew.
+  they are resumed, outputs scanned again and every output drawn anew.
 - **Input** comes from libinput on the seat; keyboards' lights follow Caps,
   Num and Scroll Lock. Touchpad gestures go to the client under the
   pointer. A touch screen covers the laptop's panel (`eDP`), else the
@@ -487,9 +487,9 @@ rest only carries the decisions out.
 - **Input settings** (`[input]`, 02 §3) are applied to each pointing
   device as libinput reports it, and to all again on reload
   (`pointing_devices.rs`, tested with a recording device).
-- **Direct scan-out.** Each monitor builds one `linux-dmabuf` feedback from
+- **Direct scan-out.** Each output builds one `linux-dmabuf` feedback from
   its planes when it connects (`device.rs`), and every surface on it is
-  told that feedback, unchanged, for as long as the monitor lasts: the
+  told that feedback, unchanged, for as long as the output lasts: the
   formats its planes take first, so a fullscreen game draws buffers that
   need no copy, then what the renderer reads. The scan-out tranche lists
   only formats the renderer reads too, so a buffer that cannot go on a
@@ -511,8 +511,8 @@ rest only carries the decisions out.
   next frame from a frame callback (`wl_surface.frame`), and only for an
   output drawn in that pass (`RenderPass::drawn`), never on every pass:
   passes run whenever any program commits, so a game told on each one
-  drew 154 frames a second on a 60 Hz monitor (and kept the GPU at full
-  clocks), where the monitor's own refreshes pace it to 60. A monitor
+  drew 154 frames a second on a 60 Hz output (and kept the GPU at full
+  clocks), where the output's own refreshes pace it to 60. An output
   asleep (`wlr-output-power`) is not drawn, so programs on it are not told
   to draw at all.
 - **A window's frame is part of how it is placed.** A program that asks to
@@ -549,7 +549,7 @@ rest only carries the decisions out.
   growing intervals to a quarter of a second, with one warning for a run
   of failures; twelve in a row make vaht take the GPU back as it does when
   the terminal is shown again (`render_failures.rs`: pause, then resume,
-  which re-activates the device and finds the monitors anew). The primary
+  which re-activates the device and finds the outputs anew). The primary
   GPU is not replaced by another, and a renderer that is lost is not
   rebuilt in place; only this retry and re-activation are done.
 - **Lid.** The lid switch libinput reports (and ACPI's button at start)

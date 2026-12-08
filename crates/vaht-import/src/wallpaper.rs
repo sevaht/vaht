@@ -203,7 +203,7 @@ mod tests {
     /// My fluxland `startup`'s wallpaper lines.
     const MY_STARTUP: &str = "\
 #!/bin/bash
-# fluxland's own SetWallpaper only covers the first monitor; swaybg does every output
+# fluxland's own SetWallpaper only covers the first output; swaybg does every output
 command -v swaybg &>/dev/null && swaybg -m fill \\
     -i \"${HOME}/Pictures/wallpaper/gucken/Starry_Night_by_gucken_1920x1080.png\" &>swaybg.log &
 command -v dunst &>/dev/null && dunst &>dunst.log &

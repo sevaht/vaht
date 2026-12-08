@@ -393,10 +393,10 @@ impl Compositor {
         if !on_their_way.is_empty() {
             tracing::warn!(
                 outputs = ?on_their_way,
-                "a frame is still on its way to a monitor as vaht lets go of it"
+                "a frame is still on its way to an output as vaht lets go of it"
             );
         }
-        // Letting go of the outputs and the GPU is where the monitors go
+        // Letting go of the outputs and the GPU is where the outputs go
         // dark and the console comes back; how long it takes is logged.
         let letting_go = Instant::now();
         compositor.backend.prepare_to_let_go();
@@ -530,10 +530,10 @@ impl Compositor {
     }
 
     /// Draws nothing more, and waits a moment for the frames on their way to
-    /// reach their monitors; returns the outputs whose frame has not.
+    /// reach their outputs; returns the outputs whose frame has not.
     ///
     /// On NVIDIA, an exit with a flip still pending once saw every display
-    /// head's commit time out, 3 s each, twice over: the monitors sat on the
+    /// head's commit time out, 3 s each, twice over: the outputs sat on the
     /// console with vaht holding the keyboard for 20 s. A pending flip is the
     /// suspected trigger, not a proven one (upstream.md, issue 4).
     fn land_frames(&mut self) -> Vec<String> {
@@ -598,7 +598,7 @@ impl Compositor {
             .expect("create_seat adds a keyboard")
             .keymap_file();
         let allows_xwayland = options.allows_xwayland;
-        // Read first: the monitors are set up in the modes it wants.
+        // Read first: the outputs are set up in the modes it wants.
         let config_source = ConfigSource::new(options.config_directory);
         let (config, config_banner) = Self::first_config(&config_source);
         let (mailbox, mailbox_source) =
@@ -1018,7 +1018,7 @@ impl Compositor {
         self.complete_frame(pass, (started, prepared, backend_took));
     }
 
-    /// Follows a frame the backend drew: tells clients, the monitors' and
+    /// Follows a frame the backend drew: tells clients, the outputs' and
     /// the session lock's followers, and does what is due after a frame.
     pub(crate) fn complete_frame(
         &mut self,
@@ -1052,7 +1052,7 @@ impl Compositor {
         if draws_pointer && self.cursor.is_animated() {
             self.schedule_render();
         }
-        // A monitor refreshes when its page flips; other outputs refresh as
+        // An output refreshes when its page flips; other outputs refresh as
         // soon as they are drawn.
         if !matches!(self.backend, Backend::Drm(_)) {
             for output in self.outputs.iter().cloned().collect::<Vec<_>>() {
@@ -2041,8 +2041,8 @@ impl Compositor {
     /// Tells what `scene` shows on the outputs in `drawn` (those drawn in this pass) that they may draw their next frame.
     ///
     /// Every shown window is told for the outputs it is on. A program told on
-    /// every pass, whatever its monitor, would draw as fast as vaht passes
-    /// (every commit of any program), not as fast as its monitor shows frames.
+    /// every pass, whatever its output, would draw as fast as vaht passes
+    /// (every commit of any program), not as fast as its output shows frames.
     fn tell_frames_drawn(&self, scene: &Scene<'_>, drawn: &[Output], time: Duration) {
         for (window, toplevel) in scene.windows() {
             let area = window.content_area();
@@ -2265,7 +2265,7 @@ struct DueLater {
     /// tests that wait for it.
     after_clients_left: bool,
     /// Laying text out once in each typeface the style uses: it waits for
-    /// the first frame, so that frame, and the monitors showing it, do not.
+    /// the first frame, so that frame, and the outputs showing it, do not.
     fonts_warm: bool,
 }
 

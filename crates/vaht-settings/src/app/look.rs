@@ -1,4 +1,4 @@
-//! Choosing the look: the style and its options, for every monitor or for
+//! Choosing the look: the style and its options, for every output or for
 //! one with a look of its own.
 
 use std::collections::HashMap;
@@ -8,19 +8,19 @@ use serde_json::Value;
 use vaht_ipc::{ConfigEdit, ConfigPath, OutputStyleOptions, StyleOptionChoice};
 use vaht_settings_model::{Setting, SettingsEditor};
 
-/// What the window calls choosing for every monitor.
-const EVERY_MONITOR: &str = "All monitors";
+/// What the window calls choosing for every output.
+const EVERY_OUTPUT: &str = "All outputs";
 
-/// Which monitor the style is being chosen for, and the options on offer.
+/// Which output the style is being chosen for, and the options on offer.
 #[derive(Debug, Default)]
 pub(super) struct LookChooser {
-    /// The options of the style every monitor shares, as vaht last said.
+    /// The options of the style every output shares, as vaht last said.
     common: Vec<StyleOptionChoice>,
     /// Each connected output and the options of its look.
     outputs: Vec<OutputStyleOptions>,
     /// Choices made and not yet answered, by option.
     pending_options: HashMap<String, String>,
-    /// The connector of the monitor chosen for; every monitor when none.
+    /// The connector of the output chosen for; every output when none.
     selected: Option<String>,
 }
 
@@ -36,10 +36,10 @@ impl LookChooser {
         self.pending_options.clear();
     }
 
-    /// Draws which monitor the style is for, where there is a choice: with
-    /// several monitors, or a look of some monitor's own. Returns whether
-    /// there is a style to choose: every monitor's, or the chosen one's own.
-    pub(super) fn monitor_rows(
+    /// Draws which output the style is for, where there is a choice: with
+    /// several outputs, or a look of some output's own. Returns whether
+    /// there is a style to choose: every output's, or the chosen one's own.
+    pub(super) fn output_rows(
         &mut self,
         ui: &mut Ui,
         editor: &SettingsEditor,
@@ -66,10 +66,10 @@ impl LookChooser {
         let before = self.selected.clone();
         ui.horizontal(|ui| {
             let label = ui.label("Style for");
-            let combo = egui::ComboBox::from_id_salt("style-monitor")
-                .selected_text(self.selected.as_deref().unwrap_or(EVERY_MONITOR))
+            let combo = egui::ComboBox::from_id_salt("style-output")
+                .selected_text(self.selected.as_deref().unwrap_or(EVERY_OUTPUT))
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.selected, None, EVERY_MONITOR);
+                    ui.selectable_value(&mut self.selected, None, EVERY_OUTPUT);
                     for connector in &connectors {
                         ui.selectable_value(&mut self.selected, Some(connector.clone()), connector);
                     }
@@ -97,12 +97,12 @@ impl LookChooser {
             });
         }
         if !had_own {
-            ui.weak("It has the same style as all monitors.");
+            ui.weak("It has the same style as all outputs.");
         }
         had_own
     }
 
-    /// Returns `setting`, the style, as the monitor chosen for has it.
+    /// Returns `setting`, the style, as the output chosen for has it.
     pub(super) fn style_setting(&self, setting: &Setting) -> Setting {
         Setting {
             path: self.path(&["style"]),
@@ -233,11 +233,11 @@ impl LookChooser {
 
     /// Returns the path of the setting `rest` within the look chosen for.
     fn path(&self, rest: &[&str]) -> ConfigPath {
-        let monitor = self
+        let output = self
             .selected
             .as_deref()
             .map(|connector| ["outputs", connector]);
-        let parts = monitor
+        let parts = output
             .into_iter()
             .flatten()
             .chain(rest.iter().copied())
@@ -255,7 +255,7 @@ impl LookChooser {
         editor.value_of(&ConfigPath::from_parts(parts)?)
     }
 
-    /// Returns every monitor's look, as a look of one's own begins.
+    /// Returns every output's look, as a look of one's own begins.
     fn copy_of_common(editor: &SettingsEditor) -> Value {
         let mut look = serde_json::Map::new();
         let style = Self::value_at(editor, &["style"])

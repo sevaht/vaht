@@ -1,4 +1,4 @@
-//! How a frame reached a monitor: composed by the GPU into one buffer, or a
+//! How a frame reached an output: composed by the GPU into one buffer, or a
 //! client's own buffer put on a plane with no copy ("direct scanout").
 //!
 //! Direct scanout is what spares a fullscreen game one full-screen draw

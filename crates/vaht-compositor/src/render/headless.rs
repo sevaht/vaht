@@ -66,7 +66,7 @@ struct Output {
     refresh: i32,
     /// Whether it is on.
     is_enabled: bool,
-    /// Whether its monitor is awake.
+    /// Whether its output is awake.
     is_powered: bool,
 }
 
@@ -343,7 +343,7 @@ impl RenderWork for HeadlessRenderer {
             | RenderRequest::PrepareLeases { .. }
             | RenderRequest::PrepareToLetGo => {}
             RenderRequest::StopDrawing(reply) => {
-                // Nothing reaches a monitor here, so nothing is on its way.
+                // Nothing reaches an output here, so nothing is on its way.
                 let _ = reply.send(());
             }
             RenderRequest::Shutdown => return false,

@@ -286,7 +286,7 @@ mod tests {
 
     /// A file as a person writes one: a heading, and a comment on each profile.
     const FILE: &str = "\
-# My monitors.
+# My outputs.
 
 # At the desk.
 [[profile]]
@@ -328,7 +328,7 @@ profile_applied = \"true\"
         let text = changed(|profiles| profiles.move_to("office", 0));
         assert_eq!(names(&text), ["\"office\"", "\"single\"", "\"hdmi\""]);
         assert!(
-            text.starts_with("# My monitors.\n\n# Both.\n[[profile]]\nname = \"office\""),
+            text.starts_with("# My outputs.\n\n# Both.\n[[profile]]\nname = \"office\""),
             "{text}"
         );
         assert!(text.contains("\n# At the desk.\n[[profile]]\nname = \"single\""));
@@ -340,7 +340,7 @@ profile_applied = \"true\"
         let text = changed(|profiles| profiles.remove("single"));
         assert_eq!(names(&text), ["\"hdmi\"", "\"office\""]);
         assert!(
-            text.starts_with("# My monitors.\n\n# The television.\n"),
+            text.starts_with("# My outputs.\n\n# The television.\n"),
             "{text}"
         );
         assert!(!text.contains("At the desk"), "{text}");

@@ -1,4 +1,4 @@
-//! The list of profiles beside the monitors, and what changes it; and the
+//! The list of profiles beside the outputs, and what changes it; and the
 //! box a profile's name is typed into.
 
 use eframe::egui::{self, Ui};
@@ -83,7 +83,7 @@ impl<L: Link> OutputsApp<L> {
             if ui
                 .add_enabled(!is_pending, egui::Button::new("New profile"))
                 .on_hover_text(
-                    "Saves the monitors as they are as a new profile: in the cycle, \
+                    "Saves the outputs as they are as a new profile: in the cycle, \
                      applying itself, with no audio",
                 )
                 .on_disabled_hover_text("Apply the arrangement first")
@@ -97,7 +97,7 @@ impl<L: Link> OutputsApp<L> {
                     egui::Button::new("Apply profile"),
                 )
                 .on_disabled_hover_text(
-                    "It is applied already, or a monitor it needs is not connected",
+                    "It is applied already, or an output it needs is not connected",
                 )
                 .clicked()
             {

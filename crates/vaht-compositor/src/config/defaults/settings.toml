@@ -211,7 +211,7 @@ screens_off_after_seconds = 60
 # Whether the key press or click that wakes them does only that, and does
 # not reach the lock screen.
 swallow_waking_input = true
-# Whether a monitor connecting or going away while locked (one switched off
+# Whether an output connecting or going away while locked (one switched off
 # at its button looks the same as one unplugged) leaves the other outputs
 # as they are until the first input or the unlock, rather than lighting
 # another; then the outputs are set up as usual, at least one on.

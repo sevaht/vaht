@@ -1,8 +1,8 @@
-//! Turning monitors off and on without changing the layout
+//! Turning outputs off and on without changing the layout
 //! (`zwlr_output_power_manager_v1`), as `wlopm` and swayidle's
 //! `output * power off` do; fluxland did this through wlroots.
 //!
-//! An output turned off keeps its place and its windows; its monitor
+//! An output turned off keeps its place and its windows; the screen
 //! sleeps (on the DRM backend) until it is turned on again or the user
 //! does anything at all, so a screen is never left dark with no way back.
 //! Every program controlling an output's power is told its mode whenever

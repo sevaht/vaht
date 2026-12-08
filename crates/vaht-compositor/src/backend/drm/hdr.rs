@@ -1,9 +1,9 @@
-//! Driving a monitor in HDR10: telling it the signal is BT.2020 color
+//! Driving an output in HDR10: telling it the signal is BT.2020 color
 //! with PQ encoding (the connector's `Colorspace` and
 //! `HDR_OUTPUT_METADATA`), so it shows the PQ values vaht draws
 //! ([`crate::color`]) as the light they encode.
 //!
-//! A monitor can if its EDID says it takes PQ and BT.2020 RGB; how bright
+//! An output can if its EDID says it takes PQ and BT.2020 RGB; how bright
 //! it gets comes from the EDID too. Smithay sets neither property
 //! (Smithay#982 plans HDR metadata after its color pipeline), so vaht
 //! commits them itself, on the connector alone: the CRTC and planes keep
@@ -14,7 +14,7 @@ use smithay::reexports::drm::control::{
     AtomicCommitFlags, Device as ControlDevice, connector, property,
 };
 
-/// What a monitor in HDR can show, from its EDID.
+/// What an output in HDR can show, from its EDID.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct HdrCapability {
     /// The brightest it gets, in cd/m².
@@ -26,11 +26,11 @@ pub(crate) struct HdrCapability {
 }
 
 impl HdrCapability {
-    /// What a monitor that gives no luminances is assumed to reach: a
-    /// modest HDR monitor's.
+    /// What an output that gives no luminances is assumed to reach: a
+    /// modest HDR output's.
     const ASSUMED_PEAK: f64 = 400.0;
 
-    /// Returns what a monitor whose EDID says `takes_hdr10` (PQ in BT.2020 RGB) can show; none if it cannot.
+    /// Returns what an output whose EDID says `takes_hdr10` (PQ in BT.2020 RGB) can show; none if it cannot.
     ///
     /// The desired peak, frame average and black luminances come with it (0
     /// when it gives none).
@@ -44,7 +44,7 @@ impl HdrCapability {
         })
     }
 
-    /// Returns the HDR10 static metadata for a monitor of this capability
+    /// Returns the HDR10 static metadata for an output of this capability
     /// reaching `peak`: the kernel's `struct hdr_output_metadata`, its
     /// infoframe type 1 (CTA-861-G), little-endian.
     fn metadata(&self, peak: f64) -> [u8; 32] {
@@ -82,7 +82,7 @@ impl HdrCapability {
     }
 }
 
-/// Why a monitor could not be put into or out of HDR.
+/// Why an output could not be put into or out of HDR.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum HdrError {
     /// The connector lacks a property HDR needs.
@@ -96,7 +96,7 @@ pub(crate) enum HdrError {
     Refused(#[from] std::io::Error),
 }
 
-/// Puts the monitor on `connector` of `device` into HDR10, reaching
+/// Puts the output on `connector` of `device` into HDR10, reaching
 /// `peak` cd/m² as `capability` describes it, or out of it with none.
 ///
 /// # Errors

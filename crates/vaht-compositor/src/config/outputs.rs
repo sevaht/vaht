@@ -91,23 +91,23 @@ pub(crate) struct OutputEntry {
     /// has one to vary.
     #[serde(default)]
     pub(crate) vrr: Vrr,
-    /// Whether it is driven in HDR10, if its monitor can be.
+    /// Whether it is driven in HDR10, if its output can be.
     #[serde(default)]
     pub(crate) hdr: bool,
     /// In HDR, how bright white is in SDR content (windows, the taskbar),
     /// in cd/m².
     #[serde(default)]
     pub(crate) sdr_white: SdrWhite,
-    /// In HDR, the monitor's peak in cd/m², for one whose EDID says
+    /// In HDR, the output's peak in cd/m², for one whose EDID says
     /// wrong; its EDID's without it.
     #[serde(default)]
     pub(crate) hdr_peak: Option<HdrPeak>,
 }
 
 impl OutputEntry {
-    /// Takes from `other` what it asks of the monitor besides the layout:
+    /// Takes from `other` what it asks of the output besides the layout:
     /// its VRR and HDR settings.
-    pub(crate) fn keep_monitor_settings(&mut self, other: &Self) {
+    pub(crate) fn keep_output_settings(&mut self, other: &Self) {
         self.vrr = other.vrr;
         self.hdr = other.hdr;
         self.sdr_white = other.sdr_white;
@@ -156,11 +156,11 @@ impl OutputEntry {
 pub(crate) struct HdrRequest {
     /// How bright SDR white is, in cd/m².
     pub(crate) sdr_white: f64,
-    /// The monitor's peak, if the settings say, in cd/m².
+    /// The output's peak, if the settings say, in cd/m².
     pub(crate) peak: Option<f64>,
 }
 
-/// How bright SDR white is on a monitor in HDR: 80 to 1000 cd/m², 203 by
+/// How bright SDR white is on an output in HDR: 80 to 1000 cd/m², 203 by
 /// default (BT.2408's reference white).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(try_from = "u16")]
@@ -189,7 +189,7 @@ impl TryFrom<u16> for SdrWhite {
     }
 }
 
-/// A monitor's peak in HDR: 100 to 10 000 cd/m².
+/// An output's peak in HDR: 100 to 10 000 cd/m².
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(try_from = "u16")]
 pub(crate) struct HdrPeak(u16);

@@ -1,5 +1,5 @@
 //! Drawing an element in its output's colors: a surface's HDR pixels on
-//! an SDR monitor, or anything sRGB on a monitor in HDR
+//! an SDR output, or anything sRGB on an output in HDR
 //! ([`crate::color::Conversion`]).
 //!
 //! A [`ColorElement`] wraps every element an output draws. Most need no

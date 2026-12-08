@@ -2,8 +2,8 @@
 //! frames.
 //!
 //! A [`GpuDevice`] scans its connectors and makes an [`Output`] for each
-//! monitor plugged in, with a `DrmOutput` that composes the scene's
-//! elements onto the monitor's planes (a window on a plane of its own
+//! output plugged in, with a `DrmOutput` that composes the scene's
+//! elements onto the output's planes (a window on a plane of its own
 //! skips the GPU entirely). Its decisions (which mode, which planes, when
 //! the next frame) are the planner's ([`super::plan`]); this only carries
 //! them out.
@@ -81,7 +81,7 @@ pub(super) struct GpuDevice {
     pub(super) rescan: Rescan,
     /// What its driver needs done differently.
     quirks: GpuQuirks,
-    /// Each monitor's output, by the CRTC driving it.
+    /// Each connected output, by the CRTC driving it.
     pub(super) connected: HashMap<crtc::Handle, ConnectedOutput>,
     /// The headsets plugged in, left dark for programs to lease.
     pub(super) headsets: Vec<Headset>,
@@ -89,7 +89,7 @@ pub(super) struct GpuDevice {
     pub(super) _events: EventSource<DrmGpu>,
 }
 
-/// Whether a monitor is in HDR, and how.
+/// Whether an output is in HDR, and how.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum HdrMode {
     /// In SDR.
@@ -106,7 +106,7 @@ pub(super) enum HdrMode {
 impl Drop for GpuDevice {
     fn drop(&mut self) {
         tracing::info!(node = %self.node, "letting go of the GPU's outputs");
-        // A monitor left in HDR would show the console, or the next
+        // An output left in HDR would show the console, or the next
         // compositor, washed out.
         self.leave_hdr();
     }
@@ -133,10 +133,10 @@ pub(super) struct DeviceContext<'context, 'renderer> {
     pub(super) nodes: (DrmNode, DrmNode),
     /// The formats the primary GPU's renderer reads.
     pub(super) primary_formats: &'context FormatSet,
-    /// What `outputs.toml` says, while the first monitors are being set up.
+    /// What `outputs.toml` says, while the first outputs are being set up.
     ///
     /// Each is put in the mode a profile wants at once, not in its preferred
-    /// one first, so a monitor is not made to change modes (seconds, on a
+    /// one first, so an output is not made to change modes (seconds, on a
     /// television) before its first frame. None afterwards.
     pub(super) first_outputs: Option<&'context OutputSettings>,
     /// The number the next output is known by.
@@ -174,7 +174,7 @@ impl GpuDevice {
         }
     }
 
-    /// Scans the connectors again, setting up each monitor plugged in
+    /// Scans the connectors again, setting up each output plugged in
     /// since and dropping each unplugged; returns what changed.
     pub(super) fn scan(&mut self, context: &mut DeviceContext<'_, '_>) -> Vec<OutputEvent> {
         let (scanner, device) = self.prober();
@@ -187,7 +187,7 @@ impl GpuDevice {
 
     /// Returns what probing the connectors takes: the scanner, which
     /// remembers what the last probe found, and the device to probe. A probe
-    /// reads each monitor's identity over its cable, and may run on any
+    /// reads each output's identity over its cable, and may run on any
     /// thread.
     pub(super) fn prober(&self) -> (Arc<Mutex<DrmScanner>>, DrmDeviceFd) {
         (
@@ -196,7 +196,7 @@ impl GpuDevice {
         )
     }
 
-    /// Sets up each monitor plugged in and drops each unplugged, as `found`,
+    /// Sets up each output plugged in and drops each unplugged, as `found`,
     /// what a probe found, says; returns what changed.
     pub(super) fn apply_scan(
         &mut self,
@@ -257,7 +257,7 @@ impl GpuDevice {
                     connector,
                 } => tracing::warn!(
                     connector = ConnectedOutput::connector_name(&connector),
-                    "no CRTC is free to drive a monitor plugged in"
+                    "no CRTC is free to drive an output plugged in"
                 ),
                 DrmScanEvent::Disconnected { crtc: None, .. } => {}
             }
@@ -265,7 +265,7 @@ impl GpuDevice {
         events
     }
 
-    /// Returns the mode `settings` want each monitor `scan` finds plugged in
+    /// Returns the mode `settings` want each output `scan` finds plugged in
     /// to be in, for those that have one.
     fn planned_modes(
         &self,
@@ -287,7 +287,7 @@ impl GpuDevice {
         Outputs::planned_modes(settings, &identities)
     }
 
-    /// Returns what identifies the monitor on `connector`: its name, and
+    /// Returns what identifies the output on `connector`: its name, and
     /// what its EDID says of the display.
     fn identity_of(&self, connector: &connector::Info) -> OwnedIdentity {
         let display = display_info::for_connector(self.manager.device(), connector.handle());
@@ -319,9 +319,9 @@ impl GpuDevice {
             .collect()
     }
 
-    /// Sets up the monitor on `connector`, driven by `crtc`, in the mode nearest `wanted` (its preferred one without it).
+    /// Sets up the output on `connector`, driven by `crtc`, in the mode nearest `wanted` (its preferred one without it).
     ///
-    /// None if it is not a desktop monitor or cannot be driven.
+    /// None if it is not a desktop output or cannot be driven.
     fn connect(
         &mut self,
         connector: connector::Info,
@@ -336,7 +336,7 @@ impl GpuDevice {
         }
         let modes = ConnectedOutput::modes_of(&connector);
         let Some((index, _)) = plan::choose_mode(&modes, wanted) else {
-            tracing::warn!(connector = name, "the monitor offers no mode");
+            tracing::warn!(connector = name, "the output offers no mode");
             return None;
         };
         let mode = connector.modes()[index];
@@ -366,10 +366,10 @@ impl GpuDevice {
             (make, display_model, serial_number),
         );
         let output_mode = OutputModeInfo::from(mode);
-        // Every mode the monitor offers, so a program that arranges outputs
+        // Every mode the output offers, so a program that arranges outputs
         // (wdisplays, wlr-randr) can offer them all.
         ConnectedOutput::advertise_modes(&output, &connector);
-        // The monitor's own preferred mode, not the one wanted now: the
+        // The output's own preferred mode, not the one wanted now: the
         // layout falls back on it when no mode is asked for.
         output.set_preferred(ConnectedOutput::preferred_mode_of(&connector).unwrap_or(output_mode));
         output.change_current_state(Some(output_mode), None, None, None);
@@ -393,7 +393,7 @@ impl GpuDevice {
             ) {
             Ok(drm_output) => drm_output,
             Err(error) => {
-                tracing::warn!(?error, connector = name, "could not drive the monitor");
+                tracing::warn!(?error, connector = name, "could not drive the output");
                 return None;
             }
         };
@@ -406,7 +406,7 @@ impl GpuDevice {
             .user_data()
             .insert_if_missing_threadsafe(|| Arc::clone(&facts));
         let global = output.create_global::<Compositor>(context.display);
-        tracing::info!(connector = name, mode = ?output_mode, "monitor set up");
+        tracing::info!(connector = name, mode = ?output_mode, "output set up");
         self.connected.insert(
             crtc,
             ConnectedOutput {
@@ -457,7 +457,7 @@ impl GpuDevice {
     /// cannot go on a plane can always be drawn.
     ///
     /// It is the same whether a surface is on a plane now or not, and for as
-    /// long as the monitor lasts: a client that sees its feedback change
+    /// long as the output lasts: a client that sees its feedback change
     /// rebuilds its swapchain, and NVIDIA's Vulkan stack made a fullscreen
     /// game do so every frame when the feedback followed each frame's
     /// scan-out decision. The scanout tranche is offered only where the
@@ -497,7 +497,7 @@ impl GpuDevice {
             DmabufFeedbackBuilder::new(primary.dev_id(), context.primary_formats.clone());
         let is_scanout_offered =
             Self::is_same_gpu(display, primary) && plane_formats.iter().next().is_some();
-        tracing::debug!(is_scanout_offered, "dmabuf feedback for a monitor");
+        tracing::debug!(is_scanout_offered, "dmabuf feedback for an output");
         if is_scanout_offered {
             builder = builder.add_preference_tranche(
                 display,
@@ -515,7 +515,7 @@ impl GpuDevice {
             )
             .build()
             .map_err(|error| {
-                tracing::warn!(%error, "no dmabuf feedback for the monitor");
+                tracing::warn!(%error, "no dmabuf feedback for the output");
                 error
             })
             .ok()?;
@@ -527,7 +527,7 @@ impl GpuDevice {
     fn add_headset(&mut self, connector: &connector::Info, crtc: crtc::Handle, name: String) {
         tracing::info!(
             connector = name,
-            "not a desktop monitor (a headset); left for leasing"
+            "not a desktop output (a headset); left for leasing"
         );
         let description = display_info::for_connector(self.manager.device(), connector.handle())
             .map(|info| {
@@ -550,7 +550,7 @@ impl GpuDevice {
         });
     }
 
-    /// Returns whether the connector `handle` says its monitor is not for
+    /// Returns whether the connector `handle` says its output is not for
     /// the desktop (a VR headset, leased to the program that drives it).
     fn is_non_desktop(&self, handle: connector::Handle) -> bool {
         let device = self.manager.device();
@@ -597,7 +597,7 @@ impl GpuDevice {
         Self::apply_gamma(&self.manager, *crtc, &ramps);
     }
 
-    /// Puts the monitors that are meant to be dark out again: after another
+    /// Puts the outputs that are meant to be dark out again: after another
     /// program had the GPU they may be lit, as the console left them.
     pub(super) fn keep_dark_screens(&mut self) {
         for connected_output in self.connected.values_mut() {
@@ -606,7 +606,7 @@ impl GpuDevice {
                     .drm_output
                     .with_compositor(DrmCompositor::clear)
             {
-                tracing::warn!(%error, output = connected_output.output.name(), "could not keep the monitor off");
+                tracing::warn!(%error, output = connected_output.output.name(), "could not keep the output off");
             }
         }
     }
@@ -621,7 +621,7 @@ impl GpuDevice {
         }
     }
 
-    /// Puts the monitor of the output `key`, if it is this device's, into HDR as `request` says.
+    /// Puts the output `key`, if it is this device's, into HDR as `request` says.
     ///
     /// With none, or when it cannot, it is taken out of HDR. Returns whether
     /// that changed what it shows.
@@ -678,7 +678,7 @@ impl GpuDevice {
         true
     }
 
-    /// Takes every monitor of this device out of HDR, as vaht leaves.
+    /// Takes every output of this device out of HDR, as vaht leaves.
     pub(super) fn leave_hdr(&mut self) {
         let device = self.manager.device();
         for connected_output in self.connected.values_mut() {
@@ -688,7 +688,7 @@ impl GpuDevice {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
                     output = connected_output.output.name(),
-                    "could not take the monitor out of HDR"
+                    "could not take the output out of HDR"
                 );
             }
         }
@@ -696,7 +696,7 @@ impl GpuDevice {
 
     /// Gets ready to be let go of for good.
     ///
-    /// A monitor in HDR is taken out of it, and where the driver refuses the
+    /// An output in HDR is taken out of it, and where the driver refuses the
     /// display state put back (see [`GpuQuirks::restores_state_at_exit`]) the
     /// device is paused, so letting go of it makes no commit that fails, after
     /// waiting for a flip it cannot finish. The kernel restores the console as
@@ -725,7 +725,7 @@ impl GpuDevice {
             .device()
             .set_gamma(crtc, &ramps.red, &ramps.green, &ramps.blue)
         {
-            tracing::warn!(%error, "could not change the monitor's colors");
+            tracing::warn!(%error, "could not change the output's colors");
         }
     }
 
@@ -819,7 +819,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_mode_a_monitor_offers_is_advertised_once() {
+    fn every_mode_an_output_offers_is_advertised_once() {
         let output = Output::new(
             "DP-2".to_owned(),
             PhysicalProperties {

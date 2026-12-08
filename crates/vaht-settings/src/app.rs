@@ -60,7 +60,7 @@ pub struct SettingsApp<L: Link> {
     problems: Vec<String>,
     /// The names there are of each list a setting may name (`styles`).
     names: HashMap<String, Vec<String>>,
-    /// Which monitor the style is chosen for, and its options.
+    /// Which output the style is chosen for, and its options.
     look: LookChooser,
 }
 
@@ -272,7 +272,7 @@ impl<L: Link> SettingsApp<L> {
             let key = setting.path.to_string();
             if !editor.is_shown(setting) || key == "style_options" || key == "outputs" {
                 // Both are chosen beside the style: its options from the lists
-                // it offers, and a monitor's own look by choosing the monitor.
+                // it offers, and an output's own look by choosing the output.
                 continue;
             }
             // Settings the schema groups are shown under a heading each.
@@ -289,13 +289,13 @@ impl<L: Link> SettingsApp<L> {
                 continue;
             }
             let is_style = key == "style";
-            let of_monitor;
+            let of_output;
             let setting = if is_style {
-                if !self.look.monitor_rows(ui, editor, edits) {
+                if !self.look.output_rows(ui, editor, edits) {
                     continue;
                 }
-                of_monitor = self.look.style_setting(setting);
-                &of_monitor
+                of_output = self.look.style_setting(setting);
+                &of_output
             } else {
                 setting
             };
@@ -1120,9 +1120,9 @@ mod tests {
         );
     }
 
-    /// Returns a window on a style setting, two monitors connected, whose
+    /// Returns a window on a style setting, two outputs connected, whose
     /// settings say `value`.
-    fn two_monitor_window(value: Value) -> (SettingsApp<FakeLink>, FakeLink) {
+    fn two_output_window(value: Value) -> (SettingsApp<FakeLink>, FakeLink) {
         let link = FakeLink::default();
         let schema = json!({
             "type": "object",
@@ -1156,8 +1156,8 @@ mod tests {
         (SettingsApp::new(link.clone()), link)
     }
 
-    /// Chooses the monitor `connector` in the "Style for" list.
-    fn choose_monitor(harness: &mut Harness<'_>, connector: &str) {
+    /// Chooses the output `connector` in the "Style for" list.
+    fn choose_output(harness: &mut Harness<'_>, connector: &str) {
         harness.get_by_label("Style for").click();
         harness.run();
         harness.get_by_label(connector).click();
@@ -1165,12 +1165,12 @@ mod tests {
     }
 
     #[test]
-    fn a_monitor_is_given_a_look_of_its_own_copied_from_all_monitors() {
-        let (mut app, link) = two_monitor_window(json!({ "style": "dark" }));
+    fn an_output_is_given_a_look_of_its_own_copied_from_all_outputs() {
+        let (mut app, link) = two_output_window(json!({ "style": "dark" }));
         let mut harness = harness_of(&mut app);
         harness.run();
-        choose_monitor(&mut harness, "DP-2");
-        harness.get_by_label("It has the same style as all monitors.");
+        choose_output(&mut harness, "DP-2");
+        harness.get_by_label("It has the same style as all outputs.");
         harness.get_by_label("A look of its own").click();
         harness.run();
         assert_eq!(
@@ -1183,12 +1183,12 @@ mod tests {
     }
 
     #[test]
-    fn unticking_a_monitors_own_look_takes_it_away() {
+    fn unticking_an_outputs_own_look_takes_it_away() {
         let own = json!({ "outputs": { "DP-2": { "style": "dark" } } });
-        let (mut app, link) = two_monitor_window(own);
+        let (mut app, link) = two_output_window(own);
         let mut harness = harness_of(&mut app);
         harness.run();
-        choose_monitor(&mut harness, "DP-2");
+        choose_output(&mut harness, "DP-2");
         harness.get_by_label("A look of its own").click();
         harness.run();
         assert_eq!(

@@ -60,12 +60,12 @@ pub enum BackendChoice {
 /// A change in the outputs a backend has.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum OutputEvent {
-    /// An output appeared: a monitor plugged in or turned on.
+    /// An output appeared: plugged in or turned on.
     Connected(Output),
-    /// An output went away: a monitor unplugged or turned off.
+    /// An output went away: unplugged or turned off.
     Disconnected(Output),
     /// An output's preferred mode changed while it stayed connected (its
-    /// monitor told more about itself, or was swapped for another).
+    /// output told more about itself, or was swapped for another).
     Changed(Output),
 }
 
@@ -73,7 +73,7 @@ pub(crate) enum OutputEvent {
 ///
 /// Programs are told they may draw their next frame (`wl_surface.frame`)
 /// only for an output in `drawn`: one told on every pass, whether or not
-/// its monitor was ready for a new frame, draws as fast as vaht passes,
+/// its output was ready for a new frame, draws as fast as vaht passes,
 /// which is every time any program commits.
 #[derive(Debug)]
 pub(crate) struct RenderPass {
@@ -214,7 +214,7 @@ pub(crate) enum Readiness {
 }
 
 impl Backend {
-    /// Starts the backend `choice` asks for. The DRM one sets its monitors
+    /// Starts the backend `choice` asks for. The DRM one sets its outputs
     /// up in the modes `outputs` wants, and hands what its threads find to
     /// `mailbox`.
     ///
@@ -309,7 +309,7 @@ impl Backend {
         }
     }
 
-    /// Puts `output`'s monitor to sleep (`is_on` false) or wakes it.
+    /// Puts `output` to sleep (`is_on` false) or wakes it.
     pub(crate) fn set_power(&mut self, output: &Output, is_on: bool) {
         match self {
             Self::Winit(_) => {}
@@ -512,7 +512,7 @@ impl Backend {
     }
 
     /// Returns the names of the outputs whose last frame is still on its
-    /// way to the monitor; only the DRM backend has any.
+    /// way to the output; only the DRM backend has any.
     pub(crate) fn outputs_with_frame_on_its_way(&self) -> Vec<String> {
         match self {
             Self::Drm(backend) => backend.outputs_with_frame_on_its_way(),
@@ -711,8 +711,8 @@ pub enum RenderError {
     #[error("could not show the frame")]
     Submit(#[source] smithay::backend::SwapBuffersError),
 
-    /// Drawing on a GPU for a monitor failed.
-    #[error("could not draw on the monitor: {0}")]
+    /// Drawing on a GPU for an output failed.
+    #[error("could not draw on the output: {0}")]
     Hardware(String),
 }
 

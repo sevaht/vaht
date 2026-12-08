@@ -77,7 +77,7 @@ pub(crate) struct Outputs {
     /// Whether the laptop's lid is closed.
     is_lid_closed: bool,
     /// The entry each output on was last set up by, where one was for it:
-    /// what it asks of the monitor besides the layout (VRR, HDR) holds for
+    /// what it asks of the output besides the layout (VRR, HDR) holds for
     /// an arrangement made by hand too, which no file says.
     followed: Vec<(Output, OutputEntry)>,
 }
@@ -112,7 +112,7 @@ impl Outputs {
     }
 
     /// No output yet: a placeholder no client sees holds the layout until
-    /// a monitor is plugged in.
+    /// an output is plugged in.
     pub(crate) fn waiting() -> Self {
         let placeholder = Output::new(
             "NONE".to_owned(),
@@ -267,7 +267,7 @@ impl Outputs {
         self.arrange(settings, profile, backend, is_new)
     }
 
-    /// Adds `output`, which the backend just found (a monitor plugged in
+    /// Adds `output`, which the backend just found (an output plugged in
     /// or turned on), and sets every output up again.
     pub(crate) fn connect(
         &mut self,
@@ -313,7 +313,7 @@ impl Outputs {
         }
     }
 
-    /// Removes `output`, which the backend lost (a monitor unplugged or
+    /// Removes `output`, which the backend lost (an output unplugged or
     /// turned off).
     ///
     /// The others stay as they are: the profile is not applied again, no
@@ -537,7 +537,7 @@ impl Outputs {
     ///
     /// `identities` are the outputs a backend found, and [`Self::configure`]
     /// asks the same once they are connected. A backend that knows it when it
-    /// sets a monitor up puts it in that mode at once, and not in its
+    /// sets an output up puts it in that mode at once, and not in its
     /// preferred one first. It is a hint: the outputs are arranged as usual
     /// afterwards, which corrects anything it got wrong (a closed lid, say).
     pub(crate) fn planned_modes(
@@ -922,7 +922,7 @@ outputs = [{ match = { connector = "eDP-1" } }, { match = { connector = "HDMI-A-
     }
 
     #[test]
-    fn while_held_a_gone_monitor_lights_no_other_until_the_outputs_are_set_up_again() {
+    fn while_held_a_gone_output_lights_no_other_until_the_outputs_are_set_up_again() {
         // The laptop's screen is off: the profile has the television alone.
         let (mut outputs, settings, mut backend) = laptop_with_television(
             r#"
@@ -944,7 +944,7 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
     }
 
     #[test]
-    fn while_held_a_monitor_connected_stays_off_until_the_outputs_are_set_up_again() {
+    fn while_held_an_output_connected_stays_off_until_the_outputs_are_set_up_again() {
         let mut outputs = Outputs::in_a_row(output("eDP-1", 1920, 1080), Vec::new());
         let settings = OutputSettings::default();
         let mut backend = FakeBackend::default();
@@ -957,7 +957,7 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
     }
 
     #[test]
-    fn while_held_the_primary_monitor_going_makes_the_next_one_on_primary() {
+    fn while_held_the_primary_output_going_makes_the_next_one_on_primary() {
         let (mut outputs, _, _) = laptop_with_television("");
         let primary = outputs.primary().clone();
         outputs.disconnect_held(&primary);
@@ -1116,7 +1116,7 @@ position = [0, 0]
     }
 
     #[test]
-    fn a_monitor_plugged_in_goes_to_the_right() {
+    fn an_output_plugged_in_goes_to_the_right() {
         let (mut outputs, mut backend) = configured("");
         let changes = outputs.connect(
             output("FOUR", 640, 480),
@@ -1132,7 +1132,7 @@ position = [0, 0]
     }
 
     #[test]
-    fn unplugging_the_primary_monitor_makes_the_next_primary() {
+    fn unplugging_the_primary_output_makes_the_next_primary() {
         let (mut outputs, mut backend) = configured("");
         let one = outputs.named("ONE").cloned().expect("on");
         let changes = outputs.disconnect(&one, &OutputSettings::default(), &mut backend);
@@ -1150,7 +1150,7 @@ position = [0, 0]
     }
 
     #[test]
-    fn turning_off_a_monitor_applies_no_profile_and_lights_no_other() {
+    fn turning_off_an_output_applies_no_profile_and_lights_no_other() {
         let mut outputs = Outputs::in_a_row(
             output("eDP-1", 1920, 1080),
             vec![output("HDMI-A-1", 1920, 1080), output("DP-2", 1920, 1080)],
@@ -1198,7 +1198,7 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
     }
 
     #[test]
-    fn with_every_monitor_unplugged_the_layout_waits() {
+    fn with_every_output_unplugged_the_layout_waits() {
         let (mut outputs, mut backend) = configured("");
         let settings = OutputSettings::default();
         for name in ["TWO", "THREE", "ONE"] {
@@ -1216,7 +1216,7 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
     }
 
     #[test]
-    fn starting_without_a_monitor_waits_for_one() {
+    fn starting_without_an_output_waits_for_one() {
         let mut outputs = Outputs::waiting();
         assert_eq!(outputs.connected().count(), 0);
         let mut backend = FakeBackend::default();

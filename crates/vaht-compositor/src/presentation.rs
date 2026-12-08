@@ -3,7 +3,7 @@
 //!
 //! After an output's frame is drawn, the scene hands over the presentation
 //! feedback of the surfaces in it
-//! ([`crate::scene::Scene::presentation_feedback`]). A monitor reports the
+//! ([`crate::scene::Scene::presentation_feedback`]). An output reports the
 //! moment it showed the frame (the page flip), with its own count of
 //! refreshes; outputs with no such moment (headless, and a window in a
 //! host compositor) report at once, counting their own frames
@@ -38,7 +38,7 @@ pub(crate) fn interval_at(millihertz: u64) -> Duration {
     Duration::from_nanos(1_000_000_000_000 / millihertz.max(1))
 }
 
-/// Returns when a monitor showed a frame, by the monotonic clock.
+/// Returns when an output showed a frame, by the monotonic clock.
 ///
 /// It is as its page flip reports, or `now` if it did not (or reported the
 /// wall-clock time, which clients asked for monotonic time cannot use).
@@ -133,7 +133,7 @@ impl PresentationQueue {
     }
 }
 
-/// How a monitor's page flip shows a frame.
+/// How an output's page flip shows a frame.
 pub(crate) const PAGE_FLIP: Kind = Kind::Vsync.union(Kind::HwClock).union(Kind::HwCompletion);
 
 /// The frames an output with no page flip has shown, which number its
@@ -195,7 +195,7 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_shows_when_the_monitor_says() {
+    fn a_frame_shows_when_the_output_says() {
         let now = Duration::from_secs(9);
         let flip = |time| DrmEventMetadata { time, sequence: 1 };
         let at = Duration::from_secs(5);

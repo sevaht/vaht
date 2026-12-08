@@ -1,14 +1,14 @@
 //! The screens of a locked session (`[lock]`): asleep once nobody uses
 //! them, the input that wakes them swallowed, and the outputs left as they
-//! are when a monitor comes or goes.
+//! are when an output comes or goes.
 //!
 //! Screens go to sleep as `wlopm --off` puts them, through the same power
-//! control: the monitors stay connected, so no profile changes, and any
+//! control: the outputs stay connected, so no profile changes, and any
 //! input wakes them ([`Compositor::note_activity`]). The wait is counted
 //! from the last input, which is only noted: one timer is armed for the
 //! moment the wait could end, and finding input since, it waits the rest.
 //!
-//! A monitor switched off at its button looks to vaht like one unplugged,
+//! An output switched off at its button looks to vaht like one unplugged,
 //! so while locked such a change is held: a gone output is dropped and a
 //! new one left off, and nothing else lights. The outputs are set up as
 //! usual (at least one on) at the first input, or when the session is
@@ -127,7 +127,7 @@ impl Compositor {
     }
 
     /// Follows the session unlocking: the screens wake, and the outputs are
-    /// set up again if a monitor came or went while locked.
+    /// set up again if an output came or went while locked.
     pub(crate) fn end_locked_screens(&mut self) {
         self.locked_screens.timer = None;
         self.locked_screens.swallowed.clear();

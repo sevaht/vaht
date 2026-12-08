@@ -1,57 +1,57 @@
-//! The picture of the monitors and what can be set of the one selected.
+//! The picture of the outputs and what can be set of the one selected.
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{ModeDescription, OutputTransform};
-use vaht_settings_model::outputs::{Arrangement, Monitor};
+use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 use super::OutputsApp;
 use super::spinner::Spinner;
 use crate::outputs::canvas::Gesture;
 use crate::outputs::link::Link;
 
-/// The scales offered, besides the one a monitor has.
+/// The scales offered, besides the one an output has.
 const SCALES: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 
 impl<L: Link> OutputsApp<L> {
-    /// Draws the picture of the monitors and the selected one's settings.
-    pub(super) fn monitors(&mut self, ui: &mut Ui) {
+    /// Draws the picture of the outputs and the selected one's settings.
+    pub(super) fn outputs(&mut self, ui: &mut Ui) {
         let gesture = self
             .canvas
-            .show(ui, self.window.arrangement(), self.monitor.as_deref());
+            .show(ui, self.window.arrangement(), self.output.as_deref());
         match gesture {
-            Some(Gesture::Select(connector)) => self.monitor = Some(connector),
+            Some(Gesture::Select(connector)) => self.output = Some(connector),
             Some(Gesture::Arrange(arrangement)) => {
                 *self.window.arrangement_mut() = arrangement;
             }
             None => {}
         }
-        let Some(monitor) = self
-            .monitor
+        let Some(output) = self
+            .output
             .as_deref()
-            .and_then(|connector| self.window.arrangement().monitor(connector))
+            .and_then(|connector| self.window.arrangement().output(connector))
             .cloned()
         else {
             return;
         };
-        self.monitor_settings(ui, &monitor);
+        self.output_settings(ui, &output);
     }
 
-    /// Draws what can be set of `monitor`.
-    fn monitor_settings(&mut self, ui: &mut Ui, monitor: &Monitor) {
-        let connector = monitor.connector();
-        let description = &monitor.description;
+    /// Draws what can be set of `output`.
+    fn output_settings(&mut self, ui: &mut Ui, output: &ArrangedOutput) {
+        let connector = output.connector();
+        let description = &output.description;
         ui.strong(format!(
             "{connector} · {} {}",
             description.make, description.model
         ));
         let arrangement = self.window.arrangement_mut();
-        let setup = &monitor.setup;
+        let setup = &output.setup;
         let mut is_enabled = setup.is_enabled;
         if ui.checkbox(&mut is_enabled, "On").changed() {
             arrangement.set_enabled(connector, is_enabled);
         }
         ui.add_enabled_ui(setup.is_enabled, |ui| {
-            Self::mode_row(ui, monitor, arrangement);
+            Self::mode_row(ui, output, arrangement);
             ui.horizontal(|ui| {
                 let label = ui.label("Scale");
                 egui::ComboBox::from_id_salt("scale")
@@ -89,22 +89,22 @@ impl<L: Link> OutputsApp<L> {
             if (setup.scale - 1.0).abs() > f64::EPSILON {
                 ui.weak(format!(
                     "Everything is drawn larger: the desktop here is {} of space.",
-                    Self::resolution_name(monitor.size())
+                    Self::resolution_name(output.size())
                 ));
             }
-            Self::position_row(ui, monitor, arrangement);
+            Self::position_row(ui, output, arrangement);
             if ui.radio(setup.is_primary, "Primary").clicked() {
                 arrangement.set_primary(connector);
             }
         });
     }
 
-    /// Draws where `monitor` is from the primary one, to be stepped along the
+    /// Draws where `output` is from the primary one, to be stepped along the
     /// side it shares with another.
-    fn position_row(ui: &mut Ui, monitor: &Monitor, arrangement: &mut Arrangement) {
-        let connector = monitor.connector();
+    fn position_row(ui: &mut Ui, output: &ArrangedOutput, arrangement: &mut Arrangement) {
+        let connector = output.connector();
         let mut offset = arrangement.offset(connector);
-        // One monitor's half-typed number is not another's.
+        // One output's half-typed number is not another's.
         ui.push_id(connector, |ui| {
             ui.horizontal(|ui| {
                 let mut is_changed = false;
@@ -119,26 +119,26 @@ impl<L: Link> OutputsApp<L> {
                 }
             });
         });
-        ui.weak(if monitor.setup.is_primary {
-            "The other monitors are placed from the primary one: select one to move it."
+        ui.weak(if output.setup.is_primary {
+            "The other outputs are placed from the primary one: select one to move it."
         } else {
-            "From the primary monitor. It slides along the side it shares; drag it to \
+            "From the primary output. It slides along the side it shares; drag it to \
              another side."
         });
     }
 
-    /// Draws the choice of `monitor`'s resolution, and then of the rates it
+    /// Draws the choice of `output`'s resolution, and then of the rates it
     /// has at that resolution.
-    fn mode_row(ui: &mut Ui, monitor: &Monitor, arrangement: &mut Arrangement) {
-        let connector = monitor.connector();
+    fn mode_row(ui: &mut Ui, output: &ArrangedOutput, arrangement: &mut Arrangement) {
+        let connector = output.connector();
         ui.horizontal(|ui| {
             let label = ui.label("Resolution");
-            let resolution = monitor.setup.mode.map(|mode| [mode.width, mode.height]);
+            let resolution = output.setup.mode.map(|mode| [mode.width, mode.height]);
             egui::ComboBox::from_id_salt("resolution")
                 .selected_text(resolution.map_or_else(String::new, Self::resolution_name))
                 .show_ui(ui, |ui| {
-                    let recommended = monitor.recommended_resolution();
-                    for offered in monitor.resolutions() {
+                    let recommended = output.recommended_resolution();
+                    for offered in output.resolutions() {
                         let is_current = resolution == Some(offered);
                         let name = Self::recommended(
                             Self::resolution_name(offered),
@@ -152,15 +152,15 @@ impl<L: Link> OutputsApp<L> {
                 .response
                 .labelled_by(label.id);
             let label = ui.label("Refresh rate");
-            let rate = monitor.setup.mode.map(|mode| mode.refresh_millihertz);
+            let rate = output.setup.mode.map(|mode| mode.refresh_millihertz);
             egui::ComboBox::from_id_salt("refresh")
                 .selected_text(rate.map_or_else(String::new, Self::rate_name))
                 .show_ui(ui, |ui| {
-                    let Some(mode) = monitor.setup.mode else {
+                    let Some(mode) = output.setup.mode else {
                         return;
                     };
-                    let recommended = monitor.recommended_rate([mode.width, mode.height]);
-                    for offered in monitor.refresh_rates([mode.width, mode.height]) {
+                    let recommended = output.recommended_rate([mode.width, mode.height]);
+                    for offered in output.refresh_rates([mode.width, mode.height]) {
                         let is_current = rate == Some(offered);
                         let name = Self::recommended(
                             Self::rate_name(offered),
@@ -182,7 +182,7 @@ impl<L: Link> OutputsApp<L> {
         });
     }
 
-    /// Returns `name`, marked as what the monitor recommends if it is.
+    /// Returns `name`, marked as what the output recommends if it is.
     fn recommended(name: String, is_recommended: bool) -> String {
         if is_recommended {
             format!("{name} (recommended)")

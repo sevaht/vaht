@@ -1,8 +1,8 @@
 //! Noticing the frames vaht is to blame for showing late.
 //!
 //! A frame is *due* from the moment something asked for it (a client's
-//! commit, the last frame's page flip). If it is sent to the monitor more
-//! than one refresh interval after that, the monitor showed the earlier
+//! commit, the last frame's page flip). If it is sent to the output more
+//! than one refresh interval after that, the output showed the earlier
 //! frame again: a stutter vaht caused, not the program's. The time is split
 //! into what vaht did meanwhile, so the log says which part to look at.
 
@@ -48,7 +48,7 @@ impl Lateness {
         self.before_asking + self.waiting_for_pictures + self.drawing_and_queueing
     }
 
-    /// Returns whether it is more than the monitor's `interval`: a refresh
+    /// Returns whether it is more than the output's `interval`: a refresh
     /// was missed.
     pub(super) fn is_late(&self, interval: Duration) -> bool {
         self.total() > interval

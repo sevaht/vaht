@@ -2,7 +2,7 @@
 //!
 //! The pixels come from the same capture that screen sharing uses
 //! ([`crate::capture`]), always in sRGB. An output's capture is the image
-//! its monitor scans out, still turned as the monitor is turned
+//! it scans out, still turned as the output is turned
 //! ([`OutputShot::transform`]); a [`Screenshot`] turns each upright, as
 //! grim does, and lays every output's where the output is in the layout,
 //! at the largest scale among them, so one image shows all the screens as
@@ -80,13 +80,13 @@ impl fmt::Display for ScreenshotTarget {
 /// One output's capture, and where it goes among the others.
 #[derive(Debug)]
 pub(crate) struct OutputShot {
-    /// What the output's monitor scans out.
+    /// What the output scans out.
     pub(crate) image: CapturedImage,
     /// Where the output is in the layout, in logical pixels.
     pub(crate) area: Rectangle<i32, Logical>,
     /// How much larger than logical pixels its image is.
     pub(crate) scale: f64,
-    /// How its monitor is turned, which the image still is.
+    /// How its output is turned, which the image still is.
     pub(crate) transform: Transform,
 }
 
@@ -258,7 +258,7 @@ impl Screenshot {
         Pixmap::from_vec(pixels, size).ok_or_else(bad_size)
     }
 
-    /// Returns `image`, a monitor's turned as `transform` says, upright:
+    /// Returns `image`, an output's turned as `transform` says, upright:
     /// turned a quarter clockwise for each quarter of the transform, then
     /// mirrored if it is flipped, as grim undoes it.
     fn upright(image: &Pixmap, transform: Transform) -> Pixmap {
@@ -520,8 +520,8 @@ mod tests {
     }
 
     #[test]
-    fn a_turned_monitors_image_is_turned_upright_as_grim_does() {
-        // Red left of green, as a monitor turned 90 scans it out: upright,
+    fn a_turned_outputs_image_is_turned_upright_as_grim_does() {
+        // Red left of green, as an output turned 90 scans it out: upright,
         // red is above green.
         let row = image(&[&[RED, GREEN]]);
         let upright =

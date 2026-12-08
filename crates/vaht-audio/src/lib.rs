@@ -1,7 +1,7 @@
 //! `vaht-audio`: the default audio sink, cycled by a key and set by the
 //! output profile applied.
 //!
-//! vaht manages the monitors; which speakers or headphones sound is the
+//! vaht manages the outputs; which speakers or headphones sound is the
 //! sound server's business, so it is a program of its own. A profile of
 //! `outputs.toml` may list the sinks it prefers, as regular expressions on
 //! their names, in `audio`:
