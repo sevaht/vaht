@@ -1297,8 +1297,7 @@ impl Compositor {
             // A taskbar took or gave up a row: maximized windows follow.
             self.refresh_output_area();
         }
-        let menu_style = self.config.looks.style(self.menu_look());
-        self.menus.prepare(menu_style, &mut self.typesetter);
+        self.menus.prepare(&self.config.looks, &mut self.typesetter);
         let output_areas: Vec<_> = self.outputs.iter().map(Outputs::geometry).collect();
         self.config_state
             .banner

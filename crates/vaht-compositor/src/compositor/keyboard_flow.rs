@@ -74,8 +74,8 @@ impl Compositor {
             Some(Some(KeyPress::Binding(command))) => self.run_key_binding(keycode, command),
             Some(Some(KeyPress::Menu(key))) => {
                 let snapshot = self.menus.snapshot();
-                let style = self.config.looks.style(self.menu_look());
-                let chosen = self.menus.key(key, (style, &mut self.typesetter));
+                let style = (&self.config.looks, &mut self.typesetter);
+                let chosen = self.menus.key(key, style);
                 self.finish_menu_choice(chosen, snapshot);
             }
             Some(Some(KeyPress::SwitchTerminal(terminal))) => {

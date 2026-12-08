@@ -39,6 +39,18 @@ impl MenuContent {
         }
     }
 
+    /// Returns the content of `model` as `style` sizes menus, with how large
+    /// its panel is.
+    pub(crate) fn measured(
+        model: MenuModel,
+        style: &Style,
+        typesetter: &mut Typesetter,
+    ) -> (Self, vaht_ui::Size) {
+        let content = Self::new(model, style.metrics().menu);
+        let size = content.size(style, typesetter);
+        (content, size)
+    }
+
     /// Returns the menu.
     pub(crate) const fn model(&self) -> &MenuModel {
         &self.model

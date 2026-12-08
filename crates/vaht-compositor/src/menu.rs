@@ -20,18 +20,19 @@ mod pipe;
 mod preferences;
 mod styles;
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use smithay::input::keyboard::xkb::Keysym;
 use smithay::utils::{Logical, Point, Scale};
-use vaht_ui::{Panel, Style, Typesetter};
+use vaht_ui::{Panel, Typesetter};
 
 pub(crate) use self::content::{MenuContent, MenuGeometry};
 pub(crate) use self::model::{MenuBuilder, MenuChoice, MenuItem, MenuModel, OutputChoices};
 pub(crate) use self::pipe::{PipeRead, parse_printed};
 pub(crate) use self::styles::StyleChoices;
 use crate::Compositor;
-use crate::config::{MenuRequest, MenuSearch};
+use crate::config::{Looks, MenuRequest, MenuSearch};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
 use crate::scene::{MenuTexture, SceneItem};
@@ -85,8 +86,6 @@ impl MenuKey {
 pub(crate) struct MenuStack {
     /// The open menus, first to last.
     menus: Vec<OpenMenu>,
-    /// Where menus must stay: the output.
-    bounds: Area,
     /// Opens the highlighted submenu, once the pointer has rested on it.
     submenu_timer: Option<Timer<Compositor>>,
     /// The menu and item a button was pressed on, which its release
@@ -112,6 +111,15 @@ pub(crate) struct MenuStack {
     search: String,
     /// A menu's title held by the pointer, to move the menu by.
     dragging: Option<Drag>,
+}
+
+/// The output a menu is on, which styles it and which it keeps within.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MenuOutput {
+    /// Its connector, which names its look.
+    pub(crate) connector: String,
+    /// The part of it menus may cover.
+    pub(crate) usable: Area,
 }
 
 /// A menu being moved by its title.
@@ -145,13 +153,19 @@ pub(crate) struct MenuSnapshot {
     pub(crate) window: Option<WindowId>,
     /// Where the first one opened.
     pub(crate) at: Point<i32, Logical>,
-    /// The item highlighted in each menu, first to last.
-    pub(crate) path: Vec<Option<usize>>,
-    /// Where each menu was moved to by its title, if it was.
-    pub(crate) moved: Vec<Option<Point<i32, Logical>>>,
-    /// What the menus were kept within: the usable part of the output they
-    /// were last on.
-    pub(crate) bounds: Area,
+    /// Each menu, first to last.
+    pub(crate) levels: Vec<LevelSnapshot>,
+}
+
+/// How one of the open menus was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LevelSnapshot {
+    /// The item highlighted.
+    pub(crate) hovered: Option<usize>,
+    /// Where it stays, if it or a menu it opened from was moved by its title.
+    pub(crate) moved: Option<Point<i32, Logical>>,
+    /// The output it is on.
+    pub(crate) output: MenuOutput,
 }
 
 /// One open menu.
@@ -165,18 +179,21 @@ struct OpenMenu {
     texture: MenuTexture,
     /// Where it was moved to by its title, if it was.
     moved: Option<Point<i32, Logical>>,
+    /// The output it is on.
+    output: MenuOutput,
 }
 
 impl OpenMenu {
     /// Returns a menu of `content`, `size` large with its corner at
-    /// `origin`, painted as `style` styles menus.
+    /// `origin` on `output`, painted as `style` styles menus there.
     fn new(
         content: MenuContent,
         size: vaht_ui::Size,
-        origin: Point<i32, Logical>,
-        style: (&Style, &mut Typesetter),
+        (origin, output): (Point<i32, Logical>, MenuOutput),
+        style: (&Looks, &mut Typesetter),
     ) -> Self {
-        let (style, typesetter) = style;
+        let (looks, typesetter) = style;
+        let style = looks.on(&output.connector);
         let geometry = MenuGeometry::at(origin, size, &content);
         // Where the items are is found as the panel is painted: painted
         // now, a click that comes before the next frame finds them.
@@ -188,6 +205,7 @@ impl OpenMenu {
             geometry,
             texture: MenuTexture::new(),
             moved: None,
+            output,
         }
     }
 }
@@ -204,19 +222,28 @@ impl MenuStack {
     }
 
     /// Opens `model`, closing any menu open, its top-left corner at `at`
-    /// unless that would put it off `bounds` (the output), as `style`
-    /// styles menus.
+    /// unless that would put it off `output`, as `style` styles menus there.
     pub(crate) fn open(
         &mut self,
         model: MenuModel,
         at: Point<i32, Logical>,
-        bounds: Area,
-        style: (&Style, &mut Typesetter),
+        output: MenuOutput,
+        style: (&Looks, &mut Typesetter),
     ) {
         self.close();
-        self.bounds = bounds;
         self.anchor = at;
-        self.push(model, at, None, style);
+        let (looks, typesetter) = style;
+        let (content, size) = MenuContent::measured(model, looks.on(&output.connector), typesetter);
+        let outer = MenuGeometry::at(Point::default(), size, &content)
+            .outer
+            .size;
+        let origin = Self::fitted(at, (outer.w, outer.h), output.usable);
+        self.menus.push(OpenMenu::new(
+            content,
+            size,
+            (origin, output),
+            (looks, typesetter),
+        ));
     }
 
     /// Returns no menus, typing finding items as `mode` says.
@@ -349,7 +376,7 @@ impl MenuStack {
     pub(crate) fn release(
         &mut self,
         point: Point<f64, Logical>,
-        style: (&Style, &mut Typesetter),
+        style: (&Looks, &mut Typesetter),
         keep_open: bool,
     ) -> Option<MenuChoice> {
         self.pressed = None;
@@ -375,13 +402,20 @@ impl MenuStack {
             request: self.opened_by.clone()?,
             window: self.opened_for,
             at: self.anchor,
-            path: self
+            levels: self
                 .menus
                 .iter()
-                .map(|menu| menu.panel.content().hovered())
+                .scan(false, |is_moved, menu| {
+                    // A submenu left where it was when its menu was carried
+                    // off stays there too.
+                    *is_moved |= menu.moved.is_some();
+                    Some(LevelSnapshot {
+                        hovered: menu.panel.content().hovered(),
+                        moved: is_moved.then_some(menu.geometry.outer.loc),
+                        output: menu.output.clone(),
+                    })
+                })
                 .collect(),
-            moved: self.menus.iter().map(|menu| menu.moved).collect(),
-            bounds: self.bounds,
         })
     }
 
@@ -404,77 +438,92 @@ impl MenuStack {
         (is_titled && pixel.y < line.loc.y).then_some(level)
     }
 
+    /// Returns the output of the menu held by its title, if one is.
+    pub(crate) fn held_output(&self) -> Option<&MenuOutput> {
+        let drag = self.dragging?;
+        self.menus.get(drag.level).map(|menu| &menu.output)
+    }
+
     /// Moves the menu being dragged by its title; returns whether it moved.
     ///
     /// The pointer, at global `point`, keeps its place in the menu, within
-    /// `bounds`, the usable part of the output the pointer is on (so a menu is
-    /// carried from one output to another, and the submenus opened after fit
-    /// where it is now).
-    pub(crate) fn drag_to(&mut self, point: Point<f64, Logical>, bounds: Area) -> bool {
+    /// `usable`, the part menus may cover of the output the pointer is on.
+    pub(crate) fn drag_to(&mut self, point: Point<f64, Logical>, usable: Area) -> bool {
         let Some(drag) = self.dragging else {
             return false;
         };
-        self.bounds = bounds;
+        if let Some(menu) = self.menus.get_mut(drag.level) {
+            menu.output.usable = usable;
+        }
         let point: Point<i32, Logical> = point.to_i32_floor();
         self.move_menu(drag.level, point - drag.grab, true)
     }
 
-    /// Makes the menus anew for the output the one held by its title was
-    /// carried to, each staying where it is.
+    /// Makes the menu held by its title anew for `output`, which it is
+    /// carried to. The other menus stay as their own outputs have them.
     ///
-    /// They are laid out as `style` styles menus there. `first` is the first
-    /// menu as built for that output, and its submenus come from it; without
-    /// it, they list what they did. What a pipe menu's command printed stays,
-    /// and a submenu its item no longer opens closes.
-    pub(crate) fn remake(&mut self, first: Option<MenuModel>, style: (&Style, &mut Typesetter)) {
-        let Some(drag) = self.dragging else {
-            return;
-        };
-        let (style, typesetter) = style;
-        let mut built = first;
-        for level in 0..self.menus.len() {
-            let menu = &self.menus[level];
-            let content = menu.panel.content();
-            let model = built.take().unwrap_or_else(|| content.model().clone());
-            let hovered = content.hovered();
-            let has_submenu = level + 1 < self.menus.len();
-            let mut is_submenu_gone = false;
-            match hovered.and_then(|index| model.items.get(index)) {
-                Some(MenuItem::Submenu {
-                    menu, pipe: None, ..
-                }) => built = Some(menu.clone()),
-                Some(MenuItem::Submenu { pipe: Some(_), .. }) => {}
-                _ => is_submenu_gone = has_submenu,
-            }
-            let origin = menu.geometry.outer.loc;
-            let mut content = MenuContent::new(model, style.metrics().menu);
-            content.set_hovered(hovered);
-            let size = content.size(style, typesetter);
-            let mut remade = OpenMenu::new(content, size, origin, (style, &mut *typesetter));
-            remade.moved = Some(origin);
-            self.menus[level] = remade;
-            if is_submenu_gone {
-                self.menus.truncate(level + 1);
-                break;
-            }
-        }
-        // Opened again after a choice, they are built for this output too.
-        match self.menus.get(drag.level) {
-            Some(held) => self.anchor = held.geometry.outer.loc,
-            None => self.dragging = None,
+    /// `first` is the first menu as built for that output; see `remake`.
+    pub(crate) fn carry(
+        &mut self,
+        output: MenuOutput,
+        first: Option<MenuModel>,
+        style: (&Looks, &mut Typesetter),
+    ) {
+        if let Some(drag) = self.dragging {
+            self.remake(drag.level, output, first, style);
         }
     }
 
-    /// Puts the corner of the menu of `level` at `wanted`, kept within the
-    /// bounds if `is_fitted`; returns whether it moved.
+    /// Makes the menu of `level` anew, where it is, for `output`, laid out as
+    /// `style` styles menus there.
+    ///
+    /// It lists what its item of the menu before lists in `first`, the first
+    /// menu as built for that output. With no such list (a menu no request
+    /// builds again, or a pipe menu), it lists what it did.
+    fn remake(
+        &mut self,
+        level: usize,
+        output: MenuOutput,
+        first: Option<MenuModel>,
+        style: (&Looks, &mut Typesetter),
+    ) {
+        let Some(menu) = self.menus.get(level) else {
+            return;
+        };
+        let built = first.and_then(|first| {
+            self.menus[..level].iter().try_fold(first, |model, parent| {
+                let index = parent.panel.content().hovered()?;
+                match model.items.get(index)? {
+                    MenuItem::Submenu {
+                        menu, pipe: None, ..
+                    } => Some(menu.clone()),
+                    MenuItem::Choice { .. }
+                    | MenuItem::Submenu { .. }
+                    | MenuItem::Inert { .. }
+                    | MenuItem::Separator => None,
+                }
+            })
+        });
+        let model = built.unwrap_or_else(|| menu.panel.content().model().clone());
+        let (looks, typesetter) = style;
+        let (mut content, size) =
+            MenuContent::measured(model, looks.on(&output.connector), typesetter);
+        content.set_hovered(menu.panel.content().hovered());
+        let (origin, moved) = (menu.geometry.outer.loc, menu.moved);
+        let mut remade = OpenMenu::new(content, size, (origin, output), (looks, typesetter));
+        remade.moved = moved;
+        self.menus[level] = remade;
+    }
+
+    /// Puts the corner of the menu of `level` at `wanted`, kept on its output
+    /// if `is_fitted`; returns whether it moved.
     fn move_menu(&mut self, level: usize, wanted: Point<i32, Logical>, is_fitted: bool) -> bool {
-        let bounds = self.bounds;
         let Some(menu) = self.menus.get_mut(level) else {
             return false;
         };
         let outer = menu.geometry.outer;
         let origin = if is_fitted {
-            Self::fitted(wanted, (outer.size.w, outer.size.h), bounds)
+            Self::fitted(wanted, (outer.size.w, outer.size.h), menu.output.usable)
         } else {
             wanted
         };
@@ -491,29 +540,43 @@ impl MenuStack {
         true
     }
 
-    /// Highlights the items of `path`, opening the submenu of each but the
-    /// last: the menus as `snapshot` found them.
+    /// Makes the menus as `snapshot` found them in `levels`, opening the
+    /// submenu of each highlighted item but the last.
+    ///
+    /// `connector_to_first` gives the first menu as built for each output,
+    /// from which a menu on another than the first one's is made.
     pub(crate) fn restore(
         &mut self,
-        path: &[Option<usize>],
-        moved: &[Option<Point<i32, Logical>>],
-        bounds: Area,
-        style: (&Style, &mut Typesetter),
+        levels: &[LevelSnapshot],
+        connector_to_first: &BTreeMap<String, MenuModel>,
+        style: (&Looks, &mut Typesetter),
     ) {
-        let (style, typesetter) = style;
-        self.bounds = bounds;
-        for (position, item) in path.iter().enumerate() {
-            let Some(menu) = self.menus.last_mut() else {
+        let (looks, typesetter) = style;
+        for (position, level) in levels.iter().enumerate() {
+            let Some(menu) = self.menus.get_mut(position) else {
                 return;
             };
-            menu.panel.update_if(|content| content.set_hovered(*item));
+            if menu.output.connector == level.output.connector {
+                menu.output.usable = level.output.usable;
+            } else {
+                let first = connector_to_first.get(&level.output.connector).cloned();
+                self.remake(
+                    position,
+                    level.output.clone(),
+                    first,
+                    (looks, &mut *typesetter),
+                );
+            }
+            self.menus[position]
+                .panel
+                .update_if(|content| content.set_hovered(level.hovered));
             // A menu moved by its title stays where it was put, and its
             // submenu opens beside it there.
-            if let Some(Some(origin)) = moved.get(position) {
-                self.move_menu(position, *origin, false);
+            if let Some(origin) = level.moved {
+                self.move_menu(position, origin, false);
             }
-            if position + 1 < path.len() {
-                self.open_highlighted_submenu((style, &mut *typesetter));
+            if position + 1 < levels.len() {
+                self.open_highlighted_submenu((looks, &mut *typesetter));
             }
         }
     }
@@ -522,7 +585,7 @@ impl MenuStack {
     pub(crate) fn key(
         &mut self,
         key: MenuKey,
-        style: (&Style, &mut Typesetter),
+        style: (&Looks, &mut Typesetter),
     ) -> Option<MenuChoice> {
         if !matches!(key, MenuKey::Type(_) | MenuKey::Erase) {
             self.search.clear();
@@ -566,7 +629,7 @@ impl MenuStack {
 
     /// Opens the submenu of the item highlighted in the last menu, if it is
     /// a submenu's.
-    pub(crate) fn open_highlighted_submenu(&mut self, style: (&Style, &mut Typesetter)) {
+    pub(crate) fn open_highlighted_submenu(&mut self, style: (&Looks, &mut Typesetter)) {
         self.submenu_timer = None;
         let Some(last) = self.menus.last() else {
             return;
@@ -582,7 +645,7 @@ impl MenuStack {
         let (model, pipe) = (menu.clone(), pipe.clone());
         let level = self.menus.len() - 1;
         self.pipe = None;
-        self.push(model, Point::default(), Some((level, index)), style);
+        self.push(model, (level, index), style);
         if let Some(command) = pipe {
             self.pipe_count += 1;
             self.pipe = Some(PipeWait {
@@ -607,7 +670,7 @@ impl MenuStack {
         &mut self,
         number: u64,
         model: MenuModel,
-        style: (&Style, &mut Typesetter),
+        style: (&Looks, &mut Typesetter),
     ) -> bool {
         let Some(pipe) = self.pipe.take_if(|pipe| pipe.number == number) else {
             return false;
@@ -627,23 +690,19 @@ impl MenuStack {
             return false;
         }
         self.menus.truncate(pipe.level);
-        self.push(
-            model,
-            Point::default(),
-            Some((pipe.level - 1, pipe.item)),
-            style,
-        );
+        self.push(model, (pipe.level - 1, pipe.item), style);
         true
     }
 
-    /// Returns the area the menus keep within: part of the output they are on.
-    pub(crate) const fn bounds(&self) -> Area {
-        self.bounds
+    /// Returns the output of the last menu, which a pipe menu opens on.
+    pub(crate) fn last_output(&self) -> Option<&MenuOutput> {
+        self.menus.last().map(|menu| &menu.output)
     }
 
-    /// Paints every menu that changed, as `style` styles menus.
-    pub(crate) fn prepare(&mut self, style: &Style, typesetter: &mut Typesetter) {
+    /// Paints every menu that changed, as `looks` styles menus on its output.
+    pub(crate) fn prepare(&mut self, looks: &Looks, typesetter: &mut Typesetter) {
         for menu in &mut self.menus {
+            let style = looks.on(&menu.output.connector);
             menu.panel.set_corners(menu.geometry.panel_corners());
             menu.panel.paint(style, typesetter);
             menu.texture.update(&menu.panel, &menu.geometry, style);
@@ -659,38 +718,39 @@ impl MenuStack {
             .collect()
     }
 
-    /// Opens `model` after the open menus: at `at`, or for a submenu beside
-    /// item `index` of menu `level`.
+    /// Opens `model` as the submenu of item `index` of menu `level`, beside
+    /// it and on its output.
     fn push(
         &mut self,
         model: MenuModel,
-        at: Point<i32, Logical>,
-        beside: Option<(usize, usize)>,
-        style: (&Style, &mut Typesetter),
+        (level, index): (usize, usize),
+        style: (&Looks, &mut Typesetter),
     ) {
-        let (style, typesetter) = style;
-        let content = MenuContent::new(model, style.metrics().menu);
-        let size = content.size(style, typesetter);
+        let (looks, typesetter) = style;
+        let parent = &self.menus[level];
+        let output = parent.output.clone();
+        let style = looks.on(&output.connector);
+        let (content, size) = MenuContent::measured(model, style, typesetter);
         let probe = MenuGeometry::at(Point::default(), size, &content);
         let (width, height) = (probe.outer.size.w, probe.outer.size.h);
         let border = to_i32(style.metrics().menu.border_width);
-        let wanted = beside.map_or(at, |(level, index)| {
-            // The submenu's first item lines up with its item in the parent,
-            // their outlines overlapping.
-            let parent = &self.menus[level];
-            let row = parent.geometry.panel.loc.y + to_i32(parent.panel.content().row_top(index));
-            let first_row = border + to_i32(content.row_top(0));
-            let right = parent.geometry.outer.loc.x + parent.geometry.outer.size.w - border;
-            let x = if right + width <= self.bounds.loc.x + self.bounds.size.w {
-                right
-            } else {
-                parent.geometry.outer.loc.x - width + border
-            };
-            (x, row - first_row).into()
-        });
-        let origin = Self::fitted(wanted, (width, height), self.bounds);
-        self.menus
-            .push(OpenMenu::new(content, size, origin, (style, typesetter)));
+        // The submenu's first item lines up with its item in the parent,
+        // their outlines overlapping.
+        let row = parent.geometry.panel.loc.y + to_i32(parent.panel.content().row_top(index));
+        let first_row = border + to_i32(content.row_top(0));
+        let right = parent.geometry.outer.loc.x + parent.geometry.outer.size.w - border;
+        let x = if right + width <= output.usable.loc.x + output.usable.size.w {
+            right
+        } else {
+            parent.geometry.outer.loc.x - width + border
+        };
+        let origin = Self::fitted((x, row - first_row).into(), (width, height), output.usable);
+        self.menus.push(OpenMenu::new(
+            content,
+            size,
+            (origin, output),
+            (looks, typesetter),
+        ));
     }
 
     /// Returns `wanted` moved as little as keeps a menu of `size` on
@@ -711,7 +771,7 @@ impl MenuStack {
     /// menu (unless `keep_open`) and returning the choice.
     fn choose_highlighted(
         &mut self,
-        style: (&Style, &mut Typesetter),
+        style: (&Looks, &mut Typesetter),
         keep_open: bool,
     ) -> Option<MenuChoice> {
         let last = self.menus.last()?;
@@ -807,12 +867,12 @@ mod tests {
     use smithay::utils::Rectangle;
 
     use super::*;
-    use std::collections::BTreeMap;
 
     use crate::config::options::ListedOption;
     use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, Menus};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
     use vaht_ipc::LookChoice;
+    use vaht_ui::Style;
     use vaht_ui::style::StyleLayers;
 
     /// A 1920 × 1080 output.
@@ -834,6 +894,14 @@ mod tests {
     }
 
     /// A menu: reload, a separator, a submenu holding exit, and inert text.
+    /// The output the tests' menus are on.
+    fn output() -> MenuOutput {
+        MenuOutput {
+            connector: "HEADLESS-1".to_owned(),
+            usable: bounds(),
+        }
+    }
+
     fn model() -> MenuModel {
         MenuModel {
             title: Some("vaht".to_owned()),
@@ -857,11 +925,16 @@ mod tests {
     }
 
     /// A style and a typesetter to lay menus out with.
-    fn style() -> (Style, Typesetter) {
+    fn style() -> (Looks, Typesetter) {
         (
-            Style::built_in(),
+            Looks::of_one(Style::built_in()),
             Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
         )
+    }
+
+    /// Returns the item highlighted in each menu of `snapshot`.
+    fn highlighted(snapshot: &MenuSnapshot) -> Vec<Option<usize>> {
+        snapshot.levels.iter().map(|level| level.hovered).collect()
     }
 
     /// Returns the item highlighted in menu `level`.
@@ -876,7 +949,7 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         let mut key = |stack: &mut MenuStack, key| stack.key(key, (&style, &mut typesetter));
@@ -893,7 +966,7 @@ mod tests {
         anywhere.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         anywhere.key(MenuKey::Type('o'), (&style, &mut typesetter));
@@ -907,7 +980,7 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         assert!(stack.is_open());
@@ -944,7 +1017,7 @@ mod tests {
         stack.open(
             model(),
             (1915, 1075).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         let outer = stack.menus[0].geometry.outer;
@@ -975,7 +1048,7 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         let corner = stack.menus[0].geometry.panel.loc.to_f64();
@@ -993,7 +1066,7 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         let menu = &stack.menus[0];
@@ -1031,7 +1104,7 @@ mod tests {
                 title: None,
                 items: vec![choice("Item", action.clone())],
             };
-            stack.open(menu, (100, 100).into(), bounds(), (&style, &mut typesetter));
+            stack.open(menu, (100, 100).into(), output(), (&style, &mut typesetter));
             stack.key(MenuKey::Down, (&style, &mut typesetter));
             let chosen = stack.key(MenuKey::Choose, (&style, &mut typesetter));
             assert!(chosen.is_some(), "{action:?} is chosen");
@@ -1044,7 +1117,7 @@ mod tests {
         let (style, mut typesetter) = style();
         let mut stack = MenuStack::default();
         let at = (100, 100).into();
-        stack.open(model(), at, bounds(), (&style, &mut typesetter));
+        stack.open(model(), at, output(), (&style, &mut typesetter));
         stack.mark_opened_by(MenuRequest::Root, None);
         stack.prepare(&style, &mut typesetter);
         let menu = &stack.menus[0];
@@ -1060,7 +1133,7 @@ mod tests {
         let snapshot = stack.snapshot().expect("opened by a request");
         assert_eq!(snapshot.at, at);
         assert_eq!(
-            snapshot.path,
+            highlighted(&snapshot),
             [Some(0)],
             "the chosen item stays highlighted"
         );
@@ -1073,21 +1146,19 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         stack.mark_opened_by(MenuRequest::Root, None);
-        stack.restore(
-            &[Some(2), Some(0)],
-            &[],
-            bounds(),
-            (&style, &mut typesetter),
-        );
+        let levels = [Some(2), Some(0)].map(|hovered| LevelSnapshot {
+            hovered,
+            moved: None,
+            output: output(),
+        });
+        stack.restore(&levels, &BTreeMap::new(), (&style, &mut typesetter));
         assert_eq!(stack.menus.len(), 2, "the submenu is open");
-        assert_eq!(
-            stack.snapshot().expect("a request").path,
-            [Some(2), Some(0)]
-        );
+        let snapshot = stack.snapshot().expect("a request");
+        assert_eq!(highlighted(&snapshot), [Some(2), Some(0)]);
     }
 
     #[test]
@@ -1377,7 +1448,7 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         let before = stack.menus[0].geometry.outer.loc;
@@ -1412,7 +1483,7 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         assert!(stack.press(on_the_title()));
@@ -1439,7 +1510,7 @@ mod tests {
         stack.open(
             model(),
             (100, 100).into(),
-            bounds(),
+            output(),
             (&style, &mut typesetter),
         );
         stack.mark_opened_by(MenuRequest::Root, None);
@@ -1449,103 +1520,172 @@ mod tests {
         let moved_to = stack.menus[0].geometry.outer.loc;
         let snapshot = stack.snapshot().expect("opened by a request");
         // The menus are made again where they first opened, then restored.
-        stack.open(model(), snapshot.at, bounds(), (&style, &mut typesetter));
+        stack.open(model(), snapshot.at, output(), (&style, &mut typesetter));
         assert_ne!(stack.menus[0].geometry.outer.loc, moved_to);
         stack.restore(
-            &snapshot.path,
-            &snapshot.moved,
-            snapshot.bounds,
+            &snapshot.levels,
+            &BTreeMap::new(),
             (&style, &mut typesetter),
         );
         assert_eq!(stack.menus[0].geometry.outer.loc, moved_to);
     }
 
+    /// A second output, to the right of the first.
+    fn next_output() -> MenuOutput {
+        MenuOutput {
+            connector: "HEADLESS-2".to_owned(),
+            usable: Rectangle::new((1920, 0).into(), (1920, 1080).into()),
+        }
+    }
+
+    /// The built-in look, with menu items 40 pixels tall on the second output.
+    fn looks_taller_on_the_second_output() -> Looks {
+        let particular = BTreeMap::from([(
+            next_output().connector,
+            LookChoice {
+                style: Some("taller".to_owned()),
+                ..LookChoice::default()
+            },
+        )]);
+        Looks::read(&LookChoice::default(), &particular, |connector, _| {
+            Ok::<_, std::convert::Infallible>(match connector {
+                None => Style::built_in(),
+                Some(_) => Style::resolve(
+                    &StyleLayers::from_toml("[menu.item]\nheight = 40\n").expect("a valid style"),
+                ),
+            })
+        })
+        .expect("the looks are read")
+    }
+
+    /// Returns how tall an item of menu `level` is.
+    fn item_height(stack: &MenuStack, level: usize) -> u32 {
+        let content = stack.menus[level].panel.content();
+        content.row_top(1) - content.row_top(0)
+    }
+
+    /// Returns `model` as another output would have it: an item and the
+    /// submenu's item differ.
+    fn model_elsewhere() -> MenuModel {
+        let mut elsewhere = model();
+        elsewhere.items[0] = choice("Restart", Action::Reload);
+        let MenuItem::Submenu { menu, .. } = &mut elsewhere.items[2] else {
+            panic!("the third item opens a submenu");
+        };
+        menu.items = vec![choice("Leave", Action::Exit), MenuItem::Separator];
+        elsewhere
+    }
+
     #[test]
-    fn a_menu_is_carried_from_one_output_to_the_next_and_kept_there() {
-        let (style, mut typesetter) = style();
+    fn a_menu_carried_to_another_output_is_made_for_it_and_stays_so_opened_again() {
+        let (_, mut typesetter) = style();
+        let looks = looks_taller_on_the_second_output();
         let mut stack = MenuStack::default();
-        stack.open(
-            model(),
-            (100, 100).into(),
-            bounds(),
-            (&style, &mut typesetter),
-        );
+        let at = (100, 100).into();
+        stack.open(model(), at, output(), (&looks, &mut typesetter));
         stack.mark_opened_by(MenuRequest::Root, None);
-        // A second output to the right of the first.
-        let next: Area = Rectangle::new((1920, 0).into(), (1920, 1080).into());
         assert!(stack.press(on_the_title()));
-        assert!(stack.drag_to((2400.0, 300.0).into(), next));
+
+        stack.carry(
+            next_output(),
+            Some(model_elsewhere()),
+            (&looks, &mut typesetter),
+        );
+        assert!(stack.drag_to((2400.0, 300.0).into(), next_output().usable));
+
         let moved_to = stack.menus[0].geometry.outer.loc;
         assert_eq!(
             (moved_to.x, moved_to.y),
             (2400 - 30, 300 - 8),
             "the menu is where the pointer is, on the other output"
         );
-        stack.release((2400.0, 300.0).into(), (&style, &mut typesetter), false);
-        // Opened again after a choice, it is still there, and a submenu fits
-        // on the output it is on.
+        assert_eq!(stack.menus[0].panel.content().model(), &model_elsewhere());
+        assert_eq!(item_height(&stack, 0), 40);
+        stack.release((2400.0, 300.0).into(), (&looks, &mut typesetter), false);
+        // Opened again after a choice, built where it was first opened.
         let snapshot = stack.snapshot().expect("opened by a request");
-        stack.open(model(), snapshot.at, bounds(), (&style, &mut typesetter));
+        stack.open(model(), snapshot.at, output(), (&looks, &mut typesetter));
+        let connector_to_first = BTreeMap::from([(next_output().connector, model_elsewhere())]);
         stack.restore(
-            &snapshot.path,
-            &snapshot.moved,
-            snapshot.bounds,
-            (&style, &mut typesetter),
+            &snapshot.levels,
+            &connector_to_first,
+            (&looks, &mut typesetter),
         );
         assert_eq!(stack.menus[0].geometry.outer.loc, moved_to);
-        assert_eq!(stack.bounds, next);
+        assert_eq!(stack.menus[0].output, next_output());
+        assert_eq!(stack.menus[0].panel.content().model(), &model_elsewhere());
+        assert_eq!(item_height(&stack, 0), 40);
+    }
+
+    /// Returns `model` with its submenu titled, to be held by.
+    fn with_titled_submenu(mut model: MenuModel) -> MenuModel {
+        let MenuItem::Submenu { menu, .. } = &mut model.items[2] else {
+            panic!("the third item opens a submenu");
+        };
+        menu.title = Some("More".to_owned());
+        menu.items.push(MenuItem::Separator);
+        model
     }
 
     #[test]
-    fn a_menu_carried_to_another_output_is_made_anew_in_its_style_and_for_it() {
-        let (style, mut typesetter) = style();
-        let taller = Style::resolve(
-            &StyleLayers::from_toml("[menu.item]\nheight = 40\n").expect("a valid style"),
-        );
+    fn a_submenu_carried_off_has_its_outputs_look_and_the_menu_left_keeps_its_own() {
+        let (_, mut typesetter) = style();
+        let looks = looks_taller_on_the_second_output();
         let mut stack = MenuStack::default();
-        let at = (100, 100).into();
-        stack.open(model(), at, bounds(), (&style, &mut typesetter));
+        stack.open(
+            with_titled_submenu(model()),
+            (100, 100).into(),
+            output(),
+            (&looks, &mut typesetter),
+        );
+        stack.mark_opened_by(MenuRequest::Root, None);
         stack.menus[0]
             .panel
             .update_if(|content| content.set_hovered(Some(2)));
-        stack.open_highlighted_submenu((&style, &mut typesetter));
-        let next: Area = Rectangle::new((1920, 0).into(), (1920, 1080).into());
-        assert!(stack.press(on_the_title()));
-        stack.drag_to((2400.0, 300.0).into(), next);
+        stack.open_highlighted_submenu((&looks, &mut typesetter));
+        let first_height = item_height(&stack, 0);
+        let title = stack.menus[1].geometry.outer.loc.to_f64() + Point::from((20.0, 8.0));
+        assert!(stack.press(title));
+
+        let elsewhere = with_titled_submenu(model_elsewhere());
+        stack.carry(
+            next_output(),
+            Some(elsewhere.clone()),
+            (&looks, &mut typesetter),
+        );
+        stack.drag_to((2400.0, 300.0).into(), next_output().usable);
+        stack.prepare(&looks, &mut typesetter);
+
+        assert_eq!(item_height(&stack, 0), first_height, "left as it was");
+        assert_eq!(stack.menus[0].output, output());
+        assert_eq!(item_height(&stack, 1), 40);
+        let items = &stack.menus[1].panel.content().model().items;
+        assert_eq!(items[0].label(), Some("Leave"), "listed for its output");
         let places: Vec<_> = stack
             .menus
             .iter()
             .map(|menu| menu.geometry.outer.loc)
             .collect();
-        // Built for the other output, an item and a submenu's item differ.
-        let mut first = model();
-        first.items[0] = choice("Restart", Action::Reload);
-        let MenuItem::Submenu { menu, .. } = &mut first.items[2] else {
-            panic!("the third item opens a submenu");
-        };
-        menu.items[0] = choice("Leave", Action::Exit);
-
-        stack.remake(Some(first.clone()), (&taller, &mut typesetter));
-
-        assert_eq!(stack.menus[0].panel.content().model(), &first);
-        assert_eq!(
-            stack.menus[1].panel.content().model().items[0].label(),
-            Some("Leave")
+        stack.release((2400.0, 300.0).into(), (&looks, &mut typesetter), false);
+        let snapshot = stack.snapshot().expect("opened by a request");
+        stack.open(
+            with_titled_submenu(model()),
+            snapshot.at,
+            output(),
+            (&looks, &mut typesetter),
         );
-        for (menu, place) in stack.menus.iter().zip(&places) {
-            assert_eq!(menu.geometry.outer.loc, *place, "it stays where it is");
-            let content = menu.panel.content();
-            assert_eq!(
-                content.row_top(1) - content.row_top(0),
-                40,
-                "in the new style"
-            );
-        }
-        assert_eq!(hovered(&stack, 0), Some(2));
-        assert!(stack.is_dragging(), "still held");
-        assert_eq!(
-            stack.anchor, places[0],
-            "opened again, it is built for here"
+        stack.restore(
+            &snapshot.levels,
+            &BTreeMap::from([(next_output().connector, elsewhere)]),
+            (&looks, &mut typesetter),
         );
+        assert_eq!(item_height(&stack, 0), first_height);
+        assert_eq!(item_height(&stack, 1), 40);
+        let reopened: Vec<_> = stack
+            .menus
+            .iter()
+            .map(|menu| menu.geometry.outer.loc)
+            .collect();
+        assert_eq!(reopened, places);
     }
 }

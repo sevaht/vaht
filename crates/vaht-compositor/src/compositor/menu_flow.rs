@@ -1,7 +1,7 @@
 //! Opening menus (root, window, tray, pipe and style-option menus) and carrying
 //! out what is chosen.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
@@ -10,13 +10,13 @@ use vaht_ui::style::MenuMetrics;
 use super::Compositor;
 use crate::config::options::OptionLibrary;
 use crate::config::{
-    InferredIcon, LookId, LookScope, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
+    InferredIcon, LookScope, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::menu::{
-    MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuSnapshot, OutputChoices, PipeRead,
-    StyleChoices, parse_printed,
+    MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuSnapshot, OutputChoices,
+    PipeRead, StyleChoices, parse_printed,
 };
 use crate::tray::TrayMenu;
 use crate::window_manager::WindowId;
@@ -51,14 +51,20 @@ impl Compositor {
     pub(crate) fn reopen_menus(&mut self, snapshot: &MenuSnapshot) {
         self.menus.close();
         if self.open_menu_at(&snapshot.request, snapshot.window, snapshot.at) {
+            // The outputs as they are now, which the choice may have changed.
+            let mut levels = snapshot.levels.clone();
+            let mut connector_to_first = BTreeMap::new();
+            for level in &mut levels {
+                let corner = level.output.usable.loc.to_f64();
+                level.output = self.menu_output_at(corner);
+                if let Some(first) = self.menu_model(&snapshot.request, snapshot.window, corner) {
+                    connector_to_first.insert(level.output.connector.clone(), first);
+                }
+            }
             self.menus.restore(
-                &snapshot.path,
-                &snapshot.moved,
-                snapshot.bounds,
-                (
-                    self.config.looks.style(self.look_at(snapshot.at.to_f64())),
-                    &mut self.typesetter,
-                ),
+                &levels,
+                &connector_to_first,
+                (&self.config.looks, &mut self.typesetter),
             );
         }
         self.schedule_render();
@@ -94,15 +100,12 @@ impl Compositor {
         };
         // Off the taskbar, as fluxland keeps menus in the usable area of
         // the output the pointer is on.
-        let bounds = self.output_areas().at(at).usable;
+        let output = self.menu_output_at(at.to_f64());
         self.menus.open(
             model,
             at,
-            bounds,
-            (
-                self.config.looks.style(self.look_at(at.to_f64())),
-                &mut self.typesetter,
-            ),
+            output,
+            (&self.config.looks, &mut self.typesetter),
         );
         self.menus.mark_opened_by(request.clone(), window);
         true
@@ -125,30 +128,39 @@ impl Compositor {
         })
     }
 
+    /// Returns the output at `point` as menus know it, the primary one if
+    /// none is there.
+    fn menu_output_at(&self, point: Point<f64, Logical>) -> MenuOutput {
+        let output = self
+            .outputs
+            .at(point)
+            .unwrap_or_else(|| self.outputs.primary());
+        MenuOutput {
+            connector: output.name(),
+            usable: self.output_areas().at(point.to_i32_round()).usable,
+        }
+    }
+
     /// Moves the menu held by its title to where the pointer is, at `point`.
     ///
-    /// Carried to another output, the menus are made anew for it: its look,
-    /// and what they list about it.
+    /// Carried to another output, it is made anew for it: its look, and what
+    /// it lists about it.
     pub(crate) fn drag_menu_to(&mut self, point: Point<f64, Logical>) {
-        let bounds = self.output_areas().at(point.to_i32_round()).usable;
-        let previous_bounds = self.menus.bounds();
-        let has_moved = self.menus.drag_to(point, bounds);
-        if bounds != previous_bounds {
+        let output = self.menu_output_at(point);
+        let usable = output.usable;
+        let is_carried = self
+            .menus
+            .held_output()
+            .is_some_and(|held| held.connector != output.connector);
+        if is_carried {
             let first = self
                 .menus
                 .snapshot()
                 .and_then(|snapshot| self.menu_model(&snapshot.request, snapshot.window, point));
-            self.menus.remake(
-                first,
-                (
-                    self.config.looks.style(self.look_at(point)),
-                    &mut self.typesetter,
-                ),
-            );
-            // Its size may differ here: keep it on the output.
-            self.menus.drag_to(point, bounds);
+            self.menus
+                .carry(output, first, (&self.config.looks, &mut self.typesetter));
         }
-        if has_moved || bounds != previous_bounds {
+        if self.menus.drag_to(point, usable) || is_carried {
             self.schedule_render();
         }
     }
@@ -263,7 +275,11 @@ impl Compositor {
                     .filter_map(MenuEntry::inferred_icon)
                     .collect();
                 let window = self.menus.opened_for();
-                let subject = (window, self.menus.bounds().loc.to_f64());
+                let corner = self
+                    .menus
+                    .last_output()
+                    .map_or_else(Point::default, |output| output.usable.loc);
+                let subject = (window, corner.to_f64());
                 self.with_menu_builder(subject, (&icons, &inferred), |builder| {
                     builder.build_printed(&definition)
                 })
@@ -278,23 +294,13 @@ impl Compositor {
                 }
             }
         };
-        if self.menus.fill_pipe(
-            number,
-            model,
-            (
-                self.config.looks.style(self.menu_look()),
-                &mut self.typesetter,
-            ),
-        ) {
+        if self
+            .menus
+            .fill_pipe(number, model, (&self.config.looks, &mut self.typesetter))
+        {
             tracing::debug!(number, "pipe menu filled");
             self.schedule_render();
         }
-    }
-
-    /// Returns which look the open menus are drawn with: that of the output
-    /// they are on.
-    pub(crate) fn menu_look(&self) -> LookId {
-        self.look_at(self.menus.bounds().loc.to_f64())
     }
 
     /// Returns the sizes of menus on the output at `point`.
@@ -363,10 +369,8 @@ impl Compositor {
     /// Opens the submenu of the item highlighted in the last menu: the
     /// pointer has rested on it.
     pub(crate) fn open_highlighted_submenu(&mut self) {
-        self.menus.open_highlighted_submenu((
-            self.config.looks.style(self.menu_look()),
-            &mut self.typesetter,
-        ));
+        self.menus
+            .open_highlighted_submenu((&self.config.looks, &mut self.typesetter));
         self.start_pipe_menu();
         self.schedule_render();
     }
@@ -379,15 +383,12 @@ impl Compositor {
             return;
         }
         let model = MenuModel::of_tray_menu(menu);
-        let bounds = self.output_areas().at(menu.at).usable;
+        let output = self.menu_output_at(menu.at.to_f64());
         self.menus.open(
             model,
             menu.at,
-            bounds,
-            (
-                self.config.looks.style(self.look_at(menu.at.to_f64())),
-                &mut self.typesetter,
-            ),
+            output,
+            (&self.config.looks, &mut self.typesetter),
         );
         self.schedule_render();
     }
@@ -425,15 +426,12 @@ impl Compositor {
     /// usable part of the output there: a question for the user.
     pub(crate) fn open_menu_at_pointer(&mut self, model: MenuModel) {
         let at = self.pointer_location().to_i32_round();
-        let bounds = self.output_areas().at(at).usable;
+        let output = self.menu_output_at(at.to_f64());
         self.menus.open(
             model,
             at,
-            bounds,
-            (
-                self.config.looks.style(self.look_at(at.to_f64())),
-                &mut self.typesetter,
-            ),
+            output,
+            (&self.config.looks, &mut self.typesetter),
         );
         self.schedule_render();
     }
