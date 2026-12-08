@@ -30,7 +30,9 @@
 //!   in them. The entry's `Icon` names the icon, and without one the app id
 //!   itself is tried as a name.
 //!
-//! Lookups are cached, misses too, until [`IconStore::forget`].
+//! Lookups are cached, misses too, until [`IconStore::forget`]. A store
+//! finding icons in the background then goes on showing what it had found
+//! until it has looked again, so nothing shown goes blank meanwhile.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -119,6 +121,11 @@ struct Background {
     apps_asked: std::collections::HashSet<(String, u32)>,
     /// Applications' icons found (or not), by app id and size.
     apps: HashMap<(String, u32), Option<Icon>>,
+    /// What was found by name before everything was forgotten and has not
+    /// been looked up again.
+    forgotten_named: HashMap<NamedKey, Option<Icon>>,
+    /// The same for applications' icons.
+    forgotten_apps: HashMap<(String, u32), Option<Icon>>,
 }
 
 impl IconStore {
@@ -233,13 +240,14 @@ impl IconStore {
             if let Some(icon) = background.apps.get(&key) {
                 return icon.clone();
             }
+            let forgotten = background.forgotten_apps.get(&key).cloned().flatten();
             if background.apps_asked.insert(key.clone()) {
                 // The worker is gone only while the store is dropped, when no answer is wanted.
                 let _ = background
                     .requests
                     .send(Request::App(background.generation, key));
             }
-            return None;
+            return forgotten;
         }
         let name = if let Some(name) = self.names_by_app_id.get(app_id) {
             name.clone()
@@ -277,13 +285,14 @@ impl IconStore {
             return icon.clone();
         }
         if let Some(background) = &mut self.background {
+            let forgotten = background.forgotten_named.get(&key).cloned().flatten();
             if background.asked.insert(key.clone()) {
                 // The worker is gone only while the store is dropped, when no answer is wanted.
                 let _ = background
                     .requests
                     .send(Request::Named(background.generation, key));
             }
-            return None;
+            return forgotten;
         }
         let icon = self.find_file(name, size, own_directory).and_then(|path| {
             Icon::load(&path, size)
@@ -305,7 +314,8 @@ impl IconStore {
             background.generation += 1;
             background.asked.clear();
             background.apps_asked.clear();
-            background.apps.clear();
+            background.forgotten_apps.extend(background.apps.drain());
+            background.forgotten_named.extend(self.by_name.drain());
             // The worker is gone only while the store is dropped, when no answer is wanted.
             let _ = background.requests.send(Request::Forget);
         }
@@ -369,6 +379,8 @@ impl IconStore {
                     asked: std::collections::HashSet::new(),
                     apps_asked: std::collections::HashSet::new(),
                     apps: HashMap::new(),
+                    forgotten_named: HashMap::new(),
+                    forgotten_apps: HashMap::new(),
                 });
             }
             Err(error) => tracing::warn!(
@@ -388,8 +400,8 @@ impl IconStore {
     }
 
     /// Takes in what the store's thread has found since the last call;
-    /// returns whether it found any icon, so what shows should be looked
-    /// at again.
+    /// returns whether any icon was found, or one shown since before a
+    /// [`Self::forget`] is gone, so what shows should be looked at again.
     pub fn receive(&mut self) -> bool {
         let Some(background) = &mut self.background else {
             return false;
@@ -399,12 +411,14 @@ impl IconStore {
             match reply {
                 Reply::Named(asked_at, key, icon) if asked_at == background.generation => {
                     background.asked.remove(&key);
-                    found |= icon.is_some();
+                    let forgotten = background.forgotten_named.remove(&key).flatten();
+                    found |= icon.is_some() || forgotten.is_some();
                     self.by_name.insert(key, icon);
                 }
                 Reply::App(asked_at, key, icon) if asked_at == background.generation => {
                     background.apps_asked.remove(&key);
-                    found |= icon.is_some();
+                    let forgotten = background.forgotten_apps.remove(&key).flatten();
+                    found |= icon.is_some() || forgotten.is_some();
                     background.apps.insert(key, icon);
                 }
                 Reply::Named(..) | Reply::App(..) => {}
@@ -940,6 +954,24 @@ mod tests {
             found = await_icons(&mut store, &notified);
         }
         assert!(store.named("late", 20).is_some());
+    }
+
+    #[test]
+    fn a_background_store_shows_what_it_had_until_it_has_looked_again() {
+        let data = DataDirectory::new();
+        data.picture("pixmaps/editor.png", 32, Color::rgb(0, 255, 0));
+        let (notify, notified) = std::sync::mpsc::channel();
+        let notify = std::sync::Mutex::new(notify);
+        let mut store = data.store().in_background(move || {
+            let _ = notify.lock().expect("not poisoned").send(());
+        });
+        assert!(store.named("editor", 20).is_none());
+        assert!(await_icons(&mut store, &notified));
+        std::fs::remove_file(data.0.path().join("pixmaps/editor.png")).expect("removed");
+        store.forget();
+        assert!(store.named("editor", 20).is_some(), "not blank meanwhile");
+        assert!(await_icons(&mut store, &notified), "its going is news");
+        assert!(store.named("editor", 20).is_none());
     }
 
     /// An `index.theme` listing `directories` (path, size, scalable), and

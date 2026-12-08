@@ -34,6 +34,9 @@ impl Compositor {
         }
         let problems = loaded.problems.len();
         self.apply_loaded(loaded);
+        // A reload is when icons installed or changed since show. A setting
+        // changed in place changes no icon, so it does not come here.
+        self.forget_desktop_entries();
         tracing::info!(
             directory = %self.config_state.source.directory().display(),
             problems,
@@ -163,8 +166,6 @@ impl Compositor {
             backend.set_input_settings(&config.settings.input);
         }
         self.apply_keyboard_settings(config.settings.keyboard);
-        // A reload is when icons installed or changed since show.
-        self.forget_desktop_entries();
         self.input.bindings_changed(&config.bindings);
         self.config = config;
         // The windows take the sizes of the styles as they are now.
