@@ -1006,7 +1006,15 @@ impl Compositor {
         for shown in pass.shown {
             self.presentation.report(shown);
         }
-        self.tell_frames_drawn(&self.scene(), &pass.drawn, time);
+        // A frame under way when its output was turned off is drawn, but
+        // what shows there is not told to draw again until it wakes.
+        let awake: Vec<Output> = pass
+            .drawn
+            .iter()
+            .filter(|output| self.output_controls.power.is_on(output))
+            .cloned()
+            .collect();
+        self.tell_frames_drawn(&self.scene(), &awake, time);
         self.follow_render_result(pass.result);
         self.note_cleanup_frame();
         // What shows changed, and with it whether idle is inhibited.
@@ -1069,7 +1077,15 @@ impl Compositor {
     /// Follows what the render thread says.
     pub(crate) fn follow_render_event(&mut self, event: RenderEvent) {
         match event {
-            RenderEvent::SnapshotWanted { frame, outputs } => {
+            RenderEvent::SnapshotWanted { frame, mut outputs } => {
+                // The render thread asked before hearing of an output turned
+                // off since: it stays dark, and its windows are not told to
+                // draw.
+                outputs.retain(|&key| {
+                    self.backend
+                        .output_for(key)
+                        .is_none_or(|output| self.output_controls.power.is_on(&output))
+                });
                 self.backend.pictures_wanted(frame, outputs);
                 self.render();
             }

@@ -365,6 +365,15 @@ impl Backend {
         }
     }
 
+    /// Returns the output the render thread knows as `key`.
+    pub(crate) fn output_for(&self, key: OutputKey) -> Option<Output> {
+        match self {
+            Self::Headless(backend) => backend.output_for(key),
+            Self::Drm(backend) => backend.output_for(key),
+            Self::Winit(_) => None,
+        }
+    }
+
     /// Returns what the render thread's report of a frame says, as a pass.
     pub(crate) fn drawn(&self, done: FrameDone) -> RenderPass {
         match self {

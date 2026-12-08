@@ -362,6 +362,12 @@ impl HeadlessBackend {
     }
 
     /// Returns the output the render thread knows as `key`.
+    pub(crate) fn output_for(&self, key: OutputKey) -> Option<Output> {
+        self.held_output_by_key(key)
+            .map(|held_output| held_output.output.clone())
+    }
+
+    /// Returns the output the render thread knows as `key`.
     fn held_output_by_key(&self, key: OutputKey) -> Option<&HeadlessOutput> {
         self.held_outputs
             .iter()
