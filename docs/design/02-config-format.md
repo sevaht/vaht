@@ -862,7 +862,7 @@ items = [{ label = "xterm", command = "exec xterm" }]
 items = [
     { label = "Styles",     generate = "styles" },
     { label = "Workspaces", generate = "workspaces" },
-    { label = "Command",    command = "command-dialog" },
+    { label = "vaht Command", command = "command-dialog" },
     { label = "Reload",     command = "reload" },
     { separator = true },
     { label = "Exit",       command = "exit" },
@@ -891,10 +891,10 @@ items = [
     picker and blur, each a checkbox or a choice, with Reset All to Defaults),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
-    backlight), and `vaht`, vaht's own menu (Settings... and Outputs...,
-    the windows; Styles and Preferences as submenus; Output
-    Profiles (once there are any) and Brightness (with a backlight); vaht
-    Command, Reload Config and Save Config; and Exit, each group under a line),
+    backlight), and `vaht`, vaht's own menu (Settings..., Outputs..., Run...
+    and vaht Command..., the windows; Styles and Preferences as submenus;
+    Output Profiles (once there are any) and Brightness (with a backlight);
+    Reload Config and Save Config; and Exit, each group under a line),
     the same wherever it is put;
   - `pipe` (a command whose output is a menu in this same TOML form);
   - `separator`;
@@ -938,8 +938,8 @@ items = [
   the program the line runs (a leading `NAME=value` and `exec` are skipped; a
   shell or wrapper such as `sh` and `env` gives none), and for
   `focus-or-exec <app id> <command line>`, the application's, then the
-  program's; `settings` and `outputs-window` show their windows' (also on
-  Settings... and Outputs... in the `vaht` menu). They are found as a window's are: the desktop entry (by file
+  program's; `settings`, `outputs-window` and the run, command and title
+  dialogs show their windows' (also in the `vaht` menu). They are found as a window's are: the desktop entry (by file
   name, `StartupWMClass`, the program its `Exec` runs, or its `Name`), then
   the icon theme. `icon = ""` says an item has none. An icon is drawn in the
   margin left of the text, so the text stays where it would be without one.

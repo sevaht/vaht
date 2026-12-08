@@ -490,6 +490,7 @@ impl InferredIcon {
         [
             Action::Settings,
             Action::OutputsWindow,
+            Action::RunDialog,
             Action::CommandDialog,
         ]
         .into_iter()

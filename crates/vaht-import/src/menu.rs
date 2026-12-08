@@ -275,7 +275,7 @@ impl MenuFiles {
                 "close" => "Close",
                 "kill" => "Kill",
                 "settitledialog" => "Set Window Title",
-                "commanddialog" => "Command",
+                "commanddialog" => "vaht Command",
                 _ => return None,
             };
             Some(fluxbox.to_owned())

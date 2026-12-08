@@ -27,7 +27,7 @@ impl CommandDialog {
     pub const APP_ID: &str = "vaht-command";
 
     /// The window's title while no command was refused.
-    const TITLE: &str = "Command";
+    const TITLE: &str = "vaht Command";
 
     /// The name the history is kept under.
     const HISTORY: &str = "command_history";
@@ -185,7 +185,7 @@ mod tests {
     fn a_refused_command_keeps_the_dialog_open_and_says_why() {
         let mut dialog = CommandDialog::with_commander(Picky);
         assert_eq!(enter(&mut dialog, "dance"), Ok(Outcome::Open));
-        assert_eq!(dialog.title(), "Command: unknown action `dance`");
+        assert_eq!(dialog.title(), "vaht Command: unknown action `dance`");
         assert_eq!(dialog.text(), "dance", "the line stays, to fix");
     }
 

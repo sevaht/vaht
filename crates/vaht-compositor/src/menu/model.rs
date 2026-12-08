@@ -511,6 +511,8 @@ impl<'state> MenuBuilder<'state> {
         let mut items = vec![
             self.window_item("Settings...", Action::Settings),
             self.window_item("Outputs...", Action::OutputsWindow),
+            self.window_item("Run...", Action::RunDialog),
+            self.window_item("vaht Command...", Action::CommandDialog),
             MenuItem::Separator,
             list(MenuGenerator::Styles),
             list(MenuGenerator::Preferences),
@@ -530,7 +532,6 @@ impl<'state> MenuBuilder<'state> {
             items.push(MenuItem::Separator);
         }
         items.extend([
-            self.window_item("vaht Command", Action::CommandDialog),
             Self::action_item("Reload Config", Action::Reload),
             Self::action_item("Save Config", Action::SaveSettings),
             MenuItem::Separator,

@@ -1161,7 +1161,10 @@ mod tests {
                 }
             })
             .collect();
-        assert_eq!(with_icons, ["Settings...", "Outputs...", "vaht Command"]);
+        assert_eq!(
+            with_icons,
+            ["Settings...", "Outputs...", "Run...", "vaht Command..."]
+        );
     }
 
     /// Returns the `styles` list for `dark` and `light`, `current` in use,
@@ -1227,19 +1230,21 @@ mod tests {
         // The windows vaht opens come first, side by side, then the look in
         // lists of its own, then the configuration, and at the end exit.
         let labels: Vec<&str> = text.iter().map(String::as_str).collect();
-        assert_eq!(labels[..3], ["Settings...", "Outputs...", "-"]);
-        assert!(labels[3].starts_with("Styles["), "{labels:?}");
-        assert!(labels[4].starts_with("Preferences["), "{labels:?}");
         assert_eq!(
-            labels[5..],
+            labels[..5],
             [
-                "-",
-                "vaht Command",
-                "Reload Config",
-                "Save Config",
-                "-",
-                "Exit"
-            ],
+                "Settings...",
+                "Outputs...",
+                "Run...",
+                "vaht Command...",
+                "-"
+            ]
+        );
+        assert!(labels[5].starts_with("Styles["), "{labels:?}");
+        assert!(labels[6].starts_with("Preferences["), "{labels:?}");
+        assert_eq!(
+            labels[7..],
+            ["-", "Reload Config", "Save Config", "-", "Exit"],
             "no line for displays without profiles or a backlight"
         );
     }
@@ -1273,7 +1278,7 @@ mod tests {
         });
         // Below the look, in a group of their own.
         assert_eq!(
-            text[5..8],
+            text[7..10],
             [
                 "-",
                 "Output Profiles[desk,*office,-,Unavailable[(tv),(lone)]]",

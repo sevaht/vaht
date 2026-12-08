@@ -301,7 +301,7 @@ mod tests {
         harness.run();
         drop(harness);
         assert_eq!(app.text, "dance", "the line stays");
-        assert_eq!(app.dialog.title(), "Command: unknown action `dance`");
+        assert_eq!(app.dialog.title(), "vaht Command: unknown action `dance`");
     }
 
     #[test]
