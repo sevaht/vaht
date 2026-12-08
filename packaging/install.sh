@@ -26,6 +26,7 @@
 #   PREFIX/share/applications/vaht-outputs.desktop     the Outputs window, in launchers
 #   PREFIX/share/applications/vaht-run.desktop         the run dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-command.desktop     the command dialog's icon (hidden)
+#   PREFIX/share/applications/vaht-title.desktop       the title dialog's icon (hidden)
 #   PREFIX/share/wayland-sessions/vaht.desktop        display managers list it
 #   PREFIX/share/xdg-desktop-portal/vaht-portals.conf  portals for XDG_CURRENT_DESKTOP=vaht
 #   PREFIX/lib/systemd/user/vaht-session.target        the session, for the service manager
@@ -148,6 +149,7 @@ if [[ -n ${session_dir} ]]; then
         "data/vaht-outputs.desktop ${application_dir}/vaht-outputs.desktop 644"
         "data/vaht-run.desktop ${application_dir}/vaht-run.desktop 644"
         "data/vaht-command.desktop ${application_dir}/vaht-command.desktop 644"
+        "data/vaht-title.desktop ${application_dir}/vaht-title.desktop 644"
         "README.md ${doc_dir}/README.md 644"
         "DESIGN.md ${doc_dir}/DESIGN.md 644"
         "LICENSE ${license_dir}/LICENSE 644"

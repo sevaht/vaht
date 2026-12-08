@@ -2,7 +2,7 @@
 Name=vaht Command
 Comment=Gives vaht's command dialog its icon
 Exec=vaht-dialog command
-Icon=utilities-terminal
+Icon=system-run
 Terminal=false
 Type=Application
 NoDisplay=true

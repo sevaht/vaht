@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Set Window Title
+Comment=Gives vaht's title dialog its icon
+Exec=vaht-dialog title
+Icon=insert-text
+Terminal=false
+Type=Application
+NoDisplay=true

@@ -17,6 +17,7 @@ use serde::de::{self, Deserializer};
 use super::command::{Action, Command, WindowManagerAction};
 use crate::launcher::{
     COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RUN_DIALOG_APP_ID, SETTINGS_PROGRAM,
+    TITLE_DIALOG_APP_ID,
 };
 use crate::window_manager::Axes;
 
@@ -437,8 +438,8 @@ impl InferredIcon {
     /// Returns what `command` is looked up by, if it runs a program: `exec`
     /// the program of its command line, `focus-or-exec` the application id,
     /// then that program, and what opens one of vaht's own windows that
-    /// window's app id (`settings`, `outputs-window` and the run and command
-    /// dialogs).
+    /// window's app id (`settings`, `outputs-window` and the run, command and
+    /// title dialogs).
     pub(crate) fn of(command: &Command) -> Option<Self> {
         let Command::Run(action) = command else {
             return None;
@@ -455,12 +456,12 @@ impl InferredIcon {
             Action::OutputsWindow => vec![OUTPUTS_PROGRAM.to_owned()],
             Action::RunDialog => vec![RUN_DIALOG_APP_ID.to_owned()],
             Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
+            Action::SetTitleDialog => vec![TITLE_DIALOG_APP_ID.to_owned()],
             Action::WindowManager(_)
             | Action::StartMoving
             | Action::StartResizing(_)
             | Action::Reload
             | Action::ReapplyRules
-            | Action::SetTitleDialog
             | Action::SetStyle(_)
             | Action::SetSetting(_)
             | Action::UnsetSetting(_)
@@ -699,6 +700,7 @@ mod tests {
             Action::OutputsWindow,
             Action::RunDialog,
             Action::CommandDialog,
+            Action::SetTitleDialog,
         ] {
             let inferred = InferredIcon::of(&Command::Run(action)).expect("a window");
             let file = format!("data/{}.desktop", inferred.0[0]);
@@ -781,7 +783,11 @@ mod tests {
             "a list's submenu may have one"
         );
         assert_eq!(menus.icons(), ["named", "palette"]);
-        assert_eq!(menus.inferred_icons().len(), 2);
+        assert_eq!(
+            menus.inferred_icons().len(),
+            3,
+            "a, b and the window menu's title dialog"
+        );
     }
 
     #[test]

@@ -2,7 +2,7 @@
 Name=Run program
 Comment=Gives vaht's run dialog its icon
 Exec=vaht-dialog run
-Icon=system-run
+Icon=document-open
 Terminal=false
 Type=Application
 NoDisplay=true
