@@ -1161,7 +1161,7 @@ mod tests {
                 }
             })
             .collect();
-        assert_eq!(with_icons, ["Settings...", "Outputs..."]);
+        assert_eq!(with_icons, ["Settings...", "Outputs...", "vaht Command"]);
     }
 
     /// Returns the `styles` list for `dark` and `light`, `current` in use,

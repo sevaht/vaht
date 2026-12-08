@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Run program
+Comment=Gives vaht's run dialog its icon
+Exec=vaht-dialog run
+Icon=system-run
+Terminal=false
+Type=Application
+NoDisplay=true

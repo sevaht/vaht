@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=vaht Command
+Comment=Gives vaht's command dialog its icon
+Exec=vaht-dialog command
+Icon=utilities-terminal
+Terminal=false
+Type=Application
+NoDisplay=true

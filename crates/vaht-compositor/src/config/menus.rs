@@ -15,7 +15,9 @@ use std::path::Path;
 use serde::de::{self, Deserializer};
 
 use super::command::{Action, Command, WindowManagerAction};
-use crate::launcher::{OUTPUTS_PROGRAM, SETTINGS_PROGRAM};
+use crate::launcher::{
+    COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RUN_DIALOG_APP_ID, SETTINGS_PROGRAM,
+};
 use crate::window_manager::Axes;
 
 /// Every menu, by name.
@@ -434,8 +436,9 @@ pub(crate) struct InferredIcon(Vec<String>);
 impl InferredIcon {
     /// Returns what `command` is looked up by, if it runs a program: `exec`
     /// the program of its command line, `focus-or-exec` the application id,
-    /// then that program, and `settings` and `outputs-window` the app ids of
-    /// vaht's own windows.
+    /// then that program, and what opens one of vaht's own windows that
+    /// window's app id (`settings`, `outputs-window` and the run and command
+    /// dialogs).
     pub(crate) fn of(command: &Command) -> Option<Self> {
         let Command::Run(action) = command else {
             return None;
@@ -450,13 +453,13 @@ impl InferredIcon {
                 .collect(),
             Action::Settings => vec![SETTINGS_PROGRAM.to_owned()],
             Action::OutputsWindow => vec![OUTPUTS_PROGRAM.to_owned()],
+            Action::RunDialog => vec![RUN_DIALOG_APP_ID.to_owned()],
+            Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
             Action::WindowManager(_)
             | Action::StartMoving
             | Action::StartResizing(_)
             | Action::Reload
             | Action::ReapplyRules
-            | Action::RunDialog
-            | Action::CommandDialog
             | Action::SetTitleDialog
             | Action::SetStyle(_)
             | Action::SetSetting(_)
@@ -483,10 +486,14 @@ impl InferredIcon {
     /// Returns what the items of vaht's own menu that open its windows are
     /// looked up by.
     pub(crate) fn of_vaht_menu() -> Vec<Self> {
-        [Action::Settings, Action::OutputsWindow]
-            .into_iter()
-            .filter_map(|action| Self::of(&Command::Run(action)))
-            .collect()
+        [
+            Action::Settings,
+            Action::OutputsWindow,
+            Action::CommandDialog,
+        ]
+        .into_iter()
+        .filter_map(|action| Self::of(&Command::Run(action)))
+        .collect()
     }
 
     /// Returns the names to look the icon up by, best first.
@@ -683,6 +690,27 @@ impl fmt::Display for MenuGenerator {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn each_of_vahts_windows_has_an_installed_desktop_entry_naming_its_icon() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let install = std::fs::read_to_string(root.join("packaging/install.sh")).expect("read");
+        for action in [
+            Action::Settings,
+            Action::OutputsWindow,
+            Action::RunDialog,
+            Action::CommandDialog,
+        ] {
+            let inferred = InferredIcon::of(&Command::Run(action)).expect("a window");
+            let file = format!("data/{}.desktop", inferred.0[0]);
+            let entry = std::fs::read_to_string(root.join(&file)).expect("an entry");
+            assert!(entry.contains("\nIcon="), "{file}");
+            assert!(
+                install.contains(&format!("\"{file} ")),
+                "{file} is installed"
+            );
+        }
+    }
+
     use rstest::rstest;
 
     use super::*;

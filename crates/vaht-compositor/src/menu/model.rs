@@ -530,7 +530,7 @@ impl<'state> MenuBuilder<'state> {
             items.push(MenuItem::Separator);
         }
         items.extend([
-            Self::action_item("vaht Command", Action::CommandDialog),
+            self.window_item("vaht Command", Action::CommandDialog),
             Self::action_item("Reload Config", Action::Reload),
             Self::action_item("Save Config", Action::SaveSettings),
             MenuItem::Separator,

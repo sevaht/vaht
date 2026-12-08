@@ -44,6 +44,15 @@ pub(crate) const SETTINGS_PROGRAM: &str = "vaht-settings";
 /// The Outputs window's program, which is also its window's app id.
 pub(crate) const OUTPUTS_PROGRAM: &str = "vaht-outputs";
 
+/// The application id of the run dialog's window.
+pub(crate) const RUN_DIALOG_APP_ID: &str = "vaht-run";
+
+/// The application id of the command dialog's window.
+pub(crate) const COMMAND_DIALOG_APP_ID: &str = "vaht-command";
+
+/// The application id of the title dialog's window.
+pub(crate) const TITLE_DIALOG_APP_ID: &str = "vaht-title";
+
 /// Starts programs and reaps them.
 #[derive(Debug)]
 pub(crate) struct Launcher {

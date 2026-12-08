@@ -48,6 +48,7 @@ use self::windows::Windows;
 use self::workspaces::Workspaces;
 pub(crate) use self::workspaces::{Workspace, WorkspaceTarget};
 use crate::config::{Config, FrameSettings, Looks, Settings, SnapSettings, WindowManagerAction};
+use crate::launcher::{COMMAND_DIALOG_APP_ID, RUN_DIALOG_APP_ID, TITLE_DIALOG_APP_ID};
 use crate::resources::ResourceLedger;
 
 mod dragging;
@@ -151,7 +152,11 @@ impl WindowManager {
     /// The application ids of vaht's own dialogs (`vaht-dialog`: run,
     /// command, set title, save profile), which open in the middle of the
     /// output the pointer is on.
-    const OWN_DIALOGS: [&'static str; 3] = ["vaht-run", "vaht-command", "vaht-title"];
+    const OWN_DIALOGS: [&'static str; 3] = [
+        RUN_DIALOG_APP_ID,
+        COMMAND_DIALOG_APP_ID,
+        TITLE_DIALOG_APP_ID,
+    ];
 
     /// Creates a window manager with no windows, its workspaces and frames
     /// as `settings` say, placing windows on `outputs`.
