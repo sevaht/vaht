@@ -662,7 +662,6 @@ impl<'state> MenuBuilder<'state> {
             self.window_item("Outputs...", Action::OutputsWindow),
             MenuItem::Separator,
             list(MenuGenerator::Styles),
-            list(MenuGenerator::StyleOptions),
             list(MenuGenerator::Preferences),
             MenuItem::Separator,
         ];
@@ -790,6 +789,27 @@ impl<'state> MenuBuilder<'state> {
             .collect()
     }
 
+    /// Returns the `styles` list: an item choosing each style, the one in use
+    /// checked, or, if it has options, opening a submenu of them in place of
+    /// the check.
+    fn style_items(&self) -> Vec<MenuItem> {
+        let mut items = Self::named_items(&self.styles, self.current_style, Action::SetStyle);
+        if self.style_options.is_empty() {
+            return items;
+        }
+        for item in &mut items {
+            if let MenuItem::Choice {
+                label,
+                mark: Some(true),
+                ..
+            } = item
+            {
+                *item = Self::submenu_of(label, Self::style_option_items(&self.style_options));
+            }
+        }
+        items
+    }
+
     /// Returns an item for each of `names`, the one that is `current`
     /// checked, choosing it running `action` on its name.
     fn named_items(
@@ -856,9 +876,7 @@ impl<'state> MenuBuilder<'state> {
                 })
                 .collect(),
             MenuGenerator::WindowList => self.window_list(),
-            MenuGenerator::Styles => {
-                Self::named_items(&self.styles, self.current_style, Action::SetStyle)
-            }
+            MenuGenerator::Styles => self.style_items(),
             MenuGenerator::StyleOptions => Self::style_option_items(&self.style_options),
             MenuGenerator::Preferences => Preferences::new(self.settings).items(),
             MenuGenerator::Profiles => self.profile_items(),

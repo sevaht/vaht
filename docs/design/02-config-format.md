@@ -883,14 +883,16 @@ items = [
   - `submenu`;
   - `toggle` (a window state shown with a check mark);
   - `generate`: `styles` (the default, `default`, first and
-    a line under it if others follow), `style-options`, `preferences` (the
+    a line under it if others follow; the style in use is checked or, if it
+    has options, opens the `style-options` list as its submenu in place of
+    the check), `style-options`, `preferences` (the
     settings a person sets once and keeps whatever the style: titlebar
     buttons, the resize handle, opacity, the taskbar, menu icons, the snap
     picker and blur, each a checkbox or a choice, with Reset All to Defaults),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
     backlight), and `vaht`, vaht's own menu (Settings... and Outputs...,
-    the windows; Styles, Style Options and Preferences as submenus; Output
+    the windows; Styles and Preferences as submenus; Output
     Profiles (once there are any) and Brightness (with a backlight); vaht
     Command, Reload Config and Save Config; and Exit, each group under a line),
     the same wherever it is put;
@@ -1433,9 +1435,8 @@ height = "$bar"                    # `$name` inside text is the variable's text
   default style has its two global checkboxes loose (Text Outlines, checked as
   it is on, and Softer Gradient Shading) and groups the rest by the part of the
   look they are for (Taskbar, Focused windows, Unfocused windows, Menus) and
-  Sizes. The built-in menu has an
-  Appearance submenu (the styles, then this list inline); the list ends with
-  "Reset all to defaults".
+  Sizes. The `styles` list opens this list from the style in use, as its
+  submenu; the list ends with "Reset all to defaults".
 - A choice that does not exist, or cannot be read, is noted as a problem
   (against its own file) and the option's default is used. Options are listed
   sorted by name, each with its default choice first.

@@ -738,7 +738,10 @@ mod tests {
     use smithay::utils::Rectangle;
 
     use super::*;
-    use crate::config::{Action, Command, Config, InferredIcon, Menus};
+    use std::collections::BTreeMap;
+
+    use crate::config::options::ListedOption;
+    use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, Menus};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
 
     /// A 1920 × 1080 output.
@@ -1161,6 +1164,59 @@ mod tests {
         assert_eq!(with_icons, ["Settings...", "Outputs..."]);
     }
 
+    /// Returns the `styles` list for `dark` and `light`, `current` in use,
+    /// its options `options`, as text.
+    fn styles_as_text(current: &str, options: Vec<ListedOption>) -> Vec<String> {
+        let config = Config::built_in();
+        let output = OutputArea {
+            whole: bounds(),
+            usable: bounds(),
+        };
+        let manager = WindowManager::new(
+            &config.settings,
+            OutputAreas::new(output, Vec::new()),
+            config.style.metrics(),
+        );
+        let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
+            .with_styles(vec!["dark".to_owned(), "light".to_owned()], Some(current))
+            .with_style_options(options);
+        let definition: MenuDefinition =
+            toml::from_str("items = [{ generate = \"styles\" }]").expect("a menu");
+        let model = builder.build_printed(&definition);
+        let Some(MenuItem::Submenu { menu: styles, .. }) = model.items.first() else {
+            panic!("the list is a submenu: {model:?}");
+        };
+        styles
+            .items
+            .iter()
+            .map(|item| match item {
+                MenuItem::Choice { label, mark, .. } => {
+                    format!("{}{label}", if *mark == Some(true) { "*" } else { "" })
+                }
+                MenuItem::Submenu { label, .. } => format!("{label}>"),
+                MenuItem::Inert { label } => format!("({label})"),
+                MenuItem::Separator => "-".to_owned(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_style_in_use_opens_its_options_in_place_of_a_check_if_it_has_any() {
+        assert_eq!(styles_as_text("dark", Vec::new()), ["*dark", "light"]);
+        let palette = ListedOption {
+            name: "palette".to_owned(),
+            label: None,
+            checkbox: None,
+            checked: None,
+            group: None,
+            default: "blue".to_owned(),
+            chosen: "blue".to_owned(),
+            choices: vec!["blue".to_owned(), "green".to_owned()],
+            groups: BTreeMap::new(),
+        };
+        assert_eq!(styles_as_text("light", vec![palette]), ["dark", "light>"]);
+    }
+
     #[test]
     fn the_root_menus_vaht_submenu_is_generated() {
         let text = vaht_menu_as_text(OutputChoices::default());
@@ -1169,9 +1225,9 @@ mod tests {
         let labels: Vec<&str> = text.iter().map(String::as_str).collect();
         assert_eq!(labels[..3], ["Settings...", "Outputs...", "-"]);
         assert!(labels[3].starts_with("Styles["), "{labels:?}");
-        assert!(labels[5].starts_with("Preferences["), "{labels:?}");
+        assert!(labels[4].starts_with("Preferences["), "{labels:?}");
         assert_eq!(
-            labels[6..],
+            labels[5..],
             [
                 "-",
                 "vaht Command",
@@ -1213,7 +1269,7 @@ mod tests {
         });
         // Below the look, in a group of their own.
         assert_eq!(
-            text[6..9],
+            text[5..8],
             [
                 "-",
                 "Output Profiles[desk,*office,-,Unavailable[(tv),(lone)]]",
