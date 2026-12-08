@@ -58,18 +58,12 @@ impl SettingChange {
         Self::new(&["style"], &toml::Value::String(name.to_owned()))
     }
 
-    /// Returns the change of the choice of the style's option `option` to
-    /// `choice`.
-    pub(crate) fn style_option(option: &str, choice: &str) -> Self {
-        Self::new(
-            &["style_options", option],
-            &toml::Value::String(choice.to_owned()),
-        )
-    }
-
-    /// Returns whether the change is of a choice of a style's option.
-    pub(crate) fn is_style_option(&self) -> bool {
-        self.key.first().is_some_and(|part| part == "style_options")
+    /// Returns whether the change is of a look other than by naming the
+    /// common style: of a style's option, or of an output's look.
+    pub(crate) fn is_of_look(&self) -> bool {
+        self.key
+            .first()
+            .is_some_and(|part| part == "style_options" || part == "outputs")
     }
 
     /// Returns whether the change is of `key`, its parts.

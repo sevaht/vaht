@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::common::{EXECUTABLE, run};
-use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR};
+use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys};
 
 /// Settings that choose the style `mine`.
 const SETTINGS: &str = "style = \"mine\"\n";
@@ -320,5 +320,70 @@ fn an_output_with_a_style_of_its_own_gives_it_to_the_windows_on_it() {
         titlebar(&mut client, "HEADLESS-1"),
         ([0xff, 0x00, 0xff], 30),
         "and back"
+    );
+}
+
+#[test]
+fn an_output_can_be_given_a_look_of_its_own_in_place_and_it_can_be_saved() {
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[
+            ("settings.toml", SETTINGS.as_bytes()),
+            ("styles/mine.toml", style("#ff00ff", 30, 1).as_bytes()),
+            ("styles/other.toml", style("#00ffff", 18, 1).as_bytes()),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    run(
+        &vaht,
+        &["set-setting", "outputs.HEADLESS-1.style", "\"other\""],
+    );
+    assert_eq!(
+        titlebar_above_content(&client.screenshot_of("HEADLESS-1"), [0, 0, 0]),
+        ([0x00, 0xff, 0xff], 18)
+    );
+    run(&vaht, &["save-settings"]);
+    let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the settings");
+    assert!(
+        saved.contains("[outputs.HEADLESS-1]") && saved.contains("style = \"other\""),
+        "{saved}"
+    );
+    run(&vaht, &["unset-setting", "outputs.HEADLESS-1"]);
+    assert_eq!(
+        titlebar_above_content(&client.screenshot_of("HEADLESS-1"), [0, 0, 0]),
+        ([0xff, 0x00, 0xff], 30),
+        "the common look again"
+    );
+}
+
+#[test]
+fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[
+            ("settings.toml", SETTINGS.as_bytes()),
+            ("styles/mine.toml", style("#ff00ff", 30, 1).as_bytes()),
+            (
+                "menus.toml",
+                b"[menu.looks]\nitems = [{ generate = \"styles\" }]\n",
+            ),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    run(&vaht, &["custom-menu", "looks"]);
+    // Into the Styles submenu, whose first item is the check box.
+    for key in [keys::DOWN, keys::RIGHT, keys::DOWN, keys::ENTER] {
+        client.type_chord(&[key]);
+    }
+    run(&vaht, &["save-settings"]);
+    let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the settings");
+    assert!(
+        saved.contains("HEADLESS-1 = { style = \"mine\" }"),
+        "{saved}"
     );
 }

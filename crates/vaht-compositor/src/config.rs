@@ -47,7 +47,7 @@ pub(crate) use self::command::{
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
 };
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
-pub(crate) use self::looks::{LookChoice, LookId, Looks};
+pub(crate) use self::looks::{LookChoice, LookId, LookScope, Looks};
 pub(crate) use self::matcher::WindowMatcher;
 pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,

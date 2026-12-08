@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 use vaht_ui::Style;
 
+use super::SettingChange;
+
 /// A style and the choices of its options, as a configuration names them.
 #[derive(
     Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
@@ -20,6 +22,7 @@ pub(crate) struct LookChoice {
     pub(crate) style: Option<String>,
     /// The choice made of each option the style declares; one left out has
     /// its default choice.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) style_options: BTreeMap<String, String>,
 }
 
@@ -27,6 +30,67 @@ impl LookChoice {
     /// Returns the name of the style chosen.
     pub(crate) fn name(&self) -> &str {
         self.style.as_deref().unwrap_or(Style::DEFAULT_NAME)
+    }
+}
+
+/// What a change of look is for.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum LookScope {
+    /// Every output without a look of its own.
+    #[default]
+    EveryOutput,
+    /// The output with this connector, which has one.
+    Output(String),
+}
+
+impl LookScope {
+    /// Returns the change giving the output `connector` a look of its own,
+    /// at first `look`.
+    pub(crate) fn own(connector: &str, look: &LookChoice) -> SettingChange {
+        let complete = LookChoice {
+            style: Some(look.name().to_owned()),
+            style_options: look.style_options.clone(),
+        };
+        let value = toml::Value::try_from(complete).expect("a look is a table of strings");
+        SettingChange::set(Self::Output(connector.to_owned()).key(&[]), &value)
+    }
+
+    /// Returns the change taking the output `connector`'s own look away.
+    pub(crate) fn shared(connector: &str) -> SettingChange {
+        SettingChange::unset(Self::Output(connector.to_owned()).key(&[]))
+    }
+
+    /// Returns the change of the style to `name`.
+    pub(crate) fn style(&self, name: &str) -> SettingChange {
+        SettingChange::set(self.key(&["style"]), &toml::Value::String(name.to_owned()))
+    }
+
+    /// Returns the change of the choice of the style's option `option` to
+    /// `choice`.
+    pub(crate) fn style_option(&self, option: &str, choice: &str) -> SettingChange {
+        SettingChange::set(
+            self.key(&["style_options", option]),
+            &toml::Value::String(choice.to_owned()),
+        )
+    }
+
+    /// Returns the change putting every option back to its default.
+    pub(crate) fn reset_options(&self) -> SettingChange {
+        SettingChange::unset(self.key(&["style_options"]))
+    }
+
+    /// Returns the setting's key, `rest` being its parts within a look.
+    fn key(&self, rest: &[&str]) -> Vec<String> {
+        let output = match self {
+            Self::EveryOutput => None,
+            Self::Output(connector) => Some(["outputs", connector.as_str()]),
+        };
+        output
+            .into_iter()
+            .flatten()
+            .chain(rest.iter().copied())
+            .map(str::to_owned)
+            .collect()
     }
 }
 

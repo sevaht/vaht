@@ -18,6 +18,7 @@ mod content;
 mod model;
 mod pipe;
 mod preferences;
+mod styles;
 
 use std::time::Duration;
 
@@ -28,6 +29,7 @@ use vaht_ui::{Panel, Style, Typesetter};
 pub(crate) use self::content::{MenuContent, MenuGeometry};
 pub(crate) use self::model::{MenuBuilder, MenuChoice, MenuItem, MenuModel, OutputChoices};
 pub(crate) use self::pipe::{PipeRead, parse_printed};
+pub(crate) use self::styles::StyleChoices;
 use crate::Compositor;
 use crate::config::{MenuRequest, MenuSearch};
 use crate::event_loop_handles::EventLoopHandles;
@@ -745,6 +747,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
+    use crate::config::LookChoice;
     use crate::config::options::ListedOption;
     use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, Menus};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
@@ -1168,8 +1171,15 @@ mod tests {
         };
         let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
-            .with_styles(vec!["dark".to_owned(), "light".to_owned()], Some(current))
-            .with_style_options(options);
+            .with_styles(StyleChoices {
+                names: vec!["dark".to_owned(), "light".to_owned()],
+                look: LookChoice {
+                    style: Some(current.to_owned()),
+                    ..LookChoice::default()
+                },
+                options,
+                ..StyleChoices::default()
+            });
         let definition: MenuDefinition =
             toml::from_str("items = [{ generate = \"styles\" }]").expect("a menu");
         let model = builder.build_printed(&definition);

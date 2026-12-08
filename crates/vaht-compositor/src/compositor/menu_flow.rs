@@ -8,14 +8,15 @@ use smithay::utils::{Logical, Point};
 use vaht_ui::style::MenuMetrics;
 
 use super::Compositor;
+use crate::config::options::OptionLibrary;
 use crate::config::{
-    InferredIcon, LookId, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
+    InferredIcon, LookId, LookScope, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::menu::{
     MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuSnapshot, OutputChoices, PipeRead,
-    parse_printed,
+    StyleChoices, parse_printed,
 };
 use crate::tray::TrayMenu;
 use crate::window_manager::WindowId;
@@ -87,7 +88,8 @@ impl Compositor {
         at: Point<i32, Logical>,
     ) -> bool {
         let window = window.or_else(|| self.window_manager.focused());
-        let model = self.with_menu_builder(window, (&[], &[]), |builder| match request {
+        let subject = (window, at.to_f64());
+        let model = self.with_menu_builder(subject, (&[], &[]), |builder| match request {
             MenuRequest::Root => builder.build(Menus::ROOT),
             MenuRequest::Window => window.and_then(|_| builder.build(Menus::WINDOW)),
             MenuRequest::Workspace => builder.build(Menus::WORKSPACE),
@@ -114,17 +116,39 @@ impl Compositor {
         true
     }
 
-    /// Runs `build` with a builder of menus about `window`, as the
-    /// configuration and vaht's state make them, with the icons
+    /// Returns what the style lists of a menu at `at` show.
+    fn style_choices_at(&self, at: Point<f64, Logical>) -> StyleChoices {
+        let directory = self.config_state.source.directory();
+        let settings = &self.config.settings;
+        let connector = self
+            .outputs
+            .at(at)
+            .unwrap_or_else(|| self.outputs.primary())
+            .name();
+        let own = settings.outputs.get(&connector);
+        StyleChoices {
+            names: StyleFile::available(directory),
+            look: own.cloned().unwrap_or_else(|| settings.common_look()),
+            options: OptionLibrary::new(directory).listed(self.config.looks.on(&connector)),
+            scope: own.map_or(LookScope::EveryOutput, |_| {
+                LookScope::Output(connector.clone())
+            }),
+            output: (own.is_some() || self.outputs.others().next().is_some()).then_some(connector),
+        }
+    }
+
+    /// Runs `build` with a builder of menus about `window`, shown at `at`, as
+    /// the configuration and vaht's state make them, with the icons
     /// `menus.toml` and `extra_icons` name found.
     pub(crate) fn with_menu_builder<T>(
         &mut self,
-        window: Option<WindowId>,
+        (window, at): (Option<WindowId>, Point<f64, Logical>),
         extra_icons: (&[&str], &[InferredIcon]),
         build: impl FnOnce(&MenuBuilder<'_>) -> T,
     ) -> T {
-        let icons = self.window_icons_for_menus();
-        let named_icons = self.named_icons_for_menus(extra_icons);
+        let icons = self.window_icons_for_menus(at);
+        let named_icons = self.named_icons_for_menus(extra_icons, at);
+        let styles = self.style_choices_at(at);
         let builder = MenuBuilder::new(
             &self.config.menus,
             &self.config.settings,
@@ -132,24 +156,7 @@ impl Compositor {
             window,
         )
         .with_named_icons(named_icons)
-        .with_styles(
-            StyleFile::available(self.config_state.source.directory()),
-            Some(
-                self.config
-                    .settings
-                    .style
-                    .as_deref()
-                    .unwrap_or(vaht_ui::Style::DEFAULT_NAME),
-            ),
-        )
-        .with_style_options(
-            crate::config::options::OptionLibrary::new(self.config_state.source.directory())
-                .listed(
-                    self.config
-                        .looks
-                        .style(self.look_at(self.pointer_location())),
-                ),
-        )
+        .with_styles(styles)
         .with_window_icons(icons)
         .with_outputs({
             let (profiles, unavailable) = self.outputs.profile_availability(&self.config.outputs);
@@ -219,7 +226,8 @@ impl Compositor {
                     .filter_map(MenuEntry::inferred_icon)
                     .collect();
                 let window = self.menus.opened_for();
-                self.with_menu_builder(window, (&icons, &inferred), |builder| {
+                let subject = (window, self.menus.bounds().loc.to_f64());
+                self.with_menu_builder(subject, (&icons, &inferred), |builder| {
                     builder.build_printed(&definition)
                 })
             }
@@ -252,19 +260,21 @@ impl Compositor {
         self.look_at(self.menus.bounds().loc.to_f64())
     }
 
-    /// Returns the sizes of menus on the output the pointer is on.
-    fn menu_metrics_at_pointer(&self) -> MenuMetrics {
-        let look = self.look_at(self.pointer_location());
-        self.config.looks.style(look).metrics().menu
+    /// Returns the sizes of menus on the output at `point`.
+    fn menu_metrics_at(&self, point: Point<f64, Logical>) -> MenuMetrics {
+        self.config.looks.style(self.look_at(point)).metrics().menu
     }
 
     /// Returns each placed window's icon at the size a menu item shows it;
     /// none if the settings want no icons in menus.
-    pub(crate) fn window_icons_for_menus(&mut self) -> HashMap<WindowId, vaht_ui::Icon> {
+    pub(crate) fn window_icons_for_menus(
+        &mut self,
+        at: Point<f64, Logical>,
+    ) -> HashMap<WindowId, vaht_ui::Icon> {
         if !self.config.settings.menus.icons || !self.config.settings.menus.window_icons {
             return HashMap::new();
         }
-        let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at_pointer().item_height);
+        let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at(at).item_height);
         self.window_manager
             .windows_top_down()
             .filter_map(|window| Some((window.id(), window.icon_in(&mut self.icons, size)?)))
@@ -278,11 +288,12 @@ impl Compositor {
     pub(crate) fn named_icons_for_menus(
         &mut self,
         (extra, extra_inferred): (&[&str], &[InferredIcon]),
+        at: Point<f64, Logical>,
     ) -> HashMap<String, vaht_ui::Icon> {
         if !self.config.settings.menus.icons {
             return HashMap::new();
         }
-        let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at_pointer().item_height);
+        let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at(at).item_height);
         let directory = self.config_state.source.directory();
         let mut found: HashMap<String, vaht_ui::Icon> = self
             .config

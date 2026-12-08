@@ -7,14 +7,14 @@
 //! read the window's state, and generated lists read the workspaces and
 //! windows. The model knows nothing of how it is drawn.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use super::preferences::Preferences;
+use super::styles::StyleChoices;
 use crate::backlight::BrightnessChange;
-use crate::config::options::ListedOption;
 use crate::config::{
-    Action, Command, InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, SettingChange,
-    Settings, WindowManagerAction, WindowToggle,
+    Action, Command, InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, Settings,
+    WindowManagerAction, WindowToggle,
 };
 use crate::input_emulation::EmulatingClientId;
 use crate::tray::{TrayItemKey, TrayMenu, TrayMenuEntry};
@@ -193,7 +193,7 @@ impl MenuChoice {
         matches!(command, Command::Run(Action::SetStyle(_)))
             || matches!(
                 command,
-                Command::Run(Action::SetSetting(change)) if change.is_style_option()
+                Command::Run(Action::SetSetting(change)) if change.is_of_look()
             )
             || Preferences::keeps_menus_open(command)
     }
@@ -208,14 +208,10 @@ pub(crate) struct MenuBuilder<'state> {
     window_manager: &'state WindowManager,
     /// The window the menu is about (the window menu's), if any.
     window: Option<WindowId>,
-    /// The styles there are, for the `styles` list.
-    styles: Vec<String>,
-    /// The style in use.
-    current_style: Option<&'state str>,
+    /// What the `styles` and `style-options` lists show.
+    styles: StyleChoices,
     /// The settings in effect, for the `preferences` list.
     settings: &'state Settings,
-    /// The options of the style in use, for the `style-options` list.
-    style_options: Vec<ListedOption>,
     /// Each window's icon, for lists of windows that show them.
     window_icons: HashMap<WindowId, vaht_ui::Icon>,
     /// The icons `menus.toml` names, by the name written, those found.
@@ -269,9 +265,7 @@ impl<'state> MenuBuilder<'state> {
             settings,
             window_manager,
             window,
-            styles: Vec::new(),
-            current_style: None,
-            style_options: Vec::new(),
+            styles: StyleChoices::default(),
             window_icons: HashMap::new(),
             named_icons: HashMap::new(),
             outputs: OutputChoices::default(),
@@ -300,19 +294,11 @@ impl<'state> MenuBuilder<'state> {
         self
     }
 
-    /// Returns the builder listing `styles` in the `styles` list, `current`
-    /// checked.
+    /// Returns the builder showing `styles` in the `styles` and
+    /// `style-options` lists.
     #[must_use]
-    pub(crate) fn with_styles(mut self, styles: Vec<String>, current: Option<&'state str>) -> Self {
+    pub(crate) fn with_styles(mut self, styles: StyleChoices) -> Self {
         self.styles = styles;
-        self.current_style = current;
-        self
-    }
-
-    /// Returns the builder listing `options` in the `style-options` list.
-    #[must_use]
-    pub(crate) fn with_style_options(mut self, options: Vec<ListedOption>) -> Self {
-        self.style_options = options;
         self
     }
 
@@ -462,17 +448,6 @@ impl<'state> MenuBuilder<'state> {
         })
     }
 
-    /// Returns the choice of `option` that setting it to `choice` makes.
-    fn option_choice(option: &ListedOption, choice: &str) -> MenuChoice {
-        MenuChoice::Run {
-            command: Command::Run(Action::SetSetting(SettingChange::style_option(
-                &option.name,
-                choice,
-            ))),
-            window: None,
-        }
-    }
-
     /// Returns a submenu titled `title` of `items`.
     pub(super) fn submenu_of(title: &str, items: Vec<MenuItem>) -> MenuItem {
         MenuItem::Submenu {
@@ -484,130 +459,6 @@ impl<'state> MenuBuilder<'state> {
             icon: None,
             pipe: None,
         }
-    }
-
-    /// Returns `option` as a checkbox, if it says what to call one and has
-    /// two choices: checked when the one that is not the default is chosen.
-    fn option_checkbox(option: &ListedOption) -> Option<MenuItem> {
-        let label = option.checkbox.clone()?;
-        let [first, second] = option.choices.as_slice() else {
-            return None;
-        };
-        // Checked is the choice the style names, else the one that is not the
-        // default.
-        let checked = option.checked.as_ref().unwrap_or_else(|| {
-            if *first == option.default {
-                second
-            } else {
-                first
-            }
-        });
-        let unchecked = if checked == first { second } else { first };
-        let is_checked = option.chosen == *checked;
-        Some(MenuItem::Choice {
-            label,
-            choice: Self::option_choice(option, if is_checked { unchecked } else { checked }),
-            mark: Some(is_checked),
-            icon: None,
-        })
-    }
-
-    /// Returns `option` as a submenu of its choices, the one in effect checked.
-    ///
-    /// The default is first, a line under it, then the choices in no group,
-    /// then a submenu for each group.
-    fn option_submenu(option: &ListedOption) -> MenuItem {
-        let item_of = |choice: &String| MenuItem::Choice {
-            label: vaht_ipc::choice_title(choice),
-            choice: Self::option_choice(option, choice),
-            mark: Some(*choice == option.chosen),
-            icon: None,
-        };
-        let mut choices: Vec<MenuItem> = Vec::new();
-        let mut grouped: BTreeMap<&str, Vec<MenuItem>> = BTreeMap::new();
-        for choice in &option.choices {
-            match option.groups.get(choice) {
-                Some(group) if *choice != option.default => {
-                    grouped.entry(group).or_default().push(item_of(choice));
-                }
-                _ => choices.push(item_of(choice)),
-            }
-        }
-        choices.extend(
-            grouped
-                .into_iter()
-                .map(|(group, items)| Self::submenu_of(group, items)),
-        );
-        if choices.len() > 1 {
-            choices.insert(1, MenuItem::Separator);
-        }
-        Self::submenu_of(option.title(), choices)
-    }
-
-    /// Puts `item` in the group called `group`, which is made last if new.
-    fn add_to_group<'name>(
-        grouped: &mut Vec<(&'name str, Vec<MenuItem>)>,
-        group: &'name str,
-        item: MenuItem,
-    ) {
-        if let Some((_, items)) = grouped.iter_mut().find(|(known, _)| *known == group) {
-            items.push(item);
-        } else {
-            grouped.push((group, vec![item]));
-        }
-    }
-
-    /// Returns the `style-options` list.
-    ///
-    /// It has a checkbox for each option that has two choices and a label for
-    /// it and no group (each its own, so checking one never changes another),
-    /// then a submenu for each of the other options, and one for each group,
-    /// which holds its options (checkboxes among them), then an item putting
-    /// every option back to its default.
-    fn style_option_items(options: &[ListedOption]) -> Vec<MenuItem> {
-        if options.is_empty() {
-            return vec![MenuItem::Inert {
-                label: "(this style has no options)".to_owned(),
-            }];
-        }
-        let mut items = Vec::new();
-        let mut plain: Vec<MenuItem> = Vec::new();
-        // The groups in the order their first options come in.
-        let mut grouped: Vec<(&str, Vec<MenuItem>)> = Vec::new();
-        for option in options {
-            // A checkbox is in its group's submenu, if it has a group, else
-            // loose at the top.
-            match (Self::option_checkbox(option), &option.group) {
-                (Some(item), None) => items.push(item),
-                (Some(item), Some(group)) => Self::add_to_group(&mut grouped, group, item),
-                (None, Some(group)) => {
-                    Self::add_to_group(&mut grouped, group, Self::option_submenu(option));
-                }
-                (None, None) => plain.push(Self::option_submenu(option)),
-            }
-        }
-        plain.extend(
-            grouped
-                .into_iter()
-                .map(|(group, submenus)| Self::submenu_of(group, submenus)),
-        );
-        if !items.is_empty() && !plain.is_empty() {
-            items.push(MenuItem::Separator);
-        }
-        items.extend(plain);
-        items.push(MenuItem::Separator);
-        items.push(MenuItem::Choice {
-            label: "Reset all to defaults".to_owned(),
-            choice: MenuChoice::Run {
-                command: Command::Run(Action::SetSetting(SettingChange::unset(vec![
-                    "style_options".to_owned(),
-                ]))),
-                window: None,
-            },
-            mark: None,
-            icon: None,
-        });
-        items
     }
 
     /// Returns the item running `action`, labeled `label`.
@@ -789,33 +640,12 @@ impl<'state> MenuBuilder<'state> {
             .collect()
     }
 
-    /// Returns the `styles` list: an item choosing each style, the one in use
-    /// checked, or, if it has options, opening a submenu of them in place of
-    /// the check.
-    fn style_items(&self) -> Vec<MenuItem> {
-        let mut items = Self::named_items(&self.styles, self.current_style, Action::SetStyle);
-        if self.style_options.is_empty() {
-            return items;
-        }
-        for item in &mut items {
-            if let MenuItem::Choice {
-                label,
-                mark: Some(true),
-                ..
-            } = item
-            {
-                *item = Self::submenu_of(label, Self::style_option_items(&self.style_options));
-            }
-        }
-        items
-    }
-
     /// Returns an item for each of `names`, the one that is `current`
     /// checked, choosing it running `action` on its name.
-    fn named_items(
+    pub(super) fn named_items(
         names: &[String],
         current: Option<&str>,
-        action: fn(String) -> Action,
+        action: impl Fn(String) -> Action,
     ) -> Vec<MenuItem> {
         let mut items: Vec<MenuItem> = names
             .iter()
@@ -876,8 +706,8 @@ impl<'state> MenuBuilder<'state> {
                 })
                 .collect(),
             MenuGenerator::WindowList => self.window_list(),
-            MenuGenerator::Styles => self.style_items(),
-            MenuGenerator::StyleOptions => Self::style_option_items(&self.style_options),
+            MenuGenerator::Styles => self.styles.styles(),
+            MenuGenerator::StyleOptions => self.styles.options(),
             MenuGenerator::Preferences => Preferences::new(self.settings).items(),
             MenuGenerator::Profiles => self.profile_items(),
             MenuGenerator::Outputs => self.output_items(),
@@ -1003,258 +833,6 @@ mod tests {
             labels(&["a", "b"]),
             [named("a"), named("b")],
             "no default listed"
-        );
-    }
-
-    #[test]
-    fn the_style_options_list_has_a_submenu_for_each_option_with_the_choice_checked() {
-        use crate::config::options::ListedOption;
-        let option = ListedOption {
-            name: "scheme".to_owned(),
-            label: Some("Color scheme".to_owned()),
-            checkbox: None,
-            checked: None,
-            group: None,
-            default: "graphite".to_owned(),
-            chosen: "blue".to_owned(),
-            choices: vec!["graphite".to_owned(), "blue".to_owned()],
-            groups: BTreeMap::new(),
-        };
-        let items = MenuBuilder::style_option_items(&[option]);
-        let [
-            MenuItem::Submenu { label, menu, .. },
-            MenuItem::Separator,
-            MenuItem::Choice { label: reset, .. },
-        ] = items.as_slice()
-        else {
-            panic!("one submenu, a line, a reset: {items:?}");
-        };
-        assert_eq!(reset, "Reset all to defaults");
-        assert!(
-            matches!(items[2], MenuItem::Choice {
-                choice: MenuChoice::Run { command: Command::Run(Action::SetSetting(ref change)), .. },
-                ..
-            } if change.is_style_option()),
-            "the reset changes the options, so the menu stays open"
-        );
-        assert!(
-            matches!(menu.items[1], MenuItem::Separator),
-            "a line under the default choice"
-        );
-        assert_eq!(label, "Color scheme");
-        let marks: Vec<(String, Option<bool>)> = menu
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                MenuItem::Choice { label, mark, .. } => Some((label.clone(), *mark)),
-                MenuItem::Submenu { .. } | MenuItem::Inert { .. } | MenuItem::Separator => None,
-            })
-            .collect();
-        assert_eq!(
-            marks,
-            [
-                ("graphite".to_owned(), Some(false)),
-                ("blue".to_owned(), Some(true))
-            ]
-        );
-    }
-
-    #[test]
-    fn choices_that_say_their_group_are_listed_in_submenus_after_the_default() {
-        use crate::config::options::ListedOption;
-        let names = ["graphite", "blue", "teal", "red", "plain"];
-        let option = ListedOption {
-            name: "palette".to_owned(),
-            label: None,
-            checkbox: None,
-            checked: None,
-            group: None,
-            default: "graphite".to_owned(),
-            chosen: "teal".to_owned(),
-            choices: names.iter().map(|name| (*name).to_owned()).collect(),
-            groups: [
-                ("graphite", "Neutral"),
-                ("blue", "Blues"),
-                ("teal", "Blues"),
-                ("red", "Reds"),
-            ]
-            .into_iter()
-            .map(|(choice, group)| (choice.to_owned(), group.to_owned()))
-            .collect(),
-        };
-        let items = MenuBuilder::style_option_items(&[option]);
-        let MenuItem::Submenu { menu, .. } = &items[0] else {
-            panic!("the option: {items:?}");
-        };
-        let labels: Vec<String> = menu
-            .items
-            .iter()
-            .map(|item| match item {
-                MenuItem::Choice { label, .. } | MenuItem::Submenu { label, .. } => label.clone(),
-                MenuItem::Separator => "-".to_owned(),
-                MenuItem::Inert { .. } => "?".to_owned(),
-            })
-            .collect();
-        assert_eq!(
-            labels,
-            ["graphite", "-", "plain", "Blues", "Reds"],
-            "the default, a line, what has no group, then the groups; the default stays first \
-             though it names a group"
-        );
-        let MenuItem::Submenu { menu: blues, .. } = &menu.items[3] else {
-            panic!("a group");
-        };
-        assert!(
-            matches!(&blues.items[1], MenuItem::Choice { label, mark: Some(true), .. } if label == "teal"),
-            "the chosen choice is checked inside its group: {:?}",
-            blues.items
-        );
-    }
-
-    #[test]
-    fn two_choice_options_with_a_label_are_independent_checkboxes_and_the_rest_are_grouped() {
-        use crate::config::options::ListedOption;
-        let option =
-            |name: &str, checkbox: Option<&str>, group: Option<&str>, chosen: &str| ListedOption {
-                name: name.to_owned(),
-                label: None,
-                checkbox: checkbox.map(str::to_owned),
-                checked: None,
-                group: group.map(str::to_owned),
-                default: "a".to_owned(),
-                chosen: chosen.to_owned(),
-                choices: vec!["a".to_owned(), "b".to_owned()],
-                groups: BTreeMap::new(),
-            };
-        let items = MenuBuilder::style_option_items(&[
-            option("faces", Some("Flat faces"), None, "b"),
-            option("marks", Some("Classic marks"), None, "a"),
-            option("menu", None, None, "a"),
-            option("titlebar", None, Some("Sizes"), "a"),
-            option("taskbar", None, Some("Sizes"), "a"),
-        ]);
-        let shape: Vec<String> = items
-            .iter()
-            .map(|item| match item {
-                MenuItem::Choice { label, mark, .. } => format!(
-                    "[{}] {label}",
-                    match mark {
-                        Some(true) => "x",
-                        Some(false) => " ",
-                        None => "-",
-                    }
-                ),
-                MenuItem::Submenu { label, .. } => format!("{label} >"),
-                MenuItem::Separator => "----".to_owned(),
-                MenuItem::Inert { label } => label.clone(),
-            })
-            .collect();
-        assert_eq!(
-            shape,
-            [
-                "[x] Flat faces",
-                "[ ] Classic marks",
-                "----",
-                "menu >",
-                "Sizes >",
-                "----",
-                "[-] Reset all to defaults"
-            ],
-            "each checkbox has its own state; the sizes share a submenu"
-        );
-        // Checking one asks for its own option's other choice and no other.
-        let MenuItem::Choice { choice, .. } = &items[1] else {
-            panic!("a checkbox");
-        };
-        let MenuChoice::Run {
-            command: Command::Run(Action::SetSetting(change)),
-            ..
-        } = choice
-        else {
-            panic!("a setting");
-        };
-        assert_eq!(change.to_string(), "style_options.marks \"b\"");
-        // Unchecking one asks for the default.
-        let MenuItem::Choice { choice, .. } = &items[0] else {
-            panic!("a checkbox");
-        };
-        let MenuChoice::Run {
-            command: Command::Run(Action::SetSetting(change)),
-            ..
-        } = choice
-        else {
-            panic!("a setting");
-        };
-        assert_eq!(change.to_string(), "style_options.faces \"a\"");
-    }
-
-    #[test]
-    fn the_default_styles_options_make_a_short_organized_list() {
-        let style = vaht_ui::Style::built_in();
-        let listed: Vec<ListedOption> = style
-            .options()
-            .options
-            .iter()
-            .map(|option| ListedOption {
-                name: option.name.clone(),
-                label: option.label.clone(),
-                checkbox: option.checkbox.clone(),
-                checked: option.checked.clone(),
-                group: option.group.clone(),
-                default: option.default.clone(),
-                chosen: option.chosen.clone(),
-                choices: option.choices.clone(),
-                groups: option.groups.clone(),
-            })
-            .collect();
-        // The two global checkboxes are loose at the top; the parts are submenus.
-        let items = MenuBuilder::style_option_items(&listed);
-        let checkboxes_in = |group: &str| -> Vec<(String, Option<bool>)> {
-            let menu = items
-                .iter()
-                .find_map(|item| match item {
-                    MenuItem::Submenu { label, menu, .. } if label == group => Some(menu),
-                    MenuItem::Submenu { .. }
-                    | MenuItem::Choice { .. }
-                    | MenuItem::Inert { .. }
-                    | MenuItem::Separator => None,
-                })
-                .expect("the submenu");
-            menu.items
-                .iter()
-                .filter_map(|item| match item {
-                    MenuItem::Choice { label, mark, .. } => Some((label.clone(), *mark)),
-                    MenuItem::Submenu { .. } | MenuItem::Inert { .. } | MenuItem::Separator => None,
-                })
-                .collect()
-        };
-        assert_eq!(
-            checkboxes_in("Menus"),
-            [("Filled-in menu background".to_owned(), Some(false))]
-        );
-        let labels: Vec<String> = MenuBuilder::style_option_items(&listed)
-            .iter()
-            .map(|item| match item {
-                MenuItem::Choice { label, .. }
-                | MenuItem::Submenu { label, .. }
-                | MenuItem::Inert { label } => label.clone(),
-                MenuItem::Separator => "-".to_owned(),
-            })
-            .collect();
-        assert_eq!(
-            labels,
-            [
-                "Text Outlines",
-                "Softer Gradient Shading",
-                "-",
-                "Taskbar",
-                "Focused windows",
-                "Unfocused windows",
-                "Menus",
-                "Sizes",
-                "-",
-                "Reset all to defaults"
-            ]
         );
     }
 }

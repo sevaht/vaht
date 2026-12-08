@@ -1389,6 +1389,12 @@ its colors: its content stays where it is while its frame changes around it,
 and a maximized or tiled window is fitted again. vaht's dialogs, which are
 separate programs, use the common style.
 
+With several outputs, the `styles` list begins with an "Only this monitor"
+check box for the output the menu is on. Checking it copies the look in
+effect to `[outputs.<connector>]`, and the list's choices and options then
+change that output's; unchecking it takes its own look away. Like any menu
+choice, both are changes in place until `save-settings`.
+
 Each distinct choice is read once, when the configuration is applied
 (`config/looks.rs`); each output's area carries its look's identity and sizes
 (`OutputArea::look`), which a window keeps while it is there.

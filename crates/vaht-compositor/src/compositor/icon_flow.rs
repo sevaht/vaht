@@ -84,6 +84,6 @@ impl Compositor {
     /// there when a menu opens: a menu is made with the icons found by
     /// then.
     pub(crate) fn warm_menu_icons(&mut self) {
-        self.named_icons_for_menus((&[], &[]));
+        self.named_icons_for_menus((&[], &[]), self.pointer_location());
     }
 }
