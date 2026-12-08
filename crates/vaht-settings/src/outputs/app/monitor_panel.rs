@@ -137,12 +137,14 @@ impl<L: Link> OutputsApp<L> {
             egui::ComboBox::from_id_salt("resolution")
                 .selected_text(resolution.map_or_else(String::new, Self::resolution_name))
                 .show_ui(ui, |ui| {
+                    let recommended = monitor.recommended_resolution();
                     for offered in monitor.resolutions() {
                         let is_current = resolution == Some(offered);
-                        if ui
-                            .selectable_label(is_current, Self::resolution_name(offered))
-                            .clicked()
-                        {
+                        let name = Self::recommended(
+                            Self::resolution_name(offered),
+                            recommended == Some(offered),
+                        );
+                        if ui.selectable_label(is_current, name).clicked() {
                             arrangement.set_resolution(connector, offered);
                         }
                     }
@@ -157,12 +159,14 @@ impl<L: Link> OutputsApp<L> {
                     let Some(mode) = monitor.setup.mode else {
                         return;
                     };
+                    let recommended = monitor.recommended_rate([mode.width, mode.height]);
                     for offered in monitor.refresh_rates([mode.width, mode.height]) {
                         let is_current = rate == Some(offered);
-                        if ui
-                            .selectable_label(is_current, Self::rate_name(offered))
-                            .clicked()
-                        {
+                        let name = Self::recommended(
+                            Self::rate_name(offered),
+                            recommended == Some(offered),
+                        );
+                        if ui.selectable_label(is_current, name).clicked() {
                             arrangement.set_mode(
                                 connector,
                                 ModeDescription {
@@ -176,6 +180,15 @@ impl<L: Link> OutputsApp<L> {
                 .response
                 .labelled_by(label.id);
         });
+    }
+
+    /// Returns `name`, marked as what the monitor recommends if it is.
+    fn recommended(name: String, is_recommended: bool) -> String {
+        if is_recommended {
+            format!("{name} (recommended)")
+        } else {
+            name
+        }
     }
 
     /// Returns how a resolution is listed: `1920×1080`.

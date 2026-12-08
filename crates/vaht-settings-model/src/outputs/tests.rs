@@ -282,3 +282,28 @@ fn a_blank_audio_line_is_not_saved() {
     };
     assert_eq!(fields.audio, ["alsa_output"]);
 }
+
+#[test]
+fn the_resolution_the_monitor_prefers_comes_first_though_a_larger_one_is_offered() {
+    let mode = |width, height, refresh_millihertz| ModeDescription {
+        width,
+        height,
+        refresh_millihertz,
+    };
+    let mut television = output("A", 0, true);
+    television.modes = vec![
+        mode(4096, 2160, 29_970),
+        mode(3840, 2160, 60_000),
+        mode(3840, 2160, 29_970),
+        MODE,
+    ];
+    television.preferred_mode = Some(mode(3840, 2160, 60_000));
+    let arrangement = Arrangement::of(&[television]);
+    let monitor = arrangement.monitor("A").expect("A");
+    assert_eq!(
+        monitor.resolutions(),
+        [[3840, 2160], [4096, 2160], [1920, 1080]]
+    );
+    assert_eq!(monitor.recommended_rate([3840, 2160]), Some(60_000));
+    assert_eq!(monitor.recommended_rate([4096, 2160]), None);
+}

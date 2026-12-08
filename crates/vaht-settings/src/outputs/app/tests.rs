@@ -337,3 +337,12 @@ fn a_pattern_can_be_typed_and_a_blank_one_says_so() {
     harness.run();
     harness.get_by_label("type a regular expression; a blank line is not saved");
 }
+
+#[test]
+fn the_resolution_the_monitor_prefers_is_marked() {
+    let (mut app, _link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Resolution").click();
+    harness.run();
+    harness.get_by_label("1920×1080 (recommended)");
+}

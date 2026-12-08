@@ -45,8 +45,27 @@ impl Monitor {
         &self.setup.connector
     }
 
-    /// Returns the widths and heights its modes have, each once, the largest
-    /// first.
+    /// Returns the width and height the monitor says suit it best: its
+    /// panel's own, which a larger mode is cut or squeezed down to.
+    #[must_use]
+    pub fn recommended_resolution(&self) -> Option<[i32; 2]> {
+        self.description
+            .preferred_mode
+            .map(|mode| [mode.width, mode.height])
+    }
+
+    /// Returns the refresh rate the monitor says suits it best at
+    /// `resolution`, if it names one there.
+    #[must_use]
+    pub fn recommended_rate(&self, resolution: [i32; 2]) -> Option<i32> {
+        self.description
+            .preferred_mode
+            .filter(|mode| [mode.width, mode.height] == resolution)
+            .map(|mode| mode.refresh_millihertz)
+    }
+
+    /// Returns the widths and heights its modes have, each once: the
+    /// recommended one first, then the largest first.
     #[must_use]
     pub fn resolutions(&self) -> Vec<[i32; 2]> {
         let mut resolutions: Vec<[i32; 2]> = self
@@ -59,6 +78,14 @@ impl Monitor {
             std::cmp::Reverse((i64::from(width) * i64::from(height), width))
         });
         resolutions.dedup();
+        if let Some(recommended) = self.recommended_resolution()
+            && let Some(index) = resolutions
+                .iter()
+                .position(|&offered| offered == recommended)
+        {
+            let recommended = resolutions.remove(index);
+            resolutions.insert(0, recommended);
+        }
         resolutions
     }
 
