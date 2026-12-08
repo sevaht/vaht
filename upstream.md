@@ -254,9 +254,28 @@ earlier logs were rotated away, so those three are not known to be exits.
 `EINVAL`. Why the flip never completes is **unknown**. On the Dec 1 occurrence
 OBS, wdisplays and a video were running in the session.
 
-**To gather next time.** Does it need a client capturing? Does it happen when
-the compositor first waits for `frame_submitted` on every output? vaht now logs
-`a frame is still on its way to a monitor as vaht lets go of it` at exit.
+**Dec 7, 21:15 (driver 620.85.02).** The worst seen: after vaht had paused
+the device (issue 3's workaround, so smithay made no restore commit) and
+closed it, the kernel's own console restore timed out on heads 0, 1 and 2,
+then on all three again: about 21 s, every 3 s apart in `journalctl -k`, then
+the `__nv_drm_handle_flip_event` WARNING as the late events arrived. vaht sat
+inside the kernel all that time, still holding the session: the monitors
+showed the console, a video kept playing, and the keyboard reached nothing.
+vaht had logged `a frame is still on its way to a monitor` for DP-2, with
+HDMI-A-1 newly at 4096×2160 60 Hz in HDMI 2.0 mode. An exit that morning with
+a frame on its way to DP-2 too took 445 ms, so a pending flip is not enough
+by itself.
+
+**What vaht does.** At exit, before letting go, it tells the render thread to
+draw nothing more, waits for it to say so, then waits up to 500 ms for every
+frame on its way to land (`Compositor::land_frames`). Whether that avoids the
+timeouts is **not yet known**: the warning above now means a flip did not
+finish within 500 ms either.
+
+**To gather next time.** Does it need a client capturing, or a monitor in an
+HDMI 2.0 mode? Does it still happen with vaht's wait? The exit log says
+`a frame is still on its way to a monitor as vaht lets go of it` if a flip
+outlasted the wait.
 
 ---
 
@@ -527,3 +546,33 @@ blocks them again. In that instant a stop request ends vaht without its clean
 stop, and a child's exit goes unreaped until the next one. The end-to-end test
 `xwayland_does_not_inherit_the_signals_vaht_blocks` reads the mask of the
 running Xwayland.
+
+---
+
+## 16. smithay-clipboard: the worker thread aborts its program when the compositor goes
+
+- **Project:** smithay-clipboard 0.7.3 (through egui-winit), `src/state.rs`
+  and `src/worker.rs`.
+- **Status:** not filed; the first panic is not known.
+
+**Symptom.** `vaht-outputs` (and `vaht-displays` before the rename) left a core
+dump, SIGABRT, each of the three times it was open when vaht exited (Dec 7,
+16:40, 20:47 and 21:15). The thread that aborted is the clipboard worker
+(`smithay-clipboa`), in `panic_in_cleanup` from the drop of
+`smithay_clipboard::state::ClipboardSeatState`: a panic while unwinding from
+an earlier one, which Rust turns into an abort.
+
+**Cause (partly known).** `ClipboardSeatState::drop` releases the seat's
+keyboard and pointer, requests on a connection that may be gone. What panicked
+first is unknown: the program's error output goes to vaht, which was stopping
+and did not log it. Several `.unwrap()`s on seat state in the seat handlers
+(`new_capability`, `remove_capability`) are suspects if vaht changes or removes
+the seat as it stops.
+
+**To gather next time.** Run `vaht-outputs` from a terminal inside vaht, with
+`RUST_BACKTRACE=1`, and exit vaht with it focused: the first panic shows there.
+Exiting a headless vaht under the window (focused or not) did not reproduce it
+six times out of six; the window exits with status 1 there instead.
+
+**vaht.** Nothing yet: the window is gone either way, and the core dump is the
+only harm.

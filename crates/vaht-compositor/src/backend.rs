@@ -23,6 +23,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::Transform;
 use smithay::wayland::dmabuf::{DmabufFeedback, ImportNotifier};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
+use std::time::Duration;
 
 pub(crate) use self::drm::plan::{TopWindow, virtual_terminal};
 pub(crate) use self::drm::{DrmBackend, DrmRenderer};
@@ -481,7 +482,7 @@ impl Backend {
     }
 
     /// Has the render thread stall for `duration`, if there is one.
-    pub(crate) fn stall_render(&mut self, duration: std::time::Duration) -> bool {
+    pub(crate) fn stall_render(&mut self, duration: Duration) -> bool {
         match self {
             Self::Headless(backend) => {
                 backend.stall_render(duration);
@@ -499,6 +500,14 @@ impl Backend {
     pub(crate) fn prepare_to_let_go(&mut self) {
         if let Self::Drm(backend) = self {
             backend.prepare_to_let_go();
+        }
+    }
+
+    /// Draws nothing more, waiting up to `wait` for frames being drawn to be
+    /// sent: vaht is stopping.
+    pub(crate) fn stop_drawing(&mut self, wait: Duration) {
+        if let Self::Drm(backend) = self {
+            backend.stop_drawing(wait);
         }
     }
 

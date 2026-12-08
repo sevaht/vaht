@@ -466,6 +466,16 @@ impl DrmBackend {
         }
     }
 
+    /// Has the render thread draw nothing more, and waits up to `wait` for it
+    /// to say so: from then on, no frame sets out for a monitor.
+    pub(crate) fn stop_drawing(&mut self, wait: Duration) {
+        let (reply, answer) = mpsc::channel();
+        if self.thread.send(RenderRequest::StopDrawing(reply)) && answer.recv_timeout(wait).is_err()
+        {
+            tracing::warn!("the render thread did not say it stopped drawing");
+        }
+    }
+
     /// Gets the devices ready to be let go of at exit.
     pub(crate) fn prepare_to_let_go(&mut self) {
         self.thread.send(RenderRequest::PrepareToLetGo);

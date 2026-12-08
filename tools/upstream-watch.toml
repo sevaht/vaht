@@ -82,9 +82,9 @@ manual = "tools/upstream-watch --drm from a text console (it keeps the restore a
 [[issue]]
 id = 4
 title = "NVIDIA kernel driver: Flip event timeout at compositor exit"
-workaround = "none (issue 3's workaround avoids the commit that waits)"
-if_fixed = "nothing; note the driver version that fixed it"
-manual = "tools/upstream-watch --drm looks for it after a run, but it is intermittent: also journalctl -k | grep 'Flip event timeout' after ordinary exits; the driver recorded is 620.73.04 (nvidia-smi --query-gpu=driver_version --format=csv,noheader)"
+workaround = "Compositor::land_frames waits up to 500 ms at exit for flips on their way (not yet known to help); issue 3's workaround avoids smithay's own restore commit"
+if_fixed = "drop land_frames and RenderRequest::StopDrawing if exits no longer need them; note the driver version that fixed it"
+manual = "tools/upstream-watch --drm looks for it after a run, but it is intermittent: also journalctl -k | grep 'Flip event timeout' after ordinary exits; last seen with driver 620.85.02 (nvidia-smi --query-gpu=driver_version --format=csv,noheader)"
 
 [[issue]]
 id = 5
@@ -196,3 +196,17 @@ manual = "the end-to-end test xwayland_does_not_inherit_the_signals_vaht_blocks 
   repo = "Smithay/smithay"
   file = "src/xwayland/xserver.rs"
   present = 'unset the CLOEXEC flag from the sockets we need to pass'
+
+[[issue]]
+id = 16
+title = "smithay-clipboard: the worker thread aborts its program when the compositor goes"
+workaround = "none"
+if_fixed = "nothing to remove; delete the entry"
+manual = "exit vaht with vaht-outputs open and focused, then coredumpctl list: a SIGABRT from vaht-outputs is the problem"
+
+  [[issue.check]]
+  crate = "smithay-clipboard"
+  version = "0.7"
+  repo = "Smithay/smithay-clipboard"
+  file = "src/state.rs"
+  present = 'impl Drop for ClipboardSeatState \{\s*fn drop\(&mut self\) \{\s*if let Some\(keyboard\) = self\.keyboard\.take\(\)'

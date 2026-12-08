@@ -229,6 +229,9 @@ pub(crate) enum RenderRequest {
         /// The headsets.
         connectors: Vec<connector::Handle>,
     },
+    /// Draws nothing more: vaht is stopping. The sender is told once frames
+    /// being drawn are sent, so those on their way are all there will be.
+    StopDrawing(mpsc::Sender<()>),
     /// Gets the devices ready to be let go of for good.
     PrepareToLetGo,
     /// Stop.

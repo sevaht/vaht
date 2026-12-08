@@ -1039,6 +1039,11 @@ impl RenderWork for DrmGpu {
                 self.prepare_leases(node, &connectors);
             }
             RenderRequest::PrepareToLetGo => self.prepare_to_let_go(),
+            RenderRequest::StopDrawing(reply) => {
+                self.is_active = false;
+                // vaht waits on this only while it stops, and stops anyway.
+                let _ = reply.send(());
+            }
             RenderRequest::Stall(duration) => self.stall = Some(duration),
             RenderRequest::AddOutput { .. }
             | RenderRequest::RemoveOutput(_)

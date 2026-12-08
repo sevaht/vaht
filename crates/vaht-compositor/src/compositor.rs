@@ -389,7 +389,7 @@ impl Compositor {
         tracing::info!("stopping");
         tracing::debug!(resources = %compositor.ledger, "resources at exit");
         resources::log_process_usage("at exit");
-        let on_their_way = compositor.backend.outputs_with_frame_on_its_way();
+        let on_their_way = compositor.land_frames();
         if !on_their_way.is_empty() {
             tracing::warn!(
                 outputs = ?on_their_way,
@@ -509,6 +509,11 @@ impl Compositor {
     /// How long one wait for events lasts while vaht finishes before it
     /// stops: longer than a frame, which what is left may wait for.
     const QUIESCE_WAIT: Duration = Duration::from_millis(50);
+    /// The longest vaht waits at exit for frames on their way to land: many
+    /// refreshes even at 24 Hz.
+    const LANDING_WAIT: Duration = Duration::from_millis(500);
+    /// How often it looks whether they have.
+    const LANDING_POLL: Duration = Duration::from_millis(2);
 
     /// How many waits vaht finishes in before it gives up and says so.
     const QUIESCE_PASSES: usize = 20;
@@ -522,6 +527,30 @@ impl Compositor {
             .is_settled(self.ledger.count(ResourceKind::Client).live)
             && !self.due_later.after_clients_left
             && self.background_work() == 0
+    }
+
+    /// Draws nothing more, and waits a moment for the frames on their way to
+    /// reach their monitors; returns the outputs whose frame has not.
+    ///
+    /// On NVIDIA, an exit with a flip still pending once saw every display
+    /// head's commit time out, 3 s each, twice over: the monitors sat on the
+    /// console with vaht holding the keyboard for 20 s. A pending flip is the
+    /// suspected trigger, not a proven one (upstream.md, issue 4).
+    fn land_frames(&mut self) -> Vec<String> {
+        let started = Instant::now();
+        self.backend.stop_drawing(Self::LANDING_WAIT);
+        loop {
+            let on_their_way = self.backend.outputs_with_frame_on_its_way();
+            if on_their_way.is_empty() || started.elapsed() >= Self::LANDING_WAIT {
+                tracing::debug!(
+                    took_milliseconds = log_fields::milliseconds(started.elapsed()),
+                    "the frames on their way were waited for"
+                );
+                return on_their_way;
+            }
+            // The render thread finishes the flips on its own loop.
+            std::thread::sleep(Self::LANDING_POLL);
+        }
     }
 
     /// Does what is still left to do before vaht stops.

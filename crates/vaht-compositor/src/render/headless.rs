@@ -342,6 +342,10 @@ impl RenderWork for HeadlessRenderer {
             | RenderRequest::CaptureInto { .. }
             | RenderRequest::PrepareLeases { .. }
             | RenderRequest::PrepareToLetGo => {}
+            RenderRequest::StopDrawing(reply) => {
+                // Nothing reaches a monitor here, so nothing is on its way.
+                let _ = reply.send(());
+            }
             RenderRequest::Shutdown => return false,
         }
         true
