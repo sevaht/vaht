@@ -13,7 +13,7 @@ impl WindowManager {
     ) -> bool {
         self.windows
             .get(window)
-            .is_some_and(|target| target.has_titlebar_button_at(location, self.metrics))
+            .is_some_and(|target| target.has_titlebar_button_at(location))
     }
 
     /// Holds down the titlebar button of `window` at `location`, if there
@@ -23,10 +23,9 @@ impl WindowManager {
         window: WindowId,
         location: Point<f64, Logical>,
     ) -> bool {
-        let metrics = self.metrics;
         let is_pressed = self
             .window_mut(window)
-            .is_some_and(|target| target.press_titlebar_button(location, metrics));
+            .is_some_and(|target| target.press_titlebar_button(location));
         if is_pressed {
             self.held_titlebar = Some(window);
         }
@@ -37,20 +36,19 @@ impl WindowManager {
     /// pointer's place), or on none; the button it is on shows it. Returns
     /// whether anything shown changed.
     pub(crate) fn hover_titlebar(&mut self, at: Option<(WindowId, Point<f64, Logical>)>) -> bool {
-        let metrics = self.metrics;
         let mut changed = false;
         if let Some(previous) = self.hovered_titlebar
             && at.map(|(window, _)| window) != Some(previous)
         {
             changed |= self
                 .window_mut(previous)
-                .is_some_and(|target| target.hover_titlebar_button(None, metrics));
+                .is_some_and(|target| target.hover_titlebar_button(None));
             self.hovered_titlebar = None;
         }
         if let Some((window, location)) = at
             && let Some(target) = self.window_mut(window)
         {
-            changed |= target.hover_titlebar_button(Some(location), metrics);
+            changed |= target.hover_titlebar_button(Some(location));
             self.hovered_titlebar = Some(window);
         }
         changed
@@ -64,10 +62,9 @@ impl WindowManager {
         location: Point<f64, Logical>,
     ) -> Option<WindowId> {
         let window = self.held_titlebar.take()?;
-        let metrics = self.metrics;
         let clicked = self
             .window_mut(window)
-            .and_then(|target| target.release_titlebar_button(location, metrics));
+            .and_then(|target| target.release_titlebar_button(location));
         match clicked?.action() {
             Some(action) => {
                 tracing::debug!(%action, %window, "titlebar button clicked");

@@ -410,12 +410,13 @@ impl Window {
             }
     }
 
-    /// Returns how the window's frame looks when placed as `placement`, given the style's `metrics`.
+    /// Returns how the window's frame looks when placed as `placement`.
     ///
     /// It is the style's own or, if the window is maximized along both axes
     /// and its borders are hidden then, with no lines along its outer edges
     /// and square corners.
-    fn frame_look(&self, metrics: Metrics, placement: &Placement) -> (Metrics, OuterLines) {
+    fn frame_look(&self, placement: &Placement) -> (Metrics, OuterLines) {
+        let metrics = self.frame.metrics();
         if self.maximized_borders == MaximizedBorders::Hidden && placement.is_fully_maximized() {
             (
                 Metrics {
@@ -438,9 +439,9 @@ impl Window {
 
     /// Returns where its content goes when its frame (if it has one when
     /// placed as `placement`) covers `outer`.
-    fn content_within(&self, outer: Area, placement: &Placement, metrics: Metrics) -> Area {
+    fn content_within(&self, outer: Area, placement: &Placement) -> Area {
         if self.is_framed_when(placement) {
-            let (metrics, outer_lines) = self.frame_look(metrics, placement);
+            let (metrics, outer_lines) = self.frame_look(placement);
             FrameGeometry::content_within(outer, metrics, outer_lines)
         } else {
             outer
@@ -458,23 +459,24 @@ impl Window {
     }
 
     /// Returns the area the window covers on screen, frame included.
-    pub(crate) fn outer_area(&self, metrics: Metrics) -> Area {
+    pub(crate) fn outer_area(&self) -> Area {
         if self.has_frame() {
-            self.frame_geometry(metrics).outer
+            self.frame_geometry().outer
         } else {
             self.content_area()
         }
     }
 
-    /// Returns where each part of the frame goes with the style's `metrics`;
-    /// a shaded window's frame closes up beneath its titlebar.
-    pub(crate) fn frame_geometry(&self, metrics: Metrics) -> FrameGeometry {
+    /// Returns where each part of the frame goes.
+    ///
+    /// A shaded window's frame closes up beneath its titlebar.
+    pub(crate) fn frame_geometry(&self) -> FrameGeometry {
         let shape = if self.shows_content() {
             FrameShape::Open
         } else {
             FrameShape::Shaded
         };
-        let (metrics, outer_lines) = self.frame_look(metrics, &self.placement);
+        let (metrics, outer_lines) = self.frame_look(&self.placement);
         FrameGeometry::around(self.content_area(), metrics, shape, outer_lines)
     }
 
@@ -484,15 +486,9 @@ impl Window {
         self.location - self.committed.geometry.loc
     }
 
-    /// Returns whether a titlebar button is at global `location`, with
-    /// frames sized by `metrics`.
-    pub(crate) fn has_titlebar_button_at(
-        &self,
-        location: Point<f64, Logical>,
-        metrics: Metrics,
-    ) -> bool {
-        self.frame
-            .has_button_at(self.titlebar_point(location, metrics))
+    /// Returns whether a titlebar button is at global `location`.
+    pub(crate) fn has_titlebar_button_at(&self, location: Point<f64, Logical>) -> bool {
+        self.frame.has_button_at(self.titlebar_point(location))
     }
 
     /// Brings the window up to date with what its client committed: its
@@ -524,25 +520,25 @@ impl Window {
         self.frame.set_buttons(buttons);
     }
 
-    /// Marks the frame for painting again, as when the style changed.
+    /// Marks the frame for painting again.
     pub(crate) fn invalidate_frame(&mut self) {
         self.frame.invalidate();
     }
 
-    /// Paints the frame, sized by `metrics`, if anything changed.
-    pub(crate) fn paint_frame(
-        &mut self,
-        metrics: Metrics,
-        style: &Style,
-        typesetter: &mut Typesetter,
-    ) {
+    /// Sizes the frame by `metrics` and paints it again: its style changed.
+    pub(crate) fn restyle(&mut self, metrics: Metrics) {
+        self.frame.restyle(metrics);
+    }
+
+    /// Paints the frame if anything changed.
+    pub(crate) fn paint_frame(&mut self, style: &Style, typesetter: &mut Typesetter) {
         // Its maximize button is a restore button while the window fills the
         // usable area; read here, where every placement change has landed.
         self.frame
             .set_maximized(self.placement.is_fully_maximized());
         self.frame.set_sticky(self.state.is_sticky);
         self.frame.set_shaded(self.state.is_shaded);
-        let geometry = self.frame_geometry(metrics);
+        let geometry = self.frame_geometry();
         self.frame.paint(&geometry, style, typesetter);
     }
 
@@ -554,24 +550,16 @@ impl Window {
     }
 
     /// Holds down the titlebar button at global `location`, if there is one
-    /// there with frames sized by `metrics`; returns whether there was.
-    pub(crate) fn press_titlebar_button(
-        &mut self,
-        location: Point<f64, Logical>,
-        metrics: Metrics,
-    ) -> bool {
-        let point = self.titlebar_point(location, metrics);
+    /// there; returns whether there was.
+    pub(crate) fn press_titlebar_button(&mut self, location: Point<f64, Logical>) -> bool {
+        let point = self.titlebar_point(location);
         self.frame.press_button(point)
     }
 
-    /// Notes the pointer at global `location` (none: off the titlebar), with
-    /// frames sized by `metrics`; returns whether a button's look changed.
-    pub(crate) fn hover_titlebar_button(
-        &mut self,
-        location: Option<Point<f64, Logical>>,
-        metrics: Metrics,
-    ) -> bool {
-        let point = location.map(|location| self.titlebar_point(location, metrics));
+    /// Notes the pointer at global `location` (none: off the titlebar);
+    /// returns whether a button's look changed.
+    pub(crate) fn hover_titlebar_button(&mut self, location: Option<Point<f64, Logical>>) -> bool {
+        let point = location.map(|location| self.titlebar_point(location));
         self.frame.hover_button(point)
     }
 
@@ -580,16 +568,15 @@ impl Window {
     pub(crate) fn release_titlebar_button(
         &mut self,
         location: Point<f64, Logical>,
-        metrics: Metrics,
     ) -> Option<TitlebarButton> {
-        let point = self.titlebar_point(location, metrics);
+        let point = self.titlebar_point(location);
         self.frame.release_button(point)
     }
 
     /// Puts the window where it first goes: its frame at `outer`. If that
     /// is not its size, the client is asked for the content size that fits.
-    pub(crate) fn place_initially(&mut self, outer: Area, metrics: Metrics) {
-        let content = self.content_within(outer, &self.placement, metrics);
+    pub(crate) fn place_initially(&mut self, outer: Area) {
+        let content = self.content_within(outer, &self.placement);
         self.location = content.loc;
         if content.size != self.content_area().size {
             self.request_size(content.size);
@@ -598,18 +585,18 @@ impl Window {
         tracing::debug!(window = %self.id, area = ?outer, "placed first");
     }
 
-    /// Places the window so on `output`, its frame sized by `metrics`: moves
-    /// it, and asks the client for the size and to show the placement. A
-    /// drag in progress ends: the window is no longer the user's to drag.
-    pub(crate) fn place(&mut self, placement: Placement, output: OutputArea, metrics: Metrics) {
-        let current = self.outer_area(metrics);
+    /// Places the window so on `output`: moves it, and asks the client for
+    /// the size and to show the placement. A drag in progress ends: the window
+    /// is no longer the user's to drag.
+    pub(crate) fn place(&mut self, placement: Placement, output: OutputArea) {
+        let current = self.outer_area();
         let outer = match placement {
             Placement::Floating => self.placement.restore_area(current),
             Placement::Maximized { .. }
             | Placement::Tiled { .. }
             | Placement::Fullscreen { .. } => placement.area(current, output.usable, output.whole),
         };
-        let content = self.content_within(outer, &placement, metrics);
+        let content = self.content_within(outer, &placement);
         tracing::debug!(window = %self.id, ?placement, "placed");
         self.drag = None;
         self.location = content.loc;
@@ -728,8 +715,8 @@ impl Window {
     }
 
     /// Moves the window by `delta`, as a floating window.
-    pub(crate) fn move_by(&mut self, delta: Point<i32, Logical>, metrics: Metrics) {
-        self.float(None, metrics);
+    pub(crate) fn move_by(&mut self, delta: Point<i32, Logical>) {
+        self.float(None);
         self.location += delta;
     }
 
@@ -737,8 +724,8 @@ impl Window {
     ///
     /// A window asked to be smaller than its client's minimum would be drawn
     /// wrongly, as it draws more than it was given.
-    pub(crate) fn resize_to(&mut self, size: Size<i32, Logical>, metrics: Metrics) {
-        self.float(None, metrics);
+    pub(crate) fn resize_to(&mut self, size: Size<i32, Logical>) {
+        self.float(None);
         let limits = self.size_limits();
         self.request_size(limits.clamp(size.w, size.h));
     }
@@ -751,10 +738,9 @@ impl Window {
         drag: WindowDrag,
         pointer: Point<f64, Logical>,
         style: ResizeStyle,
-        metrics: Metrics,
     ) {
         if self.placement == Placement::Floating {
-            self.start_drag(drag, pointer, style, metrics);
+            self.start_drag(drag, pointer, style);
         } else {
             // Restoring the window waits for the pointer to move.
             self.drag = Some(DragProgress::Pending {
@@ -766,22 +752,16 @@ impl Window {
     }
 
     /// Starts the drag the pointer, pressed at `pointer`, has begun.
-    fn start_drag(
-        &mut self,
-        drag: WindowDrag,
-        pointer: Point<f64, Logical>,
-        style: ResizeStyle,
-        metrics: Metrics,
-    ) {
+    fn start_drag(&mut self, drag: WindowDrag, pointer: Point<f64, Logical>, style: ResizeStyle) {
         match drag {
             WindowDrag::Move => {
-                self.float(Some(pointer), metrics);
+                self.float(Some(pointer));
                 self.drag = Some(DragProgress::Move {
                     origin: self.location,
                 });
             }
             WindowDrag::Resize { edges } => {
-                self.float(None, metrics);
+                self.float(None);
                 let anchor = ResizeAnchor {
                     edges,
                     initial: self.content_area(),
@@ -805,14 +785,20 @@ impl Window {
 
     /// Returns where the frame would be if an outline resize ended now;
     /// none unless one is in progress.
-    pub(crate) fn outline(&self, metrics: Metrics) -> Option<Area> {
+    pub(crate) fn outline(&self) -> Option<Area> {
         let Some(DragProgress::Outline { anchor, size }) = self.drag else {
             return None;
         };
         let location = anchor.edges.anchored_location(anchor.initial, size);
         let content = Rectangle::new(location, size);
         Some(if self.has_frame() {
-            FrameGeometry::around(content, metrics, FrameShape::Open, OuterLines::Shown).outer
+            FrameGeometry::around(
+                content,
+                self.frame.metrics(),
+                FrameShape::Open,
+                OuterLines::Shown,
+            )
+            .outer
         } else {
             content
         })
@@ -822,12 +808,7 @@ impl Window {
     ///
     /// It moves the window, its edges snapping as `snap` says, or asks the
     /// client for the size the resize has reached.
-    pub(crate) fn follow_drag(
-        &mut self,
-        delta: Point<i32, Logical>,
-        snap: &EdgeSnap,
-        metrics: Metrics,
-    ) {
+    pub(crate) fn follow_drag(&mut self, delta: Point<i32, Logical>, snap: &EdgeSnap) {
         if let Some(DragProgress::Pending {
             drag,
             pointer,
@@ -838,11 +819,11 @@ impl Window {
                 return;
             }
             self.drag = None;
-            self.start_drag(drag, pointer, style, metrics);
+            self.start_drag(drag, pointer, style);
         }
         match self.drag {
             Some(DragProgress::Move { origin }) => {
-                let outer = self.outer_area(metrics);
+                let outer = self.outer_area();
                 let moved = origin + delta;
                 let moved_outer = Rectangle::new(outer.loc + (moved - self.location), outer.size);
                 self.location = moved + (snap.snap(moved_outer) - moved_outer.loc);
@@ -923,11 +904,11 @@ impl Window {
     /// that is below the smaller window, at the same fraction of its height:
     /// grabbed by its titlebar, a window keeps its top; grabbed anywhere
     /// lower (Alt and a drag), it must not leave the pointer beneath it.
-    fn float(&mut self, pointer: Option<Point<f64, Logical>>, metrics: Metrics) {
+    fn float(&mut self, pointer: Option<Point<f64, Logical>>) {
         if self.placement == Placement::Floating {
             return;
         }
-        let current = self.outer_area(metrics);
+        let current = self.outer_area();
         let outer = match pointer {
             Some(pointer) => {
                 let restore = self.placement.restore_area(current);
@@ -960,7 +941,7 @@ impl Window {
             }
             None => current,
         };
-        let content = self.content_within(outer, &Placement::Floating, metrics);
+        let content = self.content_within(outer, &Placement::Floating);
         self.placement = Placement::Floating;
         self.location = content.loc;
         self.request(|requested| requested.placement = PlacementKind::Floating);
@@ -984,8 +965,8 @@ impl Window {
 
     /// Returns global `location` in the titlebar's own pixels; those of its
     /// lines are the nearest of the titlebar's, so its buttons reach them.
-    fn titlebar_point(&self, location: Point<f64, Logical>, metrics: Metrics) -> vaht_ui::Point {
-        self.frame_geometry(metrics)
+    fn titlebar_point(&self, location: Point<f64, Logical>) -> vaht_ui::Point {
+        self.frame_geometry()
             .titlebar_point(location.to_i32_floor())
     }
 }

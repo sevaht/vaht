@@ -522,15 +522,19 @@ pub(crate) struct Frame {
     titlebar: Panel<Titlebar>,
     /// The handle's content, layout and pixels.
     handle: Panel<HandleBar>,
+    /// The sizes it is laid out by, kept from the style so that laying out
+    /// never asks for them again.
+    metrics: Metrics,
     /// Counts the frame while it exists.
     _tracked: Tracked,
 }
 
 impl Frame {
     /// Creates the frame of an unfocused, untitled window with no content
-    /// yet, its titlebar's buttons laid out as `buttons`.
-    pub(crate) fn new(buttons: TitlebarButtons, ledger: &ResourceLedger) -> Self {
+    /// yet, sized by `metrics`, its titlebar's buttons laid out as `buttons`.
+    pub(crate) fn new(buttons: TitlebarButtons, metrics: Metrics, ledger: &ResourceLedger) -> Self {
         Self {
+            metrics,
             titlebar: Panel::new(
                 Titlebar {
                     title: String::new(),
@@ -665,7 +669,18 @@ impl Frame {
         }
     }
 
-    /// Marks the frame for painting again, as when the style changed.
+    /// Returns the sizes the frame is laid out by.
+    pub(crate) const fn metrics(&self) -> Metrics {
+        self.metrics
+    }
+
+    /// Sizes the frame by `metrics` and paints it again: its style changed.
+    pub(crate) fn restyle(&mut self, metrics: Metrics) {
+        self.metrics = metrics;
+        self.invalidate();
+    }
+
+    /// Marks the frame for painting again.
     pub(crate) fn invalidate(&mut self) {
         self.titlebar.invalidate();
         self.handle.invalidate();

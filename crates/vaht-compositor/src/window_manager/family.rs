@@ -126,7 +126,7 @@ impl WindowManager {
         if !parent.is_placed() {
             return None;
         }
-        let over = parent.outer_area(self.metrics);
+        let over = parent.outer_area();
         let usable = self
             .outputs
             .at(over.loc + over.size.downscale(2).to_point())

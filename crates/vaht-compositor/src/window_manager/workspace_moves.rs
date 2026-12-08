@@ -28,7 +28,7 @@ impl WindowManager {
         target: WorkspaceTarget,
     ) -> Option<Workspace> {
         let workspace = self.workspaces.resolve(target)?;
-        self.change_window(window, |target, _| target.move_to_workspace(workspace));
+        self.change_window(window, |target| target.move_to_workspace(workspace));
         self.focus_most_recent();
         Some(workspace)
     }
@@ -54,8 +54,8 @@ impl WindowManager {
     /// part of the new output.
     pub(crate) fn send_to_output(&mut self, window: Option<WindowId>, target: OutputTarget) {
         let outputs = self.outputs.clone();
-        self.change_window(window, |window, metrics| {
-            let outer = window.outer_area(metrics);
+        self.change_window(window, |window| {
+            let outer = window.outer_area();
             let from = outputs.for_area(outer);
             let Some(to) = outputs.target(from, target) else {
                 return;
@@ -63,9 +63,9 @@ impl WindowManager {
             let placement = window.placement().clone();
             if placement == Placement::Floating {
                 let corner = OutputAreas::carried(outer, from, to);
-                window.move_by(corner - outer.loc, metrics);
+                window.move_by(corner - outer.loc);
             } else {
-                window.place(placement, to, metrics);
+                window.place(placement, to);
             }
         });
         self.is_redraw_needed = true;
@@ -79,13 +79,13 @@ impl WindowManager {
         to: OutputArea,
         corner: Point<i32, Logical>,
     ) {
-        self.change_window(Some(window), |window, metrics| {
+        self.change_window(Some(window), |window| {
             let placement = window.placement().clone();
             if placement == Placement::Floating {
-                let outer = window.outer_area(metrics);
-                window.move_by(corner - outer.loc, metrics);
+                let outer = window.outer_area();
+                window.move_by(corner - outer.loc);
             } else {
-                window.place(placement, to, metrics);
+                window.place(placement, to);
             }
         });
         self.is_redraw_needed = true;

@@ -36,14 +36,13 @@ impl FrameTextures {
     ) {
         self.by_window
             .retain(|window, _| window_manager.window(*window).is_some());
-        let metrics = window_manager.metrics();
         for window in window_manager.windows_top_down() {
             self.by_window
                 .entry(window.id())
                 .or_insert_with(|| FrameTexture::new(ledger))
                 .update(
                     window,
-                    &window.frame_geometry(metrics),
+                    &window.frame_geometry(),
                     style,
                     window_manager.opacity(window),
                 );

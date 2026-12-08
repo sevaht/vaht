@@ -579,7 +579,7 @@ impl Compositor {
         let window = self.window_manager.window(id)?;
         let area = match part {
             WindowPart::Content => window.content_area(),
-            WindowPart::Framed => window.outer_area(self.window_manager.metrics()),
+            WindowPart::Framed => window.outer_area(),
         };
         let scale = self
             .outputs

@@ -2000,7 +2000,6 @@ impl Compositor {
             );
             return;
         };
-        let metrics = self.window_manager.metrics();
         let Some(target) = self.window_manager.window(window) else {
             return;
         };
@@ -2008,7 +2007,7 @@ impl Compositor {
         let drag = match resize {
             None => WindowDrag::Move,
             Some(from) => WindowDrag::Resize {
-                edges: from.edges(target.frame_geometry(metrics).outer, pointer),
+                edges: from.edges(target.frame_geometry().outer, pointer),
             },
         };
         if let Some(grab) = context.grab.as_deref_mut() {

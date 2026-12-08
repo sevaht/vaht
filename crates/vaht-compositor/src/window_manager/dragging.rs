@@ -17,11 +17,11 @@ impl WindowManager {
         drag: WindowDrag,
         pointer: Point<f64, Logical>,
     ) -> bool {
-        let (metrics, style) = (self.metrics, self.resize_style);
+        let style = self.resize_style;
         let Some(target) = self.window_mut(window) else {
             return false;
         };
-        target.begin_drag(drag, pointer, style, metrics);
+        target.begin_drag(drag, pointer, style);
         tracing::debug!(%window, ?drag, "drag started");
         true
     }
@@ -35,9 +35,8 @@ impl WindowManager {
         snap_distance: u16,
     ) {
         let snap = self.edge_snap_for(window, snap_distance);
-        let metrics = self.metrics;
         if let Some(target) = self.window_mut(window) {
-            target.follow_drag(delta, &snap, metrics);
+            target.follow_drag(delta, &snap);
         }
         // An outline moves without the window changing.
         self.is_redraw_needed = true;

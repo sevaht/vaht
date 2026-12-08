@@ -15,6 +15,7 @@ use crate::lid::Lid;
 use crate::output_management::{HeadRequest, HeadState};
 use crate::outputs::{OutputChanges, Outputs};
 use crate::render::OutputKey;
+use crate::window_manager::Window;
 
 impl Compositor {
     /// Follows the backend's outputs changing, as `events` say.
@@ -38,12 +39,9 @@ impl Compositor {
                     self.output_controls.gamma.output_gone(&output);
                     self.remember_windows_on(&output);
                     self.hold_disconnected(&output);
-                    let metrics = self.window_manager.metrics();
                     let window_manager = &self.window_manager;
                     self.output_memory.note_brought(|window| {
-                        window_manager
-                            .window(window)
-                            .map(|window| window.outer_area(metrics))
+                        window_manager.window(window).map(Window::outer_area)
                     });
                     continue;
                 }
@@ -68,12 +66,9 @@ impl Compositor {
                         self.outputs
                             .disconnect(&output, &self.config.outputs, &mut self.backend);
                     self.follow_output_changes(&changes);
-                    let metrics = self.window_manager.metrics();
                     let window_manager = &self.window_manager;
                     self.output_memory.note_brought(|window| {
-                        window_manager
-                            .window(window)
-                            .map(|window| window.outer_area(metrics))
+                        window_manager.window(window).map(Window::outer_area)
                     });
                     continue;
                 }
@@ -88,12 +83,11 @@ impl Compositor {
 
     /// Remembers where the windows on `output`, which is leaving, are.
     pub(crate) fn remember_windows_on(&mut self, output: &Output) {
-        let metrics = self.window_manager.metrics();
         let windows: Vec<_> = self
             .window_manager
             .windows_top_down()
             .filter(|window| window.is_placed())
-            .map(|window| (window.id(), window.outer_area(metrics)))
+            .map(|window| (window.id(), window.outer_area()))
             .filter(|(_, area)| self.outputs.most_overlapping(*area) == Some(output))
             .collect();
         self.output_memory
@@ -104,14 +98,11 @@ impl Compositor {
     /// and have not been moved since.
     pub(crate) fn bring_windows_back_to(&mut self, output: &Output) {
         let geometry = Outputs::geometry(output);
-        let metrics = self.window_manager.metrics();
         let window_manager = &self.window_manager;
         let back = self
             .output_memory
             .output_back(&output.name(), geometry.loc, |window| {
-                window_manager
-                    .window(window)
-                    .map(|window| window.outer_area(metrics))
+                window_manager.window(window).map(Window::outer_area)
             });
         if back.is_empty() {
             return;

@@ -651,7 +651,6 @@ impl<'state> Scene<'state> {
         toplevel: &Toplevel,
         scale: Scale<f64>,
     ) -> Picture {
-        let metrics = self.window_manager.metrics();
         let origin = window.surface_origin().to_physical_precise_round(scale);
         // As on an output: the window's own surfaces only inside its shape,
         // popups wherever they are, the frame beneath.
@@ -666,14 +665,11 @@ impl<'state> Scene<'state> {
         if window.has_frame() {
             items.extend(self.drawn.frames.render_elements(
                 window.id(),
-                &window.frame_geometry(metrics),
+                &window.frame_geometry(),
                 scale,
             ));
         }
-        let corner: Point<i32, Physical> = window
-            .outer_area(metrics)
-            .loc
-            .to_physical_precise_round(scale);
+        let corner: Point<i32, Physical> = window.outer_area().loc.to_physical_precise_round(scale);
         self.picture(
             items,
             ImageDescription::SRGB,
@@ -708,7 +704,6 @@ impl<'state> Scene<'state> {
     /// the above-dock layer, over the taskbar, when `is_above_dock`, else
     /// the rest.
     fn push_windows(&self, items: &mut Vec<SceneItem>, scale: Scale<f64>, is_above_dock: bool) {
-        let metrics = self.window_manager.metrics();
         let windows = self
             .windows()
             .filter(|(window, _)| self.window_manager.is_above_dock(window.id()) == is_above_dock);
@@ -744,7 +739,7 @@ impl<'state> Scene<'state> {
                 items.extend(self.drawn.backdrop.piece_element(window.id(), scale));
             }
             if window.has_frame() {
-                let geometry = window.frame_geometry(metrics);
+                let geometry = window.frame_geometry();
                 items.extend(
                     self.drawn
                         .frames
@@ -786,10 +781,9 @@ impl<'state> Scene<'state> {
     /// nor take clicks, and only the overlay layer is above it (01 §9). The
     /// other outputs are not covered.
     fn is_fullscreen_on_top_of(&self, whole: Rectangle<i32, Logical>) -> bool {
-        let metrics = self.window_manager.metrics();
         self.window_manager
             .shown_top_down()
-            .find(|window| window.outer_area(metrics).overlaps(whole))
+            .find(|window| window.outer_area().overlaps(whole))
             .is_some_and(|window| window.placement().is_fullscreen())
     }
 
@@ -829,7 +823,6 @@ impl<'state> Scene<'state> {
     /// `point`, among those in the above-dock layer when `is_above_dock`,
     /// else among the rest.
     fn window_at(&self, point: Point<f64, Logical>, is_above_dock: bool) -> Option<WindowTarget> {
-        let metrics = self.window_manager.metrics();
         let windows = self.windows().filter(|(window, _)| {
             self.window_manager.is_above_dock(window.id()) == is_above_dock
                 && self.passed_through != Some(window.id())
@@ -862,7 +855,7 @@ impl<'state> Scene<'state> {
             if !window.has_frame() {
                 return None;
             }
-            let part = window.frame_geometry(metrics).part_at(point)?;
+            let part = window.frame_geometry().part_at(point)?;
             Some(WindowTarget::Frame { window: id, part })
         })
     }

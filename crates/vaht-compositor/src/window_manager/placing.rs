@@ -2,7 +2,6 @@
 //! and changing its placement.
 
 use smithay::utils::{Logical, Point, Rectangle};
-use vaht_ui::style::Metrics;
 
 use super::{
     Area, Direction, OutputArea, OutputAreas, Placement, Room, SnapStep, Window, WindowId,
@@ -20,7 +19,7 @@ impl WindowManager {
         config: &Config,
         pointer: Point<i32, Logical>,
     ) {
-        let (metrics, current) = (self.metrics, self.workspaces.current());
+        let current = self.workspaces.current();
         let Some(window) = self.windows.get(id) else {
             return;
         };
@@ -42,14 +41,14 @@ impl WindowManager {
                 .windows
                 .shown_top_down(current)
                 .filter(|window| window.id() != id && window.is_placed())
-                .map(|window| window.outer_area(metrics))
+                .map(Window::outer_area)
                 .collect(),
             pointer,
         };
         let Some(window) = self.windows.get(id) else {
             return;
         };
-        let size = rule.size().unwrap_or(window.outer_area(metrics).size);
+        let size = rule.size().unwrap_or(window.outer_area().size);
         // A dialog opens over its parent, unless a rule places it.
         let over_parent = ruled_output
             .is_none()
@@ -68,14 +67,14 @@ impl WindowManager {
         };
         let outer = Rectangle::new(corner, size);
         if let Some(window) = self.window_mut(id) {
-            window.place_initially(outer, metrics);
+            window.place_initially(outer);
             // A program that asks to open maximized (or fullscreen) is
             // placed so before it has a size or has said who draws its
             // frame; now that it has, it fills the area again, not the size
             // it has.
             let placement = window.placement().clone();
             if placement != Placement::Floating {
-                window.place(placement, output, metrics);
+                window.place(placement, output);
             }
         }
         self.apply_rule(id, &rule, outer, output);
@@ -99,7 +98,6 @@ impl WindowManager {
         outer: Area,
         output: OutputArea,
     ) {
-        let metrics = self.metrics;
         let workspace = rule
             .workspace
             .map(Workspace::numbered)
@@ -120,7 +118,7 @@ impl WindowManager {
             window.set_minimized(is_minimized);
         }
         if let Some(placement) = rule.placement {
-            window.place(placement.placement(outer), output, metrics);
+            window.place(placement.placement(outer), output);
         }
         if let Some(is_pseudo_transparent) = rule.pseudo_transparent {
             window.set_pseudo_transparent(is_pseudo_transparent);
@@ -193,7 +191,6 @@ impl WindowManager {
         window: WindowId,
         corner: Point<i32, Logical>,
     ) -> bool {
-        let metrics = self.metrics;
         let Some(target) = self.window_mut(window) else {
             return false;
         };
@@ -201,20 +198,19 @@ impl WindowManager {
         if delta == Point::default() {
             return false;
         }
-        target.move_by(delta, metrics);
+        target.move_by(delta);
         self.is_redraw_needed = true;
         true
     }
 
-    /// Applies `change` to `window`, given the style's metrics.
+    /// Applies `change` to `window`.
     pub(crate) fn change_window(
         &mut self,
         window: Option<WindowId>,
-        change: impl FnOnce(&mut Window, Metrics),
+        change: impl FnOnce(&mut Window),
     ) {
-        let metrics = self.metrics;
         if let Some(target) = window.and_then(|id| self.window_mut(id)) {
-            change(target, metrics);
+            change(target);
         }
     }
 
@@ -226,10 +222,10 @@ impl WindowManager {
         change: impl FnOnce(Placement, Area) -> Placement,
     ) {
         let outputs = self.outputs.clone();
-        self.change_window(window, |target, metrics| {
-            let current = target.outer_area(metrics);
+        self.change_window(window, |target| {
+            let current = target.outer_area();
             let placement = change(target.placement().clone(), current);
-            target.place(placement, outputs.for_area(current), metrics);
+            target.place(placement, outputs.for_area(current));
         });
     }
 
@@ -245,11 +241,10 @@ impl WindowManager {
             }
             return;
         }
-        let metrics = self.metrics;
         let Some(target) = window.and_then(|id| self.windows.get(id)) else {
             return;
         };
-        let current = target.outer_area(metrics);
+        let current = target.outer_area();
         let usable = self.outputs.for_area(current).usable;
         match target
             .placement()
@@ -292,8 +287,8 @@ impl WindowManager {
             | Placement::Maximized { .. }
             | Placement::Fullscreen { .. }) => other,
         };
-        self.change_window(window, |target, metrics| {
-            target.place(placement, next, metrics);
+        self.change_window(window, |target| {
+            target.place(placement, next);
         });
         self.is_redraw_needed = true;
     }
@@ -321,19 +316,18 @@ impl WindowManager {
     /// are now, with its frame (or none) as it is now; a floating one no
     /// output shows any more moves onto the output that shows it.
     pub(crate) fn refit_window(&mut self, id: WindowId) {
-        let metrics = self.metrics;
         let Some(window) = self.windows.get_mut(id) else {
             return;
         };
-        let outer = window.outer_area(metrics);
+        let outer = window.outer_area();
         let placement = window.placement().clone();
         if placement == Placement::Floating {
             let corner = self.outputs.corner_shown(outer);
             if corner != outer.loc {
-                window.move_by(corner - outer.loc, metrics);
+                window.move_by(corner - outer.loc);
             }
         } else {
-            window.place(placement, self.outputs.for_area(outer), metrics);
+            window.place(placement, self.outputs.for_area(outer));
         }
         self.is_redraw_needed = true;
     }

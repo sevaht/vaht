@@ -239,9 +239,7 @@ impl WindowManager {
     /// Returns where an outline resize in progress would put its window's
     /// frame; none without one.
     pub(crate) fn outline(&self) -> Option<Area> {
-        let metrics = self.metrics;
-        self.windows_top_down()
-            .find_map(|window| window.outline(metrics))
+        self.windows_top_down().find_map(Window::outline)
     }
 
     /// Returns the window with keyboard focus.
@@ -274,12 +272,6 @@ impl WindowManager {
     /// Returns how many windows there are.
     pub(crate) fn window_count(&self) -> usize {
         self.windows.len()
-    }
-
-    /// Returns the frame sizes windows are laid out by: the style's, less
-    /// what the settings leave out of frames.
-    pub(crate) const fn metrics(&self) -> Metrics {
-        self.metrics
     }
 
     /// Returns every window, from top to bottom.
@@ -316,7 +308,11 @@ impl WindowManager {
         workspace: Workspace,
         is_focused: bool,
     ) -> WindowId {
-        let frame = Frame::new(settings.windows.frame.titlebar_buttons.clone(), ledger);
+        let frame = Frame::new(
+            settings.windows.frame.titlebar_buttons.clone(),
+            self.metrics,
+            ledger,
+        );
         let id = self.windows.insert(frame, workspace, ledger);
         if let Some(window) = self.windows.get_mut(id) {
             window.set_maximized_borders(MaximizedBorders::of_setting(
@@ -423,23 +419,23 @@ impl WindowManager {
             WindowManagerAction::PseudoTransparent => self.toggle_pseudo_transparent(window),
             WindowManagerAction::Blur => self.toggle_blur(window),
             WindowManagerAction::Move(distance) => {
-                self.change_window(window, |target, metrics| target.move_by(*distance, metrics));
+                self.change_window(window, |target| target.move_by(*distance));
             }
             WindowManagerAction::MoveTo(position) => {
-                self.change_window(window, |target, metrics| {
-                    let corner = target.outer_area(metrics).loc;
-                    target.move_by(*position - corner, metrics);
+                self.change_window(window, |target| {
+                    let corner = target.outer_area().loc;
+                    target.move_by(*position - corner);
                 });
             }
             WindowManagerAction::Resize(growth) => {
-                self.change_window(window, |target, metrics| {
+                self.change_window(window, |target| {
                     let size = target.content_area().size;
                     let grown = ((size.w + growth.x).max(1), (size.h + growth.y).max(1));
-                    target.resize_to(grown.into(), metrics);
+                    target.resize_to(grown.into());
                 });
             }
             WindowManagerAction::ResizeTo(size) => {
-                self.change_window(window, |target, metrics| target.resize_to(*size, metrics));
+                self.change_window(window, |target| target.resize_to(*size));
             }
             WindowManagerAction::Workspace(target) => {
                 if let Some(workspace) = self.workspaces.resolve(*target) {
@@ -480,7 +476,7 @@ impl WindowManager {
                 self.is_redraw_needed = true;
             }
             WindowManagerAction::ToggleFrame => {
-                self.change_window(window, |target, _| target.toggle_frame());
+                self.change_window(window, Window::toggle_frame);
                 // Its content stays where it is, or fills its place again.
                 self.refit_placed_windows();
             }
@@ -491,10 +487,9 @@ impl WindowManager {
     /// Tiles the windows shown on the output of `window` (or the primary
     /// one) as `style` arranges them, in the order they opened.
     fn arrange(&mut self, window: Option<WindowId>, style: ArrangeStyle) {
-        let metrics = self.metrics;
         let output = window.and_then(|window| self.window(window)).map_or_else(
             || self.outputs.iter().next().copied(),
-            |window| Some(self.outputs.for_area(window.outer_area(metrics))),
+            |window| Some(self.outputs.for_area(window.outer_area())),
         );
         let Some(output) = output else {
             return;
@@ -502,7 +497,7 @@ impl WindowManager {
         let mut windows: Vec<WindowId> = self
             .shown_top_down()
             .filter(|shown| shown.is_placed() && !shown.placement().is_fullscreen())
-            .filter(|shown| self.outputs.for_area(shown.outer_area(metrics)) == output)
+            .filter(|shown| self.outputs.for_area(shown.outer_area()) == output)
             .map(Window::id)
             .collect();
         windows.sort_unstable();
@@ -609,7 +604,7 @@ impl WindowManager {
         self.style_metrics = metrics;
         self.metrics = self.frame.frame_metrics(metrics);
         for window in self.windows.iter_mut() {
-            window.invalidate_frame();
+            window.restyle(self.metrics);
         }
         self.refit_placed_windows();
     }
@@ -625,7 +620,7 @@ impl WindowManager {
         let shows_icons = self.frame.icon && icon_size > 0;
         for window in self.windows.iter_mut() {
             window.show_frame_icon(shows_icons.then_some(&mut *icons), icon_size);
-            window.paint_frame(metrics, style, typesetter);
+            window.paint_frame(style, typesetter);
         }
     }
 
@@ -657,7 +652,7 @@ impl WindowManager {
     fn minimize(&mut self, window: Option<WindowId>) {
         if let Some(window) = window {
             for member in self.family_bottom_up(window) {
-                self.change_window(Some(member), |target, _| target.set_minimized(true));
+                self.change_window(Some(member), |target| target.set_minimized(true));
             }
         }
         self.focus_most_recent();
@@ -665,7 +660,7 @@ impl WindowManager {
 
     /// Rolls `window` up into its titlebar, or, when it is, down again.
     fn toggle_shaded(&mut self, window: Option<WindowId>) {
-        self.change_window(window, |target, _| {
+        self.change_window(window, |target| {
             target.set_shaded(!target.state().is_shaded);
         });
     }
@@ -673,7 +668,7 @@ impl WindowManager {
     /// Switches `window` between showing the windows behind it through its
     /// clear parts and showing only the wallpaper.
     fn toggle_pseudo_transparent(&mut self, window: Option<WindowId>) {
-        self.change_window(window, |target, _| {
+        self.change_window(window, |target| {
             target.set_pseudo_transparent(!target.is_pseudo_transparent());
         });
     }
@@ -681,7 +676,7 @@ impl WindowManager {
     /// Switches `window` between having what is behind it blurred where its
     /// program asks, and not.
     fn toggle_blur(&mut self, window: Option<WindowId>) {
-        self.change_window(window, |target, _| {
+        self.change_window(window, |target| {
             target.set_blur_allowed(!target.is_blur_allowed());
         });
     }
@@ -690,7 +685,7 @@ impl WindowManager {
     /// the current one.
     fn toggle_sticky(&mut self, window: Option<WindowId>) {
         let current = self.workspaces.current();
-        self.change_window(window, |target, _| {
+        self.change_window(window, |target| {
             let is_sticky = !target.state().is_sticky;
             target.set_sticky(is_sticky);
             if !is_sticky {
@@ -720,7 +715,7 @@ impl WindowManager {
         let others = self
             .shown_top_down()
             .filter(|other| other.id() != window)
-            .map(|other| other.outer_area(self.metrics))
+            .map(Window::outer_area)
             .collect();
         let usable = self.outputs.iter().map(|output| output.usable).collect();
         EdgeSnap::new(distance, usable, others)
@@ -919,7 +914,7 @@ mod tests {
 
         /// Returns the area `window` covers, frame included.
         fn outer(&self, window: WindowId) -> Area {
-            self.window(window).outer_area(self.manager.metrics())
+            self.window(window).outer_area()
         }
 
         /// Returns the windows shown, from top to bottom.
@@ -1402,11 +1397,11 @@ mod tests {
         desk.settle();
         assert_eq!(desk.window(floating).content_area(), content);
         assert_eq!(
-            desk.window(floating).outer_area(taller).size.h,
+            desk.window(floating).outer_area().size.h,
             content.size.h + 40 + 3 + 1 + 1,
             "the frame grew around it: titlebar, three lines, the handle and its line"
         );
-        assert_eq!(desk.window(maximized).outer_area(taller), output(0).usable);
+        assert_eq!(desk.window(maximized).outer_area(), output(0).usable);
     }
 
     #[test]
@@ -2122,7 +2117,7 @@ mod tests {
                         axes: Axes::Both, ..
                     }
                     | Placement::Tiled { .. } => {
-                        let outer = window.outer_area(manager.metrics());
+                        let outer = window.outer_area();
                         assert!(
                             usable.contains_rect(outer),
                             "{outer:?} lies within the usable {usable:?}"
