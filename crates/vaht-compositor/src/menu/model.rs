@@ -750,6 +750,7 @@ impl<'state> MenuBuilder<'state> {
 
 #[cfg(test)]
 mod tests {
+    use crate::config::{LookScope, StyleAssignment};
     use smithay::utils::Point;
 
     use super::*;
@@ -807,14 +808,16 @@ mod tests {
     /// none for a line.
     fn labels(names: &[&str]) -> Vec<Option<String>> {
         let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
-        MenuBuilder::named_items(&names, None, Action::SetStyle)
-            .into_iter()
-            .map(|item| match item {
-                MenuItem::Choice { label, .. } => Some(label),
-                MenuItem::Separator => None,
-                MenuItem::Inert { .. } | MenuItem::Submenu { .. } => Some("?".to_owned()),
-            })
-            .collect()
+        MenuBuilder::named_items(&names, None, |name| {
+            Action::SetStyle(StyleAssignment::new(LookScope::EveryOutput, name))
+        })
+        .into_iter()
+        .map(|item| match item {
+            MenuItem::Choice { label, .. } => Some(label),
+            MenuItem::Separator => None,
+            MenuItem::Inert { .. } | MenuItem::Submenu { .. } => Some("?".to_owned()),
+        })
+        .collect()
     }
 
     #[test]

@@ -71,7 +71,7 @@ use crate::client::{ClientListener, ListenError};
 use crate::client_cleanup::{ClientCleanup, FrameCounted};
 use crate::config::KeyboardSettings;
 use crate::config::{
-    Action, Command, Config, ConfigSource, Delay, ResizeFrom, SettingChange, WindowManagerAction,
+    Action, Command, Config, ConfigSource, Delay, ResizeFrom, WindowManagerAction,
 };
 use crate::config::{SwitchFlip, SwitchKind};
 use crate::config_state::ConfigState;
@@ -1929,7 +1929,11 @@ impl Compositor {
             Action::CommandDialog => self.launcher.show_dialog("command"),
             Action::Settings => self.launcher.show_settings(),
             Action::OutputsWindow => self.launcher.show_outputs_window(),
-            Action::SetStyle(name) => self.change_setting(SettingChange::style(name)),
+            Action::SetStyle(assignment) => {
+                if let Err(error) = self.change_settings(assignment.changes()) {
+                    tracing::warn!(error, "the style was not set");
+                }
+            }
             Action::SetSetting(change) | Action::UnsetSetting(change) => {
                 self.change_setting(change.clone());
             }

@@ -510,7 +510,7 @@ A command is written in one of three forms:
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a small panel shows the result; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
 | Screens | `screens-off`: puts every screen to sleep now, as `wlopm --off` does (still connected, nothing rearranged); any input wakes them. Unbound by default |
-| Style | `set-style <name>` |
+| Style | `set-style <name>`, or `set-style --output <connector> <name>` for particular outputs (the flag once per output) |
 
 The complete table is generated from the `Action` enum's documentation, so it
 cannot drift (D1).
@@ -1390,8 +1390,11 @@ style left out there is `default`, not the common one.
 Everything vaht draws on an output has that output's look. A window has the
 look of the output showing the most of it, and takes that style's sizes with
 its colors: its content stays where it is while its frame changes around it,
-and a maximized or tiled window is fitted again. vaht's dialogs, which are
-separate programs, use the common style.
+and a maximized or tiled window is fitted again. vaht's own windows (dialogs,
+settings, Outputs) are framed like any other.
+
+`set-style <name>` sets the common style; with `--output <connector>`, once
+per output, it sets those outputs' own instead.
 
 With several outputs, the `styles` list begins with an "Only this monitor"
 check box for the output the menu is on. Checking it copies the look in

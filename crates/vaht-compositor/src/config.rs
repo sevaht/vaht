@@ -44,6 +44,7 @@ pub(crate) use self::bindings::{
     Bindings, KeyChord, KeyLookup, Modifiers, MouseButton, MouseContext, SwitchFlip, SwitchKind,
 };
 pub use self::command::ACTION_NAMES;
+pub(crate) use self::command::StyleAssignment;
 pub(crate) use self::command::{
     Action, Command, CycleOrder, Delay, KeyModeSwitch, KnownNames, MenuRequest, ResizeFrom,
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
@@ -306,9 +307,9 @@ impl Config {
     }
 
     /// Returns the style the settings name for every output without one of
-    /// its own. vaht's dialogs, which are separate programs, draw with it.
+    /// its own.
     #[must_use]
-    pub fn style(&self) -> &Style {
+    pub(crate) fn style(&self) -> &Style {
         self.looks.common()
     }
 

@@ -16,6 +16,7 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 mod action;
 mod completion;
 mod forms;
+mod style_assignment;
 
 pub use self::action::ACTION_NAMES;
 pub(crate) use self::action::{
@@ -25,6 +26,7 @@ pub(crate) use self::action::{
 
 pub(crate) use self::completion::{KnownNames, complete};
 pub(crate) use self::forms::{Condition, Delay, Toggle};
+pub(crate) use self::style_assignment::StyleAssignment;
 use super::SettingChange;
 use super::bindings::KeyChord;
 use super::matcher::WindowMatcher;

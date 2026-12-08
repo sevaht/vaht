@@ -6,8 +6,8 @@ use std::fmt;
 use super::{
     AlphaChange, ArrangeStyle, Axes, BrightnessChange, CycleOrder, Direction, HorizontalEdge,
     KeyChord, Logical, NonZeroUsize, OutputTarget, Point, Rectangle, ResizeEdges, ScreenshotTarget,
-    SettingChange, Size, StackLayer, TileCell, TrayAction, VerticalEdge, WindowCycle,
-    WindowMatcher, WorkspaceTarget,
+    SettingChange, Size, StackLayer, StyleAssignment, TileCell, TrayAction, VerticalEdge,
+    WindowCycle, WindowMatcher, WorkspaceTarget,
 };
 
 /// One thing vaht can do. The table form's key and the string form's first
@@ -53,9 +53,11 @@ pub(crate) enum Action {
     OutputsWindow,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
-    /// Uses a style in place of the settings' (`set-style <name>`), until
-    /// `save-settings` writes it to `settings.toml`.
-    SetStyle(String),
+    /// Uses a style in place of the settings' (`set-style <name>`), or for
+    /// particular outputs (`set-style --output <connector> <name>`, the
+    /// flag once per output), until `save-settings` writes it to
+    /// `settings.toml`.
+    SetStyle(StyleAssignment),
     /// Changes a setting of `settings.toml` in place (`set-setting <key>
     /// <value>`, the value in TOML or a bare word), until `save-settings`
     /// writes it.
@@ -431,10 +433,7 @@ impl Action {
             "settings" => without_arguments(Self::Settings),
             "outputs-window" => without_arguments(Self::OutputsWindow),
             "set-title-dialog" => without_arguments(Self::SetTitleDialog),
-            "set-style" if arguments.is_empty() => {
-                Err("`set-style` needs a style's name".to_owned())
-            }
-            "set-style" => Ok(Self::SetStyle(arguments.to_owned())),
+            "set-style" => StyleAssignment::parse(arguments).map(Self::SetStyle),
             "save-settings" => without_arguments(Self::SaveSettings),
             "unset-setting" => SettingChange::parse_unset(arguments).map(Self::UnsetSetting),
             "reapply-rules" => without_arguments(Self::ReapplyRules),
@@ -662,7 +661,7 @@ impl fmt::Display for Action {
             Self::Settings => formatter.write_str("settings"),
             Self::OutputsWindow => formatter.write_str("outputs-window"),
             Self::SetTitleDialog => formatter.write_str("set-title-dialog"),
-            Self::SetStyle(name) => write!(formatter, "set-style {name}"),
+            Self::SetStyle(assignment) => write!(formatter, "set-style {assignment}"),
             Self::SaveSettings => formatter.write_str("save-settings"),
             Self::UnsetSetting(change) => write!(formatter, "unset-setting {change}"),
             Self::ReapplyRules => formatter.write_str("reapply-rules"),

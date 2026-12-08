@@ -4,8 +4,8 @@
 
 use strum::VariantNames as _;
 
-use super::ResizeFrom;
 use super::action::ACTION_NAMES;
+use super::{ResizeFrom, StyleAssignment};
 use crate::screenshot::ScreenshotTarget;
 use crate::window_manager::{ArrangeStyle, Axes, Direction, StackLayer};
 
@@ -30,21 +30,41 @@ pub(crate) struct KnownNames {
 
 /// Returns the words that could finish the last word of `line`, sorted and
 /// each once: an action's name for the first word, else the action's first
-/// argument. A later argument is not completed.
+/// argument. A later argument is completed only for `set-style`.
 pub(crate) fn complete(line: &str, known: &KnownNames) -> Vec<String> {
     let (before, word) = line
         .rfind(char::is_whitespace)
         .map_or(("", line), |at| line.split_at(at + 1));
-    let mut words = before.split_whitespace();
-    let mut names: Vec<String> = match (words.next(), words.next()) {
-        (None, _) => ACTION_NAMES.iter().map(|&name| name.to_owned()).collect(),
-        (Some(action), None) => first_arguments(action, known),
-        (Some(_), Some(_)) => Vec::new(),
+    let words: Vec<&str> = before.split_whitespace().collect();
+    let mut names: Vec<String> = match words.as_slice() {
+        [] => ACTION_NAMES.iter().map(|&name| name.to_owned()).collect(),
+        ["set-style", given @ ..] => style_arguments(given, word, known),
+        [action] => first_arguments(action, known),
+        _ => Vec::new(),
     };
     names.retain(|name| name.starts_with(word));
     names.sort_unstable();
     names.dedup();
     names
+}
+
+/// Returns what can follow `set-style`'s `given` arguments, `word` being
+/// typed: a connector after the output flag, else a style, or the flag once
+/// a dash is typed.
+fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String> {
+    let (pairs, rest) = given.as_chunks::<2>();
+    if !pairs
+        .iter()
+        .all(|[flag, _]| *flag == StyleAssignment::OUTPUT_FLAG)
+    {
+        return Vec::new();
+    }
+    match rest {
+        [StyleAssignment::OUTPUT_FLAG] => known.connectors.clone(),
+        [] if word.starts_with('-') => owned(&[StyleAssignment::OUTPUT_FLAG]),
+        [] => known.styles.clone(),
+        _ => Vec::new(),
+    }
 }
 
 /// Returns `names`, owned.
@@ -94,7 +114,6 @@ fn first_arguments(action: &str, known: &KnownNames) -> Vec<String> {
             names
         }
         "set-primary-output" => known.connectors.clone(),
-        "set-style" => known.styles.clone(),
         "apply-profile" | "save-profile" => known.profiles.clone(),
         "custom-menu" => known.menus.clone(),
         "key-mode" => known.key_modes.clone(),
@@ -149,6 +168,17 @@ mod tests {
             "a later argument is not completed"
         );
         assert!(complete("close ", &known()).is_empty(), "it takes none");
+    }
+
+    #[test]
+    fn set_style_completes_styles_and_the_outputs_after_the_flag() {
+        assert_eq!(complete("set-style ", &known()), ["Dark", "Light"]);
+        assert_eq!(complete("set-style -", &known()), ["--output"]);
+        assert_eq!(
+            complete("set-style --output ", &known()),
+            ["DP-2", "HDMI-A-1"]
+        );
+        assert_eq!(complete("set-style --output DP-2 L", &known()), ["Light"]);
     }
 
     #[test]

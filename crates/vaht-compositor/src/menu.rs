@@ -742,6 +742,7 @@ fn to_i32(extent: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use crate::config::{LookScope, StyleAssignment};
     use smithay::utils::Rectangle;
 
     use super::*;
@@ -957,7 +958,10 @@ mod tests {
     fn choosing_a_style_leaves_the_menus_open_and_anything_else_closes_them() {
         let (style, mut typesetter) = style();
         for (action, stays_open) in [
-            (Action::SetStyle("a".to_owned()), true),
+            (
+                Action::SetStyle(StyleAssignment::new(LookScope::EveryOutput, "a".to_owned())),
+                true,
+            ),
             (Action::Reload, false),
         ] {
             let mut stack = MenuStack::default();

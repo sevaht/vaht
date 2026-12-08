@@ -10,7 +10,7 @@ use vaht_ipc::LookChoice;
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
-use crate::config::{Action, Command, LookScope, Looks, SettingChange};
+use crate::config::{Action, Command, LookScope, Looks, SettingChange, StyleAssignment};
 
 /// What the style lists show.
 #[derive(Debug, Clone, Default)]
@@ -36,10 +36,7 @@ impl StyleChoices {
         let scope = &self.scope;
         let mut items =
             MenuBuilder::named_items(&self.names, Some(Looks::style_name(&self.look)), |name| {
-                match scope {
-                    LookScope::EveryOutput => Action::SetStyle(name),
-                    LookScope::Output(_) => Action::SetSetting(scope.style(&name)),
-                }
+                Action::SetStyle(StyleAssignment::new(scope.clone(), name))
             });
         if !self.options.is_empty() {
             for item in &mut items {
@@ -536,10 +533,7 @@ mod tests {
             .collect();
         assert_eq!(
             commands,
-            [
-                "set-setting outputs.DP-1",
-                "set-setting outputs.DP-1.style \"dark\""
-            ]
+            ["set-setting outputs.DP-1", "set-style --output DP-1 dark"]
         );
     }
 }

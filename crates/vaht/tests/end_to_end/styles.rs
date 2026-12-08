@@ -426,3 +426,21 @@ fn a_profiles_style_lasts_while_it_is_in_use_and_is_never_saved_into_the_setting
         "what was changed while it was in use is gone"
     );
 }
+
+#[test]
+fn set_style_can_name_the_output_it_is_for() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("styles/mine.toml", &style("#ff00ff", 20, 2))],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    run(&vaht, &["set-style", "--output", "HEADLESS-1", "mine"]);
+    let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
+    assert_eq!(color, [255, 0, 255], "the output has the style");
+    run(&vaht, &["save-settings"]);
+    let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the settings are there");
+    assert!(saved.contains("HEADLESS-1"), "{saved}");
+    assert!(!saved.starts_with("style ="), "not every output's: {saved}");
+}

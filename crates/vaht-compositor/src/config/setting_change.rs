@@ -44,12 +44,6 @@ impl SettingChange {
         Settings::from_table(table).map_err(|error| format!("`{}`: {error}", change.key()))?;
         Ok(change)
     }
-
-    /// Returns the change of `style` to `name`.
-    pub(crate) fn style(name: &str) -> Self {
-        Self::new(&["style"], &toml::Value::String(name.to_owned()))
-    }
-
     /// Returns whether the change is of how outputs look: the style, its
     /// options, or an output's own.
     pub(crate) fn is_of_look(&self) -> bool {
