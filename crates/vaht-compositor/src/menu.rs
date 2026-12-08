@@ -1164,25 +1164,24 @@ mod tests {
     #[test]
     fn the_root_menus_vaht_submenu_is_generated() {
         let text = vaht_menu_as_text(OutputChoices::default());
-        // The styles and preferences come first, in lists of their own, then
-        // the configuration, and at the end the outputs and exit.
+        // The windows vaht opens come first, side by side, then the look in
+        // lists of its own, then the configuration, and at the end exit.
         let labels: Vec<&str> = text.iter().map(String::as_str).collect();
+        assert_eq!(labels[..3], ["Settings...", "Outputs...", "-"]);
+        assert!(labels[3].starts_with("Styles["), "{labels:?}");
+        assert!(labels[5].starts_with("Preferences["), "{labels:?}");
         assert_eq!(
-            labels[3..],
+            labels[6..],
             [
                 "-",
-                "Settings...",
                 "vaht Command",
                 "Reload Config",
                 "Save Config",
                 "-",
-                "Outputs...",
-                "-",
                 "Exit"
-            ]
+            ],
+            "no line for displays without profiles or a backlight"
         );
-        assert!(labels[0].starts_with("Styles["), "{labels:?}");
-        assert!(labels[2].starts_with("Preferences["), "{labels:?}");
     }
 
     #[test]
@@ -1212,15 +1211,13 @@ mod tests {
             outputs: Vec::new(),
             brightness: None,
         });
-        // Above the Outputs window, and above exit, each under a line.
+        // Below the look, in a group of their own.
         assert_eq!(
-            text[text.len() - 5..],
+            text[6..9],
             [
                 "-",
                 "Output Profiles[desk,*office,-,Unavailable[(tv),(lone)]]",
-                "Outputs...",
-                "-",
-                "Exit"
+                "-"
             ]
         );
         // With every one applicable, there is no line and no submenu of the

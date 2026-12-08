@@ -889,10 +889,10 @@ items = [
     picker and blur, each a checkbox or a choice, with Reset All to Defaults),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
-    backlight), and `vaht`, vaht's own menu (Styles, Style Options
-    and Preferences as submenus; Settings..., vaht
-    Command, Reload Config and Save Config; Brightness (with a backlight),
-    Output Profiles (once there are any) and Outputs...; and Exit, each group under a line),
+    backlight), and `vaht`, vaht's own menu (Settings... and Outputs...,
+    the windows; Styles, Style Options and Preferences as submenus; Output
+    Profiles (once there are any) and Brightness (with a backlight); vaht
+    Command, Reload Config and Save Config; and Exit, each group under a line),
     the same wherever it is put;
   - `pipe` (a command whose output is a menu in this same TOML form);
   - `separator`;

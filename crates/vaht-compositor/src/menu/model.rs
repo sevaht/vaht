@@ -650,33 +650,42 @@ impl<'state> MenuBuilder<'state> {
         item
     }
 
-    /// Returns the `vaht` list: vaht's own menu: the styles and layouts, the
-    /// configuration, the output profiles, and exit.
+    /// Returns the `vaht` list: vaht's own menu: the windows it opens, the
+    /// look, the displays, the configuration, and exit, each group under a
+    /// line.
     fn vaht_items(&self) -> Vec<MenuItem> {
         let list = |generator: MenuGenerator| {
             Self::submenu_of(generator.label(), self.generate(generator))
         };
         let mut items = vec![
+            self.window_item("Settings...", Action::Settings),
+            self.window_item("Outputs...", Action::OutputsWindow),
+            MenuItem::Separator,
             list(MenuGenerator::Styles),
             list(MenuGenerator::StyleOptions),
             list(MenuGenerator::Preferences),
             MenuItem::Separator,
-            self.window_item("Settings...", Action::Settings),
+        ];
+        // The profiles are listed once there are some.
+        let has_profiles =
+            !self.outputs.profiles.is_empty() || !self.outputs.unavailable.is_empty();
+        let has_brightness = self.outputs.brightness.is_some();
+        if has_profiles {
+            items.push(list(MenuGenerator::Profiles));
+        }
+        if has_brightness {
+            items.push(list(MenuGenerator::Brightness));
+        }
+        if has_profiles || has_brightness {
+            items.push(MenuItem::Separator);
+        }
+        items.extend([
             Self::action_item("vaht Command", Action::CommandDialog),
             Self::action_item("Reload Config", Action::Reload),
             Self::action_item("Save Config", Action::SaveSettings),
             MenuItem::Separator,
-        ];
-        if self.outputs.brightness.is_some() {
-            items.push(list(MenuGenerator::Brightness));
-        }
-        // The profiles are listed once there are some.
-        if !self.outputs.profiles.is_empty() || !self.outputs.unavailable.is_empty() {
-            items.push(list(MenuGenerator::Profiles));
-        }
-        items.push(self.window_item("Outputs...", Action::OutputsWindow));
-        items.push(MenuItem::Separator);
-        items.push(Self::action_item("Exit", Action::Exit));
+            Self::action_item("Exit", Action::Exit),
+        ]);
         items
     }
 
