@@ -270,3 +270,15 @@ fn a_monitor_slides_only_along_the_side_it_shares_and_only_so_far_as_to_touch() 
     assert_eq!(arrangement.offset_range("B", 0), Some(-1919..=1919));
     assert_eq!(arrangement.offset_range("B", 1), None);
 }
+
+#[test]
+fn a_blank_audio_line_is_not_saved() {
+    let mut outputs = window();
+    let mut fields = outputs.fields();
+    fields.audio = vec!["alsa_output".to_owned(), "  ".to_owned()];
+    outputs.set_fields(fields);
+    let Some(ProfileEdit::Save { fields, .. }) = outputs.save() else {
+        panic!("a save");
+    };
+    assert_eq!(fields.audio, ["alsa_output"]);
+}

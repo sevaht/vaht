@@ -87,6 +87,38 @@ impl<'name> NameParts<'name> {
     }
 }
 
+/// Names like those of the common sorts of device, which the choices for
+/// devices not connected are made from: the analog, HDMI and digital outputs
+/// of an internal card, a USB device and a Bluetooth one.
+const TYPICAL_NAMES: [&str; 5] = [
+    "alsa_output.usb-0.analog-stereo",
+    "bluez_output.0.1",
+    "alsa_output.pci-0.analog-stereo",
+    "alsa_output.pci-0.hdmi-stereo",
+    "alsa_output.pci-0.iec958-stereo",
+];
+
+/// Returns the patterns for the common sorts of device, to offer whether or
+/// not one is connected: any USB device, any Bluetooth one, an internal
+/// card's analog output, and so on. They are those [`Sink::pattern_choices`]
+/// offers for such a device, so the same choice reads the same either way.
+#[must_use]
+pub fn general_choices() -> Vec<PatternChoice> {
+    let mut choices: Vec<PatternChoice> = Vec::new();
+    for name in TYPICAL_NAMES {
+        let typical = Sink {
+            name: name.to_owned(),
+            description: String::new(),
+        };
+        for choice in typical.kind_choices() {
+            if !choices.contains(&choice) {
+                choices.push(choice);
+            }
+        }
+    }
+    choices
+}
+
 impl Sink {
     /// Returns the patterns offered for this sink, those finding the fewest
     /// devices first: this device alone, then the same output of any device
@@ -97,6 +129,16 @@ impl Sink {
             label: "Only this device".to_owned(),
             pattern: self.device_pattern(),
         }];
+        choices.extend(self.kind_choices());
+        choices
+    }
+
+    /// Returns the patterns offered for any device like this sink: the same
+    /// output of any such device, then for a USB or Bluetooth device any
+    /// such device at all.
+    #[must_use]
+    pub fn kind_choices(&self) -> Vec<PatternChoice> {
+        let mut choices = Vec::new();
         if let Some(parts) = NameParts::of(&self.name) {
             let api = Self::literal(parts.api);
             let bus = parts
@@ -227,6 +269,30 @@ mod tests {
             for (_, pattern) in &expected {
                 assert!(finds(pattern, name), "{pattern} finds {name}");
             }
+        }
+    }
+
+    #[test]
+    fn the_general_choices_are_those_of_typical_devices_each_once() {
+        let labels: Vec<String> = general_choices()
+            .into_iter()
+            .map(|choice| choice.label)
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "Analog output of any USB device",
+                "Any USB device",
+                "Any Bluetooth device",
+                "Analog output of any internal sound card",
+                "HDMI or DisplayPort output of any internal sound card",
+                "Digital (S/PDIF) output of any internal sound card",
+            ]
+        );
+        let yeti =
+            sink("alsa_output.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo");
+        for choice in yeti.kind_choices() {
+            assert!(general_choices().contains(&choice), "{choice:?}");
         }
     }
 

@@ -157,6 +157,14 @@ impl OutputsWindow {
         self.draft = (!is_as_written).then_some(fields);
     }
 
+    /// Returns the fields as they are to be written: without a blank audio
+    /// line, which would find any device.
+    fn fields_to_save(&self) -> ProfileFields {
+        let mut fields = self.fields();
+        fields.audio.retain(|pattern| !pattern.trim().is_empty());
+        fields
+    }
+
     /// Returns whether the selected profile has changes not saved.
     #[must_use]
     pub const fn has_unsaved_fields(&self) -> bool {
@@ -170,7 +178,7 @@ impl OutputsWindow {
     pub fn save(&self) -> Option<ProfileEdit> {
         let profile = self.selected_profile()?;
         let name = profile.name.clone();
-        let fields = self.fields();
+        let fields = self.fields_to_save();
         Some(if profile.missing.is_empty() {
             ProfileEdit::Save { name, fields }
         } else {
@@ -185,7 +193,7 @@ impl OutputsWindow {
         if !self.is_free_name(name) {
             return None;
         }
-        let fields = self.fields();
+        let fields = self.fields_to_save();
         self.selected = Some(name.to_owned());
         self.draft = None;
         Some(ProfileEdit::Save {

@@ -284,16 +284,56 @@ fn adding_a_sink_offers_what_each_choice_finds_and_adds_its_pattern() {
     harness.run();
     harness.get_by_label("Built-in Speakers").click();
     harness.run();
-    harness.get_by_label("Only this device (1 connected now)");
     harness
-        .get_by_label("Analog output of any internal sound card (1 connected now)")
+        .get_by_label("Only this device (1 connected now)")
         .click();
     harness.run();
     // The new line's field, whose text shows on two of its nodes.
     assert!(
         harness
-            .query_all_by_value(r"alsa_output\.pci-.*\.analog-stereo")
+            .query_all_by_value(r"alsa_output\.pci-0\.analog-stereo$")
             .next()
             .is_some()
     );
+}
+
+/// Returns a window told of no sinks, with Add sink open.
+fn adding_with_no_sinks<'app>(
+    app: &'app mut OutputsApp<FakeLink>,
+    link: &FakeLink,
+) -> Harness<'app> {
+    if let Some(Update::Reading { sinks, .. }) = link.to_tell.borrow_mut().front_mut() {
+        *sinks = Ok(Vec::new());
+    }
+    let mut harness = harness_of(app);
+    harness.get_by_label("Add sink").click();
+    harness.run();
+    harness
+}
+
+#[test]
+fn the_sorts_of_device_are_offered_with_none_connected() {
+    let (mut app, link) = window();
+    let mut harness = adding_with_no_sinks(&mut app, &link);
+    harness.get_by_label("Any Bluetooth device (0 connected now)");
+    harness.get_by_label("none were found");
+    harness
+        .get_by_label("Any USB device (0 connected now)")
+        .click();
+    harness.run();
+    assert!(
+        harness
+            .query_all_by_value(r"alsa_output\.usb-")
+            .next()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_pattern_can_be_typed_and_a_blank_one_says_so() {
+    let (mut app, link) = window();
+    let mut harness = adding_with_no_sinks(&mut app, &link);
+    harness.get_by_label("Type a pattern").click();
+    harness.run();
+    harness.get_by_label("type a regular expression; a blank line is not saved");
 }

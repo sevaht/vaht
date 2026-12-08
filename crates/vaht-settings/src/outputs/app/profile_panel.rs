@@ -2,7 +2,7 @@
 //! itself, and its audio sinks.
 
 use eframe::egui::{self, Ui};
-use vaht_audio::{Sink, select};
+use vaht_audio::{PatternChoice, Sink, pattern, select};
 use vaht_ipc::ProfileFields;
 
 use super::OutputsApp;
@@ -24,6 +24,13 @@ struct PatternFinds {
 impl PatternFinds {
     /// Returns what `pattern` finds among `sinks`.
     fn of(pattern: &str, sinks: &[Sink]) -> Self {
+        if pattern.trim().is_empty() {
+            return Self {
+                says: "type a regular expression; a blank line is not saved".to_owned(),
+                picked: None,
+                is_one: false,
+            };
+        }
         let Ok(found) = select::matching(sinks, pattern) else {
             return Self {
                 says: "not a valid regular expression".to_owned(),
@@ -53,6 +60,21 @@ impl PatternFinds {
 }
 
 impl<L: Link> OutputsApp<L> {
+    /// Draws the menu item that adds `choice` to `audio`, saying how many of
+    /// `sinks` it finds.
+    fn choice_button(ui: &mut Ui, sinks: &[Sink], choice: PatternChoice, audio: &mut Vec<String>) {
+        let found = select::matching(sinks, &choice.pattern).map_or(0, |found| found.len());
+        let label = format!("{} ({found} connected now)", choice.label);
+        if ui
+            .button(label)
+            .on_hover_text(format!("Adds the pattern {}", choice.pattern))
+            .clicked()
+        {
+            audio.push(choice.pattern);
+            ui.close();
+        }
+    }
+
     /// Draws what can be set of the selected profile, or of a new one.
     pub(super) fn profile(&mut self, ui: &mut Ui) {
         let (heading, connections) = self.window.selected_profile().map_or_else(
@@ -133,25 +155,30 @@ impl<L: Link> OutputsApp<L> {
             fields.audio.remove(index);
         }
         ui.menu_button("Add sink", |ui| {
-            if self.sinks.is_empty() {
-                ui.label("No sinks were found.");
+            let sinks = &self.sinks;
+            for choice in pattern::general_choices() {
+                Self::choice_button(ui, sinks, choice, &mut fields.audio);
             }
-            for sink in &self.sinks {
+            ui.separator();
+            ui.weak("Connected now:");
+            if sinks.is_empty() {
+                ui.weak("none were found");
+            }
+            for sink in sinks {
                 ui.menu_button(&sink.description, |ui| {
                     for choice in sink.pattern_choices() {
-                        let found = select::matching(&self.sinks, &choice.pattern)
-                            .map_or(0, |found| found.len());
-                        let label = format!("{} ({found} connected now)", choice.label);
-                        if ui
-                            .button(label)
-                            .on_hover_text(format!("Adds the pattern {}", choice.pattern))
-                            .clicked()
-                        {
-                            fields.audio.push(choice.pattern);
-                            ui.close();
-                        }
+                        Self::choice_button(ui, sinks, choice, &mut fields.audio);
                     }
                 });
+            }
+            ui.separator();
+            if ui
+                .button("Type a pattern")
+                .on_hover_text("Adds an empty line, for a regular expression of your own")
+                .clicked()
+            {
+                fields.audio.push(String::new());
+                ui.close();
             }
         });
     }
