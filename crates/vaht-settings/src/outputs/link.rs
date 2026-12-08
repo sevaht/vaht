@@ -1,4 +1,4 @@
-//! The Displays window's line to vaht and to the sound server.
+//! The Outputs window's line to vaht and to the sound server.
 
 use std::sync::mpsc;
 use std::thread;
@@ -8,7 +8,7 @@ use vaht_ipc::{
     Client, ClientError, EventKind, OutputArrangement, OutputDescription, ProfileDescription,
     ProfileEdit, Reply, Request,
 };
-use vaht_settings_model::displays::REVERT_AFTER_SECONDS;
+use vaht_settings_model::outputs::REVERT_AFTER_SECONDS;
 
 /// What the window asks to be done.
 #[derive(Debug, Clone, PartialEq)]
@@ -94,7 +94,7 @@ impl VahtLink {
             })
             .ok();
         let _events = thread::Builder::new()
-            .name("vaht-displays events".to_owned())
+            .name("vaht-outputs events".to_owned())
             .spawn(move || {
                 while events.next_event().is_ok() {
                     if reload.send(Command::Reload).is_err() {
@@ -103,7 +103,7 @@ impl VahtLink {
                 }
             });
         let _requests = thread::Builder::new()
-            .name("vaht-displays requests".to_owned())
+            .name("vaht-outputs requests".to_owned())
             .spawn(move || {
                 for command in command_queue {
                     let sent = Self::serve(&mut requests, command)

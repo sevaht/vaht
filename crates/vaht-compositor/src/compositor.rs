@@ -140,8 +140,8 @@ mod taskbar_flow;
 
 mod output_flow;
 
-/// Arranging displays and changing output profiles, as asked.
-mod displays_flow;
+/// Arranging outputs and changing output profiles, as asked.
+mod outputs_window_flow;
 
 mod keyboard_flow;
 
@@ -333,7 +333,7 @@ pub struct Compositor {
     /// Registers timers and other sources with the event loop.
     pub(crate) loop_handle: LoopHandle<'static, Self>,
     /// What was tried on the outputs and goes back unless kept.
-    pub(crate) pending_revert: Option<displays_flow::PendingRevert>,
+    pub(crate) pending_revert: Option<outputs_window_flow::PendingRevert>,
     /// When vaht started; frame times are measured from it.
     pub(crate) start_time: Instant,
     /// False once vaht has been asked to stop.
@@ -1897,7 +1897,7 @@ impl Compositor {
             Action::RunDialog => self.launcher.show_dialog("run"),
             Action::CommandDialog => self.launcher.show_dialog("command"),
             Action::Settings => self.launcher.show_settings(),
-            Action::Displays => self.launcher.show_displays(),
+            Action::OutputsWindow => self.launcher.show_outputs_window(),
             Action::SetStyle(name) => self.change_setting(SettingChange::style(name)),
             Action::SetSetting(change) | Action::UnsetSetting(change) => {
                 self.change_setting(change.clone());

@@ -2,33 +2,33 @@
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{ModeDescription, OutputTransform};
-use vaht_settings_model::displays::{Arrangement, Monitor};
+use vaht_settings_model::outputs::{Arrangement, Monitor};
 
-use super::DisplaysApp;
+use super::OutputsApp;
 use super::spinner::Spinner;
-use crate::displays::canvas::Gesture;
-use crate::displays::link::Link;
+use crate::outputs::canvas::Gesture;
+use crate::outputs::link::Link;
 
 /// The scales offered, besides the one a monitor has.
 const SCALES: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 
-impl<L: Link> DisplaysApp<L> {
+impl<L: Link> OutputsApp<L> {
     /// Draws the picture of the monitors and the selected one's settings.
     pub(super) fn monitors(&mut self, ui: &mut Ui) {
         let gesture = self
             .canvas
-            .show(ui, self.displays.arrangement(), self.monitor.as_deref());
+            .show(ui, self.window.arrangement(), self.monitor.as_deref());
         match gesture {
             Some(Gesture::Select(connector)) => self.monitor = Some(connector),
             Some(Gesture::Arrange(arrangement)) => {
-                *self.displays.arrangement_mut() = arrangement;
+                *self.window.arrangement_mut() = arrangement;
             }
             None => {}
         }
         let Some(monitor) = self
             .monitor
             .as_deref()
-            .and_then(|connector| self.displays.arrangement().monitor(connector))
+            .and_then(|connector| self.window.arrangement().monitor(connector))
             .cloned()
         else {
             return;
@@ -44,7 +44,7 @@ impl<L: Link> DisplaysApp<L> {
             "{connector} · {} {}",
             description.make, description.model
         ));
-        let arrangement = self.displays.arrangement_mut();
+        let arrangement = self.window.arrangement_mut();
         let setup = &monitor.setup;
         let mut is_enabled = setup.is_enabled;
         if ui.checkbox(&mut is_enabled, "On").changed() {

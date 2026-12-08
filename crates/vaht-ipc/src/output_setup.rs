@@ -1,4 +1,4 @@
-//! What a program arranging displays asks and is told: outputs' modes and
+//! What a program arranging outputs asks and is told: outputs' modes and
 //! turns, arrangements to try, and output profiles to change.
 
 use schemars::JsonSchema;

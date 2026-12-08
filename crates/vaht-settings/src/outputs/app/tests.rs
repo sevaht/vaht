@@ -72,7 +72,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
 }
 
 /// Returns a window told of two monitors, two profiles and one sink.
-fn window() -> (DisplaysApp<FakeLink>, FakeLink) {
+fn window() -> (OutputsApp<FakeLink>, FakeLink) {
     let link = FakeLink::default();
     link.to_tell.borrow_mut().push_back(Update::Reading {
         outputs: vec![output("HDMI-A-1", 0), output("DP-2", 1920)],
@@ -85,13 +85,15 @@ fn window() -> (DisplaysApp<FakeLink>, FakeLink) {
             description: "Built-in Speakers".to_owned(),
         }]),
     });
-    (DisplaysApp::new(link.clone()), link)
+    (OutputsApp::new(link.clone()), link)
 }
 
 /// Returns a harness drawing `app` at the size of the window.
-fn harness_of(app: &mut DisplaysApp<FakeLink>) -> Harness<'_> {
+fn harness_of(app: &mut OutputsApp<FakeLink>) -> Harness<'_> {
     let mut harness = Harness::builder()
         .with_size(WINDOW_SIZE)
+        // As often as a monitor shows frames, for what is held down.
+        .with_step_dt(1.0 / 60.0)
         .build_ui(|ui| app.show(ui));
     harness.run();
     harness
@@ -160,7 +162,7 @@ fn turning_a_monitor_off_is_applied_as_an_arrangement() {
 
 #[test]
 fn resolutions_rates_and_scales_are_named_apart() {
-    type App = DisplaysApp<FakeLink>;
+    type App = OutputsApp<FakeLink>;
     assert_eq!(App::resolution_name([1920, 1080]), "1920×1080");
     assert_eq!(App::rate_name(59_951), "59.95 Hz");
     assert_eq!(App::rate_name(60_000), "60 Hz");
@@ -222,4 +224,54 @@ fn a_dragged_monitor_moves_and_its_position_follows_before_it_is_let_go() {
     );
     harness.drop_at(start + egui::vec2(-300.0, 200.0));
     harness.run();
+}
+
+/// Returns the Y position `link` was last asked to arrange the second monitor
+/// at, once Apply in `harness` is pressed.
+fn applied_y(harness: &mut Harness<'_>, link: &FakeLink) -> i32 {
+    harness.get_by_label("Apply").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let Some(Command::Arrange(outputs)) = sent.last() else {
+        panic!("{sent:?}");
+    };
+    outputs[1].position[1]
+}
+
+#[test]
+fn the_keyboards_arrows_step_the_position_while_it_is_being_typed() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Monitor DP-2").click();
+    harness.run();
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, "Y")
+        .focus();
+    harness.run();
+    for _ in 0..3 {
+        harness.key_press(egui::Key::ArrowUp);
+    }
+    harness.key_press(egui::Key::ArrowDown);
+    harness.key_press(egui::Key::PageUp);
+    harness.run();
+    assert_eq!(applied_y(&mut harness, &link), 12);
+}
+
+#[test]
+fn a_held_arrow_keeps_stepping_until_let_go() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Monitor DP-2").click();
+    harness.run();
+    let arrow = harness.get_by_label("Increase Y").rect().center();
+    harness.hover_at(arrow);
+    harness.drag_at(arrow);
+    // Two seconds at sixty frames a second: past ten and into the twenties.
+    for _ in 0..120 {
+        harness.step();
+    }
+    harness.drop_at(arrow);
+    harness.run();
+    let held = applied_y(&mut harness, &link);
+    assert!((20..=40).contains(&held), "{held}");
 }

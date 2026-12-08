@@ -657,7 +657,7 @@ impl<'state> MenuBuilder<'state> {
         if !self.outputs.profiles.is_empty() || !self.outputs.unavailable.is_empty() {
             items.push(list(MenuGenerator::Profiles));
         }
-        items.push(Self::action_item("Displays...", Action::Displays));
+        items.push(Self::action_item("Outputs...", Action::OutputsWindow));
         items.push(MenuItem::Separator);
         items.push(Self::action_item("Exit", Action::Exit));
         items

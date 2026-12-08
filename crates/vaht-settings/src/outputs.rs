@@ -1,7 +1,7 @@
-//! The Displays window: arranges the monitors of a running vaht and manages
+//! The Outputs window: arranges the monitors of a running vaht and manages
 //! its output profiles and their audio.
 //!
-//! [`vaht_settings_model::displays`] decides; [`DisplaysApp`] draws it,
+//! [`vaht_settings_model::outputs`] decides; [`OutputsApp`] draws it,
 //! [`canvas`] being the picture of the monitors and [`link`] the line to vaht
 //! and the sound server.
 
@@ -9,4 +9,4 @@ mod app;
 mod canvas;
 pub mod link;
 
-pub use app::DisplaysApp;
+pub use app::OutputsApp;

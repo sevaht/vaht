@@ -1,4 +1,4 @@
-//! What the Displays window shows and decides: the monitors as arranged, the
+//! What the Outputs window shows and decides: the monitors as arranged, the
 //! profiles, the one selected and what is changed about it.
 
 use std::time::{Duration, Instant};
@@ -19,9 +19,9 @@ pub enum CycleStep {
     Later,
 }
 
-/// The Displays window's state.
+/// The Outputs window's state.
 #[derive(Debug, Default)]
-pub struct Displays {
+pub struct OutputsWindow {
     /// The monitors as vaht says they are.
     live: Arrangement,
     /// The monitors as the person is arranging them.
@@ -39,7 +39,7 @@ pub struct Displays {
     revert_at: Option<Instant>,
 }
 
-impl Displays {
+impl OutputsWindow {
     /// Follows vaht saying what the outputs are. What the person is arranging
     /// stays while the same monitors are connected and nothing else moved
     /// them.

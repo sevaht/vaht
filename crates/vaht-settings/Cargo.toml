@@ -1,6 +1,6 @@
 [package]
 name = "vaht-settings"
-description = "The vaht settings and displays windows: configure a running vaht."
+description = "The vaht settings and Outputs windows: configure a running vaht."
 keywords = ["wayland", "compositor", "settings", "gui"]
 categories = ["config", "gui"]
 version.workspace = true
@@ -17,8 +17,8 @@ name = "vaht-settings"
 path = "src/main.rs"
 
 [[bin]]
-name = "vaht-displays"
-path = "src/bin/vaht-displays.rs"
+name = "vaht-outputs"
+path = "src/bin/vaht-outputs.rs"
 
 [[bin]]
 name = "vaht-dialog"

@@ -48,9 +48,9 @@ pub(crate) enum Action {
     CommandDialog,
     /// Shows the settings window: the configuration, to edit.
     Settings,
-    /// Shows the displays window: the monitors and the output profiles, to
+    /// Shows the Outputs window: the monitors and the output profiles, to
     /// arrange and change.
-    Displays,
+    OutputsWindow,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
     /// Uses a style in place of the settings' (`set-style <name>`), until
@@ -429,7 +429,7 @@ impl Action {
             "run-dialog" => without_arguments(Self::RunDialog),
             "command-dialog" => without_arguments(Self::CommandDialog),
             "settings" => without_arguments(Self::Settings),
-            "displays" => without_arguments(Self::Displays),
+            "outputs-window" => without_arguments(Self::OutputsWindow),
             "set-title-dialog" => without_arguments(Self::SetTitleDialog),
             "set-style" if arguments.is_empty() => {
                 Err("`set-style` needs a style's name".to_owned())
@@ -581,7 +581,6 @@ pub const ACTION_NAMES: [&str; 73] = [
     "custom-menu",
     "cycle-primary-output",
     "cycle-profile",
-    "displays",
     "exec",
     "exit",
     "focus",
@@ -599,6 +598,7 @@ pub const ACTION_NAMES: [&str; 73] = [
     "move",
     "move-to",
     "next-window",
+    "outputs-window",
     "previous-window",
     "pseudo-transparent",
     "raise",
@@ -660,7 +660,7 @@ impl fmt::Display for Action {
             Self::RunDialog => formatter.write_str("run-dialog"),
             Self::CommandDialog => formatter.write_str("command-dialog"),
             Self::Settings => formatter.write_str("settings"),
-            Self::Displays => formatter.write_str("displays"),
+            Self::OutputsWindow => formatter.write_str("outputs-window"),
             Self::SetTitleDialog => formatter.write_str("set-title-dialog"),
             Self::SetStyle(name) => write!(formatter, "set-style {name}"),
             Self::SaveSettings => formatter.write_str("save-settings"),

@@ -1,4 +1,4 @@
-//! What the Displays window asks: arrangements and profiles to try, kept or
+//! What the Outputs window asks: arrangements and profiles to try, kept or
 //! gone back from, and changes to the profiles written.
 
 use std::time::Duration;

@@ -279,11 +279,11 @@ impl Launcher {
         self.start_helper(&executable, &[OsStr::new("vaht-settings")], "settings");
     }
 
-    /// Shows the displays window: the `vaht-displays` program installed
+    /// Shows the Outputs window: the `vaht-outputs` program installed
     /// beside vaht, trusted as the settings window is.
-    pub(crate) fn show_displays(&mut self) {
-        let executable = self.executable.with_file_name("vaht-displays");
-        self.start_helper(&executable, &[OsStr::new("vaht-displays")], "displays");
+    pub(crate) fn show_outputs_window(&mut self) {
+        let executable = self.executable.with_file_name("vaht-outputs");
+        self.start_helper(&executable, &[OsStr::new("vaht-outputs")], "outputs-window");
     }
 
     /// Sets the audio sink the output profile `profile` prefers, with the

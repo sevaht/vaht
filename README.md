@@ -40,9 +40,9 @@ target that ties the portals to vaht's session
 settings for vaht sessions (`/etc/xdg/xdg-desktop-portal-wlr/vaht`), which
 ask which screen or window to share with vaht's own menu. It installs
 `vaht-settings` too, the window that edits the settings of a running vaht
-(`vaht run settings`, or *Settings* in the root menu), `vaht-displays`,
+(`vaht run settings`, or *Settings* in the root menu), `vaht-outputs`,
 the window that arranges monitors and manages output profiles and their audio
-(`vaht run displays`, or *Displays* in the root menu), and `vaht-audio`,
+(`vaht run outputs-window`, or *Outputs* in the root menu), and `vaht-audio`,
 which cycles the default audio sink and sets it for an output profile
 (it runs `pactl`, from `libpulse`).
 

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
 use vaht_ipc::ProfileEdit;
-use vaht_settings_model::displays::Displays;
+use vaht_settings_model::outputs::OutputsWindow;
 
 use super::canvas::Canvas;
 use super::link::{Command, Link, Update, VahtLink};
@@ -29,13 +29,13 @@ enum Naming {
     Rename(String),
 }
 
-/// The Displays window.
+/// The Outputs window.
 #[derive(Debug)]
-pub struct DisplaysApp<L: Link> {
+pub struct OutputsApp<L: Link> {
     /// The line to vaht.
     link: L,
     /// What is shown and what is changed.
-    displays: Displays,
+    window: OutputsWindow,
     /// The picture of the monitors.
     canvas: Canvas,
     /// The monitor whose settings show, by connector.
@@ -50,7 +50,7 @@ pub struct DisplaysApp<L: Link> {
     problem: Option<String>,
 }
 
-impl DisplaysApp<VahtLink> {
+impl OutputsApp<VahtLink> {
     /// Opens the window on the vaht this runs under, and runs until it is
     /// closed.
     ///
@@ -60,13 +60,13 @@ impl DisplaysApp<VahtLink> {
     pub fn run() -> anyhow::Result<()> {
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_title("Displays")
-                .with_app_id("vaht-displays")
+                .with_title("Outputs")
+                .with_app_id("vaht-outputs")
                 .with_inner_size(WINDOW_SIZE),
             ..eframe::NativeOptions::default()
         };
         eframe::run_native(
-            "Displays",
+            "Outputs",
             options,
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
@@ -77,16 +77,16 @@ impl DisplaysApp<VahtLink> {
                 Ok(Box::new(Self::new(link)))
             }),
         )
-        .map_err(|error| anyhow::anyhow!("the displays window failed: {error}"))
+        .map_err(|error| anyhow::anyhow!("the Outputs window failed: {error}"))
     }
 }
 
-impl<L: Link> DisplaysApp<L> {
+impl<L: Link> OutputsApp<L> {
     /// Returns a window on `link`, which has not told it anything yet.
     pub fn new(link: L) -> Self {
         Self {
             link,
-            displays: Displays::default(),
+            window: OutputsWindow::default(),
             canvas: Canvas::default(),
             monitor: None,
             sinks: Vec::new(),
@@ -105,13 +105,13 @@ impl<L: Link> DisplaysApp<L> {
                     profiles,
                     sinks,
                 } => {
-                    self.displays.read_outputs(&outputs);
-                    self.displays.read_profiles(profiles);
+                    self.window.read_outputs(&outputs);
+                    self.window.read_profiles(profiles);
                     match sinks {
                         Ok(sinks) => self.sinks = sinks,
                         Err(why) => self.problem = Some(why),
                     }
-                    let arrangement = self.displays.arrangement();
+                    let arrangement = self.window.arrangement();
                     if self
                         .monitor
                         .as_deref()
@@ -124,7 +124,7 @@ impl<L: Link> DisplaysApp<L> {
                             .map(|monitor| monitor.connector().to_owned());
                     }
                 }
-                Update::Tried => self.displays.tried(Instant::now()),
+                Update::Tried => self.window.tried(Instant::now()),
                 Update::Refused(why) | Update::Disconnected(why) => self.problem = Some(why),
             }
         }
@@ -163,7 +163,7 @@ impl<L: Link> DisplaysApp<L> {
 
     /// Returns whether something tried waits to be kept.
     fn is_waiting(&self) -> bool {
-        self.displays.seconds_to_keep(Instant::now()).is_some()
+        self.window.seconds_to_keep(Instant::now()).is_some()
     }
 
     /// Draws the buttons along the bottom.
@@ -171,40 +171,40 @@ impl<L: Link> DisplaysApp<L> {
         if let Some(problem) = &self.problem {
             ui.colored_label(ui.visuals().error_fg_color, problem);
         }
-        if let Some(seconds) = self.displays.seconds_to_keep(Instant::now()) {
+        if let Some(seconds) = self.window.seconds_to_keep(Instant::now()) {
             // The count shows though nothing else happens.
             ui.ctx().request_repaint_after(Duration::from_millis(250));
             ui.horizontal(|ui| {
                 ui.strong(format!("Keep this arrangement? Going back in {seconds} s"));
                 if ui.button("Keep").clicked() {
-                    self.displays.settled();
+                    self.window.settled();
                     self.send(Command::Keep);
                 }
                 if ui.button("Go back").clicked() {
-                    self.displays.settled();
+                    self.window.settled();
                     self.send(Command::Revert);
                 }
             });
             return;
         }
         ui.horizontal(|ui| {
-            let is_arranged = self.displays.is_arranged();
+            let is_arranged = self.window.is_arranged();
             if ui
                 .add_enabled(is_arranged, egui::Button::new("Reset"))
                 .on_hover_text("Show the monitors as they are")
                 .clicked()
             {
-                self.displays.reset_arrangement();
+                self.window.reset_arrangement();
             }
             if ui
                 .add_enabled(is_arranged, egui::Button::new("Apply"))
                 .clicked()
             {
-                let arrangement = self.displays.arrangement().request();
+                let arrangement = self.window.arrangement().request();
                 self.send(Command::Arrange(arrangement));
             }
-            let save = self.displays.save();
-            let label = self.displays.selected_profile().map_or_else(
+            let save = self.window.save();
+            let label = self.window.selected_profile().map_or_else(
                 || "Save".to_owned(),
                 |profile| format!("Save to \"{}\"", profile.name),
             );
@@ -215,14 +215,14 @@ impl<L: Link> DisplaysApp<L> {
             {
                 self.edit(save);
             }
-            if self.displays.has_unsaved_fields() {
+            if self.window.has_unsaved_fields() {
                 ui.weak("The profile has changes not saved.");
             }
         });
     }
 }
 
-impl<L: Link> eframe::App for DisplaysApp<L> {
+impl<L: Link> eframe::App for OutputsApp<L> {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }

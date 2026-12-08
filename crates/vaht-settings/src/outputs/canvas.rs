@@ -2,7 +2,7 @@
 //! window, clicked to select and dragged to arrange.
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
-use vaht_settings_model::displays::{Arrangement, Monitor};
+use vaht_settings_model::outputs::{Arrangement, Monitor};
 
 /// How tall the picture is, in points.
 const HEIGHT: f32 = 260.0;

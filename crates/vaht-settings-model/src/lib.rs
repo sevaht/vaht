@@ -12,10 +12,10 @@
 //! said and sends what it asks to be sent, so every decision is a function
 //! of plain values and is tested without a display.
 
-pub mod displays;
 mod editor;
 mod form;
 mod label;
+pub mod outputs;
 
 pub use editor::SettingsEditor;
 pub use form::{Alternative, Choice, Form, FormError, Section, Setting, SettingKind, Shape};

@@ -103,104 +103,101 @@ fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription
 }
 
 /// Returns a window told of `office` (applied), `single` and `away`.
-fn window() -> Displays {
-    let mut displays = Displays::default();
-    displays.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
-    displays.read_profiles(vec![
+fn window() -> OutputsWindow {
+    let mut outputs = OutputsWindow::default();
+    outputs.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
+    outputs.read_profiles(vec![
         profile("office", true, &[]),
         profile("single", false, &[]),
         profile("away", false, &["C"]),
     ]);
-    displays
+    outputs
 }
 
 /// Returns the selected profile's name.
-fn selected(displays: &Displays) -> Option<&str> {
-    displays
+fn selected(outputs: &OutputsWindow) -> Option<&str> {
+    outputs
         .selected_profile()
         .map(|profile| profile.name.as_str())
 }
 
 #[test]
 fn the_applied_profile_is_selected_and_only_one_that_fits_is_to_be_applied() {
-    let mut displays = window();
-    assert_eq!(selected(&displays), Some("office"));
-    assert!(!displays.select("office"), "applied already");
-    assert!(displays.select("single"));
-    assert!(!displays.select("away"), "C is not connected");
+    let mut outputs = window();
+    assert_eq!(selected(&outputs), Some("office"));
+    assert!(!outputs.select("office"), "applied already");
+    assert!(outputs.select("single"));
+    assert!(!outputs.select("away"), "C is not connected");
     assert!(matches!(
-        displays.save(),
+        outputs.save(),
         Some(ProfileEdit::SetFields { .. })
     ));
     // The cycle key applied another: the selection follows.
-    displays.read_profiles(vec![
+    outputs.read_profiles(vec![
         profile("office", false, &[]),
         profile("single", true, &[]),
         profile("away", false, &["C"]),
     ]);
-    assert_eq!(selected(&displays), Some("single"));
-    assert!(matches!(displays.save(), Some(ProfileEdit::Save { .. })));
+    assert_eq!(selected(&outputs), Some("single"));
+    assert!(matches!(outputs.save(), Some(ProfileEdit::Save { .. })));
 }
 
 #[test]
 fn an_arrangement_being_made_survives_news_that_changes_nothing() {
-    let mut displays = window();
-    displays.arrangement_mut().set_scale("A", 2.0);
+    let mut outputs = window();
+    outputs.arrangement_mut().set_scale("A", 2.0);
     let mut scanned_out = output("A", 0, true);
     scanned_out.is_scanned_out = true;
-    displays.read_outputs(&[scanned_out, output("B", 1920, false)]);
-    assert!(displays.is_arranged());
-    displays.read_outputs(&[output("A", 0, true)]);
-    assert!(!displays.is_arranged(), "a monitor went");
+    outputs.read_outputs(&[scanned_out, output("B", 1920, false)]);
+    assert!(outputs.is_arranged());
+    outputs.read_outputs(&[output("A", 0, true)]);
+    assert!(!outputs.is_arranged(), "a monitor went");
 }
 
 #[test]
 fn profiles_move_within_the_list_and_take_only_free_names() {
-    let mut displays = window();
+    let mut outputs = window();
     assert_eq!(
-        displays.move_selected(CycleStep::Earlier),
+        outputs.move_selected(CycleStep::Earlier),
         None,
         "already first"
     );
     assert_eq!(
-        displays.move_selected(CycleStep::Later),
+        outputs.move_selected(CycleStep::Later),
         Some(ProfileEdit::Move {
             name: "office".to_owned(),
             index: 1
         })
     );
-    assert_eq!(displays.rename("single"), None);
-    assert_eq!(displays.save_new("  "), None);
-    assert!(displays.rename("desk").is_some());
-    assert_eq!(selected(&displays), Some("desk"));
+    assert_eq!(outputs.rename("single"), None);
+    assert_eq!(outputs.save_new("  "), None);
+    assert!(outputs.rename("desk").is_some());
+    assert_eq!(selected(&outputs), Some("desk"));
 }
 
 #[test]
 fn a_monitor_coming_or_going_ends_the_wait_to_keep() {
-    let mut displays = window();
+    let mut outputs = window();
     let now = Instant::now();
-    displays.tried(now);
-    displays.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
-    assert_eq!(displays.seconds_to_keep(now), Some(15));
-    displays.read_outputs(&[output("A", 0, true)]);
-    assert_eq!(displays.seconds_to_keep(now), None);
+    outputs.tried(now);
+    outputs.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
+    assert_eq!(outputs.seconds_to_keep(now), Some(15));
+    outputs.read_outputs(&[output("A", 0, true)]);
+    assert_eq!(outputs.seconds_to_keep(now), None);
 }
 
 #[test]
 fn what_was_tried_waits_the_seconds_left() {
-    let mut displays = window();
+    let mut outputs = window();
     let now = Instant::now();
-    assert_eq!(displays.seconds_to_keep(now), None);
-    displays.tried(now);
-    assert_eq!(displays.seconds_to_keep(now), Some(15));
+    assert_eq!(outputs.seconds_to_keep(now), None);
+    outputs.tried(now);
+    assert_eq!(outputs.seconds_to_keep(now), Some(15));
     assert_eq!(
-        displays.seconds_to_keep(now + Duration::from_millis(14_500)),
+        outputs.seconds_to_keep(now + Duration::from_millis(14_500)),
         Some(1)
     );
-    assert_eq!(
-        displays.seconds_to_keep(now + Duration::from_secs(15)),
-        None
-    );
+    assert_eq!(outputs.seconds_to_keep(now + Duration::from_secs(15)), None);
 }
 
 #[test]

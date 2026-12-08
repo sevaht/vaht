@@ -160,7 +160,7 @@ These are structural problems in fluxland that vaht's design should avoid.
 | **New: output profiles** (av-output-switcher's video half, built in) | none (external tool) | keep (decided) | Named layouts; automatic choice by which monitors are connected; `CycleProfile` and `ApplyProfile` actions. Monitors matched by make, model and serial, falling back to connector |
 | **New: primary output** | none (external tool's own notion) | keep (decided) | Real inside vaht: where the taskbar goes, where new windows open, and RandR primary for Xwayland games. Cycled with `CyclePrimaryOutput` |
 | **New: profile hooks** | none | keep (decided) | On profile apply or primary change, run a user command with a JSON description (profile name, outputs, primary) on stdin, plus `VAHT_PROFILE` in the environment. Audio switching stays outside vaht, in a script the hook calls |
-| **New: profile editor GUI** | none | built (`vaht-displays`) | A separate program speaking the IPC: arrange monitors, try them with a way back, and make, order and change profiles and their audio sinks |
+| **New: profile editor GUI** | none | built (`vaht-outputs`) | A separate program speaking the IPC: arrange monitors, try them with a way back, and make, order and change profiles and their audio sinks |
 | Output power, gamma control | | keep | |
 | Refer to heads by position | | keep | |
 

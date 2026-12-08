@@ -1,21 +1,21 @@
 //! The list of profiles beside the monitors, and what changes it.
 
 use eframe::egui::{self, Ui};
-use vaht_settings_model::displays::CycleStep;
+use vaht_settings_model::outputs::CycleStep;
 
-use super::{DisplaysApp, Naming};
-use crate::displays::link::{Command, Link};
+use super::{Naming, OutputsApp};
+use crate::outputs::link::{Command, Link};
 
-impl<L: Link> DisplaysApp<L> {
+impl<L: Link> OutputsApp<L> {
     /// Draws the list of profiles and what changes it.
     pub(super) fn profiles(&mut self, ui: &mut Ui) {
         ui.heading("Profiles");
         let selected = self
-            .displays
+            .window
             .selected_profile()
             .map(|profile| profile.name.clone());
         let mut clicked = None;
-        for profile in self.displays.profiles() {
+        for profile in self.window.profiles() {
             let mut label = profile.name.clone();
             if !profile.fields.is_cycled {
                 label.push_str("  (not cycled)");
@@ -37,7 +37,7 @@ impl<L: Link> DisplaysApp<L> {
         if let Some(name) = clicked {
             self.naming = None;
             self.is_deleting = false;
-            if self.displays.select(&name) {
+            if self.window.select(&name) {
                 self.send(Command::Apply(name));
             }
         }
@@ -63,7 +63,7 @@ impl<L: Link> DisplaysApp<L> {
                 ("Move up", CycleStep::Earlier),
                 ("Move down", CycleStep::Later),
             ] {
-                let edit = self.displays.move_selected(step);
+                let edit = self.window.move_selected(step);
                 if ui
                     .add_enabled(edit.is_some(), egui::Button::new(label))
                     .clicked()
@@ -78,7 +78,7 @@ impl<L: Link> DisplaysApp<L> {
             && ui.button(format!("Really delete {name}")).clicked()
         {
             self.is_deleting = false;
-            let edit = self.displays.delete();
+            let edit = self.window.delete();
             self.edit(edit);
         }
     }
@@ -98,10 +98,10 @@ impl<L: Link> DisplaysApp<L> {
             "New name"
         });
         let response = ui.text_edit_singleline(name).labelled_by(label.id);
-        let is_free = self.displays.is_free_name(name);
+        let is_free = self.window.is_free_name(name);
         let is_entered =
             response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        let is_pending = self.displays.is_arranged() || self.is_waiting();
+        let is_pending = self.window.is_arranged() || self.is_waiting();
         let can_create = is_free && !(is_new && is_pending);
         let button = ui.add_enabled(
             can_create,
@@ -109,9 +109,9 @@ impl<L: Link> DisplaysApp<L> {
         );
         if can_create && (button.clicked() || is_entered) {
             let edit = if is_new {
-                self.displays.save_new(name)
+                self.window.save_new(name)
             } else {
-                self.displays.rename(name)
+                self.window.rename(name)
             };
             self.edit(edit);
         } else {

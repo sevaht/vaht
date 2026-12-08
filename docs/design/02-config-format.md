@@ -506,7 +506,7 @@ A command is written in one of three forms:
 | Keys | `key-mode <name> [<end chord>]` |
 | Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
-| Outputs | `apply-profile <name>`, `save-profile <name>`, `displays` (the Displays window), `cycle-profile`, `cycle-primary-output` |
+| Outputs | `apply-profile <name>`, `save-profile <name>`, `outputs-window` (the Outputs window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a small panel shows the result; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
 | Screens | `screens-off`: puts every screen to sleep now, as `wlopm --off` does (still connected, nothing rearranged); any input wakes them. Unbound by default |
@@ -892,7 +892,7 @@ items = [
     backlight), and `vaht`, vaht's own menu (Styles, Style Options
     and Preferences as submenus; Advanced Configuration..., vaht
     Command, Reload Config and Save Config; Brightness (with a backlight),
-    Output Profiles (once there are any) and Displays...; and Exit, each group under a line),
+    Output Profiles (once there are any) and Outputs...; and Exit, each group under a line),
     the same wherever it is put;
   - `pipe` (a command whose output is a menu in this same TOML form);
   - `separator`;
@@ -1044,8 +1044,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `set-primary-output <connector>` picks one. A primary output chosen so
   stays while it is on. Menus list them with `generate = "profiles"` and
   `generate = "outputs"`.
-- **The Displays window (built, `vaht-displays`).** The `displays` action, or
-  "Displays..." in the `vaht` menu. It draws the monitors to scale, fitted to
+- **The Outputs window (built, `vaht-outputs`).** The `outputs-window` action, or
+  "Outputs..." in the `vaht` menu. It draws the monitors to scale, fitted to
   the window, to be dragged into place (each against another, none over
   another), turned on or off, and given a mode, scale, rotation and the primary
   place. **Apply** tries the arrangement: vaht goes back after 15 seconds

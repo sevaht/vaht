@@ -5,8 +5,8 @@ use eframe::egui::{self, Ui};
 use vaht_audio::{Sink, select};
 use vaht_ipc::ProfileFields;
 
-use super::DisplaysApp;
-use crate::displays::link::{Command, Link};
+use super::OutputsApp;
+use crate::outputs::link::{Command, Link};
 
 /// How wide the box a sink's pattern is written in is, in points.
 const PATTERN_WIDTH: f32 = 320.0;
@@ -52,10 +52,10 @@ impl PatternFinds {
     }
 }
 
-impl<L: Link> DisplaysApp<L> {
+impl<L: Link> OutputsApp<L> {
     /// Draws what can be set of the selected profile, or of a new one.
     pub(super) fn profile(&mut self, ui: &mut Ui) {
-        let (heading, connections) = self.displays.selected_profile().map_or_else(
+        let (heading, connections) = self.window.selected_profile().map_or_else(
             || ("A new profile".to_owned(), Vec::new()),
             |profile| {
                 (
@@ -65,7 +65,7 @@ impl<L: Link> DisplaysApp<L> {
             },
         );
         ui.strong(heading);
-        let mut fields = self.displays.fields();
+        let mut fields = self.window.fields();
         ui.checkbox(&mut fields.is_cycled, "Include in the profile cycle");
         let when = match connections.as_slice() {
             [] => "these monitors are".to_owned(),
@@ -77,8 +77,8 @@ impl<L: Link> DisplaysApp<L> {
             format!("Apply automatically when {when} connected"),
         );
         self.audio(ui, &mut fields);
-        if fields != self.displays.fields() {
-            self.displays.set_fields(fields);
+        if fields != self.window.fields() {
+            self.window.set_fields(fields);
         }
     }
 
