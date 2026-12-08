@@ -176,10 +176,9 @@ impl Screenshot {
         let upright: Vec<Pixmap> = shots
             .iter()
             .map(|shot| {
-                Ok(Self::upright(
-                    &Self::pixmap_of(&shot.image)?,
-                    shot.transform,
-                ))
+                let mut image = Self::pixmap_of(&shot.image)?;
+                Self::make_opaque(&mut image);
+                Ok(Self::upright(&image, shot.transform))
             })
             .collect::<Result<_, ScreenshotError>>()?;
         if let [only] = upright.as_slice() {
@@ -256,6 +255,16 @@ impl Screenshot {
             pixel.swap(0, 2);
         }
         Pixmap::from_vec(pixels, size).ok_or_else(bad_size)
+    }
+
+    /// Makes `image`, an output's, opaque, as the screen shows it.
+    ///
+    /// A screen ignores alpha. What an output draws keeps what a window put
+    /// there where it said it was opaque and was not.
+    fn make_opaque(image: &mut Pixmap) {
+        for pixel in image.data_mut().as_chunks_mut::<4>().0 {
+            pixel[3] = u8::MAX;
+        }
     }
 
     /// Returns `image`, an output's turned as `transform` says, upright:
@@ -537,6 +546,15 @@ mod tests {
         )])
         .expect("an image");
         assert_eq!(rgb(&mirrored, 0, 0), (0, 255, 0));
+    }
+
+    #[test]
+    fn an_outputs_pixels_are_opaque_in_the_screenshot_as_on_the_screen() {
+        let see_through = solid(2, 2, [8, 8, 8, 180]);
+        let shots = [shot(see_through, (0, 0), 1.0, Transform::Normal)];
+        let screenshot = Screenshot::of_outputs(&shots).expect("composed");
+        let pixel = screenshot.pixmap.pixel(1, 1).expect("inside");
+        assert_eq!((pixel.red(), pixel.alpha()), (8, 255));
     }
 
     #[test]

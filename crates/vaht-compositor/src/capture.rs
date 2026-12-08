@@ -81,6 +81,18 @@ pub(crate) enum CaptureView {
 }
 
 impl CaptureView {
+    /// Returns the formats a shared-memory buffer for it may have.
+    ///
+    /// An output's has no alpha: a screen ignores it, and what is drawn may
+    /// hold what a window left see-through where it said it was opaque. A
+    /// window alone may be see-through.
+    fn shared_memory_formats(&self) -> Vec<Format> {
+        match self {
+            Self::Output(_) => vec![Format::Xrgb8888],
+            Self::Window { .. } => vec![Format::Argb8888, Format::Xrgb8888],
+        }
+    }
+
     /// Returns how large the image is; none for an output with no mode.
     pub(crate) fn size(&self) -> Option<Size<i32, Physical>> {
         match self {
@@ -435,10 +447,11 @@ impl ImageCopyCaptureHandler for Compositor {
     }
 
     fn capture_constraints(&mut self, source: &ImageCaptureSource) -> Option<BufferConstraints> {
-        let size = self.capture_view(source)?.size()?;
+        let view = self.capture_view(source)?;
+        let size = view.size()?;
         Some(BufferConstraints {
             size: (size.w, size.h).into(),
-            shm: vec![Format::Argb8888, Format::Xrgb8888],
+            shm: view.shared_memory_formats(),
             // On the hardware, captures are drawn straight into GPU buffers
             // too, as screen sharing and OBS ask for.
             dma: self.backend.capture_dmabuf_constraints(),

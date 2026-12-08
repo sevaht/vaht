@@ -172,8 +172,11 @@ impl DialogApp {
         // The field fills the window's width, a few points in from its edges.
         // Its height is a line of text, so the window is made as tall as that
         // and the margins round it (below): no room is left over.
+        // Filled as vaht's other windows are: what a window leaves unpainted
+        // is the toolkit's see-through clear color.
+        let filled = egui::Frame::central_panel(ui.style());
         let output = egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(Self::MARGIN)))
+            .frame(filled.inner_margin(egui::Margin::same(Self::MARGIN)))
             .show(ui, |ui| {
                 egui::TextEdit::singleline(&mut self.text)
                     .id(Self::field_id())

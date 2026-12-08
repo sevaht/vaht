@@ -1765,7 +1765,7 @@ impl TestClient {
                 signed(width),
                 signed(height),
                 signed(width * BYTES_PER_PIXEL),
-                wl_shm::Format::Argb8888,
+                wl_shm::Format::Xrgb8888,
             )
             .expect("the pool grows to fit a screenshot");
         let frame = session.create_frame(&handle, CaptureFrameEvents);
