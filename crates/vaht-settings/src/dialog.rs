@@ -19,8 +19,6 @@ pub struct DialogApp {
     shown_title: String,
     /// Whether the field has been given the keyboard yet.
     is_focused: bool,
-    /// The height the window was last made, to fit the field.
-    fitted_height: Option<f32>,
     /// Why the dialog failed, once it has: the program then ends
     /// unsuccessfully, saying so.
     failure: Arc<Mutex<Option<String>>>,
@@ -35,8 +33,8 @@ impl DialogApp {
     /// The room kept free round the field, in points.
     const MARGIN: i8 = 4;
 
-    /// The window's size, in points: a line of text and the margin round it.
-    const SIZE: [f32; 2] = [560.0, 36.0];
+    /// The window's width, in points.
+    const WIDTH: f32 = 560.0;
 
     /// The keys the dialog owns, and what they ask of it.
     const KEYS: [(egui::Key, EditKey); 5] = [
@@ -55,7 +53,6 @@ impl DialogApp {
             shown_title: dialog.title().to_owned(),
             dialog,
             is_focused: false,
-            fitted_height: None,
             failure,
         }
     }
@@ -67,7 +64,7 @@ impl DialogApp {
     /// Returns why the window cannot open, or why the dialog failed.
     pub fn run(dialog: Dialog) -> anyhow::Result<()> {
         let failure = Arc::new(Mutex::new(None));
-        let size = Self::SIZE;
+        let size = Self::window_size();
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
                 .with_title(dialog.title())
@@ -120,23 +117,33 @@ impl DialogApp {
         state.store(context, Self::field_id());
     }
 
-    /// Makes the window exactly as tall as a field `field_height` tall and the margin round it, once the font is known.
+    /// Returns the line's field, showing `text`.
+    fn field(text: &mut String) -> egui::TextEdit<'_> {
+        egui::TextEdit::singleline(text)
+            .id(Self::field_id())
+            .desired_width(f32::INFINITY)
+            .lock_focus(true)
+    }
+
+    /// Returns the window's size, in points: its width, and as tall as the
+    /// field in vaht's typeface and the margin round it.
     ///
-    /// A window made for a guessed height has room left over, or cuts the
-    /// line.
-    fn fit_window(&mut self, context: &egui::Context, field_height: f32) {
-        let height = field_height + 2.0 * f32::from(Self::MARGIN);
-        if self
-            .fitted_height
-            .is_some_and(|fitted| (fitted - height).abs() < 0.5)
-        {
-            return;
-        }
-        self.fitted_height = Some(height);
-        let size = egui::vec2(Self::SIZE[0], height);
-        context.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(size));
-        context.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(size));
-        context.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+    /// The field is laid out to measure it before there is a window, so the
+    /// window opens at its size instead of changing once it shows.
+    fn window_size() -> [f32; 2] {
+        let context = egui::Context::default();
+        crate::fonts::install(&context);
+        let mut field_height = 0.0;
+        let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+            field_height = Self::field(&mut String::new())
+                .show(ui)
+                .response
+                .rect
+                .height();
+        });
+        // Nothing draws these, which egui must be told.
+        output.textures_delta.clear();
+        [Self::WIDTH, field_height + 2.0 * f32::from(Self::MARGIN)]
     }
 
     /// Draws the window in `ui` and does what the keys ask.
@@ -169,23 +176,15 @@ impl DialogApp {
             self.dialog.text().clone_into(&mut self.text);
             Self::put_cursor(&context, &self.text, self.dialog.cursor());
         }
-        // The field fills the window's width, a few points in from its edges.
-        // Its height is a line of text, so the window is made as tall as that
-        // and the margins round it (below): no room is left over.
+        // The field fills the window's width, a few points in from its edges;
+        // the window is as tall as it (`window_size`).
         // Filled as vaht's other windows are: what a window leaves unpainted
         // is the toolkit's see-through clear color.
         let filled = egui::Frame::central_panel(ui.style());
         let output = egui::CentralPanel::default()
             .frame(filled.inner_margin(egui::Margin::same(Self::MARGIN)))
-            .show(ui, |ui| {
-                egui::TextEdit::singleline(&mut self.text)
-                    .id(Self::field_id())
-                    .desired_width(f32::INFINITY)
-                    .lock_focus(true)
-                    .show(ui)
-            })
+            .show(ui, |ui| Self::field(&mut self.text).show(ui))
             .inner;
-        self.fit_window(&context, output.response.rect.height());
         // The window's title names the field for a screen reader.
         let response = egui::Response::clone(&output.response).accessible_name(self.dialog.title());
         if !self.is_focused {
@@ -244,7 +243,7 @@ mod tests {
     /// A window on `dialog`, in a harness.
     fn harness_of(app: &mut DialogApp) -> Harness<'_> {
         Harness::builder()
-            .with_size(DialogApp::SIZE)
+            .with_size(DialogApp::window_size())
             .build_ui(|ui| app.show(ui))
     }
 
@@ -306,21 +305,21 @@ mod tests {
     }
 
     #[test]
-    fn the_window_is_made_as_tall_as_its_field_and_margins() {
+    fn the_window_opens_as_tall_as_its_field_and_margins() {
         let mut app = app_of(RunDialog::detached(Recorder::default()).into());
+        let [width, height] = DialogApp::window_size();
         let mut harness = harness_of(&mut app);
+        crate::fonts::install(&harness.ctx);
         harness.run();
         let field = harness.get_by_role(egui::accesskit::Role::TextInput).rect();
-        drop(harness);
         let margin = f32::from(DialogApp::MARGIN);
-        assert_eq!(
-            app.fitted_height,
-            Some(field.height() + 2.0 * margin),
-            "a line and the margins, nothing more: {field:?}"
+        assert!(
+            (field.height() + 2.0 * margin - height).abs() < 0.5,
+            "a line and the margins, nothing more: {field:?} in {height}"
         );
         // (The test harness adds a margin of its own to the window.)
         assert!(
-            field.width() > DialogApp::SIZE[0] - 2.0 * (margin + 8.0) - 1.0,
+            field.width() > width - 2.0 * (margin + 8.0) - 1.0,
             "as wide as the window less its margins: {field:?}"
         );
     }
