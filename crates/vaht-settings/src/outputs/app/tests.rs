@@ -112,11 +112,15 @@ fn the_window_shows_the_monitors_the_profiles_and_what_each_pattern_finds() {
 }
 
 #[test]
-fn choosing_a_profile_tries_it_and_it_can_be_kept() {
+fn choosing_a_profile_shows_it_and_applying_it_tries_it_to_be_kept() {
     let (mut app, link) = window();
     let link_of_harness = link.clone();
     let mut harness = harness_of(&mut app);
     harness.get_by_label("single").click();
+    harness.run();
+    assert!(link.sent.borrow().is_empty(), "selected, not applied");
+    harness.get_by_label("Save settings to \"single\"");
+    harness.get_by_label("Apply profile").click();
     harness.run();
     assert_eq!(
         link.sent.borrow().as_slice(),
@@ -133,6 +137,90 @@ fn choosing_a_profile_tries_it_and_it_can_be_kept() {
     harness.step();
     harness.step();
     assert_eq!(link.sent.borrow().last(), Some(&Command::Keep));
+}
+
+#[test]
+fn escape_goes_back_from_what_was_tried() {
+    let (mut app, link) = window();
+    let link_of_harness = link.clone();
+    let mut harness = harness_of(&mut app);
+    link_of_harness
+        .to_tell
+        .borrow_mut()
+        .push_back(Update::Tried);
+    harness.step();
+    harness.step();
+    harness.get_by_label("Keep these monitor settings?");
+    harness.key_press(egui::Key::Escape);
+    harness.step();
+    harness.step();
+    assert_eq!(link.sent.borrow().last(), Some(&Command::Revert));
+    assert!(
+        harness
+            .query_by_label("Keep these monitor settings?")
+            .is_none()
+    );
+}
+
+#[test]
+fn double_clicking_a_profile_applies_it() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    let center = harness.get_by_label("single").rect().center();
+    for _ in 0..2 {
+        harness.event(egui::Event::PointerButton {
+            pos: center,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.event(egui::Event::PointerButton {
+            pos: center,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    harness.run();
+    assert_eq!(
+        link.sent.borrow().as_slice(),
+        [Command::Apply("single".to_owned())]
+    );
+}
+
+#[test]
+fn saving_as_a_new_profile_can_be_cancelled_or_named() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Save as new profile…").click();
+    harness.run();
+    harness.get_by_label("Cancel").click();
+    harness.run();
+    assert!(harness.query_by_label("Name of the new profile").is_none());
+    harness.get_by_label("Save as new profile…").click();
+    harness.run();
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(harness.query_by_label("Name of the new profile").is_none());
+    harness.get_by_label("Save as new profile…").click();
+    harness.run();
+    harness.get_by_label("Name of the new profile").focus();
+    harness
+        .get_by_label("Name of the new profile")
+        .type_text("office 2");
+    harness.run();
+    harness.get_by_label("Save").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let Some(Command::Edit(ProfileEdit::Save { name, fields })) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    assert_eq!(name, "office 2");
+    assert_eq!(
+        fields.audio,
+        ["alsa_output\\.pci-", "bluez"],
+        "office's settings"
+    );
 }
 
 #[test]

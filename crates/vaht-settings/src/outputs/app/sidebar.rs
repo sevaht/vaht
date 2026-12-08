@@ -1,4 +1,5 @@
-//! The list of profiles beside the monitors, and what changes it.
+//! The list of profiles beside the monitors, and what changes it; and the
+//! box a profile's name is typed into.
 
 use eframe::egui::{self, Ui};
 use vaht_settings_model::outputs::CycleStep;
@@ -14,7 +15,8 @@ impl<L: Link> OutputsApp<L> {
             .window
             .selected_profile()
             .map(|profile| profile.name.clone());
-        let mut clicked = None;
+        let mut chosen = None;
+        let mut is_to_apply = false;
         for profile in self.window.profiles() {
             let mut label = profile.name.clone();
             if !profile.fields.is_cycled {
@@ -30,22 +32,38 @@ impl<L: Link> OutputsApp<L> {
                 text = text.weak();
             }
             let is_selected = selected.as_deref() == Some(profile.name.as_str());
-            if ui.selectable_label(is_selected, text).clicked() {
-                clicked = Some(profile.name.clone());
+            let response = ui
+                .selectable_label(is_selected, text)
+                .on_hover_text("Click to see and change it; double-click to apply it");
+            if response.clicked() || response.double_clicked() {
+                chosen = Some(profile.name.clone());
+                is_to_apply = response.double_clicked();
             }
         }
-        if let Some(name) = clicked {
-            self.naming = None;
-            self.is_deleting = false;
-            if self.window.select(&name) {
-                self.send(Command::Apply(name));
+        if let Some(name) = chosen {
+            if selected.as_deref() != Some(name.as_str()) {
+                self.naming = None;
+                self.is_deleting = false;
+            }
+            self.window.select(&name);
+            if is_to_apply {
+                self.apply_selected();
             }
         }
         ui.separator();
         let has_selection = selected.is_some();
         ui.horizontal_wrapped(|ui| {
-            if ui.button("New").clicked() {
-                self.naming = Some(Naming::New(String::new()));
+            if ui
+                .add_enabled(
+                    self.window.applicable().is_some(),
+                    egui::Button::new("Apply profile"),
+                )
+                .on_disabled_hover_text(
+                    "It is applied already, or a monitor it needs is not connected",
+                )
+                .clicked()
+            {
+                self.apply_selected();
             }
             if ui
                 .add_enabled(has_selection, egui::Button::new("Rename"))
@@ -72,7 +90,9 @@ impl<L: Link> OutputsApp<L> {
                 }
             }
         });
-        self.naming_row(ui);
+        if matches!(self.naming, Some(Naming::Rename(_))) {
+            self.naming_row(ui);
+        }
         if self.is_deleting
             && let Some(name) = selected
             && ui.button(format!("Really delete {name}")).clicked()
@@ -83,8 +103,17 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws the box a name is typed into, if one is being typed.
-    fn naming_row(&mut self, ui: &mut Ui) {
+    /// Applies the selected profile, if it can be.
+    fn apply_selected(&mut self) {
+        if let Some(name) = self.window.applicable() {
+            let name = name.to_owned();
+            self.send(Command::Apply(name));
+        }
+    }
+
+    /// Draws the box a name is typed into, if one is being typed; Cancel or
+    /// Escape puts it away.
+    pub(super) fn naming_row(&mut self, ui: &mut Ui) {
         let Some(mut naming) = self.naming.take() else {
             return;
         };
@@ -101,12 +130,21 @@ impl<L: Link> OutputsApp<L> {
         let is_free = self.window.is_free_name(name);
         let is_entered =
             response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let is_cancelled = ui.input(|input| input.key_pressed(egui::Key::Escape));
         let is_pending = self.window.is_arranged() || self.is_waiting();
         let can_create = is_free && !(is_new && is_pending);
-        let button = ui.add_enabled(
-            can_create,
-            egui::Button::new(if is_new { "Create" } else { "OK" }),
-        );
+        let (button, cancel) = ui
+            .horizontal(|ui| {
+                let button = ui.add_enabled(
+                    can_create,
+                    egui::Button::new(if is_new { "Save" } else { "OK" }),
+                );
+                (button, ui.button("Cancel"))
+            })
+            .inner;
+        if cancel.clicked() || is_cancelled {
+            return;
+        }
         if can_create && (button.clicked() || is_entered) {
             let edit = if is_new {
                 self.window.save_new(name)

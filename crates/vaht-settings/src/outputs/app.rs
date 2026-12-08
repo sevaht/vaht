@@ -17,15 +17,18 @@ mod profile_panel;
 mod sidebar;
 mod spinner;
 
+/// The room between the question to keep and its buttons, in points.
+const PROMPT_GAP: f32 = 8.0;
+
 /// The size the window opens at, in points.
 const WINDOW_SIZE: [f32; 2] = [920.0, 720.0];
 
-/// A name being typed in the sidebar.
+/// A name being typed.
 #[derive(Debug, Clone)]
 enum Naming {
-    /// For a new profile.
+    /// For a new profile, along the bottom.
     New(String),
-    /// For the selected one.
+    /// For the selected one, in the sidebar.
     Rename(String),
 }
 
@@ -159,6 +162,40 @@ impl<L: Link> OutputsApp<L> {
                     self.profile(ui);
                 });
         });
+        self.keep_or_go_back(ui);
+    }
+
+    /// Asks, over the whole window, whether to keep what was tried, while
+    /// vaht waits to be told; Escape goes back.
+    fn keep_or_go_back(&mut self, ui: &Ui) {
+        let Some(seconds) = self.window.seconds_to_keep(Instant::now()) else {
+            return;
+        };
+        // The count shows though nothing else happens.
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
+        let modal = egui::Modal::new(egui::Id::unique("keep or go back")).show(ui.ctx(), |ui| {
+            ui.heading("Keep these monitor settings?");
+            ui.label(format!(
+                "The monitors go back to how they were in {seconds} s."
+            ));
+            ui.add_space(PROMPT_GAP);
+            ui.horizontal(|ui| {
+                if ui.button("Keep").clicked() {
+                    Some(Command::Keep)
+                } else if ui.button("Go back").clicked() {
+                    Some(Command::Revert)
+                } else {
+                    None
+                }
+            })
+            .inner
+        });
+        let is_escaped = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        let answer = modal.inner.or(is_escaped.then_some(Command::Revert));
+        if let Some(command) = answer {
+            self.window.settled();
+            self.send(command);
+        }
     }
 
     /// Returns whether something tried waits to be kept.
@@ -170,22 +207,6 @@ impl<L: Link> OutputsApp<L> {
     fn actions(&mut self, ui: &mut Ui) {
         if let Some(problem) = &self.problem {
             ui.colored_label(ui.visuals().error_fg_color, problem);
-        }
-        if let Some(seconds) = self.window.seconds_to_keep(Instant::now()) {
-            // The count shows though nothing else happens.
-            ui.ctx().request_repaint_after(Duration::from_millis(250));
-            ui.horizontal(|ui| {
-                ui.strong(format!("Keep this arrangement? Going back in {seconds} s"));
-                if ui.button("Keep").clicked() {
-                    self.window.settled();
-                    self.send(Command::Keep);
-                }
-                if ui.button("Go back").clicked() {
-                    self.window.settled();
-                    self.send(Command::Revert);
-                }
-            });
-            return;
         }
         ui.horizontal(|ui| {
             let is_arranged = self.window.is_arranged();
@@ -204,21 +225,40 @@ impl<L: Link> OutputsApp<L> {
                 self.send(Command::Arrange(arrangement));
             }
             let save = self.window.save();
-            let label = self.window.selected_profile().map_or_else(
-                || "Save".to_owned(),
-                |profile| format!("Save to \"{}\"", profile.name),
-            );
+            let (label, hover) = match self.window.selected_profile() {
+                None => ("Save".to_owned(), ""),
+                Some(profile) if self.window.saves_arrangement() => (
+                    format!("Save to \"{}\"", profile.name),
+                    "Saves the monitors as they are and these settings",
+                ),
+                Some(profile) => (
+                    format!("Save settings to \"{}\"", profile.name),
+                    "Saves these settings; the profile's arrangement stays as it is",
+                ),
+            };
             if ui
                 .add_enabled(save.is_some() && !is_arranged, egui::Button::new(label))
+                .on_hover_text(hover)
                 .on_disabled_hover_text("Apply the arrangement first, or select a profile")
                 .clicked()
             {
                 self.edit(save);
             }
+            if ui
+                .add_enabled(!is_arranged, egui::Button::new("Save as new profile…"))
+                .on_hover_text("Saves the monitors as they are and these settings under a new name")
+                .on_disabled_hover_text("Apply the arrangement first")
+                .clicked()
+            {
+                self.naming = Some(Naming::New(String::new()));
+            }
             if self.window.has_unsaved_fields() {
                 ui.weak("The profile has changes not saved.");
             }
         });
+        if matches!(self.naming, Some(Naming::New(_))) {
+            ui.horizontal(|ui| self.naming_row(ui));
+        }
     }
 }
 

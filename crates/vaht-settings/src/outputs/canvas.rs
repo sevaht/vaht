@@ -10,11 +10,14 @@ const HEIGHT: f32 = 260.0;
 /// The room left around the monitors, in points.
 const MARGIN: f32 = 24.0;
 
-/// The two lines written on a monitor: how far below its middle each is, and
-/// its text's size, both in points.
-const NAME_LINE: (f32, f32) = (-9.0, 15.0);
+/// The lines written on a monitor (its connector, its model, and whether it is
+/// primary or off): how far below its middle each is, and its text's size,
+/// both in points.
+const NAME_LINE: (f32, f32) = (-16.0, 15.0);
 /// See [`NAME_LINE`].
-const DETAIL_LINE: (f32, f32) = (10.0, 12.0);
+const MODEL_LINE: (f32, f32) = (2.0, 12.0);
+/// See [`NAME_LINE`].
+const STATE_LINE: (f32, f32) = (18.0, 12.0);
 
 /// The picture's state between frames.
 #[derive(Debug, Default)]
@@ -244,14 +247,18 @@ impl Canvas {
         };
         let painter = ui.painter();
         painter.rect(rect, 4.0, fill, stroke, egui::StrokeKind::Inside);
-        let second = if !monitor.setup.is_enabled {
+        let state = if !monitor.setup.is_enabled {
             "off"
         } else if monitor.setup.is_primary {
             "primary"
         } else {
-            monitor.description.model.as_str()
+            ""
         };
-        for (line, (offset, size)) in [(monitor.connector(), NAME_LINE), (second, DETAIL_LINE)] {
+        for (line, (offset, size)) in [
+            (monitor.connector(), NAME_LINE),
+            (monitor.description.model.as_str(), MODEL_LINE),
+            (state, STATE_LINE),
+        ] {
             painter.text(
                 rect.center() + Vec2::new(0.0, offset),
                 Align2::CENTER_CENTER,

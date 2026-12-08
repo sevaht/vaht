@@ -2,7 +2,7 @@
 //! its output profiles and their audio.
 //!
 //! [`vaht_settings_model::outputs`] decides; [`OutputsApp`] draws it,
-//! [`canvas`] being the picture of the monitors and [`link`] the line to vaht
+//! `canvas` being the picture of the monitors and [`link`] the line to vaht
 //! and the sound server.
 
 mod app;

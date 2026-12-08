@@ -122,16 +122,15 @@ fn selected(outputs: &OutputsWindow) -> Option<&str> {
 }
 
 #[test]
-fn the_applied_profile_is_selected_and_only_one_that_fits_is_to_be_applied() {
+fn the_applied_profile_is_selected_and_only_one_that_fits_can_be_applied() {
     let mut outputs = window();
     assert_eq!(selected(&outputs), Some("office"));
-    assert!(!outputs.select("office"), "applied already");
-    assert!(outputs.select("single"));
-    assert!(!outputs.select("away"), "C is not connected");
-    assert!(matches!(
-        outputs.save(),
-        Some(ProfileEdit::SetFields { .. })
-    ));
+    assert_eq!(outputs.applicable(), None, "applied already");
+    outputs.select("single");
+    assert_eq!(selected(&outputs), Some("single"), "selected, not applied");
+    assert_eq!(outputs.applicable(), Some("single"));
+    outputs.select("away");
+    assert_eq!(outputs.applicable(), None, "C is not connected");
     // The cycle key applied another: the selection follows.
     outputs.read_profiles(vec![
         profile("office", false, &[]),
@@ -139,6 +138,29 @@ fn the_applied_profile_is_selected_and_only_one_that_fits_is_to_be_applied() {
         profile("away", false, &["C"]),
     ]);
     assert_eq!(selected(&outputs), Some("single"));
+}
+
+#[test]
+fn a_profile_takes_the_arrangement_only_from_itself_or_one_made_by_hand() {
+    let mut outputs = window();
+    assert!(matches!(outputs.save(), Some(ProfileEdit::Save { .. })));
+    outputs.select("single");
+    assert!(
+        matches!(outputs.save(), Some(ProfileEdit::SetFields { .. })),
+        "office is what the monitors show"
+    );
+    outputs.select("away");
+    assert!(matches!(
+        outputs.save(),
+        Some(ProfileEdit::SetFields { .. })
+    ));
+    // Arranged by hand: no profile is applied.
+    outputs.read_profiles(vec![
+        profile("office", false, &[]),
+        profile("single", false, &[]),
+        profile("away", false, &["C"]),
+    ]);
+    outputs.select("single");
     assert!(matches!(outputs.save(), Some(ProfileEdit::Save { .. })));
 }
 

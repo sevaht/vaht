@@ -118,12 +118,32 @@ impl OutputsWindow {
             .find(|profile| &profile.name == selected)
     }
 
-    /// Selects the profile `name`, and returns whether it is one to apply: all
-    /// its outputs are connected and it is not the one applied.
-    pub fn select(&mut self, name: &str) -> bool {
+    /// Selects the profile `name`, to see and change it; it is not applied.
+    pub fn select(&mut self, name: &str) {
         self.choose(Some(name.to_owned()));
+    }
+
+    /// Returns the selected profile's name if it can be applied: all its
+    /// outputs are connected and it is not the one applied.
+    #[must_use]
+    pub fn applicable(&self) -> Option<&str> {
         self.selected_profile()
-            .is_some_and(|profile| profile.missing.is_empty() && !profile.is_applied)
+            .filter(|profile| profile.missing.is_empty() && !profile.is_applied)
+            .map(|profile| profile.name.as_str())
+    }
+
+    /// Returns whether saving the selected profile writes the monitors as
+    /// they are into it: its monitors are all here, and what is on them is
+    /// it or an arrangement made by hand, not another profile.
+    #[must_use]
+    pub fn saves_arrangement(&self) -> bool {
+        self.selected_profile().is_some_and(|profile| {
+            profile.missing.is_empty()
+                && self
+                    .applied
+                    .as_ref()
+                    .is_none_or(|applied| applied == &profile.name)
+        })
     }
 
     /// Makes `name` the profile selected, forgetting changes not saved.
@@ -172,14 +192,13 @@ impl OutputsWindow {
     }
 
     /// Returns the edit that saves the selected profile: its layout as the
-    /// monitors are now and its fields, or only its fields when its monitors
-    /// are not all here.
+    /// monitors are now and its fields, or only its fields when the monitors
+    /// are not arranged as it ([`Self::saves_arrangement`]).
     #[must_use]
     pub fn save(&self) -> Option<ProfileEdit> {
-        let profile = self.selected_profile()?;
-        let name = profile.name.clone();
+        let name = self.selected_profile()?.name.clone();
         let fields = self.fields_to_save();
-        Some(if profile.missing.is_empty() {
+        Some(if self.saves_arrangement() {
             ProfileEdit::Save { name, fields }
         } else {
             ProfileEdit::SetFields { name, fields }

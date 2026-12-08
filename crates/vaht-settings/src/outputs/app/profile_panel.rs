@@ -87,6 +87,12 @@ impl<L: Link> OutputsApp<L> {
             },
         );
         ui.strong(heading);
+        if self.window.selected_profile().is_some() && !self.window.saves_arrangement() {
+            ui.weak(
+                "Not applied: the monitors above are as they are now, not as this profile \
+                 arranges them. Apply it to see and change its arrangement.",
+            );
+        }
         let mut fields = self.window.fields();
         ui.checkbox(&mut fields.is_cycled, "Include in the profile cycle");
         let when = match connections.as_slice() {

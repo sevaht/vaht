@@ -1050,11 +1050,15 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   another), turned on or off, and given a mode, scale, rotation and the primary
   place. **Apply** tries the arrangement: vaht goes back after 15 seconds
   unless told to keep it, so a mode the monitor cannot show undoes itself.
-  Choosing a profile whose monitors are connected tries it the same way. For
-  each profile it sets whether `cycle-profile` stops there, whether it applies
-  itself, its place in the cycle, its name, and its audio sinks, picked from
-  the sinks there are (any device of that kind, or that one), and it makes
-  profiles from the monitors as they are and deletes them. It writes
+  Choosing a profile shows its settings without applying it; **Apply profile**
+  (or a double-click) tries one whose monitors are connected the same way.
+  For each profile it sets whether `cycle-profile` stops there, whether it
+  applies itself, its place in the cycle, its name, and its audio sinks,
+  picked from the sinks there are (any device of that kind, or that one).
+  Saving writes the monitors as they are into the profile only when they show
+  it or an arrangement made by hand, never another profile; else it saves its
+  settings alone. **Save as new profile…** makes one from the monitors as they
+  are and the settings shown, and profiles are deleted there too. It writes
   `outputs.toml` itself, keeping the comments.
 - **Making profiles (built).** The window, or by hand: arrange the monitors
   with any program that speaks `wlr-output-management` (wlr-randr), then
