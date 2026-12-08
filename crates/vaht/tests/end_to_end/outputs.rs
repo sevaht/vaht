@@ -1206,3 +1206,29 @@ fn a_window_maximizes_to_the_size_an_output_has_after_it_changes() {
         Some(BUILT_IN_METRICS.content_within_borderless(whole))
     );
 }
+
+/// Returns the style the outputs of `vaht` have now.
+fn current_style(vaht: &HeadlessVaht) -> Option<String> {
+    let reply = ask(vaht, &Request::Profiles {});
+    let Reply::Profiles { current_look, .. } = reply else {
+        panic!("not profiles: {reply:?}");
+    };
+    current_look.style
+}
+
+#[test]
+fn going_back_from_a_tried_profile_takes_its_style_back_too() {
+    let profile = "[[profile]]\nname = \"styled\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+                   look = { style = \"default\" }\n";
+    let (vaht, _client) = start_with("", profile);
+    assert_eq!(current_style(&vaht), None);
+    let apply = Request::ApplyProfile {
+        name: "styled".to_owned(),
+        revert_after_seconds: Some(600),
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(current_style(&vaht).as_deref(), Some("default"));
+    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(current_style(&vaht), None);
+}
