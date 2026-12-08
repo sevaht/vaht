@@ -33,6 +33,11 @@ impl Menus {
     /// The menu `workspace-menu` opens.
     pub(crate) const WORKSPACE: &str = "workspace";
 
+    /// Returns the menus' names.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
+        self.by_name.keys().map(String::as_str)
+    }
+
     /// Returns every command the menus' items run.
     pub(crate) fn commands(&self) -> impl Iterator<Item = &Command> {
         self.by_name.values().flat_map(|menu| {

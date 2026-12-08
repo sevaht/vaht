@@ -892,6 +892,10 @@ pub(crate) enum ResizeFrom {
 }
 
 impl ResizeFrom {
+    /// The argument that means the corner nearest the pointer, as no
+    /// argument does.
+    pub(super) const NEAREST_CORNER: &str = "nearest-corner";
+
     /// The argument names and the edges they mean.
     pub(super) const EDGES: [(&str, HorizontalEdge, VerticalEdge); 8] = [
         ("top-left", HorizontalEdge::Left, VerticalEdge::Top),
@@ -919,7 +923,7 @@ impl ResizeFrom {
 
     /// Parses `start-resizing`'s argument; none means the nearest corner.
     fn parse(argument: &str) -> Result<Self, String> {
-        if argument.is_empty() || argument == "nearest-corner" {
+        if argument.is_empty() || argument == Self::NEAREST_CORNER {
             return Ok(Self::NearestCorner);
         }
         Self::EDGES
@@ -943,13 +947,13 @@ impl ResizeFrom {
 impl fmt::Display for ResizeFrom {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match self {
-            Self::NearestCorner => "nearest-corner",
+            Self::NearestCorner => Self::NEAREST_CORNER,
             Self::Edges(edges) => Self::EDGES
                 .iter()
                 .find(|&&(_, horizontal, vertical)| {
                     edges.horizontal == horizontal && edges.vertical == vertical
                 })
-                .map_or("nearest-corner", |(name, ..)| *name),
+                .map_or(Self::NEAREST_CORNER, |(name, ..)| *name),
         };
         formatter.write_str(name)
     }

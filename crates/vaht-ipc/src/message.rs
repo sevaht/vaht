@@ -38,6 +38,12 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window: Option<u64>,
     },
+    /// The words that could finish the last word of `line`, a command being
+    /// typed: the action's name, or its first argument.
+    Complete {
+        /// The command as typed so far, up to where it is completed.
+        line: String,
+    },
     /// The windows, topmost first.
     Windows {},
     /// The workspaces, in order.
@@ -384,6 +390,11 @@ pub enum Reply {
     Profiles {
         /// Each profile, in the order written.
         profiles: Vec<ProfileDescription>,
+    },
+    /// The words that could finish a command, for [`Request::Complete`].
+    Completions {
+        /// Each whole word, sorted, those starting with the word typed.
+        names: Vec<String>,
     },
     /// The log filter in effect, for [`Request::LogFilter`].
     LogFilter {

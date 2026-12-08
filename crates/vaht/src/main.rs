@@ -44,6 +44,7 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
         LiveCommand::Version
         | LiveCommand::Run { .. }
+        | LiveCommand::Complete { .. }
         | LiveCommand::Windows
         | LiveCommand::Workspaces
         | LiveCommand::Outputs

@@ -9,7 +9,9 @@
 use super::TileCell;
 
 /// How windows are arranged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::Display)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::Display, strum::VariantNames,
+)]
 #[strum(serialize_all = "kebab-case")]
 pub(crate) enum ArrangeStyle {
     /// In a grid.

@@ -2,7 +2,9 @@
 //! `CommandDialog` runs Fluxbox commands.
 
 use crate::commander::{CommandError, Commander, IpcCommander};
+use crate::history::Recall;
 use crate::line::LineEditor;
+use crate::tab::TabCompletion;
 use crate::{EditKey, LineDialog, Outcome};
 
 /// The command dialog.
@@ -12,6 +14,10 @@ pub struct CommandDialog {
     /// The window's title: what the dialog is, or why vaht refused the
     /// last command.
     title: String,
+    /// The commands run before, and Up and Down through them.
+    recall: Recall,
+    /// Tab, which vaht completes.
+    tab: TabCompletion,
     /// Runs what is typed.
     commander: Box<dyn Commander>,
 }
@@ -23,31 +29,44 @@ impl CommandDialog {
     /// The window's title while no command was refused.
     const TITLE: &str = "Command";
 
-    /// Returns a command dialog that runs what is typed through vaht.
+    /// The name the history is kept under.
+    const HISTORY: &str = "command_history";
+
+    /// Returns a command dialog that keeps its history where vaht keeps it,
+    /// and runs and completes what is typed through vaht.
     #[must_use]
     pub fn new() -> Self {
-        Self::with_commander(IpcCommander)
+        Self::with_parts(Recall::kept_as(Self::HISTORY), IpcCommander)
     }
 
-    /// Returns a command dialog that runs what is typed with `commander`.
+    /// Returns a command dialog with no history file, that runs and
+    /// completes what is typed with `commander`.
     #[must_use]
     pub fn with_commander(commander: impl Commander + 'static) -> Self {
+        Self::with_parts(Recall::default(), commander)
+    }
+
+    /// Returns a command dialog of these parts.
+    fn with_parts(recall: Recall, commander: impl Commander + 'static) -> Self {
         Self {
             line: LineEditor::default(),
             title: Self::TITLE.to_owned(),
+            recall,
+            tab: TabCompletion::default(),
             commander: Box::new(commander),
         }
     }
 
-    /// Runs the line, unless it is blank. A command vaht refuses leaves the
-    /// dialog open, the line as it was, and the reason in the title.
+    /// Runs the line, unless it is blank, and remembers it once vaht has
+    /// run it. A command vaht refuses leaves the dialog open, the line as it
+    /// was, and the reason in the title.
     fn run(&mut self) -> Result<Outcome, String> {
         let command = self.line.text().trim().to_owned();
         if command.is_empty() {
             return Ok(Outcome::Close);
         }
         match self.commander.run(&command, None) {
-            Ok(()) => Ok(Outcome::Close),
+            Ok(()) => self.recall.remember(&command).map(|()| Outcome::Close),
             Err(CommandError::Refused(reason)) => {
                 self.title = format!("{}: {reason}", Self::TITLE);
                 Ok(Outcome::Open)
@@ -69,6 +88,7 @@ impl std::fmt::Debug for CommandDialog {
             .debug_struct("CommandDialog")
             .field("line", &self.line)
             .field("title", &self.title)
+            .field("recall", &self.recall)
             .finish_non_exhaustive()
     }
 }
@@ -91,15 +111,28 @@ impl LineDialog for CommandDialog {
     }
 
     fn edit(&mut self, text: &str, cursor: usize) {
+        // Typing, or moving the cursor, ends a run of Tab presses.
+        if text != self.line.text() || cursor != self.line.cursor() {
+            self.tab.end();
+        }
         self.line.edit(text, cursor);
     }
 
     fn press(&mut self, key: EditKey) -> Result<Outcome, String> {
+        if key != EditKey::Complete {
+            self.tab.end();
+        }
         match key {
             EditKey::Accept => return self.run(),
             EditKey::Cancel => return Ok(Outcome::Close),
-            // There is nothing to complete, or to go back through.
-            EditKey::Complete | EditKey::Older | EditKey::Newer => {}
+            EditKey::Complete => {
+                let commander = &mut self.commander;
+                self.tab.complete(&mut self.line, |before, word| {
+                    commander.complete(&format!("{before}{word}"))
+                });
+            }
+            EditKey::Older => self.recall.show_older(&mut self.line),
+            EditKey::Newer => self.recall.show_newer(&mut self.line),
         }
         Ok(Outcome::Open)
     }
@@ -119,6 +152,20 @@ mod tests {
             } else {
                 Ok(())
             }
+        }
+
+        /// Completes as vaht would, from three actions and two profiles.
+        fn complete(&mut self, line: &str) -> Vec<String> {
+            let (names, word) = match line.rsplit_once(' ') {
+                Some(("apply-profile", word)) => (vec!["office", "single"], word),
+                Some(_) => (Vec::new(), ""),
+                None => (vec!["apply-profile", "maximize", "minimize"], line),
+            };
+            names
+                .into_iter()
+                .filter(|name| name.starts_with(word))
+                .map(str::to_owned)
+                .collect()
         }
     }
 
@@ -140,5 +187,44 @@ mod tests {
         assert_eq!(enter(&mut dialog, "dance"), Ok(Outcome::Open));
         assert_eq!(dialog.title(), "Command: unknown action `dance`");
         assert_eq!(dialog.text(), "dance", "the line stays, to fix");
+    }
+
+    /// Presses `key` in `dialog`, and returns the line.
+    fn press(dialog: &mut CommandDialog, key: EditKey) -> String {
+        dialog.press(key).expect("the dialog stays");
+        dialog.text().to_owned()
+    }
+
+    #[test]
+    fn tab_completes_the_action_then_its_argument_from_vaht() {
+        let mut dialog = CommandDialog::with_commander(Picky);
+        dialog.edit("m", 1);
+        assert_eq!(
+            press(&mut dialog, EditKey::Complete),
+            "m",
+            "two agree only on m"
+        );
+        assert_eq!(press(&mut dialog, EditKey::Complete), "maximize");
+        assert_eq!(press(&mut dialog, EditKey::Complete), "minimize");
+        dialog.edit("apply-profile s", 15);
+        assert_eq!(
+            press(&mut dialog, EditKey::Complete),
+            "apply-profile single"
+        );
+    }
+
+    #[test]
+    fn commands_vaht_ran_are_remembered_and_refused_ones_are_not() {
+        let mut dialog = CommandDialog::with_commander(Picky);
+        assert_eq!(enter(&mut dialog, "workspace 2"), Ok(Outcome::Close));
+        assert_eq!(enter(&mut dialog, "dance"), Ok(Outcome::Open));
+        dialog.edit("", 0);
+        assert_eq!(press(&mut dialog, EditKey::Older), "workspace 2");
+        assert_eq!(
+            press(&mut dialog, EditKey::Older),
+            "workspace 2",
+            "dance was not run"
+        );
+        assert_eq!(press(&mut dialog, EditKey::Newer), "");
     }
 }

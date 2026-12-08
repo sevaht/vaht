@@ -89,6 +89,7 @@ impl Client {
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }
             | Reply::Profiles { .. }
+            | Reply::Completions { .. }
             | Reply::LogFilter { .. }
             | Reply::Picked { .. }
             | Reply::ConfigFiles { .. }

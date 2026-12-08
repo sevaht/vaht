@@ -12,6 +12,13 @@ pub trait Commander {
     ///
     /// Returns whether vaht refused the command, or could not be asked.
     fn run(&mut self, command: &str, window: Option<u64>) -> Result<(), CommandError>;
+
+    /// Returns the words that could finish the last word of `_line`, a
+    /// command being typed; none if vaht cannot be asked, and none from a
+    /// commander that does not complete.
+    fn complete(&mut self, _line: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Why a command was not carried out.
@@ -29,14 +36,15 @@ pub enum CommandError {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IpcCommander;
 
-impl Commander for IpcCommander {
-    fn run(&mut self, command: &str, window: Option<u64>) -> Result<(), CommandError> {
-        let request = Request::Run {
-            command: command.to_owned(),
-            window,
-        };
-        let reply = Client::connect_from_environment()
-            .and_then(|mut client| client.request(&request))
+impl IpcCommander {
+    /// Asks vaht `request`, and returns its reply.
+    ///
+    /// # Errors
+    ///
+    /// Returns why vaht could not be asked, with the causes.
+    fn ask(request: &Request) -> Result<Reply, CommandError> {
+        Client::connect_from_environment()
+            .and_then(|mut client| client.request(request))
             .map_err(|error| {
                 // The causes, as `{:#}` would show them.
                 let mut message = error.to_string();
@@ -47,7 +55,16 @@ impl Commander for IpcCommander {
                     source = cause.source();
                 }
                 CommandError::Unreachable(message)
-            })?;
+            })
+    }
+}
+
+impl Commander for IpcCommander {
+    fn run(&mut self, command: &str, window: Option<u64>) -> Result<(), CommandError> {
+        let reply = Self::ask(&Request::Run {
+            command: command.to_owned(),
+            window,
+        })?;
         match reply {
             Reply::Done {} => Ok(()),
             Reply::Error { message } => Err(CommandError::Refused(message)),
@@ -57,6 +74,7 @@ impl Commander for IpcCommander {
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }
             | Reply::Profiles { .. }
+            | Reply::Completions { .. }
             | Reply::LogFilter { .. }
             | Reply::Picked { .. }
             | Reply::ConfigFiles { .. }
@@ -64,6 +82,18 @@ impl Commander for IpcCommander {
             | Reply::ConfigRead { .. }) => Err(CommandError::Unreachable(format!(
                 "vaht answered something else: {other:?}"
             ))),
+        }
+    }
+
+    fn complete(&mut self, line: &str) -> Vec<String> {
+        let request = Request::Complete {
+            line: line.to_owned(),
+        };
+        // Anything else, Tab does nothing; Return still says what is wrong.
+        if let Ok(Reply::Completions { names }) = Self::ask(&request) {
+            names
+        } else {
+            Vec::new()
         }
     }
 }

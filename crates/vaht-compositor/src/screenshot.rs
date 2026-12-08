@@ -36,7 +36,7 @@ pub(crate) enum ScreenshotTarget {
 
 impl ScreenshotTarget {
     /// The names `screenshot` takes, each with what it means.
-    const NAMES: [(&'static str, Self); 4] = [
+    pub(crate) const NAMES: [(&'static str, Self); 4] = [
         ("all", Self::All),
         ("output", Self::Output),
         ("window", Self::Window),

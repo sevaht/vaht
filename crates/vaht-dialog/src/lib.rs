@@ -15,9 +15,11 @@
 mod command;
 mod commander;
 mod dialog;
+mod history;
 mod key;
 mod line;
 mod run;
+mod tab;
 mod title;
 
 pub use command::CommandDialog;

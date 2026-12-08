@@ -2,49 +2,22 @@
 //! fbrun and fluxland-run have.
 
 mod completion;
-mod history;
 
-use std::path::PathBuf;
-
-use self::completion::{Completer, common_prefix};
-use self::history::RunHistory;
+use self::completion::Completer;
 use crate::commander::{Commander, IpcCommander};
+use crate::history::Recall;
 use crate::line::LineEditor;
+use crate::tab::TabCompletion;
 use crate::{EditKey, LineDialog, Outcome};
-
-/// The names Tab goes through, one per press, once the word is as long
-/// as they all agree.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Cycle {
-    /// Where the word being completed starts.
-    start: usize,
-    /// The names to go through, in order.
-    names: Vec<String>,
-    /// The one the next press puts in.
-    next: usize,
-}
-
-/// Where Up and Down are in the history.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct Browsing {
-    /// The line shown, by index; none for the line being typed.
-    position: Option<usize>,
-    /// The line being typed, kept while older ones are shown.
-    draft: String,
-}
 
 /// The run dialog.
 pub struct RunDialog {
     /// The command being typed.
     line: LineEditor,
-    /// The lines run before.
-    history: RunHistory,
-    /// Where the history is kept; none to keep it only while open.
-    history_path: Option<PathBuf>,
-    /// Where Up and Down are.
-    browsing: Browsing,
-    /// What Tab goes through next, after a completion with several names.
-    cycle: Option<Cycle>,
+    /// The lines run before, and Up and Down through them.
+    recall: Recall,
+    /// Tab.
+    tab: TabCompletion,
     /// Where names to complete come from.
     completer: Completer,
     /// Runs what is typed, as an `exec` command.
@@ -55,18 +28,15 @@ impl RunDialog {
     /// The window's application id, which rules match.
     pub const APP_ID: &str = "vaht-run";
 
+    /// The name the history is kept under.
+    const HISTORY: &str = "run_history";
+
     /// Returns a run dialog that keeps its history where vaht keeps it,
     /// completes from `PATH` and `HOME`, and runs lines through vaht.
     #[must_use]
     pub fn new() -> Self {
-        let history_path = RunHistory::default_path();
-        let history = history_path
-            .as_deref()
-            .map(RunHistory::load)
-            .unwrap_or_default();
         Self::with_parts(
-            history,
-            history_path,
+            Recall::kept_as(Self::HISTORY),
             Completer::from_environment(),
             IpcCommander,
         )
@@ -77,8 +47,7 @@ impl RunDialog {
     #[must_use]
     pub fn detached(commander: impl Commander + 'static) -> Self {
         Self::with_parts(
-            RunHistory::default(),
-            None,
+            Recall::default(),
             Completer::new(Vec::new(), None),
             commander,
         )
@@ -86,17 +55,14 @@ impl RunDialog {
 
     /// Returns a run dialog of these parts.
     fn with_parts(
-        history: RunHistory,
-        history_path: Option<PathBuf>,
+        recall: Recall,
         completer: Completer,
         commander: impl Commander + 'static,
     ) -> Self {
         Self {
             line: LineEditor::default(),
-            history,
-            history_path,
-            browsing: Browsing::default(),
-            cycle: None,
+            recall,
+            tab: TabCompletion::default(),
             completer,
             commander: Box::new(commander),
         }
@@ -108,78 +74,11 @@ impl RunDialog {
         if line.is_empty() {
             return Ok(Outcome::Close);
         }
-        self.history.add(&line);
-        let saved = self.history_path.as_deref().map_or(Ok(()), |path| {
-            self.history.save(path).map_err(|error| {
-                format!("could not save the history to {}: {error}", path.display())
-            })
-        });
+        let saved = self.recall.remember(&line);
         self.commander
             .run(&format!("exec {line}"), None)
             .map_err(|error| error.to_string())?;
         saved.map(|()| Outcome::Close)
-    }
-
-    /// Finishes the word before the cursor as far as every name that could finish it agrees.
-    ///
-    /// With nothing more to add, the next presses go through the names one by
-    /// one.
-    fn complete(&mut self) {
-        if let Some(cycle) = &mut self.cycle {
-            self.line
-                .replace_to_cursor(cycle.start, &cycle.names[cycle.next]);
-            cycle.next = (cycle.next + 1) % cycle.names.len();
-            return;
-        }
-        let start = self.line.word_start();
-        let before = &self.line.text()[..start];
-        let is_first = before.trim_matches([' ', '\t']).is_empty();
-        let word = self.line.text()[start..self.line.cursor()].to_owned();
-        let names = self.completer.complete(&word, is_first);
-        let common = common_prefix(&names).to_owned();
-        if common.len() > word.len() {
-            self.line.replace_to_cursor(start, &common);
-        }
-        if names.len() > 1 {
-            self.cycle = Some(Cycle {
-                start,
-                names,
-                next: 0,
-            });
-        }
-    }
-
-    /// Shows the line run before the one shown.
-    fn show_older(&mut self) {
-        let position = match self.browsing.position {
-            Some(0) => return,
-            Some(position) => position - 1,
-            None => {
-                if self.history.lines().is_empty() {
-                    return;
-                }
-                self.browsing.draft = self.line.text().to_owned();
-                self.history.lines().len() - 1
-            }
-        };
-        self.browsing.position = Some(position);
-        self.line.set(&self.history.lines()[position]);
-    }
-
-    /// Shows the line run after the one shown, or the one being typed.
-    fn show_newer(&mut self) {
-        let Some(position) = self.browsing.position else {
-            return;
-        };
-        let next = position + 1;
-        if next < self.history.lines().len() {
-            self.browsing.position = Some(next);
-            self.line.set(&self.history.lines()[next]);
-        } else {
-            self.browsing.position = None;
-            let draft = std::mem::take(&mut self.browsing.draft);
-            self.line.set(&draft);
-        }
     }
 }
 
@@ -194,7 +93,7 @@ impl std::fmt::Debug for RunDialog {
         formatter
             .debug_struct("RunDialog")
             .field("line", &self.line)
-            .field("history_path", &self.history_path)
+            .field("recall", &self.recall)
             .finish_non_exhaustive()
     }
 }
@@ -219,21 +118,26 @@ impl LineDialog for RunDialog {
     fn edit(&mut self, text: &str, cursor: usize) {
         // Typing, or moving the cursor, ends a run of Tab presses.
         if text != self.line.text() || cursor != self.line.cursor() {
-            self.cycle = None;
+            self.tab.end();
         }
         self.line.edit(text, cursor);
     }
 
     fn press(&mut self, key: EditKey) -> Result<Outcome, String> {
         if key != EditKey::Complete {
-            self.cycle = None;
+            self.tab.end();
         }
         match key {
             EditKey::Accept => return self.run(),
             EditKey::Cancel => return Ok(Outcome::Close),
-            EditKey::Complete => self.complete(),
-            EditKey::Older => self.show_older(),
-            EditKey::Newer => self.show_newer(),
+            EditKey::Complete => {
+                let completer = &self.completer;
+                self.tab.complete(&mut self.line, |before, word| {
+                    completer.complete(word, before.trim_matches([' ', '\t']).is_empty())
+                });
+            }
+            EditKey::Older => self.recall.show_older(&mut self.line),
+            EditKey::Newer => self.recall.show_newer(&mut self.line),
         }
         Ok(Outcome::Open)
     }
@@ -248,6 +152,7 @@ mod tests {
 
     use super::*;
     use crate::commander::CommandError;
+    use crate::history::History;
 
     /// Records the commands it is asked to run.
     #[derive(Debug, Clone, Default)]
@@ -270,14 +175,13 @@ mod tests {
             fs::write(&path, "").expect("a file");
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("a mode");
         }
-        let mut history = RunHistory::default();
+        let mut history = History::default();
         for line in lines {
             history.add(line);
         }
         let recorder = Recorder::default();
         let dialog = RunDialog::with_parts(
-            history,
-            Some(directory.path().join("history")),
+            Recall::of(history, Some(directory.path().join("history"))),
             Completer::new(vec![bin], None),
             recorder.clone(),
         );
@@ -297,7 +201,7 @@ mod tests {
         type_text(&mut dialog, "  kitty --hold ");
         assert_eq!(dialog.press(EditKey::Accept), Ok(Outcome::Close));
         assert_eq!(*recorder.0.borrow(), ["exec kitty --hold"]);
-        let saved = RunHistory::load(&directory.path().join("history"));
+        let saved = History::load(&directory.path().join("history"));
         assert_eq!(saved.lines(), ["kitty --hold"]);
     }
 
@@ -373,12 +277,8 @@ mod tests {
                 Err(CommandError::Unreachable("no vaht".to_owned()))
             }
         }
-        let mut dialog = RunDialog::with_parts(
-            RunHistory::default(),
-            None,
-            Completer::new(Vec::new(), None),
-            Failing,
-        );
+        let mut dialog =
+            RunDialog::with_parts(Recall::default(), Completer::new(Vec::new(), None), Failing);
         type_text(&mut dialog, "x");
         assert_eq!(dialog.press(EditKey::Accept), Err("no vaht".to_owned()));
     }

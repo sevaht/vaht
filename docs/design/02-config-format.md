@@ -1593,7 +1593,12 @@ vaht import fluxbox-style <path>... [--to ~/.config/vaht/styles] [--force] [--no
 - **The command dialog converts:** `CommandDialog` and the menu's
   `[commanddialog]` become `command-dialog`, a line for a vaht command.
   A command vaht refuses keeps the dialog open, with the reason in its
-  title.
+  title. Tab completes the action's name, then its first argument, from
+  what vaht knows (its words, such as `maximize horizontal`, and the styles,
+  profiles, outputs, menus, key modes and settings there are), as `vaht
+  complete "<line>"` prints them; Up and Down go through the commands run
+  before, kept in `~/.local/state/vaht/command_history` as the run dialog
+  keeps `run_history`.
 - **The run window converts to the run dialog:** `RunDialog`, and `Exec
   fbrun` or `Exec fluxland-run`, become `run-dialog`; their options are
   reported, since the dialog is vaht's own window (drawn by the toolkit of the

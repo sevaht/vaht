@@ -16,7 +16,8 @@ use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
 use crate::config::{
-    Action, Command, SettingChange, Settings, SmithayTransform, StyleFile, schema,
+    Action, Command, KnownNames, SettingChange, Settings, SmithayTransform, StyleFile, complete,
+    schema,
 };
 use crate::execution::ExecutionContext;
 use crate::log_filter::LogFilterHandle;
@@ -263,6 +264,9 @@ impl Compositor {
                 self.change_outputs_for(peer, |compositor| compositor.edit_profiles(edit))
             }
             Request::Run { command, window } => self.run_for(peer, &command, window),
+            Request::Complete { line } => Reply::Completions {
+                names: complete(&line, &self.known_names()),
+            },
             Request::Windows {} => Reply::Windows {
                 windows: self.window_infos(),
             },
@@ -273,22 +277,9 @@ impl Compositor {
                 outputs: output_infos(&self.outputs, &self.backend),
                 profile: self.outputs.profile().map(str::to_owned),
             },
-            Request::LogFilter { directives, reset } => match &self.log_filter {
-                Some(filter) => match LogFilterHandle::change_asked(directives.as_deref(), reset)
-                    .and_then(|change| filter.change(change))
-                {
-                    Ok(now) => {
-                        if reset || directives.is_some() {
-                            tracing::info!(directives = now, "log filter changed");
-                        }
-                        Reply::LogFilter { directives: now }
-                    }
-                    Err(message) => Reply::Error { message },
-                },
-                None => Reply::Error {
-                    message: "this vaht has no log filter to change".to_owned(),
-                },
-            },
+            Request::LogFilter { directives, reset } => {
+                self.change_log_filter(directives.as_deref(), reset)
+            }
             Request::StallRender { milliseconds } => self.stall_render(milliseconds),
             Request::ConfigFiles {} => self.config_files(),
             Request::ConfigSchema { file } => match schema::schema_of(file) {
@@ -392,6 +383,54 @@ impl Compositor {
             .collect()
     }
 
+    /// Changes the log filter as `directives` and `reset` ask, and returns
+    /// the filter now in effect.
+    fn change_log_filter(&self, directives: Option<&str>, reset: bool) -> Reply {
+        let Some(filter) = &self.log_filter else {
+            return Reply::Error {
+                message: "this vaht has no log filter to change".to_owned(),
+            };
+        };
+        match LogFilterHandle::change_asked(directives, reset)
+            .and_then(|change| filter.change(change))
+        {
+            Ok(now) => {
+                if reset || directives.is_some() {
+                    tracing::info!(directives = now, "log filter changed");
+                }
+                Reply::LogFilter { directives: now }
+            }
+            Err(message) => Reply::Error { message },
+        }
+    }
+
+    /// Returns the names vaht knows now, which a command's arguments are
+    /// completed from.
+    fn known_names(&self) -> KnownNames {
+        let config = &self.config;
+        KnownNames {
+            styles: StyleFile::available(self.config_state.source.directory()),
+            profiles: config
+                .outputs
+                .profiles()
+                .iter()
+                .map(|profile| profile.name().to_owned())
+                .collect(),
+            connectors: output_infos(&self.outputs, &self.backend)
+                .into_iter()
+                .map(|output| output.connector)
+                .collect(),
+            menus: config.menus.names().map(str::to_owned).collect(),
+            key_modes: config
+                .bindings
+                .key_mode_names()
+                .map(str::to_owned)
+                .collect(),
+            settings: setting_keys(&schema::settings_value(&Settings::default())),
+            workspace_count: self.window_manager.workspaces().count(),
+        }
+    }
+
     /// Describes each workspace for IPC, in order.
     fn workspace_infos(&self) -> Vec<WorkspaceDescription> {
         let current = self.window_manager.current_workspace();
@@ -413,6 +452,28 @@ fn mode_info(mode: Mode) -> ModeDescription {
         height: mode.size.h,
         refresh_millihertz: mode.refresh,
     }
+}
+
+/// Returns the dotted key of every setting in `value`, the settings as
+/// JSON: `focus.model`.
+fn setting_keys(value: &serde_json::Value) -> Vec<String> {
+    let serde_json::Value::Object(table) = value else {
+        return Vec::new();
+    };
+    table
+        .iter()
+        .flat_map(|(key, inner)| {
+            let below = setting_keys(inner);
+            if below.is_empty() {
+                vec![key.clone()]
+            } else {
+                below
+                    .into_iter()
+                    .map(|rest| format!("{key}.{rest}"))
+                    .collect()
+            }
+        })
+        .collect()
 }
 
 /// Describes each of `outputs`, on or off, for IPC.

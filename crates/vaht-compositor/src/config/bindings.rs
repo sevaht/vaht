@@ -120,6 +120,11 @@ impl Bindings {
         self.switches.get(&flip)
     }
 
+    /// Returns the names of the key modes, `default` (`[keys]`) among them.
+    pub(crate) fn key_mode_names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(KeyModeSwitch::DEFAULT).chain(self.key_modes.keys().map(String::as_str))
+    }
+
     /// Returns what `pressed`, chords pressed in turn, is bound to in the
     /// key mode `mode` (`[keys]` if none, or if there is no such mode).
     pub(crate) fn key(&self, mode: Option<&str>, pressed: &[KeyChord]) -> KeyLookup<'_> {

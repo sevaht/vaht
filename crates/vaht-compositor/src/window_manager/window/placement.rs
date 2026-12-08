@@ -287,7 +287,9 @@ pub(crate) enum SnapStep {
 }
 
 /// A direction of the snap ladder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::Display)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::Display, strum::VariantNames,
+)]
 #[strum(serialize_all = "kebab-case")]
 pub(crate) enum Direction {
     /// Left.
@@ -301,7 +303,9 @@ pub(crate) enum Direction {
 }
 
 /// The axes along which a window is maximized.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::Display)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::Display, strum::VariantNames,
+)]
 #[strum(serialize_all = "kebab-case")]
 pub(crate) enum Axes {
     /// Side to side only.

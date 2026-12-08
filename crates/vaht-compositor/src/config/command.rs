@@ -14,6 +14,7 @@ use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
 mod action;
+mod completion;
 mod forms;
 
 pub use self::action::ACTION_NAMES;
@@ -22,6 +23,7 @@ pub(crate) use self::action::{
     WindowManagerAction,
 };
 
+pub(crate) use self::completion::{KnownNames, complete};
 pub(crate) use self::forms::{Condition, Delay, Toggle};
 use super::bindings::KeyChord;
 use super::matcher::WindowMatcher;

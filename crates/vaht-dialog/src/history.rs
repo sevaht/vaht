@@ -1,24 +1,28 @@
-//! The command lines run before, kept between runs of the dialog.
+//! The lines a dialog ran before, kept between its runs, and going back
+//! through them with Up and Down.
 
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-/// The command lines run before, oldest first, each once.
+use crate::line::LineEditor;
+
+/// The lines run before, oldest first, each once.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct RunHistory {
+pub(crate) struct History {
     /// The lines, oldest first.
     lines: Vec<String>,
 }
 
-impl RunHistory {
+impl History {
     /// How many lines are kept: the oldest go first.
     const MAX_LINES: usize = 200;
 
-    /// Returns where the history is kept: `$XDG_STATE_HOME/vaht/run_history`,
-    /// normally `~/.local/state/vaht/run_history`; none without a home.
-    pub(crate) fn default_path() -> Option<PathBuf> {
+    /// Returns where the history called `name` is kept:
+    /// `$XDG_STATE_HOME/vaht/<name>`, normally `~/.local/state/vaht/<name>`;
+    /// none without a home.
+    pub(crate) fn default_path(name: &str) -> Option<PathBuf> {
         let state = std::env::var_os("XDG_STATE_HOME")
             .filter(|state| !state.is_empty())
             .map(PathBuf::from)
@@ -26,7 +30,7 @@ impl RunHistory {
                 let home = std::env::var_os("HOME").filter(|home| !home.is_empty())?;
                 Some(Path::new(&home).join(".local/state"))
             })?;
-        Some(state.join("vaht/run_history"))
+        Some(state.join("vaht").join(name))
     }
 
     /// Reads the history at `path`; empty if there is none yet, or it
@@ -94,6 +98,92 @@ impl RunHistory {
     }
 }
 
+/// Where Up and Down are in the history.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Browsing {
+    /// The line shown, by index; none for the line being typed.
+    position: Option<usize>,
+    /// The line being typed, kept while older ones are shown.
+    draft: String,
+}
+
+/// A dialog's history, where it is kept, and where Up and Down are in it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Recall {
+    /// The lines run before.
+    history: History,
+    /// Where the history is kept; none to keep it only while open.
+    path: Option<PathBuf>,
+    /// Where Up and Down are.
+    browsing: Browsing,
+}
+
+impl Recall {
+    /// Returns the history called `name`, kept where vaht keeps it.
+    pub(crate) fn kept_as(name: &str) -> Self {
+        let path = History::default_path(name);
+        let history = path.as_deref().map(History::load).unwrap_or_default();
+        Self::of(history, path)
+    }
+
+    /// Returns `history`, kept at `path` (none to keep it only while open).
+    pub(crate) fn of(history: History, path: Option<PathBuf>) -> Self {
+        Self {
+            history,
+            path,
+            browsing: Browsing::default(),
+        }
+    }
+
+    /// Adds `line` as the newest and saves the history.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the history could not be saved; it is kept while open.
+    pub(crate) fn remember(&mut self, line: &str) -> Result<(), String> {
+        self.history.add(line);
+        self.path.as_deref().map_or(Ok(()), |path| {
+            self.history.save(path).map_err(|error| {
+                format!("could not save the history to {}: {error}", path.display())
+            })
+        })
+    }
+
+    /// Shows in `line` the line run before the one shown.
+    pub(crate) fn show_older(&mut self, line: &mut LineEditor) {
+        let position = match self.browsing.position {
+            Some(0) => return,
+            Some(position) => position - 1,
+            None => {
+                if self.history.lines().is_empty() {
+                    return;
+                }
+                self.browsing.draft = line.text().to_owned();
+                self.history.lines().len() - 1
+            }
+        };
+        self.browsing.position = Some(position);
+        line.set(&self.history.lines()[position]);
+    }
+
+    /// Shows in `line` the line run after the one shown, or the one being
+    /// typed.
+    pub(crate) fn show_newer(&mut self, line: &mut LineEditor) {
+        let Some(position) = self.browsing.position else {
+            return;
+        };
+        let next = position + 1;
+        if next < self.history.lines().len() {
+            self.browsing.position = Some(next);
+            line.set(&self.history.lines()[next]);
+        } else {
+            self.browsing.position = None;
+            let draft = std::mem::take(&mut self.browsing.draft);
+            line.set(&draft);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
@@ -102,7 +192,7 @@ mod tests {
 
     #[test]
     fn a_line_run_again_moves_to_the_newest() {
-        let mut history = RunHistory::default();
+        let mut history = History::default();
         for line in ["kitty", "brave", "kitty", ""] {
             history.add(line);
         }
@@ -111,11 +201,11 @@ mod tests {
 
     #[test]
     fn the_oldest_lines_go_beyond_the_limit() {
-        let mut history = RunHistory::default();
-        for number in 0..=RunHistory::MAX_LINES {
+        let mut history = History::default();
+        for number in 0..=History::MAX_LINES {
             history.add(&number.to_string());
         }
-        assert_eq!(history.lines().len(), RunHistory::MAX_LINES);
+        assert_eq!(history.lines().len(), History::MAX_LINES);
         assert_eq!(history.lines()[0], "1");
     }
 
@@ -123,11 +213,11 @@ mod tests {
     fn the_history_is_saved_privately_and_read_back() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let path = directory.path().join("state/vaht/run_history");
-        let mut history = RunHistory::default();
+        let mut history = History::default();
         history.add("make -j8");
         history.add("kitty");
         history.save(&path).expect("saved");
-        assert_eq!(RunHistory::load(&path), history);
+        assert_eq!(History::load(&path), history);
         let mode = fs::metadata(&path).expect("written").permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         let leftovers = fs::read_dir(path.parent().expect("a directory"))

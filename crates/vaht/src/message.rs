@@ -227,6 +227,11 @@ fn readable(reply: &Reply) -> String {
                 output_lines(&mut text, output);
             }
         }
+        Reply::Completions { names } => {
+            for name in names {
+                writeln!(text, "{name}").expect("writing to a String cannot fail");
+            }
+        }
         Reply::Profiles { profiles } => {
             for profile in profiles {
                 let mark = if profile.is_applied { '*' } else { ' ' };

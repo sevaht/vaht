@@ -118,21 +118,6 @@ impl Completer {
     }
 }
 
-/// Returns the longest start all of `names` share.
-pub(crate) fn common_prefix(names: &[String]) -> &str {
-    let Some((first, rest)) = names.split_first() else {
-        return "";
-    };
-    let length = rest.iter().fold(first.len(), |length, name| {
-        first[..length]
-            .char_indices()
-            .zip(name.chars())
-            .find(|((_, mine), theirs)| mine != theirs)
-            .map_or(length.min(name.len()), |((index, _), _)| index)
-    });
-    &first[..length]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,15 +184,5 @@ mod tests {
     fn an_empty_first_word_completes_to_nothing() {
         let setup = Setup::new();
         assert_eq!(setup.completer.complete("", true), Vec::<String>::new());
-    }
-
-    #[test]
-    fn the_common_prefix_is_whole_characters() {
-        let names = ["kitty".to_owned(), "kill".to_owned()];
-        assert_eq!(common_prefix(&names), "ki");
-        let names = ["é1".to_owned(), "é2".to_owned()];
-        assert_eq!(common_prefix(&names), "é");
-        assert_eq!(common_prefix(&["a".to_owned(), "ab".to_owned()]), "a");
-        assert_eq!(common_prefix(&[]), "");
     }
 }

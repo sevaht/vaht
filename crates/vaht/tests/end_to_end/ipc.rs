@@ -698,3 +698,25 @@ fn a_dialog_that_closes_leaves_no_warning_from_the_event_loop() {
         "calloop warned about a source"
     );
 }
+
+#[test]
+fn a_command_being_typed_completes_from_what_vaht_knows() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let completed = |line: &str| -> Vec<String> {
+        let Reply::Completions { names } = ask(&vaht, &["complete", line]) else {
+            panic!("completions for {line}");
+        };
+        names
+    };
+    assert_eq!(completed("set-sty"), ["set-style"]);
+    assert_eq!(completed("set-primary-output "), ["HEADLESS-1"]);
+    assert!(
+        completed("set-setting focus.").contains(&"focus.model".to_owned()),
+        "the settings' own keys"
+    );
+    let readable = message(&vaht, &["complete", "maximize "]);
+    assert_eq!(
+        String::from_utf8_lossy(&readable.stdout),
+        "horizontal\nvertical\n"
+    );
+}

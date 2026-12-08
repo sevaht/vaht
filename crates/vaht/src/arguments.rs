@@ -193,6 +193,14 @@ pub enum LiveCommand {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         arguments: Vec<String>,
     },
+    /// Prints what could finish the last word of a command being typed, a
+    /// word a line, as the command dialog's Tab completes it: `vaht
+    /// complete "apply-profile o"`.
+    Complete {
+        /// The command as typed so far; a space at the end completes the
+        /// next word.
+        line: String,
+    },
     /// Lists the windows, topmost first: id, workspace (`*` for every
     /// one), state, application id and title.
     Windows,
@@ -408,6 +416,7 @@ impl LiveCommand {
                     .join(" "),
                 window: *window,
             },
+            Self::Complete { line } => vaht_ipc::Request::Complete { line: line.clone() },
             Self::Windows => vaht_ipc::Request::Windows {},
             Self::Workspaces => vaht_ipc::Request::Workspaces {},
             Self::Outputs => vaht_ipc::Request::Outputs {},

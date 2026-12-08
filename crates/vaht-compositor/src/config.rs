@@ -42,8 +42,8 @@ pub(crate) use self::bindings::{
 };
 pub use self::command::ACTION_NAMES;
 pub(crate) use self::command::{
-    Action, Command, CycleOrder, Delay, KeyModeSwitch, MenuRequest, ResizeFrom, TaskbarAction,
-    TaskbarOutput, WindowCycle, WindowManagerAction,
+    Action, Command, CycleOrder, Delay, KeyModeSwitch, KnownNames, MenuRequest, ResizeFrom,
+    TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
 };
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
 pub(crate) use self::matcher::WindowMatcher;
