@@ -221,6 +221,7 @@ impl Event {
                 files,
                 styles: Vec::new(),
                 style_options: Vec::new(),
+                outputs: Vec::new(),
                 problems,
             },
         }
@@ -309,6 +310,16 @@ pub struct ConfigFileStatus {
     pub file: ConfigFile,
     /// Whether it has changes not written.
     pub state: ConfigState,
+}
+
+/// The style options an output's look offers, for [`Reply::ConfigFiles`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OutputStyleOptions {
+    /// The output's connector.
+    pub connector: String,
+    /// The options of the style it is drawn with, each with the choice in
+    /// effect there.
+    pub style_options: Vec<StyleOptionChoice>,
 }
 
 /// An option the style in use declares (02 §10.5), with the choice in effect.
@@ -413,6 +424,9 @@ pub enum Reply {
         /// effect; empty for a style with none.
         #[serde(default)]
         style_options: Vec<StyleOptionChoice>,
+        /// Each output's own options: those of the style it is drawn with.
+        #[serde(default)]
+        outputs: Vec<OutputStyleOptions>,
         /// What vaht could not use of the configuration files and left out,
         /// a sentence each; empty when all of it is in effect.
         problems: Vec<String>,

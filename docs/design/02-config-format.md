@@ -1395,6 +1395,10 @@ effect to `[outputs.<connector>]`, and the list's choices and options then
 change that output's; unchecking it takes its own look away. Like any menu
 choice, both are changes in place until `save-settings`.
 
+The settings window has "Style for" above the style, in the same cases: "All
+monitors", or one connector, with "A look of its own" to give or take it; the
+style and Style options below are then that monitor's.
+
 Each distinct choice is read once, when the configuration is applied
 (`config/looks.rs`); each output's area carries its look's identity and sizes
 (`OutputArea::look`), which a window keeps while it is there.

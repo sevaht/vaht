@@ -10,11 +10,15 @@ use std::collections::HashMap;
 
 use eframe::egui::{self, Ui};
 use serde_json::Value;
-use vaht_ipc::{ConfigEdit, ConfigPath, StyleOptionChoice};
+use vaht_ipc::{ConfigEdit, ConfigPath};
 use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 
 use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
+
+mod look;
+
+use self::look::LookChooser;
 
 /// The size the settings window opens at, in points: wide enough for a page
 /// of settings beside the list of pages.
@@ -56,10 +60,8 @@ pub struct SettingsApp<L: Link> {
     problems: Vec<String>,
     /// The names there are of each list a setting may name (`styles`).
     names: HashMap<String, Vec<String>>,
-    /// The options the style in use declares, as vaht last said.
-    style_options: Vec<StyleOptionChoice>,
-    /// Choices made and not yet answered, by option.
-    pending_options: HashMap<String, String>,
+    /// Which monitor the style is chosen for, and its options.
+    look: LookChooser,
 }
 
 impl SettingsApp<VahtLink> {
@@ -106,8 +108,7 @@ impl<L: Link> SettingsApp<L> {
             status: Status::Loading,
             problems: Vec::new(),
             names: HashMap::new(),
-            style_options: Vec::new(),
-            pending_options: HashMap::new(),
+            look: LookChooser::default(),
         }
     }
 
@@ -129,14 +130,14 @@ impl<L: Link> SettingsApp<L> {
                     changed,
                     styles,
                     style_options,
+                    outputs,
                     problems,
                 } => {
                     if let Some(editor) = &mut self.editor {
                         editor.read(value, defaults, &changed);
                     }
                     self.names.insert("styles".to_owned(), styles);
-                    self.style_options = style_options;
-                    self.pending_options.clear();
+                    self.look.read(style_options, outputs);
                     self.problems = problems;
                     self.pending.clear();
                     if !matches!(self.status, Status::Refused(_) | Status::Disconnected(_)) {
@@ -268,9 +269,10 @@ impl<L: Link> SettingsApp<L> {
             _ => 1,
         });
         for setting in settings {
-            if !editor.is_shown(setting) || setting.path.to_string() == "style_options" {
-                // `style_options` is chosen in the Style options section, from the lists
-                // the style in use offers.
+            let key = setting.path.to_string();
+            if !editor.is_shown(setting) || key == "style_options" || key == "outputs" {
+                // Both are chosen beside the style: its options from the lists
+                // it offers, and a monitor's own look by choosing the monitor.
                 continue;
             }
             // Settings the schema groups are shown under a heading each.
@@ -286,7 +288,17 @@ impl<L: Link> SettingsApp<L> {
                 self.scopes(ui, editor, setting, edits);
                 continue;
             }
-            let is_style = setting.path.to_string() == "style";
+            let is_style = key == "style";
+            let of_monitor;
+            let setting = if is_style {
+                if !self.look.monitor_rows(ui, editor, edits) {
+                    continue;
+                }
+                of_monitor = self.look.style_setting(setting);
+                &of_monitor
+            } else {
+                setting
+            };
             let value = match self.pending.get(&setting.path) {
                 Some(pending) => pending
                     .as_ref()
@@ -319,7 +331,7 @@ impl<L: Link> SettingsApp<L> {
             ui.add_space(4.0);
             // The style's own options come right under the style that has them.
             if is_style {
-                self.style_options_section(ui, edits);
+                self.look.options_section(ui, edits);
             }
         }
         for inner in &section.sections {
@@ -336,118 +348,6 @@ impl<L: Link> SettingsApp<L> {
                     }
                     self.section(ui, editor, inner, edits);
                 });
-        }
-    }
-
-    /// Draws the choices the style in use offers, in a collapsed section of
-    /// its own, if it offers any: a list to choose from for each of its
-    /// options. Choosing the default puts the setting back, so the file keeps
-    /// no line for it.
-    fn style_options_section(&mut self, ui: &mut Ui, edits: &mut Vec<ConfigEdit>) {
-        if self.style_options.is_empty() {
-            return;
-        }
-        egui::CollapsingHeader::new("Style options")
-            .id_salt("style-options")
-            .show(ui, |ui| self.style_options_list(ui, edits));
-    }
-
-    /// Draws the lists of the options of the style in use, and the button
-    /// that puts them all back.
-    fn style_options_list(&mut self, ui: &mut Ui, edits: &mut Vec<ConfigEdit>) {
-        let is_changed = self.style_options.iter().any(|option| {
-            self.pending_options
-                .get(&option.name)
-                .unwrap_or(&option.chosen)
-                != &option.default
-        });
-        if ui
-            .add_enabled(is_changed, egui::Button::new("Reset all to defaults"))
-            .clicked()
-        {
-            edits.push(ConfigEdit::Unset {
-                path: ConfigPath::from_parts(vec!["style_options".to_owned()])
-                    .expect("style_options is a key"),
-            });
-            self.pending_options = self
-                .style_options
-                .iter()
-                .map(|option| (option.name.clone(), option.default.clone()))
-                .collect();
-        }
-        // A heading where the options' group changes: the options are in the
-        // order the style gives, so a group's are together.
-        let mut shown_group: Option<Option<&str>> = None;
-        for option in &self.style_options {
-            if shown_group != Some(option.group.as_deref()) {
-                shown_group = Some(option.group.as_deref());
-                ui.add_space(4.0);
-                ui.strong(option.group.as_deref().unwrap_or("General"));
-            }
-            let now = self
-                .pending_options
-                .get(&option.name)
-                .unwrap_or(&option.chosen);
-            let title = option.label.as_deref().unwrap_or(&option.name);
-            let mut picked = None;
-            ui.horizontal(|ui| {
-                let label = ui.label(title);
-                let combo = egui::ComboBox::from_id_salt(("style-option", &option.name))
-                    .selected_text(now.as_str())
-                    .show_ui(ui, |ui| {
-                        // The default is first, a line below it; then the choices
-                        // in no group, then each group under its heading.
-                        let mut shown = Vec::new();
-                        let mut headed: std::collections::BTreeMap<&str, Vec<&String>> =
-                            std::collections::BTreeMap::new();
-                        for choice in &option.choices {
-                            match option.groups.get(choice) {
-                                Some(group) if *choice != option.default => {
-                                    headed.entry(group).or_default().push(choice);
-                                }
-                                _ => shown.push(choice),
-                            }
-                        }
-                        let mut draw = |ui: &mut Ui, choice: &String| {
-                            if ui
-                                .selectable_label(choice == now, vaht_ipc::choice_title(choice))
-                                .clicked()
-                                && choice != now
-                            {
-                                picked = Some(choice.clone());
-                            }
-                        };
-                        for (index, choice) in shown.into_iter().enumerate() {
-                            if index == 1 {
-                                ui.separator();
-                            }
-                            draw(ui, choice);
-                        }
-                        for (group, choices) in headed {
-                            ui.separator();
-                            ui.weak(group);
-                            for choice in choices {
-                                draw(ui, choice);
-                            }
-                        }
-                    });
-                combo.response.labelled_by(label.id);
-            });
-            if let Some(choice) = picked {
-                let path =
-                    ConfigPath::from_parts(vec!["style_options".to_owned(), option.name.clone()])
-                        .expect("an option's name is a key");
-                edits.push(if choice == option.default {
-                    ConfigEdit::Unset { path }
-                } else {
-                    ConfigEdit::Set {
-                        path,
-                        value: Value::String(choice.clone()),
-                    }
-                });
-                self.pending_options.insert(option.name.clone(), choice);
-            }
-            ui.add_space(4.0);
         }
     }
 
@@ -574,6 +474,8 @@ mod tests {
     use egui_kittest::kittest::Queryable as _;
     use serde_json::json;
 
+    use vaht_ipc::{OutputStyleOptions, StyleOptionChoice};
+
     use super::*;
 
     /// A line to a pretend vaht: what the window sends is kept, and what it
@@ -631,6 +533,7 @@ mod tests {
                 changed: Vec::new(),
                 styles: Vec::new(),
             style_options: Vec::new(),
+                outputs: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -699,6 +602,7 @@ mod tests {
             changed: Vec::new(),
             styles: Vec::new(),
             style_options: Vec::new(),
+                outputs: Vec::new(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -725,6 +629,7 @@ mod tests {
             changed: vec![vec!["focus".to_owned(), "model".to_owned()]],
             styles: Vec::new(),
             style_options: Vec::new(),
+                outputs: Vec::new(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -791,6 +696,7 @@ mod tests {
                 changed: Vec::new(),
                 styles: Vec::new(),
                 style_options: Vec::new(),
+                outputs: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -820,6 +726,7 @@ mod tests {
                 changed: Vec::new(),
                 styles: Vec::new(),
                 style_options: Vec::new(),
+                outputs: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -1009,6 +916,7 @@ mod tests {
             changed: Vec::new(),
             styles: Vec::new(),
             style_options: Vec::new(),
+                outputs: Vec::new(),
             problems: vec![
                 "settings.toml: taskbar.windows: unknown field (using the default)".to_owned(),
             ],
@@ -1049,6 +957,7 @@ mod tests {
                 changed: Vec::new(),
                 styles: names(styles),
                 style_options: Vec::new(),
+                outputs: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -1129,6 +1038,7 @@ mod tests {
                         groups: std::collections::BTreeMap::new(),
                     },
                 ],
+                outputs: Vec::new(),
                 problems: Vec::new(),
             },
         ]);
@@ -1207,6 +1117,85 @@ mod tests {
                 path: ConfigPath::parse("style_options.scheme").expect("a key"),
             }],
             "no line is kept for the default"
+        );
+    }
+
+    /// Returns a window on a style setting, two monitors connected, whose
+    /// settings say `value`.
+    fn two_monitor_window(value: Value) -> (SettingsApp<FakeLink>, FakeLink) {
+        let link = FakeLink::default();
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "style": { "type": ["string", "null"], "x-vaht-names": "styles" },
+                "outputs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": { "style": { "type": ["string", "null"] } },
+                    },
+                },
+            },
+        });
+        let connected = ["DP-1", "DP-2"].map(|connector| OutputStyleOptions {
+            connector: connector.to_owned(),
+            style_options: Vec::new(),
+        });
+        link.to_tell.borrow_mut().extend([
+            Update::Schema(schema),
+            Update::Reading {
+                value,
+                defaults: json!({}),
+                changed: Vec::new(),
+                styles: vec!["default".to_owned(), "dark".to_owned()],
+                style_options: Vec::new(),
+                outputs: connected.to_vec(),
+                problems: Vec::new(),
+            },
+        ]);
+        (SettingsApp::new(link.clone()), link)
+    }
+
+    /// Chooses the monitor `connector` in the "Style for" list.
+    fn choose_monitor(harness: &mut Harness<'_>, connector: &str) {
+        harness.get_by_label("Style for").click();
+        harness.run();
+        harness.get_by_label(connector).click();
+        harness.run();
+    }
+
+    #[test]
+    fn a_monitor_is_given_a_look_of_its_own_copied_from_all_monitors() {
+        let (mut app, link) = two_monitor_window(json!({ "style": "dark" }));
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        choose_monitor(&mut harness, "DP-2");
+        harness.get_by_label("It has the same style as all monitors.");
+        harness.get_by_label("A look of its own").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link),
+            [ConfigEdit::Set {
+                path: ConfigPath::parse("outputs.DP-2").expect("a key"),
+                value: json!({ "style": "dark" }),
+            }]
+        );
+    }
+
+    #[test]
+    fn unticking_a_monitors_own_look_takes_it_away() {
+        let own = json!({ "outputs": { "DP-2": { "style": "dark" } } });
+        let (mut app, link) = two_monitor_window(own);
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        choose_monitor(&mut harness, "DP-2");
+        harness.get_by_label("A look of its own").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link),
+            [ConfigEdit::Unset {
+                path: ConfigPath::parse("outputs.DP-2").expect("a key"),
+            }]
         );
     }
 }

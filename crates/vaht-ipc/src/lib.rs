@@ -22,7 +22,8 @@ pub use client::{Client, ClientError};
 pub use config_path::{ConfigPath, ConfigPathError};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, Reply, Request, StyleOptionChoice, WindowDescription, WorkspaceDescription,
+    OutputDescription, OutputStyleOptions, Reply, Request, StyleOptionChoice, WindowDescription,
+    WorkspaceDescription,
 };
 pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,

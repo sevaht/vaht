@@ -243,6 +243,7 @@ fn readable(reply: &Reply) -> String {
             styles,
             style_options,
             problems,
+            ..
         } => config_files_lines(&mut text, files, (styles, style_options), problems),
         Reply::ConfigSchema { schema } => {
             writeln!(

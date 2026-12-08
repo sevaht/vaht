@@ -513,6 +513,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
         styles,
         style_options,
         problems,
+        outputs,
     } = config(&vaht, &["files"])
     else {
         panic!("not a file list");
@@ -557,6 +558,14 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
             "menu_size"
         ],
         "the built-in style's options"
+    );
+    assert_eq!(
+        outputs
+            .iter()
+            .map(|output| (output.connector.as_str(), output.style_options.len()))
+            .collect::<Vec<_>>(),
+        [("HEADLESS-1", style_options.len())],
+        "each output, with the options of the style it has"
     );
     assert_eq!(style_options[2].name, "palette");
     assert_eq!(style_options[2].chosen, "graphite");

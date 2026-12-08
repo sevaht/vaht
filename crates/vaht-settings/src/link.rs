@@ -9,7 +9,8 @@ use std::thread;
 
 use serde_json::Value;
 use vaht_ipc::{
-    Client, ClientError, ConfigEdit, ConfigFile, EventKind, Reply, Request, StyleOptionChoice,
+    Client, ClientError, ConfigEdit, ConfigFile, EventKind, OutputStyleOptions, Reply, Request,
+    StyleOptionChoice,
 };
 
 /// What the window asks of vaht.
@@ -42,6 +43,8 @@ pub enum Update {
         styles: Vec<String>,
         /// The options the style in use declares, with their choices.
         style_options: Vec<StyleOptionChoice>,
+        /// Each connected output, with the options of its own look.
+        outputs: Vec<OutputStyleOptions>,
         /// What vaht could not use of the configuration files and left
         /// out.
         problems: Vec<String>,
@@ -184,6 +187,7 @@ impl VahtLink {
                 Ok(Reply::ConfigFiles {
                     styles,
                     style_options,
+                    outputs,
                     problems,
                     ..
                 }),
@@ -193,6 +197,7 @@ impl VahtLink {
                 changed,
                 styles,
                 style_options,
+                outputs,
                 problems,
             }),
             (Err(error), _) | (_, Err(error)) => return Err(error.to_string()),

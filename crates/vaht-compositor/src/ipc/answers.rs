@@ -2,8 +2,8 @@
 
 use vaht_ipc::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, OutputTransform, Reply, Request, StyleOptionChoice, WindowDescription,
-    WorkspaceDescription,
+    OutputDescription, OutputStyleOptions, OutputTransform, Reply, Request, StyleOptionChoice,
+    WindowDescription, WorkspaceDescription,
 };
 
 use std::time::Duration;
@@ -11,6 +11,8 @@ use std::time::Duration;
 use smithay::output::Mode;
 
 use super::{Answer, IpcClient, IpcResponder, IpcServer};
+use vaht_ui::Style;
+
 use crate::Compositor;
 use crate::WindowId;
 use crate::backend::Backend;
@@ -195,22 +197,39 @@ impl Compositor {
         Reply::ConfigFiles {
             files: self.config_file_infos(),
             styles: StyleFile::available(directory),
-            style_options: OptionLibrary::new(directory)
-                .listed(self.config.style())
-                .into_iter()
-                .map(|option| StyleOptionChoice {
-                    name: option.name,
-                    label: option.label,
-                    checkbox: option.checkbox,
-                    group: option.group,
-                    default: option.default,
-                    chosen: option.chosen,
-                    choices: option.choices,
-                    groups: option.groups,
+            style_options: self.style_option_choices(self.config.style()),
+            outputs: self
+                .outputs
+                .iter()
+                .map(|output| {
+                    let connector = output.name();
+                    let style = self.config.looks.on(&connector);
+                    OutputStyleOptions {
+                        style_options: self.style_option_choices(style),
+                        connector,
+                    }
                 })
                 .collect(),
             problems: self.config_problem_texts(),
         }
+    }
+
+    /// Returns the options `style` declares, as clients are told of them.
+    fn style_option_choices(&self, style: &Style) -> Vec<StyleOptionChoice> {
+        OptionLibrary::new(self.config_state.source.directory())
+            .listed(style)
+            .into_iter()
+            .map(|option| StyleOptionChoice {
+                name: option.name,
+                label: option.label,
+                checkbox: option.checkbox,
+                group: option.group,
+                default: option.default,
+                chosen: option.chosen,
+                choices: option.choices,
+                groups: option.groups,
+            })
+            .collect()
     }
 
     /// Returns what vaht knows about itself and the machine.
