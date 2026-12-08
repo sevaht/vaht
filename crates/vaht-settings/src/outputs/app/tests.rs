@@ -189,6 +189,28 @@ fn double_clicking_a_profile_applies_it() {
 }
 
 #[test]
+fn a_new_profile_starts_without_the_selected_ones_audio() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("New profile").click();
+    harness.run();
+    harness.get_by_label("Name of the new profile").focus();
+    harness
+        .get_by_label("Name of the new profile")
+        .type_text("plain");
+    harness.run();
+    harness.get_by_label("Save").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let Some(Command::Edit(ProfileEdit::Save { name, fields })) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    assert_eq!(name, "plain");
+    assert!(fields.audio.is_empty(), "office's audio left behind");
+    assert!(fields.is_cycled && fields.is_automatic);
+}
+
+#[test]
 fn saving_as_a_new_profile_can_be_cancelled_or_named() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);

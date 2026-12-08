@@ -19,6 +19,17 @@ pub enum CycleStep {
     Later,
 }
 
+/// What a new profile's settings (its cycle, whether it applies itself, its
+/// audio) start as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewSettings {
+    /// As a profile's are when nothing is said: in the cycle, applying itself,
+    /// no audio.
+    Default,
+    /// Those shown for the selected profile, changes not saved included.
+    Shown,
+}
+
 /// The Outputs window's state.
 #[derive(Debug, Default)]
 pub struct OutputsWindow {
@@ -158,15 +169,19 @@ impl OutputsWindow {
     #[must_use]
     pub fn fields(&self) -> ProfileFields {
         self.draft.clone().unwrap_or_else(|| {
-            self.selected_profile().map_or_else(
-                || ProfileFields {
-                    is_cycled: true,
-                    is_automatic: true,
-                    audio: Vec::new(),
-                },
-                |profile| profile.fields.clone(),
-            )
+            self.selected_profile()
+                .map_or_else(Self::default_fields, |profile| profile.fields.clone())
         })
+    }
+
+    /// Returns what a profile says when nothing is said: in the cycle,
+    /// applying itself, no audio.
+    const fn default_fields() -> ProfileFields {
+        ProfileFields {
+            is_cycled: true,
+            is_automatic: true,
+            audio: Vec::new(),
+        }
     }
 
     /// Changes what the selected profile is to say.
@@ -206,13 +221,17 @@ impl OutputsWindow {
     }
 
     /// Returns the edit that saves the monitors as they are as a new profile
-    /// `name`, which is then selected; none if the name is empty or taken.
-    pub fn save_new(&mut self, name: &str) -> Option<ProfileEdit> {
+    /// `name` whose settings start as `settings` says, which is then
+    /// selected; none if the name is empty or taken.
+    pub fn save_new(&mut self, name: &str, settings: NewSettings) -> Option<ProfileEdit> {
         let name = name.trim();
         if !self.is_free_name(name) {
             return None;
         }
-        let fields = self.fields_to_save();
+        let fields = match settings {
+            NewSettings::Default => Self::default_fields(),
+            NewSettings::Shown => self.fields_to_save(),
+        };
         self.selected = Some(name.to_owned());
         self.draft = None;
         Some(ProfileEdit::Save {

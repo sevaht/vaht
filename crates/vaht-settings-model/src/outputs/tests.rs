@@ -218,9 +218,42 @@ fn profiles_move_within_the_list_and_take_only_free_names() {
         })
     );
     assert_eq!(outputs.rename("single"), None);
-    assert_eq!(outputs.save_new("  "), None);
+    assert_eq!(outputs.save_new("  ", NewSettings::Default), None);
     assert!(outputs.rename("desk").is_some());
     assert_eq!(selected(&outputs), Some("desk"));
+}
+
+#[test]
+fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
+    let mut outputs = window();
+    outputs.set_fields(ProfileFields {
+        is_cycled: false,
+        is_automatic: false,
+        audio: vec!["bluez".to_owned()],
+    });
+    let saved = |edit: Option<ProfileEdit>| match edit {
+        Some(ProfileEdit::Save { name, fields }) => (name, fields),
+        other => panic!("a save: {other:?}"),
+    };
+    let (name, fields) = saved(outputs.save_new("plain", NewSettings::Default));
+    assert_eq!(name, "plain");
+    assert_eq!(
+        fields,
+        ProfileFields {
+            is_cycled: true,
+            is_automatic: true,
+            audio: Vec::new(),
+        }
+    );
+    outputs.select("office");
+    outputs.set_fields(ProfileFields {
+        is_cycled: false,
+        is_automatic: false,
+        audio: vec!["bluez".to_owned()],
+    });
+    let (_, fields) = saved(outputs.save_new("copy", NewSettings::Shown));
+    assert_eq!(fields.audio, ["bluez"]);
+    assert!(!fields.is_cycled);
 }
 
 #[test]

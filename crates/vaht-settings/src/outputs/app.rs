@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
 use vaht_ipc::ProfileEdit;
-use vaht_settings_model::outputs::OutputsWindow;
+use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
 use super::canvas::Canvas;
 use super::link::{Command, Link, Update, VahtLink};
@@ -26,8 +26,9 @@ const WINDOW_SIZE: [f32; 2] = [920.0, 720.0];
 /// A name being typed.
 #[derive(Debug, Clone)]
 enum Naming {
-    /// For a new profile, along the bottom.
-    New(String),
+    /// For a new profile: along the bottom for a copy of what is shown, in
+    /// the sidebar for one with default settings.
+    New(String, NewSettings),
     /// For the selected one, in the sidebar.
     Rename(String),
 }
@@ -250,13 +251,13 @@ impl<L: Link> OutputsApp<L> {
                 .on_disabled_hover_text("Apply the arrangement first")
                 .clicked()
             {
-                self.naming = Some(Naming::New(String::new()));
+                self.naming = Some(Naming::New(String::new(), NewSettings::Shown));
             }
             if self.window.has_unsaved_fields() {
                 ui.weak("The profile has changes not saved.");
             }
         });
-        if matches!(self.naming, Some(Naming::New(_))) {
+        if matches!(self.naming, Some(Naming::New(_, NewSettings::Shown))) {
             ui.horizontal(|ui| self.naming_row(ui));
         }
     }

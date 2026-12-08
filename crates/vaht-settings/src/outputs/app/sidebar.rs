@@ -2,7 +2,7 @@
 //! box a profile's name is typed into.
 
 use eframe::egui::{self, Ui};
-use vaht_settings_model::outputs::CycleStep;
+use vaht_settings_model::outputs::{CycleStep, NewSettings};
 
 use super::{Naming, OutputsApp};
 use crate::outputs::link::{Command, Link};
@@ -15,6 +15,28 @@ impl<L: Link> OutputsApp<L> {
             .window
             .selected_profile()
             .map(|profile| profile.name.clone());
+        self.profile_list(ui, selected.as_deref());
+        ui.separator();
+        self.profile_buttons(ui, selected.as_deref());
+        if matches!(
+            self.naming,
+            Some(Naming::Rename(_) | Naming::New(_, NewSettings::Default))
+        ) {
+            self.naming_row(ui);
+        }
+        if self.is_deleting
+            && let Some(name) = selected
+            && ui.button(format!("Really delete {name}")).clicked()
+        {
+            self.is_deleting = false;
+            let edit = self.window.delete();
+            self.edit(edit);
+        }
+    }
+
+    /// Draws the profiles, `selected` marked: a click selects one, a
+    /// double-click applies it.
+    fn profile_list(&mut self, ui: &mut Ui, selected: Option<&str>) {
         let mut chosen = None;
         let mut is_to_apply = false;
         for profile in self.window.profiles() {
@@ -31,7 +53,7 @@ impl<L: Link> OutputsApp<L> {
             } else if !profile.missing.is_empty() {
                 text = text.weak();
             }
-            let is_selected = selected.as_deref() == Some(profile.name.as_str());
+            let is_selected = selected == Some(profile.name.as_str());
             let response = ui
                 .selectable_label(is_selected, text)
                 .on_hover_text("Click to see and change it; double-click to apply it");
@@ -41,7 +63,7 @@ impl<L: Link> OutputsApp<L> {
             }
         }
         if let Some(name) = chosen {
-            if selected.as_deref() != Some(name.as_str()) {
+            if selected != Some(name.as_str()) {
                 self.naming = None;
                 self.is_deleting = false;
             }
@@ -50,9 +72,25 @@ impl<L: Link> OutputsApp<L> {
                 self.apply_selected();
             }
         }
-        ui.separator();
+    }
+
+    /// Draws the buttons that make, apply, rename, delete and move profiles,
+    /// those for one acting on `selected`.
+    fn profile_buttons(&mut self, ui: &mut Ui, selected: Option<&str>) {
         let has_selection = selected.is_some();
         ui.horizontal_wrapped(|ui| {
+            let is_pending = self.window.is_arranged() || self.is_waiting();
+            if ui
+                .add_enabled(!is_pending, egui::Button::new("New profile"))
+                .on_hover_text(
+                    "Saves the monitors as they are as a new profile: in the cycle, \
+                     applying itself, with no audio",
+                )
+                .on_disabled_hover_text("Apply the arrangement first")
+                .clicked()
+            {
+                self.naming = Some(Naming::New(String::new(), NewSettings::Default));
+            }
             if ui
                 .add_enabled(
                     self.window.applicable().is_some(),
@@ -69,7 +107,7 @@ impl<L: Link> OutputsApp<L> {
                 .add_enabled(has_selection, egui::Button::new("Rename"))
                 .clicked()
             {
-                self.naming = selected.clone().map(Naming::Rename);
+                self.naming = selected.map(|name| Naming::Rename(name.to_owned()));
             }
             if ui
                 .add_enabled(has_selection, egui::Button::new("Delete"))
@@ -90,17 +128,6 @@ impl<L: Link> OutputsApp<L> {
                 }
             }
         });
-        if matches!(self.naming, Some(Naming::Rename(_))) {
-            self.naming_row(ui);
-        }
-        if self.is_deleting
-            && let Some(name) = selected
-            && ui.button(format!("Really delete {name}")).clicked()
-        {
-            self.is_deleting = false;
-            let edit = self.window.delete();
-            self.edit(edit);
-        }
     }
 
     /// Applies the selected profile, if it can be.
@@ -117,10 +144,11 @@ impl<L: Link> OutputsApp<L> {
         let Some(mut naming) = self.naming.take() else {
             return;
         };
-        let (is_new, name) = match &mut naming {
-            Naming::New(name) => (true, name),
-            Naming::Rename(name) => (false, name),
+        let (new_settings, name) = match &mut naming {
+            Naming::New(name, settings) => (Some(*settings), name),
+            Naming::Rename(name) => (None, name),
         };
+        let is_new = new_settings.is_some();
         let label = ui.label(if is_new {
             "Name of the new profile"
         } else {
@@ -146,10 +174,9 @@ impl<L: Link> OutputsApp<L> {
             return;
         }
         if can_create && (button.clicked() || is_entered) {
-            let edit = if is_new {
-                self.window.save_new(name)
-            } else {
-                self.window.rename(name)
+            let edit = match new_settings {
+                Some(settings) => self.window.save_new(name, settings),
+                None => self.window.rename(name),
             };
             self.edit(edit);
         } else {

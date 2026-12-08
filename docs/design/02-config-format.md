@@ -1057,8 +1057,10 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   picked from the sinks there are (any device of that kind, or that one).
   Saving writes the monitors as they are into the profile only when they show
   it or an arrangement made by hand, never another profile; else it saves its
-  settings alone. **Save as new profile…** makes one from the monitors as they
-  are and the settings shown, and profiles are deleted there too. It writes
+  settings alone. **New profile** makes one from the monitors as they are
+  with the settings a profile has when nothing is said (in the cycle,
+  applying itself, no audio); **Save as new profile…** does so with the
+  settings shown, a copy. Profiles are deleted there too. It writes
   `outputs.toml` itself, keeping the comments.
 - **Making profiles (built).** The window, or by hand: arrange the monitors
   with any program that speaks `wlr-output-management` (wlr-randr), then

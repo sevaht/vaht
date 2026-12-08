@@ -8,4 +8,4 @@ mod model;
 mod tests;
 
 pub use arrangement::{Arrangement, Monitor};
-pub use model::{CycleStep, OutputsWindow, REVERT_AFTER_SECONDS};
+pub use model::{CycleStep, NewSettings, OutputsWindow, REVERT_AFTER_SECONDS};
