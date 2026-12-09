@@ -2,13 +2,14 @@
 
 use vaht_ipc::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, OutputStyleOptions, OutputTransform, Reply, Request, StyleOptionChoice,
+    OutputDescription, OutputTransform, Reply, Request, ScopedStyleOptions, StyleOptionChoice,
     WindowDescription, WorkspaceDescription,
 };
 
 use std::time::Duration;
 
 use smithay::output::Mode;
+use smithay::output::Output;
 
 use super::{Answer, IpcClient, IpcResponder, IpcServer};
 use vaht_ui::Style;
@@ -198,15 +199,18 @@ impl Compositor {
             files: self.config_file_infos(),
             styles: StyleFile::available(directory),
             style_options: self.style_option_choices(self.config.style()),
-            outputs: self
-                .outputs
-                .iter()
-                .map(|output| {
-                    let connector = output.name();
-                    let style = self.config.looks.on(&connector);
-                    OutputStyleOptions {
+            outputs: self.outputs.iter().map(Output::name).collect(),
+            looks: self
+                .config
+                .settings
+                .whole_look()
+                .choices()
+                .skip(1)
+                .map(|(scope, _)| {
+                    let style = self.config.looks.of_scope(&scope);
+                    ScopedStyleOptions {
                         style_options: self.style_option_choices(style),
-                        connector,
+                        scope,
                     }
                 })
                 .collect(),

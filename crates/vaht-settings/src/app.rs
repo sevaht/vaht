@@ -129,15 +129,14 @@ impl<L: Link> SettingsApp<L> {
                     defaults,
                     changed,
                     styles,
-                    style_options,
-                    outputs,
+                    offers,
                     problems,
                 } => {
                     if let Some(editor) = &mut self.editor {
                         editor.read(value, defaults, &changed);
                     }
                     self.names.insert("styles".to_owned(), styles);
-                    self.look.read(style_options, outputs);
+                    self.look.read(*offers);
                     self.problems = problems;
                     self.pending.clear();
                     if !matches!(self.status, Status::Refused(_) | Status::Disconnected(_)) {
@@ -270,9 +269,12 @@ impl<L: Link> SettingsApp<L> {
         });
         for setting in settings {
             let key = setting.path.to_string();
-            if !editor.is_shown(setting) || key == "style_options" || key == "outputs" {
-                // Both are chosen beside the style: its options from the lists
-                // it offers, and an output's own look by choosing the output.
+            if !editor.is_shown(setting)
+                || ["style_options", "workspace_styles", "outputs"].contains(&key.as_str())
+            {
+                // Chosen beside the style: its options from the lists it
+                // offers, and an output's or workspace's own look by choosing
+                // it.
                 continue;
             }
             // Settings the schema groups are shown under a heading each.
@@ -474,9 +476,10 @@ mod tests {
     use egui_kittest::kittest::Queryable as _;
     use serde_json::json;
 
-    use vaht_ipc::{OutputStyleOptions, StyleOptionChoice};
+    use vaht_ipc::StyleOptionChoice;
 
     use super::*;
+    use crate::link::StyleOffers;
 
     /// A line to a pretend vaht: what the window sends is kept, and what it
     /// is to be told is handed over.
@@ -532,8 +535,7 @@ mod tests {
                 defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
                 changed: Vec::new(),
                 styles: Vec::new(),
-            style_options: Vec::new(),
-                outputs: Vec::new(),
+            offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -601,8 +603,7 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
-            style_options: Vec::new(),
-                outputs: Vec::new(),
+            offers: Box::default(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -628,8 +629,7 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: vec![vec!["focus".to_owned(), "model".to_owned()]],
             styles: Vec::new(),
-            style_options: Vec::new(),
-                outputs: Vec::new(),
+            offers: Box::default(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -695,8 +695,7 @@ mod tests {
                 defaults: json!({ "rows": 1 }),
                 changed: Vec::new(),
                 styles: Vec::new(),
-                style_options: Vec::new(),
-                outputs: Vec::new(),
+                offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -725,8 +724,7 @@ mod tests {
                 value,
                 changed: Vec::new(),
                 styles: Vec::new(),
-                style_options: Vec::new(),
-                outputs: Vec::new(),
+                offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -915,8 +913,7 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
-            style_options: Vec::new(),
-                outputs: Vec::new(),
+            offers: Box::default(),
             problems: vec![
                 "settings.toml: taskbar.windows: unknown field (using the default)".to_owned(),
             ],
@@ -956,8 +953,7 @@ mod tests {
                 value,
                 changed: Vec::new(),
                 styles: names(styles),
-                style_options: Vec::new(),
-                outputs: Vec::new(),
+                offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -1016,29 +1012,35 @@ mod tests {
                 value: json!({ "style": null, "style_options": { "scheme": "blue" } }),
                 changed: Vec::new(),
                 styles: vec!["default".to_owned()],
-                style_options: vec![
-                    StyleOptionChoice {
-                        name: "scheme".to_owned(),
-                        label: Some("Color scheme".to_owned()),
-                        checkbox: None,
-                        group: None,
-                        default: "graphite".to_owned(),
-                        chosen: "blue".to_owned(),
-                        choices: vec!["graphite".to_owned(), "blue".to_owned(), "red".to_owned()],
-                        groups: [("blue".to_owned(), "Blues".to_owned())].into(),
-                    },
-                    StyleOptionChoice {
-                        name: "size".to_owned(),
-                        label: None,
-                        checkbox: None,
-                        group: None,
-                        default: "medium".to_owned(),
-                        chosen: "medium".to_owned(),
-                        choices: vec!["medium".to_owned(), "large".to_owned()],
-                        groups: std::collections::BTreeMap::new(),
-                    },
-                ],
-                outputs: Vec::new(),
+                offers: Box::new(StyleOffers {
+                    common: vec![
+                        StyleOptionChoice {
+                            name: "scheme".to_owned(),
+                            label: Some("Color scheme".to_owned()),
+                            checkbox: None,
+                            group: None,
+                            default: "graphite".to_owned(),
+                            chosen: "blue".to_owned(),
+                            choices: vec![
+                                "graphite".to_owned(),
+                                "blue".to_owned(),
+                                "red".to_owned(),
+                            ],
+                            groups: [("blue".to_owned(), "Blues".to_owned())].into(),
+                        },
+                        StyleOptionChoice {
+                            name: "size".to_owned(),
+                            label: None,
+                            checkbox: None,
+                            group: None,
+                            default: "medium".to_owned(),
+                            chosen: "medium".to_owned(),
+                            choices: vec!["medium".to_owned(), "large".to_owned()],
+                            groups: std::collections::BTreeMap::new(),
+                        },
+                    ],
+                    ..StyleOffers::default()
+                }),
                 problems: Vec::new(),
             },
         ]);
@@ -1137,10 +1139,6 @@ mod tests {
                 },
             },
         });
-        let connected = ["DP-1", "DP-2"].map(|connector| OutputStyleOptions {
-            connector: connector.to_owned(),
-            style_options: Vec::new(),
-        });
         link.to_tell.borrow_mut().extend([
             Update::Schema(schema),
             Update::Reading {
@@ -1148,8 +1146,10 @@ mod tests {
                 defaults: json!({}),
                 changed: Vec::new(),
                 styles: vec!["default".to_owned(), "dark".to_owned()],
-                style_options: Vec::new(),
-                outputs: connected.to_vec(),
+                offers: Box::new(StyleOffers {
+                    connected: vec!["DP-1".to_owned(), "DP-2".to_owned()],
+                    ..StyleOffers::default()
+                }),
                 problems: Vec::new(),
             },
         ]);
@@ -1170,7 +1170,7 @@ mod tests {
         let mut harness = harness_of(&mut app);
         harness.run();
         choose_output(&mut harness, "DP-2");
-        harness.get_by_label("It has the same style as all outputs.");
+        harness.get_by_label("It has the style it would without one.");
         harness.get_by_label("A look of its own").click();
         harness.run();
         assert_eq!(
@@ -1196,6 +1196,53 @@ mod tests {
             [ConfigEdit::Unset {
                 path: ConfigPath::parse("outputs.DP-2").expect("a key"),
             }]
+        );
+    }
+
+    #[test]
+    fn a_workspace_is_given_a_look_of_its_own() {
+        let (mut app, link) = two_output_window(json!({
+            "style": "dark",
+            "workspaces": { "names": ["1", "Games"] },
+        }));
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        harness.get_by_label("on").click();
+        harness.run();
+        harness.get_by_label("Workspace 2 (Games)").click();
+        harness.run();
+        harness.get_by_label("A look of its own").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link),
+            [ConfigEdit::Set {
+                path: ConfigPath::parse("workspace_styles.2").expect("a key"),
+                value: json!({ "style": "dark" }),
+            }]
+        );
+    }
+
+    #[test]
+    fn an_outputs_usual_look_is_changed_without_losing_its_workspaces() {
+        let own = json!({ "outputs": { "DP-2": {
+            "style": "dark",
+            "workspaces": { "2": { "style": "dark" } },
+        } } });
+        let (mut app, link) = two_output_window(own);
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        choose_output(&mut harness, "DP-2");
+        harness.get_by_label("A look of its own").click();
+        harness.run();
+        let unset = |key: &str| ConfigEdit::Unset {
+            path: ConfigPath::parse(key).expect("a key"),
+        };
+        assert_eq!(
+            edits_sent(&link),
+            [
+                unset("outputs.DP-2.style"),
+                unset("outputs.DP-2.style_options")
+            ]
         );
     }
 }

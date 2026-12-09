@@ -1,9 +1,10 @@
 //! One setting changed, by its key and value: how it is written in a command,
 //! which file's table it is made in, and what it changes.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
-use vaht_ipc::{ConfigEdit, ConfigPath, Look, LookChoice, LookScope};
+use vaht_ipc::{ConfigEdit, ConfigPath, Look, LookChoice, LookScope, OutputLook, WorkspaceNumber};
 
 use super::{Looks, Settings, schema};
 
@@ -86,13 +87,22 @@ impl SettingChange {
     }
 
     /// Returns the change giving `scope` a choice of its own, at first
-    /// `look`.
-    pub(crate) fn giving(scope: &LookScope, look: &LookChoice) -> Self {
-        let complete = LookChoice {
+    /// `look`. An output's choices for workspaces, `kept`, stay in its table.
+    pub(crate) fn giving(
+        scope: &LookScope,
+        look: &LookChoice,
+        kept: &BTreeMap<WorkspaceNumber, LookChoice>,
+    ) -> Self {
+        let own = OutputLook {
             style: Some(Looks::style_name(look).to_owned()),
             style_options: look.style_options.clone(),
+            // A workspace's choice is a table of its own, with none in it.
+            workspaces: match scope.workspace {
+                Some(_) => BTreeMap::new(),
+                None => kept.clone(),
+            },
         };
-        let value = toml::Value::try_from(complete).expect("a look is a table of strings");
+        let value = toml::Value::try_from(own).expect("a look is tables of strings");
         Self::set(scope.key(&[]), &value)
     }
 

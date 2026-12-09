@@ -11,7 +11,7 @@ use vaht_ipc::LookChoice;
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
 use crate::config::{Action, Command, Looks, SettingChange, StyleAssignment};
-use vaht_ipc::LookScope;
+use vaht_ipc::{LookScope, WorkspaceNumber};
 
 /// What the style lists show.
 #[derive(Debug, Clone, Default)]
@@ -27,6 +27,11 @@ pub(crate) struct StyleChoices {
     /// The connector of the output the menu is on, if it is offered a look
     /// of its own: with several outputs, or one that has it already.
     pub(crate) output: Option<String>,
+    /// The workspace shown, if it is offered one likewise.
+    pub(crate) workspace: Option<WorkspaceNumber>,
+    /// That output's choices for workspaces, which giving it a usual one
+    /// keeps.
+    pub(crate) kept_workspaces: BTreeMap<WorkspaceNumber, LookChoice>,
 }
 
 impl StyleChoices {
@@ -52,8 +57,15 @@ impl StyleChoices {
             }
         }
         // After the loop above, which is for the styles alone.
-        if let Some(connector) = &self.output {
-            items.splice(0..0, [self.own_look_item(connector), MenuItem::Separator]);
+        let mut own: Vec<MenuItem> = self
+            .output
+            .iter()
+            .map(|connector| self.own_output_item(connector))
+            .chain(self.workspace.map(|number| self.own_workspace_item(number)))
+            .collect();
+        if !own.is_empty() {
+            own.push(MenuItem::Separator);
+            items.splice(0..0, own);
         }
         items
     }
@@ -77,16 +89,42 @@ impl StyleChoices {
 
     /// Returns the check box giving the output `connector` a look of its
     /// own, a copy of the one it has, or taking that away.
-    fn own_look_item(&self, connector: &str) -> MenuItem {
+    fn own_output_item(&self, connector: &str) -> MenuItem {
         let has_own = self.scope.output.is_some();
+        let change = if has_own {
+            SettingChange::taking_away(&LookScope::output(connector))
+        } else {
+            let scope = LookScope {
+                output: Some(connector.to_owned()),
+                workspace: self.scope.workspace,
+            };
+            SettingChange::giving(&scope, &self.look, &self.kept_workspaces)
+        };
+        Self::own_item(format!("Only this output ({connector})"), change, has_own)
+    }
+
+    /// Returns the check box giving workspace `number` a look of its own, for
+    /// the output if it has one, or taking that away.
+    fn own_workspace_item(&self, number: WorkspaceNumber) -> MenuItem {
+        let has_own = self.scope.workspace.is_some();
+        let change = if has_own {
+            SettingChange::taking_away(&self.scope)
+        } else {
+            let scope = LookScope {
+                output: self.scope.output.clone(),
+                workspace: Some(number),
+            };
+            SettingChange::giving(&scope, &self.look, &self.kept_workspaces)
+        };
+        Self::own_item(format!("Only this workspace ({number})"), change, has_own)
+    }
+
+    /// Returns the check box `label`, which makes `change`.
+    fn own_item(label: String, change: SettingChange, is_checked: bool) -> MenuItem {
         MenuItem::Choice {
-            label: format!("Only this output ({connector})"),
-            choice: Self::change(if has_own {
-                SettingChange::taking_away(&LookScope::output(connector))
-            } else {
-                SettingChange::giving(&LookScope::output(connector), &self.look)
-            }),
-            mark: Some(has_own),
+            label,
+            choice: Self::change(change),
+            mark: Some(is_checked),
             icon: None,
         }
     }
@@ -539,6 +577,68 @@ mod tests {
         assert_eq!(
             commands,
             ["set-setting outputs.DP-1", "set-style --output DP-1 dark"]
+        );
+    }
+
+    #[test]
+    fn the_check_boxes_give_the_output_and_the_workspace_looks_of_their_own() {
+        let two = WorkspaceNumber::new(std::num::NonZeroUsize::new(2).expect("from 1"));
+        let offered = |scope: LookScope| StyleChoices {
+            names: vec!["dark".to_owned()],
+            scope,
+            output: Some("DP-1".to_owned()),
+            workspace: Some(two),
+            ..StyleChoices::default()
+        };
+        let changed = |item: &MenuItem| {
+            let MenuItem::Choice {
+                choice:
+                    MenuChoice::Run {
+                        command: Command::Run(action),
+                        ..
+                    },
+                mark,
+                ..
+            } = item
+            else {
+                panic!("a check box: {item:?}");
+            };
+            (action.to_string(), *mark)
+        };
+        // With neither, each box copies the look for itself.
+        let items = offered(LookScope::default()).styles();
+        assert_eq!(
+            changed(&items[0]),
+            (
+                "set-setting outputs.DP-1 { style = \"default\" }".to_owned(),
+                Some(false)
+            )
+        );
+        assert_eq!(
+            changed(&items[1]),
+            (
+                "set-setting workspace_styles.2 { style = \"default\" }".to_owned(),
+                Some(false)
+            )
+        );
+        // With the output's, the workspace's is of that output.
+        let items = offered(LookScope::output("DP-1")).styles();
+        assert_eq!(
+            changed(&items[1]).0,
+            "set-setting outputs.DP-1.workspaces.2 { style = \"default\" }"
+        );
+        // With the workspace's, unticking takes it away.
+        let both = LookScope {
+            output: Some("DP-1".to_owned()),
+            workspace: Some(two),
+        };
+        let items = offered(both).styles();
+        assert_eq!(
+            changed(&items[1]),
+            (
+                "set-setting outputs.DP-1.workspaces.2".to_owned(),
+                Some(true)
+            )
         );
     }
 }

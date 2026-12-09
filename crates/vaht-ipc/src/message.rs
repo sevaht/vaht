@@ -11,6 +11,7 @@
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
 //! whole of each list it subscribed to, at once and whenever it changes.
 
+use crate::LookScope;
 use crate::{Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -222,6 +223,7 @@ impl Event {
                 styles: Vec::new(),
                 style_options: Vec::new(),
                 outputs: Vec::new(),
+                looks: Vec::new(),
                 problems,
             },
         }
@@ -312,13 +314,12 @@ pub struct ConfigFileStatus {
     pub state: ConfigState,
 }
 
-/// The style options an output's look offers, for [`Reply::ConfigFiles`].
+/// The style options a choice of look offers, for [`Reply::ConfigFiles`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct OutputStyleOptions {
-    /// The output's connector.
-    pub connector: String,
-    /// The options of the style it is drawn with, each with the choice in
-    /// effect there.
+pub struct ScopedStyleOptions {
+    /// What the choice is for.
+    pub scope: LookScope,
+    /// The options of its style, each with the choice in effect there.
     pub style_options: Vec<StyleOptionChoice>,
 }
 
@@ -427,9 +428,13 @@ pub enum Reply {
         /// effect; empty for a style with none.
         #[serde(default)]
         style_options: Vec<StyleOptionChoice>,
-        /// Each output's own options: those of the style it is drawn with.
+        /// The connectors of the connected outputs.
         #[serde(default)]
-        outputs: Vec<OutputStyleOptions>,
+        outputs: Vec<String>,
+        /// The options of each choice of look made for a workspace or an
+        /// output.
+        #[serde(default)]
+        looks: Vec<ScopedStyleOptions>,
         /// What vaht could not use of the configuration files and left out,
         /// a sentence each; empty when all of it is in effect.
         problems: Vec<String>,

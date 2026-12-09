@@ -25,7 +25,7 @@ pub use config_path::{ConfigPath, ConfigPathError};
 pub use look::{Look, LookChoice, LookScope, OutputLook};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, OutputStyleOptions, Reply, Request, StyleOptionChoice, WindowDescription,
+    OutputDescription, Reply, Request, ScopedStyleOptions, StyleOptionChoice, WindowDescription,
     WorkspaceDescription,
 };
 pub use output_setup::{

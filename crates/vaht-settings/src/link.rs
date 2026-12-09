@@ -9,7 +9,7 @@ use std::thread;
 
 use serde_json::Value;
 use vaht_ipc::{
-    Client, ClientError, ConfigEdit, ConfigFile, EventKind, OutputStyleOptions, Reply, Request,
+    Client, ClientError, ConfigEdit, ConfigFile, EventKind, Reply, Request, ScopedStyleOptions,
     StyleOptionChoice,
 };
 
@@ -24,6 +24,17 @@ pub enum Command {
     Save,
     /// Drop the changes made in place.
     Revert,
+}
+
+/// What the styles in use offer, and the outputs one can be chosen for.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct StyleOffers {
+    /// The options of the style of every output, with their choices.
+    pub common: Vec<StyleOptionChoice>,
+    /// The connected outputs' connectors.
+    pub connected: Vec<String>,
+    /// The options of each choice of look for a workspace or output.
+    pub looks: Vec<ScopedStyleOptions>,
 }
 
 /// What vaht told the window.
@@ -41,10 +52,8 @@ pub enum Update {
         changed: Vec<Vec<String>>,
         /// The styles that can be chosen.
         styles: Vec<String>,
-        /// The options the style in use declares, with their choices.
-        style_options: Vec<StyleOptionChoice>,
-        /// Each connected output, with the options of its own look.
-        outputs: Vec<OutputStyleOptions>,
+        /// What styles offer, and where one can be chosen.
+        offers: Box<StyleOffers>,
         /// What vaht could not use of the configuration files and left
         /// out.
         problems: Vec<String>,
@@ -188,6 +197,7 @@ impl VahtLink {
                     styles,
                     style_options,
                     outputs,
+                    looks,
                     problems,
                     ..
                 }),
@@ -196,8 +206,11 @@ impl VahtLink {
                 defaults,
                 changed,
                 styles,
-                style_options,
-                outputs,
+                offers: Box::new(StyleOffers {
+                    common: style_options,
+                    connected: outputs,
+                    looks,
+                }),
                 problems,
             }),
             (Err(error), _) | (_, Err(error)) => return Err(error.to_string()),

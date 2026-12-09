@@ -48,13 +48,12 @@ pub struct OutputLook {
 }
 
 impl OutputLook {
-    /// Returns the output's usual choice; none for one with choices for
-    /// particular workspaces alone, which elsewhere shows every output's.
+    /// Returns the output's usual choice; none for one naming no style and
+    /// no option, which where it names no workspace shows every output's.
     #[must_use]
     pub fn usual(&self) -> Option<LookChoice> {
-        let has_none =
-            self.style.is_none() && self.style_options.is_empty() && !self.workspaces.is_empty();
-        (!has_none).then(|| LookChoice {
+        let has_one = self.style.is_some() || !self.style_options.is_empty();
+        has_one.then(|| LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
         })
@@ -73,11 +72,16 @@ impl From<LookChoice> for OutputLook {
 
 /// Where a choice of look applies: every output or one, on every workspace or
 /// one. The default is every output on every workspace.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
 pub struct LookScope {
     /// The connector of the one output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
     /// The one workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<WorkspaceNumber>,
 }
 

@@ -1417,16 +1417,19 @@ framed like any other.
 `--workspace <number>`, each as often as wanted, set the choice of each output
 named on each workspace named instead.
 
-With several outputs, the `styles` list begins with an "Only this output"
-check box for the output the menu is on. Checking it copies the look in
-effect to `[outputs.<connector>]`, and the list's choices and options then
-change that output's; unchecking it takes its own look away, its workspaces'
-with it. Without it, the list changes whichever choice is shown. Like any menu
-choice, both are changes in place until `save-settings`.
+The `styles` list begins with check boxes for the menu's output ("Only this
+output", with several outputs) and the workspace shown ("Only this
+workspace", with several workspaces). Ticking one copies the look in effect to
+a choice of its own; with both ticked, that is the output's choice for the
+workspace. The list's choices and options change whichever choice is shown.
+Unticking the output takes away all its choices; unticking the workspace, the
+one shown. Like any menu choice, these are changes in place until
+`save-settings`.
 
-The settings window has "Style for" above the style, in the same cases: "All
-outputs", or one connector, with "A look of its own" to give or take it; the
-style and Style options below are then that output's.
+The settings window has "Style for" above the style, in the same cases: an
+output (or "All outputs") "on" a workspace (or "All workspaces"). For either
+chosen, "A look of its own" gives or takes one; the style and Style options
+below are then that choice's.
 
 An output profile may carry a look: `look`, with the keys `style`,
 `style_options`, `workspace_styles` and `outputs`, which together replace all
