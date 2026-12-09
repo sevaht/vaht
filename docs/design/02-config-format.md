@@ -918,7 +918,8 @@ items = [
   area, off the taskbar; the action that opened it, run again while it is
   open, closes it, as in fluxland. A `custom-menu` naming no menu is an
   error when the files are read. Keys: Up, Down, Left, Right,
-  Enter, Escape, and typing: `[menus] search` (`item-start`, `anywhere` or
+  Enter, Escape (Right or Enter into a submenu highlights its first item,
+  as Windows does), and typing: `[menus] search` (`item-start`, `anywhere` or
   `off`, from Fluxbox's `menuSearch`) highlights the first item found by
   what was typed, a letter finding nothing is not kept, and Backspace takes
   one back. `[menus] icons` (on) turns every icon in menus off when it is false,
