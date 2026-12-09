@@ -87,7 +87,7 @@ impl WindowManager {
             self.drag_snap = None;
             return;
         }
-        let usable = self.outputs.at(pointer).usable;
+        let usable = self.areas().at(pointer).usable;
         let distance = i32::from(self.snapping.zone_distance);
         let zone = SnapTarget::at(pointer, usable, distance);
         let was_picking = self

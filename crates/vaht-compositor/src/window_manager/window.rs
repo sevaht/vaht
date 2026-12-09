@@ -553,6 +553,16 @@ impl Window {
         self.frame.invalidate();
     }
 
+    /// Returns the workspace whose styles the window takes: its own, or for
+    /// one on every workspace, `current`, the one shown.
+    pub(crate) const fn styled_workspace(&self, current: Workspace) -> Workspace {
+        if self.state.is_sticky {
+            current
+        } else {
+            self.workspace
+        }
+    }
+
     /// Draws and sizes the frame as `look`, if it is not so already.
     pub(crate) fn adopt_look(&mut self, look: FrameLook) {
         self.frame.adopt(look);

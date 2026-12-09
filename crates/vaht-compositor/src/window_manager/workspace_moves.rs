@@ -29,6 +29,7 @@ impl WindowManager {
     ) -> Option<Workspace> {
         let workspace = self.workspaces.resolve(target)?;
         self.change_window(window, |target| target.move_to_workspace(workspace));
+        self.follow_workspace_areas();
         self.focus_most_recent();
         Some(workspace)
     }
@@ -45,6 +46,7 @@ impl WindowManager {
             }
         }
         tracing::debug!(workspace = %removed, "workspace removed");
+        self.follow_workspace_areas();
         self.focus_most_recent();
         self.is_redraw_needed = true;
     }
@@ -53,8 +55,9 @@ impl WindowManager {
     /// the same place in proportion, a maximized or tiled one filling its
     /// part of the new output.
     pub(crate) fn send_to_output(&mut self, window: Option<WindowId>, target: OutputTarget) {
-        let outputs = self.outputs.clone();
+        let (every, current) = (self.outputs.clone(), self.workspaces.current());
         self.change_window(window, |window| {
+            let outputs = every.on(window.styled_workspace(current));
             let outer = window.outer_area();
             let from = outputs.for_area(outer);
             let Some(to) = outputs.target(from, target) else {

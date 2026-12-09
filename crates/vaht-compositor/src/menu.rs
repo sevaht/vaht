@@ -899,15 +899,16 @@ fn to_i32(extent: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::{LookScope, StyleAssignment};
+    use crate::config::StyleAssignment;
     use smithay::utils::Rectangle;
+    use vaht_ipc::LookScope;
 
     use super::*;
 
     use crate::config::options::ListedOption;
     use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, Menus};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
-    use vaht_ipc::LookChoice;
+    use vaht_ipc::{Look, LookChoice};
     use vaht_ui::Style;
     use vaht_ui::style::StyleLayers;
 
@@ -1153,7 +1154,7 @@ mod tests {
         let (style, mut typesetter) = style();
         for (action, stays_open) in [
             (
-                Action::SetStyle(StyleAssignment::new(LookScope::EveryOutput, "a".to_owned())),
+                Action::SetStyle(StyleAssignment::new(LookScope::default(), "a".to_owned())),
                 true,
             ),
             (Action::Reload, false),
@@ -1599,15 +1600,16 @@ mod tests {
 
     /// The built-in look, with menu items 40 pixels tall on the second output.
     fn looks_taller_on_the_second_output() -> Looks {
-        let particular = BTreeMap::from([(
-            next_output().connector,
-            LookChoice {
-                style: Some("taller".to_owned()),
-                ..LookChoice::default()
-            },
-        )]);
-        Looks::read(&LookChoice::default(), &particular, |connector, _| {
-            Ok::<_, std::convert::Infallible>(match connector {
+        let own = LookChoice {
+            style: Some("taller".to_owned()),
+            ..LookChoice::default()
+        };
+        let look = Look {
+            outputs: BTreeMap::from([(next_output().connector, own.into())]),
+            ..Look::default()
+        };
+        Looks::read(look, |scope, _| {
+            Ok::<_, std::convert::Infallible>(match scope.output {
                 None => Style::built_in(),
                 Some(_) => Style::resolve(
                     &StyleLayers::from_toml("[menu.item]\nheight = 40\n").expect("a valid style"),

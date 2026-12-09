@@ -18,16 +18,37 @@ use crate::outputs::Outputs;
 use crate::scene::PointerTarget;
 use crate::taskbar::TaskbarHit;
 use crate::tray::TrayAction;
-use crate::window_manager::{FrameLook, OutputArea, OutputAreas, WorkspaceTarget};
+use crate::window_manager::{
+    FrameLook, OutputArea, OutputAreas, Workspace, WorkspaceAreas, WorkspaceTarget,
+};
+use vaht_ipc::WorkspaceNumber;
 
 impl Compositor {
-    /// Returns the parts of each output windows can be placed in: all of
-    /// it, and what panels, the taskbar among them, leave free.
+    /// Returns the parts of each output windows can be placed in on the
+    /// workspace shown: all of it, and what panels, the taskbar among them,
+    /// leave free.
     pub(crate) fn output_areas(&self) -> OutputAreas {
+        let shown = WorkspaceNumber::new(self.window_manager.current_workspace().number());
+        self.output_areas_on(Some(shown))
+    }
+
+    /// Returns those parts on each workspace: one a style is chosen for may
+    /// give its taskbar and frames other sizes.
+    pub(crate) fn workspace_areas(&self) -> WorkspaceAreas {
+        let others = self.config.looks.workspaces_named().map(|number| {
+            let workspace = Workspace::numbered(number.get());
+            (workspace, self.output_areas_on(Some(number)))
+        });
+        WorkspaceAreas::new(self.output_areas_on(None), others)
+    }
+
+    /// Returns those parts on `workspace`; none is one without styles of its
+    /// own.
+    fn output_areas_on(&self, workspace: Option<WorkspaceNumber>) -> OutputAreas {
         let area_of = |output: &Output| {
             let whole = Outputs::geometry(output);
             let usable = OutputLayers::new(output, whole).usable_area();
-            let look = Self::frame_look_on(&self.config.looks, output);
+            let look = Self::frame_look_on(&self.config.looks, output, workspace);
             let usable = match self.taskbars.on_output(&output.name()) {
                 Some(taskbar) => taskbar.reserve(usable, whole, look.metrics.taskbar_height),
                 None => usable,
@@ -50,9 +71,13 @@ impl Compositor {
         )
     }
 
-    /// Returns how frames look on `output`.
-    fn frame_look_on(looks: &Looks, output: &Output) -> FrameLook {
-        let id = looks.id_on(&output.name());
+    /// Returns how frames look on `output` on `workspace`.
+    fn frame_look_on(
+        looks: &Looks,
+        output: &Output,
+        workspace: Option<WorkspaceNumber>,
+    ) -> FrameLook {
+        let id = looks.id_for(&output.name(), workspace);
         FrameLook {
             id,
             metrics: looks.style(id).metrics(),
@@ -118,7 +143,7 @@ impl Compositor {
             OutputArea {
                 whole,
                 usable: whole,
-                look: Self::frame_look_on(looks, output),
+                look: Self::frame_look_on(looks, output, None),
             }
         };
         OutputAreas::new(

@@ -510,7 +510,7 @@ A command is written in one of three forms:
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a small panel shows the result; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
 | Screens | `screens-off`: puts every screen to sleep now, as `wlopm --off` does (still connected, nothing rearranged); any input wakes them. Unbound by default |
-| Style | `set-style <name>`, or `set-style --output <connector> <name>` for particular outputs (the flag once per output) |
+| Style | `set-style <name>`, or for particular outputs and workspaces `set-style [--output <connector>]... [--workspace <number>]... <name>` |
 
 The complete table is generated from the `Action` enum's documentation, so it
 cannot drift (D1).
@@ -1382,25 +1382,46 @@ window shows them with the rest.
 - The settings are the same ones a file sets, so `set-setting`, `save-settings`
   and `settings.toml` need no knowledge of the list.
 
-### 10.4 Looks: a style for particular outputs
+### 10.4 Looks: a style for particular outputs and workspaces
 
-`style` and `style_options` apply to every output. `[outputs.<connector>]`
-gives one output its own `style` and `style_options`, which replace both: a
-style left out there is `default`, not the common one.
+`style` and `style_options` apply to every output on every workspace. Others
+may be chosen for a workspace (by number), for an output, and for an output on
+a workspace:
 
-Everything vaht draws on an output has that output's look. A window has the
-look of the output showing the most of it, and takes that style's sizes with
+```toml
+style = "default"
+[workspace_styles.2]            # every output, on workspace 2
+style = "nord"
+[outputs.DP-2]                  # DP-2
+style = "light"
+[outputs.DP-2.workspaces.2]     # DP-2, on workspace 2
+style = "mine"
+```
+
+Each is a whole choice: a style left out of it is `default`. **An output's own
+choice comes first.** An output shows its own for the workspace, else its own
+usual one, and only without either, every output's for the workspace, else the
+common one. So `DP-2` above stays `light` on every workspace but 2. An output
+given only `workspaces` shows every output's choices on the others.
+
+A window has the look of the output showing the most of it and of *its own*
+workspace (one on every workspace, of the one shown), so switching workspaces
+redraws and moves no window. The taskbar, menus and overlays have the look of
+their output and the workspace shown. A window takes the style's sizes with
 its colors: its content stays where it is while its frame changes around it,
-and a maximized or tiled window is fitted again. vaht's own windows (dialogs,
-settings, Outputs) are framed like any other.
+and a maximized or tiled window is fitted again, to the room the taskbar of its
+workspace's style leaves. vaht's own windows (dialogs, settings, Outputs) are
+framed like any other.
 
-`set-style <name>` sets the common style; with `--output <connector>`, once
-per output, it sets those outputs' own instead.
+`set-style <name>` sets the common style. `--output <connector>` and
+`--workspace <number>`, each as often as wanted, set the choice of each output
+named on each workspace named instead.
 
 With several outputs, the `styles` list begins with an "Only this output"
 check box for the output the menu is on. Checking it copies the look in
 effect to `[outputs.<connector>]`, and the list's choices and options then
-change that output's; unchecking it takes its own look away. Like any menu
+change that output's; unchecking it takes its own look away, its workspaces'
+with it. Without it, the list changes whichever choice is shown. Like any menu
 choice, both are changes in place until `save-settings`.
 
 The settings window has "Style for" above the style, in the same cases: "All
@@ -1408,16 +1429,17 @@ outputs", or one connector, with "A look of its own" to give or take it; the
 style and Style options below are then that output's.
 
 An output profile may carry a look: `look`, with the keys `style`,
-`style_options` and `outputs`, which together replace all three of the
-settings' while that profile is in use. A profile without one changes nothing.
+`style_options`, `workspace_styles` and `outputs`, which together replace all
+four of the settings' while that profile is in use. A profile without one changes nothing.
 Style changes made while such a profile is in use (menu, settings window,
 `set-setting`) last until it is left: `save-settings` does not write them, and
 only the Outputs window's **Update to current** keeps them, in the profile.
 Going back from a tried profile takes its look back too.
 
 Each distinct choice is read once, when the configuration is applied
-(`config/looks.rs`); each output's area carries its look's identity and sizes
-(`OutputArea::look`), which a window keeps while it is there.
+(`config/looks.rs`); each output's area on each workspace carries its look's
+identity and sizes (`OutputArea::look`, `WorkspaceAreas`), which a window
+keeps while it is there.
 
 ### 10.5 Options: choices a style lets people make
 

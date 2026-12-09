@@ -54,6 +54,7 @@ use smithay::wayland::compositor::{get_parent, is_sync_subsurface};
 use smithay::wayland::dmabuf::DmabufGlobal;
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat as _;
 use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface};
+use vaht_ipc::WorkspaceNumber;
 use vaht_ui::Typesetter;
 
 use crate::backend::{Backend, BackendChoice, BackendError};
@@ -1274,11 +1275,27 @@ impl Compositor {
         self.schedule_render();
     }
 
+    /// Styles the taskbars and menus for the workspace shown, if it is not
+    /// the one they were.
+    fn follow_shown_workspace(&mut self) {
+        let shown = WorkspaceNumber::new(self.window_manager.current_workspace().number());
+        if !self.config.looks.show(shown) {
+            return;
+        }
+        for taskbar in self.taskbars.iter_mut() {
+            taskbar.invalidate();
+        }
+        if let Some(snapshot) = self.menus.snapshot() {
+            self.reopen_menus(&snapshot);
+        }
+    }
+
     /// Brings every frame's pixels up to date with what it shows.
     ///
     /// Drawing a frame and taking a screenshot both start here, so a
     /// screenshot shows the same as the screen would.
     pub(crate) fn prepare_frames(&mut self) {
+        self.follow_shown_workspace();
         // Panels are painted at the scale of the screen they are shown on.
         self.typesetter.set_scale(self.outputs.ui_scale());
         self.window_manager
@@ -1795,7 +1812,7 @@ impl Compositor {
     /// Tells the window manager where windows can be placed now.
     fn refresh_output_area(&mut self) {
         self.sync_taskbars_quietly();
-        let outputs = self.output_areas();
+        let outputs = self.workspace_areas();
         self.window_manager.set_output_areas(outputs);
     }
 

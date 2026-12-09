@@ -24,11 +24,17 @@ impl WindowManager {
             return;
         };
         let rule = config.rules.for_window(window, current);
+        // Where it opens: the areas of the workspace it opens on.
+        let areas = self.outputs.on(rule
+            .workspace
+            .map(Workspace::numbered)
+            .filter(|workspace| self.workspaces.contains(*workspace))
+            .unwrap_or(current));
         let ruled_output = rule.output.as_ref().and_then(|output| match output {
-            RuleOutput::Number(number) => self.outputs.numbered(*number),
-            RuleOutput::Named(name) => self.outputs.by_name(name),
+            RuleOutput::Number(number) => areas.numbered(*number),
+            RuleOutput::Named(name) => areas.by_name(name),
         });
-        let output = ruled_output.unwrap_or_else(|| self.outputs.at(pointer));
+        let output = ruled_output.unwrap_or_else(|| areas.at(pointer));
         // Before its size is read: the frame is part of it.
         if let Some(frame) = rule.frame
             && let Some(window) = self.window_mut(id)
@@ -221,8 +227,9 @@ impl WindowManager {
         window: Option<WindowId>,
         change: impl FnOnce(Placement, Area) -> Placement,
     ) {
-        let outputs = self.outputs.clone();
+        let (every, shown) = (self.outputs.clone(), self.workspaces.current());
         self.change_window(window, |target| {
+            let outputs = every.on(target.styled_workspace(shown));
             let current = target.outer_area();
             let placement = change(target.placement().clone(), current);
             target.place(placement, outputs.for_area(current));
@@ -245,7 +252,7 @@ impl WindowManager {
             return;
         };
         let current = target.outer_area();
-        let usable = self.outputs.for_area(current).usable;
+        let usable = self.areas().for_area(current).usable;
         match target
             .placement()
             .clone()
@@ -274,8 +281,8 @@ impl WindowManager {
         placement: Placement,
         current: Area,
     ) {
-        let from = self.outputs.for_area(current);
-        let Some(next) = self.outputs.beside(from, direction) else {
+        let from = self.areas().for_area(current);
+        let Some(next) = self.areas().beside(from, direction) else {
             return;
         };
         let placement = match placement {
@@ -316,18 +323,20 @@ impl WindowManager {
     /// are now, with its frame (or none) as it is now; a floating one no
     /// output shows any more moves onto the output that shows it.
     pub(crate) fn refit_window(&mut self, id: WindowId) {
+        let current = self.workspaces.current();
         let Some(window) = self.windows.get_mut(id) else {
             return;
         };
+        let outputs = self.outputs.on(window.styled_workspace(current));
         let outer = window.outer_area();
         let placement = window.placement().clone();
         if placement == Placement::Floating {
-            let corner = self.outputs.corner_shown(outer);
+            let corner = outputs.corner_shown(outer);
             if corner != outer.loc {
                 window.move_by(corner - outer.loc);
             }
         } else {
-            window.place(placement, self.outputs.for_area(outer));
+            window.place(placement, outputs.for_area(outer));
         }
         self.is_redraw_needed = true;
     }

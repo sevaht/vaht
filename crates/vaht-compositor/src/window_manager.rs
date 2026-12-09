@@ -30,7 +30,7 @@ use vaht_ui::{IconStore, Typesetter, WidgetIcon};
 pub(crate) use self::arrange::ArrangeStyle;
 use self::focus::Focus;
 pub(crate) use self::focus::{CycleDirection, FocusPlace};
-pub(crate) use self::output_areas::{OutputAreas, OutputTarget};
+pub(crate) use self::output_areas::{OutputAreas, OutputTarget, WorkspaceAreas};
 pub(crate) use self::placement_strategy::{ColumnDirection, PlacementStrategy, Room, RowDirection};
 use self::snap_zones::{LayoutPicker, SnapTarget};
 pub(crate) use self::window::AlphaChange;
@@ -129,7 +129,7 @@ pub(crate) struct WindowManager {
     /// The window whose titlebar button the pointer is on, if any.
     hovered_titlebar: Option<WindowId>,
     /// Where windows can be placed on each output.
-    outputs: OutputAreas,
+    outputs: WorkspaceAreas,
     /// What frames show, from the settings.
     frame: FrameSettings,
     /// How a resize by hand is shown, from the settings.
@@ -169,7 +169,7 @@ impl WindowManager {
             snap_minimized: None,
             held_titlebar: None,
             hovered_titlebar: None,
-            outputs,
+            outputs: outputs.into(),
             frame,
             resize_style: Self::resize_style(settings),
             default_alpha: settings.windows.alpha(),
@@ -307,7 +307,7 @@ impl WindowManager {
     ) -> WindowId {
         let frame = Frame::new(
             settings.windows.frame.titlebar_buttons.clone(),
-            self.outputs.primary_look(),
+            self.areas().primary_look(),
             ledger,
         );
         let id = self.windows.insert(frame, workspace, ledger);
@@ -486,8 +486,8 @@ impl WindowManager {
     /// one) as `style` arranges them, in the order they opened.
     fn arrange(&mut self, window: Option<WindowId>, style: ArrangeStyle) {
         let output = window.and_then(|window| self.window(window)).map_or_else(
-            || self.outputs.iter().next().copied(),
-            |window| Some(self.outputs.for_area(window.outer_area())),
+            || self.areas().iter().next().copied(),
+            |window| Some(self.areas().for_area(window.outer_area())),
         );
         let Some(output) = output else {
             return;
@@ -495,7 +495,7 @@ impl WindowManager {
         let mut windows: Vec<WindowId> = self
             .shown_top_down()
             .filter(|shown| shown.is_placed() && !shown.placement().is_fullscreen())
-            .filter(|shown| self.outputs.for_area(shown.outer_area()) == output)
+            .filter(|shown| self.areas().for_area(shown.outer_area()) == output)
             .map(Window::id)
             .collect();
         windows.sort_unstable();
@@ -589,7 +589,8 @@ impl WindowManager {
 
     /// Places windows on `outputs` from now on; maximized, tiled and
     /// fullscreen windows follow at once, as when a panel appears.
-    pub(crate) fn set_output_areas(&mut self, outputs: OutputAreas) {
+    pub(crate) fn set_output_areas(&mut self, outputs: impl Into<WorkspaceAreas>) {
+        let outputs = outputs.into();
         if outputs == self.outputs {
             return;
         }
@@ -606,11 +607,27 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Gives each window the look of the output showing most of it, which a
-    /// window moved by hand may have left behind.
+    /// Returns the outputs' areas on the workspace shown.
+    fn areas(&self) -> &OutputAreas {
+        self.outputs.on(self.workspaces.current())
+    }
+
+    /// Places windows again after one may have come to a workspace with other
+    /// areas: shown another, or sent to one.
+    fn follow_workspace_areas(&mut self) {
+        if !self.outputs.is_same_everywhere() {
+            self.refit_placed_windows();
+            self.adopt_looks();
+        }
+    }
+
+    /// Gives each window the look of the output showing most of it, on its
+    /// workspace, which a window moved by hand may have left behind.
     pub(crate) fn adopt_looks(&mut self) {
+        let current = self.workspaces.current();
         for window in self.windows.iter_mut().filter(|window| window.is_placed()) {
-            window.adopt_look(self.outputs.for_area(window.content_area()).look);
+            let areas = self.outputs.on(window.styled_workspace(current));
+            window.adopt_look(areas.for_area(window.content_area()).look);
         }
     }
 
@@ -705,6 +722,7 @@ impl WindowManager {
     fn show(&mut self, workspace: Workspace) {
         if self.workspaces.show(workspace) {
             tracing::debug!(%workspace, "workspace shown");
+            self.follow_workspace_areas();
             self.is_redraw_needed = true;
         }
     }
@@ -724,7 +742,7 @@ impl WindowManager {
             .filter(|other| other.id() != window)
             .map(Window::outer_area)
             .collect();
-        let usable = self.outputs.iter().map(|output| output.usable).collect();
+        let usable = self.areas().iter().map(|output| output.usable).collect();
         EdgeSnap::new(distance, usable, others)
     }
 }
@@ -2113,7 +2131,7 @@ mod tests {
                 "every window is stacked once"
             );
             assert!(manager.workspaces.contains(current));
-            let usable = manager.outputs.primary().usable;
+            let usable = manager.areas().primary().usable;
             for window in manager.windows_top_down() {
                 assert!(
                     manager.workspaces.contains(window.workspace()),
@@ -2134,7 +2152,7 @@ mod tests {
                         );
                     }
                     Placement::Fullscreen { .. } => {
-                        assert_eq!(window.content_area(), manager.outputs.primary().whole);
+                        assert_eq!(window.content_area(), manager.areas().primary().whole);
                     }
                     Placement::Floating | Placement::Maximized { .. } => {}
                 }

@@ -54,9 +54,9 @@ pub(crate) enum Action {
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
     /// Uses a style in place of the settings' (`set-style <name>`), or for
-    /// particular outputs (`set-style --output <connector> <name>`, the
-    /// flag once per output), until `save-settings` writes it to
-    /// `settings.toml`.
+    /// particular outputs and workspaces (`set-style --output <connector>
+    /// --workspace <number> <name>`, each flag once per one named), until
+    /// `save-settings` writes it to `settings.toml`.
     SetStyle(StyleAssignment),
     /// Changes a setting of `settings.toml` in place (`set-setting <key>
     /// <value>`, the value in TOML or a bare word), until `save-settings`

@@ -201,8 +201,9 @@ impl SettingOverrides {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::{LookScope, Settings};
+    use crate::config::Settings;
     use rstest::rstest;
+    use vaht_ipc::LookScope;
 
     use super::*;
 
@@ -254,7 +255,8 @@ mod tests {
             profile: "tv",
             look: &look,
         })));
-        let mut changed = overrides.with(LookScope::EveryOutput.style("blue"), &own);
+        let mut changed =
+            overrides.with(SettingChange::of_style(&LookScope::default(), "blue"), &own);
         assert!(!changed.has_unsaved(), "nothing for save-settings to write");
         let mut applied = own.clone();
         changed.apply_to(&mut applied).expect("applies");
@@ -270,7 +272,10 @@ mod tests {
         let original = file("[focus]\nmodel = \"click\"\n");
         let overrides = SettingOverrides::default()
             .with(change("focus.model sloppy"), &original)
-            .with(LookScope::EveryOutput.style("one"), &original);
+            .with(
+                SettingChange::of_style(&LookScope::default(), "one"),
+                &original,
+            );
         let mut table = original.clone();
         overrides.apply_to(&mut table).expect("applies");
         let settings = Settings::from_table(table).expect("valid");

@@ -8,11 +8,13 @@
 //! numbered as heads, from 1, left to right and then top to bottom, as
 //! Fluxbox and fluxland number them, for `send-to-output`.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
 use smithay::utils::{Logical, Point};
 
 use super::window::{Area, Direction, FrameLook, OutputArea};
+use super::workspaces::Workspace;
 
 /// Which output `send-to-output` sends a window to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,6 +223,52 @@ impl OutputAreas {
             .find(|output| output.whole.contains(point))
             .copied()
             .unwrap_or(self.primary)
+    }
+}
+
+/// The outputs' areas on each workspace, which a style for a workspace may
+/// make differ: its taskbar's height, its frames' sizes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WorkspaceAreas {
+    /// On a workspace without areas of its own.
+    usual: OutputAreas,
+    /// On those with them.
+    workspace_to_areas: BTreeMap<Workspace, OutputAreas>,
+}
+
+impl WorkspaceAreas {
+    /// Returns `usual` on every workspace but those `others` gives areas
+    /// that differ.
+    pub(crate) fn new(
+        usual: OutputAreas,
+        others: impl IntoIterator<Item = (Workspace, OutputAreas)>,
+    ) -> Self {
+        let workspace_to_areas = others
+            .into_iter()
+            .filter(|(_, areas)| *areas != usual)
+            .collect();
+        Self {
+            usual,
+            workspace_to_areas,
+        }
+    }
+
+    /// Returns the areas on `workspace`.
+    pub(crate) fn on(&self, workspace: Workspace) -> &OutputAreas {
+        self.workspace_to_areas
+            .get(&workspace)
+            .unwrap_or(&self.usual)
+    }
+
+    /// Returns whether every workspace has the same areas.
+    pub(crate) fn is_same_everywhere(&self) -> bool {
+        self.workspace_to_areas.is_empty()
+    }
+}
+
+impl From<OutputAreas> for WorkspaceAreas {
+    fn from(usual: OutputAreas) -> Self {
+        Self::new(usual, [])
     }
 }
 

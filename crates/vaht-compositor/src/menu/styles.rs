@@ -10,7 +10,8 @@ use vaht_ipc::LookChoice;
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
-use crate::config::{Action, Command, LookScope, Looks, SettingChange, StyleAssignment};
+use crate::config::{Action, Command, Looks, SettingChange, StyleAssignment};
+use vaht_ipc::LookScope;
 
 /// What the style lists show.
 #[derive(Debug, Clone, Default)]
@@ -59,7 +60,11 @@ impl StyleChoices {
 
     /// Returns the choice of `option` that setting it to `choice` makes.
     fn option_choice(&self, option: &ListedOption, choice: &str) -> MenuChoice {
-        Self::change(self.scope.style_option(&option.name, choice))
+        Self::change(SettingChange::of_style_option(
+            &self.scope,
+            &option.name,
+            choice,
+        ))
     }
 
     /// Returns the choice that makes `change`.
@@ -73,13 +78,13 @@ impl StyleChoices {
     /// Returns the check box giving the output `connector` a look of its
     /// own, a copy of the one it has, or taking that away.
     fn own_look_item(&self, connector: &str) -> MenuItem {
-        let has_own = matches!(self.scope, LookScope::Output(_));
+        let has_own = self.scope.output.is_some();
         MenuItem::Choice {
             label: format!("Only this output ({connector})"),
             choice: Self::change(if has_own {
-                LookScope::shared(connector)
+                SettingChange::taking_away(&LookScope::output(connector))
             } else {
-                LookScope::own(connector, &self.look)
+                SettingChange::giving(&LookScope::output(connector), &self.look)
             }),
             mark: Some(has_own),
             icon: None,
@@ -198,7 +203,7 @@ impl StyleChoices {
         items.push(MenuItem::Separator);
         items.push(MenuItem::Choice {
             label: "Reset all to defaults".to_owned(),
-            choice: Self::change(self.scope.reset_options()),
+            choice: Self::change(SettingChange::resetting_options(&self.scope)),
             mark: None,
             icon: None,
         });
@@ -484,7 +489,7 @@ mod tests {
                 choices: vec!["a".to_owned()],
                 groups: BTreeMap::new(),
             }],
-            scope: LookScope::Output("DP-1".to_owned()),
+            scope: LookScope::output("DP-1"),
             output: Some("DP-1".to_owned()),
             ..StyleChoices::default()
         };
@@ -509,7 +514,7 @@ mod tests {
     fn an_output_with_a_look_of_its_own_gets_the_choices_made_on_it() {
         let own = StyleChoices {
             names: vec!["dark".to_owned()],
-            scope: LookScope::Output("DP-1".to_owned()),
+            scope: LookScope::output("DP-1"),
             output: Some("DP-1".to_owned()),
             ..StyleChoices::default()
         };

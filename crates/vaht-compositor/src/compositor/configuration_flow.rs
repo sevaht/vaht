@@ -1,6 +1,7 @@
 //! Reading, applying, changing and saving the configuration.
 
 use std::time::Instant;
+use vaht_ipc::WorkspaceNumber;
 
 use super::Compositor;
 use crate::backend::Backend;
@@ -139,7 +140,9 @@ impl Compositor {
     }
 
     /// Makes `config` the configuration in effect, changing what differs.
-    pub(crate) fn apply_config(&mut self, config: Config) {
+    pub(crate) fn apply_config(&mut self, mut config: Config) {
+        let shown = self.window_manager.current_workspace().number();
+        config.looks.show(WorkspaceNumber::new(shown));
         self.config_state.generation += 1;
         let session_before = LiveSessionSettings::of(&self.config.settings);
         if let Some(rotation) = &self.log_rotation {

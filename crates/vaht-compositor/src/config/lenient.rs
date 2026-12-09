@@ -15,7 +15,7 @@ use std::convert::Infallible;
 use std::fmt;
 use std::path::Path;
 
-use vaht_ipc::LookChoice;
+use vaht_ipc::{LookChoice, LookScope};
 use vaht_ui::Style;
 
 use super::{
@@ -230,21 +230,16 @@ impl Config {
         settings: &Settings,
         problems: &mut Vec<ConfigProblem>,
     ) -> Looks {
-        let read = |connector: Option<&str>, choice: &LookChoice| {
+        let read = |scope: &LookScope, choice: &LookChoice| {
             let name = Looks::style_name(choice);
-            let key = |setting: &str| {
-                connector.map_or_else(
-                    || setting.to_owned(),
-                    |connector| format!("outputs.{connector}.{setting}"),
-                )
-            };
+            let key = |setting: &str| scope.key(&[setting]).join(".");
             // No style chosen is the default style, which is a file like any
             // other and only falls back to the copy built in.
             let style =
                 StyleFile::load(directory, name, &choice.style_options).unwrap_or_else(|error| {
                     problems.push(ConfigProblem {
                         file: format!("style {name}"),
-                        key: connector.map(|_| key("style")),
+                        key: (*scope != LookScope::default()).then(|| key("style")),
                         message: error.to_string(),
                         instead: Instead::BuiltIn,
                     });
@@ -258,7 +253,7 @@ impl Config {
             }));
             Ok::<_, Infallible>(style)
         };
-        match Looks::read(&settings.common_look(), &settings.outputs, read) {
+        match Looks::read(settings.whole_look(), read) {
             Ok(looks) => looks,
             Err(never) => match never {},
         }

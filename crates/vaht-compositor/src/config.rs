@@ -50,7 +50,7 @@ pub(crate) use self::command::{
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
 };
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
-pub(crate) use self::looks::{LookId, LookScope, Looks};
+pub(crate) use self::looks::{LookId, Looks};
 pub(crate) use self::matcher::WindowMatcher;
 pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,
@@ -205,7 +205,7 @@ impl Config {
     ) -> Result<Self, ConfigError> {
         let [bindings, settings, rules, menus, outputs] = Self::FILES;
         let settings = Self::strict_settings(settings, directory, overrides)?;
-        let looks = Looks::read(&settings.common_look(), &settings.outputs, |_, choice| {
+        let looks = Looks::read(settings.whole_look(), |_, choice| {
             Self::strict_style(directory, choice)
         })?;
         let config = Self {

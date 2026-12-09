@@ -3,9 +3,9 @@
 
 use std::fmt;
 
-use vaht_ipc::{ConfigEdit, ConfigPath, Look};
+use vaht_ipc::{ConfigEdit, ConfigPath, Look, LookChoice, LookScope};
 
-use super::{Settings, schema};
+use super::{Looks, Settings, schema};
 
 /// One setting changed: its key and value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,14 +47,15 @@ impl SettingChange {
     /// Returns whether the change is of how outputs look: the style, its
     /// options, or an output's own.
     pub(crate) fn is_of_look(&self) -> bool {
+        let look_keys = ["style", "style_options", "workspace_styles", "outputs"];
         self.key
             .first()
-            .is_some_and(|part| ["style", "style_options", "outputs"].contains(&part.as_str()))
+            .is_some_and(|part| look_keys.contains(&part.as_str()))
     }
 
     /// Returns the changes that make the settings say `look` and nothing
     /// else of how outputs look.
-    pub(crate) fn of_whole_look(look: &Look) -> [Self; 3] {
+    pub(crate) fn of_whole_look(look: &Look) -> [Self; 4] {
         let change = |key: &str, value: Option<toml::Value>| {
             let key = vec![key.to_owned()];
             match value {
@@ -71,6 +72,10 @@ impl SettingChange {
                 "style_options",
                 table(toml::Value::try_from(&look.style_options)),
             ),
+            change(
+                "workspace_styles",
+                table(toml::Value::try_from(&look.workspace_styles)),
+            ),
             change("outputs", table(toml::Value::try_from(&look.outputs))),
         ]
     }
@@ -78,6 +83,41 @@ impl SettingChange {
     /// Returns whether the change is of `key`, its parts.
     pub(crate) fn is_of(&self, key: &[&str]) -> bool {
         self.key.iter().eq(key.iter())
+    }
+
+    /// Returns the change giving `scope` a choice of its own, at first
+    /// `look`.
+    pub(crate) fn giving(scope: &LookScope, look: &LookChoice) -> Self {
+        let complete = LookChoice {
+            style: Some(Looks::style_name(look).to_owned()),
+            style_options: look.style_options.clone(),
+        };
+        let value = toml::Value::try_from(complete).expect("a look is a table of strings");
+        Self::set(scope.key(&[]), &value)
+    }
+
+    /// Returns the change taking `scope`'s own choice away.
+    pub(crate) fn taking_away(scope: &LookScope) -> Self {
+        Self::unset(scope.key(&[]))
+    }
+
+    /// Returns the change of `scope`'s style to `name`.
+    pub(crate) fn of_style(scope: &LookScope, name: &str) -> Self {
+        Self::set(scope.key(&["style"]), &toml::Value::String(name.to_owned()))
+    }
+
+    /// Returns the change of `scope`'s choice of the style's option `option`
+    /// to `choice`.
+    pub(crate) fn of_style_option(scope: &LookScope, option: &str, choice: &str) -> Self {
+        Self::set(
+            scope.key(&["style_options", option]),
+            &toml::Value::String(choice.to_owned()),
+        )
+    }
+
+    /// Returns the change putting every option of `scope` back to its default.
+    pub(crate) fn resetting_options(scope: &LookScope) -> Self {
+        Self::unset(scope.key(&["style_options"]))
     }
 
     /// Returns the change of `key`, its parts, to `value`.

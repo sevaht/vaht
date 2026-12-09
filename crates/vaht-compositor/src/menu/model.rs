@@ -751,8 +751,9 @@ impl<'state> MenuBuilder<'state> {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::{LookScope, StyleAssignment};
+    use crate::config::StyleAssignment;
     use smithay::utils::Point;
+    use vaht_ipc::LookScope;
 
     use super::*;
 
@@ -810,7 +811,7 @@ mod tests {
     fn labels(names: &[&str]) -> Vec<Option<String>> {
         let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
         MenuBuilder::named_items(&names, None, |name| {
-            Action::SetStyle(StyleAssignment::new(LookScope::EveryOutput, name))
+            Action::SetStyle(StyleAssignment::new(LookScope::default(), name))
         })
         .into_iter()
         .map(|item| match item {

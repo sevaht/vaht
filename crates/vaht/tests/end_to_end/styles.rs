@@ -389,6 +389,60 @@ fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
 }
 
 #[test]
+fn a_workspaces_style_goes_to_its_windows_and_taskbar() {
+    // Workspace 2's titlebars are shorter and its taskbar taller.
+    let with_taskbar = |color: &str, titlebar: u32, taskbar: u32| {
+        format!(
+            "{}[taskbar]\nheight = {taskbar}\n",
+            style(color, titlebar, 1)
+        )
+    };
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "settings.toml",
+                "style = \"mine\"\n[workspace_styles.2]\nstyle = \"other\"\n",
+            ),
+            ("styles/mine.toml", &with_taskbar("#ff00ff", 30, 24)),
+            ("styles/other.toml", &with_taskbar("#00ffff", 18, 60)),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    let titlebar =
+        |client: &mut TestClient| titlebar_above_content(&client.screenshot(), [0, 0, 0]);
+    // How far down a maximized window's content reaches.
+    let bottom = |client: &mut TestClient| {
+        client
+            .screenshot()
+            .bounds_of(WINDOW_COLOR)
+            .expect("the window is shown")
+            .bottom
+    };
+    client.open_windows(1);
+    run(&vaht, &["maximize"]);
+    assert_eq!(titlebar(&mut client), ([0xff, 0x00, 0xff], 30));
+    let on_the_first = bottom(&mut client);
+
+    run(&vaht, &["send-to-workspace", "2"]);
+    run(&vaht, &["workspace", "2"]);
+    assert_eq!(titlebar(&mut client), ([0x00, 0xff, 0xff], 18));
+    assert_eq!(
+        bottom(&mut client),
+        on_the_first - 36,
+        "it leaves room for the taller taskbar"
+    );
+
+    run(&vaht, &["send-to-workspace", "1"]);
+    run(&vaht, &["workspace", "1"]);
+    assert_eq!(titlebar(&mut client), ([0xff, 0x00, 0xff], 30), "and back");
+    assert_eq!(bottom(&mut client), on_the_first);
+
+    run(&vaht, &["set-style", "--workspace", "1", "other"]);
+    assert_eq!(titlebar(&mut client), ([0x00, 0xff, 0xff], 18));
+}
+
+#[test]
 fn a_menu_dragged_to_another_output_takes_its_look_and_is_about_it() {
     let menu_title =
         |color: &str| format!("[menu.title]\nheight = 20\ntexture = {{ solid = \"{color}\" }}\n");

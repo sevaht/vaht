@@ -5,13 +5,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
+use vaht_ipc::WorkspaceNumber;
 use vaht_ui::style::MenuMetrics;
 
 use super::Compositor;
 use crate::config::options::OptionLibrary;
-use crate::config::{
-    InferredIcon, LookScope, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile,
-};
+use crate::config::{InferredIcon, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::menu::{
@@ -174,15 +173,16 @@ impl Compositor {
             .at(at)
             .unwrap_or_else(|| self.outputs.primary())
             .name();
-        let own = settings.outputs.get(&connector);
+        let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
+        let (scope, look) = settings.whole_look().shown_on(&connector, Some(workspace));
+        let is_offered_its_own =
+            settings.outputs.contains_key(&connector) || self.outputs.others().next().is_some();
         StyleChoices {
             names: StyleFile::available(directory),
-            look: own.cloned().unwrap_or_else(|| settings.common_look()),
+            look,
             options: OptionLibrary::new(directory).listed(self.config.looks.on(&connector)),
-            scope: own.map_or(LookScope::EveryOutput, |_| {
-                LookScope::Output(connector.clone())
-            }),
-            output: (own.is_some() || self.outputs.others().next().is_some()).then_some(connector),
+            scope,
+            output: is_offered_its_own.then_some(connector),
         }
     }
 

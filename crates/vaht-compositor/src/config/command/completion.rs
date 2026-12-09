@@ -49,19 +49,23 @@ pub(crate) fn complete(line: &str, known: &KnownNames) -> Vec<String> {
 }
 
 /// Returns what can follow `set-style`'s `given` arguments, `word` being
-/// typed: a connector after the output flag, else a style, or the flag once
-/// a dash is typed.
+/// typed: a connector or a workspace's number after its flag, else a style,
+/// or the flags once a dash is typed.
 fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String> {
+    let flags = [
+        StyleAssignment::OUTPUT_FLAG,
+        StyleAssignment::WORKSPACE_FLAG,
+    ];
     let (pairs, rest) = given.as_chunks::<2>();
-    if !pairs
-        .iter()
-        .all(|[flag, _]| *flag == StyleAssignment::OUTPUT_FLAG)
-    {
+    if !pairs.iter().all(|[flag, _]| flags.contains(flag)) {
         return Vec::new();
     }
     match rest {
         [StyleAssignment::OUTPUT_FLAG] => known.connectors.clone(),
-        [] if word.starts_with('-') => owned(&[StyleAssignment::OUTPUT_FLAG]),
+        [StyleAssignment::WORKSPACE_FLAG] => (1..=known.workspace_count)
+            .map(|number| number.to_string())
+            .collect(),
+        [] if word.starts_with('-') => owned(&flags),
         [] => known.styles.clone(),
         _ => Vec::new(),
     }
@@ -173,7 +177,14 @@ mod tests {
     #[test]
     fn set_style_completes_styles_and_the_outputs_after_the_flag() {
         assert_eq!(complete("set-style ", &known()), ["Dark", "Light"]);
-        assert_eq!(complete("set-style -", &known()), ["--output"]);
+        assert_eq!(
+            complete("set-style -", &known()),
+            ["--output", "--workspace"]
+        );
+        assert_eq!(
+            complete("set-style --output DP-2 --workspace ", &known()),
+            ["1", "2", "3"]
+        );
         assert_eq!(
             complete("set-style --output ", &known()),
             ["DP-2", "HDMI-A-1"]

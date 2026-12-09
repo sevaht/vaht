@@ -129,6 +129,7 @@ impl WindowManager {
         let over = parent.outer_area();
         let usable = self
             .outputs
+            .on(parent.styled_workspace(self.workspaces.current()))
             .at(over.loc + over.size.downscale(2).to_point())
             .usable;
         let centered = |start: i32, length: i32, room: i32| start + (length - room) / 2;

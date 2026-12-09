@@ -1,89 +1,32 @@
 //! Looks: the style each output is drawn with.
 //!
-//! `settings.toml` chooses a style and its options for every output
-//! ([`LookChoice`]), and may choose others for particular ones
-//! (`[outputs.<connector>]`). [`Looks`] holds each distinct choice's style,
-//! read once, so that asking what an output looks like is a lookup.
+//! `settings.toml` makes a choice of style and options for every output,
+//! and may make others for particular workspaces and outputs
+//! ([`Look`]). [`Looks`] holds each distinct choice's style, read once, so
+//! that asking what an output looks like is a lookup.
 
 use std::collections::BTreeMap;
 
-use vaht_ipc::LookChoice;
+use vaht_ipc::{Look, LookChoice, LookScope, WorkspaceNumber};
 use vaht_ui::Style;
-
-use super::SettingChange;
-
-/// What a change of look is for.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) enum LookScope {
-    /// Every output without a look of its own.
-    #[default]
-    EveryOutput,
-    /// The output with this connector, which has one.
-    Output(String),
-}
-
-impl LookScope {
-    /// Returns the change giving the output `connector` a look of its own,
-    /// at first `look`.
-    pub(crate) fn own(connector: &str, look: &LookChoice) -> SettingChange {
-        let complete = LookChoice {
-            style: Some(Looks::style_name(look).to_owned()),
-            style_options: look.style_options.clone(),
-        };
-        let value = toml::Value::try_from(complete).expect("a look is a table of strings");
-        SettingChange::set(Self::Output(connector.to_owned()).key(&[]), &value)
-    }
-
-    /// Returns the change taking the output `connector`'s own look away.
-    pub(crate) fn shared(connector: &str) -> SettingChange {
-        SettingChange::unset(Self::Output(connector.to_owned()).key(&[]))
-    }
-
-    /// Returns the change of the style to `name`.
-    pub(crate) fn style(&self, name: &str) -> SettingChange {
-        SettingChange::set(self.key(&["style"]), &toml::Value::String(name.to_owned()))
-    }
-
-    /// Returns the change of the choice of the style's option `option` to
-    /// `choice`.
-    pub(crate) fn style_option(&self, option: &str, choice: &str) -> SettingChange {
-        SettingChange::set(
-            self.key(&["style_options", option]),
-            &toml::Value::String(choice.to_owned()),
-        )
-    }
-
-    /// Returns the change putting every option back to its default.
-    pub(crate) fn reset_options(&self) -> SettingChange {
-        SettingChange::unset(self.key(&["style_options"]))
-    }
-
-    /// Returns the setting's key, `rest` being its parts within a look.
-    fn key(&self, rest: &[&str]) -> Vec<String> {
-        let output = match self {
-            Self::EveryOutput => None,
-            Self::Output(connector) => Some(["outputs", connector.as_str()]),
-        };
-        output
-            .into_iter()
-            .flatten()
-            .chain(rest.iter().copied())
-            .map(str::to_owned)
-            .collect()
-    }
-}
 
 /// Which of the [`Looks`]' styles; the default is every output's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub(crate) struct LookId(usize);
 
-/// The styles in use, and which output has which.
+/// The styles in use, which output and workspace has which, and which
+/// workspace is shown.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Looks {
     /// Each distinct style, the one for every output first.
     styles: Vec<Style>,
-    /// The outputs, by connector, that have a choice of their own.
-    connector_to_look: BTreeMap<String, LookId>,
+    /// The choices the styles were read for.
+    look: Look,
+    /// Which style each choice of `look` is.
+    scope_to_id: BTreeMap<LookScope, LookId>,
+    /// The workspace shown, which chrome (the taskbar, menus) is styled for;
+    /// none before one is.
+    shown: Option<WorkspaceNumber>,
 }
 
 impl Looks {
@@ -92,36 +35,36 @@ impl Looks {
         choice.style.as_deref().unwrap_or(Style::DEFAULT_NAME)
     }
 
-    /// Reads `common`, every output's look, and the looks `particular`
-    /// outputs have of their own, `read` once per distinct choice.
+    /// Reads the style of every choice `look` makes, `read` once per distinct
+    /// choice.
     ///
-    /// `read` is told the connector a choice is first made for, none for
-    /// the common one.
+    /// `read` is told the scope a choice is first made for.
     ///
     /// # Errors
     ///
     /// Returns the first error `read` does.
     pub(crate) fn read<E>(
-        common: &LookChoice,
-        particular: &BTreeMap<String, LookChoice>,
-        mut read: impl FnMut(Option<&str>, &LookChoice) -> Result<Style, E>,
+        look: Look,
+        mut read: impl FnMut(&LookScope, &LookChoice) -> Result<Style, E>,
     ) -> Result<Self, E> {
-        let mut styles = vec![read(None, common)?];
-        let mut choices = vec![common];
-        let mut connector_to_look = BTreeMap::new();
-        for (connector, choice) in particular {
+        let mut styles = Vec::new();
+        let mut choices: Vec<LookChoice> = Vec::new();
+        let mut scope_to_id = BTreeMap::new();
+        for (scope, choice) in look.choices() {
             let index = if let Some(index) = choices.iter().position(|known| *known == choice) {
                 index
             } else {
-                styles.push(read(Some(connector), choice)?);
+                styles.push(read(&scope, &choice)?);
                 choices.push(choice);
                 styles.len() - 1
             };
-            connector_to_look.insert(connector.clone(), LookId(index));
+            scope_to_id.insert(scope, LookId(index));
         }
         Ok(Self {
             styles,
-            connector_to_look,
+            look,
+            scope_to_id,
+            shown: None,
         })
     }
 
@@ -129,16 +72,38 @@ impl Looks {
     pub(crate) fn of_one(style: Style) -> Self {
         Self {
             styles: vec![style],
-            connector_to_look: BTreeMap::new(),
+            look: Look::default(),
+            scope_to_id: BTreeMap::new(),
+            shown: None,
         }
     }
 
-    /// Returns which look the output `connector` has.
+    /// Notes that `workspace` is shown; returns whether any output may look
+    /// otherwise than it did.
+    pub(crate) fn show(&mut self, workspace: WorkspaceNumber) -> bool {
+        let before = self.shown.replace(workspace);
+        before != Some(workspace)
+            && self
+                .look
+                .workspaces_named()
+                .any(|named| named == workspace || Some(named) == before)
+    }
+
+    /// Returns which look the output `connector` has on `workspace`; none is
+    /// a workspace without choices of its own.
+    pub(crate) fn id_for(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> LookId {
+        let (scope, _) = self.look.shown_on(connector, workspace);
+        self.scope_to_id.get(&scope).copied().unwrap_or_default()
+    }
+
+    /// Returns which look the output `connector` has now.
     pub(crate) fn id_on(&self, connector: &str) -> LookId {
-        self.connector_to_look
-            .get(connector)
-            .copied()
-            .unwrap_or_default()
+        self.id_for(connector, self.shown)
+    }
+
+    /// Returns every workspace some look is for.
+    pub(crate) fn workspaces_named(&self) -> impl Iterator<Item = WorkspaceNumber> + '_ {
+        self.look.workspaces_named()
     }
 
     /// Returns the style of the look `id`; every output's for one that is
@@ -166,6 +131,9 @@ impl Looks {
 #[cfg(test)]
 mod tests {
     use std::convert::Infallible;
+    use std::num::NonZeroUsize;
+
+    use vaht_ipc::OutputLook;
 
     use super::*;
 
@@ -178,21 +146,35 @@ mod tests {
     }
 
     #[test]
-    fn each_distinct_choice_is_read_once_and_outputs_without_one_share_the_common_look() {
-        let particular = BTreeMap::from([
-            ("DP-1".to_owned(), choice("dark")),
-            ("DP-2".to_owned(), choice("plain")),
-            ("HDMI-A-1".to_owned(), choice("dark")),
-        ]);
+    fn each_distinct_choice_is_read_once_and_follows_the_workspace_shown() {
+        let two = WorkspaceNumber::new(NonZeroUsize::new(2).expect("from 1"));
+        let own = |name: &str| OutputLook::from(choice(name));
+        let look = Look {
+            style: Some("plain".to_owned()),
+            workspace_styles: BTreeMap::from([(two, choice("dark"))]),
+            outputs: BTreeMap::from([
+                ("DP-1".to_owned(), own("dark")),
+                ("DP-2".to_owned(), own("plain")),
+            ]),
+            ..Look::default()
+        };
         let mut read = Vec::new();
-        let looks = Looks::read(&choice("plain"), &particular, |_, choice| {
+        let mut looks = Looks::read(look, |_, choice| {
             read.push(Looks::style_name(choice).to_owned());
             Ok::<_, Infallible>(Style::built_in())
         })
         .expect("nothing fails");
         assert_eq!(read, ["plain", "dark"]);
-        assert_eq!(looks.id_on("DP-1"), looks.id_on("HDMI-A-1"));
-        assert_ne!(looks.id_on("DP-1"), looks.id_on("DP-2"));
         assert_eq!(looks.id_on("DP-2"), looks.id_on("eDP-1"));
+        let before = looks.id_on("eDP-1");
+        assert!(looks.show(two), "another workspace's styles");
+        assert_ne!(looks.id_on("eDP-1"), before);
+        assert_eq!(looks.id_on("eDP-1"), looks.id_on("DP-1"));
+        assert_eq!(
+            looks.id_on("DP-2"),
+            before,
+            "its own, whatever the workspace"
+        );
+        assert!(!looks.show(two), "no change");
     }
 }

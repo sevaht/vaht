@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Size};
-use vaht_ipc::{Look, LookChoice};
+use vaht_ipc::{Look, LookChoice, OutputLook, WorkspaceNumber};
 use vaht_ui::WallpaperFit;
 
 pub(crate) use self::blur::BlurSettings;
@@ -51,9 +51,13 @@ pub(crate) struct Settings {
     /// option, such as `{ scheme = "blue" }`; an option left out has its
     /// default choice.
     pub(crate) style_options: BTreeMap<String, String>,
-    /// The outputs, by connector, with a style and options of their own:
-    /// `[outputs.HDMI-A-1]`.
-    pub(crate) outputs: BTreeMap<String, LookChoice>,
+    /// The workspaces with a style and options of their own, by number:
+    /// `[workspace_styles.2]`.
+    pub(crate) workspace_styles: BTreeMap<WorkspaceNumber, LookChoice>,
+    /// The outputs, by connector, with a style and options of their own,
+    /// perhaps others on some workspaces: `[outputs.HDMI-A-1]`,
+    /// `[outputs.HDMI-A-1.workspaces.2]`.
+    pub(crate) outputs: BTreeMap<String, OutputLook>,
     /// The taskbar's settings: whether it is on, its edge and rows, and what it holds.
     pub(crate) taskbar: TaskbarSettings,
     /// How windows behave and look.
@@ -89,19 +93,12 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    /// Returns the look of every output without one of its own.
-    pub(crate) fn common_look(&self) -> LookChoice {
-        LookChoice {
-            style: self.style.clone(),
-            style_options: self.style_options.clone(),
-        }
-    }
-
     /// Returns what every output looks like by these settings.
     pub(crate) fn whole_look(&self) -> Look {
         Look {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
+            workspace_styles: self.workspace_styles.clone(),
             outputs: self.outputs.clone(),
         }
     }

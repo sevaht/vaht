@@ -15,13 +15,14 @@ mod config_path;
 mod look;
 mod message;
 mod output_setup;
+mod workspace_number;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 pub use client::{Client, ClientError};
 pub use config_path::{ConfigPath, ConfigPathError};
-pub use look::{Look, LookChoice};
+pub use look::{Look, LookChoice, LookScope, OutputLook};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
     OutputDescription, OutputStyleOptions, Reply, Request, StyleOptionChoice, WindowDescription,
@@ -30,6 +31,7 @@ pub use message::{
 pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,
 };
+pub use workspace_number::{NotAWorkspaceNumber, WorkspaceNumber};
 
 /// Returns what to call a style option's choice for people: its name with
 /// each `_` a space (`match_taskbar` is "match taskbar").
