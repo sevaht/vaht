@@ -265,6 +265,7 @@ impl Compositor {
                 profiles: self.profile_descriptions(),
                 current_look: self.config.settings.whole_look(),
                 current_wallpaper: Box::new(self.config.settings.wallpaper.clone()),
+                general_wallpaper: Box::new(self.general_wallpaper()),
             },
             Request::ApplyProfile {
                 name,

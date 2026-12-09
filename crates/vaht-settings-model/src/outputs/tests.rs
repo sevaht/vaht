@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use vaht_ipc::{
     ModeDescription, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
-    ProfileFields,
+    ProfileFields, ProfileLayout,
 };
 
 use super::*;
@@ -127,6 +127,7 @@ fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription
         connections: Vec::new(),
         missing: missing.iter().map(|&output| output.to_owned()).collect(),
         is_applied,
+        layout: Vec::new(),
     }
 }
 
@@ -171,17 +172,19 @@ fn the_applied_profile_is_selected_and_only_one_that_fits_can_be_applied() {
 #[test]
 fn a_profile_takes_the_arrangement_only_from_itself_or_one_made_by_hand() {
     let mut outputs = window();
-    assert!(matches!(outputs.save(), Some(ProfileEdit::Save { .. })));
+    let layout = |edit: Option<ProfileEdit>| match edit {
+        Some(ProfileEdit::Save { layout, .. }) => layout,
+        other => panic!("a save: {other:?}"),
+    };
+    assert_eq!(layout(outputs.save()), ProfileLayout::AsTheOutputsAre);
     outputs.select("single");
-    assert!(
-        matches!(outputs.save(), Some(ProfileEdit::SetFields { .. })),
+    assert_eq!(
+        layout(outputs.save()),
+        ProfileLayout::Unchanged,
         "office is what the outputs show"
     );
     outputs.select("away");
-    assert!(matches!(
-        outputs.save(),
-        Some(ProfileEdit::SetFields { .. })
-    ));
+    assert_eq!(layout(outputs.save()), ProfileLayout::Unchanged);
     // Arranged by hand: no profile is applied.
     outputs.read_profiles(vec![
         profile("office", false, &[]),
@@ -189,7 +192,11 @@ fn a_profile_takes_the_arrangement_only_from_itself_or_one_made_by_hand() {
         profile("away", false, &["C"]),
     ]);
     outputs.select("single");
-    assert!(matches!(outputs.save(), Some(ProfileEdit::Save { .. })));
+    let layout = |edit: Option<ProfileEdit>| match edit {
+        Some(ProfileEdit::Save { layout, .. }) => layout,
+        other => panic!("a save: {other:?}"),
+    };
+    assert_eq!(layout(outputs.save()), ProfileLayout::AsTheOutputsAre);
 }
 
 #[test]
@@ -236,7 +243,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
         wallpaper: None,
     });
     let saved = |edit: Option<ProfileEdit>| match edit {
-        Some(ProfileEdit::Save { name, fields }) => (name, fields),
+        Some(ProfileEdit::Save { name, fields, .. }) => (name, fields),
         other => panic!("a save: {other:?}"),
     };
     let (name, fields) = saved(outputs.save_new("plain", NewSettings::Default));

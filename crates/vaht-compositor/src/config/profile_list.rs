@@ -6,8 +6,10 @@
 //! the file's first comment); what follows belongs to the profile (the comment
 //! about it). Reordering and removing profiles move only the second.
 
-use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, Value};
-use vaht_ipc::{ProfileFields, Wallpapers};
+use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
+use vaht_ipc::{ProfileFields, ProfileOutput, Wallpapers};
+
+use super::{WrittenLayout, given_layout};
 
 /// The profiles of one `outputs.toml` document.
 #[derive(Debug)]
@@ -115,6 +117,46 @@ impl<'document> ProfileList<'document> {
     ) -> Result<(), String> {
         let table = self.table_named(name)?;
         Self::set_carried(table, "wallpaper", Some(wallpaper))
+    }
+
+    /// Makes the profile `name` set the outputs up as `layout` says, keeping
+    /// what else it and each of its outputs say; the primary output goes
+    /// first among the candidates for primary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such profile, or the layout cannot be
+    /// written ([`given_layout`]).
+    pub(crate) fn set_layout(
+        &mut self,
+        name: &str,
+        layout: &[ProfileOutput],
+    ) -> Result<(), String> {
+        let table = self.table_named(name)?;
+        let outputs: Vec<InlineTable> = table
+            .get("outputs")
+            .and_then(Item::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.as_inline_table().cloned())
+            .collect();
+        let primary: Vec<Value> = table
+            .get("primary")
+            .and_then(Item::as_array)
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect();
+        let written = WrittenLayout {
+            outputs: &outputs,
+            primary: &primary,
+        };
+        let given = given_layout(written, layout)?;
+        table.insert("outputs", toml_edit::value(given.outputs));
+        if let Some(primary) = given.primary {
+            table.insert("primary", toml_edit::value(primary));
+        }
+        Ok(())
     }
 
     /// Makes the profile in `table` carry `value` as its `key`, or none.

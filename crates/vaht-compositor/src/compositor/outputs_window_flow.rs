@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use smithay::utils::Point;
-use vaht_ipc::{OutputArrangement, ProfileDescription, ProfileEdit};
+use vaht_ipc::{
+    OutputArrangement, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers,
+};
 
 use crate::Compositor;
 use crate::config::{OutputIdentity, SmithayTransform, profile_table};
@@ -188,19 +190,11 @@ impl Compositor {
     pub(crate) fn edit_profiles(&mut self, edit: ProfileEdit) -> Result<(), String> {
         let source = &self.config_state.source;
         match edit {
-            ProfileEdit::Save { name, fields } => {
-                let name = name.trim();
-                let live = self.live_outputs_for(name)?;
-                source.edit_profiles(|profiles| {
-                    profiles.put(profile_table(name, &live));
-                    profiles.set_fields(name, &fields)
-                })?;
-                // What is saved is what shows, so the reload keeps it.
-                self.outputs.name_profile(name);
-            }
-            ProfileEdit::SetFields { name, fields } => {
-                source.edit_profiles(|profiles| profiles.set_fields(&name, &fields))?;
-            }
+            ProfileEdit::Save {
+                name,
+                fields,
+                layout,
+            } => self.save_profile_edit(name.trim(), &fields, layout)?,
             ProfileEdit::SetWallpaper { name, wallpaper } => {
                 source.edit_profiles(|profiles| profiles.set_wallpaper(&name, &wallpaper))?;
             }
@@ -220,6 +214,63 @@ impl Compositor {
         }
         self.reload_configuration();
         Ok(())
+    }
+
+    /// Writes the profile `name`: its layout as `layout` says, and
+    /// `fields`.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, for a person; nothing is written then.
+    fn save_profile_edit(
+        &mut self,
+        name: &str,
+        fields: &ProfileFields,
+        layout: ProfileLayout,
+    ) -> Result<(), String> {
+        let source = &self.config_state.source;
+        match layout {
+            ProfileLayout::AsTheOutputsAre => {
+                let live = self.live_outputs_for(name)?;
+                source.edit_profiles(|profiles| {
+                    profiles.put(profile_table(name, &live));
+                    profiles.set_fields(name, fields)
+                })?;
+                // What is saved is what shows, so the reload keeps it.
+                self.outputs.name_profile(name);
+            }
+            ProfileLayout::Given(outputs) => source.edit_profiles(|profiles| {
+                profiles.set_layout(name, &outputs)?;
+                profiles.set_fields(name, fields)
+            })?,
+            ProfileLayout::Unchanged => {
+                source.edit_profiles(|profiles| profiles.set_fields(name, fields))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns the wallpapers the settings say, without those of the profile
+    /// in use: the file with the changes made in place.
+    pub(crate) fn general_wallpaper(&self) -> Wallpapers {
+        let overrides = &self.config_state.overrides;
+        if !overrides.lays_wallpaper() {
+            return self.config.settings.wallpaper.clone();
+        }
+        let Ok(mut table) = self.config_state.source.settings_table() else {
+            return Wallpapers::default();
+        };
+        if let Err(message) = overrides.apply_changes_to(&mut table) {
+            tracing::warn!(message, "the settings' own wallpapers cannot be read");
+            return Wallpapers::default();
+        }
+        table
+            .remove("wallpaper")
+            .map_or_else(|| Ok(Wallpapers::default()), toml::Value::try_into)
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "the settings' own wallpapers cannot be read");
+                Wallpapers::default()
+            })
     }
 
     /// Writes the outputs as they are now as the output profile `name`,

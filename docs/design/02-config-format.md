@@ -1114,12 +1114,21 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   only until the profile is left, unless **Save into profile** writes the
   wallpapers shown (every output's and workspace's) into the profile, the rest of
   it staying as it is (`edit-profiles` `set-wallpaper`).
-- **Over IPC (built).** `profiles` describes them, and the look and
-  wallpapers the outputs have now (`current_look`, `current_wallpaper`); `apply-profile` and
-  `arrange-outputs` take `revert_after_seconds`, kept with `keep-outputs` and
-  gone back from with `revert-outputs` (outputs coming or going, or a new
-  `outputs.toml`, end the wait); `edit-profiles` saves, renames, reorders,
-  changes and deletes them. `outputs` lists each output's modes and rotation.
+- **Over IPC (built).** `profiles` describes them, each with its `layout`
+  (every entry of its `outputs` with the connected output it matches, if one
+  does, then each connected output it turns off), and the look and wallpapers
+  the outputs have now (`current_look`, `current_wallpaper`) and the
+  wallpapers the settings say beneath the profile in use's
+  (`general_wallpaper`); `apply-profile` and `arrange-outputs` take
+  `revert_after_seconds`, kept with `keep-outputs` and gone back from with
+  `revert-outputs` (outputs coming or going, or a new `outputs.toml`, end the
+  wait); `edit-profiles` saves, renames, reorders and deletes them. A `save`
+  writes a profile's settings and its layout: the outputs as they are
+  (`as-the-outputs-are`, which counts as applying it), a layout given for a
+  profile not in use (`given`: each output keeps its entry's match, VRR and HDR
+  settings, and the primary one goes first among the `primary` candidates; the
+  outputs stay as they are), or the layout it has (`unchanged`). `outputs`
+  lists each output's modes and rotation.
 - **Laptop lid (built).** While the lid is closed, `lid_closed = "disconnect"`
   (the default) makes the laptop's own screen (connectors `eDP`, `LVDS`
   and `DSI`) count as unplugged: profiles that list it do not apply or

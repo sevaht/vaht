@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::common::{EXECUTABLE, run};
 use vaht_ipc::{
     Client, OutputArrangement, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
-    ProfileFields, Reply, Request,
+    ProfileFields, ProfileLayout, ProfileMode, ProfileOutput, Reply, Request,
 };
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, ConfigurationResult, GammaControl, HeadChange,
@@ -1086,9 +1086,10 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
         from: "both".to_owned(),
         to: "desk".to_owned(),
     });
-    edit(ProfileEdit::SetFields {
+    edit(ProfileEdit::Save {
         name: "desk".to_owned(),
         fields: fields.clone(),
+        layout: ProfileLayout::Unchanged,
     });
     edit(ProfileEdit::Move {
         name: "desk".to_owned(),
@@ -1119,6 +1120,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
             look: None,
             wallpaper: None,
         },
+        layout: ProfileLayout::AsTheOutputsAre,
     });
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
     assert!(
@@ -1167,6 +1169,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
             look: None,
             wallpaper: None,
         },
+        layout: ProfileLayout::AsTheOutputsAre,
     };
     assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
     let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
@@ -1263,6 +1266,23 @@ fn a_profiles_wallpapers_replace_the_settings_while_it_is_in_use_and_are_never_s
         ],
     );
     assert_eq!(color(&mut client), [0xff, 0x00, 0x00], "changed meanwhile");
+    let reply = ask(&vaht, &Request::Profiles {});
+    let Reply::Profiles {
+        current_wallpaper,
+        general_wallpaper,
+        ..
+    } = reply
+    else {
+        panic!("not profiles: {reply:?}");
+    };
+    assert_eq!(
+        (
+            current_wallpaper.image.as_deref(),
+            general_wallpaper.image.as_deref()
+        ),
+        (None, Some("sky.png")),
+        "the profile's in use, the settings' own beneath it"
+    );
     run(&vaht, &["save-settings"]);
     let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("settings.toml is there");
@@ -1313,4 +1333,80 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
     let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("settings.toml is there");
     assert!(!settings.contains("#ff0000"), "{settings}");
+}
+
+#[test]
+fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_changing() {
+    let outputs = "[[profile]]\nname = \"tv\"\ncycle = false\n\
+                   outputs = [\n  { match = { connector = \"HEADLESS-2\" }, mode = \"1280x720\", vrr = \"off\" },\n]\n";
+    let (vaht, _client) = start_with("", outputs);
+    let before = outputs_on(&vaht);
+    let described = described_profiles(&vaht);
+    let tv = &described[0];
+    assert!(!tv.is_applied);
+    assert_eq!(
+        tv.layout,
+        [
+            ProfileOutput {
+                entry: Some(0),
+                label: "HEADLESS-2".to_owned(),
+                connector: Some("HEADLESS-2".to_owned()),
+                is_enabled: true,
+                mode: Some(ProfileMode {
+                    width: 1280,
+                    height: 720,
+                    refresh_millihertz: None,
+                }),
+                position: None,
+                scale: 1.0,
+                transform: OutputTransform::Normal,
+                is_primary: false,
+            },
+            ProfileOutput {
+                entry: None,
+                label: "HEADLESS-1".to_owned(),
+                connector: Some("HEADLESS-1".to_owned()),
+                is_enabled: false,
+                mode: None,
+                position: None,
+                scale: 1.0,
+                transform: OutputTransform::Normal,
+                is_primary: false,
+            },
+        ]
+    );
+    // Both on, HEADLESS-1 primary on the left, HEADLESS-2 turned beside it.
+    let mut layout = tv.layout.clone();
+    layout[0].position = Some([1280, 0]);
+    layout[0].transform = OutputTransform::Turned90;
+    layout[1].is_enabled = true;
+    layout[1].position = Some([0, 0]);
+    layout[1].is_primary = true;
+    let reloads = vaht.logged_count("configuration reloaded");
+    let edit = ProfileEdit::Save {
+        name: "tv".to_owned(),
+        fields: tv.fields.clone(),
+        layout: ProfileLayout::Given(layout),
+    };
+    assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+    vaht.wait_for_logged("configuration reloaded", reloads + 1);
+    assert_eq!(outputs_on(&vaht), before, "the outputs as they were");
+    let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
+        .expect("outputs.toml is there");
+    assert!(
+        text.contains("{ match = { connector = \"HEADLESS-2\" }, mode = \"1280x720\", vrr = \"off\", position = [1280, 0], transform = \"90\" }")
+            && text.contains("{ match = { connector = \"HEADLESS-1\" }, position = [0, 0] }")
+            && text.contains("primary = [\n    { connector = \"HEADLESS-1\" },\n]"),
+        "{text}"
+    );
+    let tv = &described_profiles(&vaht)[0];
+    assert!(
+        tv.layout.iter().all(|output| output.is_enabled)
+            && tv.layout[1].is_primary
+            && tv.layout[0].transform == OutputTransform::Turned90,
+        "{:?}",
+        tv.layout
+    );
+    run(&vaht, &["apply-profile", "tv"]);
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1", "HEADLESS-2"]);
 }

@@ -70,6 +70,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
         connections: vec!["DP-2".to_owned()],
         missing: Vec::new(),
         is_applied,
+        layout: Vec::new(),
     }
 }
 
@@ -258,7 +259,7 @@ fn a_new_profile_starts_without_the_selected_ones_audio() {
     harness.get_by_label("Save").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { name, fields })) = sent.last() else {
+    let Some(Command::Edit(ProfileEdit::Save { name, fields, .. })) = sent.last() else {
         panic!("a save: {sent:?}");
     };
     assert_eq!(name, "plain");
@@ -290,7 +291,7 @@ fn saving_as_a_new_profile_can_be_cancelled_or_named() {
     harness.get_by_label("Save").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { name, fields })) = sent.last() else {
+    let Some(Command::Edit(ProfileEdit::Save { name, fields, .. })) = sent.last() else {
         panic!("a save: {sent:?}");
     };
     assert_eq!(name, "office 2");

@@ -35,6 +35,7 @@ pub use message::{
 };
 pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,
+    ProfileLayout, ProfileMode, ProfileOutput,
 };
 pub use scope::Scope;
 #[doc(inline)]

@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use vaht_ipc::{OutputDescription, ProfileDescription, ProfileEdit, ProfileFields};
+use vaht_ipc::{OutputDescription, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout};
 
 use super::Arrangement;
 
@@ -215,10 +215,15 @@ impl OutputsWindow {
     pub fn save(&self) -> Option<ProfileEdit> {
         let name = self.selected_profile()?.name.clone();
         let fields = self.fields_to_save();
-        Some(if self.saves_arrangement() {
-            ProfileEdit::Save { name, fields }
+        let layout = if self.saves_arrangement() {
+            ProfileLayout::AsTheOutputsAre
         } else {
-            ProfileEdit::SetFields { name, fields }
+            ProfileLayout::Unchanged
+        };
+        Some(ProfileEdit::Save {
+            name,
+            fields,
+            layout,
         })
     }
 
@@ -239,6 +244,7 @@ impl OutputsWindow {
         Some(ProfileEdit::Save {
             name: name.to_owned(),
             fields,
+            layout: ProfileLayout::AsTheOutputsAre,
         })
     }
 

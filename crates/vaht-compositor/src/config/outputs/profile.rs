@@ -6,9 +6,9 @@
 //! applied by name or by cycling, or by itself when the outputs its
 //! `when_connected` lists are there; the hooks are told.
 
-use vaht_ipc::{Look, ProfileDescription, ProfileFields, Wallpapers};
+use vaht_ipc::{Look, ProfileDescription, ProfileFields, ProfileMode, ProfileOutput, Wallpapers};
 
-use super::{OutputEntry, OutputIdentity, OutputMatcher};
+use super::{OutputEntry, OutputIdentity, OutputMatcher, OutputScale, OutputTransform};
 
 /// One `[[profile]]`.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
@@ -108,7 +108,76 @@ impl OutputProfile {
             connections,
             missing,
             is_applied,
+            layout: self.layout(connected),
         }
+    }
+
+    /// Returns how it sets the outputs up, with `connected` the outputs
+    /// there are: each entry of its `outputs`, then each connected output it
+    /// turns off.
+    fn layout(&self, connected: &[OutputIdentity<'_>]) -> Vec<ProfileOutput> {
+        let matched = |entry: &OutputEntry| {
+            connected
+                .iter()
+                .find(|output| entry.matcher.matches(**output))
+                .copied()
+        };
+        let on: Vec<OutputIdentity<'_>> = self
+            .outputs
+            .iter()
+            .filter(|entry| entry.enabled)
+            .filter_map(matched)
+            .collect();
+        let primary = self
+            .primary_candidates(&on)
+            .first()
+            .map(|identity| identity.connector);
+        let mut layout: Vec<ProfileOutput> = self
+            .outputs
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                let connector = matched(entry).map(|identity| identity.connector);
+                ProfileOutput {
+                    entry: Some(index),
+                    label: entry.matcher.to_string(),
+                    connector: connector.map(str::to_owned),
+                    is_enabled: entry.enabled,
+                    mode: entry.mode.map(|mode| ProfileMode {
+                        width: mode.width,
+                        height: mode.height,
+                        refresh_millihertz: mode.refresh_millihertz,
+                    }),
+                    position: entry.position,
+                    scale: entry.scale.map_or(1.0, OutputScale::get),
+                    transform: entry.transform,
+                    is_primary: match primary {
+                        Some(primary) => connector == Some(primary),
+                        None => entry.primary,
+                    },
+                }
+            })
+            .collect();
+        for output in connected {
+            if !self
+                .outputs
+                .iter()
+                .any(|entry| entry.matcher.matches(*output))
+            {
+                layout.push(ProfileOutput {
+                    entry: None,
+                    label: output.connector.to_owned(),
+                    connector: Some(output.connector.to_owned()),
+                    is_enabled: false,
+                    mode: None,
+                    position: None,
+                    scale: 1.0,
+                    transform: OutputTransform::Normal,
+                    is_primary: false,
+                });
+            }
+        }
+        layout
     }
 
     /// Returns how the outputs look while it is in use, if it says.

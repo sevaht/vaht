@@ -181,6 +181,26 @@ impl SettingOverrides {
         self.changes.is_empty() && self.layer.is_none()
     }
 
+    /// Returns whether the profile in use lays its own wallpapers over the
+    /// settings'.
+    pub(crate) fn lays_wallpaper(&self) -> bool {
+        self.layer
+            .as_ref()
+            .is_some_and(|layer| layer.wallpaper.is_some())
+    }
+
+    /// Makes the changes in `table`, `settings.toml`'s, without what the
+    /// profile in use lays over them.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong if a change cannot be made there.
+    pub(crate) fn apply_changes_to(&self, table: &mut toml::Table) -> Result<(), String> {
+        self.changes
+            .iter()
+            .try_for_each(|made| made.change.apply_to(table))
+    }
+
     /// Returns whether there are changes `save` would write.
     pub(crate) fn has_unsaved(&self) -> bool {
         !self.changes.is_empty()
@@ -192,9 +212,7 @@ impl SettingOverrides {
     ///
     /// Returns what is wrong if a change cannot be made there.
     pub(crate) fn apply_to(&self, table: &mut toml::Table) -> Result<(), String> {
-        self.changes
-            .iter()
-            .try_for_each(|made| made.change.apply_to(table))?;
+        self.apply_changes_to(table)?;
         self.layer
             .iter()
             .flat_map(ProfileLayer::every_change)

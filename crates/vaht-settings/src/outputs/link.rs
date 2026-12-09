@@ -179,6 +179,7 @@ impl VahtLink {
             profiles,
             current_look,
             current_wallpaper,
+            ..
         } = reply
         else {
             return Err(unexpected(&reply));

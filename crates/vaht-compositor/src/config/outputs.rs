@@ -18,7 +18,7 @@ use smithay::utils::Transform;
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
 pub(crate) use vaht_ipc::OutputTransform;
 
-pub(crate) use self::save::{LiveOutput, profile_table};
+pub(crate) use self::save::{LiveOutput, WrittenLayout, given_layout, profile_table};
 
 /// `outputs.toml`.
 #[derive(Debug, Clone, PartialEq, Default, serde::Deserialize)]

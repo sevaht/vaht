@@ -411,6 +411,10 @@ pub enum Reply {
         /// The wallpapers now, which a profile can be given.
         #[serde(default)]
         current_wallpaper: Box<Wallpapers>,
+        /// The wallpapers the settings say, without those of the profile in
+        /// use: what an output profile without its own shows.
+        #[serde(default)]
+        general_wallpaper: Box<Wallpapers>,
     },
     /// The words that could finish a command, for [`Request::Complete`].
     Completions {

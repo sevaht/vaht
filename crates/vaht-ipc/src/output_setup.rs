@@ -96,8 +96,69 @@ pub struct OutputArrangement {
     pub is_primary: bool,
 }
 
+/// A mode as a profile says it: a size, and a refresh rate unless the
+/// output's best at that size is meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileMode {
+    /// Its width, in pixels.
+    pub width: i32,
+    /// Its height, in pixels.
+    pub height: i32,
+    /// Its refresh rate, in millihertz, if the profile says one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_millihertz: Option<i32>,
+}
+
+/// One output of a profile's layout: an entry of its `outputs`, or a
+/// connected output it turns off.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileOutput {
+    /// Which entry of the profile's `outputs` it is, from 0; none for a
+    /// connected output the profile turns off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<usize>,
+    /// What the entry matches, as written (a connector, or a make and model);
+    /// the connector of an output the profile turns off.
+    pub label: String,
+    /// The connected output it is, by connector; none if none connected
+    /// matches it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connector: Option<String>,
+    /// Whether the profile turns it on.
+    pub is_enabled: bool,
+    /// Its mode, if the profile says one; the output's preferred one without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ProfileMode>,
+    /// Where its top left corner goes, in logical pixels, if the profile says;
+    /// without, it goes in a row to the right of those it places.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<[i32; 2]>,
+    /// How much larger everything is drawn on it.
+    pub scale: f64,
+    /// How it is turned.
+    pub transform: OutputTransform,
+    /// Whether it is the primary output while the profile is applied, as far
+    /// as the profile says.
+    pub is_primary: bool,
+}
+
+/// The layout a saved profile is given.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", content = "outputs", rename_all = "kebab-case")]
+pub enum ProfileLayout {
+    /// The outputs as they are now; a profile saved so counts as applied.
+    AsTheOutputsAre,
+    /// These outputs, as the profile is to set them up: the outputs on are its
+    /// entries from now on, each keeping what else its entry said.
+    Given(Vec<ProfileOutput>),
+    /// The layout the profile has; it must exist.
+    Unchanged,
+}
+
 /// One output profile of `outputs.toml`, as IPC describes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileDescription {
     /// Its name.
@@ -112,6 +173,9 @@ pub struct ProfileDescription {
     pub missing: Vec<String>,
     /// Whether it is the one applied.
     pub is_applied: bool,
+    /// How it sets the outputs up: each entry of its `outputs`, then each
+    /// connected output it turns off.
+    pub layout: Vec<ProfileOutput>,
 }
 
 /// What a profile says besides how its outputs are laid out.
@@ -135,23 +199,19 @@ pub struct ProfileFields {
 }
 
 /// One change to the profiles in `outputs.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "edit", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ProfileEdit {
-    /// Writes the outputs as they are now as the profile `name`, in place of
-    /// the one of that name if there is one; it counts as applied.
+    /// Writes the profile `name`: its layout as `layout` says, and `fields`.
+    /// A profile of that name is written over, keeping what else it says;
+    /// without one, a new one is made, which needs a layout.
     Save {
         /// The profile's name.
         name: String,
-        /// The rest of what it says.
+        /// What it says besides its layout.
         fields: ProfileFields,
-    },
-    /// Changes what the profile `name` says, but not its outputs.
-    SetFields {
-        /// The profile's name.
-        name: String,
-        /// What it says from now on.
-        fields: ProfileFields,
+        /// Its layout.
+        layout: ProfileLayout,
     },
     /// Makes the profile `name` carry these wallpapers, and nothing else of
     /// it changes.

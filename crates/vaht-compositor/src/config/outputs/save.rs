@@ -7,6 +7,8 @@
 
 use toml_edit::{Array, InlineTable, Table, Value, value};
 
+use vaht_ipc::ProfileOutput;
+
 use super::{OutputEntry, OutputMode, OutputScale, OutputTransform, SdrWhite, Vrr};
 
 /// One connected output as it is now.
@@ -40,10 +42,15 @@ fn matcher(connector: &str) -> InlineTable {
 
 /// Returns `values` as an array of one inline table per line.
 fn lines(values: Vec<InlineTable>) -> Array {
+    lines_of(values.into_iter().map(Value::InlineTable))
+}
+
+/// Returns `values` as an array of one value per line.
+fn lines_of(values: impl IntoIterator<Item = Value>) -> Array {
     let mut array = Array::new();
-    for mut table in values {
-        table.decor_mut().set_prefix("\n    ");
-        array.push_formatted(Value::InlineTable(table));
+    for mut value in values {
+        value.decor_mut().set_prefix("\n    ");
+        array.push_formatted(value);
     }
     array.set_trailing_comma(true);
     array.set_trailing("\n");
@@ -110,6 +117,117 @@ impl LiveOutput {
         entry.transform = self.transform;
         entry
     }
+}
+
+/// What a profile is to say of its outputs: the entries of its `outputs`,
+/// and its candidates for primary if they change.
+#[derive(Debug, Clone)]
+pub(crate) struct GivenLayout {
+    /// The entries, one per line.
+    pub(crate) outputs: Array,
+    /// The candidates for primary, the primary output first; none to keep
+    /// those written.
+    pub(crate) primary: Option<Array>,
+}
+
+/// The parts of a profile a given layout is written over: its entries and
+/// its candidates for primary, as written now.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WrittenLayout<'profile> {
+    /// The entries of its `outputs`.
+    pub(crate) outputs: &'profile [InlineTable],
+    /// Its `primary` list.
+    pub(crate) primary: &'profile [Value],
+}
+
+/// Returns what sets the outputs up as `layout` says, over `written`: an
+/// output that is one of the profile's entries keeps what else it says (its
+/// match, VRR, HDR); one it turned off is given an entry matching its
+/// connector; the primary output goes first among the candidates.
+///
+/// # Errors
+///
+/// Returns what is wrong for a person: an output that is neither one of the
+/// profile's nor connected, or none on.
+pub(crate) fn given_layout(
+    written: WrittenLayout<'_>,
+    layout: &[ProfileOutput],
+) -> Result<GivenLayout, String> {
+    let mut entries = Vec::new();
+    let mut primary = None;
+    for output in layout.iter().filter(|output| output.is_enabled) {
+        let mut entry =
+            if let Some(entry) = output.entry.and_then(|index| written.outputs.get(index)) {
+                entry.clone()
+            } else {
+                let connector = output.connector.as_deref().ok_or_else(|| {
+                    format!(
+                        "{} is neither one of the profile's outputs nor connected",
+                        output.label
+                    )
+                })?;
+                let mut entry = InlineTable::new();
+                entry.insert("match", matcher(connector).into());
+                entry
+            };
+        set_up(&mut entry, output);
+        entry.fmt();
+        entry.decor_mut().clear();
+        if output.is_primary {
+            primary = entry.get("match").cloned();
+        }
+        entries.push(entry);
+    }
+    if entries.is_empty() {
+        return Err("a profile turns at least one output on".to_owned());
+    }
+    let primary = primary.map(|primary| {
+        let same = |matcher: &Value| matcher.to_string().trim() == primary.to_string().trim();
+        let others = written.primary.iter().filter(|matcher| !same(matcher));
+        lines_of(std::iter::once(primary.clone()).chain(others.cloned()))
+    });
+    Ok(GivenLayout {
+        outputs: lines(entries),
+        primary,
+    })
+}
+
+/// Makes `entry` set its output up as `output` says, writing only what
+/// differs from what an entry means unsaid.
+fn set_up(entry: &mut InlineTable, output: &ProfileOutput) {
+    match output.mode {
+        Some(mode) => {
+            let mode = OutputMode {
+                width: mode.width,
+                height: mode.height,
+                refresh_millihertz: mode.refresh_millihertz,
+            };
+            entry.insert("mode", mode.to_string().into());
+        }
+        None => {
+            entry.remove("mode");
+        }
+    }
+    match output.position {
+        Some(position) => {
+            let position: Array = position.iter().map(|&axis| i64::from(axis)).collect();
+            entry.insert("position", position.into());
+        }
+        None => {
+            entry.remove("position");
+        }
+    }
+    if (output.scale - 1.0).abs() > f64::EPSILON {
+        entry.insert("scale", output.scale.into());
+    } else {
+        entry.remove("scale");
+    }
+    if output.transform == OutputTransform::Normal {
+        entry.remove("transform");
+    } else {
+        entry.insert("transform", output.transform.name().into());
+    }
+    entry.remove("enabled");
 }
 
 /// Returns the `[[profile]]` named `name` for `outputs` as they are now.
@@ -219,5 +337,65 @@ mod tests {
         assert!(text.contains("vrr = \"off\""), "{text}");
         assert!(text.contains("hdr = true"), "{text}");
         let _: super::super::OutputSettings = toml::from_str(&text).expect("valid");
+    }
+
+    /// An output of a given layout: on, at `position`, the profile's entry
+    /// `entry` if it is one.
+    fn given(entry: Option<usize>, connector: &str, position: [i32; 2]) -> ProfileOutput {
+        ProfileOutput {
+            entry,
+            label: connector.to_owned(),
+            connector: Some(connector.to_owned()),
+            is_enabled: true,
+            mode: None,
+            position: Some(position),
+            scale: 1.0,
+            transform: OutputTransform::Normal,
+            is_primary: false,
+        }
+    }
+
+    #[test]
+    fn a_given_layout_keeps_what_an_entry_says_besides_and_puts_the_primary_first() {
+        let written: InlineTable = "{ match = { make = \"Dell\" }, vrr = \"off\", scale = 2.0 }"
+            .parse::<Value>()
+            .expect("an inline table")
+            .as_inline_table()
+            .cloned()
+            .expect("an inline table");
+        let candidates: Vec<Value> = vec!["{ make = \"Dell\" }".parse().expect("a value")];
+        let mut second = given(None, "HDMI-A-1", [2560, 0]);
+        second.is_primary = true;
+        let layout = given_layout(
+            WrittenLayout {
+                outputs: &[written],
+                primary: &candidates,
+            },
+            &[given(Some(0), "DP-2", [0, 0]), second],
+        )
+        .expect("written");
+        assert_eq!(
+            layout.outputs.to_string(),
+            "[\n    { match = { make = \"Dell\" }, vrr = \"off\", position = [0, 0] },\n    \
+             { match = { connector = \"HDMI-A-1\" }, position = [2560, 0] },\n]"
+        );
+        assert_eq!(
+            layout.primary.expect("changed").to_string(),
+            "[\n    { connector = \"HDMI-A-1\" },\n    { make = \"Dell\" },\n]"
+        );
+    }
+
+    #[test]
+    fn a_given_layout_needs_an_output_on_and_a_new_one_connected() {
+        let mut off = given(None, "DP-2", [0, 0]);
+        off.is_enabled = false;
+        let none = WrittenLayout {
+            outputs: &[],
+            primary: &[],
+        };
+        assert!(given_layout(none, &[off]).is_err());
+        let mut gone = given(None, "DP-3", [0, 0]);
+        gone.connector = None;
+        assert!(given_layout(none, &[gone]).is_err());
     }
 }
