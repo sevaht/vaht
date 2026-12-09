@@ -376,7 +376,7 @@ fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
     let mut client = TestClient::connect(vaht.socket());
     run(&vaht, &["custom-menu", "looks"]);
     // Into the Styles submenu, whose first item is the check box.
-    for key in [keys::DOWN, keys::RIGHT, keys::DOWN, keys::ENTER] {
+    for key in [keys::DOWN, keys::RIGHT, keys::ENTER] {
         client.type_chord(&[key]);
     }
     run(&vaht, &["save-settings"]);
@@ -425,7 +425,7 @@ fn a_menu_dragged_to_another_output_takes_its_look_and_is_about_it() {
     );
     // The check box in Styles is now that output's, whose own look it takes
     // away.
-    for key in [keys::DOWN, keys::RIGHT, keys::DOWN, keys::ENTER] {
+    for key in [keys::DOWN, keys::RIGHT, keys::ENTER] {
         client.type_chord(&[key]);
     }
     run(&vaht, &["save-settings"]);

@@ -390,7 +390,7 @@ fn a_pipe_menu_shows_what_its_command_prints() {
     client.type_chord(&[keys::DOWN]);
     client.type_chord(&[keys::RIGHT]);
     vaht.wait_for_logged("pipe menu filled", 1);
-    client.type_chord(&[keys::DOWN]);
+    // The keyboard went in, so what the command printed is highlighted.
     client.type_chord(&[keys::ENTER]);
     wait_for_file(&marker, |_| true);
 }

@@ -142,6 +142,9 @@ struct PipeWait {
     item: usize,
     /// The command line, until the compositor takes it to run.
     command: Option<String>,
+    /// Whether the keyboard went into it, which highlights an item once
+    /// there is one.
+    is_entered: bool,
 }
 
 /// How the menus were open: enough to open them again.
@@ -616,14 +619,43 @@ impl MenuStack {
             }
             MenuKey::Forward => {
                 self.open_highlighted_submenu(style);
+                self.enter_submenu();
                 None
             }
-            MenuKey::Choose => self.choose_highlighted(style, false),
+            MenuKey::Choose => {
+                let choice = self.choose_highlighted(style, false);
+                self.enter_submenu();
+                choice
+            }
             MenuKey::Close => {
                 self.close();
                 None
             }
             MenuKey::Other => None,
+        }
+    }
+
+    /// Takes the keyboard into the submenu that is last, if one is:
+    /// its first item that can be is highlighted, unless one already is.
+    fn enter_submenu(&mut self) {
+        let level = self.menus.len().saturating_sub(1);
+        if level == 0 {
+            return;
+        }
+        if let Some(pipe) = self.pipe.as_mut().filter(|pipe| pipe.level == level) {
+            pipe.is_entered = true;
+        }
+        self.highlight_first();
+    }
+
+    /// Highlights the first item of the last menu that can be, if none is
+    /// highlighted.
+    fn highlight_first(&mut self) {
+        if let Some(menu) = self.menus.last_mut()
+            && menu.panel.content().hovered().is_none()
+        {
+            let first = Self::next_selectable(menu.panel.content(), 1);
+            menu.panel.update_if(|content| content.set_hovered(first));
         }
     }
 
@@ -653,6 +685,7 @@ impl MenuStack {
                 level: level + 1,
                 item: index,
                 command: Some(command),
+                is_entered: false,
             });
         }
     }
@@ -691,6 +724,9 @@ impl MenuStack {
         }
         self.menus.truncate(pipe.level);
         self.push(model, (pipe.level - 1, pipe.item), style);
+        if pipe.is_entered {
+            self.highlight_first();
+        }
         true
     }
 
@@ -995,10 +1031,11 @@ mod tests {
         assert_eq!(hovered(&stack, 0), Some(2));
         key(&mut stack, MenuKey::Forward);
         assert_eq!(stack.menus.len(), 2, "the submenu opened");
+        assert_eq!(hovered(&stack, 1), Some(0), "on its first item");
         key(&mut stack, MenuKey::Back);
         assert_eq!(stack.menus.len(), 1, "and closed");
         key(&mut stack, MenuKey::Choose);
-        key(&mut stack, MenuKey::Down);
+        assert_eq!(hovered(&stack, 1), Some(0), "so it is by Return");
         let chosen = key(&mut stack, MenuKey::Choose);
         assert_eq!(
             chosen,
@@ -1008,6 +1045,28 @@ mod tests {
             })
         );
         assert!(!stack.is_open(), "choosing closes every menu");
+    }
+
+    #[test]
+    fn the_keyboard_goes_into_a_submenu_the_pointer_opened() {
+        let (style, mut typesetter) = style();
+        let mut stack = MenuStack::default();
+        stack.open(
+            model(),
+            (100, 100).into(),
+            output(),
+            (&style, &mut typesetter),
+        );
+        stack.menus[0]
+            .panel
+            .update_if(|content| content.set_hovered(Some(2)));
+        stack.open_highlighted_submenu((&style, &mut typesetter));
+        assert_eq!(hovered(&stack, 1), None, "the pointer highlights nothing");
+
+        stack.key(MenuKey::Forward, (&style, &mut typesetter));
+
+        assert_eq!(stack.menus.len(), 2);
+        assert_eq!(hovered(&stack, 1), Some(0));
     }
 
     #[test]
