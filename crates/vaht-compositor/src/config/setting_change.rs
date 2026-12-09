@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use vaht_ipc::{ConfigEdit, ConfigPath, Look, LookChoice, LookScope, OutputLook, WorkspaceNumber};
+use vaht_ipc::{ConfigEdit, ConfigPath, Look, LookChoice, OutputLook, Scope, WorkspaceNumber};
 
 use super::{Looks, Settings, schema};
 
@@ -89,7 +89,7 @@ impl SettingChange {
     /// Returns the change giving `scope` a choice of its own, at first
     /// `look`. An output's choices for workspaces, `kept`, stay in its table.
     pub(crate) fn giving(
-        scope: &LookScope,
+        scope: &Scope,
         look: &LookChoice,
         kept: &BTreeMap<WorkspaceNumber, LookChoice>,
     ) -> Self {
@@ -103,31 +103,34 @@ impl SettingChange {
             },
         };
         let value = toml::Value::try_from(own).expect("a look is tables of strings");
-        Self::set(scope.key(&[]), &value)
+        Self::set(scope.look_key(&[]), &value)
     }
 
     /// Returns the change taking `scope`'s own choice away.
-    pub(crate) fn taking_away(scope: &LookScope) -> Self {
-        Self::unset(scope.key(&[]))
+    pub(crate) fn taking_away(scope: &Scope) -> Self {
+        Self::unset(scope.look_key(&[]))
     }
 
     /// Returns the change of `scope`'s style to `name`.
-    pub(crate) fn of_style(scope: &LookScope, name: &str) -> Self {
-        Self::set(scope.key(&["style"]), &toml::Value::String(name.to_owned()))
+    pub(crate) fn of_style(scope: &Scope, name: &str) -> Self {
+        Self::set(
+            scope.look_key(&["style"]),
+            &toml::Value::String(name.to_owned()),
+        )
     }
 
     /// Returns the change of `scope`'s choice of the style's option `option`
     /// to `choice`.
-    pub(crate) fn of_style_option(scope: &LookScope, option: &str, choice: &str) -> Self {
+    pub(crate) fn of_style_option(scope: &Scope, option: &str, choice: &str) -> Self {
         Self::set(
-            scope.key(&["style_options", option]),
+            scope.look_key(&["style_options", option]),
             &toml::Value::String(choice.to_owned()),
         )
     }
 
     /// Returns the change putting every option of `scope` back to its default.
-    pub(crate) fn resetting_options(scope: &LookScope) -> Self {
-        Self::unset(scope.key(&["style_options"]))
+    pub(crate) fn resetting_options(scope: &Scope) -> Self {
+        Self::unset(scope.look_key(&["style_options"]))
     }
 
     /// Returns the change of `key`, its parts, to `value`.

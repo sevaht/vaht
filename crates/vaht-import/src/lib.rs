@@ -235,7 +235,7 @@ impl FluxboxSetup {
         if let Some((path, text)) = startup {
             let why = match StartupWallpaper::find(text) {
                 Some(wallpaper) => {
-                    settings.insert("wallpaper", wallpaper.settings());
+                    wallpaper.put_in(settings);
                     "the startup script, but for its wallpaper: put the rest in vaht's \
                      autostart script if vaht should run it"
                 }

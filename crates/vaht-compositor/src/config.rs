@@ -64,11 +64,12 @@ pub(crate) use self::overrides::{ProfileLook, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::setting_change::SettingChange;
+pub(crate) use self::settings::file_path;
 pub(crate) use self::settings::{
     AccelProfile, AccelSpeed, BlurSettings, ClickMethod, DeviceSettings, FileCount, FocusModel,
     FrameSettings, InputSettings, KeyboardSettings, LoggingSettings, MenuSearch, ScrollMethod,
     SendEvents, Settings, SnapSettings, TapButtonMap, TaskbarAlign, TaskbarEdge, TaskbarRows,
-    TaskbarSettings, TaskbarWidget, WallpaperSettings, WidthPercent, WindowListScope, XResources,
+    TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope, XResources,
 };
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;

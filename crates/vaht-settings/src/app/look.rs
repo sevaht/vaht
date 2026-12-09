@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use eframe::egui::{self, Ui};
 use serde_json::Value;
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, Look, LookChoice, LookScope, StyleOptionChoice, WorkspaceNumber,
+    ConfigEdit, ConfigPath, Look, LookChoice, Scope, StyleOptionChoice, WorkspaceNumber,
 };
 use vaht_settings_model::{Setting, SettingsEditor};
 
@@ -27,7 +27,7 @@ pub(super) struct LookChooser {
     /// Choices made and not yet answered, by option.
     pending_options: HashMap<String, String>,
     /// What is being chosen for.
-    selected: LookScope,
+    selected: Scope,
 }
 
 impl LookChooser {
@@ -74,7 +74,7 @@ impl LookChooser {
         if self.selected != before {
             self.pending_options.clear();
         }
-        if self.selected == LookScope::default() {
+        if self.selected == Scope::default() {
             return true;
         }
         let had_own = look.choices().any(|(scope, _)| scope == self.selected);
@@ -362,7 +362,7 @@ impl LookChooser {
 
     /// Returns the options of the style chosen for.
     fn options(&self) -> &[StyleOptionChoice] {
-        if self.selected == LookScope::default() {
+        if self.selected == Scope::default() {
             return &self.offers.common;
         }
         self.offers
@@ -374,7 +374,7 @@ impl LookChooser {
 
     /// Returns the path of the setting `rest` within the look chosen for.
     fn path(&self, rest: &[&str]) -> ConfigPath {
-        ConfigPath::from_parts(self.selected.key(rest)).expect("a look's settings have keys")
+        ConfigPath::from_parts(self.selected.look_key(rest)).expect("a look's settings have keys")
     }
 
     /// Returns the setting at `parts`, if it is set.

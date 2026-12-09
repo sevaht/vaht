@@ -2,7 +2,7 @@
 //!
 //! [`StyleChoices`] is what they show where a menu is: the styles there are,
 //! the look in effect there, its options, and whether a choice is for every
-//! output or for that one ([`LookScope`]).
+//! output or for that one ([`Scope`]).
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use vaht_ipc::LookChoice;
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
 use crate::config::{Action, Command, Looks, SettingChange, StyleAssignment};
-use vaht_ipc::{LookScope, WorkspaceNumber};
+use vaht_ipc::{Scope, WorkspaceNumber};
 
 /// What the style lists show.
 #[derive(Debug, Clone, Default)]
@@ -23,7 +23,7 @@ pub(crate) struct StyleChoices {
     /// The options of that look's style.
     pub(crate) options: Vec<ListedOption>,
     /// What a choice changes.
-    pub(crate) scope: LookScope,
+    pub(crate) scope: Scope,
     /// The connector of the output the menu is on, if it is offered a look
     /// of its own: with several outputs, or one that has it already.
     pub(crate) output: Option<String>,
@@ -92,9 +92,9 @@ impl StyleChoices {
     fn own_output_item(&self, connector: &str) -> MenuItem {
         let has_own = self.scope.output.is_some();
         let change = if has_own {
-            SettingChange::taking_away(&LookScope::output(connector))
+            SettingChange::taking_away(&Scope::output(connector))
         } else {
-            let scope = LookScope {
+            let scope = Scope {
                 output: Some(connector.to_owned()),
                 workspace: self.scope.workspace,
             };
@@ -110,7 +110,7 @@ impl StyleChoices {
         let change = if has_own {
             SettingChange::taking_away(&self.scope)
         } else {
-            let scope = LookScope {
+            let scope = Scope {
                 output: self.scope.output.clone(),
                 workspace: Some(number),
             };
@@ -527,7 +527,7 @@ mod tests {
                 choices: vec!["a".to_owned()],
                 groups: BTreeMap::new(),
             }],
-            scope: LookScope::output("DP-1"),
+            scope: Scope::output("DP-1"),
             output: Some("DP-1".to_owned()),
             ..StyleChoices::default()
         };
@@ -552,7 +552,7 @@ mod tests {
     fn an_output_with_a_look_of_its_own_gets_the_choices_made_on_it() {
         let own = StyleChoices {
             names: vec!["dark".to_owned()],
-            scope: LookScope::output("DP-1"),
+            scope: Scope::output("DP-1"),
             output: Some("DP-1".to_owned()),
             ..StyleChoices::default()
         };
@@ -583,7 +583,7 @@ mod tests {
     #[test]
     fn the_check_boxes_give_the_output_and_the_workspace_looks_of_their_own() {
         let two = WorkspaceNumber::new(std::num::NonZeroUsize::new(2).expect("from 1"));
-        let offered = |scope: LookScope| StyleChoices {
+        let offered = |scope: Scope| StyleChoices {
             names: vec!["dark".to_owned()],
             scope,
             output: Some("DP-1".to_owned()),
@@ -606,7 +606,7 @@ mod tests {
             (action.to_string(), *mark)
         };
         // With neither, each box copies the look for itself.
-        let items = offered(LookScope::default()).styles();
+        let items = offered(Scope::default()).styles();
         assert_eq!(
             changed(&items[0]),
             (
@@ -622,13 +622,13 @@ mod tests {
             )
         );
         // With the output's, the workspace's is of that output.
-        let items = offered(LookScope::output("DP-1")).styles();
+        let items = offered(Scope::output("DP-1")).styles();
         assert_eq!(
             changed(&items[1]).0,
             "set-setting outputs.DP-1.workspaces.2 { style = \"default\" }"
         );
         // With the workspace's, unticking takes it away.
-        let both = LookScope {
+        let both = Scope {
             output: Some("DP-1".to_owned()),
             workspace: Some(two),
         };

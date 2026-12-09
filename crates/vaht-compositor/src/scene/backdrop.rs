@@ -1,32 +1,30 @@
 //! What the desktop shows beneath everything: the wallpaper, and the
 //! pieces of it pseudo-transparent windows show through (00 §4).
 //!
-//! The image is decoded once, when the settings name it, and painted once
-//! for each output, at its size ([`vaht_ui::Wallpaper`]); both on threads
-//! of their own, the results posted to the compositor's [`Mailbox`], so a
-//! big picture never holds the compositor up, and what showed before shows
-//! until its replacement is there. A workspace may
-//! show an image of its own in place of it; each image is painted for an
-//! output the first time it shows there, and kept, so switching
-//! workspaces paints nothing again. A window a rule makes
-//! pseudo-transparent gets its own copy of the piece under its content,
-//! drawn beneath its surface and over the windows below, so where it is
-//! translucent only the wallpaper shows (fluxland's `pseudo_transparency.c`,
-//! as a render pass). Each piece is its own buffer: the renderer tracks
-//! damage by buffer, so one buffer drawn twice in a frame would confuse it.
-//! A piece is copied again only when its window's area or the wallpaper
-//! changes.
+//! Each output shows the wallpaper its connector and the workspace shown give
+//! it ([`vaht_ui::Wallpapers`]). An image is decoded once, when the settings
+//! name it, and each wallpaper painted for an output the first time it shows
+//! there, at its size; both on threads of their own, the results posted to the
+//! compositor's [`Mailbox`], so a big picture never holds the compositor up,
+//! and what showed before shows until its replacement is there. Paintings are
+//! kept, so switching workspaces paints nothing again. A window a rule makes
+//! pseudo-transparent gets its own copy of the piece under its content, drawn
+//! beneath its surface and over the windows below, so where it is translucent
+//! only the wallpaper shows (fluxland's `pseudo_transparency.c`, as a render
+//! pass). Each piece is its own buffer: the renderer tracks damage by buffer,
+//! so one buffer drawn twice in a frame would confuse it. A piece is copied
+//! again only when its window's area or the wallpaper changes.
 
-use std::collections::{BTreeMap, HashMap};
-use std::num::NonZeroUsize;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use smithay::utils::{Logical, Rectangle, Scale};
-use vaht_ui::{Color, Pixmap, Wallpaper};
+use vaht_ipc::WorkspaceNumber;
+use vaht_ui::{Pixmap, Wallpaper, WallpaperChoice, Wallpapers};
 
 use super::{PanelTexture, SceneItem};
-use crate::config::WallpaperSettings;
+use crate::config::file_path;
 use crate::mailbox::Mailbox;
 use crate::window_manager::{Window, WindowId, WindowManager};
 
@@ -34,17 +32,13 @@ use crate::window_manager::{Window, WindowId, WindowManager};
 #[derive(Debug)]
 pub(crate) struct Backdrop {
     /// What the settings say.
-    settings: WallpaperSettings,
+    settings: Wallpapers,
     /// Where the configuration is, which a relative image path is from.
     config_directory: PathBuf,
     /// Where threads post what they made.
     mailbox: Mailbox,
-    /// The decoded image; none without one, or if it could not be read,
-    /// or before it is.
-    image: Option<Arc<Wallpaper>>,
-    /// The decoded images of workspaces with their own, by number; one
-    /// that could not be read is left out, so its workspace shows `image`.
-    workspace_images: BTreeMap<NonZeroUsize, Arc<Wallpaper>>,
+    /// Each image read, by its path; none for one that could not be.
+    images: HashMap<PathBuf, Option<Arc<Wallpaper>>>,
     /// Counts the times the settings were taken, so what a thread was
     /// decoding for earlier settings is not taken for this.
     epoch: u64,
@@ -53,16 +47,14 @@ pub(crate) struct Backdrop {
     version: u64,
     /// How many images the thread reading them has not posted yet.
     loading: usize,
-    /// Whether what shows should be painted again before it is right: the
-    /// settings were taken, or an image arrived, and no painting pass
-    /// since.
+    /// Whether what shows should be looked at again before it is right: the
+    /// settings were taken, or an image or painting arrived, and no painting
+    /// pass since.
     is_stale: bool,
-    /// The paintings being made, by image and area, and the version each
+    /// The paintings being made, by wallpaper and area, and the version each
     /// is made for.
-    painting: Vec<(Option<NonZeroUsize>, Rectangle<i32, Logical>, u64)>,
-    /// The workspace whose own image shows now; none while `image` does.
-    shown: Option<NonZeroUsize>,
-    /// Each image painted for each output it showed on.
+    painting: Vec<(WallpaperChoice, Rectangle<i32, Logical>, u64)>,
+    /// Each wallpaper painted for each output it showed on.
     paintings: Vec<Painting>,
     /// Counts paintings, so pieces know when theirs is stale.
     generation: u64,
@@ -70,13 +62,15 @@ pub(crate) struct Backdrop {
     pieces: HashMap<WindowId, Piece>,
 }
 
-/// The wallpaper painted for one output.
+/// A wallpaper painted for one output.
 #[derive(Debug)]
 struct Painting {
-    /// The workspace whose own image it is; none for `image`.
-    image: Option<NonZeroUsize>,
+    /// Which wallpaper it is.
+    choice: WallpaperChoice,
     /// The output's area, in global coordinates.
     area: Rectangle<i32, Logical>,
+    /// Whether it is the one its output shows.
+    is_shown: bool,
     /// The pixels, `scale` of them to a logical pixel of the area.
     pixels: Pixmap,
     /// How many of the pixels make a logical one: the screens' scale, so the
@@ -93,8 +87,8 @@ struct Painting {
 /// A painting a thread made, on its way to the backdrop.
 #[derive(Debug)]
 pub(crate) struct Painted {
-    /// The workspace whose own image it is; none for `image`.
-    image: Option<NonZeroUsize>,
+    /// Which wallpaper it is.
+    choice: WallpaperChoice,
     /// The output's area, in global coordinates.
     area: Rectangle<i32, Logical>,
     /// The pixels, if there were any to make.
@@ -120,30 +114,20 @@ struct Piece {
 }
 
 impl Backdrop {
-    /// What shows where the wallpaper does not reach, or there is none:
-    /// the renderer's own clear color.
-    const BACKGROUND: Color = Color::rgb(0x1a, 0x1a, 0x1a);
-
     /// Creates the backdrop `settings` describe, reading its images on a
     /// thread, which post them to `mailbox`; a relative image path is from
     /// `config_directory`.
-    pub(crate) fn new(
-        settings: &WallpaperSettings,
-        config_directory: &Path,
-        mailbox: Mailbox,
-    ) -> Self {
+    pub(crate) fn new(settings: &Wallpapers, config_directory: &Path, mailbox: Mailbox) -> Self {
         let mut backdrop = Self {
             settings: settings.clone(),
             config_directory: config_directory.to_owned(),
             mailbox,
-            image: None,
-            workspace_images: BTreeMap::new(),
+            images: HashMap::new(),
             epoch: 0,
             version: 0,
             loading: 0,
             is_stale: false,
             painting: Vec::new(),
-            shown: None,
             paintings: Vec::new(),
             generation: 0,
             pieces: HashMap::new(),
@@ -155,14 +139,8 @@ impl Backdrop {
     /// Takes `settings`, reading the images again: a reload is how a
     /// changed image file is seen. What showed shows until the new
     /// paintings are made.
-    pub(crate) fn apply(&mut self, settings: &WallpaperSettings) {
+    pub(crate) fn apply(&mut self, settings: &Wallpapers) {
         self.settings = settings.clone();
-        let named: Vec<NonZeroUsize> = settings
-            .workspace_image_paths(&self.config_directory)
-            .map(|(workspace, _)| workspace)
-            .collect();
-        self.workspace_images
-            .retain(|workspace, _| named.contains(workspace));
         self.version += 1;
         self.read_images();
     }
@@ -173,23 +151,27 @@ impl Backdrop {
     fn read_images(&mut self) {
         self.epoch += 1;
         let epoch = self.epoch;
-        let mut jobs: Vec<(Option<NonZeroUsize>, Option<PathBuf>)> =
-            vec![(None, self.settings.image_path(&self.config_directory))];
-        jobs.extend(
-            self.settings
-                .workspace_image_paths(&self.config_directory)
-                .map(|(workspace, path)| (Some(workspace), path)),
-        );
-        self.loading = jobs.len();
+        let mut paths: Vec<PathBuf> = self
+            .settings
+            .choices()
+            .filter_map(|(_, choice)| self.image_path(&choice))
+            .collect();
+        paths.sort();
+        paths.dedup();
+        self.images.retain(|path, _| paths.contains(path));
+        self.loading = paths.len();
         self.is_stale = true;
+        if paths.is_empty() {
+            return;
+        }
         let mailbox = self.mailbox.clone();
         let spawned = std::thread::Builder::new()
             .name("wallpaper".to_owned())
             .spawn(move || {
-                for (slot, path) in jobs {
-                    let image = Self::load(path).map(Arc::new);
+                for path in paths {
+                    let image = Self::load(&path).map(Arc::new);
                     if !mailbox.post("a wallpaper decoded", move |state| {
-                        state.backdrop.accept_image(epoch, slot, image);
+                        state.backdrop.accept_image(epoch, path, image);
                         state.schedule_render();
                     }) {
                         return;
@@ -201,38 +183,25 @@ impl Backdrop {
                 error = &error as &dyn std::error::Error,
                 "the wallpaper could not be read"
             );
+            self.loading = 0;
         }
     }
 
-    /// Takes the image a thread decoded for the settings of `epoch`, for
-    /// `slot` (a workspace's own, or none for the settings' image), or none
-    /// where there is not one.
-    fn accept_image(
-        &mut self,
-        epoch: u64,
-        slot: Option<NonZeroUsize>,
-        image: Option<Arc<Wallpaper>>,
-    ) {
+    /// Returns the path of `choice`'s image, if it has one that can be named.
+    fn image_path(&self, choice: &WallpaperChoice) -> Option<PathBuf> {
+        file_path(choice.image.as_deref()?, &self.config_directory)
+    }
+
+    /// Takes the image a thread decoded from `path` for the settings of
+    /// `epoch`, or none where it could not.
+    fn accept_image(&mut self, epoch: u64, path: PathBuf, image: Option<Arc<Wallpaper>>) {
         if epoch != self.epoch {
             return;
         }
         self.loading = self.loading.saturating_sub(1);
         self.is_stale = true;
-        match (slot, image) {
-            (None, image) => self.image = image,
-            (Some(workspace), Some(image)) => {
-                self.workspace_images.insert(workspace, image);
-            }
-            (Some(workspace), None) => {
-                self.workspace_images.remove(&workspace);
-            }
-        }
         self.version += 1;
-        // What no image is for goes at once.
-        self.paintings.retain(|painting| match painting.image {
-            None => self.image.is_some(),
-            Some(workspace) => self.workspace_images.contains_key(&workspace),
-        });
+        self.images.insert(path, image);
     }
 
     /// Returns how much is still being read or painted on threads, or
@@ -241,58 +210,56 @@ impl Backdrop {
         self.loading + self.painting.len() + usize::from(self.is_stale)
     }
 
-    /// Takes a painting a thread made, in place of the one of the same image
-    /// and area.
+    /// Takes a painting a thread made, in place of the one of the same
+    /// wallpaper and area.
     pub(crate) fn accept_painting(&mut self, made: Painted) {
         let Painted {
-            image,
+            choice,
             area,
             pixels,
             scale,
             version,
         } = made;
         self.painting
-            .retain(|(of, within, _)| !(*of == image && *within == area));
+            .retain(|(of, within, _)| !(*of == choice && *within == area));
         let Some(pixels) = pixels else {
             return;
         };
         self.generation += 1;
+        self.is_stale = true;
         let mut texture = PanelTexture::new();
         texture.upload_sized(&pixels, area.size, self.generation);
+        let kept = self
+            .paintings
+            .iter()
+            .position(|kept| kept.choice == choice && kept.area == area);
         let painting = Painting {
-            image,
+            choice,
             area,
+            is_shown: kept.is_some_and(|index| self.paintings[index].is_shown),
             pixels,
             scale,
             generation: self.generation,
             version,
             texture,
         };
-        match self
-            .paintings
-            .iter_mut()
-            .find(|kept| kept.image == image && kept.area == area)
-        {
-            Some(kept) => *kept = painting,
+        match kept {
+            Some(index) => self.paintings[index] = painting,
             None => self.paintings.push(painting),
         }
     }
 
-    /// Paints the wallpaper for each output covering one of `outputs`
-    /// that is not painted for already, and copies the pieces the
+    /// Paints for each of `outputs`, by connector and area, the wallpaper it
+    /// shows now if that is not painted already, and copies the pieces the
     /// pseudo-transparent windows `window_manager` shows need.
     pub(crate) fn prepare(
         &mut self,
-        outputs: &[Rectangle<i32, Logical>],
+        outputs: &[(String, Rectangle<i32, Logical>)],
         window_manager: &WindowManager,
         scale: f64,
     ) {
-        let current = window_manager.current_workspace().number();
-        self.shown = self
-            .workspace_images
-            .contains_key(&current)
-            .then_some(current);
-        self.paint(outputs, scale);
+        let workspace = WorkspaceNumber::new(window_manager.current_workspace().number());
+        self.paint(outputs, workspace, scale);
         self.pieces.retain(|window, _| {
             window_manager
                 .window(*window)
@@ -306,69 +273,119 @@ impl Backdrop {
         }
     }
 
-    /// Has threads paint the image shown for each of `outputs` not painted
-    /// for (or painted before what shows changed), and drops the paintings
-    /// of outputs gone or changed.
+    /// Shows on each of `outputs` the painting of its wallpaper on
+    /// `workspace`, having threads make those missing or made before what
+    /// they show changed, and drops the paintings of outputs gone or changed
+    /// and of wallpapers no longer named.
     #[expect(
         clippy::float_cmp,
         reason = "a scale that is what it was, exactly, paints the same"
     )]
-    fn paint(&mut self, outputs: &[Rectangle<i32, Logical>], scale: f64) {
-        self.paintings
-            .retain(|painting| outputs.contains(&painting.area) && painting.scale == scale);
-        self.painting.retain(|(_, area, _)| outputs.contains(area));
-        let shown = self.shown;
+    fn paint(
+        &mut self,
+        outputs: &[(String, Rectangle<i32, Logical>)],
+        workspace: WorkspaceNumber,
+        scale: f64,
+    ) {
+        let is_there =
+            |area: &Rectangle<i32, Logical>| outputs.iter().any(|(_, output)| output == area);
+        let named: Vec<WallpaperChoice> =
+            self.settings.choices().map(|(_, choice)| choice).collect();
+        self.paintings.retain(|painting| {
+            is_there(&painting.area)
+                && painting.scale == scale
+                && (painting.is_shown || named.contains(&painting.choice))
+        });
+        self.painting.retain(|(_, area, _)| is_there(area));
         self.is_stale = false;
-        let image = match shown {
-            Some(workspace) => self.workspace_images.get(&workspace),
-            None => self.image.as_ref(),
-        };
-        let Some(image) = image else {
-            return;
-        };
-        for output in outputs {
-            if self.paintings.iter().any(|painting| {
-                painting.image == shown
-                    && painting.area == *output
-                    && painting.version == self.version
-            }) || self.painting.iter().any(|(of, area, version)| {
-                *of == shown && area == output && *version == self.version
-            }) {
+        for (index, (connector, area)) in outputs.iter().enumerate() {
+            // Outputs mirroring one another share the first one's.
+            if outputs[..index].iter().any(|(_, other)| other == area) {
                 continue;
             }
-            self.painting
-                .retain(|(of, area, _)| !(*of == shown && area == output));
-            self.painting.push((shown, *output, self.version));
-            let size = vaht_ui::Size::new(
-                Self::scaled(output.size.w, scale),
-                Self::scaled(output.size.h, scale),
-            );
-            let (image, fit, area, version) =
-                (Arc::clone(image), self.settings.fit, *output, self.version);
-            let mailbox = self.mailbox.clone();
-            let spawned = std::thread::Builder::new()
-                .name("wallpaper".to_owned())
-                .spawn(move || {
-                    let pixels = image.paint(size, fit, Self::BACKGROUND);
-                    mailbox.post("a wallpaper painted", move |state| {
-                        state.backdrop.accept_painting(Painted {
-                            image: shown,
-                            area,
-                            pixels,
-                            scale,
-                            version,
-                        });
-                        state.schedule_render();
-                    });
-                });
-            if let Err(error) = spawned {
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "the wallpaper could not be painted"
-                );
-                self.painting
-                    .retain(|(of, area, _)| !(*of == shown && area == output));
+            let (_, choice) = self.settings.shown_on(connector, Some(workspace));
+            self.show(*area, &choice);
+            self.request_painting(*area, &choice, scale);
+        }
+    }
+
+    /// Shows the painting of `choice` on the output covering `area`, if
+    /// there is one; otherwise what it shows stays.
+    fn show(&mut self, area: Rectangle<i32, Logical>, choice: &WallpaperChoice) {
+        if !self
+            .paintings
+            .iter()
+            .any(|painting| painting.area == area && painting.choice == *choice)
+        {
+            return;
+        }
+        for painting in &mut self.paintings {
+            if painting.area == area {
+                painting.is_shown = painting.choice == *choice;
             }
+        }
+    }
+
+    /// Has a thread paint `choice` for the output covering `area`, unless it
+    /// is painted or being painted, or its image is still being read.
+    fn request_painting(
+        &mut self,
+        area: Rectangle<i32, Logical>,
+        choice: &WallpaperChoice,
+        scale: f64,
+    ) {
+        let version = self.version;
+        let is_made = self.paintings.iter().any(|painting| {
+            painting.choice == *choice && painting.area == area && painting.version == version
+        });
+        let is_being_made = self
+            .painting
+            .iter()
+            .any(|(of, within, at)| of == choice && *within == area && *at == version);
+        if is_made || is_being_made {
+            return;
+        }
+        let image = match self.image_path(choice) {
+            Some(path) => match self.images.get(&path) {
+                Some(image) => image.clone(),
+                None => return,
+            },
+            None => None,
+        };
+        self.painting
+            .retain(|(of, within, _)| !(of == choice && *within == area));
+        self.painting.push((choice.clone(), area, version));
+        let size = vaht_ui::Size::new(
+            Self::scaled(area.size.w, scale),
+            Self::scaled(area.size.h, scale),
+        );
+        let mailbox = self.mailbox.clone();
+        let painted = choice.clone();
+        let spawned = std::thread::Builder::new()
+            .name("wallpaper".to_owned())
+            .spawn(move || {
+                let pixels = match &image {
+                    Some(image) => image.paint(size, painted.fit, painted.background),
+                    None => painted.background.paint(size),
+                };
+                mailbox.post("a wallpaper painted", move |state| {
+                    state.backdrop.accept_painting(Painted {
+                        choice: painted,
+                        area,
+                        pixels,
+                        scale,
+                        version,
+                    });
+                    state.schedule_render();
+                });
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the wallpaper could not be painted"
+            );
+            self.painting
+                .retain(|(of, within, _)| !(of == choice && *within == area));
         }
     }
 
@@ -387,7 +404,7 @@ impl Backdrop {
     /// output showing most of it, unless its piece is up to date.
     fn cut_piece(&mut self, window: &Window) {
         let content = window.content_area();
-        let under = Self::shown_in(&self.paintings, self.shown)
+        let under = Self::shown_in(&self.paintings)
             .filter_map(|painting| Some((painting, painting.area.intersection(content)?)))
             .max_by_key(|(_, area)| area.size.w * area.size.h);
         let Some((painting, area)) = under else {
@@ -424,37 +441,28 @@ impl Backdrop {
         }
     }
 
-    /// Returns the elements that draw the wallpaper on each output; none
-    /// without one.
+    /// Returns the elements that draw the wallpaper on each output.
     pub(crate) fn render_elements(&self, scale: Scale<f64>) -> Vec<SceneItem> {
-        Self::shown_in(&self.paintings, self.shown)
+        Self::shown_in(&self.paintings)
             .filter_map(|painting| painting.texture.item(painting.area.loc, scale, 1.0))
             .collect()
     }
 
-    /// Returns those of `paintings` of the image `shown` (a workspace's
-    /// own, or none for the settings' image).
-    fn shown_in(
-        paintings: &[Painting],
-        shown: Option<NonZeroUsize>,
-    ) -> impl Iterator<Item = &Painting> {
-        paintings
-            .iter()
-            .filter(move |painting| painting.image == shown)
+    /// Returns those of `paintings` their outputs show.
+    fn shown_in(paintings: &[Painting]) -> impl Iterator<Item = &Painting> {
+        paintings.iter().filter(|painting| painting.is_shown)
     }
 
     /// Returns the element that draws the wallpaper under `window`, if it
-    /// is pseudo-transparent and there is a wallpaper.
+    /// is pseudo-transparent and the wallpaper is painted.
     pub(crate) fn piece_element(&self, window: WindowId, scale: Scale<f64>) -> Option<SceneItem> {
         let piece = self.pieces.get(&window)?;
         piece.texture.item(piece.area.loc, scale, 1.0)
     }
 
-    /// Reads the image at `path`; none without a path, or, with a warning,
-    /// if it cannot be read.
-    fn load(path: Option<PathBuf>) -> Option<Wallpaper> {
-        let path = path?;
-        match Wallpaper::load(&path) {
+    /// Reads the image at `path`; none, with a warning, if it cannot be read.
+    fn load(path: &Path) -> Option<Wallpaper> {
+        match Wallpaper::load(path) {
             Ok(image) => Some(image),
             Err(error) => {
                 tracing::warn!(

@@ -15,7 +15,7 @@ use std::convert::Infallible;
 use std::fmt;
 use std::path::Path;
 
-use vaht_ipc::{LookChoice, LookScope};
+use vaht_ipc::{LookChoice, Scope};
 use vaht_ui::Style;
 
 use super::{
@@ -230,16 +230,16 @@ impl Config {
         settings: &Settings,
         problems: &mut Vec<ConfigProblem>,
     ) -> Looks {
-        let read = |scope: &LookScope, choice: &LookChoice| {
+        let read = |scope: &Scope, choice: &LookChoice| {
             let name = Looks::style_name(choice);
-            let key = |setting: &str| scope.key(&[setting]).join(".");
+            let key = |setting: &str| scope.look_key(&[setting]).join(".");
             // No style chosen is the default style, which is a file like any
             // other and only falls back to the copy built in.
             let style =
                 StyleFile::load(directory, name, &choice.style_options).unwrap_or_else(|error| {
                     problems.push(ConfigProblem {
                         file: format!("style {name}"),
-                        key: (*scope != LookScope::default()).then(|| key("style")),
+                        key: (*scope != Scope::default()).then(|| key("style")),
                         message: error.to_string(),
                         instead: Instead::BuiltIn,
                     });
@@ -444,7 +444,7 @@ mod tests {
             "valid, in the same table: kept"
         );
         assert!(
-            settings.wallpaper.image_path(Path::new("/etc")).is_some(),
+            settings.wallpaper.image.is_some(),
             "valid, in another table: kept"
         );
     }

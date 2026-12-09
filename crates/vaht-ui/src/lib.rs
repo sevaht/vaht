@@ -46,6 +46,9 @@ pub use text::{FontWeight, Typesetter, system_font};
 /// The pixels panels and corner arcs are painted into.
 pub use tiny_skia::Pixmap;
 #[doc(inline)]
-pub use wallpaper::{Wallpaper, WallpaperError, WallpaperFit};
+pub use wallpaper::{
+    Background, OutputWallpaper, Wallpaper, WallpaperChoice, WallpaperError, WallpaperFit,
+    Wallpapers,
+};
 #[doc(inline)]
 pub use widget::{Glyph, MarkSide, SizePolicy, Widget};

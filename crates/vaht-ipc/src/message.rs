@@ -11,7 +11,7 @@
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
 //! whole of each list it subscribed to, at once and whenever it changes.
 
-use crate::LookScope;
+use crate::Scope;
 use crate::{Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -318,7 +318,7 @@ pub struct ConfigFileStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ScopedStyleOptions {
     /// What the choice is for.
-    pub scope: LookScope,
+    pub scope: Scope,
     /// The options of its style, each with the choice in effect there.
     pub style_options: Vec<StyleOptionChoice>,
 }

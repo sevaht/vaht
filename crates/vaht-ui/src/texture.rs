@@ -107,7 +107,18 @@ pub enum ImageFit {
 }
 
 /// Which way a gradient runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Deserialize,
+    serde::Serialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
 pub enum GradientDirection {
     /// Top to bottom.
     Vertical,

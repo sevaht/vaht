@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use vaht_ipc::{Look, LookChoice, LookScope, WorkspaceNumber};
+use vaht_ipc::{Look, LookChoice, Scope, WorkspaceNumber};
 use vaht_ui::Style;
 
 /// Which of the [`Looks`]' styles; the default is every output's.
@@ -23,7 +23,7 @@ pub(crate) struct Looks {
     /// The choices the styles were read for.
     look: Look,
     /// Which style each choice of `look` is.
-    scope_to_id: BTreeMap<LookScope, LookId>,
+    scope_to_id: BTreeMap<Scope, LookId>,
     /// The workspace shown, which chrome (the taskbar, menus) is styled for;
     /// none before one is.
     shown: Option<WorkspaceNumber>,
@@ -45,7 +45,7 @@ impl Looks {
     /// Returns the first error `read` does.
     pub(crate) fn read<E>(
         look: Look,
-        mut read: impl FnMut(&LookScope, &LookChoice) -> Result<Style, E>,
+        mut read: impl FnMut(&Scope, &LookChoice) -> Result<Style, E>,
     ) -> Result<Self, E> {
         let mut styles = Vec::new();
         let mut choices: Vec<LookChoice> = Vec::new();
@@ -91,7 +91,7 @@ impl Looks {
 
     /// Returns the style of the choice made for `scope`; every output's if
     /// none was.
-    pub(crate) fn of_scope(&self, scope: &LookScope) -> &Style {
+    pub(crate) fn of_scope(&self, scope: &Scope) -> &Style {
         self.style(self.scope_to_id.get(scope).copied().unwrap_or_default())
     }
 

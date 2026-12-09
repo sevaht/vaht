@@ -20,12 +20,17 @@ pub(crate) struct StartupWallpaper {
 }
 
 impl StartupWallpaper {
-    /// Returns the `[wallpaper]` table that sets this wallpaper.
-    pub(crate) fn settings(&self) -> toml_edit::Item {
-        let mut table = toml_edit::Table::new();
+    /// Sets this wallpaper in `settings`' `[wallpaper]` table, which may hold
+    /// the workspaces' own already.
+    pub(crate) fn put_in(&self, settings: &mut toml_edit::DocumentMut) {
+        let table = settings
+            .entry("wallpaper")
+            .or_insert_with(toml_edit::table)
+            .as_table_mut()
+            .expect("settings sections are tables");
+        table.set_implicit(false);
         table.insert("image", toml_edit::value(self.image.clone()));
         table.insert("fit", toml_edit::value(self.fit));
-        toml_edit::Item::Table(table)
     }
 
     /// Returns the first wallpaper `script` sets with an image vaht can

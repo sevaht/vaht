@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use vaht_ipc::{LookScope, WorkspaceNumber};
+use vaht_ipc::{Scope, WorkspaceNumber};
 
 use crate::config::SettingChange;
 
@@ -14,7 +14,7 @@ pub(crate) struct StyleAssignment {
     /// The style's name.
     style: String,
     /// What it is for: each output named on each workspace named.
-    scopes: Vec<LookScope>,
+    scopes: Vec<Scope>,
 }
 
 impl StyleAssignment {
@@ -25,7 +25,7 @@ impl StyleAssignment {
     pub(crate) const WORKSPACE_FLAG: &str = "--workspace";
 
     /// Returns `style` given to what `scope` says.
-    pub(crate) fn new(scope: LookScope, style: String) -> Self {
+    pub(crate) fn new(scope: Scope, style: String) -> Self {
         Self {
             style,
             scopes: vec![scope],
@@ -68,7 +68,7 @@ impl StyleAssignment {
         let scopes = outputs
             .iter()
             .flat_map(|output| {
-                workspaces.iter().map(|workspace| LookScope {
+                workspaces.iter().map(|workspace| Scope {
                     output: output.clone(),
                     workspace: *workspace,
                 })
@@ -144,7 +144,7 @@ mod tests {
         let common = StyleAssignment::parse("My Style").expect("a style");
         assert_eq!(
             common.changes(),
-            [SettingChange::of_style(&LookScope::default(), "My Style")]
+            [SettingChange::of_style(&Scope::default(), "My Style")]
         );
     }
 

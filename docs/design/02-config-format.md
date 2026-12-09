@@ -173,10 +173,15 @@ submenu_delay_milliseconds = 200
 search = "item-start"           # off | item-start | anywhere
 
 [wallpaper]                     # new: native (00 §4)
+background = { solid = "#1a1a1a" }   # or { gradient = "vertical", from = "#203040", to = "black" }
 image = "~/Pictures/wallpaper/gucken/Starry_Night_by_gucken_1920x1080.png"
 fit = "fill"                    # fill | fit | center | tile | stretch
-# [wallpaper.workspaces]        # optional: a workspace's own image, by number
-# 2 = "~/Pictures/beach.png"
+# [wallpaper.workspaces.2]      # optional: a workspace's own, complete
+# image = "~/Pictures/beach.png"
+# [wallpaper.outputs.DP-2]      # optional: an output's own, and
+# background = { solid = "black" }
+# [wallpaper.outputs.DP-2.workspaces.3]   # its own on a workspace
+# image = "~/Pictures/city.png"
 
 [xwayland]
 resources = "~/.Xresources"
@@ -256,17 +261,27 @@ rest by name, so a setting never silently does nothing:
   `QT_QPA_PLATFORM=wayland;xcb`, `SDL_VIDEODRIVER=wayland,x11` and
   `_JAVA_AWT_WM_NONREPARENTING=1`, unless vaht's own environment sets
   them.
-- `[wallpaper]`: `image` (PNG, JPEG, GIF, WebP, BMP, TIFF, TGA, PNM, QOI
-  or ICO, known by its contents; `~/` is the home directory, a relative
-  path is from the configuration directory) and `fit` (`fill`, `fit`,
-  `center`, `tile`, `stretch`). It is decoded once, painted once for each
-  output, at its size, and drawn beneath everything; where it does not reach, and with no
-  image, the desktop is dark gray. `[wallpaper.workspaces]` gives
-  particular workspaces, by number, an image of their own, shown in place
-  of `image` while the workspace is (fluxland's
-  `session.screen0.workspaceN.wallpaper`, which `vaht import` converts,
-  N + 1 being the number); each image is painted for an output the first
-  time it shows there and kept, so switching workspaces paints nothing.
+- `[wallpaper]`: `background` (`{ solid = color }`, or `{ gradient =
+  direction, from = color, to = color }`, written as a style's textures
+  are; a dark gray, `#1a1a1a`, if not said), `image` (PNG, JPEG, GIF, WebP,
+  BMP, TIFF, TGA, PNM, QOI or ICO, known by its contents; `~/` is the home
+  directory, a relative path is from the configuration directory) and `fit`
+  (`fill`, `fit`, `center`, `tile`, `stretch`). The background is painted
+  for each output at its size, the image over it; it is drawn beneath
+  everything, so with no image the background is the desktop, and where an
+  image does not reach it shows. A wallpaper is decoded and painted once and
+  kept, so switching workspaces paints nothing again.
+  Each of `[wallpaper.workspaces.N]` (a workspace's number from 1),
+  `[wallpaper.outputs.CONNECTOR]` and `[wallpaper.outputs.CONNECTOR.workspaces.N]`
+  has the same three keys and is complete: what it leaves out is the
+  default, not the setting above it. The first two for an output may leave
+  all three out, for an output with wallpapers only for workspaces. An output
+  with wallpapers of its own shows its own, that of the workspace shown if
+  it has one, else its usual one; only without either does it show those
+  of every output, again the workspace's first (§10.4 says the same of
+  styles). `vaht import` converts fluxland's
+  `session.screen0.workspaceN.wallpaper` (N + 1 being the number) to
+  `[wallpaper.workspaces.N]` with an `image`.
 - `[xwayland]` `enabled` (on by default; follows a change while vaht runs):
   vaht starts Xwayland and is its window manager, and programs it starts
   find it in `DISPLAY`. Turning it off closes the X11 windows' programs'
@@ -1767,7 +1782,7 @@ ask the running vaht and the dialogs use too.
   a number or `auto`; `entry_width`; a matcher's text, yes/no/either and
   workspace) has a list to choose the way and the control for it; tables by
   name (`[input.device]`) have a section each, with a name to add one by and
-  a *Remove*; plain tables (`[wallpaper.workspaces]`) have a row each. The
+  a *Remove* (so do the wallpapers of a workspace or an output). The
   window shows settings in the order the schema declares them, which is the
   order of the fields in vaht's code (so a table lists what belongs
   together together, not alphabetically), and a `x-vaht-group` on a setting

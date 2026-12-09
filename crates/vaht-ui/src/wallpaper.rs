@@ -1,10 +1,12 @@
-//! A wallpaper: an image, decoded once, painted to fill an output.
+//! A wallpaper: a background, and an image over it.
 //!
-//! [`Wallpaper`] holds the decoded image; [`Wallpaper::paint`] scales it
-//! into a pixmap the size of an output as its [`WallpaperFit`] says, over a
-//! background color where the image does not reach. The compositor paints
-//! once per output size and draws the result as the lowest thing on the
-//! output.
+//! [`Wallpapers`] is what the settings say each output and workspace shows.
+//! [`Wallpaper`] holds a decoded image; [`Wallpaper::paint`] scales it into a
+//! pixmap the size of an output as its [`WallpaperFit`] says, over its
+//! [`Background`] where the image does not reach. The compositor paints once
+//! per output size and draws the result as the lowest thing on the output.
+
+mod choices;
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +14,8 @@ use tiny_skia::{
     FilterQuality, Pattern, Pixmap, PixmapPaint, Rect as SkiaRect, SpreadMode, Transform,
 };
 
-use crate::color::Color;
+#[doc(inline)]
+pub use self::choices::{Background, OutputWallpaper, WallpaperChoice, Wallpapers};
 use crate::geometry::Size;
 
 /// How a wallpaper fills an output.
@@ -81,9 +84,8 @@ impl Wallpaper {
     /// Returns the image painted into a pixmap of `size` as `fit` says,
     /// over `background`; none for an empty size.
     #[must_use]
-    pub fn paint(&self, size: Size, fit: WallpaperFit, background: Color) -> Option<Pixmap> {
-        let mut target = Pixmap::new(size.width, size.height)?;
-        target.fill(background.to_skia());
+    pub fn paint(&self, size: Size, fit: WallpaperFit, background: Background) -> Option<Pixmap> {
+        let mut target = background.paint(size)?;
         #[expect(
             clippy::cast_precision_loss,
             reason = "output and image sizes are far below 2^24, where f32 stays exact"
@@ -160,6 +162,7 @@ pub enum WallpaperError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::color::Color;
 
     /// A 4 by 2 image: its left half red, its right half blue.
     fn halves() -> Wallpaper {
@@ -184,7 +187,11 @@ mod tests {
     fn fill_covers_the_output_cutting_the_overflow_evenly() {
         // A 4:2 image on a square: scaled to the height, its sides cut.
         let painted = halves()
-            .paint(Size::new(40, 40), WallpaperFit::Fill, Color::BLACK)
+            .paint(
+                Size::new(40, 40),
+                WallpaperFit::Fill,
+                Background::Solid(Color::BLACK),
+            )
             .expect("painted");
         assert_eq!(at(&painted, 2, 20), (255, 0, 0));
         assert_eq!(at(&painted, 37, 20), (0, 0, 255));
@@ -194,7 +201,11 @@ mod tests {
     #[test]
     fn fit_leaves_the_background_beside_the_image() {
         let painted = halves()
-            .paint(Size::new(40, 40), WallpaperFit::Fit, Color::BLACK)
+            .paint(
+                Size::new(40, 40),
+                WallpaperFit::Fit,
+                Background::Solid(Color::BLACK),
+            )
             .expect("painted");
         assert_eq!(at(&painted, 20, 2), (0, 0, 0), "above the image");
         assert_eq!(at(&painted, 5, 20), (255, 0, 0));
@@ -204,13 +215,21 @@ mod tests {
     fn center_and_tile_keep_the_image_size() {
         let wallpaper = halves();
         let centered = wallpaper
-            .paint(Size::new(8, 4), WallpaperFit::Center, Color::BLACK)
+            .paint(
+                Size::new(8, 4),
+                WallpaperFit::Center,
+                Background::Solid(Color::BLACK),
+            )
             .expect("painted");
         assert_eq!(at(&centered, 0, 0), (0, 0, 0));
         assert_eq!(at(&centered, 2, 1), (255, 0, 0));
         assert_eq!(at(&centered, 5, 2), (0, 0, 255));
         let tiled = wallpaper
-            .paint(Size::new(8, 4), WallpaperFit::Tile, Color::BLACK)
+            .paint(
+                Size::new(8, 4),
+                WallpaperFit::Tile,
+                Background::Solid(Color::BLACK),
+            )
             .expect("painted");
         assert_eq!(at(&tiled, 4, 3), (255, 0, 0), "the second tile");
         assert_eq!(at(&tiled, 7, 3), (0, 0, 255));
@@ -219,7 +238,11 @@ mod tests {
     #[test]
     fn stretch_takes_the_outputs_shape() {
         let painted = halves()
-            .paint(Size::new(10, 40), WallpaperFit::Stretch, Color::BLACK)
+            .paint(
+                Size::new(10, 40),
+                WallpaperFit::Stretch,
+                Background::Solid(Color::BLACK),
+            )
             .expect("painted");
         assert_eq!(at(&painted, 1, 39), (255, 0, 0));
         assert_eq!(at(&painted, 9, 0), (0, 0, 255));

@@ -13,13 +13,13 @@ mod logging;
 mod taskbar;
 
 use std::collections::BTreeMap;
-use std::num::{NonZeroU32, NonZeroUsize};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Size};
 use vaht_ipc::{Look, LookChoice, OutputLook, WorkspaceNumber};
-use vaht_ui::WallpaperFit;
+use vaht_ui::Wallpapers;
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{
@@ -62,8 +62,8 @@ pub(crate) struct Settings {
     pub(crate) taskbar: TaskbarSettings,
     /// How windows behave and look.
     pub(crate) windows: WindowSettings,
-    /// How the wallpaper is fitted to an output.
-    pub(crate) wallpaper: WallpaperSettings,
+    /// The wallpapers.
+    pub(crate) wallpaper: Wallpapers,
     /// Whether and how strongly what is behind windows asking for it is
     /// blurred.
     pub(crate) blur: BlurSettings,
@@ -532,65 +532,6 @@ impl Default for MenuSettings {
     }
 }
 
-/// The wallpaper.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
-)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct WallpaperSettings {
-    /// The image (any common format), as written: `~/` is the home directory, and a
-    /// relative path is from the configuration directory. None for no
-    /// wallpaper.
-    image: Option<String>,
-    /// How it fills the output.
-    pub(crate) fit: WallpaperFit,
-    /// Images of particular workspaces, by number from 1, in place of
-    /// `image` while they are shown (fluxland's
-    /// `session.screen0.workspaceN.wallpaper`).
-    #[serde(deserialize_with = "WallpaperSettings::deserialize_workspaces")]
-    workspaces: BTreeMap<NonZeroUsize, String>,
-}
-
-impl WallpaperSettings {
-    /// Returns the image's path, `~/` read as the home directory and a
-    /// relative path taken from `config_directory`; none without an image,
-    /// or with `~/` and no home.
-    pub(crate) fn image_path(&self, config_directory: &Path) -> Option<PathBuf> {
-        file_path(self.image.as_deref()?, config_directory)
-    }
-
-    /// Returns the path of the image workspace `number` shows in place of
-    /// `image`, read as [`Self::image_path`] reads it, and each such
-    /// workspace's number.
-    pub(crate) fn workspace_image_paths<'settings>(
-        &'settings self,
-        config_directory: &'settings Path,
-    ) -> impl Iterator<Item = (NonZeroUsize, Option<PathBuf>)> + 'settings {
-        self.workspaces
-            .iter()
-            .map(|(number, image)| (*number, file_path(image, config_directory)))
-    }
-
-    /// Reads `[wallpaper.workspaces]`, whose keys are workspace numbers
-    /// from 1.
-    fn deserialize_workspaces<'de, D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<BTreeMap<NonZeroUsize, String>, D::Error> {
-        let written: BTreeMap<String, String> = serde::Deserialize::deserialize(deserializer)?;
-        written
-            .into_iter()
-            .map(|(number, image)| {
-                let number = number.parse().map_err(|_not_a_number| {
-                    serde::de::Error::custom(format!(
-                        "[wallpaper.workspaces] names workspaces by number from 1, not `{number}`"
-                    ))
-                })?;
-                Ok((number, image))
-            })
-            .collect()
-    }
-}
-
 /// vaht's IPC socket.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
@@ -771,7 +712,7 @@ impl schemars::JsonSchema for XResources {
 /// Returns the file `path` a setting names: `~/` read as the home
 /// directory, and a relative path taken from `config_directory`; none for
 /// `~/` with no home.
-pub(super) fn file_path(path: &str, config_directory: &Path) -> Option<PathBuf> {
+pub(crate) fn file_path(path: &str, config_directory: &Path) -> Option<PathBuf> {
     match path.strip_prefix("~/") {
         Some(rest) => Some(PathBuf::from(std::env::var_os("HOME")?).join(rest)),
         None => Some(config_directory.join(path)),
@@ -841,22 +782,17 @@ mod tests {
     }
 
     #[test]
-    fn a_wallpaper_is_found_from_home_or_the_configuration_directory() {
-        let parsed: Settings =
-            toml::from_str("[wallpaper]\nimage = \"~/sky.png\"\nfit = \"tile\"\n").expect("valid");
-        let home = std::env::var_os("HOME").expect("tests run with a home");
+    fn a_files_path_is_from_home_or_the_configuration_directory() {
         let config = Path::new("/etc/vaht");
+        let home = std::env::var_os("HOME").expect("a home directory");
         assert_eq!(
-            parsed.wallpaper.image_path(config),
+            file_path("~/sky.png", config),
             Some(PathBuf::from(home).join("sky.png"))
         );
-        let relative: Settings =
-            toml::from_str("[wallpaper]\nimage = \"sky.png\"\n").expect("valid");
         assert_eq!(
-            relative.wallpaper.image_path(config),
+            file_path("sky.png", config),
             Some(PathBuf::from("/etc/vaht/sky.png"))
         );
-        assert_eq!(parsed.wallpaper.fit, WallpaperFit::Tile);
     }
 
     #[test]

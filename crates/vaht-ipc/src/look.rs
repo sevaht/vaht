@@ -4,18 +4,14 @@
 //! A [`LookChoice`] is one style and its options. A [`Look`] is a whole
 //! look: the choice every output has on every workspace, and those particular
 //! workspaces, outputs ([`OutputLook`]) and workspaces of an output have in
-//! its place, each of them a [`LookScope`].
-//!
-//! An output with a choice of its own shows its own: for the workspace shown
-//! if it has one for it, else its usual one. Only where it has neither does
-//! it show every output's, again the workspace's first.
+//! its place, each of them a [`Scope`], which also says which an output shows.
 
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::WorkspaceNumber;
+use crate::{Scope, WorkspaceNumber};
 
 /// A style and the choices of its options.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -70,52 +66,6 @@ impl From<LookChoice> for OutputLook {
     }
 }
 
-/// Where a choice of look applies: every output or one, on every workspace or
-/// one. The default is every output on every workspace.
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(deny_unknown_fields)]
-pub struct LookScope {
-    /// The connector of the one output.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<String>,
-    /// The one workspace.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub workspace: Option<WorkspaceNumber>,
-}
-
-impl LookScope {
-    /// Returns the output `connector`, on every workspace.
-    #[must_use]
-    pub fn output(connector: &str) -> Self {
-        Self {
-            output: Some(connector.to_owned()),
-            workspace: None,
-        }
-    }
-
-    /// Returns the setting's key, as its parts, `rest` being its parts within
-    /// a look's choice (`["style"]`); with none, the key of the whole choice.
-    #[must_use]
-    pub fn key(&self, rest: &[&str]) -> Vec<String> {
-        let workspace = self.workspace.map(|number| number.to_string());
-        let table = match (&self.output, &workspace) {
-            (None, None) => Vec::new(),
-            (None, Some(number)) => vec!["workspace_styles", number],
-            (Some(connector), None) => vec!["outputs", connector],
-            (Some(connector), Some(number)) => {
-                vec!["outputs", connector, "workspaces", number]
-            }
-        };
-        table
-            .into_iter()
-            .chain(rest.iter().copied())
-            .map(str::to_owned)
-            .collect()
-    }
-}
-
 /// What every output looks like.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -153,49 +103,26 @@ impl Look {
         &self,
         connector: &str,
         workspace: Option<WorkspaceNumber>,
-    ) -> (LookScope, LookChoice) {
-        let at = |output: Option<&str>, workspace| LookScope {
-            output: output.map(str::to_owned),
+    ) -> (Scope, LookChoice) {
+        let own = self
+            .outputs
+            .get(connector)
+            .map(|own| (own.usual(), &own.workspaces));
+        Scope::shown(
+            connector,
             workspace,
-        };
-        if let Some(own) = self.outputs.get(connector) {
-            if let Some(choice) = workspace.and_then(|number| own.workspaces.get(&number)) {
-                return (at(Some(connector), workspace), choice.clone());
-            }
-            if let Some(usual) = own.usual() {
-                return (at(Some(connector), None), usual);
-            }
-        }
-        match workspace.and_then(|number| self.workspace_styles.get(&number)) {
-            Some(choice) => (at(None, workspace), choice.clone()),
-            None => (LookScope::default(), self.common()),
-        }
+            own,
+            (self.common(), &self.workspace_styles),
+        )
     }
 
     /// Returns every choice made and its scope, the common one first.
-    pub fn choices(&self) -> impl Iterator<Item = (LookScope, LookChoice)> + '_ {
-        let common = (LookScope::default(), self.common());
-        let workspaces = self.workspace_styles.iter().map(|(number, choice)| {
-            let scope = LookScope {
-                output: None,
-                workspace: Some(*number),
-            };
-            (scope, choice.clone())
-        });
+    pub fn choices(&self) -> impl Iterator<Item = (Scope, LookChoice)> + '_ {
+        let common = Scope::choices(None, Some(self.common()), &self.workspace_styles);
         let outputs = self.outputs.iter().flat_map(|(connector, own)| {
-            let usual = own
-                .usual()
-                .map(|choice| (LookScope::output(connector), choice));
-            let particular = own.workspaces.iter().map(|(number, choice)| {
-                let scope = LookScope {
-                    output: Some(connector.clone()),
-                    workspace: Some(*number),
-                };
-                (scope, choice.clone())
-            });
-            usual.into_iter().chain(particular)
+            Scope::choices(Some(connector), own.usual(), &own.workspaces)
         });
-        std::iter::once(common).chain(workspaces).chain(outputs)
+        common.chain(outputs)
     }
 
     /// Returns every workspace some choice is for.

@@ -292,7 +292,7 @@ impl InitFile {
 
     /// Fluxland's wallpapers of particular workspaces:
     /// `session.screen0.workspaceN.wallpaper`, N counting from 0, become
-    /// `[wallpaper.workspaces]`, counting from 1. A relative path is
+    /// `[wallpaper.workspaces.N]`, counting from 1. A relative path is
     /// fluxland's, from its configuration directory, so it becomes
     /// absolute.
     fn convert_workspace_wallpapers(&mut self, report: &mut Report) {
@@ -317,7 +317,10 @@ impl InitFile {
             };
             let path = self.absolute(&resource.value);
             let number = (index + 1).to_string();
-            self.set(&["wallpaper", "workspaces", &number], Value::from(path));
+            self.set(
+                &["wallpaper", "workspaces", &number, "image"],
+                Value::from(path),
+            );
         }
     }
 
@@ -1285,7 +1288,8 @@ session.screen0.toolbar.widthPercent:\t80
         .settings;
         assert_eq!(
             document.to_string(),
-            "[wallpaper.workspaces]\n1 = \"~/a.png\"\n3 = \"/home/me/.config/fluxland/b.png\"\n"
+            "[wallpaper.workspaces.1]\nimage = \"~/a.png\"\n\n\
+             [wallpaper.workspaces.3]\nimage = \"/home/me/.config/fluxland/b.png\"\n"
         );
         assert!(report.notes().is_empty(), "{report}");
     }

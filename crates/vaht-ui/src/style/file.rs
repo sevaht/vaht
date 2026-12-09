@@ -492,13 +492,6 @@ impl<'de> DeserializeSeed<'de> for PatchSeed<'_> {
     }
 }
 
-impl<'de> serde::Deserialize<'de> for Color {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        text.parse().map_err(de::Error::custom)
-    }
-}
-
 /// A table of button pictures: each glyph's name and its image file.
 struct GlyphImagesSeed<'directory>(Context<'directory>);
 
@@ -665,7 +658,7 @@ struct TextureFile {
     /// One color.
     solid: Option<Color>,
     /// The direction of a gradient.
-    gradient: Option<GradientName>,
+    gradient: Option<GradientDirection>,
     /// A gradient's first color.
     from: Option<Color>,
     /// A gradient's last color.
@@ -690,7 +683,7 @@ impl TextureFile {
         match (self.solid, self.gradient, self.from, self.to, self.image) {
             (Some(color), None, None, None, None) => Ok(Texture::solid(color).with_bevel(bevel)),
             (None, Some(direction), Some(from), Some(to), None) => {
-                Ok(Texture::gradient(direction.into_direction(), from, to).with_bevel(bevel))
+                Ok(Texture::gradient(direction, from, to).with_bevel(bevel))
             }
             (None, None, None, None, Some(name)) => Ok(Texture::image(images.load(&name)?, fit)),
             _ => Err(
@@ -770,32 +763,6 @@ impl SideName {
         match self {
             Self::Left => MarkSide::Left,
             Self::Right => MarkSide::Right,
-        }
-    }
-}
-
-/// A gradient's direction as written.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum GradientName {
-    /// Top to bottom.
-    Vertical,
-    /// Left to right.
-    Horizontal,
-    /// Top-left to bottom-right.
-    Diagonal,
-    /// Top-right to bottom-left.
-    CrossDiagonal,
-}
-
-impl GradientName {
-    /// Returns the direction.
-    const fn into_direction(self) -> GradientDirection {
-        match self {
-            Self::Vertical => GradientDirection::Vertical,
-            Self::Horizontal => GradientDirection::Horizontal,
-            Self::Diagonal => GradientDirection::Diagonal,
-            Self::CrossDiagonal => GradientDirection::CrossDiagonal,
         }
     }
 }

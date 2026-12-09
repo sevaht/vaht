@@ -105,7 +105,7 @@ fn set_alpha_makes_a_window_translucent_and_nothing_restores_it() {
 fn a_workspace_with_its_own_image_shows_it_while_shown() {
     const BEACH: [u8; 3] = [0xe0, 0xc0, 0x80];
     let settings = "[wallpaper]\nimage = \"sky.png\"\nfit = \"tile\"\n\
-                    [wallpaper.workspaces]\n2 = \"beach.png\"\n";
+                    [wallpaper.workspaces.2]\nimage = \"beach.png\"\nfit = \"tile\"\n";
     let vaht = HeadlessVaht::start_with_files(
         Path::new(EXECUTABLE),
         &[
@@ -116,18 +116,10 @@ fn a_workspace_with_its_own_image_shows_it_while_shown() {
         &[],
     );
     let mut client = TestClient::connect(vaht.socket());
-    let run = |command: &str| {
-        let output = std::process::Command::new(EXECUTABLE)
-            .args(["run", command])
-            .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-            .output()
-            .expect("vaht runs");
-        assert!(output.status.success(), "{output:?}");
-    };
     assert_eq!(client.screenshot().rgb(5, 300), SKY);
-    run("workspace 2");
+    run(&vaht, "workspace 2");
     assert_eq!(client.screenshot().rgb(5, 300), BEACH, "its own image");
-    run("workspace 3");
+    run(&vaht, "workspace 3");
     assert_eq!(client.screenshot().rgb(5, 300), SKY, "the settings' image");
 }
 
@@ -159,4 +151,74 @@ fn a_translucent_taskbar_shows_the_wallpaper_through() {
             "half of the wallpaper: {half:?}"
         );
     }
+}
+
+#[test]
+fn a_background_of_a_color_or_a_gradient_shows_where_there_is_no_image() {
+    let settings = "[wallpaper]\nbackground = { solid = \"#102030\" }\n\
+                    [wallpaper.workspaces.2]\n\
+                    background = { gradient = \"horizontal\", from = \"#000000\", to = \"#ff0000\" }\n";
+    let vaht = HeadlessVaht::start_with_files(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", settings.as_bytes())],
+        &[],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    let screenshot = client.screenshot();
+    assert_eq!(screenshot.rgb(5, 300), [0x10, 0x20, 0x30]);
+    assert_eq!(screenshot.rgb(1900, 300), [0x10, 0x20, 0x30]);
+    run(&vaht, "workspace 2");
+    let screenshot = client.screenshot();
+    assert!(
+        screenshot.rgb(5, 300)[0] < 8,
+        "{:?}",
+        screenshot.rgb(5, 300)
+    );
+    assert!(
+        screenshot.rgb(1900, 300)[0] > 240,
+        "{:?}",
+        screenshot.rgb(1900, 300)
+    );
+}
+
+#[test]
+fn an_output_with_a_wallpaper_of_its_own_shows_it_before_every_outputs_and_before_a_workspaces() {
+    const OWN: [u8; 3] = [0x20, 0x40, 0xc0];
+    const OWN_THIRD: [u8; 3] = [0xc0, 0x20, 0x40];
+    let settings = "[wallpaper]\nbackground = { solid = \"#102030\" }\n\
+                    [wallpaper.workspaces.2]\nbackground = { solid = \"#304050\" }\n\
+                    [wallpaper.outputs.HEADLESS-2]\nbackground = { solid = \"#2040c0\" }\n\
+                    [wallpaper.outputs.HEADLESS-2.workspaces.3]\n\
+                    background = { solid = \"#c02040\" }\n";
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[("settings.toml", settings.as_bytes())],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    let colors = |client: &mut TestClient| {
+        [
+            client.screenshot_of("HEADLESS-1").rgb(5, 300),
+            client.screenshot_of("HEADLESS-2").rgb(5, 300),
+        ]
+    };
+    assert_eq!(colors(&mut client), [[0x10, 0x20, 0x30], OWN]);
+    run(&vaht, "workspace 2");
+    assert_eq!(
+        colors(&mut client),
+        [[0x30, 0x40, 0x50], OWN],
+        "the workspace's for the one without its own, the output's usual for the other"
+    );
+    run(&vaht, "workspace 3");
+    assert_eq!(colors(&mut client), [[0x10, 0x20, 0x30], OWN_THIRD]);
+}
+
+/// Runs the vaht command `command` against `vaht`.
+fn run(vaht: &HeadlessVaht, command: &str) {
+    let output = std::process::Command::new(EXECUTABLE)
+        .args(["run", command])
+        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
+        .output()
+        .expect("vaht runs");
+    assert!(output.status.success(), "{output:?}");
 }

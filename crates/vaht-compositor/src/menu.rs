@@ -901,7 +901,7 @@ fn to_i32(extent: u32) -> i32 {
 mod tests {
     use crate::config::StyleAssignment;
     use smithay::utils::Rectangle;
-    use vaht_ipc::LookScope;
+    use vaht_ipc::Scope;
 
     use super::*;
 
@@ -1154,7 +1154,7 @@ mod tests {
         let (style, mut typesetter) = style();
         for (action, stays_open) in [
             (
-                Action::SetStyle(StyleAssignment::new(LookScope::default(), "a".to_owned())),
+                Action::SetStyle(StyleAssignment::new(Scope::default(), "a".to_owned())),
                 true,
             ),
             (Action::Reload, false),

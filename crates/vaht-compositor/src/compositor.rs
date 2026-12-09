@@ -1319,8 +1319,13 @@ impl Compositor {
         self.config_state
             .banner
             .prepare(&output_areas, &mut self.typesetter);
+        let wallpapered: Vec<_> = self
+            .outputs
+            .iter()
+            .map(|output| (output.name(), Outputs::geometry(output)))
+            .collect();
         self.backdrop
-            .prepare(&output_areas, &self.window_manager, self.typesetter.scale());
+            .prepare(&wallpapered, &self.window_manager, self.typesetter.scale());
         let outline = self.window_manager.outline();
         let outline_look = outline.map(|area| self.look_at(area.loc.to_f64()));
         self.outline.update(
