@@ -7,7 +7,8 @@ use std::sync::mpsc;
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{
-    Background, Color, GradientDirection, Scope, WallpaperChoice, WallpaperFit, WorkspaceNumber,
+    Background, Color, GradientDirection, ProfileEdit, Scope, WallpaperChoice, WallpaperFit,
+    WorkspaceNumber,
 };
 use vaht_settings_model::outputs::Arrangement;
 
@@ -566,11 +567,21 @@ impl<L: Link> WallpaperApp<L> {
             }
             Status::Ready | Status::Disconnected(_) => {}
         }
-        if let Some(profile) = &self.reading.profile {
+        if let Some(profile) = self.reading.profile.clone() {
             ui.weak(format!(
                 "The output profile \"{profile}\" sets the wallpapers while it is in use, so \
-                 changes here last only until it is left. Its own are set in the Outputs window."
+                 changes here last only until it is left, unless they are saved into it."
             ));
+            if ui
+                .button(format!("Save into profile \"{profile}\""))
+                .on_hover_text("Makes the profile carry the wallpapers shown here")
+                .clicked()
+            {
+                self.send(Command::EditProfile(ProfileEdit::SetWallpaper {
+                    name: profile,
+                    wallpaper: Box::new(self.reading.wallpapers.clone()),
+                }));
+            }
         }
         ui.horizontal(|ui| {
             let has_changes = self.reading.has_changes;

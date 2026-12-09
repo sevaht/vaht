@@ -1277,3 +1277,40 @@ fn a_profiles_wallpapers_replace_the_settings_while_it_is_in_use_and_are_never_s
         "the settings' again, the change gone with the profile"
     );
 }
+
+#[test]
+fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
+    let profile = "[[profile]]\nname = \"tv\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+                   wallpaper = { background = { solid = \"#2040c0\" } }\n";
+    let (vaht, mut client) = start_with("", profile);
+    let color = |client: &mut TestClient| client.screenshot().rgb(5, 300);
+    let apply = Request::ApplyProfile {
+        name: "tv".to_owned(),
+        revert_after_seconds: Some(600),
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    let red: vaht_ipc::Wallpapers =
+        serde_json::from_value(serde_json::json!({ "background": { "solid": "#ff0000" } }))
+            .expect("wallpapers");
+    let save = Request::EditProfiles {
+        edit: ProfileEdit::SetWallpaper {
+            name: "tv".to_owned(),
+            wallpaper: Box::new(red),
+        },
+    };
+    assert_eq!(ask(&vaht, &save), Reply::Done {});
+    assert_eq!(color(&mut client), [0xff, 0x00, 0x00], "at once");
+    let written = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
+        .expect("outputs.toml is there");
+    assert!(
+        written.contains("#ff0000") && !written.contains("#2040c0"),
+        "{written}"
+    );
+    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(color(&mut client), [0xff, 0x00, 0x00], "used again");
+    let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("settings.toml is there");
+    assert!(!settings.contains("#ff0000"), "{settings}");
+}

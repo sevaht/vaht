@@ -627,7 +627,11 @@ mod tests {
             .iter()
             .filter_map(|command| match command {
                 Command::Edit(edits) => Some(edits.clone()),
-                Command::Reload | Command::Save | Command::Revert | Command::Run(_) => None,
+                Command::Reload
+                | Command::Save
+                | Command::Revert
+                | Command::Run(_)
+                | Command::EditProfile(_) => None,
             })
             .flatten()
             .collect()

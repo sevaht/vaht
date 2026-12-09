@@ -1111,7 +1111,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   picture follows) and last until **Save**, which writes `settings.toml`, or
   **Revert**. While an output profile that carries wallpapers is in use, its
   wallpapers are what the window edits, a note says so, and the changes last
-  only until the profile is left.
+  only until the profile is left, unless **Save into profile** writes the
+  wallpapers shown (every output's and workspace's) into the profile, the rest of
+  it staying as it is (`edit-profiles` `set-wallpaper`).
 - **Over IPC (built).** `profiles` describes them, and the look and
   wallpapers the outputs have now (`current_look`, `current_wallpaper`); `apply-profile` and
   `arrange-outputs` take `revert_after_seconds`, kept with `keep-outputs` and

@@ -201,6 +201,9 @@ impl Compositor {
             ProfileEdit::SetFields { name, fields } => {
                 source.edit_profiles(|profiles| profiles.set_fields(&name, &fields))?;
             }
+            ProfileEdit::SetWallpaper { name, wallpaper } => {
+                source.edit_profiles(|profiles| profiles.set_wallpaper(&name, &wallpaper))?;
+            }
             ProfileEdit::Rename { from, to } => {
                 let to = to.trim();
                 source.edit_profiles(|profiles| profiles.rename(&from, to))?;

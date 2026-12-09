@@ -9,8 +9,8 @@ use std::thread;
 
 use serde_json::Value;
 use vaht_ipc::{
-    Client, ClientError, ConfigEdit, ConfigFile, EventKind, Reply, Request, ScopedStyleOptions,
-    StyleOptionChoice,
+    Client, ClientError, ConfigEdit, ConfigFile, EventKind, ProfileEdit, Reply, Request,
+    ScopedStyleOptions, StyleOptionChoice,
 };
 
 /// What the window asks of vaht.
@@ -26,6 +26,8 @@ pub enum Command {
     Revert,
     /// Run this command in vaht, written as a binding writes one.
     Run(String),
+    /// Change what an output profile says.
+    EditProfile(ProfileEdit),
 }
 
 /// Carries out `command` in vaht: what the windows that edit the settings
@@ -41,6 +43,7 @@ pub(crate) fn carry_out(client: &mut Client, command: &Command) -> Result<(), St
         Command::Revert => client.request(&Request::ConfigRevert {
             file: ConfigFile::Settings,
         }),
+        Command::EditProfile(edit) => client.request(&Request::EditProfiles { edit: edit.clone() }),
         Command::Run(command) => client.request(&Request::Run {
             command: command.clone(),
             window: None,

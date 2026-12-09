@@ -102,7 +102,11 @@ fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
         .iter()
         .filter_map(|command| match command {
             Command::Edit(edits) => Some(edits.clone()),
-            Command::Reload | Command::Save | Command::Revert | Command::Run(_) => None,
+            Command::Reload
+            | Command::Save
+            | Command::Revert
+            | Command::Run(_)
+            | Command::EditProfile(_) => None,
         })
         .flatten()
         .collect()
@@ -285,4 +289,39 @@ fn a_refused_change_and_a_lost_line_are_shown() {
         .push_back(Update::Disconnected("vaht ended".to_owned()));
     harness.run();
     harness.get_by_label("vaht cannot be reached");
+}
+
+#[test]
+fn the_wallpapers_shown_are_saved_into_the_profile_in_use() {
+    let (mut app, link) = window(&json!({ "background": { "solid": "#ff0000" } }));
+    let mut harness = harness_of(&mut app);
+    assert!(
+        harness.query_by_label("Save into profile \"tv\"").is_none(),
+        "no profile sets the wallpapers"
+    );
+    link.to_tell
+        .borrow_mut()
+        .push_back(Update::Reading(Box::new(Reading {
+            wallpapers: serde_json::from_value(json!({ "background": { "solid": "#ff0000" } }))
+                .expect("valid"),
+            profile: Some("tv".to_owned()),
+            outputs: vec![output("HDMI-A-1", 0)],
+            ..Reading::default()
+        })));
+    harness.run();
+    harness.get_by_label("Save into profile \"tv\"").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let [Command::EditProfile(ProfileEdit::SetWallpaper { name, wallpaper })] = sent.as_slice()
+    else {
+        panic!("one edit of a profile: {sent:?}");
+    };
+    assert_eq!(name, "tv");
+    assert_eq!(
+        serde_json::to_value(wallpaper).expect("json"),
+        serde_json::to_value::<vaht_ipc::Wallpapers>(
+            serde_json::from_value(json!({ "background": { "solid": "#ff0000" } })).expect("v")
+        )
+        .expect("json")
+    );
 }

@@ -153,6 +153,14 @@ pub enum ProfileEdit {
         /// What it says from now on.
         fields: ProfileFields,
     },
+    /// Makes the profile `name` carry these wallpapers, and nothing else of
+    /// it changes.
+    SetWallpaper {
+        /// The profile's name.
+        name: String,
+        /// The wallpapers it carries from now on.
+        wallpaper: Box<Wallpapers>,
+    },
     /// Gives the profile `from` the name `to`.
     Rename {
         /// Its name now.
