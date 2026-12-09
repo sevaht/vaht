@@ -263,6 +263,7 @@ impl Compositor {
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
                 current_look: self.config.settings.whole_look(),
+                current_wallpaper: Box::new(self.config.settings.wallpaper.clone()),
             },
             Request::ApplyProfile {
                 name,

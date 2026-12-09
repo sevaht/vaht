@@ -11,18 +11,22 @@
 //! in [`SOCKET_VARIABLE`].
 
 mod client;
+mod color;
 mod config_path;
 mod look;
 mod message;
 mod output_setup;
 mod scope;
+mod wallpaper;
 mod workspace_number;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 pub use client::{Client, ClientError};
+pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};
+#[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
@@ -33,6 +37,10 @@ pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,
 };
 pub use scope::Scope;
+#[doc(inline)]
+pub use wallpaper::{
+    Background, GradientDirection, OutputWallpaper, WallpaperChoice, WallpaperFit, Wallpapers,
+};
 pub use workspace_number::{NotAWorkspaceNumber, WorkspaceNumber};
 
 /// Returns what to call a style option's choice for people: its name with

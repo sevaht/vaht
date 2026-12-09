@@ -4653,12 +4653,14 @@ dependencies = [
 name = "vaht-ipc"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "rstest",
  "schemars",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
@@ -4712,7 +4714,6 @@ dependencies = [
  "proptest",
  "resvg",
  "rstest",
- "schemars",
  "serde",
  "strum",
  "tempfile",

@@ -6,7 +6,7 @@
 //! applied by name or by cycling, or by itself when the outputs its
 //! `when_connected` lists are there; the hooks are told.
 
-use vaht_ipc::{Look, ProfileDescription, ProfileFields};
+use vaht_ipc::{Look, ProfileDescription, ProfileFields, Wallpapers};
 
 use super::{OutputEntry, OutputIdentity, OutputMatcher};
 
@@ -40,6 +40,9 @@ pub(crate) struct OutputProfile {
     /// settings say.
     #[serde(default)]
     look: Option<Look>,
+    /// The wallpapers while it is in use, in place of the settings'.
+    #[serde(default)]
+    wallpaper: Option<Wallpapers>,
 }
 
 /// `outputs.toml`'s `[hooks]`: commands run when outputs change, each
@@ -100,6 +103,7 @@ impl OutputProfile {
                 is_automatic: !self.when_connected.is_empty(),
                 audio: self.audio.clone(),
                 look: self.look.clone(),
+                wallpaper: self.wallpaper.clone().map(Box::new),
             },
             connections,
             missing,
@@ -110,6 +114,11 @@ impl OutputProfile {
     /// Returns how the outputs look while it is in use, if it says.
     pub(crate) const fn look(&self) -> Option<&Look> {
         self.look.as_ref()
+    }
+
+    /// Returns the wallpapers while it is in use, if it says.
+    pub(crate) const fn wallpaper(&self) -> Option<&Wallpapers> {
+        self.wallpaper.as_ref()
     }
 
     /// Returns whether it prefers any audio sink.

@@ -1015,6 +1015,7 @@ outputs = [
 # outputs not listed are turned off while this profile is applied
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
 look = { style = "default" }          # the style while it is in use (§10.4)
+wallpaper = { image = "~/tv.png" }    # the wallpapers while it is in use (§4, `[wallpaper]`)
 
 lid_closed = "disconnect"    # or "ignore": what a closed laptop lid does to its screen
 
@@ -1089,7 +1090,7 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `save-profile <name>` writes the outputs as they are now as
   `[[profile]] name`: in place of the profile of that name, else after the
   others, the rest of the file and its comments untouched; a profile saved over
-  keeps its `audio`, `cycle` and `look`. A new profile's `when_connected` is every
+  keeps its `audio`, `cycle`, `look` and `wallpaper`. A new profile's `when_connected` is every
   output connected now (so it applies itself when that same set is), its
   `outputs` the ones on with their mode, position, scale and rotation (and the
   `vrr` and HDR settings of the entry they followed), the others off, and its
@@ -1453,6 +1454,15 @@ Style changes made while such a profile is in use (menu, settings window,
 `set-setting`) last until it is left: `save-settings` does not write them, and
 only the Outputs window's **Update to current** keeps them, in the profile.
 Going back from a tried profile takes its look back too.
+
+A profile may likewise carry `wallpaper`, written as `[wallpaper]` is, which
+replaces all of the settings' wallpapers (every output's, and each output's and
+workspace's) while it is in use. A profile may carry a look, wallpapers, both or
+neither; each part it carries is laid over the settings and each it does not is
+the settings' own, so a change of a part it does not carry is an ordinary change
+that `save-settings` writes. The Outputs window has a "Wallpaper:" line beside
+the "Style:" one, with **Use current wallpaper**, **Update to current
+wallpaper** and **Remove wallpaper**.
 
 Each distinct choice is read once, when the configuration is applied
 (`config/looks.rs`); each output's area on each workspace carries its look's

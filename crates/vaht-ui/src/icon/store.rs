@@ -756,6 +756,7 @@ mod tests {
 
     use super::*;
     use crate::Color;
+    use crate::color::ToSkia;
 
     /// A data directory to fill.
     struct DataDirectory(tempfile::TempDir);

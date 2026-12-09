@@ -182,6 +182,7 @@ impl OutputsWindow {
             is_automatic: true,
             audio: Vec::new(),
             look: None,
+            wallpaper: None,
         }
     }
 

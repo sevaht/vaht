@@ -65,6 +65,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
             is_automatic: false,
             audio: audio.iter().map(|&pattern| pattern.to_owned()).collect(),
             look: None,
+            wallpaper: None,
         },
         connections: vec!["DP-2".to_owned()],
         missing: Vec::new(),
@@ -80,6 +81,8 @@ fn window() -> (OutputsApp<FakeLink>, FakeLink) {
             style: Some("dark".to_owned()),
             ..Look::default()
         },
+        current_wallpaper: serde_json::from_value(serde_json::json!({ "image": "~/sky.png" }))
+            .expect("valid"),
         outputs: vec![output("HDMI-A-1", 0), output("DP-2", 1920)],
         profiles: vec![
             profile("office", true, &["alsa_output\\.pci-", "bluez"]),
@@ -168,16 +171,42 @@ fn escape_goes_back_from_what_was_tried() {
 }
 
 #[test]
+fn a_profile_is_given_the_current_wallpapers_and_has_them_taken_away_again() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Wallpaper: not changed");
+    harness.get_by_label("Use current wallpaper").click();
+    harness.run();
+    harness.get_by_label("Wallpaper: #1a1a1a, sky.png");
+    harness.get_by_label("Remove wallpaper").click();
+    harness.run();
+    harness.get_by_label("Use current wallpaper").click();
+    harness.run();
+    harness.get_by_label("Save to \"office\"").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let image = fields
+        .wallpaper
+        .as_ref()
+        .and_then(|wallpaper| wallpaper.image.as_deref());
+    assert_eq!(image, Some("~/sky.png"));
+    assert_eq!(fields.look, None, "the style is left as it was");
+}
+
+#[test]
 fn a_profile_is_given_the_current_style_and_has_it_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     harness.get_by_label("Style: not changed");
-    harness.get_by_label("Use current").click();
+    harness.get_by_label("Use current style").click();
     harness.run();
     harness.get_by_label("Style: dark");
     harness.get_by_label("Remove style").click();
     harness.run();
-    harness.get_by_label("Use current").click();
+    harness.get_by_label("Use current style").click();
     harness.run();
     harness.get_by_label("Save to \"office\"").click();
     harness.run();

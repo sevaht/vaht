@@ -1,12 +1,10 @@
 //! A wallpaper: a background, and an image over it.
 //!
-//! [`Wallpapers`] is what the settings say each output and workspace shows.
+//! [`vaht_ipc::Wallpapers`] is what the settings say each output and workspace shows.
 //! [`Wallpaper`] holds a decoded image; [`Wallpaper::paint`] scales it into a
 //! pixmap the size of an output as its [`WallpaperFit`] says, over its
 //! [`Background`] where the image does not reach. The compositor paints once
 //! per output size and draws the result as the lowest thing on the output.
-
-mod choices;
 
 use std::path::{Path, PathBuf};
 
@@ -15,39 +13,11 @@ use tiny_skia::{
 };
 
 #[doc(inline)]
-pub use self::choices::{Background, OutputWallpaper, WallpaperChoice, Wallpapers};
-use crate::geometry::Size;
+pub use vaht_ipc::{Background, WallpaperFit};
 
-/// How a wallpaper fills an output.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    Default,
-    serde::Deserialize,
-    serde::Serialize,
-    schemars::JsonSchema,
-    strum::EnumIter,
-)]
-#[serde(rename_all = "kebab-case")]
-pub enum WallpaperFit {
-    /// Scaled to cover the output, keeping its shape; what overflows is
-    /// cut off, evenly on both sides.
-    #[default]
-    Fill,
-    /// Scaled to fit inside the output, keeping its shape; the background
-    /// shows beside it.
-    Fit,
-    /// At its own size, in the middle.
-    Center,
-    /// At its own size, repeated from the top-left corner.
-    Tile,
-    /// Scaled to the output's shape, whatever its own.
-    Stretch,
-}
+use crate::color::ToSkia;
+use crate::geometry::Size;
+use crate::texture::render::GradientImage;
 
 /// A decoded wallpaper image.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,11 +51,43 @@ impl Wallpaper {
         Self { image }
     }
 
+    /// Returns `background` painted into a pixmap of `size`; none for an
+    /// empty size.
+    #[must_use]
+    pub fn paint_background(background: Background, size: Size) -> Option<Pixmap> {
+        let mut target = Pixmap::new(size.width, size.height)?;
+        match background {
+            Background::Solid(color) => target.fill(color.to_skia()),
+            Background::Gradient {
+                direction,
+                from,
+                to,
+            } => {
+                let image = GradientImage::render(
+                    direction,
+                    (from, to),
+                    crate::texture::Bevel::Flat,
+                    (size.width, size.height),
+                );
+                for (pixel, color) in target.pixels_mut().iter_mut().zip(image.pixels) {
+                    let straight = tiny_skia::ColorU8::from_rgba(
+                        color.red,
+                        color.green,
+                        color.blue,
+                        color.alpha,
+                    );
+                    *pixel = straight.premultiply();
+                }
+            }
+        }
+        Some(target)
+    }
+
     /// Returns the image painted into a pixmap of `size` as `fit` says,
     /// over `background`; none for an empty size.
     #[must_use]
     pub fn paint(&self, size: Size, fit: WallpaperFit, background: Background) -> Option<Pixmap> {
-        let mut target = background.paint(size)?;
+        let mut target = Self::paint_background(background, size)?;
         #[expect(
             clippy::cast_precision_loss,
             reason = "output and image sizes are far below 2^24, where f32 stays exact"
@@ -246,5 +248,18 @@ mod tests {
             .expect("painted");
         assert_eq!(at(&painted, 1, 39), (255, 0, 0));
         assert_eq!(at(&painted, 9, 0), (0, 0, 255));
+    }
+
+    #[test]
+    fn a_gradient_runs_from_one_color_to_the_other() {
+        let background = Background::Gradient {
+            direction: crate::texture::GradientDirection::Horizontal,
+            from: Color::BLACK,
+            to: Color::rgb(0xff, 0xff, 0xff),
+        };
+        let pixels = Wallpaper::paint_background(background, Size::new(64, 2)).expect("a size");
+        let red = |x| pixels.pixel(x, 1).expect("inside").red();
+        assert_eq!(red(0), 0);
+        assert!(red(63) > 240, "{}", red(63));
     }
 }

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
-use vaht_ipc::{Look, ProfileEdit};
+use vaht_ipc::{Look, ProfileEdit, Wallpapers};
 use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
 use super::canvas::Canvas;
@@ -17,6 +17,7 @@ mod output_panel;
 mod profile_panel;
 mod sidebar;
 mod spinner;
+mod wallpaper_summary;
 
 /// The room between the question to keep and its buttons, in points.
 const PROMPT_GAP: f32 = 8.0;
@@ -49,6 +50,8 @@ pub struct OutputsApp<L: Link> {
     sinks: Vec<Sink>,
     /// How the outputs look now, which a profile can be given.
     current_look: Look,
+    /// The wallpapers now, which a profile can be given.
+    current_wallpaper: Box<Wallpapers>,
     /// The name being typed, if one is.
     naming: Option<Naming>,
     /// Whether Delete was pressed and waits to be meant.
@@ -98,6 +101,7 @@ impl<L: Link> OutputsApp<L> {
             output: None,
             sinks: Vec::new(),
             current_look: Look::default(),
+            current_wallpaper: Box::default(),
             naming: None,
             is_deleting: false,
             problem: None,
@@ -112,9 +116,11 @@ impl<L: Link> OutputsApp<L> {
                     outputs,
                     profiles,
                     current_look,
+                    current_wallpaper,
                     sinks,
                 } => {
                     self.current_look = current_look;
+                    self.current_wallpaper = current_wallpaper;
                     self.window.read_outputs(&outputs);
                     self.window.read_profiles(profiles);
                     match sinks {

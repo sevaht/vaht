@@ -106,29 +106,8 @@ pub enum ImageFit {
     Tile,
 }
 
-/// Which way a gradient runs.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    serde::Deserialize,
-    serde::Serialize,
-    schemars::JsonSchema,
-)]
-#[serde(rename_all = "kebab-case")]
-pub enum GradientDirection {
-    /// Top to bottom.
-    Vertical,
-    /// Left to right.
-    Horizontal,
-    /// Top-left to bottom-right.
-    Diagonal,
-    /// Top-right to bottom-left.
-    CrossDiagonal,
-}
+#[doc(inline)]
+pub use vaht_ipc::GradientDirection;
 
 /// Edge shading that makes an area look raised, sunken, or neither.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

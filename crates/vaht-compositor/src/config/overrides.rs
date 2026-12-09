@@ -8,7 +8,7 @@
 //! edits the same setting in its file, the file wins and the change is
 //! dropped.
 
-use vaht_ipc::Look;
+use vaht_ipc::{Look, Wallpapers};
 
 use super::{ConfigError, ConfigSource, SettingChange};
 
@@ -23,23 +23,28 @@ struct Override {
     file_said: Option<toml::Value>,
 }
 
-/// The look an output profile in use carries.
+/// What an output profile in use carries: a look, wallpapers, or both.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct ProfileLook<'profile> {
+pub(crate) struct ProfileSettings<'profile> {
     /// The profile's name.
     pub(crate) profile: &'profile str,
-    /// The look.
-    pub(crate) look: &'profile Look,
+    /// The look, if it carries one.
+    pub(crate) look: Option<&'profile Look>,
+    /// The wallpapers, if it carries them.
+    pub(crate) wallpaper: Option<&'profile Wallpapers>,
 }
 
-/// What the profile in use lays over the settings: its look, and the
-/// changes of look made while it is in use, which leaving it drops.
+/// What the profile in use lays over the settings: its look and wallpapers,
+/// whichever it carries, and the changes of them made while it is in use,
+/// which leaving it drops.
 #[derive(Debug, Clone, PartialEq)]
 struct ProfileLayer {
     /// The profile's name.
     profile: String,
     /// The look it carries.
-    look: Look,
+    look: Option<Look>,
+    /// The wallpapers it carries.
+    wallpaper: Option<Wallpapers>,
     /// The changes made since, oldest first.
     changes: Vec<SettingChange>,
 }
@@ -47,9 +52,25 @@ struct ProfileLayer {
 impl ProfileLayer {
     /// Returns every change the layer makes, in the order made.
     fn every_change(&self) -> impl Iterator<Item = SettingChange> + '_ {
-        SettingChange::of_whole_look(&self.look)
-            .into_iter()
-            .chain(self.changes.iter().cloned())
+        let look = self.look.iter().flat_map(SettingChange::of_whole_look);
+        let wallpaper = self.wallpaper.iter().map(SettingChange::of_whole_wallpaper);
+        look.chain(wallpaper).chain(self.changes.iter().cloned())
+    }
+
+    /// Returns whether `change` is of a part the profile carries, so lasts
+    /// only while it is in use.
+    fn takes(&self, change: &SettingChange) -> bool {
+        (change.is_of_look() && self.look.is_some())
+            || (change.is_of_wallpaper() && self.wallpaper.is_some())
+    }
+
+    /// Returns what the profile carries.
+    fn carried(&self) -> ProfileSettings<'_> {
+        ProfileSettings {
+            profile: &self.profile,
+            look: self.look.as_ref(),
+            wallpaper: self.wallpaper.as_ref(),
+        }
     }
 }
 
@@ -58,7 +79,8 @@ impl ProfileLayer {
 pub(crate) struct SettingOverrides {
     /// Each change, one per key, oldest first.
     changes: Vec<Override>,
-    /// What the profile in use lays over them, if it carries a look.
+    /// What the profile in use lays over them, if it carries a look or
+    /// wallpapers.
     layer: Option<ProfileLayer>,
 }
 
@@ -69,8 +91,9 @@ impl SettingOverrides {
     #[must_use]
     pub(crate) fn with(&self, change: SettingChange, file: &toml::Table) -> Self {
         let mut layer = self.layer.clone();
-        // While a profile's look is in use, a change of look is for as long.
-        if let Some(layer) = layer.as_mut().filter(|_| change.is_of_look()) {
+        // While a profile's look or wallpapers are in use, a change of them is
+        // for as long.
+        if let Some(layer) = layer.as_mut().filter(|layer| layer.takes(&change)) {
             layer
                 .changes
                 .retain(|made| !made.key.starts_with(&change.key));
@@ -99,27 +122,25 @@ impl SettingOverrides {
         Self { changes, layer }
     }
 
-    /// Lays the look of the profile in use over the settings, none if no
-    /// profile in use carries one. Returns whether that is not what was laid
-    /// over them; changes made for another are dropped.
-    pub(crate) fn follow_profile(&mut self, in_use: Option<ProfileLook<'_>>) -> bool {
-        let laid = self.layer.as_ref().map(|layer| ProfileLook {
-            profile: &layer.profile,
-            look: &layer.look,
-        });
+    /// Lays what the profile in use carries over the settings, none if no
+    /// profile in use carries anything. Returns whether that is not what was
+    /// laid over them; changes made for another are dropped.
+    pub(crate) fn follow_profile(&mut self, in_use: Option<ProfileSettings<'_>>) -> bool {
+        let laid = self.layer.as_ref().map(ProfileLayer::carried);
         if laid == in_use {
             return false;
         }
-        self.layer = in_use.map(|ProfileLook { profile, look }| ProfileLayer {
-            profile: profile.to_owned(),
-            look: look.clone(),
+        self.layer = in_use.map(|carried| ProfileLayer {
+            profile: carried.profile.to_owned(),
+            look: carried.look.cloned(),
+            wallpaper: carried.wallpaper.cloned(),
             changes: Vec::new(),
         });
         true
     }
 
     /// Returns these without the changes made: the profile in use still lays
-    /// its look over the files.
+    /// what it carries over the files.
     #[must_use]
     pub(crate) fn reverted(&self) -> Self {
         Self {
@@ -251,9 +272,10 @@ mod tests {
             ..Look::default()
         };
         let mut overrides = SettingOverrides::default();
-        assert!(overrides.follow_profile(Some(ProfileLook {
+        assert!(overrides.follow_profile(Some(ProfileSettings {
             profile: "tv",
-            look: &look,
+            look: Some(&look),
+            wallpaper: None,
         })));
         let mut changed = overrides.with(SettingChange::of_style(&Scope::default(), "blue"), &own);
         assert!(!changed.has_unsaved(), "nothing for save-settings to write");
@@ -357,5 +379,34 @@ mod tests {
                 &saved,
             );
         assert_eq!(reset.keys(), [vec!["style_options".to_owned()]]);
+    }
+
+    #[test]
+    fn a_profile_carrying_only_one_part_leaves_changes_of_the_other_to_be_saved() {
+        let own = file("");
+        let wallpapers: Wallpapers = toml::from_str("image = \"tv.png\"\n").expect("valid");
+        let mut overrides = SettingOverrides::default();
+        overrides.follow_profile(Some(ProfileSettings {
+            profile: "tv",
+            look: None,
+            wallpaper: Some(&wallpapers),
+        }));
+        let image = |text: &str| change(&format!("wallpaper.image {text}"));
+        let changed = overrides
+            .with(image("\"mine.png\""), &own)
+            .with(SettingChange::of_style(&Scope::default(), "blue"), &own);
+        assert_eq!(
+            changed.keys(),
+            [vec!["style".to_owned()]],
+            "the style is the file's to save; the wallpaper lasts with the profile"
+        );
+        let mut applied = own.clone();
+        changed.apply_to(&mut applied).expect("applies");
+        assert_eq!(applied["wallpaper"]["image"].as_str(), Some("mine.png"));
+        let mut left = changed;
+        assert!(left.follow_profile(None));
+        let mut applied = own.clone();
+        left.apply_to(&mut applied).expect("applies");
+        assert!(applied.get("wallpaper").is_none(), "gone with the profile");
     }
 }

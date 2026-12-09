@@ -7,7 +7,7 @@
 //! about it). Reordering and removing profiles move only the second.
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, Value};
-use vaht_ipc::{Look, ProfileFields};
+use vaht_ipc::ProfileFields;
 
 /// The profiles of one `outputs.toml` document.
 #[derive(Debug)]
@@ -87,7 +87,8 @@ impl<'document> ProfileList<'document> {
             table.insert("cycle", toml_edit::value(false));
         }
         Self::set_audio(table, &fields.audio);
-        Self::set_look(table, fields.look.as_ref())?;
+        Self::set_carried(table, "look", fields.look.as_ref())?;
+        Self::set_carried(table, "wallpaper", fields.wallpaper.as_deref())?;
         if !fields.is_automatic {
             table.remove("when_connected");
         } else if table
@@ -101,18 +102,22 @@ impl<'document> ProfileList<'document> {
         Ok(())
     }
 
-    /// Makes the profile in `table` carry `look`, or none.
-    fn set_look(table: &mut Table, look: Option<&Look>) -> Result<(), String> {
-        let Some(look) = look else {
-            table.remove("look");
+    /// Makes the profile in `table` carry `value` as its `key`, or none.
+    fn set_carried<T: serde::Serialize>(
+        table: &mut Table,
+        key: &str,
+        value: Option<&T>,
+    ) -> Result<(), String> {
+        let Some(value) = value else {
+            table.remove(key);
             return Ok(());
         };
-        let value: Value = toml::Value::try_from(look)
+        let written: Value = toml::Value::try_from(value)
             .map_err(|error| error.to_string())?
             .to_string()
             .parse()
             .map_err(|error: toml_edit::TomlError| error.to_string())?;
-        table.insert("look", toml_edit::value(value));
+        table.insert(key, toml_edit::value(written));
         Ok(())
     }
 
@@ -282,6 +287,8 @@ impl<'document> ProfileList<'document> {
 
 #[cfg(test)]
 mod tests {
+    use vaht_ipc::{Look, Wallpapers};
+
     use super::*;
 
     /// A file as a person writes one: a heading, and a comment on each profile.
@@ -356,6 +363,7 @@ profile_applied = \"true\"
                 style: Some("red".to_owned()),
                 ..Look::default()
             }),
+            wallpaper: None,
         };
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("look = { style = \"red\" }"), "{text}");
@@ -374,6 +382,7 @@ profile_applied = \"true\"
             is_automatic: true,
             audio: vec!["alsa_output\\.usb-.*".to_owned()],
             look: None,
+            wallpaper: None,
         };
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("cycle = false"), "{text}");
@@ -388,6 +397,7 @@ profile_applied = \"true\"
             is_automatic: false,
             audio: Vec::new(),
             look: None,
+            wallpaper: None,
         };
         let text = changed(|profiles| profiles.set_fields("single", &unsaid));
         assert!(
@@ -427,5 +437,30 @@ profile_applied = \"true\"
         }
         let mut inline: DocumentMut = "profile = []\n".parse().expect("TOML");
         assert!(ProfileList::of(&mut inline).is_err());
+    }
+
+    #[test]
+    fn a_profiles_wallpapers_are_written_and_taken_away_like_its_look() {
+        let wallpapers: Wallpapers =
+            toml::from_str("image = \"tv.png\"\n[outputs.DP-2]\nimage = \"desk.png\"\n")
+                .expect("valid");
+        let mut fields = ProfileFields {
+            is_cycled: true,
+            is_automatic: false,
+            audio: Vec::new(),
+            look: None,
+            wallpaper: Some(Box::new(wallpapers.clone())),
+        };
+        let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
+        assert!(text.contains("wallpaper = {"), "{text}");
+        let table: toml::Table = toml::from_str(&text).expect("TOML");
+        let written = table["profile"][1]["wallpaper"].clone();
+        assert_eq!(written.try_into::<Wallpapers>(), Ok(wallpapers));
+        fields.wallpaper = None;
+        let mut document: DocumentMut = text.parse().expect("TOML");
+        ProfileList::of(&mut document)
+            .and_then(|mut profiles| profiles.set_fields("hdmi", &fields))
+            .expect("changed");
+        assert!(!document.to_string().contains("wallpaper"), "{document}");
     }
 }

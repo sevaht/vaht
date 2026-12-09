@@ -6,14 +6,41 @@ use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use vaht_ipc::{Scope, WorkspaceNumber};
 
-use super::WallpaperFit;
-use crate::Pixmap;
-use crate::color::Color;
-use crate::geometry::Size;
-use crate::texture::render::GradientImage;
-use crate::texture::{Bevel, GradientDirection};
+use crate::{Color, Scope, WorkspaceNumber};
+
+/// How a wallpaper's image fills an output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum WallpaperFit {
+    /// Scaled to cover the output, keeping its shape; what overflows is
+    /// cut off, evenly on both sides.
+    #[default]
+    Fill,
+    /// Scaled to fit inside the output, keeping its shape; the background
+    /// shows beside it.
+    Fit,
+    /// At its own size, in the middle.
+    Center,
+    /// At its own size, repeated from the top-left corner.
+    Tile,
+    /// Scaled to the output's shape, whatever its own.
+    Stretch,
+}
+
+/// Which way a gradient runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum GradientDirection {
+    /// Top to bottom.
+    Vertical,
+    /// Left to right.
+    Horizontal,
+    /// Top-left to bottom-right.
+    Diagonal,
+    /// Top-right to bottom-left.
+    CrossDiagonal,
+}
 
 /// What lies behind a wallpaper's image, and shows without one: `{ solid =
 /// color }` or `{ gradient = direction, from = color, to = color }`, written
@@ -38,39 +65,6 @@ impl Default for Background {
     /// A dark gray.
     fn default() -> Self {
         Self::Solid(Color::rgb(0x1a, 0x1a, 0x1a))
-    }
-}
-
-impl Background {
-    /// Returns the background painted at `size`; none for an empty size.
-    #[must_use]
-    pub fn paint(self, size: Size) -> Option<Pixmap> {
-        let mut target = Pixmap::new(size.width, size.height)?;
-        match self {
-            Self::Solid(color) => target.fill(color.to_skia()),
-            Self::Gradient {
-                direction,
-                from,
-                to,
-            } => {
-                let image = GradientImage::render(
-                    direction,
-                    (from, to),
-                    Bevel::Flat,
-                    (size.width, size.height),
-                );
-                for (pixel, color) in target.pixels_mut().iter_mut().zip(image.pixels) {
-                    let straight = tiny_skia::ColorU8::from_rgba(
-                        color.red,
-                        color.green,
-                        color.blue,
-                        color.alpha,
-                    );
-                    *pixel = straight.premultiply();
-                }
-            }
-        }
-        Some(target)
     }
 }
 
@@ -279,18 +273,5 @@ mod tests {
         assert_eq!(toml::from_str::<Wallpapers>(&again), Ok(read));
         let half = "background = { gradient = \"vertical\", from = \"red\" }\n";
         assert!(toml::from_str::<Wallpapers>(half).is_err());
-    }
-
-    #[test]
-    fn a_gradient_runs_from_one_color_to_the_other() {
-        let background = Background::Gradient {
-            direction: GradientDirection::Horizontal,
-            from: Color::BLACK,
-            to: Color::rgb(0xff, 0xff, 0xff),
-        };
-        let pixels = background.paint(Size::new(64, 2)).expect("a size");
-        let red = |x| pixels.pixel(x, 1).expect("inside").red();
-        assert_eq!(red(0), 0);
-        assert!(red(63) > 240, "{}", red(63));
     }
 }

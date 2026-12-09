@@ -12,7 +12,9 @@
 //! whole of each list it subscribed to, at once and whenever it changes.
 
 use crate::Scope;
-use crate::{Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit};
+use crate::{
+    Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, Wallpapers,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -405,6 +407,9 @@ pub enum Reply {
         /// How the outputs look now, which a profile can be given.
         #[serde(default)]
         current_look: Look,
+        /// The wallpapers now, which a profile can be given.
+        #[serde(default)]
+        current_wallpaper: Box<Wallpapers>,
     },
     /// The words that could finish a command, for [`Request::Complete`].
     Completions {

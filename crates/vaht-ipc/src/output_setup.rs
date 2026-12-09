@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Look, ModeDescription};
+use crate::{Look, ModeDescription, Wallpapers};
 
 /// How an output is turned, clockwise, and whether it is mirrored first.
 ///
@@ -128,6 +128,10 @@ pub struct ProfileFields {
     /// say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<Look>,
+    /// The wallpapers while it is in use, in place of all of the settings';
+    /// without it, as the settings say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallpaper: Option<Box<Wallpapers>>,
 }
 
 /// One change to the profiles in `outputs.toml`.

@@ -2,7 +2,7 @@
 //! pieces of it pseudo-transparent windows show through (00 §4).
 //!
 //! Each output shows the wallpaper its connector and the workspace shown give
-//! it ([`vaht_ui::Wallpapers`]). An image is decoded once, when the settings
+//! it ([`vaht_ipc::Wallpapers`]). An image is decoded once, when the settings
 //! name it, and each wallpaper painted for an output the first time it shows
 //! there, at its size; both on threads of their own, the results posted to the
 //! compositor's [`Mailbox`], so a big picture never holds the compositor up,
@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use smithay::utils::{Logical, Rectangle, Scale};
-use vaht_ipc::WorkspaceNumber;
-use vaht_ui::{Pixmap, Wallpaper, WallpaperChoice, Wallpapers};
+use vaht_ipc::{WallpaperChoice, Wallpapers, WorkspaceNumber};
+use vaht_ui::{Pixmap, Wallpaper};
 
 use super::{PanelTexture, SceneItem};
 use crate::config::file_path;
@@ -366,7 +366,7 @@ impl Backdrop {
             .spawn(move || {
                 let pixels = match &image {
                     Some(image) => image.paint(size, painted.fit, painted.background),
-                    None => painted.background.paint(size),
+                    None => Wallpaper::paint_background(painted.background, size),
                 };
                 mailbox.post("a wallpaper painted", move |state| {
                     state.backdrop.accept_painting(Painted {

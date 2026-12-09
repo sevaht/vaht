@@ -158,7 +158,7 @@ impl Compositor {
         self.settle();
         self.schedule_render();
         // Last: it may apply the configuration again, which comes back here.
-        self.follow_profile_look();
+        self.follow_profile_settings();
     }
 
     /// Tells programs arranging outputs of the outputs, if anything about

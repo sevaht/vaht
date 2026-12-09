@@ -7,6 +7,7 @@ use vaht_ipc::ProfileFields;
 
 use super::OutputsApp;
 use super::look_summary::LookSummary;
+use super::wallpaper_summary::WallpaperSummary;
 use crate::outputs::link::{Command, Link};
 
 /// How wide the box a sink's pattern is written in is, in points.
@@ -107,6 +108,7 @@ impl<L: Link> OutputsApp<L> {
         );
         self.audio(ui, &mut fields);
         self.style(ui, &mut fields);
+        self.wallpaper(ui, &mut fields);
         if fields != self.window.fields() {
             self.window.set_fields(fields);
         }
@@ -119,7 +121,7 @@ impl<L: Link> OutputsApp<L> {
             let Some(look) = &fields.look else {
                 ui.label("Style: not changed");
                 if ui
-                    .button("Use current")
+                    .button("Use current style")
                     .on_hover_text("Gives the profile the style the outputs have now")
                     .clicked()
                 {
@@ -131,7 +133,7 @@ impl<L: Link> OutputsApp<L> {
             if ui
                 .add_enabled(
                     *look != self.current_look,
-                    egui::Button::new("Update to current"),
+                    egui::Button::new("Update to current style"),
                 )
                 .on_disabled_hover_text("It is the style the outputs have now")
                 .clicked()
@@ -140,6 +142,38 @@ impl<L: Link> OutputsApp<L> {
             }
             if ui.button("Remove style").clicked() {
                 fields.look = None;
+            }
+        });
+    }
+
+    /// Draws which wallpapers `fields` gives the outputs, if it gives any, and
+    /// changes that: to the ones they have now, or none.
+    fn wallpaper(&self, ui: &mut Ui, fields: &mut ProfileFields) {
+        ui.horizontal_wrapped(|ui| {
+            let Some(wallpaper) = &fields.wallpaper else {
+                ui.label("Wallpaper: not changed");
+                if ui
+                    .button("Use current wallpaper")
+                    .on_hover_text("Gives the profile the wallpapers the outputs have now")
+                    .clicked()
+                {
+                    fields.wallpaper = Some(self.current_wallpaper.clone());
+                }
+                return;
+            };
+            ui.label(format!("Wallpaper: {}", WallpaperSummary(wallpaper)));
+            if ui
+                .add_enabled(
+                    *wallpaper != self.current_wallpaper,
+                    egui::Button::new("Update to current wallpaper"),
+                )
+                .on_disabled_hover_text("They are the wallpapers the outputs have now")
+                .clicked()
+            {
+                fields.wallpaper = Some(self.current_wallpaper.clone());
+            }
+            if ui.button("Remove wallpaper").clicked() {
+                fields.wallpaper = None;
             }
         });
     }

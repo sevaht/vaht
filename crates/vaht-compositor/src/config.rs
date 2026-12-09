@@ -60,7 +60,7 @@ pub(crate) use self::outputs::{
     OutputProfile, OutputScale, OutputSettings, OutputTransform, SmithayTransform, Vrr,
     profile_table,
 };
-pub(crate) use self::overrides::{ProfileLook, SettingOverrides};
+pub(crate) use self::overrides::{ProfileSettings, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::setting_change::SettingChange;

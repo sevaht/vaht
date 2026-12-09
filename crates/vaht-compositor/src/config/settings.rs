@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Size};
+use vaht_ipc::Wallpapers;
 use vaht_ipc::{Look, LookChoice, OutputLook, WorkspaceNumber};
-use vaht_ui::Wallpapers;
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{

@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use vaht_ipc::{ConfigEdit, ConfigPath, Look, LookChoice, OutputLook, Scope, WorkspaceNumber};
+use vaht_ipc::{
+    ConfigEdit, ConfigPath, Look, LookChoice, OutputLook, Scope, Wallpapers, WorkspaceNumber,
+};
 
 use super::{Looks, Settings, schema};
 
@@ -52,6 +54,18 @@ impl SettingChange {
         self.key
             .first()
             .is_some_and(|part| look_keys.contains(&part.as_str()))
+    }
+
+    /// Returns whether the change is of the wallpapers.
+    pub(crate) fn is_of_wallpaper(&self) -> bool {
+        self.key.first().is_some_and(|part| part == "wallpaper")
+    }
+
+    /// Returns the change that makes the settings say `wallpapers` and
+    /// nothing else of the wallpapers.
+    pub(crate) fn of_whole_wallpaper(wallpapers: &Wallpapers) -> Self {
+        let value = toml::Value::try_from(wallpapers).expect("wallpapers are tables of strings");
+        Self::set(vec!["wallpaper".to_owned()], &value)
     }
 
     /// Returns the changes that make the settings say `look` and nothing

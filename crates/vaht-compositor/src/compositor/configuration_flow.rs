@@ -6,7 +6,7 @@ use vaht_ipc::WorkspaceNumber;
 use super::Compositor;
 use crate::backend::Backend;
 use crate::config::{
-    Config, ConfigProblem, ConfigSource, Loaded, ProfileLook, SettingChange, SettingOverrides,
+    Config, ConfigProblem, ConfigSource, Loaded, ProfileSettings, SettingChange, SettingOverrides,
 };
 use crate::config_banner::ConfigBanner;
 use crate::log_fields;
@@ -105,12 +105,18 @@ impl Compositor {
         self.load_overridden();
     }
 
-    /// Takes the look of the output profile in use, if it carries one, in
-    /// place of the settings'; leaving such a profile takes it away.
-    pub(crate) fn follow_profile_look(&mut self) {
-        let in_use = self.outputs.profile().and_then(|profile| {
-            let look = self.config.outputs.profile(profile)?.look()?;
-            Some(ProfileLook { profile, look })
+    /// Takes the look and wallpapers of the output profile in use, if it
+    /// carries them, in place of the settings'; leaving such a profile takes
+    /// them away.
+    pub(crate) fn follow_profile_settings(&mut self) {
+        let in_use = self.outputs.profile().and_then(|name| {
+            let profile = self.config.outputs.profile(name)?;
+            let (look, wallpaper) = (profile.look(), profile.wallpaper());
+            (look.is_some() || wallpaper.is_some()).then_some(ProfileSettings {
+                profile: name,
+                look,
+                wallpaper,
+            })
         });
         if self.config_state.overrides.follow_profile(in_use) {
             self.load_overridden();

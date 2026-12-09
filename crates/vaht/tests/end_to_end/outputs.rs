@@ -1075,6 +1075,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
         is_automatic: false,
         audio: vec!["hdmi".to_owned()],
         look: None,
+        wallpaper: None,
     };
     let edit = |edit: ProfileEdit| {
         let reloads = vaht.logged_count("configuration reloaded");
@@ -1116,6 +1117,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
             is_automatic: false,
             audio: Vec::new(),
             look: None,
+            wallpaper: None,
         },
     });
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
@@ -1163,6 +1165,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
             is_automatic: true,
             audio: Vec::new(),
             look: None,
+            wallpaper: None,
         },
     };
     assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
@@ -1231,4 +1234,46 @@ fn going_back_from_a_tried_profile_takes_its_style_back_too() {
     assert_eq!(current_style(&vaht).as_deref(), Some("default"));
     assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(current_style(&vaht), None);
+}
+
+#[test]
+fn a_profiles_wallpapers_replace_the_settings_while_it_is_in_use_and_are_never_saved() {
+    let profile = "[[profile]]\nname = \"tv\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+                   wallpaper = { background = { solid = \"#2040c0\" } }\n";
+    let (vaht, mut client) = start_with("", profile);
+    let color = |client: &mut TestClient| client.screenshot().rgb(5, 300);
+    assert_eq!(color(&mut client), SKY, "the settings' image");
+    let apply = Request::ApplyProfile {
+        name: "tv".to_owned(),
+        revert_after_seconds: Some(600),
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(
+        color(&mut client),
+        [0x20, 0x40, 0xc0],
+        "the profile's, with no image"
+    );
+    run(
+        &vaht,
+        &[
+            "set-setting",
+            "wallpaper.background",
+            "{ solid = \"#ff0000\" }",
+        ],
+    );
+    assert_eq!(color(&mut client), [0xff, 0x00, 0x00], "changed meanwhile");
+    run(&vaht, &["save-settings"]);
+    let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("settings.toml is there");
+    assert!(
+        !saved.contains("#ff0000") && !saved.contains("#2040c0"),
+        "{saved}"
+    );
+    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(
+        color(&mut client),
+        SKY,
+        "the settings' again, the change gone with the profile"
+    );
 }

@@ -11,6 +11,7 @@
 //!
 //! [`Panel`]: crate::Panel
 
+use crate::color::ToSkia;
 use tiny_skia::{BlendMode, FillRule, Mask, Paint, PathBuilder, Pixmap, Transform};
 
 use crate::color::Color;
