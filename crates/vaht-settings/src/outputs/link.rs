@@ -10,6 +10,8 @@ use vaht_ipc::{
 };
 use vaht_settings_model::outputs::REVERT_AFTER_SECONDS;
 
+use crate::link::unexpected;
+
 /// What the window asks to be done.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -157,7 +159,7 @@ impl VahtLink {
                 Ok(Reply::Done {}) if is_tried => updates.push(Update::Tried),
                 Ok(Reply::Done {}) => {}
                 Ok(Reply::Error { message }) => updates.push(Update::Refused(message)),
-                Ok(other) => updates.push(Update::Disconnected(Self::unexpected(&other))),
+                Ok(other) => updates.push(Update::Disconnected(unexpected(&other))),
                 Err(error) => updates.push(Update::Disconnected(error.to_string())),
             }
         }
@@ -170,7 +172,7 @@ impl VahtLink {
         let mut ask = |request| client.request(&request).map_err(|error| error.to_string());
         let reply = ask(Request::Outputs {})?;
         let Reply::Outputs { outputs, .. } = reply else {
-            return Err(Self::unexpected(&reply));
+            return Err(unexpected(&reply));
         };
         let reply = ask(Request::Profiles {})?;
         let Reply::Profiles {
@@ -179,7 +181,7 @@ impl VahtLink {
             current_wallpaper,
         } = reply
         else {
-            return Err(Self::unexpected(&reply));
+            return Err(unexpected(&reply));
         };
         Ok(Update::Reading {
             outputs,
@@ -188,11 +190,6 @@ impl VahtLink {
             current_wallpaper,
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
         })
-    }
-
-    /// Returns what to say of a reply that answers something else.
-    fn unexpected(reply: &Reply) -> String {
-        format!("vaht answered something else: {reply:?}")
     }
 }
 

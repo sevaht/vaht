@@ -197,6 +197,7 @@ impl Compositor {
         let directory = self.config_state.source.directory();
         Reply::ConfigFiles {
             files: self.config_file_infos(),
+            directory: directory.display().to_string(),
             styles: StyleFile::available(directory),
             style_options: self.style_option_choices(self.config.style()),
             outputs: self.outputs.iter().map(Output::name).collect(),

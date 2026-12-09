@@ -511,6 +511,7 @@ impl<'state> MenuBuilder<'state> {
         let mut items = vec![
             self.window_item("Settings...", Action::Settings),
             self.window_item("Outputs...", Action::OutputsWindow),
+            self.window_item("Wallpaper...", Action::WallpaperWindow),
             self.window_item("Run...", Action::RunDialog),
             self.window_item("vaht Command...", Action::CommandDialog),
             MenuItem::Separator,

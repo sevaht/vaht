@@ -3,6 +3,7 @@
 //! output have in its place, each of them a [`Scope`].
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -136,6 +137,20 @@ pub struct WallpaperChoice {
     pub image: Option<String>,
     /// How the image fills the output.
     pub fit: WallpaperFit,
+}
+
+impl WallpaperChoice {
+    /// Returns the image's file: `~/` read as the home directory and a
+    /// relative path taken from `config_directory`; none without an image, or
+    /// with `~/` and no home.
+    #[must_use]
+    pub fn image_path(&self, config_directory: &Path) -> Option<PathBuf> {
+        let image = self.image.as_deref()?;
+        match image.strip_prefix("~/") {
+            Some(rest) => Some(PathBuf::from(std::env::var_os("HOME")?).join(rest)),
+            None => Some(config_directory.join(image)),
+        }
+    }
 }
 
 /// An output's own wallpapers.

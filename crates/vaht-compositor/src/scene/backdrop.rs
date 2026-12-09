@@ -24,7 +24,6 @@ use vaht_ipc::{WallpaperChoice, Wallpapers, WorkspaceNumber};
 use vaht_ui::{Pixmap, Wallpaper};
 
 use super::{PanelTexture, SceneItem};
-use crate::config::file_path;
 use crate::mailbox::Mailbox;
 use crate::window_manager::{Window, WindowId, WindowManager};
 
@@ -189,7 +188,7 @@ impl Backdrop {
 
     /// Returns the path of `choice`'s image, if it has one that can be named.
     fn image_path(&self, choice: &WallpaperChoice) -> Option<PathBuf> {
-        file_path(choice.image.as_deref()?, &self.config_directory)
+        choice.image_path(&self.config_directory)
     }
 
     /// Takes the image a thread decoded from `path` for the settings of

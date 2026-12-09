@@ -24,6 +24,39 @@ pub enum Command {
     Save,
     /// Drop the changes made in place.
     Revert,
+    /// Run this command in vaht, written as a binding writes one.
+    Run(String),
+}
+
+/// Carries out `command` in vaht: what the windows that edit the settings
+/// all send. Returns the reason if vaht would not.
+pub(crate) fn carry_out(client: &mut Client, command: &Command) -> Result<(), String> {
+    let reply = match command {
+        Command::Reload => return Ok(()),
+        Command::Edit(edits) => client.request(&Request::ConfigEdit {
+            file: ConfigFile::Settings,
+            edits: edits.clone(),
+        }),
+        Command::Save => client.request(&Request::ConfigSave {}),
+        Command::Revert => client.request(&Request::ConfigRevert {
+            file: ConfigFile::Settings,
+        }),
+        Command::Run(command) => client.request(&Request::Run {
+            command: command.clone(),
+            window: None,
+        }),
+    };
+    match reply {
+        Ok(Reply::Done {}) => Ok(()),
+        Ok(Reply::Error { message }) => Err(message),
+        Ok(other) => Err(unexpected(&other)),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Returns what to say of a reply that answers something else.
+pub(crate) fn unexpected(reply: &Reply) -> String {
+    format!("vaht answered something else: {reply:?}")
 }
 
 /// What the styles in use offer, and the outputs one can be chosen for.
@@ -130,21 +163,13 @@ impl VahtLink {
     /// Carries out `command` and returns what the window should be told.
     fn serve(client: &mut Client, command: &Command, has_schema: &mut bool) -> Vec<Update> {
         let mut updates = Vec::new();
-        let outcome = match command {
-            Command::Reload => Ok(()),
-            Command::Edit(edits) => Self::done(client.request(&Request::ConfigEdit {
-                file: ConfigFile::Settings,
-                edits: edits.clone(),
-            })),
-            Command::Save => Self::done(client.request(&Request::ConfigSave {})).inspect(|()| {
-                updates.push(Update::Saved);
-            }),
-            Command::Revert => Self::done(client.request(&Request::ConfigRevert {
-                file: ConfigFile::Settings,
-            })),
-        };
-        if let Err(message) = outcome {
-            updates.push(Update::Refused(message));
+        match carry_out(client, command) {
+            Ok(()) => {
+                if *command == Command::Save {
+                    updates.push(Update::Saved);
+                }
+            }
+            Err(message) => updates.push(Update::Refused(message)),
         }
         match Self::read(client, has_schema) {
             Ok(read) => updates.splice(0..0, read),
@@ -154,17 +179,6 @@ impl VahtLink {
             }
         };
         updates
-    }
-
-    /// Returns what a reply to an edit, save or revert says: nothing if it
-    /// was done, the reason if not.
-    fn done(reply: Result<Reply, ClientError>) -> Result<(), String> {
-        match reply {
-            Ok(Reply::Done {}) => Ok(()),
-            Ok(Reply::Error { message }) => Err(message),
-            Ok(other) => Err(format!("vaht answered something else: {other:?}")),
-            Err(error) => Err(error.to_string()),
-        }
     }
 
     /// Reads the settings (and the schema, the first time).

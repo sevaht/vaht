@@ -51,6 +51,9 @@ pub(crate) enum Action {
     /// Shows the Outputs window: the outputs and the output profiles, to
     /// arrange and change.
     OutputsWindow,
+    /// Shows the Wallpaper window: the wallpapers of the outputs and
+    /// workspaces, to choose.
+    WallpaperWindow,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
     /// Uses a style in place of the settings' (`set-style <name>`), or for
@@ -432,6 +435,7 @@ impl Action {
             "command-dialog" => without_arguments(Self::CommandDialog),
             "settings" => without_arguments(Self::Settings),
             "outputs-window" => without_arguments(Self::OutputsWindow),
+            "wallpaper-window" => without_arguments(Self::WallpaperWindow),
             "set-title-dialog" => without_arguments(Self::SetTitleDialog),
             "set-style" => StyleAssignment::parse(arguments).map(Self::SetStyle),
             "save-settings" => without_arguments(Self::SaveSettings),
@@ -567,7 +571,7 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 73] = [
+pub const ACTION_NAMES: [&str; 74] = [
     "activate-tray-item",
     "activate-window-list-entry",
     "add-workspace",
@@ -637,6 +641,7 @@ pub const ACTION_NAMES: [&str; 73] = [
     "toggle-taskbar",
     "tray-item-menu",
     "unset-setting",
+    "wallpaper-window",
     "window-list-menu",
     "window-menu",
     "workspace",
@@ -660,6 +665,7 @@ impl fmt::Display for Action {
             Self::CommandDialog => formatter.write_str("command-dialog"),
             Self::Settings => formatter.write_str("settings"),
             Self::OutputsWindow => formatter.write_str("outputs-window"),
+            Self::WallpaperWindow => formatter.write_str("wallpaper-window"),
             Self::SetTitleDialog => formatter.write_str("set-title-dialog"),
             Self::SetStyle(assignment) => write!(formatter, "set-style {assignment}"),
             Self::SaveSettings => formatter.write_str("save-settings"),

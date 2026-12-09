@@ -44,6 +44,9 @@ pub(crate) const SETTINGS_PROGRAM: &str = "vaht-settings";
 /// The Outputs window's program, which is also its window's app id.
 pub(crate) const OUTPUTS_PROGRAM: &str = "vaht-outputs";
 
+/// The Wallpaper window's program, which is also its window's app id.
+pub(crate) const WALLPAPER_PROGRAM: &str = "vaht-wallpaper";
+
 /// The application id of the run dialog's window.
 pub(crate) const RUN_DIALOG_APP_ID: &str = "vaht-run";
 
@@ -302,6 +305,17 @@ impl Launcher {
             &executable,
             &[OsStr::new(OUTPUTS_PROGRAM)],
             "outputs-window",
+        );
+    }
+
+    /// Shows the Wallpaper window: the `vaht-wallpaper` program installed
+    /// beside vaht, trusted as the settings window is.
+    pub(crate) fn show_wallpaper_window(&mut self) {
+        let executable = self.executable.with_file_name(WALLPAPER_PROGRAM);
+        self.start_helper(
+            &executable,
+            &[OsStr::new(WALLPAPER_PROGRAM)],
+            "wallpaper-window",
         );
     }
 

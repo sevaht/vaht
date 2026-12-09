@@ -17,7 +17,7 @@ use serde::de::{self, Deserializer};
 use super::command::{Action, Command, WindowManagerAction};
 use crate::launcher::{
     COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RUN_DIALOG_APP_ID, SETTINGS_PROGRAM,
-    TITLE_DIALOG_APP_ID,
+    TITLE_DIALOG_APP_ID, WALLPAPER_PROGRAM,
 };
 use crate::window_manager::Axes;
 
@@ -438,7 +438,7 @@ impl InferredIcon {
     /// Returns what `command` is looked up by, if it runs a program: `exec`
     /// the program of its command line, `focus-or-exec` the application id,
     /// then that program, and what opens one of vaht's own windows that
-    /// window's app id (`settings`, `outputs-window` and the run, command and
+    /// window's app id (`settings`, `outputs-window`, `wallpaper-window` and the run, command and
     /// title dialogs).
     pub(crate) fn of(command: &Command) -> Option<Self> {
         let Command::Run(action) = command else {
@@ -454,6 +454,7 @@ impl InferredIcon {
                 .collect(),
             Action::Settings => vec![SETTINGS_PROGRAM.to_owned()],
             Action::OutputsWindow => vec![OUTPUTS_PROGRAM.to_owned()],
+            Action::WallpaperWindow => vec![WALLPAPER_PROGRAM.to_owned()],
             Action::RunDialog => vec![RUN_DIALOG_APP_ID.to_owned()],
             Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
             Action::SetTitleDialog => vec![TITLE_DIALOG_APP_ID.to_owned()],
@@ -490,6 +491,7 @@ impl InferredIcon {
         [
             Action::Settings,
             Action::OutputsWindow,
+            Action::WallpaperWindow,
             Action::RunDialog,
             Action::CommandDialog,
         ]
@@ -699,6 +701,7 @@ mod tests {
         for action in [
             Action::Settings,
             Action::OutputsWindow,
+            Action::WallpaperWindow,
             Action::RunDialog,
             Action::CommandDialog,
             Action::SetTitleDialog,

@@ -519,7 +519,7 @@ A command is written in one of three forms:
 | Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` |
 | Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
-| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings` |
+| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings`, `wallpaper-window` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
 | Outputs | `apply-profile <name>`, `save-profile <name>`, `outputs-window` (the Outputs window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
@@ -954,7 +954,7 @@ items = [
   the program the line runs (a leading `NAME=value` and `exec` are skipped; a
   shell or wrapper such as `sh` and `env` gives none), and for
   `focus-or-exec <app id> <command line>`, the application's, then the
-  program's; `settings`, `outputs-window` and the run, command and title
+  program's; `settings`, `outputs-window`, `wallpaper-window` and the run, command and title
   dialogs show their windows' (also in the `vaht` menu). They are found as a window's are: the desktop entry (by file
   name, `StartupWMClass`, the program its `Exec` runs, or its `Name`), then
   the icon theme. `icon = ""` says an item has none. An icon is drawn in the
@@ -1095,8 +1095,25 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `outputs` the ones on with their mode, position, scale and rotation (and the
   `vrr` and HDR settings of the entry they followed), the others off, and its
   `primary` candidates the primary output first. Matches are by connector.
-- **Over IPC (built).** `profiles` describes them, and the look the outputs
-  have now (`current_look`); `apply-profile` and
+- **The Wallpaper window (built, `vaht-wallpaper`).** The `wallpaper-window`
+  action, or "Wallpaper..." in the `vaht` menu. It draws the outputs that are on
+  to scale, as the Outputs window does, each with its wallpaper painted small
+  (as vaht paints it, so a fit or a gradient looks as it will). Clicking an
+  output chooses it, "All outputs" every one; the list beside it chooses a
+  workspace or all. What the choice shows is edited in place: a solid color or a
+  gradient (two colors and a direction) for the background, an image (a path
+  typed or pasted, or **Browse...**, which asks the desktop's file dialog through
+  the portal; the path is written `~/` when it is in the home directory) with
+  **Clear**, and the fit. A scope with no wallpaper of its own shows the wallpaper
+  of the one it falls back to (§4, `[wallpaper]`), said under its check box;
+  ticking "Own wallpaper for ..." copies what it shows into a table of its own to
+  edit, and unticking takes the table away. Changes run in vaht at once (the
+  picture follows) and last until **Save**, which writes `settings.toml`, or
+  **Revert**. While an output profile that carries wallpapers is in use, its
+  wallpapers are what the window edits, a note says so, and the changes last
+  only until the profile is left.
+- **Over IPC (built).** `profiles` describes them, and the look and
+  wallpapers the outputs have now (`current_look`, `current_wallpaper`); `apply-profile` and
   `arrange-outputs` take `revert_after_seconds`, kept with `keep-outputs` and
   gone back from with `revert-outputs` (outputs coming or going, or a new
   `outputs.toml`, end the wait); `edit-profiles` saves, renames, reorders,

@@ -1911,6 +1911,22 @@ impl Compositor {
         }
     }
 
+    /// Brings forward the window of the application `app_id`, or runs
+    /// `command_line` to start it if there is none.
+    fn focus_or_exec(&mut self, app_id: &str, command_line: &str) {
+        let found = self
+            .window_manager
+            .windows_top_down()
+            .find(|window| window.app_id().eq_ignore_ascii_case(app_id))
+            .map(Window::id);
+        if let Some(window) = found {
+            self.window_manager.activate(window);
+        } else {
+            let token = self.launch_token();
+            self.launcher.run_activating(command_line, &token);
+        }
+    }
+
     /// Runs one action.
     fn run_action(&mut self, action: &Action, context: &mut ExecutionContext<'_>) {
         tracing::debug!(%action, window = ?context.window, "running an action");
@@ -1919,19 +1935,7 @@ impl Compositor {
             Action::FocusOrExec {
                 app_id,
                 command_line,
-            } => {
-                let found = self
-                    .window_manager
-                    .windows_top_down()
-                    .find(|window| window.app_id().eq_ignore_ascii_case(app_id))
-                    .map(Window::id);
-                if let Some(window) = found {
-                    self.window_manager.activate(window);
-                } else {
-                    let token = self.launch_token();
-                    self.launcher.run_activating(command_line, &token);
-                }
-            }
+            } => self.focus_or_exec(app_id, command_line),
             Action::Exec(command_line) => {
                 // What the user asked to start may bring a window of an
                 // already running program forward, with this token.
@@ -1950,6 +1954,7 @@ impl Compositor {
             Action::CommandDialog => self.launcher.show_dialog("command"),
             Action::Settings => self.launcher.show_settings(),
             Action::OutputsWindow => self.launcher.show_outputs_window(),
+            Action::WallpaperWindow => self.launcher.show_wallpaper_window(),
             Action::SetStyle(assignment) => {
                 if let Err(error) = self.change_settings(assignment.changes()) {
                     tracing::warn!(error, "the style was not set");

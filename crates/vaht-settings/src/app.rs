@@ -340,6 +340,11 @@ impl<L: Link> SettingsApp<L> {
             if !editor.has_shown_settings(inner) {
                 continue;
             }
+            if inner.path == ["wallpaper"] {
+                // Chosen in a window of its own, which shows the outputs.
+                self.wallpaper_button(ui, &inner.label);
+                continue;
+            }
             egui::CollapsingHeader::new(&inner.label)
                 .id_salt(inner.path.join("."))
                 .default_open(is_searching)
@@ -351,6 +356,23 @@ impl<L: Link> SettingsApp<L> {
                     self.section(ui, editor, inner, edits);
                 });
         }
+    }
+
+    /// Draws the heading of the wallpaper settings with the button that opens
+    /// the Wallpaper window, where they are chosen for each output and
+    /// workspace.
+    fn wallpaper_button(&self, ui: &mut Ui, label: &str) {
+        ui.add_space(8.0);
+        ui.strong(label);
+        ui.separator();
+        if ui
+            .button("Wallpaper window...")
+            .on_hover_text("Choose the wallpaper of each output and workspace")
+            .clicked()
+        {
+            self.link.send(Command::Run("wallpaper-window".to_owned()));
+        }
+        ui.add_space(4.0);
     }
 
     /// Draws the tables of one shape `setting` holds by name (a device's
@@ -557,6 +579,40 @@ mod tests {
         harness.get_by_label("Everything is saved.");
     }
 
+    #[test]
+    fn the_wallpaper_is_chosen_in_its_own_window_opened_from_the_settings() {
+        let link = FakeLink::default();
+        let mut with_wallpaper = schema();
+        with_wallpaper["properties"]["wallpaper"] = json!({
+            "type": "object",
+            "properties": { "image": { "type": "string" } },
+        });
+        link.to_tell.borrow_mut().extend([
+            Update::Schema(with_wallpaper),
+            Update::Reading {
+                value: json!({}),
+                defaults: json!({}),
+                changed: Vec::new(),
+                styles: Vec::new(),
+                offers: Box::default(),
+                problems: Vec::new(),
+            },
+        ]);
+        let mut app = SettingsApp::new(link.clone());
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        assert!(
+            harness.query_by_label("Image").is_none(),
+            "not among the settings"
+        );
+        harness.get_by_label("Wallpaper window...").click();
+        harness.run();
+        assert_eq!(
+            *link.sent.borrow(),
+            [Command::Run("wallpaper-window".to_owned())]
+        );
+    }
+
     /// Returns a harness drawing `app` at the size of the window.
     fn harness_of(app: &mut SettingsApp<FakeLink>) -> Harness<'_> {
         Harness::builder()
@@ -571,7 +627,7 @@ mod tests {
             .iter()
             .filter_map(|command| match command {
                 Command::Edit(edits) => Some(edits.clone()),
-                Command::Reload | Command::Save | Command::Revert => None,
+                Command::Reload | Command::Save | Command::Revert | Command::Run(_) => None,
             })
             .flatten()
             .collect()

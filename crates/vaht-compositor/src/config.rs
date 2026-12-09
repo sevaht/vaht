@@ -64,7 +64,6 @@ pub(crate) use self::overrides::{ProfileSettings, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::setting_change::SettingChange;
-pub(crate) use self::settings::file_path;
 pub(crate) use self::settings::{
     AccelProfile, AccelSpeed, BlurSettings, ClickMethod, DeviceSettings, FileCount, FocusModel,
     FrameSettings, InputSettings, KeyboardSettings, LoggingSettings, MenuSearch, ScrollMethod,

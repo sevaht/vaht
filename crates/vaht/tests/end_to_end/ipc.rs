@@ -510,6 +510,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     );
     let Reply::ConfigFiles {
         files,
+        directory,
         styles,
         style_options,
         problems,
@@ -525,6 +526,11 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
             file: ConfigFile::Settings,
             state: vaht_ipc::ConfigState::Clean,
         }]
+    );
+    assert_eq!(
+        Path::new(&directory),
+        vaht.config_directory(),
+        "where a relative path is from"
     );
     assert!(styles.contains(&"mine".to_owned()), "{styles:?}");
     assert_eq!(

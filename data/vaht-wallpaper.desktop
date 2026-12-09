@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=vaht wallpaper
+Comment=Choose the wallpaper of each output and workspace of the running vaht
+Exec=vaht-wallpaper
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Type=Application
+Categories=Settings;DesktopSettings;
+NoDisplay=true
+Keywords=vaht;wallpaper;background;image;color;gradient;outputs;workspaces;

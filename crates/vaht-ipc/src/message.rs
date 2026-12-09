@@ -222,6 +222,7 @@ impl Event {
                 files, problems, ..
             } => Reply::ConfigFiles {
                 files,
+                directory: String::new(),
                 styles: Vec::new(),
                 style_options: Vec::new(),
                 outputs: Vec::new(),
@@ -426,6 +427,9 @@ pub enum Reply {
     ConfigFiles {
         /// Each file.
         files: Vec<ConfigFileStatus>,
+        /// The configuration directory, where a relative path is from.
+        #[serde(default)]
+        directory: String,
         /// The styles that can be chosen: those in the configuration
         /// directory's `styles/` and the system's, and the built-in one.
         styles: Vec<String>,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs vaht and the files it needs from the system: the executables (vaht,
 # vaht-settings, its settings window, vaht-outputs, its window for outputs and
-# output profiles, vaht-dialog, its run and command dialogs,
+# output profiles, vaht-wallpaper, its window for wallpapers, vaht-dialog, its run and command dialogs,
 # and vaht-audio, which cycles the default audio sink), the
 # login-screen entry (wayland-sessions/vaht.desktop), the portal choice
 # (xdg-desktop-portal/vaht-portals.conf) and the session target
@@ -20,10 +20,12 @@
 #   PREFIX/bin/vaht
 #   PREFIX/bin/vaht-settings
 #   PREFIX/bin/vaht-outputs
+#   PREFIX/bin/vaht-wallpaper
 #   PREFIX/bin/vaht-dialog
 #   PREFIX/bin/vaht-audio
 #   PREFIX/share/applications/vaht-settings.desktop    the settings window, in launchers
 #   PREFIX/share/applications/vaht-outputs.desktop     the Outputs window, in launchers
+#   PREFIX/share/applications/vaht-wallpaper.desktop   the Wallpaper window, in launchers
 #   PREFIX/share/applications/vaht-run.desktop         the run dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-command.desktop     the command dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-title.desktop       the title dialog's icon (hidden)
@@ -43,6 +45,7 @@
 #   ~/.local/bin/vaht
 #   ~/.local/bin/vaht-settings
 #   ~/.local/bin/vaht-outputs
+#   ~/.local/bin/vaht-wallpaper
 #   ~/.local/bin/vaht-dialog
 #   ~/.local/bin/vaht-audio
 #   ~/.config/xdg-desktop-portal/vaht-portals.conf
@@ -115,6 +118,7 @@ files=(
     "target/release/vaht ${bin_dir}/vaht 755"
     "target/release/vaht-settings ${bin_dir}/vaht-settings 755"
     "target/release/vaht-outputs ${bin_dir}/vaht-outputs 755"
+    "target/release/vaht-wallpaper ${bin_dir}/vaht-wallpaper 755"
     "target/release/vaht-dialog ${bin_dir}/vaht-dialog 755"
     "target/release/vaht-audio ${bin_dir}/vaht-audio 755"
     "data/vaht-portals.conf ${portal_dir}/vaht-portals.conf 644"
@@ -147,6 +151,7 @@ if [[ -n ${session_dir} ]]; then
         "${generated}/fish/vaht-audio.fish ${completions_dir}/fish/vendor_completions.d/vaht-audio.fish 644"
         "data/vaht-settings.desktop ${application_dir}/vaht-settings.desktop 644"
         "data/vaht-outputs.desktop ${application_dir}/vaht-outputs.desktop 644"
+        "data/vaht-wallpaper.desktop ${application_dir}/vaht-wallpaper.desktop 644"
         "data/vaht-run.desktop ${application_dir}/vaht-run.desktop 644"
         "data/vaht-command.desktop ${application_dir}/vaht-command.desktop 644"
         "data/vaht-title.desktop ${application_dir}/vaht-title.desktop 644"
@@ -177,7 +182,7 @@ fi
 if [[ ${build} == yes ]]; then
     cargo build --release --locked -p vaht -p vaht-settings -p vaht-audio
 fi
-for program in vaht vaht-settings vaht-outputs vaht-dialog vaht-audio; do
+for program in vaht vaht-settings vaht-outputs vaht-wallpaper vaht-dialog vaht-audio; do
     if [[ ! -x target/release/${program} ]]; then
         echo "install.sh: target/release/${program} is not built; run without --no-build" >&2
         exit 1
