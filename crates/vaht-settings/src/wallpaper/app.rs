@@ -71,6 +71,9 @@ pub struct WallpaperApp<L: Link> {
     path_draft: Option<String>,
     /// The file dialog open, if one is: what it picks arrives here.
     browsing: Option<mpsc::Receiver<Option<PathBuf>>>,
+    /// Whether Browse was clicked and the file dialog is yet to open: it opens
+    /// as a dialog of this window, which only the frame can say.
+    wants_to_browse: bool,
     /// How things are with vaht.
     status: Status,
 }
@@ -121,6 +124,7 @@ impl<L: Link> WallpaperApp<L> {
             thumbnails: Thumbnails::new(context),
             path_draft: None,
             browsing: None,
+            wants_to_browse: false,
             status: Status::Ready,
         }
     }
@@ -170,17 +174,18 @@ impl<L: Link> WallpaperApp<L> {
             )
     }
 
-    /// Has the file dialog open, if it is not.
-    fn browse(&mut self, context: &egui::Context) {
+    /// Has the file dialog open over `window`, if it is not open.
+    fn browse(&mut self, context: &egui::Context, window: &eframe::Frame) {
         if self.browsing.is_some() {
             return;
         }
+        let dialog = rfd::FileDialog::new().set_parent(window);
         let (sender, receiver) = mpsc::channel();
         let context = context.clone();
         let spawned = std::thread::Builder::new()
             .name("vaht-wallpaper browse".to_owned())
             .spawn(move || {
-                let picked = rfd::FileDialog::new()
+                let picked = dialog
                     .set_title("Choose a wallpaper image")
                     .add_filter(
                         "Images",
@@ -511,7 +516,7 @@ impl<L: Link> WallpaperApp<L> {
                 change = Some(Change::Image((!typed.is_empty()).then_some(typed)));
             }
             if ui.button("Browse...").clicked() {
-                self.browse(&ui.ctx().clone());
+                self.wants_to_browse = true;
             }
             if ui
                 .add_enabled(shown.image.is_some(), egui::Button::new("Clear"))
@@ -592,8 +597,11 @@ impl<L: Link> WallpaperApp<L> {
 }
 
 impl<L: Link> eframe::App for WallpaperApp<L> {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.show(ui);
+        if std::mem::take(&mut self.wants_to_browse) {
+            self.browse(&ui.ctx().clone(), frame);
+        }
     }
 }
 
