@@ -1,0 +1,110 @@
+//! The bar along the bottom: what is not saved, and the buttons that apply
+//! the layout, revert, save, and save as a new profile.
+
+use eframe::egui::{self, Ui};
+use vaht_settings_model::outputs::{NewSettings, Unsaved};
+
+use super::{Naming, OutputsApp};
+use crate::outputs::link::{Command, Link};
+
+impl<L: Link> OutputsApp<L> {
+    /// Returns whether the outputs are arranged otherwise than they are, and
+    /// wait to be applied before anything is saved.
+    pub(super) fn is_to_apply(&self) -> bool {
+        self.window.edits_live() && self.window.is_arranged()
+    }
+
+    /// Returns what `unsaved` says, as the bar lists it: `layout, wallpaper`.
+    fn unsaved_list(unsaved: &[Unsaved]) -> String {
+        unsaved
+            .iter()
+            .map(|unsaved| match unsaved {
+                Unsaved::Layout => "layout",
+                Unsaved::Profile => "profile settings",
+                Unsaved::Wallpaper => "wallpaper",
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Draws the button that saves the outputs shown and these settings
+    /// under a new name.
+    pub(super) fn save_as_new_button(&mut self, ui: &mut Ui) {
+        if ui
+            .add_enabled(
+                !self.is_to_apply(),
+                egui::Button::new("Save as new profile…"),
+            )
+            .on_hover_text("Saves the outputs shown and these settings under a new name")
+            .on_disabled_hover_text("Apply the layout first")
+            .clicked()
+        {
+            self.naming = Some(Naming::New(String::new(), NewSettings::Shown));
+        }
+    }
+
+    /// Draws the bar along the bottom.
+    pub(super) fn actions(&mut self, ui: &mut Ui) {
+        if let Some(problem) = &self.problem {
+            ui.colored_label(ui.visuals().error_fg_color, problem);
+        }
+        let unsaved = self.window.unsaved();
+        ui.horizontal_wrapped(|ui| {
+            let is_to_apply = self.is_to_apply();
+            if self.window.edits_live()
+                && ui
+                    .add_enabled(is_to_apply, egui::Button::new("Apply layout"))
+                    .on_hover_text("Sets the outputs up as shown, to keep or go back from")
+                    .clicked()
+            {
+                let arrangement = self.window.arrangement().request();
+                self.send(Command::Arrange(arrangement));
+            }
+            if ui
+                .add_enabled(!unsaved.is_empty(), egui::Button::new("Revert"))
+                .on_hover_text("Drops every change not saved")
+                .clicked()
+            {
+                self.wallpaper.forget_draft();
+                if self.window.revert() {
+                    self.thumbnails.forget();
+                    self.send(Command::RevertSettings);
+                }
+            }
+            let saving = self.window.save();
+            let (label, hover) = match self.window.selected_profile() {
+                None => (
+                    "Save".to_owned(),
+                    "Writes the wallpapers into settings.toml",
+                ),
+                Some(profile) if self.window.edits_live() => (
+                    format!("Save to \"{}\"", profile.name),
+                    "Saves the outputs as they are into the profile, with its settings",
+                ),
+                Some(profile) => (
+                    format!("Save to \"{}\"", profile.name),
+                    "Saves the profile as shown; the outputs stay as they are",
+                ),
+            };
+            let can_save = (saving.edit.is_some() || saving.settings) && !is_to_apply;
+            if ui
+                .add_enabled(can_save, egui::Button::new(label))
+                .on_hover_text(hover)
+                .on_disabled_hover_text("Apply the layout first, or change something")
+                .clicked()
+            {
+                self.edit(saving.edit);
+                if saving.settings {
+                    self.send(Command::SaveSettings);
+                }
+            }
+            self.save_as_new_button(ui);
+            if !unsaved.is_empty() {
+                ui.weak(format!("Not saved: {}", Self::unsaved_list(&unsaved)));
+            }
+        });
+        if matches!(self.naming, Some(Naming::New(_, NewSettings::Shown))) {
+            ui.horizontal(|ui| self.naming_row(ui));
+        }
+    }
+}

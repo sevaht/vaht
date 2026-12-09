@@ -7,7 +7,7 @@
 //! about it). Reordering and removing profiles move only the second.
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
-use vaht_ipc::{ProfileFields, ProfileOutput, Wallpapers};
+use vaht_ipc::{ProfileFields, ProfileOutput};
 
 use super::{WrittenLayout, given_layout};
 
@@ -120,21 +120,6 @@ impl<'document> ProfileList<'document> {
             table.insert("when_connected", toml_edit::value(connections));
         }
         Ok(())
-    }
-
-    /// Makes the profile `name` carry `wallpaper`, whatever else it says
-    /// staying as it is.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if there is no such profile.
-    pub(crate) fn set_wallpaper(
-        &mut self,
-        name: &str,
-        wallpaper: &Wallpapers,
-    ) -> Result<(), String> {
-        let table = self.table_named(name)?;
-        Self::set_carried(table, "wallpaper", Some(wallpaper))
     }
 
     /// Makes the profile `name` set the outputs up as `layout` says, keeping
@@ -362,7 +347,7 @@ impl<'document> ProfileList<'document> {
 
 #[cfg(test)]
 mod tests {
-    use vaht_ipc::Look;
+    use vaht_ipc::{Look, Wallpapers};
 
     use super::*;
 

@@ -342,7 +342,7 @@ impl<L: Link> SettingsApp<L> {
             }
             if inner.path == ["wallpaper"] {
                 // Chosen in a window of its own, which shows the outputs.
-                self.wallpaper_button(ui, &inner.label);
+                self.wallpaper_pointer(ui, &inner.label);
                 continue;
             }
             egui::CollapsingHeader::new(&inner.label)
@@ -359,19 +359,22 @@ impl<L: Link> SettingsApp<L> {
     }
 
     /// Draws the heading of the wallpaper settings with the button that opens
-    /// the Wallpaper window, where they are chosen for each output and
+    /// the Outputs window, where they are chosen for each output and
     /// workspace.
-    fn wallpaper_button(&self, ui: &mut Ui, label: &str) {
+    fn wallpaper_pointer(&self, ui: &mut Ui, label: &str) {
         ui.add_space(8.0);
         ui.strong(label);
         ui.separator();
-        if ui
-            .button("Wallpaper window...")
-            .on_hover_text("Choose the wallpaper of each output and workspace")
-            .clicked()
-        {
-            self.link.send(Command::Run("wallpaper-window".to_owned()));
-        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label("The wallpaper is chosen in the Outputs window.");
+            if ui
+                .button("Outputs window...")
+                .on_hover_text("Choose the wallpaper of each output and workspace")
+                .clicked()
+            {
+                self.link.send(Command::Run("outputs-window".to_owned()));
+            }
+        });
         ui.add_space(4.0);
     }
 
@@ -580,7 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn the_wallpaper_is_chosen_in_its_own_window_opened_from_the_settings() {
+    fn the_wallpaper_is_chosen_in_the_outputs_window_opened_from_the_settings() {
         let link = FakeLink::default();
         let mut with_wallpaper = schema();
         with_wallpaper["properties"]["wallpaper"] = json!({
@@ -605,11 +608,12 @@ mod tests {
             harness.query_by_label("Image").is_none(),
             "not among the settings"
         );
-        harness.get_by_label("Wallpaper window...").click();
+        harness.get_by_label("The wallpaper is chosen in the Outputs window.");
+        harness.get_by_label("Outputs window...").click();
         harness.run();
         assert_eq!(
             *link.sent.borrow(),
-            [Command::Run("wallpaper-window".to_owned())]
+            [Command::Run("outputs-window".to_owned())]
         );
     }
 
@@ -627,11 +631,7 @@ mod tests {
             .iter()
             .filter_map(|command| match command {
                 Command::Edit(edits) => Some(edits.clone()),
-                Command::Reload
-                | Command::Save
-                | Command::Revert
-                | Command::Run(_)
-                | Command::EditProfile(_) => None,
+                Command::Reload | Command::Save | Command::Revert | Command::Run(_) => None,
             })
             .flatten()
             .collect()

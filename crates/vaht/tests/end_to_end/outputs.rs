@@ -1313,10 +1313,13 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
     let red: vaht_ipc::Wallpapers =
         serde_json::from_value(serde_json::json!({ "background": { "solid": "#ff0000" } }))
             .expect("wallpapers");
+    let mut fields = described_profiles(&vaht)[0].fields.clone();
+    fields.wallpaper = Some(Box::new(red));
     let save = Request::EditProfiles {
-        edit: ProfileEdit::SetWallpaper {
+        edit: ProfileEdit::Save {
             name: "tv".to_owned(),
-            wallpaper: Box::new(red),
+            fields,
+            layout: ProfileLayout::Unchanged,
         },
     };
     assert_eq!(ask(&vaht, &save), Reply::Done {});

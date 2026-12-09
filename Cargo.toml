@@ -38,7 +38,7 @@ cosmic-text = "0.19"
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "system_fonts", "wayland"] }
 # Tests the settings window without a display, through AccessKit's tree.
 egui_kittest = "0.38"
-# The file dialog of the Wallpaper window, asked of the desktop portal.
+# The Outputs window's file dialog for wallpapers, asked of the desktop portal.
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 # `StreamExt`, to read D-Bus signal streams; zbus already depends on it.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }

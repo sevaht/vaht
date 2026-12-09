@@ -41,6 +41,15 @@ pub enum WallpaperTarget {
     Profile,
 }
 
+/// Whether a profile has wallpapers of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnWallpaper {
+    /// It has, starting as those shown.
+    AsShown,
+    /// It has none: the outputs show the settings'.
+    None,
+}
+
 /// What saving writes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Saving {
@@ -88,6 +97,17 @@ impl OutputsWindow {
         self.fields()
             .wallpaper
             .map_or_else(|| self.wallpapers.general.clone(), |own| *own)
+    }
+
+    /// Gives the selected profile wallpapers of its own, starting as those
+    /// shown, or takes them away (`OwnWallpaper::None`).
+    pub fn set_own_wallpaper(&mut self, own: OwnWallpaper) {
+        let mut fields = self.fields();
+        fields.wallpaper = match own {
+            OwnWallpaper::AsShown => Some(Box::new(self.shown_wallpapers())),
+            OwnWallpaper::None => None,
+        };
+        self.set_fields(fields);
     }
 
     /// Makes `edits` to the wallpapers shown, and returns those for vaht to

@@ -4,11 +4,16 @@ use std::rc::Rc;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use serde_json::json;
 use vaht_ipc::{
     ModeDescription, OutputDescription, OutputTransform, ProfileDescription, ProfileFields,
+    ProfileLayout, ProfileMode, ProfileOutput, Wallpapers,
 };
 
 use super::*;
+use crate::outputs::link::Reading;
+
+mod wallpaper;
 
 /// A line to a pretend vaht: what the window sends is kept, and what it is to
 /// be told is handed over.
@@ -74,28 +79,76 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
     }
 }
 
-/// Returns a window told of two outputs, two profiles and one sink.
-fn window() -> (OutputsApp<FakeLink>, FakeLink) {
-    let link = FakeLink::default();
-    link.to_tell.borrow_mut().push_back(Update::Reading {
+/// Returns the wallpapers `value` says.
+fn wallpapers(value: &serde_json::Value) -> Wallpapers {
+    serde_json::from_value(value.clone()).expect("valid")
+}
+
+/// Returns what vaht says: two outputs, three workspaces, two profiles (the
+/// first in use, neither with wallpapers of its own), one sink, and the
+/// settings' wallpapers as `wallpaper` says.
+fn reading(wallpaper: &serde_json::Value) -> Reading {
+    let workspaces = [(1, "1", true), (2, "Games", false), (3, "3", false)];
+    Reading {
         current_look: Look {
             style: Some("dark".to_owned()),
             ..Look::default()
         },
-        current_wallpaper: serde_json::from_value(serde_json::json!({ "image": "~/sky.png" }))
-            .expect("valid"),
-        general_wallpaper: Box::default(),
+        current_wallpaper: wallpapers(wallpaper),
+        general_wallpaper: wallpapers(wallpaper),
         outputs: vec![output("HDMI-A-1", 0), output("DP-2", 1920)],
         profiles: vec![
             profile("office", true, &["alsa_output\\.pci-", "bluez"]),
             profile("single", false, &[]),
         ],
+        workspaces: workspaces
+            .map(|(number, name, is_current)| WorkspaceDescription {
+                number,
+                name: name.to_owned(),
+                is_current,
+            })
+            .to_vec(),
+        directory: PathBuf::from("/nonexistent"),
         sinks: Ok(vec![Sink {
             name: "alsa_output.pci-0.analog-stereo".to_owned(),
             description: "Built-in Speakers".to_owned(),
         }]),
-    });
-    (OutputsApp::new(link.clone()), link)
+        ..Reading::default()
+    }
+}
+
+/// Returns a window told what `reading` says.
+fn window_of(reading: Reading) -> (OutputsApp<FakeLink>, FakeLink) {
+    let link = FakeLink::default();
+    link.to_tell
+        .borrow_mut()
+        .push_back(Update::Reading(Box::new(reading)));
+    (
+        OutputsApp::new(link.clone(), egui::Context::default()),
+        link,
+    )
+}
+
+/// Returns a window told of two outputs, two profiles and one sink, the
+/// wallpaper an image.
+fn window() -> (OutputsApp<FakeLink>, FakeLink) {
+    window_of(reading(&json!({ "image": "~/sky.png" })))
+}
+
+/// Shows the profile `title` chosen from the list.
+fn choose(harness: &mut Harness<'_>, title: &str) {
+    harness.get_by_label("Profile:").click();
+    harness.run();
+    harness.get_by_label(title).click();
+    harness.run();
+}
+
+/// Shows the tab `title`.
+fn open_tab(harness: &mut Harness<'_>, title: &str) {
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::Button, title)
+        .click();
+    harness.run();
 }
 
 /// Returns a harness drawing `app` at the size of the window.
@@ -112,10 +165,11 @@ fn harness_of(app: &mut OutputsApp<FakeLink>) -> Harness<'_> {
 #[test]
 fn the_window_shows_the_outputs_the_profiles_and_what_each_pattern_finds() {
     let (mut app, _link) = window();
-    let harness = harness_of(&mut app);
+    let mut harness = harness_of(&mut app);
     harness.get_by_label("Output HDMI-A-1");
     harness.get_by_label("Output DP-2");
-    harness.get_by_label("office");
+    open_tab(&mut harness, "Profile");
+    harness.get_by_label("Profile \"office\"");
     harness.get_by_label("matches Built-in Speakers");
     harness.get_by_label("matches no device now");
     harness.get_by_label("Save to \"office\"");
@@ -126,11 +180,11 @@ fn choosing_a_profile_shows_it_and_applying_it_tries_it_to_be_kept() {
     let (mut app, link) = window();
     let link_of_harness = link.clone();
     let mut harness = harness_of(&mut app);
-    harness.get_by_label("single").click();
-    harness.run();
-    assert!(link.sent.borrow().is_empty(), "selected, not applied");
+    choose(&mut harness, "single");
+    assert!(link.sent.borrow().is_empty(), "shown, not applied");
     harness.get_by_label("Save to \"single\"");
-    harness.get_by_label("Apply profile").click();
+    harness.get_by_label_contains("Not in use:");
+    harness.get_by_label("Apply").click();
     harness.run();
     assert_eq!(
         link.sent.borrow().as_slice(),
@@ -176,14 +230,11 @@ fn escape_goes_back_from_what_was_tried() {
 fn a_profile_is_given_the_current_wallpapers_and_has_them_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
-    harness.get_by_label("Wallpaper: not changed");
-    harness.get_by_label("Use current wallpaper").click();
-    harness.run();
-    harness.get_by_label("Wallpaper: #1a1a1a, sky.png");
-    harness.get_by_label("Remove wallpaper").click();
-    harness.run();
-    harness.get_by_label("Use current wallpaper").click();
-    harness.run();
+    open_tab(&mut harness, "Profile");
+    for _ in 0..3 {
+        harness.get_by_label("Own wallpaper").click();
+        harness.run();
+    }
     harness.get_by_label("Save to \"office\"").click();
     harness.run();
     let sent = link.sent.borrow();
@@ -202,6 +253,7 @@ fn a_profile_is_given_the_current_wallpapers_and_has_them_taken_away_again() {
 fn a_profile_is_given_the_current_style_and_has_it_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
+    open_tab(&mut harness, "Profile");
     harness.get_by_label("Style: not changed");
     harness.get_by_label("Use current style").click();
     harness.run();
@@ -221,36 +273,12 @@ fn a_profile_is_given_the_current_style_and_has_it_taken_away_again() {
 }
 
 #[test]
-fn double_clicking_a_profile_applies_it() {
-    let (mut app, link) = window();
-    let mut harness = harness_of(&mut app);
-    let center = harness.get_by_label("single").rect().center();
-    for _ in 0..2 {
-        harness.event(egui::Event::PointerButton {
-            pos: center,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.event(egui::Event::PointerButton {
-            pos: center,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-    harness.run();
-    assert_eq!(
-        link.sent.borrow().as_slice(),
-        [Command::Apply("single".to_owned())]
-    );
-}
-
-#[test]
 fn a_new_profile_starts_without_the_selected_ones_audio() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
-    harness.get_by_label("New profile").click();
+    harness.get_by_label("Profiles…").click();
+    harness.run();
+    harness.get_by_label("New profile…").click();
     harness.run();
     harness.get_by_label("Name of the new profile").focus();
     harness
@@ -309,7 +337,7 @@ fn turning_an_output_off_is_applied_as_an_arrangement() {
     let mut harness = harness_of(&mut app);
     harness.get_by_label("On").click();
     harness.run();
-    harness.get_by_label("Apply").click();
+    harness.get_by_label("Apply layout").click();
     harness.run();
     let sent = link.sent.borrow();
     let [Command::Arrange(outputs)] = sent.as_slice() else {
@@ -344,10 +372,11 @@ fn a_pattern_finding_several_devices_says_which_and_that_the_first_is_used() {
         name: format!("alsa_output.pci-{name}"),
         description: name.to_owned(),
     };
-    if let Some(Update::Reading { sinks, .. }) = link.to_tell.borrow_mut().front_mut() {
-        *sinks = Ok(vec![sink("Speakers"), sink("Television")]);
+    if let Some(Update::Reading(reading)) = link.to_tell.borrow_mut().front_mut() {
+        reading.sinks = Ok(vec![sink("Speakers"), sink("Television")]);
     }
-    let harness = harness_of(&mut app);
+    let mut harness = harness_of(&mut app);
+    open_tab(&mut harness, "Profile");
     harness.get_by_label("matches 2 devices, and the first is used: Speakers, Television");
 }
 
@@ -359,7 +388,7 @@ fn an_arrow_steps_the_position_along_the_shared_side() {
     harness.run();
     harness.get_by_label("Increase Y").click();
     harness.run();
-    harness.get_by_label("Apply").click();
+    harness.get_by_label("Apply layout").click();
     harness.run();
     let sent = link.sent.borrow();
     let [Command::Arrange(outputs)] = sent.as_slice() else {
@@ -397,7 +426,7 @@ fn a_dragged_output_moves_and_its_position_follows_before_it_is_let_go() {
 /// Returns the Y position `link` was last asked to arrange the second output
 /// at, once Apply in `harness` is pressed.
 fn applied_y(harness: &mut Harness<'_>, link: &FakeLink) -> i32 {
-    harness.get_by_label("Apply").click();
+    harness.get_by_label("Apply layout").click();
     harness.run();
     let sent = link.sent.borrow();
     let Some(Command::Arrange(outputs)) = sent.last() else {
@@ -448,6 +477,7 @@ fn a_held_arrow_keeps_stepping_until_let_go() {
 fn adding_a_sink_offers_what_each_choice_finds_and_adds_its_pattern() {
     let (mut app, _link) = window();
     let mut harness = harness_of(&mut app);
+    open_tab(&mut harness, "Profile");
     harness.get_by_label("Add sink").click();
     harness.run();
     harness.get_by_label("Built-in Speakers").click();
@@ -470,10 +500,11 @@ fn adding_with_no_sinks<'app>(
     app: &'app mut OutputsApp<FakeLink>,
     link: &FakeLink,
 ) -> Harness<'app> {
-    if let Some(Update::Reading { sinks, .. }) = link.to_tell.borrow_mut().front_mut() {
-        *sinks = Ok(Vec::new());
+    if let Some(Update::Reading(reading)) = link.to_tell.borrow_mut().front_mut() {
+        reading.sinks = Ok(Vec::new());
     }
     let mut harness = harness_of(app);
+    open_tab(&mut harness, "Profile");
     harness.get_by_label("Add sink").click();
     harness.run();
     harness
@@ -513,4 +544,77 @@ fn the_resolution_the_output_prefers_is_marked() {
     harness.get_by_label("Resolution").click();
     harness.run();
     harness.get_by_label("1920×1080 (recommended)");
+}
+
+/// Returns `name`'s profile, not in use, which sets up `HDMI-A-1` and `TV-1`,
+/// which is not connected, side by side.
+fn profile_with_one_missing(name: &str) -> ProfileDescription {
+    let placed = |connector: Option<&str>, label: &str, x: i32| ProfileOutput {
+        entry: Some(0),
+        label: label.to_owned(),
+        connector: connector.map(str::to_owned),
+        is_enabled: true,
+        mode: Some(ProfileMode {
+            width: 1920,
+            height: 1080,
+            refresh_millihertz: None,
+        }),
+        position: Some([x, 0]),
+        scale: 1.0,
+        transform: OutputTransform::Normal,
+        is_primary: x == 0,
+    };
+    ProfileDescription {
+        missing: vec!["TV-1".to_owned()],
+        layout: vec![
+            placed(Some("HDMI-A-1"), "HDMI-A-1", 0),
+            placed(None, "TV-1", 1920),
+        ],
+        ..profile(name, false, &[])
+    }
+}
+
+#[test]
+fn a_profile_not_in_use_shows_its_outputs_those_not_connected_too() {
+    let mut told = reading(&json!({}));
+    told.profiles.push(profile_with_one_missing("tv"));
+    let (mut app, link) = window_of(told);
+    let mut harness = harness_of(&mut app);
+    choose(&mut harness, "tv (needs TV-1)");
+    harness.get_by_label("Output HDMI-A-1");
+    harness.get_by_label("Output TV-1");
+    assert!(harness.query_by_label("Output DP-2").is_none());
+    assert!(
+        harness.get_by_label("Apply").accesskit_node().is_disabled(),
+        "an output it needs is not connected"
+    );
+    assert!(link.sent.borrow().is_empty());
+}
+
+#[test]
+fn the_tabs_each_show_their_own() {
+    let (mut app, _link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Resolution");
+    open_tab(&mut harness, "Wallpaper");
+    harness.get_by_label("Background:");
+    assert!(harness.query_by_label("Resolution").is_none());
+    open_tab(&mut harness, "Profile");
+    harness.get_by_label("Own wallpaper");
+    open_tab(&mut harness, "Output");
+    harness.get_by_label("Resolution");
+}
+
+#[test]
+fn with_no_profile_in_use_the_outputs_as_they_are_are_edited() {
+    let mut told = reading(&json!({}));
+    for profile in &mut told.profiles {
+        profile.is_applied = false;
+    }
+    let (mut app, link) = window_of(told);
+    let mut harness = harness_of(&mut app);
+    open_tab(&mut harness, "Profile");
+    harness.get_by_label("No profile is in use.");
+    assert!(harness.get_by_label("Save").accesskit_node().is_disabled());
+    assert!(link.sent.borrow().is_empty());
 }

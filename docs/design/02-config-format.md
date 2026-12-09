@@ -519,7 +519,7 @@ A command is written in one of three forms:
 | Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` |
 | Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
-| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings`, `wallpaper-window` |
+| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
 | Outputs | `apply-profile <name>`, `save-profile <name>`, `outputs-window` (the Outputs window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
@@ -954,7 +954,7 @@ items = [
   the program the line runs (a leading `NAME=value` and `exec` are skipped; a
   shell or wrapper such as `sh` and `env` gives none), and for
   `focus-or-exec <app id> <command line>`, the application's, then the
-  program's; `settings`, `outputs-window`, `wallpaper-window` and the run, command and title
+  program's; `settings`, `outputs-window` and the run, command and title
   dialogs show their windows' (also in the `vaht` menu). They are found as a window's are: the desktop entry (by file
   name, `StartupWMClass`, the program its `Exec` runs, or its `Name`), then
   the icon theme. `icon = ""` says an item has none. An icon is drawn in the
@@ -1066,24 +1066,47 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   stays while it is on. Menus list them with `generate = "profiles"` and
   `generate = "outputs"`.
 - **The Outputs window (built, `vaht-outputs`).** The `outputs-window` action, or
-  "Outputs..." in the `vaht` menu. It draws the outputs to scale, fitted to
-  the window, to be dragged into place (each against another, none over
-  another), turned on or off, and given a mode, scale, rotation and the primary
-  place. **Apply** tries the arrangement: vaht goes back after 15 seconds
-  unless told to keep it, so a mode the output cannot show undoes itself.
-  Choosing a profile shows its settings without applying it; **Apply profile**
-  (or a double-click) tries one whose outputs are connected the same way.
-  For each profile it sets whether `cycle-profile` stops there, whether it
-  applies itself, its place in the cycle, its name, and its audio sinks,
-  picked from the sinks there are (any device of that kind, or that one).
-  Saving writes the outputs as they are into the profile only when they show
-  it or an arrangement made by hand, never another profile; else it saves its
-  settings alone. **New profile** makes one from the outputs as they are
-  with the settings a profile has when nothing is said (in the cycle,
-  applying itself, no audio); **Save as new profile…** does so with the
-  settings shown, a copy. Under the audio, a profile's style: **Use current**
-  gives it the one on the outputs, **Update to current** replaces it and
-  **Remove style** takes it away. Profiles are deleted there too. It writes
+  "Outputs..." in the `vaht` menu. Along the top, the profile being edited is
+  chosen from a list (the one in use marked, or "Current outputs" while none
+  is); choosing one only shows it, and **Apply** beside the list tries it,
+  if its outputs are connected. The **Profiles…** menu there makes one from the
+  outputs as they are with the settings a profile has when nothing is said (in
+  the cycle, applying itself, no audio), renames, deletes and moves one earlier
+  or later in the cycle. Under it, the outputs are drawn to scale, each with
+  its wallpaper painted small (as vaht paints it, so a fit or a gradient looks
+  as it will), to be clicked to select and dragged into place (each against
+  another, none over another). Three tabs follow, for the output selected:
+  - **Output:** on or off, mode, scale, rotation, position and the primary
+    place.
+  - **Wallpaper:** for every output or the selected one alone, on every
+    workspace or one: a solid color or a gradient (two colors and a direction)
+    for the background, an image (a path typed or pasted, or **Browse...**,
+    which asks the desktop's file dialog through the portal; the path is
+    written `~/` when it is in the home directory) with **Clear**, and the fit.
+    A scope with no wallpaper of its own shows the one it falls back to (§4,
+    `[wallpaper]`), said under its check box; ticking "Own wallpaper for ..."
+    copies what it shows into a table of its own to edit, and unticking takes
+    it away. A note says where a change goes: into the profile, if it has
+    wallpapers of its own, else into the settings', which every profile
+    without its own shows (**Give "name" its own wallpaper** starts it with
+    those shown).
+  - **Profile:** whether `cycle-profile` stops there, whether it applies
+    itself, its audio sinks (picked from the sinks there are: any device of
+    that kind, or that one), its style (**Use current style**, **Update to
+    current style**, **Remove style**), and "Own wallpaper", which gives it
+    the wallpapers shown or takes them away.
+
+  The profile in use (or "Current outputs") is edited live: **Apply layout**
+  tries an arrangement, and vaht goes back after 15 seconds unless told to
+  keep it, so a mode the output cannot show undoes itself; a wallpaper change
+  shows at once. A profile not in use is shown as it would set the outputs up
+  (an output it uses that is not connected drawn dashed, with the mode it
+  gives it), and what is changed there is kept by the window until saved,
+  the outputs staying as they are. Along the bottom, what is not saved is
+  listed; **Save to "name"** writes the profile (its layout as the outputs are
+  if it is in use, as shown if it is not, and its settings) and the
+  settings' wallpapers into `settings.toml` if they changed; **Revert** drops
+  all of it; **Save as new profile…** saves a copy under a new name. It writes
   `outputs.toml` itself, keeping the comments.
 - **Making profiles (built).** The window, or by hand: arrange the outputs
   with any program that speaks `wlr-output-management` (wlr-randr), then
@@ -1095,25 +1118,6 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `outputs` the ones on with their mode, position, scale and rotation (and the
   `vrr` and HDR settings of the entry they followed), the others off, and its
   `primary` candidates the primary output first. Matches are by connector.
-- **The Wallpaper window (built, `vaht-wallpaper`).** The `wallpaper-window`
-  action, or "Wallpaper..." in the `vaht` menu. It draws the outputs that are on
-  to scale, as the Outputs window does, each with its wallpaper painted small
-  (as vaht paints it, so a fit or a gradient looks as it will). Clicking an
-  output chooses it, "All outputs" every one; the list beside it chooses a
-  workspace or all. What the choice shows is edited in place: a solid color or a
-  gradient (two colors and a direction) for the background, an image (a path
-  typed or pasted, or **Browse...**, which asks the desktop's file dialog through
-  the portal; the path is written `~/` when it is in the home directory) with
-  **Clear**, and the fit. A scope with no wallpaper of its own shows the wallpaper
-  of the one it falls back to (§4, `[wallpaper]`), said under its check box;
-  ticking "Own wallpaper for ..." copies what it shows into a table of its own to
-  edit, and unticking takes the table away. Changes run in vaht at once (the
-  picture follows) and last until **Save**, which writes `settings.toml`, or
-  **Revert**. While an output profile that carries wallpapers is in use, its
-  wallpapers are what the window edits, a note says so, and the changes last
-  only until the profile is left, unless **Save into profile** writes the
-  wallpapers shown (every output's and workspace's) into the profile, the rest of
-  it staying as it is (`edit-profiles` `set-wallpaper`).
 - **Over IPC (built).** `profiles` describes them, each with its `layout`
   (every entry of its `outputs` with the connected output it matches, if one
   does, then each connected output it turns off), and the look and wallpapers
@@ -1489,9 +1493,8 @@ replaces all of the settings' wallpapers (every output's, and each output's and
 workspace's) while it is in use. A profile may carry a look, wallpapers, both or
 neither; each part it carries is laid over the settings and each it does not is
 the settings' own, so a change of a part it does not carry is an ordinary change
-that `save-settings` writes. The Outputs window has a "Wallpaper:" line beside
-the "Style:" one, with **Use current wallpaper**, **Update to current
-wallpaper** and **Remove wallpaper**.
+that `save-settings` writes. The Outputs window's Profile tab has an "Own
+wallpaper" check box, and its Wallpaper tab edits the profile's own.
 
 Each distinct choice is read once, when the configuration is applied
 (`config/looks.rs`); each output's area on each workspace carries its look's

@@ -1,38 +1,57 @@
-//! The window itself: the profiles beside the picture of the outputs, what
-//! can be set of the output and profile selected, and along the bottom the
-//! buttons that try, keep and save.
+//! The window itself: along the top, the profile being edited; then the
+//! picture of the outputs with their wallpapers, and tabs of what can be set
+//! of the output selected, of the wallpapers and of the profile; along the
+//! bottom, the buttons that apply, save and revert.
 
+use std::collections::HashMap;
+use std::num::NonZeroUsize;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
-use vaht_ipc::{Look, ProfileEdit, Wallpapers};
-use vaht_settings_model::outputs::{NewSettings, OutputsWindow, Unsaved};
+use vaht_ipc::{Look, ProfileEdit, WorkspaceDescription, WorkspaceNumber};
+use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
-use super::canvas::Canvas;
+use super::canvas::{self, Canvas, Face, Gesture};
 use super::link::{Command, Link, Update, VahtLink};
+use super::thumbnails::Thumbnails;
+use wallpaper_tab::WallpaperChoosing;
 
+mod actions;
 mod look_summary;
-mod output_panel;
-mod profile_panel;
-mod sidebar;
+mod output_tab;
+mod profile_tab;
 mod spinner;
-mod wallpaper_summary;
+mod top_bar;
+mod wallpaper_tab;
 
 /// The room between the question to keep and its buttons, in points.
 const PROMPT_GAP: f32 = 8.0;
 
 /// The size the window opens at, in points.
-const WINDOW_SIZE: [f32; 2] = [920.0, 760.0];
+const WINDOW_SIZE: [f32; 2] = [920.0, 800.0];
 
 /// A name being typed.
 #[derive(Debug, Clone)]
 enum Naming {
-    /// For a new profile: along the bottom for a copy of what is shown, in
-    /// the sidebar for one with default settings.
+    /// For a new profile: of the outputs shown with their settings, or with
+    /// default ones.
     New(String, NewSettings),
-    /// For the selected one, in the sidebar.
+    /// For the selected one.
     Rename(String),
+}
+
+/// What the tabs under the picture show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Tab {
+    /// How the output selected is set up.
+    #[default]
+    Output,
+    /// The wallpapers.
+    Wallpaper,
+    /// What the profile says besides its layout.
+    Profile,
 }
 
 /// The Outputs window.
@@ -44,14 +63,22 @@ pub struct OutputsApp<L: Link> {
     window: OutputsWindow,
     /// The picture of the outputs.
     canvas: Canvas,
-    /// The output whose settings show, by connector.
+    /// The output selected, by the name it is arranged under.
     output: Option<String>,
+    /// The tab shown.
+    tab: Tab,
     /// The audio sinks there are.
     sinks: Vec<Sink>,
     /// How the outputs look now, which a profile can be given.
     current_look: Look,
-    /// The wallpapers now, which a profile can be given.
-    current_wallpaper: Box<Wallpapers>,
+    /// The workspaces, whose wallpapers can be chosen.
+    workspaces: Vec<WorkspaceDescription>,
+    /// Where vaht's configuration is, which a relative image path is from.
+    directory: PathBuf,
+    /// What the wallpaper tab is choosing for, and its file dialog.
+    wallpaper: WallpaperChoosing,
+    /// The wallpapers painted small.
+    thumbnails: Thumbnails,
     /// The name being typed, if one is.
     naming: Option<Naming>,
     /// Whether Delete was pressed and waits to be meant.
@@ -81,10 +108,13 @@ impl OutputsApp<VahtLink> {
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
                 let context = creation.egui_ctx.clone();
-                let link = VahtLink::connect(move || context.request_repaint())
-                    .map_err(|error| format!("vaht cannot be reached: {error}"))?;
+                let link = VahtLink::connect({
+                    let context = context.clone();
+                    move || context.request_repaint()
+                })
+                .map_err(|error| format!("vaht cannot be reached: {error}"))?;
                 link.send(Command::Reload);
-                Ok(Box::new(Self::new(link)))
+                Ok(Box::new(Self::new(link, context)))
             }),
         )
         .map_err(|error| anyhow::anyhow!("the Outputs window failed: {error}"))
@@ -92,16 +122,21 @@ impl OutputsApp<VahtLink> {
 }
 
 impl<L: Link> OutputsApp<L> {
-    /// Returns a window on `link`, which has not told it anything yet.
-    pub fn new(link: L) -> Self {
+    /// Returns a window on `link`, which has not told it anything yet,
+    /// drawing in `context`.
+    pub fn new(link: L, context: egui::Context) -> Self {
         Self {
             link,
             window: OutputsWindow::default(),
             canvas: Canvas::default(),
             output: None,
+            tab: Tab::default(),
             sinks: Vec::new(),
             current_look: Look::default(),
-            current_wallpaper: Box::default(),
+            workspaces: Vec::new(),
+            directory: PathBuf::new(),
+            wallpaper: WallpaperChoosing::default(),
+            thumbnails: Thumbnails::new(context),
             naming: None,
             is_deleting: false,
             problem: None,
@@ -112,43 +147,44 @@ impl<L: Link> OutputsApp<L> {
     fn take_updates(&mut self) {
         while let Some(update) = self.link.receive() {
             match update {
-                Update::Reading {
-                    outputs,
-                    profiles,
-                    current_look,
-                    current_wallpaper,
-                    general_wallpaper,
-                    sinks,
-                } => {
-                    self.current_look = current_look;
+                Update::Reading(reading) => {
+                    let reading = *reading;
+                    self.current_look = reading.current_look;
+                    self.workspaces = reading.workspaces;
+                    self.directory = reading.directory;
                     self.window.read_wallpapers(
-                        (*current_wallpaper).clone(),
-                        *general_wallpaper,
-                        false,
+                        reading.current_wallpaper,
+                        reading.general_wallpaper,
+                        reading.has_general_changes,
                     );
-                    self.current_wallpaper = current_wallpaper;
-                    self.window.read_outputs(&outputs);
-                    self.window.read_profiles(profiles);
-                    match sinks {
+                    self.window.read_outputs(&reading.outputs);
+                    self.window.read_profiles(reading.profiles);
+                    match reading.sinks {
                         Ok(sinks) => self.sinks = sinks,
                         Err(why) => self.problem = Some(why),
-                    }
-                    let arrangement = self.window.arrangement();
-                    if self
-                        .output
-                        .as_deref()
-                        .is_none_or(|connector| arrangement.output(connector).is_none())
-                    {
-                        self.output = arrangement
-                            .outputs()
-                            .iter()
-                            .find(|output| output.setup.is_primary)
-                            .map(|output| output.connector().to_owned());
                     }
                 }
                 Update::Tried => self.window.tried(Instant::now()),
                 Update::Refused(why) | Update::Disconnected(why) => self.problem = Some(why),
             }
+        }
+    }
+
+    /// Keeps an output selected: the one selected while it is shown, else the
+    /// primary one.
+    fn follow_selection(&mut self) {
+        let arrangement = self.window.arrangement();
+        if self
+            .output
+            .as_deref()
+            .is_none_or(|name| arrangement.output(name).is_none())
+        {
+            self.output = arrangement
+                .outputs()
+                .iter()
+                .find(|output| output.setup.is_primary)
+                .or_else(|| arrangement.outputs().first())
+                .map(|output| output.connector().to_owned());
         }
     }
 
@@ -168,20 +204,105 @@ impl<L: Link> OutputsApp<L> {
     /// Draws the window in `ui`, after taking what vaht has sent.
     pub fn show(&mut self, ui: &mut Ui) {
         self.take_updates();
+        self.take_browsed();
+        self.follow_selection();
+        egui::Panel::top("profile").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("actions").show(ui, |ui| self.actions(ui));
-        egui::Panel::left("profiles")
-            .default_size(220.0)
-            .show(ui, |ui| self.profiles(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    self.outputs(ui);
+                    self.picture(ui);
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.tab, Tab::Output, "Output");
+                        ui.selectable_value(&mut self.tab, Tab::Wallpaper, "Wallpaper");
+                        ui.selectable_value(&mut self.tab, Tab::Profile, "Profile");
+                    });
                     ui.separator();
-                    self.profile(ui);
+                    match self.tab {
+                        Tab::Output => self.output_tab(ui),
+                        Tab::Wallpaper => self.wallpaper_tab(ui),
+                        Tab::Profile => self.profile_tab(ui),
+                    }
                 });
         });
         self.keep_or_go_back(ui);
+    }
+
+    /// Returns the workspace whose wallpapers the picture shows: the one the
+    /// wallpaper tab chooses for, or the one in view.
+    fn pictured_workspace(&self) -> Option<WorkspaceNumber> {
+        let chosen = self
+            .wallpaper
+            .workspace
+            .filter(|_| self.tab == Tab::Wallpaper);
+        chosen.or_else(|| {
+            self.workspaces
+                .iter()
+                .find(|workspace| workspace.is_current)
+                .and_then(|workspace| NonZeroUsize::new(workspace.number))
+                .map(WorkspaceNumber::new)
+        })
+    }
+
+    /// Returns how each output's face is painted: its wallpaper on the
+    /// workspace pictured, and whether it is connected.
+    fn faces(&mut self) -> HashMap<String, Face> {
+        let workspace = self.pictured_workspace();
+        let shown = self.window.shown_wallpapers();
+        self.window
+            .arrangement()
+            .outputs()
+            .iter()
+            .map(|output| {
+                let name = output.connector();
+                let (_, choice) = shown.shown_on(name, workspace);
+                let [width, height] = output.size();
+                let pixels = |logical: i32| {
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "an output is far below u32::MAX pixels across"
+                    )]
+                    let pixels = (f64::from(logical) * output.setup.scale).round().max(1.0) as u32;
+                    pixels
+                };
+                let texture = self
+                    .thumbnails
+                    .get(&choice, [pixels(width), pixels(height)], &self.directory)
+                    .map(egui::TextureHandle::id);
+                let face = Face {
+                    texture,
+                    stand_in: canvas::stand_in(choice.background),
+                    is_missing: self.window.is_missing(name),
+                };
+                (name.to_owned(), face)
+            })
+            .collect()
+    }
+
+    /// Draws the picture of the outputs, each with its wallpaper, and
+    /// follows what is done to it.
+    fn picture(&mut self, ui: &mut Ui) {
+        let faces = self.faces();
+        let gesture = self.canvas.show(
+            ui,
+            self.window.arrangement(),
+            self.output.as_deref(),
+            &faces,
+        );
+        match gesture {
+            Some(Gesture::Select(name)) => {
+                if self.output.as_deref() != Some(name.as_str()) {
+                    self.wallpaper.forget_draft();
+                }
+                self.output = Some(name);
+            }
+            Some(Gesture::Arrange(arrangement)) => {
+                *self.window.arrangement_mut() = arrangement;
+            }
+            None => {}
+        }
     }
 
     /// Asks, over the whole window, whether to keep what was tried, while
@@ -221,80 +342,14 @@ impl<L: Link> OutputsApp<L> {
     fn is_waiting(&self) -> bool {
         self.window.seconds_to_keep(Instant::now()).is_some()
     }
-
-    /// Draws the buttons along the bottom.
-    fn actions(&mut self, ui: &mut Ui) {
-        if let Some(problem) = &self.problem {
-            ui.colored_label(ui.visuals().error_fg_color, problem);
-        }
-        ui.horizontal(|ui| {
-            let edits_live = self.window.edits_live();
-            // A layout tried waits to be applied; a profile's is saved.
-            let is_to_apply = edits_live && self.window.is_arranged();
-            if ui
-                .add_enabled(self.window.is_arranged(), egui::Button::new("Reset"))
-                .on_hover_text("Show the outputs as they were")
-                .clicked()
-            {
-                self.window.reset_arrangement();
-            }
-            if edits_live
-                && ui
-                    .add_enabled(is_to_apply, egui::Button::new("Apply"))
-                    .clicked()
-            {
-                let arrangement = self.window.arrangement().request();
-                self.send(Command::Arrange(arrangement));
-            }
-            let saving = self.window.save();
-            let (label, hover) = match self.window.selected_profile() {
-                None => ("Save".to_owned(), ""),
-                Some(profile) if edits_live => (
-                    format!("Save to \"{}\"", profile.name),
-                    "Saves the outputs as they are and these settings",
-                ),
-                Some(profile) => (
-                    format!("Save to \"{}\"", profile.name),
-                    "Saves the profile as shown; the outputs stay as they are",
-                ),
-            };
-            if ui
-                .add_enabled(
-                    saving.edit.is_some() && !is_to_apply,
-                    egui::Button::new(label),
-                )
-                .on_hover_text(hover)
-                .on_disabled_hover_text("Apply the arrangement first, or select a profile")
-                .clicked()
-            {
-                self.edit(saving.edit);
-            }
-            if ui
-                .add_enabled(!is_to_apply, egui::Button::new("Save as new profile…"))
-                .on_hover_text("Saves the outputs shown and these settings under a new name")
-                .on_disabled_hover_text("Apply the arrangement first")
-                .clicked()
-            {
-                self.naming = Some(Naming::New(String::new(), NewSettings::Shown));
-            }
-            if self
-                .window
-                .unsaved()
-                .iter()
-                .any(|unsaved| *unsaved != Unsaved::Layout || !edits_live)
-            {
-                ui.weak("The profile has changes not saved.");
-            }
-        });
-        if matches!(self.naming, Some(Naming::New(_, NewSettings::Shown))) {
-            ui.horizontal(|ui| self.naming_row(ui));
-        }
-    }
 }
 
 impl<L: Link> eframe::App for OutputsApp<L> {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.show(ui);
+        if std::mem::take(&mut self.wallpaper.wants_to_browse) {
+            self.browse(&ui.ctx().clone(), frame);
+        }
     }
 }
 

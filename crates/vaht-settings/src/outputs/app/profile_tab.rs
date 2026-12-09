@@ -4,10 +4,10 @@
 use eframe::egui::{self, Ui};
 use vaht_audio::{PatternChoice, Sink, pattern, select};
 use vaht_ipc::ProfileFields;
+use vaht_settings_model::outputs::OwnWallpaper;
 
 use super::OutputsApp;
 use super::look_summary::LookSummary;
-use super::wallpaper_summary::WallpaperSummary;
 use crate::outputs::link::{Command, Link};
 
 /// How wide the box a sink's pattern is written in is, in points.
@@ -77,24 +77,19 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws what can be set of the selected profile, or of a new one.
-    pub(super) fn profile(&mut self, ui: &mut Ui) {
-        let (heading, connections) = self.window.selected_profile().map_or_else(
-            || ("A new profile".to_owned(), Vec::new()),
-            |profile| {
-                (
-                    format!("Profile \"{}\"", profile.name),
-                    profile.connections.clone(),
-                )
-            },
-        );
-        ui.strong(heading);
-        if !self.window.edits_live() {
+    /// Draws the Profile tab: what can be set of the selected profile.
+    pub(super) fn profile_tab(&mut self, ui: &mut Ui) {
+        let Some(profile) = self.window.selected_profile() else {
+            ui.label("No profile is in use.");
             ui.weak(
-                "Not in use: the outputs above are as this profile sets them up. Changes are \
-                 saved to the profile; your outputs stay as they are.",
+                "A profile remembers how the outputs are set up, and can carry the audio \
+                 device, style and wallpapers to use with them.",
             );
-        }
+            self.save_as_new_button(ui);
+            return;
+        };
+        let connections = profile.connections.clone();
+        ui.strong(format!("Profile \"{}\"", profile.name));
         let mut fields = self.window.fields();
         ui.checkbox(&mut fields.is_cycled, "Include in the profile cycle");
         let when = match connections.as_slice() {
@@ -108,10 +103,10 @@ impl<L: Link> OutputsApp<L> {
         );
         self.audio(ui, &mut fields);
         self.style(ui, &mut fields);
-        self.wallpaper(ui, &mut fields);
         if fields != self.window.fields() {
             self.window.set_fields(fields);
         }
+        self.own_wallpaper(ui);
     }
 
     /// Draws which style `fields` gives the outputs, if it gives one, and
@@ -146,36 +141,22 @@ impl<L: Link> OutputsApp<L> {
         });
     }
 
-    /// Draws which wallpapers `fields` gives the outputs, if it gives any, and
-    /// changes that: to the ones they have now, or none.
-    fn wallpaper(&self, ui: &mut Ui, fields: &mut ProfileFields) {
-        ui.horizontal_wrapped(|ui| {
-            let Some(wallpaper) = &fields.wallpaper else {
-                ui.label("Wallpaper: not changed");
-                if ui
-                    .button("Use current wallpaper")
-                    .on_hover_text("Gives the profile the wallpapers the outputs have now")
-                    .clicked()
-                {
-                    fields.wallpaper = Some(self.current_wallpaper.clone());
-                }
-                return;
-            };
-            ui.label(format!("Wallpaper: {}", WallpaperSummary(wallpaper)));
-            if ui
-                .add_enabled(
-                    *wallpaper != self.current_wallpaper,
-                    egui::Button::new("Update to current wallpaper"),
-                )
-                .on_disabled_hover_text("They are the wallpapers the outputs have now")
-                .clicked()
-            {
-                fields.wallpaper = Some(self.current_wallpaper.clone());
-            }
-            if ui.button("Remove wallpaper").clicked() {
-                fields.wallpaper = None;
-            }
-        });
+    /// Draws whether the profile gives the outputs wallpapers of its own, and
+    /// changes that: to the ones shown, or none.
+    fn own_wallpaper(&mut self, ui: &mut Ui) {
+        let had_own = self.window.fields().wallpaper.is_some();
+        let mut is_own = had_own;
+        let response = ui.checkbox(&mut is_own, "Own wallpaper").on_hover_text(
+            "With its own, the profile shows the wallpapers it carries, chosen on the \
+                 Wallpaper tab; without, the outputs show the ones the settings say",
+        );
+        if response.changed() && is_own != had_own {
+            self.window.set_own_wallpaper(if is_own {
+                OwnWallpaper::AsShown
+            } else {
+                OwnWallpaper::None
+            });
+        }
     }
 
     /// Draws the audio sinks `fields` prefers, and changes them.

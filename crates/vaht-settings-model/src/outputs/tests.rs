@@ -350,6 +350,23 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
 }
 
 #[test]
+fn a_profile_given_its_own_wallpapers_starts_with_those_shown() {
+    let mut outputs = window();
+    outputs.read_wallpapers(wallpapers("all.png"), wallpapers("all.png"), false);
+    outputs.select("single");
+    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Settings);
+    outputs.set_own_wallpaper(OwnWallpaper::AsShown);
+    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Profile);
+    assert_eq!(
+        outputs.fields().wallpaper.as_deref(),
+        Some(&wallpapers("all.png"))
+    );
+    assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
+    outputs.set_own_wallpaper(OwnWallpaper::None);
+    assert_eq!(outputs.unsaved(), []);
+}
+
+#[test]
 fn reverting_drops_a_profiles_changes_kept_by_the_window() {
     let mut outputs = window();
     outputs.select("single");

@@ -21,10 +21,6 @@ name = "vaht-outputs"
 path = "src/bin/vaht-outputs.rs"
 
 [[bin]]
-name = "vaht-wallpaper"
-path = "src/bin/vaht-wallpaper.rs"
-
-[[bin]]
 name = "vaht-dialog"
 path = "src/bin/vaht-dialog.rs"
 

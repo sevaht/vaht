@@ -11,6 +11,7 @@ mod tests;
 
 pub use arrangement::{ArrangedOutput, Arrangement};
 pub use model::{
-    CycleStep, NewSettings, OutputsWindow, REVERT_AFTER_SECONDS, Saving, Unsaved, WallpaperTarget,
+    CycleStep, NewSettings, OutputsWindow, OwnWallpaper, REVERT_AFTER_SECONDS, Saving, Unsaved,
+    WallpaperTarget,
 };
 pub use profile_layout::ProfileArrangement;

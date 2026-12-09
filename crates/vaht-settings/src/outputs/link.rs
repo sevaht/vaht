@@ -1,16 +1,18 @@
 //! The Outputs window's line to vaht and to the sound server.
 
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
-    Client, ClientError, EventKind, Look, OutputArrangement, OutputDescription, ProfileDescription,
-    ProfileEdit, Reply, Request, Wallpapers,
+    Client, ClientError, ConfigEdit, ConfigFile, EventKind, Look, OutputArrangement,
+    OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, Wallpapers,
+    WorkspaceDescription,
 };
 use vaht_settings_model::outputs::REVERT_AFTER_SECONDS;
 
-use crate::link::unexpected;
+use crate::link::{self, carry_out, unexpected};
 
 /// What the window asks to be done.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,26 +31,58 @@ pub enum Command {
     Edit(ProfileEdit),
     /// Make the sink of this name the one that sounds.
     UseSink(String),
+    /// Change the settings in place: the wallpapers.
+    EditSettings(Vec<ConfigEdit>),
+    /// Write the settings changed in place into `settings.toml`.
+    SaveSettings,
+    /// Drop the settings changed in place.
+    RevertSettings,
+}
+
+/// How things are now, as vaht and the sound server say.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// The outputs.
+    pub outputs: Vec<OutputDescription>,
+    /// The profiles.
+    pub profiles: Vec<ProfileDescription>,
+    /// How the outputs look now.
+    pub current_look: Look,
+    /// The wallpapers now.
+    pub current_wallpaper: Wallpapers,
+    /// The wallpapers the settings say, beneath the profile in use's.
+    pub general_wallpaper: Wallpapers,
+    /// Whether the settings' wallpapers are changed in place and not saved.
+    pub has_general_changes: bool,
+    /// The workspaces.
+    pub workspaces: Vec<WorkspaceDescription>,
+    /// Where vaht's configuration is, which a relative image path is from.
+    pub directory: PathBuf,
+    /// The audio sinks, or why they cannot be listed.
+    pub sinks: Result<Vec<Sink>, String>,
+}
+
+impl Default for Reading {
+    fn default() -> Self {
+        Self {
+            outputs: Vec::new(),
+            profiles: Vec::new(),
+            current_look: Look::default(),
+            current_wallpaper: Wallpapers::default(),
+            general_wallpaper: Wallpapers::default(),
+            has_general_changes: false,
+            workspaces: Vec::new(),
+            directory: PathBuf::new(),
+            sinks: Ok(Vec::new()),
+        }
+    }
 }
 
 /// What the window is told.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
     /// How things are now.
-    Reading {
-        /// The outputs.
-        outputs: Vec<OutputDescription>,
-        /// The profiles.
-        profiles: Vec<ProfileDescription>,
-        /// How the outputs look now.
-        current_look: Look,
-        /// The wallpapers now.
-        current_wallpaper: Box<Wallpapers>,
-        /// The wallpapers the settings say, beneath the profile in use's.
-        general_wallpaper: Box<Wallpapers>,
-        /// The audio sinks, or why they cannot be listed.
-        sinks: Result<Vec<Sink>, String>,
-    },
+    Reading(Box<Reading>),
     /// What was asked to be tried was done, and waits to be kept.
     Tried,
     /// Something was refused, for this reason.
@@ -87,7 +121,11 @@ impl VahtLink {
     pub fn connect(wake: impl Fn() + Send + Clone + 'static) -> Result<Self, ClientError> {
         let mut requests = Client::connect_from_environment()?;
         let mut events = Client::connect_from_environment()?;
-        events.subscribe(vec![EventKind::Outputs, EventKind::Config])?;
+        events.subscribe(vec![
+            EventKind::Outputs,
+            EventKind::Config,
+            EventKind::Workspaces,
+        ])?;
         let (commands, command_queue) = mpsc::channel();
         let (update_sender, updates) = mpsc::channel();
         let reload = commands.clone();
@@ -154,6 +192,13 @@ impl VahtLink {
                     .into_iter()
                     .collect();
             }
+            Command::EditSettings(edits) => {
+                return Self::serve_settings(client, &link::Command::Edit(edits));
+            }
+            Command::SaveSettings => return Self::serve_settings(client, &link::Command::Save),
+            Command::RevertSettings => {
+                return Self::serve_settings(client, &link::Command::Revert);
+            }
         };
         let mut updates = Vec::new();
         if let Some(request) = request {
@@ -169,7 +214,18 @@ impl VahtLink {
         updates
     }
 
-    /// Reads the outputs, profiles and sinks.
+    /// Carries out `command`, a change of the settings, and returns what the
+    /// window should be told.
+    fn serve_settings(client: &mut Client, command: &link::Command) -> Vec<Update> {
+        let mut updates = Vec::new();
+        if let Err(message) = carry_out(client, command) {
+            updates.push(Update::Refused(message));
+        }
+        updates.push(Self::read(client).unwrap_or_else(Update::Disconnected));
+        updates
+    }
+
+    /// Reads the outputs, profiles, wallpapers, workspaces and sinks.
     fn read(client: &mut Client) -> Result<Update, String> {
         let mut ask = |request| client.request(&request).map_err(|error| error.to_string());
         let reply = ask(Request::Outputs {})?;
@@ -186,14 +242,33 @@ impl VahtLink {
         else {
             return Err(unexpected(&reply));
         };
-        Ok(Update::Reading {
+        let reply = ask(Request::ConfigRead {
+            file: ConfigFile::Settings,
+        })?;
+        let Reply::ConfigRead { changed, .. } = reply else {
+            return Err(unexpected(&reply));
+        };
+        let reply = ask(Request::ConfigFiles {})?;
+        let Reply::ConfigFiles { directory, .. } = reply else {
+            return Err(unexpected(&reply));
+        };
+        let reply = ask(Request::Workspaces {})?;
+        let Reply::Workspaces { workspaces } = reply else {
+            return Err(unexpected(&reply));
+        };
+        Ok(Update::Reading(Box::new(Reading {
             outputs,
             profiles,
             current_look,
-            current_wallpaper,
-            general_wallpaper,
+            current_wallpaper: *current_wallpaper,
+            general_wallpaper: *general_wallpaper,
+            has_general_changes: changed
+                .iter()
+                .any(|key| key.first().is_some_and(|part| part == "wallpaper")),
+            workspaces,
+            directory: PathBuf::from(directory),
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
-        })
+        })))
     }
 }
 

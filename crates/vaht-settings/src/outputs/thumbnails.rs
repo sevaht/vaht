@@ -124,7 +124,7 @@ impl Thumbnails {
             self.context.clone(),
         );
         let spawned = thread::Builder::new()
-            .name("vaht-wallpaper thumbnail".to_owned())
+            .name("vaht-outputs thumbnail".to_owned())
             .spawn(move || {
                 let image = Self::render(&key, &directory, &decoded);
                 if maker.send((key, image)).is_ok() {

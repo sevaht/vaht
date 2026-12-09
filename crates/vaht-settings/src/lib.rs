@@ -6,7 +6,7 @@
 //! and runs it at once; this crate draws what [`vaht_settings_model`] decides
 //! and passes the user's changes on. [`link`] is the line to vaht, [`app`]
 //! the window, [`controls`] the widget for each kind of setting; [`outputs`]
-//! and [`wallpaper`] are the windows for outputs and for wallpapers.
+//! is the window for outputs, their wallpapers and their profiles.
 
 pub mod app;
 pub mod controls;
@@ -15,4 +15,3 @@ pub mod entry;
 pub mod fonts;
 pub mod link;
 pub mod outputs;
-pub mod wallpaper;

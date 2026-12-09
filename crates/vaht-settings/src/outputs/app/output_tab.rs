@@ -1,4 +1,4 @@
-//! The picture of the outputs and what can be set of the one selected.
+//! The Output tab: what can be set of the output selected.
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{ModeDescription, OutputTransform};
@@ -6,25 +6,14 @@ use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 use super::OutputsApp;
 use super::spinner::Spinner;
-use crate::outputs::canvas::Gesture;
 use crate::outputs::link::Link;
 
 /// The scales offered, besides the one an output has.
 const SCALES: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 
 impl<L: Link> OutputsApp<L> {
-    /// Draws the picture of the outputs and the selected one's settings.
-    pub(super) fn outputs(&mut self, ui: &mut Ui) {
-        let gesture = self
-            .canvas
-            .show(ui, self.window.arrangement(), self.output.as_deref());
-        match gesture {
-            Some(Gesture::Select(connector)) => self.output = Some(connector),
-            Some(Gesture::Arrange(arrangement)) => {
-                *self.window.arrangement_mut() = arrangement;
-            }
-            None => {}
-        }
+    /// Draws the Output tab: the selected output's settings.
+    pub(super) fn output_tab(&mut self, ui: &mut Ui) {
         let Some(output) = self
             .output
             .as_deref()

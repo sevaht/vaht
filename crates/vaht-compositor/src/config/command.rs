@@ -517,7 +517,6 @@ mod tests {
             },
             Action::SaveProfile("my desk".to_owned()),
             Action::OutputsWindow,
-            Action::WallpaperWindow,
             Action::Screenshot {
                 target: ScreenshotTarget::All,
                 directory: None,

@@ -1954,7 +1954,6 @@ impl Compositor {
             Action::CommandDialog => self.launcher.show_dialog("command"),
             Action::Settings => self.launcher.show_settings(),
             Action::OutputsWindow => self.launcher.show_outputs_window(),
-            Action::WallpaperWindow => self.launcher.show_wallpaper_window(),
             Action::SetStyle(assignment) => {
                 if let Err(error) = self.change_settings(assignment.changes()) {
                     tracing::warn!(error, "the style was not set");

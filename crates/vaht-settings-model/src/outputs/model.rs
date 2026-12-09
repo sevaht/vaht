@@ -15,7 +15,7 @@ use super::{Arrangement, ProfileArrangement};
 
 mod saving;
 
-pub use saving::{Saving, Unsaved, WallpaperTarget};
+pub use saving::{OwnWallpaper, Saving, Unsaved, WallpaperTarget};
 
 /// How long an arrangement tried waits to be kept before vaht goes back.
 pub const REVERT_AFTER_SECONDS: u32 = 15;

@@ -1,7 +1,11 @@
-//! The picture of the outputs: drawn to scale, fitted to the middle of the
-//! window, clicked to select and dragged to arrange.
+//! The picture of the outputs: drawn to scale, each with its wallpaper,
+//! fitted to the middle of the window, clicked to select and dragged to
+//! arrange.
 
-use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use std::collections::HashMap;
+
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, TextureId, Ui, Vec2};
+use vaht_ipc::{Background, Color};
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 /// How tall the picture is, in points.
@@ -20,6 +24,44 @@ const DETAIL_SIZE: f32 = 12.0;
 const SMALLEST_SIZE: f32 = 8.0;
 /// The room kept between an output's lines and its edges, in points.
 const LABEL_PADDING: f32 = 4.0;
+
+/// The length of a dash, and of the gap after it, around an output that is
+/// not connected, in points.
+const DASH: f32 = 6.0;
+
+/// How an output's face is painted.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Face {
+    /// Its wallpaper painted small, if that is ready.
+    pub(super) texture: Option<TextureId>,
+    /// The color it shows until then.
+    pub(super) stand_in: Color32,
+    /// Whether it is not connected: one a profile uses, drawn dashed.
+    pub(super) is_missing: bool,
+}
+
+/// Returns the color a wallpaper shows before its picture is ready: the
+/// background, or the middle of a gradient's ends.
+pub(super) fn stand_in(background: Background) -> Color32 {
+    let color = |color: Color| Color32::from_rgb(color.red, color.green, color.blue);
+    match background {
+        Background::Solid(solid) => color(solid),
+        Background::Gradient { from, to, .. } => Color32::from_rgb(
+            from.red.midpoint(to.red),
+            from.green.midpoint(to.green),
+            from.blue.midpoint(to.blue),
+        ),
+    }
+}
+
+/// How an output's lines are written.
+#[derive(Debug, Clone, Copy)]
+struct Ink {
+    /// The text's color.
+    color: Color32,
+    /// Whether the text sits on a dark plate, to be read over a wallpaper.
+    has_plate: bool,
+}
 
 /// The picture's state between frames.
 #[derive(Debug, Default)]
@@ -172,13 +214,14 @@ impl Drag {
 }
 
 impl Canvas {
-    /// Draws `arrangement` with the output on `selected` marked, and returns
-    /// what the person did.
+    /// Draws `arrangement`, each output with its face in `faces`, with the
+    /// output on `selected` marked, and returns what the person did.
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
         arrangement: &Arrangement,
         selected: Option<&str>,
+        faces: &HashMap<String, Face>,
     ) -> Option<Gesture> {
         let (area, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
@@ -226,30 +269,58 @@ impl Canvas {
                     self.drag = None;
                 }
             }
-            Self::paint(ui, rect, output, selected == Some(connector));
+            let face = faces.get(connector).copied();
+            Self::paint(ui, rect, output, face, selected == Some(connector));
         }
         gesture
     }
 
-    /// Paints `output` over `rect`.
-    fn paint(ui: &Ui, rect: Rect, output: &ArrangedOutput, is_selected: bool) {
+    /// Paints `output` over `rect`, its wallpaper as `face` says while it is
+    /// on.
+    fn paint(ui: &Ui, rect: Rect, output: &ArrangedOutput, face: Option<Face>, is_selected: bool) {
         let visuals = ui.visuals();
-        let (fill, text) = if output.setup.is_enabled {
-            (
-                visuals.widgets.inactive.bg_fill,
-                visuals.strong_text_color(),
-            )
+        let painter = ui.painter();
+        let is_on = output.setup.is_enabled;
+        let text = if is_on {
+            Color32::WHITE
         } else {
-            (Color32::TRANSPARENT, visuals.weak_text_color())
+            visuals.weak_text_color()
         };
+        match face.filter(|_| is_on) {
+            Some(Face {
+                texture: Some(texture),
+                ..
+            }) => {
+                let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                painter.image(texture, rect, whole, Color32::WHITE);
+            }
+            Some(Face { stand_in, .. }) => {
+                painter.rect_filled(rect, 4.0, stand_in);
+            }
+            None if is_on => {
+                painter.rect_filled(rect, 4.0, visuals.widgets.inactive.bg_fill);
+            }
+            None => {}
+        }
         let stroke = if is_selected {
             Stroke::new(3.0, visuals.selection.bg_fill)
         } else {
             Stroke::new(1.0, visuals.widgets.noninteractive.fg_stroke.color)
         };
-        let painter = ui.painter();
-        painter.rect(rect, 4.0, fill, stroke, egui::StrokeKind::Inside);
-        let state = if !output.setup.is_enabled {
+        if face.is_some_and(|face| face.is_missing) {
+            let corners = [
+                rect.left_top(),
+                rect.right_top(),
+                rect.right_bottom(),
+                rect.left_bottom(),
+                rect.left_top(),
+            ];
+            painter.extend(egui::Shape::dashed_line(&corners, stroke, DASH, DASH));
+        } else {
+            painter.rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
+        }
+        // One not connected says so in place of its model.
+        let state = if !is_on {
             "off"
         } else if output.setup.is_primary {
             "primary"
@@ -264,12 +335,17 @@ impl Canvas {
         .into_iter()
         .filter(|(line, _)| !line.is_empty())
         .collect();
-        Self::write_lines(&painter.with_clip_rect(rect), rect, &lines, text);
+        let ink = Ink {
+            color: text,
+            has_plate: is_on,
+        };
+        Self::write_lines(&painter.with_clip_rect(rect), rect, &lines, ink);
     }
 
     /// Writes `lines` (each with its size) in the middle of `rect`, as many
-    /// as fit, made smaller when they need to be.
-    fn write_lines(painter: &egui::Painter, rect: Rect, lines: &[(&str, f32)], color: Color32) {
+    /// as fit, made smaller when they need to be, in `ink`.
+    fn write_lines(painter: &egui::Painter, rect: Rect, lines: &[(&str, f32)], ink: Ink) {
+        let color = ink.color;
         let room = rect.shrink(LABEL_PADDING).size();
         let galleys = |shown: &[(&str, f32)], fit: f32| -> Vec<_> {
             shown
@@ -294,6 +370,11 @@ impl Canvas {
             }
             let fitted = galleys(shown, fit);
             let mut top = rect.center().y - height * fit / 2.0;
+            if ink.has_plate {
+                let plate = Rect::from_center_size(rect.center(), Vec2::new(width, height) * fit)
+                    .expand(LABEL_PADDING);
+                painter.rect_filled(plate, 3.0, Color32::from_black_alpha(160));
+            }
             for galley in fitted {
                 let size = galley.size();
                 painter.galley(
