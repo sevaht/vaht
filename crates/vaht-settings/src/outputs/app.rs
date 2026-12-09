@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
 use vaht_ipc::{Look, ProfileEdit, Wallpapers};
-use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
+use vaht_settings_model::outputs::{NewSettings, OutputsWindow, Unsaved};
 
 use super::canvas::Canvas;
 use super::link::{Command, Link, Update, VahtLink};
@@ -117,9 +117,15 @@ impl<L: Link> OutputsApp<L> {
                     profiles,
                     current_look,
                     current_wallpaper,
+                    general_wallpaper,
                     sinks,
                 } => {
                     self.current_look = current_look;
+                    self.window.read_wallpapers(
+                        (*current_wallpaper).clone(),
+                        *general_wallpaper,
+                        false,
+                    );
                     self.current_wallpaper = current_wallpaper;
                     self.window.read_outputs(&outputs);
                     self.window.read_profiles(profiles);
@@ -222,50 +228,61 @@ impl<L: Link> OutputsApp<L> {
             ui.colored_label(ui.visuals().error_fg_color, problem);
         }
         ui.horizontal(|ui| {
-            let is_arranged = self.window.is_arranged();
+            let edits_live = self.window.edits_live();
+            // A layout tried waits to be applied; a profile's is saved.
+            let is_to_apply = edits_live && self.window.is_arranged();
             if ui
-                .add_enabled(is_arranged, egui::Button::new("Reset"))
-                .on_hover_text("Show the outputs as they are")
+                .add_enabled(self.window.is_arranged(), egui::Button::new("Reset"))
+                .on_hover_text("Show the outputs as they were")
                 .clicked()
             {
                 self.window.reset_arrangement();
             }
-            if ui
-                .add_enabled(is_arranged, egui::Button::new("Apply"))
-                .clicked()
+            if edits_live
+                && ui
+                    .add_enabled(is_to_apply, egui::Button::new("Apply"))
+                    .clicked()
             {
                 let arrangement = self.window.arrangement().request();
                 self.send(Command::Arrange(arrangement));
             }
-            let save = self.window.save();
+            let saving = self.window.save();
             let (label, hover) = match self.window.selected_profile() {
                 None => ("Save".to_owned(), ""),
-                Some(profile) if self.window.saves_arrangement() => (
+                Some(profile) if edits_live => (
                     format!("Save to \"{}\"", profile.name),
                     "Saves the outputs as they are and these settings",
                 ),
                 Some(profile) => (
-                    format!("Save settings to \"{}\"", profile.name),
-                    "Saves these settings; the profile's arrangement stays as it is",
+                    format!("Save to \"{}\"", profile.name),
+                    "Saves the profile as shown; the outputs stay as they are",
                 ),
             };
             if ui
-                .add_enabled(save.is_some() && !is_arranged, egui::Button::new(label))
+                .add_enabled(
+                    saving.edit.is_some() && !is_to_apply,
+                    egui::Button::new(label),
+                )
                 .on_hover_text(hover)
                 .on_disabled_hover_text("Apply the arrangement first, or select a profile")
                 .clicked()
             {
-                self.edit(save);
+                self.edit(saving.edit);
             }
             if ui
-                .add_enabled(!is_arranged, egui::Button::new("Save as new profile…"))
-                .on_hover_text("Saves the outputs as they are and these settings under a new name")
+                .add_enabled(!is_to_apply, egui::Button::new("Save as new profile…"))
+                .on_hover_text("Saves the outputs shown and these settings under a new name")
                 .on_disabled_hover_text("Apply the arrangement first")
                 .clicked()
             {
                 self.naming = Some(Naming::New(String::new(), NewSettings::Shown));
             }
-            if self.window.has_unsaved_fields() {
+            if self
+                .window
+                .unsaved()
+                .iter()
+                .any(|unsaved| *unsaved != Unsaved::Layout || !edits_live)
+            {
                 ui.weak("The profile has changes not saved.");
             }
         });

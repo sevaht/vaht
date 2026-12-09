@@ -89,10 +89,10 @@ impl<L: Link> OutputsApp<L> {
             },
         );
         ui.strong(heading);
-        if self.window.selected_profile().is_some() && !self.window.saves_arrangement() {
+        if !self.window.edits_live() {
             ui.weak(
-                "Not applied: the outputs above are as they are now, not as this profile \
-                 arranges them. Apply it to see and change its arrangement.",
+                "Not in use: the outputs above are as this profile sets them up. Changes are \
+                 saved to the profile; your outputs stay as they are.",
             );
         }
         let mut fields = self.window.fields();

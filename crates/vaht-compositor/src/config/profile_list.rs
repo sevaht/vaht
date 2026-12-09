@@ -75,6 +75,24 @@ impl<'document> ProfileList<'document> {
         }
     }
 
+    /// Adds a profile `name`, after the others, if there is none: one with no
+    /// outputs yet, for a layout to be given.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `name` is empty.
+    pub(crate) fn add_if_absent(&mut self, name: &str) -> Result<(), String> {
+        if name.is_empty() {
+            return Err("a profile needs a name".to_owned());
+        }
+        if self.index_of(name).is_none() {
+            let mut table = Table::new();
+            table.insert("name", toml_edit::value(name));
+            self.put(table);
+        }
+        Ok(())
+    }
+
     /// Makes the profile `name` say `fields`, leaving out what is as it would
     /// be unsaid.
     ///

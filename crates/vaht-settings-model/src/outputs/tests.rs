@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use vaht_ipc::{
-    ModeDescription, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
-    ProfileFields, ProfileLayout,
+    ConfigEdit, ModeDescription, OutputDescription, OutputTransform, ProfileDescription,
+    ProfileEdit, ProfileFields, ProfileLayout, ProfileMode, ProfileOutput, Wallpapers,
 };
 
 use super::*;
@@ -127,8 +127,34 @@ fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription
         connections: Vec::new(),
         missing: missing.iter().map(|&output| output.to_owned()).collect(),
         is_applied,
-        layout: Vec::new(),
+        layout: layout(&[("A", 0), ("B", 1920)], missing),
     }
+}
+
+/// Returns a profile's layout: the connected outputs `on` at their x, then
+/// `missing`, not connected, to their right.
+fn layout(on: &[(&str, i32)], missing: &[&str]) -> Vec<ProfileOutput> {
+    let output = |entry: usize, label: &str, connector: Option<&str>, x: i32| ProfileOutput {
+        entry: Some(entry),
+        label: label.to_owned(),
+        connector: connector.map(str::to_owned),
+        is_enabled: true,
+        mode: None,
+        position: Some([x, 0]),
+        scale: 1.0,
+        transform: OutputTransform::Normal,
+        is_primary: entry == 0,
+    };
+    let connected = on
+        .iter()
+        .enumerate()
+        .map(|(entry, &(name, x))| output(entry, name, Some(name), x));
+    let gone = missing.iter().enumerate().map(|(index, &name)| {
+        let entry = on.len() + index;
+        let x = 1920 * i32::try_from(entry).expect("few");
+        output(entry, name, None, x)
+    });
+    connected.chain(gone).collect()
 }
 
 /// Returns a window told of `office` (applied), `single` and `away`.
@@ -169,34 +195,171 @@ fn the_applied_profile_is_selected_and_only_one_that_fits_can_be_applied() {
     assert_eq!(selected(&outputs), Some("single"));
 }
 
+/// Returns the layout `saving` gives the profile it saves.
+fn saved_layout(saving: Saving) -> ProfileLayout {
+    match saving.edit {
+        Some(ProfileEdit::Save { layout, .. }) => layout,
+        other => panic!("a save: {other:?}"),
+    }
+}
+
 #[test]
-fn a_profile_takes_the_arrangement_only_from_itself_or_one_made_by_hand() {
+fn the_profile_in_use_saves_the_outputs_as_they_are_and_another_its_own_layout() {
     let mut outputs = window();
-    let layout = |edit: Option<ProfileEdit>| match edit {
-        Some(ProfileEdit::Save { layout, .. }) => layout,
-        other => panic!("a save: {other:?}"),
-    };
-    assert_eq!(layout(outputs.save()), ProfileLayout::AsTheOutputsAre);
+    assert!(outputs.edits_live());
+    assert_eq!(saved_layout(outputs.save()), ProfileLayout::AsTheOutputsAre);
     outputs.select("single");
+    assert!(!outputs.edits_live(), "single is not in use");
     assert_eq!(
-        layout(outputs.save()),
+        saved_layout(outputs.save()),
         ProfileLayout::Unchanged,
-        "office is what the outputs show"
+        "nothing of its layout changed"
     );
-    outputs.select("away");
-    assert_eq!(layout(outputs.save()), ProfileLayout::Unchanged);
-    // Arranged by hand: no profile is applied.
-    outputs.read_profiles(vec![
-        profile("office", false, &[]),
-        profile("single", false, &[]),
-        profile("away", false, &["C"]),
-    ]);
-    outputs.select("single");
-    let layout = |edit: Option<ProfileEdit>| match edit {
-        Some(ProfileEdit::Save { layout, .. }) => layout,
-        other => panic!("a save: {other:?}"),
+    outputs.arrangement_mut().set_scale("B", 2.0);
+    assert_eq!(outputs.unsaved(), [Unsaved::Layout]);
+    let ProfileLayout::Given(given) = saved_layout(outputs.save()) else {
+        panic!("a layout given");
     };
-    assert_eq!(layout(outputs.save()), ProfileLayout::AsTheOutputsAre);
+    assert_eq!(given.len(), 2);
+    assert_eq!(given[1].scale, 2.0);
+    assert_eq!(
+        (given[0].mode, given[0].position),
+        (None, Some([0, 0])),
+        "what was left to vaht, or said, stays so"
+    );
+    outputs.select_live();
+    assert!(outputs.edits_live());
+    assert_eq!(outputs.save().edit, None, "no profile to save");
+}
+
+#[test]
+fn a_profile_not_in_use_shows_its_own_layout_with_its_outputs_not_connected() {
+    let mut outputs = window();
+    let mut away = profile("away", false, &["Dell U2720Q"]);
+    away.layout[2].mode = Some(AWAY_MODE);
+    away.layout[1].is_enabled = false;
+    outputs.read_profiles(vec![profile("office", true, &[]), away]);
+    outputs.select("away");
+    let arrangement = outputs.arrangement();
+    let names: Vec<&str> = arrangement
+        .outputs()
+        .iter()
+        .map(ArrangedOutput::connector)
+        .collect();
+    assert_eq!(names, ["A", "B", "Dell U2720Q"]);
+    assert!(!arrangement.output("B").expect("B").setup.is_enabled);
+    let dell = arrangement.output("Dell U2720Q").expect("the stand-in");
+    assert_eq!(
+        dell.setup.mode,
+        Some(ModeDescription {
+            width: 2560,
+            height: 1440,
+            refresh_millihertz: 59_951,
+        }),
+        "the mode the profile says"
+    );
+    assert_eq!(dell.setup.position, [3840, 0]);
+    assert!(outputs.is_missing("Dell U2720Q") && !outputs.is_missing("A"));
+    assert!(!outputs.is_arranged());
+    outputs.arrangement_mut().set_scale("Dell U2720Q", 2.0);
+    let ProfileLayout::Given(given) = saved_layout(outputs.save()) else {
+        panic!("a layout given");
+    };
+    assert_eq!(
+        (given[2].connector.as_deref(), given[2].mode, given[2].scale),
+        (None, Some(AWAY_MODE), 2.0),
+        "still not connected, its mode as written"
+    );
+}
+
+/// The mode the profile `away` gives its output not connected.
+const AWAY_MODE: ProfileMode = ProfileMode {
+    width: 2560,
+    height: 1440,
+    refresh_millihertz: Some(59_951),
+};
+
+/// Returns the wallpapers with `image` for every output.
+fn wallpapers(image: &str) -> Wallpapers {
+    serde_json::from_value(serde_json::json!({ "image": image })).expect("wallpapers")
+}
+
+/// Returns the edit that sets every output's image to `image`.
+fn image_edit(image: &str) -> ConfigEdit {
+    ConfigEdit::Set {
+        path: vaht_ipc::ConfigPath::parse("wallpaper.image").expect("a key"),
+        value: serde_json::json!(image),
+    }
+}
+
+#[test]
+fn a_wallpaper_change_goes_into_a_profile_with_its_own_and_else_to_the_settings() {
+    let mut outputs = window();
+    outputs.read_wallpapers(wallpapers("now.png"), wallpapers("now.png"), false);
+    outputs.select("single");
+    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Settings);
+    assert_eq!(outputs.shown_wallpapers(), wallpapers("now.png"));
+    assert_eq!(
+        outputs.edit_wallpapers(vec![image_edit("all.png")]),
+        Ok(vec![image_edit("all.png")]),
+        "for vaht: the settings' own"
+    );
+    let mut fields = outputs.fields();
+    fields.wallpaper = Some(Box::new(wallpapers("tv.png")));
+    outputs.set_fields(fields);
+    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Profile);
+    assert_eq!(outputs.shown_wallpapers(), wallpapers("tv.png"));
+    assert_eq!(
+        outputs.edit_wallpapers(vec![image_edit("couch.png")]),
+        Ok(Vec::new()),
+        "kept by the window"
+    );
+    assert_eq!(outputs.shown_wallpapers(), wallpapers("couch.png"));
+    assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
+    let Some(ProfileEdit::Save { fields, .. }) = outputs.save().edit else {
+        panic!("a save");
+    };
+    assert_eq!(fields.wallpaper.as_deref(), Some(&wallpapers("couch.png")));
+}
+
+#[test]
+fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
+    let mut outputs = window();
+    let mut office = profile("office", true, &[]);
+    office.fields.wallpaper = Some(Box::new(wallpapers("desk.png")));
+    outputs.read_profiles(vec![office]);
+    outputs.read_wallpapers(wallpapers("desk.png"), wallpapers("all.png"), false);
+    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Profile);
+    assert_eq!(
+        outputs.edit_wallpapers(vec![image_edit("new.png")]),
+        Ok(vec![image_edit("new.png")]),
+        "in use: vaht changes it at once"
+    );
+    outputs.read_wallpapers(wallpapers("new.png"), wallpapers("all.png"), false);
+    assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
+    let saving = outputs.save();
+    assert!(!saving.settings);
+    let Some(ProfileEdit::Save { fields, .. }) = saving.edit else {
+        panic!("a save");
+    };
+    assert_eq!(fields.wallpaper.as_deref(), Some(&wallpapers("new.png")));
+    assert!(outputs.revert(), "vaht drops the change");
+    outputs.read_wallpapers(wallpapers("desk.png"), wallpapers("all.png"), true);
+    assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
+    assert!(outputs.save().settings, "the settings' own changed");
+}
+
+#[test]
+fn reverting_drops_a_profiles_changes_kept_by_the_window() {
+    let mut outputs = window();
+    outputs.select("single");
+    outputs.arrangement_mut().set_scale("B", 2.0);
+    let mut fields = outputs.fields();
+    fields.audio = vec!["bluez".to_owned()];
+    outputs.set_fields(fields);
+    assert_eq!(outputs.unsaved(), [Unsaved::Layout, Unsaved::Profile]);
+    assert!(!outputs.revert(), "nothing of vaht's to drop");
+    assert_eq!(outputs.unsaved(), []);
 }
 
 #[test]
@@ -373,7 +536,7 @@ fn a_blank_audio_line_is_not_saved() {
     let mut fields = outputs.fields();
     fields.audio = vec!["alsa_output".to_owned(), "  ".to_owned()];
     outputs.set_fields(fields);
-    let Some(ProfileEdit::Save { fields, .. }) = outputs.save() else {
+    let Some(ProfileEdit::Save { fields, .. }) = outputs.save().edit else {
         panic!("a save");
     };
     assert_eq!(fields.audio, ["alsa_output"]);

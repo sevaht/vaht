@@ -20,7 +20,7 @@ pub struct ArrangedOutput {
 
 impl ArrangedOutput {
     /// Returns the output as `description` says it is now.
-    fn of(description: &OutputDescription) -> Self {
+    pub(super) fn of(description: &OutputDescription) -> Self {
         let mode = description
             .mode
             .or(description.preferred_mode)

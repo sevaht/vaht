@@ -1127,7 +1127,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   (`as-the-outputs-are`, which counts as applying it), a layout given for a
   profile not in use (`given`: each output keeps its entry's match, VRR and HDR
   settings, and the primary one goes first among the `primary` candidates; the
-  outputs stay as they are), or the layout it has (`unchanged`). `outputs`
+  outputs stay as they are; a profile of a new name is made), or the layout it
+  has (`unchanged`). `outputs`
   lists each output's modes and rotation.
 - **Laptop lid (built).** While the lid is closed, `lid_closed = "disconnect"`
   (the default) makes the laptop's own screen (connectors `eDP`, `LVDS`

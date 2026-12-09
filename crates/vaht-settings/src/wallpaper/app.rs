@@ -12,10 +12,10 @@ use vaht_ipc::{
 };
 use vaht_settings_model::outputs::Arrangement;
 
-use super::changes::{self, Change};
 use super::link::{Command, Link, Reading, Update, VahtLink};
 use super::picture::{self, Placed};
 use super::thumbnails::Thumbnails;
+use vaht_settings_model::outputs::wallpaper_changes::{self as changes, Change};
 
 /// The size the window opens at, in points.
 const WINDOW_SIZE: [f32; 2] = [760.0, 720.0];

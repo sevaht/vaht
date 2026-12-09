@@ -84,6 +84,7 @@ fn window() -> (OutputsApp<FakeLink>, FakeLink) {
         },
         current_wallpaper: serde_json::from_value(serde_json::json!({ "image": "~/sky.png" }))
             .expect("valid"),
+        general_wallpaper: Box::default(),
         outputs: vec![output("HDMI-A-1", 0), output("DP-2", 1920)],
         profiles: vec![
             profile("office", true, &["alsa_output\\.pci-", "bluez"]),
@@ -128,7 +129,7 @@ fn choosing_a_profile_shows_it_and_applying_it_tries_it_to_be_kept() {
     harness.get_by_label("single").click();
     harness.run();
     assert!(link.sent.borrow().is_empty(), "selected, not applied");
-    harness.get_by_label("Save settings to \"single\"");
+    harness.get_by_label("Save to \"single\"");
     harness.get_by_label("Apply profile").click();
     harness.run();
     assert_eq!(

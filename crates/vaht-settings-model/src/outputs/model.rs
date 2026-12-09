@@ -1,11 +1,21 @@
 //! What the Outputs window shows and decides: the outputs as arranged, the
 //! profiles, the one selected and what is changed about it.
+//!
+//! The window edits one thing at a time. With no profile selected, or the
+//! one in use, it edits the outputs as they are: an arrangement is applied to
+//! try it, and a wallpaper changes at once. With a profile not in use it edits
+//! that profile, as it would set the outputs up: nothing changes until it is
+//! saved, and the outputs stay as they are.
 
 use std::time::{Duration, Instant};
 
 use vaht_ipc::{OutputDescription, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout};
 
-use super::Arrangement;
+use super::{Arrangement, ProfileArrangement};
+
+mod saving;
+
+pub use saving::{Saving, Unsaved, WallpaperTarget};
 
 /// How long an arrangement tried waits to be kept before vaht goes back.
 pub const REVERT_AFTER_SECONDS: u32 = 15;
@@ -35,8 +45,15 @@ pub enum NewSettings {
 pub struct OutputsWindow {
     /// The outputs as vaht says they are.
     live: Arrangement,
+    /// What vaht says of each output connected.
+    connected: Vec<OutputDescription>,
+    /// The selected profile's layout, while it is not in use: what is
+    /// arranged instead of the outputs as they are.
+    profile_layout: Option<ProfileArrangement>,
     /// The outputs as the person is arranging them.
     arranged: Arrangement,
+    /// The wallpapers now, and the settings' own.
+    wallpapers: saving::WallpapersNow,
     /// The profiles, in the order written.
     profiles: Vec<ProfileDescription>,
     /// The profile selected, by name.
@@ -61,6 +78,12 @@ impl OutputsWindow {
             // and goes back from nothing.
             self.revert_at = None;
         }
+        self.connected = outputs.to_vec();
+        if self.profile_layout.is_some() {
+            self.live = live;
+            self.follow_profile_layout();
+            return;
+        }
         // What vaht says of an output besides how it is set up (whether a
         // game's frames reach it directly) changes while one is arranged.
         let is_moved = live.request() != self.live.request();
@@ -68,6 +91,45 @@ impl OutputsWindow {
             self.arranged = live.clone();
         }
         self.live = live;
+    }
+
+    /// Returns whether the window edits the outputs as they are: no profile
+    /// is selected, or the one in use is.
+    #[must_use]
+    pub fn edits_live(&self) -> bool {
+        self.selected.is_none() || self.selected == self.applied
+    }
+
+    /// Returns whether the output arranged as `name` is one the selected
+    /// profile uses that is not connected.
+    #[must_use]
+    pub fn is_missing(&self, name: &str) -> bool {
+        self.profile_layout
+            .as_ref()
+            .is_some_and(|layout| layout.missing.iter().any(|missing| missing == name))
+    }
+
+    /// Returns the arrangement the one shown is changed from: the outputs as
+    /// they are, or the selected profile's layout.
+    fn base(&self) -> &Arrangement {
+        self.profile_layout
+            .as_ref()
+            .map_or(&self.live, |layout| &layout.arrangement)
+    }
+
+    /// Makes the selected profile's layout what is arranged, if it is not in
+    /// use, keeping a layout being changed while its outputs stay the same.
+    fn follow_profile_layout(&mut self) {
+        let was_arranged = self.is_arranged();
+        self.profile_layout = if self.edits_live() {
+            None
+        } else {
+            self.selected_profile()
+                .map(|profile| ProfileArrangement::of(&profile.layout, &self.connected))
+        };
+        if !was_arranged || !self.arranged.has_the_outputs_of(self.base()) {
+            self.arranged = self.base().clone();
+        }
     }
 
     /// Follows vaht saying what the profiles are. The selection follows the
@@ -83,10 +145,12 @@ impl OutputsWindow {
             .as_ref()
             .is_some_and(|name| !profiles.iter().any(|profile| &profile.name == name));
         self.profiles = profiles;
+        self.applied.clone_from(&applied);
         if is_newly_applied || is_gone {
-            self.choose(applied.clone());
+            self.choose(applied);
+        } else {
+            self.follow_profile_layout();
         }
-        self.applied = applied;
         if self.draft.as_ref() == self.selected_profile().map(|profile| &profile.fields) {
             self.draft = None;
         }
@@ -103,15 +167,17 @@ impl OutputsWindow {
         &mut self.arranged
     }
 
-    /// Returns whether the arrangement shown is not the one in effect.
+    /// Returns whether the arrangement shown is changed: from the outputs as
+    /// they are, or from the selected profile's layout.
     #[must_use]
     pub fn is_arranged(&self) -> bool {
-        self.arranged.request() != self.live.request()
+        self.arranged.request() != self.base().request()
     }
 
-    /// Shows the outputs as they are again.
+    /// Shows the outputs as they are, or as the selected profile sets them
+    /// up, again.
     pub fn reset_arrangement(&mut self) {
-        self.arranged = self.live.clone();
+        self.arranged = self.base().clone();
     }
 
     /// Returns the profiles, in the order written.
@@ -143,26 +209,20 @@ impl OutputsWindow {
             .map(|profile| profile.name.as_str())
     }
 
-    /// Returns whether saving the selected profile writes the outputs as
-    /// they are into it: its outputs are all here, and what is on them is
-    /// it or an arrangement made by hand, not another profile.
-    #[must_use]
-    pub fn saves_arrangement(&self) -> bool {
-        self.selected_profile().is_some_and(|profile| {
-            profile.missing.is_empty()
-                && self
-                    .applied
-                    .as_ref()
-                    .is_none_or(|applied| applied == &profile.name)
-        })
-    }
-
     /// Makes `name` the profile selected, forgetting changes not saved.
     fn choose(&mut self, name: Option<String>) {
         if name != self.selected {
             self.draft = None;
+            self.selected = name;
+            self.profile_layout = None;
+            self.arranged = self.live.clone();
         }
-        self.selected = name;
+        self.follow_profile_layout();
+    }
+
+    /// Selects no profile: the window edits the outputs as they are.
+    pub fn select_live(&mut self) {
+        self.choose(None);
     }
 
     /// Returns what the selected profile is to say, or what a new one would.
@@ -194,42 +254,10 @@ impl OutputsWindow {
         self.draft = (!is_as_written).then_some(fields);
     }
 
-    /// Returns the fields as they are to be written: without a blank audio
-    /// line, which would find any device.
-    fn fields_to_save(&self) -> ProfileFields {
-        let mut fields = self.fields();
-        fields.audio.retain(|pattern| !pattern.trim().is_empty());
-        fields
-    }
-
-    /// Returns whether the selected profile has changes not saved.
-    #[must_use]
-    pub const fn has_unsaved_fields(&self) -> bool {
-        self.draft.is_some()
-    }
-
-    /// Returns the edit that saves the selected profile: its layout as the
-    /// outputs are now and its fields, or only its fields when the outputs
-    /// are not arranged as it ([`Self::saves_arrangement`]).
-    #[must_use]
-    pub fn save(&self) -> Option<ProfileEdit> {
-        let name = self.selected_profile()?.name.clone();
-        let fields = self.fields_to_save();
-        let layout = if self.saves_arrangement() {
-            ProfileLayout::AsTheOutputsAre
-        } else {
-            ProfileLayout::Unchanged
-        };
-        Some(ProfileEdit::Save {
-            name,
-            fields,
-            layout,
-        })
-    }
-
-    /// Returns the edit that saves the outputs as they are as a new profile
+    /// Returns the edit that saves the outputs arranged as a new profile
     /// `name` whose settings start as `settings` says, which is then
-    /// selected; none if the name is empty or taken.
+    /// selected; none if the name is empty or taken. The outputs are as they
+    /// are, or as the profile not in use shown sets them up.
     pub fn save_new(&mut self, name: &str, settings: NewSettings) -> Option<ProfileEdit> {
         let name = name.trim();
         if !self.is_free_name(name) {
@@ -239,12 +267,24 @@ impl OutputsWindow {
             NewSettings::Default => Self::default_fields(),
             NewSettings::Shown => self.fields_to_save(),
         };
+        let layout = match &self.profile_layout {
+            // A copy of the profile shown, its outputs as entries of its own.
+            Some(shown) => {
+                let profile = self.selected_profile()?;
+                let mut layout = shown.layout_of(&self.arranged, &profile.layout);
+                for output in &mut layout {
+                    output.entry = None;
+                }
+                ProfileLayout::Given(layout)
+            }
+            None => ProfileLayout::AsTheOutputsAre,
+        };
         self.selected = Some(name.to_owned());
         self.draft = None;
         Some(ProfileEdit::Save {
             name: name.to_owned(),
             fields,
-            layout: ProfileLayout::AsTheOutputsAre,
+            layout,
         })
     }
 

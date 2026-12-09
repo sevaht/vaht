@@ -240,6 +240,7 @@ impl Compositor {
                 self.outputs.name_profile(name);
             }
             ProfileLayout::Given(outputs) => source.edit_profiles(|profiles| {
+                profiles.add_if_absent(name)?;
                 profiles.set_layout(name, &outputs)?;
                 profiles.set_fields(name, fields)
             })?,

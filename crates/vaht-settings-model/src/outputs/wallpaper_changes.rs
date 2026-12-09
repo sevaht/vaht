@@ -1,5 +1,6 @@
 //! What changing a wallpaper writes: the edits of `settings.toml` for each
-//! change the window offers.
+//! change the window offers, which are also made to wallpapers a profile not
+//! in use is to carry ([`apply`]).
 //!
 //! A wallpaper of a [`Scope`] is the table at [`Scope::wallpaper_key`]: every
 //! output's is `[wallpaper]` itself. Each is complete, so giving one of its own
@@ -12,7 +13,7 @@ use vaht_ipc::{
 
 /// A change to a wallpaper's settings, which the person made.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Change {
+pub enum Change {
     /// The background is this.
     Background(Background),
     /// The image is at this path (as written); none for no image.
@@ -33,7 +34,8 @@ fn written(value: Result<serde_json::Value, serde_json::Error>) -> serde_json::V
 
 /// Returns the edit that makes `change` to the wallpaper of `scope`, which
 /// has a table of its own.
-pub(super) fn edit(scope: &Scope, change: &Change) -> ConfigEdit {
+#[must_use]
+pub fn edit(scope: &Scope, change: &Change) -> ConfigEdit {
     match change {
         Change::Background(background) => ConfigEdit::Set {
             path: path(scope, &["background"]),
@@ -53,6 +55,68 @@ pub(super) fn edit(scope: &Scope, change: &Change) -> ConfigEdit {
     }
 }
 
+/// The key the wallpapers are under in `settings.toml`, which every edit's
+/// path starts with.
+const KEY: &str = "wallpaper";
+
+/// Returns `wallpapers` with `edits` made, as `settings.toml` would have them.
+///
+/// # Errors
+///
+/// Returns what is wrong if an edit is not of the wallpapers or leaves them
+/// unreadable.
+pub fn apply(wallpapers: &Wallpapers, edits: &[ConfigEdit]) -> Result<Wallpapers, String> {
+    let mut value = serde_json::to_value(wallpapers).map_err(|error| error.to_string())?;
+    for edit in edits {
+        let (path, written) = match edit {
+            ConfigEdit::Set { path, value } => (path, Some(value)),
+            ConfigEdit::Unset { path } => (path, None),
+        };
+        let Some((first, inner)) = path.parts().split_first() else {
+            return Err("an edit needs a key".to_owned());
+        };
+        if first != KEY {
+            return Err(format!("{path} is not a wallpaper's setting"));
+        }
+        set(&mut value, inner, written.cloned())?;
+    }
+    serde_json::from_value(value).map_err(|error| error.to_string())
+}
+
+/// Sets the value at `path` within `value` to `written`, or takes it away,
+/// making the tables on the way that are not there.
+fn set(
+    value: &mut serde_json::Value,
+    path: &[String],
+    written: Option<serde_json::Value>,
+) -> Result<(), String> {
+    let Some((last, tables)) = path.split_last() else {
+        *value = written.unwrap_or_else(|| serde_json::json!({}));
+        return Ok(());
+    };
+    let mut table = value;
+    for part in tables {
+        let Some(object) = table.as_object_mut() else {
+            return Err(format!("{part} is not in a table"));
+        };
+        table = object
+            .entry(part.clone())
+            .or_insert_with(|| serde_json::json!({}));
+    }
+    let Some(object) = table.as_object_mut() else {
+        return Err(format!("{last} is not in a table"));
+    };
+    match written {
+        Some(written) => {
+            object.insert(last.clone(), written);
+        }
+        None => {
+            object.remove(last);
+        }
+    }
+    Ok(())
+}
+
 /// Returns whether the output `scope` names has wallpapers for workspaces,
 /// which a table of its own keeps beside its usual wallpaper.
 fn keeps_workspaces(scope: &Scope, wallpapers: &Wallpapers) -> bool {
@@ -66,11 +130,8 @@ fn keeps_workspaces(scope: &Scope, wallpapers: &Wallpapers) -> bool {
 
 /// Returns the edits that give `scope` a wallpaper of its own, a copy of
 /// `shown`.
-pub(super) fn give(
-    scope: &Scope,
-    shown: &WallpaperChoice,
-    wallpapers: &Wallpapers,
-) -> Vec<ConfigEdit> {
+#[must_use]
+pub fn give(scope: &Scope, shown: &WallpaperChoice, wallpapers: &Wallpapers) -> Vec<ConfigEdit> {
     if !keeps_workspaces(scope, wallpapers) {
         return vec![ConfigEdit::Set {
             path: path(scope, &[]),
@@ -90,7 +151,8 @@ pub(super) fn give(
 }
 
 /// Returns the edits that take away the wallpaper of its own `scope` has.
-pub(super) fn take_away(scope: &Scope, wallpapers: &Wallpapers) -> Vec<ConfigEdit> {
+#[must_use]
+pub fn take_away(scope: &Scope, wallpapers: &Wallpapers) -> Vec<ConfigEdit> {
     let unset = |rest: &[&str]| ConfigEdit::Unset {
         path: path(scope, rest),
     };
@@ -216,5 +278,31 @@ mod tests {
                 path: key(&format!("wallpaper.outputs.DP-2.{setting}")),
             })
         );
+    }
+
+    #[test]
+    fn edits_made_to_wallpapers_give_what_the_file_would_say() {
+        let every = wallpapers(r#"{ "image": "sky.png" }"#);
+        let scope = Scope::output("DP-2");
+        let (_, shown) = every.shown_on("DP-2", None);
+        let mut edits = give(&scope, &shown, &every);
+        edits.push(edit(&scope, &Change::Image(Some("tv.png".to_owned()))));
+        let given = apply(&every, &edits).expect("applies");
+        assert_eq!(
+            given,
+            wallpapers(
+                r##"{ "image": "sky.png", "outputs": { "DP-2": {
+                    "background": { "solid": "#1a1a1a" }, "image": "tv.png", "fit": "fill"
+                } } }"##
+            )
+        );
+        assert_eq!(
+            apply(&given, &take_away(&scope, &given)).expect("applies"),
+            every
+        );
+        let elsewhere = ConfigEdit::Unset {
+            path: key("focus.model"),
+        };
+        assert!(apply(&every, &[elsewhere]).is_err());
     }
 }

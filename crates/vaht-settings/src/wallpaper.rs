@@ -3,12 +3,11 @@
 //!
 //! The wallpapers are `settings.toml`'s `[wallpaper]`; vaht checks each change
 //! and runs it at once, as it does for the settings window. [`link`] is the
-//! line to vaht, `changes` what an edit of a wallpaper writes, `thumbnails`
+//! line to vaht, `thumbnails`
 //! and `picture` the outputs drawn to scale with their wallpapers, and
 //! [`WallpaperApp`] the window.
 
 mod app;
-mod changes;
 pub mod link;
 mod picture;
 mod thumbnails;

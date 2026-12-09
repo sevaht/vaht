@@ -44,6 +44,8 @@ pub enum Update {
         current_look: Look,
         /// The wallpapers now.
         current_wallpaper: Box<Wallpapers>,
+        /// The wallpapers the settings say, beneath the profile in use's.
+        general_wallpaper: Box<Wallpapers>,
         /// The audio sinks, or why they cannot be listed.
         sinks: Result<Vec<Sink>, String>,
     },
@@ -179,7 +181,7 @@ impl VahtLink {
             profiles,
             current_look,
             current_wallpaper,
-            ..
+            general_wallpaper,
         } = reply
         else {
             return Err(unexpected(&reply));
@@ -189,6 +191,7 @@ impl VahtLink {
             profiles,
             current_look,
             current_wallpaper,
+            general_wallpaper,
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
         })
     }

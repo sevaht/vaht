@@ -1409,4 +1409,22 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
     );
     run(&vaht, &["apply-profile", "tv"]);
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1", "HEADLESS-2"]);
+    // A copy under a new name: its outputs entries of its own.
+    let mut copied = tv.layout.clone();
+    for output in &mut copied {
+        output.entry = None;
+    }
+    let reloads = vaht.logged_count("configuration reloaded");
+    let edit = ProfileEdit::Save {
+        name: "tv 2".to_owned(),
+        fields: tv.fields.clone(),
+        layout: ProfileLayout::Given(copied),
+    };
+    assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+    vaht.wait_for_logged("configuration reloaded", reloads + 1);
+    let copy = described_profiles(&vaht)
+        .into_iter()
+        .find(|profile| profile.name == "tv 2")
+        .expect("made");
+    assert_eq!(copy.layout.len(), 2, "{:?}", copy.layout);
 }

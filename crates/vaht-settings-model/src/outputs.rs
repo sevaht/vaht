@@ -3,9 +3,14 @@
 
 mod arrangement;
 mod model;
+mod profile_layout;
+pub mod wallpaper_changes;
 
 #[cfg(test)]
 mod tests;
 
 pub use arrangement::{ArrangedOutput, Arrangement};
-pub use model::{CycleStep, NewSettings, OutputsWindow, REVERT_AFTER_SECONDS};
+pub use model::{
+    CycleStep, NewSettings, OutputsWindow, REVERT_AFTER_SECONDS, Saving, Unsaved, WallpaperTarget,
+};
+pub use profile_layout::ProfileArrangement;
