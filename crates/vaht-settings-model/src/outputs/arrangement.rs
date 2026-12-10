@@ -249,6 +249,37 @@ impl Arrangement {
             .collect()
     }
 
+    /// Returns whether `other` sets the outputs up as this does, whatever
+    /// order it lists them in: an output off is only off.
+    #[must_use]
+    pub fn sets_up_as(&self, other: &Self) -> bool {
+        let setups = |arrangement: &Self| {
+            let mut setups: Vec<OutputArrangement> = arrangement
+                .outputs
+                .iter()
+                .map(|output| {
+                    let setup = &output.setup;
+                    if setup.is_enabled {
+                        setup.clone()
+                    } else {
+                        OutputArrangement {
+                            connector: setup.connector.clone(),
+                            is_enabled: false,
+                            mode: None,
+                            position: [0, 0],
+                            scale: 1.0,
+                            transform: OutputTransform::Normal,
+                            is_primary: false,
+                        }
+                    }
+                })
+                .collect();
+            setups.sort_by(|one, another| one.connector.cmp(&another.connector));
+            setups
+        };
+        setups(self) == setups(other)
+    }
+
     /// Returns whether `other` has the same outputs connected.
     #[must_use]
     pub fn has_the_outputs_of(&self, other: &Self) -> bool {

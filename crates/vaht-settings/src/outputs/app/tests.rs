@@ -129,7 +129,27 @@ fn output(connector: &str, x: i32) -> OutputDescription {
     }
 }
 
-/// Returns a profile with its outputs connected.
+/// Returns the layout of a profile that sets the outputs up as they are:
+/// HDMI-A-1, primary, left of DP-2.
+fn side_by_side() -> Vec<ProfileOutput> {
+    [("HDMI-A-1", 0), ("DP-2", 1920)]
+        .into_iter()
+        .enumerate()
+        .map(|(entry, (connector, x))| ProfileOutput {
+            entry: Some(entry),
+            label: connector.to_owned(),
+            connector: Some(connector.to_owned()),
+            is_enabled: true,
+            mode: None,
+            position: Some([x, 0]),
+            scale: 1.0,
+            transform: OutputTransform::Normal,
+            is_primary: x == 0,
+        })
+        .collect()
+}
+
+/// Returns a profile with its outputs connected, set up as they are.
 fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
     ProfileDescription {
         name: name.to_owned(),
@@ -142,7 +162,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
         },
         missing: Vec::new(),
         is_applied,
-        layout: Vec::new(),
+        layout: side_by_side(),
     }
 }
 
@@ -260,7 +280,7 @@ fn choosing_a_profile_shows_it_and_applying_it_tries_it_to_be_kept() {
     assert!(link.sent.borrow().is_empty(), "shown, not applied");
     harness.get_by_label("Save to \"single\"");
     harness.get_by_label_contains("Not in use:");
-    harness.get_by_label("Apply").click();
+    harness.get_by_label("Apply profile").click();
     harness.run();
     assert_eq!(
         link.sent.borrow().as_slice(),
@@ -672,7 +692,10 @@ fn a_profile_not_in_use_shows_its_outputs_those_not_connected_too() {
     harness.get_by_label("Output TV-1");
     assert!(harness.query_by_label("Output DP-2").is_none());
     assert!(
-        harness.get_by_label("Apply").accesskit_node().is_disabled(),
+        harness
+            .get_by_label("Apply profile")
+            .accesskit_node()
+            .is_disabled(),
         "an output it needs is not connected"
     );
     assert!(link.sent.borrow().is_empty());
@@ -688,7 +711,7 @@ fn the_tabs_each_show_their_own() {
     assert!(harness.query_by_label("Resolution").is_none());
     open_tab(&mut harness, "Profile");
     harness.get_by_label("Carry the wallpapers shown");
-    open_tab(&mut harness, "Output");
+    open_tab(&mut harness, "Layout");
     harness.get_by_label("Resolution");
 }
 
@@ -728,4 +751,56 @@ fn the_outputs_that_apply_a_profile_are_ticked_and_it_says_whether_it_would_appl
         panic!("a save: {sent:?}");
     };
     assert_eq!(fields.when_connected, ["HDMI-A-1", "TV-1"]);
+}
+
+/// Returns whether the button `label` can be pressed.
+fn is_enabled(harness: &Harness<'_>, label: &str) -> bool {
+    !harness.get_by_label(label).accesskit_node().is_disabled()
+}
+
+#[test]
+fn save_and_revert_are_offered_together_only_while_something_is_not_saved() {
+    let (mut app, _link) = window();
+    let mut harness = harness_of(&mut app);
+    let both = |harness: &Harness<'_>| {
+        [
+            is_enabled(harness, "Save to \"office\""),
+            is_enabled(harness, "Revert"),
+        ]
+    };
+    assert_eq!(both(&harness), [false, false], "nothing changed");
+    open_tab(&mut harness, "Profile");
+    harness.get_by_label("Include in the profile cycle").click();
+    harness.run();
+    assert_eq!(both(&harness), [true, true], "the profile changed");
+    harness.get_by_label("Revert").click();
+    harness.run();
+    assert_eq!(both(&harness), [false, false], "dropped");
+}
+
+#[test]
+fn outputs_kept_otherwise_than_the_profile_in_use_says_are_saved_or_set_back() {
+    let mut told = reading(&json!({}));
+    told.outputs = vec![output("DP-2", 0), output("HDMI-A-1", 1920)];
+    let (mut app, link) = window_of(told);
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Not saved: layout");
+    assert!(is_enabled(&harness, "Save to \"office\""));
+    harness.get_by_label("Revert").click();
+    harness.run();
+    assert_eq!(
+        link.sent.borrow().last(),
+        Some(&Command::Apply("office".to_owned())),
+        "applied again, to keep or go back from"
+    );
+}
+
+#[test]
+fn the_tab_and_the_buttons_say_what_they_apply() {
+    let (mut app, _link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Layout");
+    harness.get_by_label("Apply layout");
+    choose(&mut harness, "single");
+    harness.get_by_label("Apply profile");
 }

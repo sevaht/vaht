@@ -362,7 +362,7 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
         panic!("a save");
     };
     assert_eq!(fields.wallpaper.as_deref(), Some(&wallpapers("new.png")));
-    assert!(outputs.revert(), "vaht drops the change");
+    assert!(outputs.revert().settings, "vaht drops the change");
     outputs.read_settings(showing("desk.png", "all.png", true));
     assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
     assert!(outputs.save().settings, "the settings' own changed");
@@ -451,7 +451,7 @@ fn the_profile_in_use_saves_the_style_it_shows() {
         panic!("a save");
     };
     assert_eq!(fields.look, Some(look_of("light")));
-    assert!(outputs.revert(), "vaht drops the change");
+    assert!(outputs.revert().settings, "vaht drops the change");
 }
 
 #[test]
@@ -463,7 +463,14 @@ fn reverting_drops_a_profiles_changes_kept_by_the_window() {
     fields.audio = vec!["bluez".to_owned()];
     outputs.set_fields(fields);
     assert_eq!(outputs.unsaved(), [Unsaved::Layout, Unsaved::Profile]);
-    assert!(!outputs.revert(), "nothing of vaht's to drop");
+    assert_eq!(
+        outputs.revert(),
+        Reverting {
+            settings: false,
+            profile: None
+        },
+        "nothing of vaht's to drop or do"
+    );
     assert_eq!(outputs.unsaved(), []);
 }
 
@@ -718,4 +725,67 @@ fn of_the_profiles_whose_outputs_are_connected_the_one_listing_most_applies_by_i
     outputs.select("away");
     assert_eq!(outputs.auto_apply(), Some(AutoApply::NotConnected));
     assert_eq!(outputs.connection_choices(), ["A", "B", "C"]);
+}
+
+#[test]
+fn with_nothing_changed_nothing_is_to_save() {
+    let mut outputs = window();
+    assert_eq!(outputs.unsaved(), []);
+    assert!(!outputs.save().has_changes, "the profile in use");
+    outputs.select("single");
+    assert!(!outputs.save().has_changes, "a profile not in use");
+    let mut fields = outputs.fields();
+    fields.is_cycled = false;
+    outputs.set_fields(fields);
+    assert!(outputs.save().has_changes);
+}
+
+#[test]
+fn outputs_kept_otherwise_than_the_profile_in_use_says_are_its_layout_to_save_or_apply_again() {
+    let mut outputs = window();
+    outputs.read_outputs(&[output("B", 0, true), output("A", 1920, false)]);
+    assert!(!outputs.is_arranged(), "nothing waits to be applied");
+    assert_eq!(outputs.unsaved(), [Unsaved::Layout], "kept, not saved");
+    assert!(outputs.save().has_changes);
+    assert_eq!(
+        outputs.revert(),
+        Reverting {
+            settings: false,
+            profile: Some("office".to_owned())
+        },
+        "applied again"
+    );
+    outputs.read_outputs(&[output("A", 0, true), output("B", 1920, false)]);
+    assert_eq!(outputs.unsaved(), [], "as it says again");
+    outputs.select("single");
+    outputs.read_outputs(&[output("B", 0, true), output("A", 1920, false)]);
+    assert_eq!(outputs.unsaved(), [], "only the one in use");
+}
+
+#[test]
+fn what_a_profile_in_use_leaves_to_vaht_is_not_a_change() {
+    let mut outputs = window();
+    let mut office = profile("office", true, &[]);
+    for output in &mut office.layout {
+        output.position = None;
+        output.is_primary = false;
+    }
+    let mut off = output("C", 0, false);
+    off.is_enabled = false;
+    off.mode = None;
+    off.position = [500, 500];
+    outputs.read_outputs(&[output("A", 0, true), output("B", 1920, false), off]);
+    office.layout.push(ProfileOutput {
+        entry: None,
+        label: "C".to_owned(),
+        connector: Some("C".to_owned()),
+        is_enabled: false,
+        mode: None,
+        position: None,
+        scale: 1.0,
+        transform: OutputTransform::Normal,
+        is_primary: false,
+    });
+    outputs.read_profiles(vec![office]);
+    assert_eq!(outputs.unsaved(), []);
 }

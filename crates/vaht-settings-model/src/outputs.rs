@@ -17,6 +17,6 @@ mod tests;
 pub use arrangement::{ArrangedOutput, Arrangement};
 pub use model::{
     AutoApply, Carry, ChangeTarget, CycleStep, NewSettings, OutputsWindow, Outranking, Part,
-    REVERT_AFTER_SECONDS, Saving, SettingsNow, Unsaved,
+    REVERT_AFTER_SECONDS, Reverting, Saving, SettingsNow, Unsaved,
 };
 pub use profile_layout::ProfileArrangement;

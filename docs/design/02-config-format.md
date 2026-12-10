@@ -1068,7 +1068,7 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 - **The Outputs window (built, `vaht-outputs`).** The `outputs-window` action, or
   "Outputs..." in the `vaht` menu. Along the top, the profile being edited is
   chosen from a list (the one in use marked, or "Current outputs" while none
-  is); choosing one only shows it, and **Apply** beside the list tries it,
+  is); choosing one only shows it, and **Apply profile** beside the list tries it,
   if its outputs are connected. The **Profiles…** menu there makes one from the
   outputs as they are with the settings a profile has when nothing is said (in
   the cycle, applying itself when the outputs it turns on are connected, no
@@ -1077,8 +1077,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   its wallpaper painted small (as vaht paints it, so a fit or a gradient looks
   as it will), to be clicked to select and dragged into place (each against
   another, none over another). Four tabs follow, for the output selected:
-  - **Output:** on or off, mode, scale, rotation, position and the primary
-    place.
+  - **Layout:** on or off, mode, scale, rotation, position and the primary
+    place: with the picture, how the profile sets the outputs up.
   - **Style:** as the Wallpaper tab, for the look: the "Workspace" list, then
     **Default** and the selected output's side by side, each with a "Style"
     list (the styles there are) and a list for each option that style
@@ -1130,10 +1130,14 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   (an output it uses that is not connected drawn dashed, with the mode it
   gives it), and what is changed there is kept by the window until saved,
   the outputs staying as they are. Along the bottom, what is not saved is
-  listed; **Save to "name"** writes the profile (its layout as the outputs are
-  if it is in use, as shown if it is not, and its settings) and the
-  settings' wallpapers into `settings.toml` if they changed; **Revert** drops
-  all of it; **Save as new profile…** saves a copy under a new name. It writes
+  listed (an arrangement tried and kept that differs from what the profile
+  in use says counts as its layout); **Save to "name"** writes the profile
+  (its layout as the outputs are if it is in use, as shown if it is not, and
+  its settings) and the settings' style and wallpapers into `settings.toml`
+  if they changed; **Revert** drops all of it, applying the profile in use
+  again if the outputs differ from it (to keep or go back from, as above).
+  Both are offered only while something is not saved. **Save as new
+  profile…** saves a copy under a new name. It writes
   `outputs.toml` itself, keeping the comments.
 - **Making profiles (built).** The window, or by hand: arrange the outputs
   with any program that speaks `wlr-output-management` (wlr-randr), then

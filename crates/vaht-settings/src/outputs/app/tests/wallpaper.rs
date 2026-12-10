@@ -285,7 +285,7 @@ fn an_output_with_its_own_wallpaper_is_marked_in_the_picture() {
         (own("HDMI-A-1"), own("DP-2"))
     };
     assert_eq!(has_own(&mut app), (false, true));
-    app.tab = Tab::Output;
+    app.tab = Tab::Layout;
     assert_eq!(
         has_own(&mut app),
         (false, false),

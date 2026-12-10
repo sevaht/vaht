@@ -1,4 +1,5 @@
-//! The Output tab: what can be set of the output selected.
+//! The Layout tab: what can be set of the output selected, besides where
+//! the picture puts it.
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{ModeDescription, OutputTransform};
@@ -12,8 +13,8 @@ use crate::outputs::link::Link;
 const SCALES: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 
 impl<L: Link> OutputsApp<L> {
-    /// Draws the Output tab: the selected output's settings.
-    pub(super) fn output_tab(&mut self, ui: &mut Ui) {
+    /// Draws the Layout tab: the selected output's settings.
+    pub(super) fn layout_tab(&mut self, ui: &mut Ui) {
         let Some(output) = self
             .output
             .as_deref()

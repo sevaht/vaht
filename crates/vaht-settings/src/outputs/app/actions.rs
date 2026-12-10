@@ -1,5 +1,6 @@
 //! The bar along the bottom: what is not saved, and the buttons that apply
-//! the layout, revert, save, and save as a new profile.
+//! the layout, revert, save, and save as a new profile. Revert and Save are
+//! offered together, while something is not saved.
 
 use eframe::egui::{self, Ui};
 use vaht_settings_model::outputs::{NewSettings, Unsaved};
@@ -44,6 +45,20 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
+    /// Drops every change not saved: vaht's of the settings, and the outputs
+    /// set up otherwise than the profile in use says, by applying it again.
+    fn revert(&mut self) {
+        self.wallpaper.forget_draft();
+        let reverting = self.window.revert();
+        if reverting.settings {
+            self.thumbnails.forget();
+            self.send(Command::RevertSettings);
+        }
+        if let Some(profile) = reverting.profile {
+            self.send(Command::Apply(profile));
+        }
+    }
+
     /// Draws the bar along the bottom.
     pub(super) fn actions(&mut self, ui: &mut Ui) {
         if let Some(problem) = &self.problem {
@@ -64,13 +79,10 @@ impl<L: Link> OutputsApp<L> {
             if ui
                 .add_enabled(!unsaved.is_empty(), egui::Button::new("Revert"))
                 .on_hover_text("Drops every change not saved")
+                .on_disabled_hover_text("Nothing is changed")
                 .clicked()
             {
-                self.wallpaper.forget_draft();
-                if self.window.revert() {
-                    self.thumbnails.forget();
-                    self.send(Command::RevertSettings);
-                }
+                self.revert();
             }
             let saving = self.window.save();
             let (label, hover) = match self.window.selected_profile() {
@@ -87,11 +99,15 @@ impl<L: Link> OutputsApp<L> {
                     "Saves the profile as shown; the outputs stay as they are",
                 ),
             };
-            let can_save = (saving.edit.is_some() || saving.settings) && !is_to_apply;
+            let why_not = if saving.has_changes {
+                "Apply the layout first"
+            } else {
+                "Nothing is changed"
+            };
             if ui
-                .add_enabled(can_save, egui::Button::new(label))
+                .add_enabled(saving.has_changes && !is_to_apply, egui::Button::new(label))
                 .on_hover_text(hover)
-                .on_disabled_hover_text("Apply the layout first, or change something")
+                .on_disabled_hover_text(why_not)
                 .clicked()
             {
                 self.edit(saving.edit);

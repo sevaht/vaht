@@ -36,8 +36,9 @@ pub enum Part {
 /// What has been changed and not saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsaved {
-    /// The layout: the outputs arranged and not applied, or a profile not in
-    /// use set up otherwise.
+    /// The layout: the outputs arranged and not applied, a profile not in
+    /// use set up otherwise, or the outputs set up otherwise than the profile
+    /// in use says.
     Layout,
     /// What the selected profile says besides its layout, style and
     /// wallpapers.
@@ -75,6 +76,19 @@ pub struct Saving {
     pub edit: Option<ProfileEdit>,
     /// Whether the settings' changes are written into `settings.toml` too.
     pub settings: bool,
+    /// Whether anything is changed and not saved: whether saving is offered.
+    pub has_changes: bool,
+}
+
+/// What reverting asks of vaht.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reverting {
+    /// Whether vaht's changes of the settings are dropped: the settings' own
+    /// look or wallpapers, or those of the profile in use.
+    pub settings: bool,
+    /// The profile in use, to apply again, if the outputs are set up
+    /// otherwise than it says.
+    pub profile: Option<String>,
 }
 
 impl OutputsWindow {
@@ -204,7 +218,7 @@ impl OutputsWindow {
     #[must_use]
     pub fn unsaved(&self) -> Vec<Unsaved> {
         let mut unsaved = Vec::new();
-        if self.is_arranged() {
+        if self.is_arranged() || self.is_live_layout_unsaved() {
             unsaved.push(Unsaved::Layout);
         }
         let to_save = self.fields_to_save();
@@ -251,6 +265,7 @@ impl OutputsWindow {
         Saving {
             edit,
             settings: self.has_settings_changes(),
+            has_changes: !self.unsaved().is_empty(),
         }
     }
 
@@ -260,15 +275,21 @@ impl OutputsWindow {
         self.settings_now.is_look_unsaved || self.settings_now.is_wallpaper_unsaved
     }
 
-    /// Drops what has been changed and not saved, and returns whether vaht's
-    /// changes of the settings are to be dropped too: the settings' own look
-    /// or wallpapers, or those of the profile in use.
-    pub fn revert(&mut self) -> bool {
+    /// Drops what has been changed and not saved, and returns what vaht is
+    /// to drop or do again.
+    pub fn revert(&mut self) -> Reverting {
         let unsaved = self.unsaved();
         let is_live_profile_changed = self.edits_live()
             && (unsaved.contains(&Unsaved::Style) || unsaved.contains(&Unsaved::Wallpaper));
+        let profile = self
+            .selected_profile()
+            .filter(|_| self.is_live_layout_unsaved())
+            .map(|profile| profile.name.clone());
         self.draft = None;
         self.reset_arrangement();
-        self.has_settings_changes() || is_live_profile_changed
+        Reverting {
+            settings: self.has_settings_changes() || is_live_profile_changed,
+            profile,
+        }
     }
 }

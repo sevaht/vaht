@@ -17,7 +17,7 @@ mod auto_apply;
 mod saving;
 
 pub use auto_apply::{AutoApply, Outranking};
-pub use saving::{Carry, ChangeTarget, Part, Saving, SettingsNow, Unsaved};
+pub use saving::{Carry, ChangeTarget, Part, Reverting, Saving, SettingsNow, Unsaved};
 
 /// How long an arrangement tried waits to be kept before vaht goes back.
 pub const REVERT_AFTER_SECONDS: u32 = 15;
@@ -100,6 +100,18 @@ impl OutputsWindow {
     #[must_use]
     pub fn edits_live(&self) -> bool {
         self.selected.is_none() || self.selected == self.applied
+    }
+
+    /// Returns whether the outputs as they are differ from how the selected
+    /// profile, in use, sets them up: another arrangement was tried and
+    /// kept, so saving changes its layout and reverting applies it again.
+    #[must_use]
+    pub fn is_live_layout_unsaved(&self) -> bool {
+        self.edits_live()
+            && self.selected_profile().is_some_and(|profile| {
+                let said = ProfileArrangement::of(&profile.layout, &self.connected);
+                !said.arrangement.sets_up_as(&self.live)
+            })
     }
 
     /// Returns whether the output arranged as `name` is one the selected

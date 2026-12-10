@@ -21,7 +21,7 @@ use super::thumbnails::Thumbnails;
 use wallpaper_tab::WallpaperChoosing;
 
 mod actions;
-mod output_tab;
+mod layout_tab;
 mod profile_tab;
 mod scoped;
 mod spinner;
@@ -48,9 +48,10 @@ enum Naming {
 /// What the tabs under the picture show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {
-    /// How the output selected is set up.
+    /// The layout: how the output selected is set up, as the picture
+    /// arranges them all.
     #[default]
-    Output,
+    Layout,
     /// The style.
     Style,
     /// The wallpapers.
@@ -223,14 +224,14 @@ impl<L: Link> OutputsApp<L> {
                 .show(ui, |ui| {
                     self.picture(ui);
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.tab, Tab::Output, "Output");
+                        ui.selectable_value(&mut self.tab, Tab::Layout, "Layout");
                         ui.selectable_value(&mut self.tab, Tab::Style, "Style");
                         ui.selectable_value(&mut self.tab, Tab::Wallpaper, "Wallpaper");
                         ui.selectable_value(&mut self.tab, Tab::Profile, "Profile");
                     });
                     ui.separator();
                     match self.tab {
-                        Tab::Output => self.output_tab(ui),
+                        Tab::Layout => self.layout_tab(ui),
                         Tab::Style => self.style_tab(ui),
                         Tab::Wallpaper => self.wallpaper_tab(ui),
                         Tab::Profile => self.profile_tab(ui),
@@ -270,7 +271,7 @@ impl<L: Link> OutputsApp<L> {
         let has_own = |tab: Tab, name: &str| match tab {
             Tab::Style => is_own_on(&look, name, workspace),
             Tab::Wallpaper => is_own_on(&shown, name, workspace),
-            Tab::Output | Tab::Profile => false,
+            Tab::Layout | Tab::Profile => false,
         };
         self.window
             .arrangement()

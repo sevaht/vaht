@@ -1,5 +1,5 @@
 //! The bar along the top: the profile being edited, chosen from a list,
-//! the button that applies it, and the menu that makes, renames, deletes and
+//! the button that applies it (Apply profile), and the menu that makes, renames, deletes and
 //! moves profiles; and the box a profile's name is typed into.
 
 use eframe::egui::{self, Ui};
@@ -30,7 +30,7 @@ impl<L: Link> OutputsApp<L> {
                 && ui
                     .add_enabled(
                         self.window.applicable().is_some(),
-                        egui::Button::new("Apply"),
+                        egui::Button::new("Apply profile"),
                     )
                     .on_hover_text("Sets the outputs up as the profile says")
                     .on_disabled_hover_text(
