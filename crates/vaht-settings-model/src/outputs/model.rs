@@ -13,8 +13,10 @@ use vaht_ipc::{OutputDescription, ProfileDescription, ProfileEdit, ProfileFields
 
 use super::{Arrangement, ProfileArrangement};
 
+mod auto_apply;
 mod saving;
 
+pub use auto_apply::{AutoApply, Outranking};
 pub use saving::{OwnWallpaper, Saving, Unsaved, WallpaperTarget};
 
 /// How long an arrangement tried waits to be kept before vaht goes back.
@@ -33,8 +35,8 @@ pub enum CycleStep {
 /// audio) start as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NewSettings {
-    /// As a profile's are when nothing is said: in the cycle, applying itself,
-    /// no audio.
+    /// In the cycle, applied by itself when the outputs it turns on are
+    /// connected, no audio.
     Default,
     /// Those shown for the selected profile, changes not saved included.
     Shown,
@@ -234,12 +236,12 @@ impl OutputsWindow {
         })
     }
 
-    /// Returns what a profile says when nothing is said: in the cycle,
-    /// applying itself, no audio, no style.
+    /// Returns what a profile says when nothing is said: in the cycle, applied
+    /// only when asked, no audio, no style.
     const fn default_fields() -> ProfileFields {
         ProfileFields {
             is_cycled: true,
-            is_automatic: true,
+            when_connected: Vec::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -264,7 +266,17 @@ impl OutputsWindow {
             return None;
         }
         let fields = match settings {
-            NewSettings::Default => Self::default_fields(),
+            // Applied by itself when the outputs it turns on are connected.
+            NewSettings::Default => ProfileFields {
+                when_connected: self
+                    .arranged
+                    .outputs()
+                    .iter()
+                    .filter(|output| output.setup.is_enabled)
+                    .map(|output| output.connector().to_owned())
+                    .collect(),
+                ..Self::default_fields()
+            },
             NewSettings::Shown => self.fields_to_save(),
         };
         let layout = match &self.profile_layout {

@@ -1,0 +1,112 @@
+//! Whether a profile applies by itself: vaht applies, of the profiles whose
+//! `when_connected` outputs are all connected, the one listing most, the
+//! first written on a tie.
+
+use vaht_ipc::ProfileDescription;
+
+use super::OutputsWindow;
+
+/// Whether the selected profile applies by itself with the outputs connected
+/// now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutoApply {
+    /// It lists no outputs: it is applied only when asked.
+    WhenAsked,
+    /// Not every output it lists is connected now.
+    NotConnected,
+    /// It would apply by itself now.
+    Applies,
+    /// Another applies by itself instead.
+    Outranked {
+        /// The profile that applies.
+        by: String,
+        /// Why it wins.
+        reason: Outranking,
+    },
+}
+
+/// Why one profile applies by itself instead of another whose outputs are
+/// connected too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outranking {
+    /// It lists more outputs.
+    ListsMore,
+    /// It lists as many, and is written first.
+    WrittenFirst,
+}
+
+impl OutputsWindow {
+    /// Returns the outputs the selected profile can be applied by: those it
+    /// sets up (connected or not, and the connected ones it turns off), then
+    /// any other it lists; each as its match names it.
+    #[must_use]
+    pub fn connection_choices(&self) -> Vec<String> {
+        let Some(profile) = self.selected_profile() else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = profile
+            .layout
+            .iter()
+            .map(|output| output.label.clone())
+            .collect();
+        for name in self.fields().when_connected {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// Returns whether the selected profile, as shown, applies by itself
+    /// with the outputs connected now; none with no profile selected.
+    #[must_use]
+    pub fn auto_apply(&self) -> Option<AutoApply> {
+        let selected = self.selected_profile()?;
+        let listed = |profile: &ProfileDescription| {
+            if profile.name == selected.name {
+                self.fields().when_connected
+            } else {
+                profile.fields.when_connected.clone()
+            }
+        };
+        let own = listed(selected);
+        if own.is_empty() {
+            return Some(AutoApply::WhenAsked);
+        }
+        if !own.iter().all(|name| self.is_connected(selected, name)) {
+            return Some(AutoApply::NotConnected);
+        }
+        let mut winner: Option<(&ProfileDescription, usize)> = None;
+        for profile in &self.profiles {
+            let names = listed(profile);
+            let is_ready =
+                !names.is_empty() && names.iter().all(|name| self.is_connected(profile, name));
+            if is_ready && winner.is_none_or(|(_, most)| names.len() > most) {
+                winner = Some((profile, names.len()));
+            }
+        }
+        Some(match winner {
+            Some((profile, _)) if profile.name == selected.name => AutoApply::Applies,
+            Some((profile, most)) => AutoApply::Outranked {
+                by: profile.name.clone(),
+                reason: if most > own.len() {
+                    Outranking::ListsMore
+                } else {
+                    Outranking::WrittenFirst
+                },
+            },
+            None => AutoApply::NotConnected,
+        })
+    }
+
+    /// Returns whether the output `name` names, as `profile` lists it, is
+    /// connected: one of its layout's that matched a connected output, or a
+    /// connected output's connector.
+    fn is_connected(&self, profile: &ProfileDescription, name: &str) -> bool {
+        profile
+            .layout
+            .iter()
+            .any(|output| output.label == name && output.connector.is_some())
+            || self.connected.iter().any(|output| output.connector == name)
+    }
+}

@@ -34,14 +34,14 @@ pub(crate) struct LiveOutput {
 }
 
 /// Returns the connector matcher `{ connector = "..." }`.
-fn matcher(connector: &str) -> InlineTable {
+pub(crate) fn matcher(connector: &str) -> InlineTable {
     let mut table = InlineTable::new();
     table.insert("connector", connector.into());
     table
 }
 
 /// Returns `values` as an array of one inline table per line.
-fn lines(values: Vec<InlineTable>) -> Array {
+pub(crate) fn lines(values: Vec<InlineTable>) -> Array {
     lines_of(values.into_iter().map(Value::InlineTable))
 }
 
@@ -232,8 +232,8 @@ fn set_up(entry: &mut InlineTable, output: &ProfileOutput) {
 
 /// Returns the `[[profile]]` named `name` for `outputs` as they are now.
 ///
-/// It is applied by itself when the same outputs are connected, with the ones
-/// on set up as they are and the rest off, and the primary output first among
+/// It is applied by itself when the outputs on now are connected, with them
+/// set up as they are and the rest off, and the primary output first among
 /// the candidates for primary.
 pub(crate) fn profile_table(name: &str, outputs: &[LiveOutput]) -> Table {
     let mut on: Vec<&LiveOutput> = outputs.iter().filter(|output| output.is_enabled).collect();
@@ -244,10 +244,7 @@ pub(crate) fn profile_table(name: &str, outputs: &[LiveOutput]) -> Table {
     let mut table = Table::new();
     table["name"] = value(name);
     table["when_connected"] = value(lines(
-        outputs
-            .iter()
-            .map(|output| matcher(&output.connector))
-            .collect(),
+        on.iter().map(|output| matcher(&output.connector)).collect(),
     ));
     table["primary"] = value(lines(
         candidates
@@ -290,12 +287,17 @@ mod tests {
 
     #[test]
     fn two_outputs_become_a_profile_that_reads_back() {
-        let text = written(&[on("DP-2", 1920, false), on("HDMI-A-1", 0, true)]);
+        let laptop = LiveOutput {
+            is_enabled: false,
+            ..on("eDP-1", 0, false)
+        };
+        let text = written(&[on("DP-2", 1920, false), laptop, on("HDMI-A-1", 0, true)]);
+        // The output that is off is not needed for the profile to apply itself.
         assert_eq!(
             text,
             "[[profile]]\n\
              name = \"desk\"\n\
-             when_connected = [\n    { connector = \"DP-2\" },\n    { connector = \"HDMI-A-1\" },\n]\n\
+             when_connected = [\n    { connector = \"HDMI-A-1\" },\n    { connector = \"DP-2\" },\n]\n\
              primary = [\n    { connector = \"HDMI-A-1\" },\n    { connector = \"DP-2\" },\n]\n\
              outputs = [\n    { match = { connector = \"HDMI-A-1\" }, mode = \"1920x1080@60\", position = [0, 0] },\n    \
              { match = { connector = \"DP-2\" }, mode = \"1920x1080@60\", position = [1920, 0] },\n]\n"
@@ -305,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn what_is_off_is_connected_but_not_listed_and_the_rest_is_written_when_it_differs() {
+    fn what_is_off_is_left_out_and_the_rest_is_written_when_it_differs() {
         let mut turned = on("DP-2", 0, true);
         turned.scale = 1.5;
         turned.transform = OutputTransform::Turned90;
@@ -314,11 +316,7 @@ mod tests {
         off.is_enabled = false;
         off.mode = None;
         let text = written(&[turned, off]);
-        assert!(text.contains("{ connector = \"eDP-1\" }"), "{text}");
-        assert!(
-            !text.contains("match = { connector = \"eDP-1\" }"),
-            "{text}"
-        );
+        assert!(!text.contains("eDP-1"), "{text}");
         assert!(text.contains("mode = \"2560x1440@59.951\""), "{text}");
         assert!(text.contains("scale = 1.5"), "{text}");
         assert!(text.contains("transform = \"90\""), "{text}");

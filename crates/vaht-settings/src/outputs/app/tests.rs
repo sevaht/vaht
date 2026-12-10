@@ -67,12 +67,11 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
         name: name.to_owned(),
         fields: ProfileFields {
             is_cycled: true,
-            is_automatic: false,
+            when_connected: Vec::new(),
             audio: audio.iter().map(|&pattern| pattern.to_owned()).collect(),
             look: None,
             wallpaper: None,
         },
-        connections: vec!["DP-2".to_owned()],
         missing: Vec::new(),
         is_applied,
         layout: Vec::new(),
@@ -293,7 +292,12 @@ fn a_new_profile_starts_without_the_selected_ones_audio() {
     };
     assert_eq!(name, "plain");
     assert!(fields.audio.is_empty(), "office's audio left behind");
-    assert!(fields.is_cycled && fields.is_automatic);
+    assert!(fields.is_cycled);
+    assert_eq!(
+        fields.when_connected,
+        ["HDMI-A-1", "DP-2"],
+        "the outputs on"
+    );
 }
 
 #[test]
@@ -617,4 +621,28 @@ fn with_no_profile_in_use_the_outputs_as_they_are_are_edited() {
     harness.get_by_label("No profile is in use.");
     assert!(harness.get_by_label("Save").accesskit_node().is_disabled());
     assert!(link.sent.borrow().is_empty());
+}
+
+#[test]
+fn the_outputs_that_apply_a_profile_are_ticked_and_it_says_whether_it_would_apply() {
+    let mut told = reading(&json!({}));
+    told.profiles.push(profile_with_one_missing("tv"));
+    let (mut app, link) = window_of(told);
+    let mut harness = harness_of(&mut app);
+    choose(&mut harness, "tv (needs TV-1)");
+    open_tab(&mut harness, "Profile");
+    harness.get_by_label("With none ticked, it is applied only when chosen.");
+    harness.get_by_label("HDMI-A-1").click();
+    harness.run();
+    harness.get_by_label("With the outputs connected now, it applies by itself.");
+    harness.get_by_label("TV-1").click();
+    harness.run();
+    harness.get_by_label("Not every output ticked is connected now.");
+    harness.get_by_label("Save to \"tv\"").click();
+    harness.run();
+    let sent = link.sent.borrow();
+    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    assert_eq!(fields.when_connected, ["HDMI-A-1", "TV-1"]);
 }

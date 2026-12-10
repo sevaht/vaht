@@ -9,7 +9,7 @@
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
 use vaht_ipc::{ProfileFields, ProfileOutput};
 
-use super::{WrittenLayout, given_layout};
+use super::{OutputMatcher, WrittenLayout, given_layout, lines, matcher};
 
 /// The profiles of one `outputs.toml` document.
 #[derive(Debug)]
@@ -109,17 +109,64 @@ impl<'document> ProfileList<'document> {
         Self::set_audio(table, &fields.audio);
         Self::set_carried(table, "look", fields.look.as_ref())?;
         Self::set_carried(table, "wallpaper", fields.wallpaper.as_deref())?;
-        if !fields.is_automatic {
+        Self::set_connections(table, &fields.when_connected);
+        Ok(())
+    }
+
+    /// Makes `table`'s `when_connected` list the outputs `names` names, each
+    /// as its match names itself, written as the list or the profile's
+    /// `outputs` already write it, else by connector; the list is left as it
+    /// is if it names them already, and taken away for none.
+    fn set_connections(table: &mut Table, names: &[String]) {
+        if names.is_empty() {
             table.remove("when_connected");
-        } else if table
+            return;
+        }
+        let written: Vec<InlineTable> = [table.get("when_connected"), table.get("outputs")]
+            .into_iter()
+            .flatten()
+            .filter_map(Item::as_array)
+            .flatten()
+            .filter_map(Value::as_inline_table)
+            .filter_map(|entry| match entry.get("match") {
+                Some(matcher) => matcher.as_inline_table(),
+                None => Some(entry),
+            })
+            .cloned()
+            .collect();
+        let name_of =
+            |matcher: &InlineTable| OutputMatcher::of_written(matcher).map(|read| read.to_string());
+        let listed: Vec<Option<String>> = table
             .get("when_connected")
             .and_then(Item::as_array)
-            .is_none_or(Array::is_empty)
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.as_inline_table().and_then(name_of))
+            .collect();
+        if listed
+            .iter()
+            .map(Option::as_deref)
+            .eq(names.iter().map(|name| Some(name.as_str())))
         {
-            let connections = Self::matches_of(table.get("outputs"));
-            table.insert("when_connected", toml_edit::value(connections));
+            return;
         }
-        Ok(())
+        let matchers = names
+            .iter()
+            .map(|name| {
+                written
+                    .iter()
+                    .find(|matcher| name_of(matcher).as_ref() == Some(name))
+                    .map_or_else(
+                        || matcher(name),
+                        |found| {
+                            let mut found = found.clone();
+                            found.decor_mut().clear();
+                            found
+                        },
+                    )
+            })
+            .collect();
+        table.insert("when_connected", toml_edit::value(lines(matchers)));
     }
 
     /// Makes the profile `name` set the outputs up as `layout` says, keeping
@@ -329,20 +376,6 @@ impl<'document> ProfileList<'document> {
         array.set_trailing("\n");
         table.insert("audio", toml_edit::value(array));
     }
-
-    /// Returns the `match` of each entry of a profile's `outputs`.
-    fn matches_of(outputs: Option<&Item>) -> Array {
-        outputs
-            .and_then(Item::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|entry| entry.as_inline_table()?.get("match").cloned())
-            .map(|mut matcher| {
-                matcher.decor_mut().clear();
-                matcher
-            })
-            .collect()
-    }
 }
 
 #[cfg(test)]
@@ -390,6 +423,47 @@ profile_applied = \"true\"
             .collect()
     }
 
+    /// Returns `fields` for a profile applied by itself when `when_connected`
+    /// are connected, saying nothing else.
+    fn connected_when(when_connected: &[&str]) -> ProfileFields {
+        ProfileFields {
+            is_cycled: true,
+            when_connected: when_connected.iter().map(|&name| name.to_owned()).collect(),
+            audio: Vec::new(),
+            look: None,
+            wallpaper: None,
+        }
+    }
+
+    #[test]
+    fn the_outputs_that_apply_a_profile_keep_their_matches_and_new_ones_name_a_connector() {
+        let as_written =
+            changed(|profiles| profiles.set_fields("single", &connected_when(&["DP-2"])));
+        assert_eq!(as_written, FILE, "a list naming them already stays");
+        let mut document: DocumentMut = FILE
+            .replace(
+                "outputs = []",
+                "outputs = [{ match = { make = \"Acme\", model = \"TV\" } }]",
+            )
+            .parse()
+            .expect("TOML");
+        ProfileList::of(&mut document)
+            .and_then(|mut profiles| {
+                profiles.set_fields("office", &connected_when(&["Acme TV", "eDP-1"]))
+            })
+            .expect("changed");
+        let text = document.to_string();
+        assert!(
+            text.contains(
+                "when_connected = [\n    { make = \"Acme\", model = \"TV\" },\n    \
+                 { connector = \"eDP-1\" },\n]"
+            ),
+            "{text}"
+        );
+        let text = changed(|profiles| profiles.set_fields("single", &connected_when(&[])));
+        assert!(!text.contains("when_connected"), "{text}");
+    }
+
     #[test]
     fn a_moved_profile_takes_its_comment_and_the_heading_stays_on_top() {
         let text = changed(|profiles| profiles.move_to("office", 0));
@@ -417,7 +491,7 @@ profile_applied = \"true\"
     fn a_profiles_look_is_written_on_one_line_and_taken_away_again() {
         let mut fields = ProfileFields {
             is_cycled: true,
-            is_automatic: false,
+            when_connected: Vec::new(),
             audio: Vec::new(),
             look: Some(Look {
                 style: Some("red".to_owned()),
@@ -439,7 +513,7 @@ profile_applied = \"true\"
     fn fields_are_written_only_where_they_differ_from_what_is_unsaid() {
         let fields = ProfileFields {
             is_cycled: false,
-            is_automatic: true,
+            when_connected: vec!["HDMI-A-1".to_owned()],
             audio: vec!["alsa_output\\.usb-.*".to_owned()],
             look: None,
             wallpaper: None,
@@ -447,14 +521,14 @@ profile_applied = \"true\"
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("cycle = false"), "{text}");
         assert!(
-            text.contains("when_connected = [{ connector = \"HDMI-A-1\" }]"),
+            text.contains("when_connected = [\n    { connector = \"HDMI-A-1\" },\n]"),
             "{text}"
         );
         assert!(text.contains("alsa_output\\.usb-.*"), "{text}");
 
         let unsaid = ProfileFields {
             is_cycled: true,
-            is_automatic: false,
+            when_connected: Vec::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -506,7 +580,7 @@ profile_applied = \"true\"
                 .expect("valid");
         let mut fields = ProfileFields {
             is_cycled: true,
-            is_automatic: false,
+            when_connected: Vec::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: Some(Box::new(wallpapers.clone())),

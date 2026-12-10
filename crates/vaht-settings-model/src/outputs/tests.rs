@@ -119,12 +119,11 @@ fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription
         name: name.to_owned(),
         fields: ProfileFields {
             is_cycled: true,
-            is_automatic: false,
+            when_connected: Vec::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
         },
-        connections: Vec::new(),
         missing: missing.iter().map(|&output| output.to_owned()).collect(),
         is_applied,
         layout: layout(&[("A", 0), ("B", 1920)], missing),
@@ -417,7 +416,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
     let mut outputs = window();
     outputs.set_fields(ProfileFields {
         is_cycled: false,
-        is_automatic: false,
+        when_connected: Vec::new(),
         audio: vec!["bluez".to_owned()],
         look: None,
         wallpaper: None,
@@ -432,7 +431,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
         fields,
         ProfileFields {
             is_cycled: true,
-            is_automatic: true,
+            when_connected: vec!["A".to_owned(), "B".to_owned()],
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -441,7 +440,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
     outputs.select("office");
     outputs.set_fields(ProfileFields {
         is_cycled: false,
-        is_automatic: false,
+        when_connected: Vec::new(),
         audio: vec!["bluez".to_owned()],
         look: None,
         wallpaper: None,
@@ -582,4 +581,52 @@ fn the_resolution_the_output_prefers_comes_first_though_a_larger_one_is_offered(
     );
     assert_eq!(output.recommended_rate([3840, 2160]), Some(60_000));
     assert_eq!(output.recommended_rate([4096, 2160]), None);
+}
+
+/// Returns `outputs` with the profile `name` applied by itself when `listed`
+/// are connected.
+fn listing(mut outputs: OutputsWindow, name: &str, listed: &[&str]) -> OutputsWindow {
+    let mut profiles = outputs.profiles().to_vec();
+    for profile in &mut profiles {
+        if profile.name == name {
+            profile.fields.when_connected =
+                listed.iter().map(|&output| output.to_owned()).collect();
+        }
+    }
+    outputs.read_profiles(profiles);
+    outputs
+}
+
+#[test]
+fn of_the_profiles_whose_outputs_are_connected_the_one_listing_most_applies_by_itself() {
+    let outputs = listing(listing(window(), "office", &["A", "B"]), "single", &["A"]);
+    assert_eq!(outputs.auto_apply(), Some(AutoApply::Applies));
+    let mut outputs = outputs;
+    outputs.select("single");
+    assert_eq!(
+        outputs.auto_apply(),
+        Some(AutoApply::Outranked {
+            by: "office".to_owned(),
+            reason: Outranking::ListsMore,
+        })
+    );
+    let mut fields = outputs.fields();
+    fields.when_connected = vec!["B".to_owned(), "A".to_owned()];
+    outputs.set_fields(fields);
+    assert_eq!(
+        outputs.auto_apply(),
+        Some(AutoApply::Outranked {
+            by: "office".to_owned(),
+            reason: Outranking::WrittenFirst,
+        }),
+        "as many, and office is written first"
+    );
+    fields = outputs.fields();
+    fields.when_connected.clear();
+    outputs.set_fields(fields);
+    assert_eq!(outputs.auto_apply(), Some(AutoApply::WhenAsked));
+    let mut outputs = listing(outputs, "away", &["A", "C"]);
+    outputs.select("away");
+    assert_eq!(outputs.auto_apply(), Some(AutoApply::NotConnected));
+    assert_eq!(outputs.connection_choices(), ["A", "B", "C"]);
 }

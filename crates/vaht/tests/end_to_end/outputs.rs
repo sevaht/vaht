@@ -1060,7 +1060,11 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
             .collect::<Vec<_>>(),
         [("right", true), ("both", false)]
     );
-    assert_eq!(described[1].connections, ["HEADLESS-1", "HEADLESS-2"]);
+    assert_eq!(described[0].fields.when_connected, ["HEADLESS-2"]);
+    assert!(
+        described[1].fields.when_connected.is_empty(),
+        "applied only when asked"
+    );
     assert_eq!(described[1].missing, Vec::<String>::new());
 
     let apply = Request::ApplyProfile {
@@ -1072,7 +1076,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
 
     let fields = ProfileFields {
         is_cycled: false,
-        is_automatic: false,
+        when_connected: Vec::new(),
         audio: vec!["hdmi".to_owned()],
         look: None,
         wallpaper: None,
@@ -1115,7 +1119,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
         name: "left".to_owned(),
         fields: ProfileFields {
             is_cycled: true,
-            is_automatic: false,
+            when_connected: Vec::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -1164,7 +1168,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
         name: "desk".to_owned(),
         fields: ProfileFields {
             is_cycled: true,
-            is_automatic: true,
+            when_connected: vec!["HEADLESS-1".to_owned()],
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -1175,6 +1179,10 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
     let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
         .expect("outputs.toml is there");
     assert!(text.contains("vrr = \"off\""), "{text}");
+    assert!(
+        text.contains("when_connected = [\n    { connector = \"HEADLESS-1\" },\n]"),
+        "only the output on is needed for it to apply itself: {text}"
+    );
 }
 
 #[test]

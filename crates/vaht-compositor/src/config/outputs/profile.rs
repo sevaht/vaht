@@ -75,17 +75,6 @@ impl OutputProfile {
         connected: &[OutputIdentity<'_>],
         is_applied: bool,
     ) -> ProfileDescription {
-        let connections: Vec<String> = if self.when_connected.is_empty() {
-            self.outputs
-                .iter()
-                .map(|entry| entry.matcher.to_string())
-                .collect()
-        } else {
-            self.when_connected
-                .iter()
-                .map(OutputMatcher::to_string)
-                .collect()
-        };
         let missing = self
             .outputs
             .iter()
@@ -100,12 +89,15 @@ impl OutputProfile {
             name: self.name.clone(),
             fields: ProfileFields {
                 is_cycled: self.cycle,
-                is_automatic: !self.when_connected.is_empty(),
+                when_connected: self
+                    .when_connected
+                    .iter()
+                    .map(OutputMatcher::to_string)
+                    .collect(),
                 audio: self.audio.clone(),
                 look: self.look.clone(),
                 wallpaper: self.wallpaper.clone().map(Box::new),
             },
-            connections,
             missing,
             is_applied,
             layout: self.layout(connected),

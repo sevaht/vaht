@@ -18,7 +18,9 @@ use smithay::utils::Transform;
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
 pub(crate) use vaht_ipc::OutputTransform;
 
-pub(crate) use self::save::{LiveOutput, WrittenLayout, given_layout, profile_table};
+pub(crate) use self::save::{
+    LiveOutput, WrittenLayout, given_layout, lines, matcher, profile_table,
+};
 
 /// `outputs.toml`.
 #[derive(Debug, Clone, PartialEq, Default, serde::Deserialize)]
@@ -464,6 +466,20 @@ impl fmt::Display for OutputMatcher {
 }
 
 impl OutputMatcher {
+    /// Returns the matcher `written` says, as a file writes it (`{ connector =
+    /// "DP-2" }`), if it is one.
+    pub(crate) fn of_written(written: &toml_edit::InlineTable) -> Option<Self> {
+        /// A document holding only the matcher.
+        #[derive(serde::Deserialize)]
+        struct Written {
+            /// The matcher.
+            matcher: OutputMatcher,
+        }
+        toml::from_str::<Written>(&format!("matcher = {written}"))
+            .ok()
+            .map(|written| written.matcher)
+    }
+
     /// Returns whether `output` has every field this matcher gives.
     pub(crate) fn matches(&self, output: OutputIdentity<'_>) -> bool {
         let agrees = |wanted: &Option<String>, actual: &str| {

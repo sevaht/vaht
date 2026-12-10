@@ -165,9 +165,6 @@ pub struct ProfileDescription {
     pub name: String,
     /// What can be chosen about it besides its layout.
     pub fields: ProfileFields,
-    /// The outputs whose being connected applies it, or would if it applied
-    /// itself: its `when_connected`, else the outputs it turns on.
-    pub connections: Vec<String>,
     /// The outputs it turns on that are not connected; it can be applied
     /// when there are none.
     pub missing: Vec<String>,
@@ -184,8 +181,11 @@ pub struct ProfileDescription {
 pub struct ProfileFields {
     /// Whether `cycle-profile` stops at it.
     pub is_cycled: bool,
-    /// Whether it applies itself when its outputs are connected.
-    pub is_automatic: bool,
+    /// The outputs whose being connected applies it by itself, each named as
+    /// its match is (a connector, else the display's make, model and serial);
+    /// none for a profile that is only applied when asked. Of the profiles
+    /// whose outputs are all connected, the one listing most applies.
+    pub when_connected: Vec<String>,
     /// The audio sinks it prefers, as patterns on their names, best first.
     pub audio: Vec<String>,
     /// How the outputs look while it is in use; without it, as the settings

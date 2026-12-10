@@ -4,11 +4,16 @@
 use eframe::egui::{self, Ui};
 use vaht_audio::{PatternChoice, Sink, pattern, select};
 use vaht_ipc::ProfileFields;
-use vaht_settings_model::outputs::OwnWallpaper;
+use vaht_settings_model::outputs::{AutoApply, Outranking, OwnWallpaper};
 
 use super::OutputsApp;
 use super::look_summary::LookSummary;
 use crate::outputs::link::{Command, Link};
+
+/// How vaht picks the profile that applies by itself, for a person.
+const AUTO_APPLY_RULE: &str = "When outputs are connected or vaht starts, the profile whose ticked \
+     outputs are all connected applies by itself; if several are, the one ticking the most, \
+     and on a tie the one listed first.";
 
 /// How wide the box a sink's pattern is written in is, in points.
 const PATTERN_WIDTH: f32 = 320.0;
@@ -88,25 +93,55 @@ impl<L: Link> OutputsApp<L> {
             self.save_as_new_button(ui);
             return;
         };
-        let connections = profile.connections.clone();
         ui.strong(format!("Profile \"{}\"", profile.name));
         let mut fields = self.window.fields();
         ui.checkbox(&mut fields.is_cycled, "Include in the profile cycle");
-        let when = match connections.as_slice() {
-            [] => "these outputs are".to_owned(),
-            [one] => format!("{one} is"),
-            several => format!("{} are", several.join(" and ")),
-        };
-        ui.checkbox(
-            &mut fields.is_automatic,
-            format!("Apply automatically when {when} connected"),
-        );
+        self.connections(ui, &mut fields);
         self.audio(ui, &mut fields);
         self.style(ui, &mut fields);
         if fields != self.window.fields() {
             self.window.set_fields(fields);
         }
         self.own_wallpaper(ui);
+    }
+
+    /// Draws the outputs whose being connected applies the profile by itself,
+    /// each to tick, and whether it would apply now.
+    fn connections(&self, ui: &mut Ui, fields: &mut ProfileFields) {
+        ui.label("Applies by itself when these are connected:")
+            .on_hover_text(AUTO_APPLY_RULE);
+        ui.horizontal_wrapped(|ui| {
+            for name in self.window.connection_choices() {
+                let was_listed = fields.when_connected.contains(&name);
+                let mut is_listed = was_listed;
+                ui.checkbox(&mut is_listed, &name)
+                    .on_hover_text(AUTO_APPLY_RULE);
+                if is_listed && !was_listed {
+                    fields.when_connected.push(name);
+                } else if was_listed && !is_listed {
+                    fields.when_connected.retain(|listed| *listed != name);
+                }
+            }
+        });
+        let note = match self.window.auto_apply() {
+            None | Some(AutoApply::WhenAsked) => {
+                "With none ticked, it is applied only when chosen.".to_owned()
+            }
+            Some(AutoApply::NotConnected) => "Not every output ticked is connected now.".to_owned(),
+            Some(AutoApply::Applies) => {
+                "With the outputs connected now, it applies by itself.".to_owned()
+            }
+            Some(AutoApply::Outranked { by, reason }) => {
+                let why = match reason {
+                    Outranking::ListsMore => "it lists more outputs",
+                    Outranking::WrittenFirst => "it lists as many and comes first",
+                };
+                format!(
+                    "With the outputs connected now, \"{by}\" applies by itself instead: {why}."
+                )
+            }
+        };
+        ui.weak(note);
     }
 
     /// Draws which style `fields` gives the outputs, if it gives one, and

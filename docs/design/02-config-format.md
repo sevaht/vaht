@@ -1071,7 +1071,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   is); choosing one only shows it, and **Apply** beside the list tries it,
   if its outputs are connected. The **Profiles…** menu there makes one from the
   outputs as they are with the settings a profile has when nothing is said (in
-  the cycle, applying itself, no audio), renames, deletes and moves one earlier
+  the cycle, applying itself when the outputs it turns on are connected, no
+  audio), renames, deletes and moves one earlier
   or later in the cycle. Under it, the outputs are drawn to scale, each with
   its wallpaper painted small (as vaht paints it, so a fit or a gradient looks
   as it will), to be clicked to select and dragged into place (each against
@@ -1090,8 +1091,11 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     wallpapers of its own, else into the settings', which every profile
     without its own shows (**Give "name" its own wallpaper** starts it with
     those shown).
-  - **Profile:** whether `cycle-profile` stops there, whether it applies
-    itself, its audio sinks (picked from the sinks there are: any device of
+  - **Profile:** whether `cycle-profile` stops there, which outputs being
+    connected apply it by itself (a check box for each output it sets up,
+    then any other its `when_connected` lists; none ticked, it applies only
+    when chosen), with a line saying whether it would apply with the outputs
+    connected now or which profile would instead and why, its audio sinks (picked from the sinks there are: any device of
     that kind, or that one), its style (**Use current style**, **Update to
     current style**, **Remove style**), and "Own wallpaper", which gives it
     the wallpapers shown or takes them away.
@@ -1114,7 +1118,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `[[profile]] name`: in place of the profile of that name, else after the
   others, the rest of the file and its comments untouched; a profile saved over
   keeps its `audio`, `cycle`, `look` and `wallpaper`. A new profile's `when_connected` is every
-  output connected now (so it applies itself when that same set is), its
+  output on now (so it applies itself when those are connected, whatever
+  else is), its
   `outputs` the ones on with their mode, position, scale and rotation (and the
   `vrr` and HDR settings of the entry they followed), the others off, and its
   `primary` candidates the primary output first. Matches are by connector.
