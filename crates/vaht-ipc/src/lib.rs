@@ -37,7 +37,7 @@ pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,
     ProfileLayout, ProfileMode, ProfileOutput,
 };
-pub use scope::Scope;
+pub use scope::{Scope, Scoped};
 #[doc(inline)]
 pub use wallpaper::{
     Background, GradientDirection, OutputWallpaper, WallpaperChoice, WallpaperFit, Wallpapers,

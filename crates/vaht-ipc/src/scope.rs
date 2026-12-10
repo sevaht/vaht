@@ -125,6 +125,30 @@ impl Scope {
     }
 }
 
+/// Choices made for scopes, as the looks and the wallpapers are: each output
+/// shows the choice of the narrowest scope that has one ([`Scope::shown`]).
+pub trait Scoped {
+    /// What is chosen for a scope.
+    type Choice;
+
+    /// Returns what the output `connector` shows on `workspace` (none: on a
+    /// workspace without choices of its own), and the scope that says so.
+    fn shown_on(
+        &self,
+        connector: &str,
+        workspace: Option<WorkspaceNumber>,
+    ) -> (Scope, Self::Choice);
+
+    /// Returns each scope with a choice of its own, every output's on every
+    /// workspace first.
+    fn scopes(&self) -> Vec<Scope>;
+
+    /// Returns whether `scope` has a choice of its own.
+    fn has_own(&self, scope: &Scope) -> bool {
+        self.scopes().contains(scope)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroUsize;

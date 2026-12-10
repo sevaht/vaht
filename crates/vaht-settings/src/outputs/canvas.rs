@@ -38,6 +38,9 @@ pub(super) struct Face {
     pub(super) stand_in: Color32,
     /// Whether it is not connected: one a profile uses, drawn dashed.
     pub(super) is_missing: bool,
+    /// Whether it shows a choice of its own, not the Default's: marked in a
+    /// corner.
+    pub(super) has_own: bool,
 }
 
 /// Returns the color a wallpaper shows before its picture is ready: the
@@ -53,6 +56,15 @@ pub(super) fn stand_in(background: Background) -> Color32 {
         ),
     }
 }
+
+/// The size of the "own" tag's text, in points.
+const OWN_TAG_TEXT_SIZE: f32 = 11.0;
+
+/// The room around the "own" tag's text, across and down, in points.
+const OWN_TAG_PADDING: Vec2 = Vec2::new(5.0, 1.0);
+
+/// How far the "own" tag sits in from its output's edges, in points.
+const OWN_TAG_INSET: f32 = 4.0;
 
 /// How an output's lines are written.
 #[derive(Debug, Clone, Copy)]
@@ -319,6 +331,9 @@ impl Canvas {
         } else {
             painter.rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
         }
+        if face.is_some_and(|face| face.has_own) {
+            Self::mark_own(painter, rect, visuals.selection.bg_fill);
+        }
         // One not connected says so in place of its model.
         let state = if !is_on {
             "off"
@@ -340,6 +355,23 @@ impl Canvas {
             has_plate: is_on,
         };
         Self::write_lines(&painter.with_clip_rect(rect), rect, &lines, ink);
+    }
+
+    /// Marks `rect`'s top right corner with an "own" tag in `color`: its
+    /// output has a choice of its own.
+    fn mark_own(painter: &egui::Painter, rect: Rect, color: Color32) {
+        let galley = painter.layout_no_wrap(
+            "own".to_owned(),
+            FontId::proportional(OWN_TAG_TEXT_SIZE),
+            Color32::WHITE,
+        );
+        let size = galley.size() + 2.0 * OWN_TAG_PADDING;
+        let tag = Rect::from_min_size(
+            rect.right_top() + Vec2::new(-size.x - OWN_TAG_INSET, OWN_TAG_INSET),
+            size,
+        );
+        painter.rect_filled(tag, tag.height() / 2.0, color);
+        painter.galley(tag.min + OWN_TAG_PADDING, galley, Color32::WHITE);
     }
 
     /// Writes `lines` (each with its size) in the middle of `rect`, as many

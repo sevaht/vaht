@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Color, Scope, WorkspaceNumber};
+use crate::{Color, Scope, Scoped, WorkspaceNumber};
 
 /// How a wallpaper's image fills an output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
@@ -239,6 +239,22 @@ impl Wallpapers {
             Scope::choices(Some(connector), own.usual(), &own.workspaces)
         });
         common.chain(outputs)
+    }
+}
+
+impl Scoped for Wallpapers {
+    type Choice = WallpaperChoice;
+
+    fn shown_on(
+        &self,
+        connector: &str,
+        workspace: Option<WorkspaceNumber>,
+    ) -> (Scope, WallpaperChoice) {
+        Self::shown_on(self, connector, workspace)
+    }
+
+    fn scopes(&self) -> Vec<Scope> {
+        self.choices().map(|(scope, _)| scope).collect()
     }
 }
 

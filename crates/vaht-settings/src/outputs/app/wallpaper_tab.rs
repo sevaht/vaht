@@ -1,24 +1,21 @@
-//! The Wallpaper tab: what to choose the wallpaper for (every output or the
-//! one selected, on every workspace or one), where the change goes, and what
-//! can be set of the wallpaper chosen.
+//! The Wallpaper tab: where a change goes, the workspace chosen, and side by
+//! side the Default wallpaper and the selected output's, each with what can be
+//! set of it, or what it shows without its own.
 
-use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{
     Background, Color, ConfigEdit, GradientDirection, Scope, WallpaperChoice, WallpaperFit,
-    WorkspaceNumber,
+    Wallpapers,
 };
+use vaht_settings_model::outputs::scoped::{self, ColumnState, ScopeColumns};
 use vaht_settings_model::outputs::wallpaper_changes::{self as changes, Change};
 use vaht_settings_model::outputs::{OwnWallpaper, WallpaperTarget};
 
 use super::OutputsApp;
 use crate::outputs::link::{Command, Link};
-
-/// What the tab calls choosing for every workspace.
-const EVERY_WORKSPACE: &str = "All workspaces";
 
 /// The ways an image fills an output, with what the tab calls each.
 const FITS: [(WallpaperFit, &str); 5] = [
@@ -37,21 +34,37 @@ const DIRECTIONS: [(GradientDirection, &str); 4] = [
     (GradientDirection::CrossDiagonal, "Top right to bottom left"),
 ];
 
-/// What the tab is choosing for, and the image path being picked.
+/// The image path being typed and the file dialog, for the wallpaper of a
+/// scope.
 #[derive(Debug, Default)]
 pub(super) struct WallpaperChoosing {
-    /// Whether the choice is for the output selected alone, not every one.
-    is_for_output: bool,
-    /// The workspace chosen for, if one is; every one otherwise.
-    pub(super) workspace: Option<WorkspaceNumber>,
-    /// The image path being typed, while it is; it is made the image when
+    /// The image path being typed, while it is: it is made the image when
     /// the field is left.
-    path_draft: Option<String>,
-    /// The file dialog open, if one is: what it picks arrives here.
-    browsing: Option<mpsc::Receiver<Option<PathBuf>>>,
-    /// Whether Browse was clicked and the file dialog is yet to open: it opens
-    /// as a dialog of this window, which only the frame can say.
-    pub(super) wants_to_browse: bool,
+    path_draft: Option<PathDraft>,
+    /// The file dialog open, if one is.
+    browsing: Option<Browsing>,
+    /// The scope Browse was clicked for, while the file dialog is yet to
+    /// open: it opens as a dialog of this window, which only the frame can
+    /// say.
+    pub(super) wants_to_browse: Option<Scope>,
+}
+
+/// An image path being typed.
+#[derive(Debug)]
+struct PathDraft {
+    /// The scope whose image it is.
+    scope: Scope,
+    /// What is typed so far.
+    text: String,
+}
+
+/// The file dialog, open to choose an image.
+#[derive(Debug)]
+struct Browsing {
+    /// The scope it chooses for.
+    scope: Scope,
+    /// Where what it picks arrives: a file, or none when it is closed.
+    picked: mpsc::Receiver<Option<PathBuf>>,
 }
 
 impl WallpaperChoosing {
@@ -62,24 +75,17 @@ impl WallpaperChoosing {
 }
 
 impl<L: Link> OutputsApp<L> {
-    /// Returns what the wallpaper is chosen for.
-    fn wallpaper_scope(&self) -> Scope {
-        Scope {
-            output: self.output.clone().filter(|_| self.wallpaper.is_for_output),
-            workspace: self.wallpaper.workspace,
-        }
-    }
-
     /// Takes the file the file dialog picked, if it has.
     pub(super) fn take_browsed(&mut self) {
         let Some(browsing) = &self.wallpaper.browsing else {
             return;
         };
-        match browsing.try_recv() {
+        match browsing.picked.try_recv() {
             Ok(picked) => {
+                let scope = browsing.scope.clone();
                 self.wallpaper.browsing = None;
                 if let Some(path) = picked {
-                    self.change_wallpaper(&Change::Image(Some(Self::as_written(&path))));
+                    self.change_wallpaper(&scope, &Change::Image(Some(Self::as_written(&path))));
                 }
             }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -97,8 +103,9 @@ impl<L: Link> OutputsApp<L> {
             )
     }
 
-    /// Has the file dialog open over `window`, if it is not open.
-    pub(super) fn browse(&mut self, context: &egui::Context, window: &eframe::Frame) {
+    /// Has the file dialog open over `window`, choosing for `scope`, if it is
+    /// not open.
+    pub(super) fn browse(&mut self, context: &egui::Context, window: &eframe::Frame, scope: Scope) {
         if self.wallpaper.browsing.is_some() {
             return;
         }
@@ -123,7 +130,12 @@ impl<L: Link> OutputsApp<L> {
                 }
             });
         match spawned {
-            Ok(_) => self.wallpaper.browsing = Some(receiver),
+            Ok(_) => {
+                self.wallpaper.browsing = Some(Browsing {
+                    scope,
+                    picked: receiver,
+                });
+            }
             Err(error) => self.problem = Some(format!("the file dialog cannot open: {error}")),
         }
     }
@@ -138,34 +150,25 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Makes `change` to the wallpaper chosen for.
-    fn change_wallpaper(&mut self, change: &Change) {
-        let edit = changes::edit(&self.wallpaper_scope(), change);
+    /// Makes `change` to the wallpaper of `scope`.
+    fn change_wallpaper(&mut self, scope: &Scope, change: &Change) {
+        let edit = changes::edit(scope, change);
         self.edit_wallpapers(vec![edit]);
     }
 
     /// Draws the Wallpaper tab.
     pub(super) fn wallpaper_tab(&mut self, ui: &mut Ui) {
         self.wallpaper_target(ui);
-        let before = self.wallpaper_scope();
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Change");
-            ui.radio_value(&mut self.wallpaper.is_for_output, false, "All outputs");
-            if let Some(name) = &self.output {
-                ui.radio_value(
-                    &mut self.wallpaper.is_for_output,
-                    true,
-                    format!("{name} only"),
-                );
-            }
-            let on = ui.label("on");
-            self.workspace_list(ui).labelled_by(on.id);
-        });
-        if self.wallpaper_scope() != before {
-            self.wallpaper.forget_draft();
-        }
+        let wallpapers = self.window.shown_wallpapers();
+        self.workspace_row(ui, &scoped::workspaces_with_own(&wallpapers));
+        let columns = ScopeColumns::of(self.output.as_deref(), self.scoped_workspace);
         ui.add_space(4.0);
-        self.wallpaper_controls(ui);
+        ui.columns(2, |halves| {
+            for (half, scope) in halves.iter_mut().zip(columns.scopes()) {
+                self.wallpaper_column(half, scope, &wallpapers);
+            }
+        });
+        self.also_set_row(ui, &columns.also_set(&wallpapers));
     }
 
     /// Draws where a change of wallpaper goes, and the button that gives the
@@ -203,81 +206,39 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws the list of workspaces to choose for.
-    fn workspace_list(&mut self, ui: &mut Ui) -> egui::Response {
-        let workspaces: Vec<(WorkspaceNumber, String)> = self
-            .workspaces
-            .iter()
-            .filter_map(|workspace| {
-                let number = NonZeroUsize::new(workspace.number)?;
-                let title = if workspace.name == workspace.number.to_string() {
-                    format!("Workspace {}", workspace.number)
-                } else {
-                    format!("Workspace {} ({})", workspace.number, workspace.name)
-                };
-                Some((WorkspaceNumber::new(number), title))
-            })
-            .collect();
-        let selected = &mut self.wallpaper.workspace;
-        let title = workspaces
-            .iter()
-            .find(|(number, _)| Some(*number) == *selected)
-            .map_or(EVERY_WORKSPACE, |(_, title)| title);
-        egui::ComboBox::from_id_salt("wallpaper-workspace")
-            .selected_text(title)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(selected, None, EVERY_WORKSPACE);
-                for (number, title) in &workspaces {
-                    ui.selectable_value(selected, Some(*number), title);
+    /// Draws the wallpaper of `scope` among `wallpapers`: its name, whether it
+    /// has its own or which it shows, and what can be set of it.
+    fn wallpaper_column(&mut self, ui: &mut Ui, scope: &Scope, wallpapers: &Wallpapers) {
+        ui.push_id(scoped::scope_name(scope), |ui| {
+            ui.strong(scoped::scope_name(scope));
+            let state = scoped::column_state(wallpapers, scope);
+            let connector = scope.output.as_deref().unwrap_or_default();
+            let (_, shown) = wallpapers.shown_on(connector, scope.workspace);
+            if *scope != Scope::default() {
+                let had_own = state == ColumnState::Own;
+                let mut is_own = had_own;
+                ui.checkbox(&mut is_own, "Own wallpaper");
+                if is_own != had_own {
+                    let edits = if is_own {
+                        changes::give(scope, &shown, wallpapers)
+                    } else {
+                        changes::take_away(scope, wallpapers)
+                    };
+                    self.edit_wallpapers(edits);
                 }
-            })
-            .response
-    }
-
-    /// Returns what `scope` is called: `DP-2 on workspace 2`.
-    fn describe(scope: &Scope) -> String {
-        match (&scope.output, scope.workspace) {
-            (Some(name), Some(number)) => format!("{name} on workspace {number}"),
-            (Some(name), None) => name.clone(),
-            (None, Some(number)) => format!("workspace {number}"),
-            (None, None) => "all outputs and workspaces".to_owned(),
-        }
-    }
-
-    /// Draws the wallpaper chosen for, and what can be set of it.
-    fn wallpaper_controls(&mut self, ui: &mut Ui) {
-        let scope = self.wallpaper_scope();
-        let wallpapers = self.window.shown_wallpapers();
-        let name = scope.output.clone().unwrap_or_default();
-        let (found, shown) = wallpapers.shown_on(&name, scope.workspace);
-        let is_own = found == scope;
-        if scope != Scope::default() {
-            let label = format!("Own wallpaper for {}", Self::describe(&scope));
-            let mut is_ticked = is_own;
-            ui.checkbox(&mut is_ticked, label);
-            if is_ticked != is_own {
-                let edits = if is_ticked {
-                    changes::give(&scope, &shown, &wallpapers)
-                } else {
-                    changes::take_away(&scope, &wallpapers)
-                };
-                self.edit_wallpapers(edits);
             }
-            if !is_own {
-                ui.weak(format!(
-                    "It shows the wallpaper of {}.",
-                    Self::describe(&found)
-                ));
+            if let ColumnState::FallsBack(found) = &state {
+                ui.weak(format!("Shows {}.", scoped::scope_name(found)));
             }
-        }
-        ui.add_enabled_ui(is_own, |ui| {
-            if let Some(change) = Self::background(ui, shown.background) {
-                self.change_wallpaper(&change);
-            }
-            ui.add_space(8.0);
-            if let Some(change) = self.image(ui, &shown) {
-                self.change_wallpaper(&change);
-            }
+            ui.add_enabled_ui(state == ColumnState::Own, |ui| {
+                if let Some(change) = Self::background(ui, shown.background) {
+                    self.change_wallpaper(scope, &change);
+                }
+                ui.add_space(8.0);
+                if let Some(change) = self.image(ui, scope, &shown) {
+                    self.change_wallpaper(scope, &change);
+                }
+            });
         });
     }
 
@@ -363,21 +324,39 @@ impl<L: Link> OutputsApp<L> {
         (rgb != [color.red, color.green, color.blue]).then(|| Color::rgb(rgb[0], rgb[1], rgb[2]))
     }
 
-    /// Draws the image's controls, and returns what they change.
-    fn image(&mut self, ui: &mut Ui, shown: &WallpaperChoice) -> Option<Change> {
+    /// Draws the image's controls for `scope`, `shown` being its wallpaper,
+    /// and returns what they change.
+    fn image(&mut self, ui: &mut Ui, scope: &Scope, shown: &WallpaperChoice) -> Option<Change> {
         let mut change = None;
         let written = shown.image.clone().unwrap_or_default();
-        ui.horizontal(|ui| {
-            let label = ui.label("Image:");
-            let draft = self
+        let label = ui.label("Image:");
+        let is_mine = |choosing: &WallpaperChoosing| {
+            choosing
+                .path_draft
+                .as_ref()
+                .is_none_or(|draft| draft.scope == *scope)
+        };
+        // While the other column's path is being typed, this one's field
+        // shows its wallpaper's.
+        let mut shown_path = written.clone();
+        let draft = if is_mine(&self.wallpaper) {
+            &mut self
                 .wallpaper
                 .path_draft
-                .get_or_insert_with(|| written.clone());
-            let field = ui
-                .add(egui::TextEdit::singleline(draft).desired_width(380.0))
-                .labelled_by(label.id);
+                .get_or_insert_with(|| PathDraft {
+                    scope: scope.clone(),
+                    text: written.clone(),
+                })
+                .text
+        } else {
+            &mut shown_path
+        };
+        let field = ui
+            .add(egui::TextEdit::singleline(draft).desired_width(f32::INFINITY))
+            .labelled_by(label.id);
+        if is_mine(&self.wallpaper) {
             if field.lost_focus() {
-                if let Some(typed) = self.wallpaper.path_draft.take()
+                if let Some(PathDraft { text: typed, .. }) = self.wallpaper.path_draft.take()
                     && typed != written
                 {
                     let typed = typed.trim().to_owned();
@@ -388,8 +367,10 @@ impl<L: Link> OutputsApp<L> {
                 // the wallpaper shown.
                 self.wallpaper.path_draft = None;
             }
+        }
+        ui.horizontal(|ui| {
             if ui.button("Browse...").clicked() {
-                self.wallpaper.wants_to_browse = true;
+                self.wallpaper.wants_to_browse = Some(scope.clone());
             }
             if ui
                 .add_enabled(shown.image.is_some(), egui::Button::new("Clear"))

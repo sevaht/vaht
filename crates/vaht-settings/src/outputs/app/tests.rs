@@ -601,7 +601,7 @@ fn the_tabs_each_show_their_own() {
     let mut harness = harness_of(&mut app);
     harness.get_by_label("Resolution");
     open_tab(&mut harness, "Wallpaper");
-    harness.get_by_label("Background:");
+    harness.get_by_label("Default");
     assert!(harness.query_by_label("Resolution").is_none());
     open_tab(&mut harness, "Profile");
     harness.get_by_label("Own wallpaper");

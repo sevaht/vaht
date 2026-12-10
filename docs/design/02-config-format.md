@@ -1079,15 +1079,22 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   another, none over another). Three tabs follow, for the output selected:
   - **Output:** on or off, mode, scale, rotation, position and the primary
     place.
-  - **Wallpaper:** for every output or the selected one alone, on every
-    workspace or one: a solid color or a gradient (two colors and a direction)
-    for the background, an image (a path typed or pasted, or **Browse...**,
-    which asks the desktop's file dialog through the portal; the path is
-    written `~/` when it is in the home directory) with **Clear**, and the fit.
-    A scope with no wallpaper of its own shows the one it falls back to (§4,
-    `[wallpaper]`), said under its check box; ticking "Own wallpaper for ..."
-    copies what it shows into a table of its own to edit, and unticking takes
-    it away. A note says where a change goes: into the profile, if it has
+  - **Wallpaper:** a "Workspace" list (all workspaces, or one; those with
+    wallpapers of their own say so), then two columns side by side: **Default**,
+    what every output without its own shows, and the selected output's, each
+    on that workspace ("Default on workspace 2", "DP-2 on workspace 2"). Each
+    has a solid color or a gradient (two colors and a direction) for the
+    background, an image (a path typed or pasted, or **Browse...**, which
+    asks the desktop's file dialog through the portal; the path is written
+    `~/` when it is in the home directory) with **Clear**, and the fit. A
+    column with no wallpaper of its own says which it shows (§4,
+    `[wallpaper]`, "Shows Default."); ticking its "Own wallpaper" copies that
+    into a table of its own to edit, and unticking takes it away. Every
+    output on every workspace always has the Default. "Also set:" lists
+    every other output or workspace with a wallpaper of its own; clicking one
+    shows it in the columns. The picture shows that workspace's wallpapers,
+    and marks the outputs showing one of their own, not the Default's, with
+    an "own" tag in the corner. A note says where a change goes: into the profile, if it has
     wallpapers of its own, else into the settings', which every profile
     without its own shows (**Give "name" its own wallpaper** starts it with
     those shown).

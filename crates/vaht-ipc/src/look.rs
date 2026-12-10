@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Scope, WorkspaceNumber};
+use crate::{Scope, Scoped, WorkspaceNumber};
 
 /// A style and the choices of its options.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -131,6 +131,18 @@ impl Look {
             .keys()
             .chain(self.outputs.values().flat_map(|own| own.workspaces.keys()))
             .copied()
+    }
+}
+
+impl Scoped for Look {
+    type Choice = LookChoice;
+
+    fn shown_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> (Scope, LookChoice) {
+        Self::shown_on(self, connector, workspace)
+    }
+
+    fn scopes(&self) -> Vec<Scope> {
+        self.choices().map(|(scope, _)| scope).collect()
     }
 }
 

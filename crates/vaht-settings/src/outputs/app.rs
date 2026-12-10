@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
 use vaht_ipc::{Look, ProfileEdit, WorkspaceDescription, WorkspaceNumber};
+use vaht_settings_model::outputs::scoped::is_own_on;
 use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
 use super::canvas::{self, Canvas, Face, Gesture};
@@ -22,6 +23,7 @@ mod actions;
 mod look_summary;
 mod output_tab;
 mod profile_tab;
+mod scoped;
 mod spinner;
 mod top_bar;
 mod wallpaper_tab;
@@ -75,7 +77,9 @@ pub struct OutputsApp<L: Link> {
     workspaces: Vec<WorkspaceDescription>,
     /// Where vaht's configuration is, which a relative image path is from.
     directory: PathBuf,
-    /// What the wallpaper tab is choosing for, and its file dialog.
+    /// The workspace the Wallpaper tab's columns are for; none for every one.
+    scoped_workspace: Option<WorkspaceNumber>,
+    /// The Wallpaper tab's image path being typed, and its file dialog.
     wallpaper: WallpaperChoosing,
     /// The wallpapers painted small.
     thumbnails: Thumbnails,
@@ -135,6 +139,7 @@ impl<L: Link> OutputsApp<L> {
             current_look: Look::default(),
             workspaces: Vec::new(),
             directory: PathBuf::new(),
+            scoped_workspace: None,
             wallpaper: WallpaperChoosing::default(),
             thumbnails: Thumbnails::new(context),
             naming: None,
@@ -229,20 +234,18 @@ impl<L: Link> OutputsApp<L> {
         self.keep_or_go_back(ui);
     }
 
-    /// Returns the workspace whose wallpapers the picture shows: the one the
-    /// wallpaper tab chooses for, or the one in view.
+    /// Returns the workspace whose wallpapers the picture shows: on the
+    /// Wallpaper tab the one its columns are for (none: as on a workspace
+    /// without its own), else the one in view.
     fn pictured_workspace(&self) -> Option<WorkspaceNumber> {
-        let chosen = self
-            .wallpaper
-            .workspace
-            .filter(|_| self.tab == Tab::Wallpaper);
-        chosen.or_else(|| {
-            self.workspaces
-                .iter()
-                .find(|workspace| workspace.is_current)
-                .and_then(|workspace| NonZeroUsize::new(workspace.number))
-                .map(WorkspaceNumber::new)
-        })
+        if self.tab == Tab::Wallpaper {
+            return self.scoped_workspace;
+        }
+        self.workspaces
+            .iter()
+            .find(|workspace| workspace.is_current)
+            .and_then(|workspace| NonZeroUsize::new(workspace.number))
+            .map(WorkspaceNumber::new)
     }
 
     /// Returns how each output's face is painted: its wallpaper on the
@@ -275,6 +278,7 @@ impl<L: Link> OutputsApp<L> {
                     texture,
                     stand_in: canvas::stand_in(choice.background),
                     is_missing: self.window.is_missing(name),
+                    has_own: self.tab == Tab::Wallpaper && is_own_on(&shown, name, workspace),
                 };
                 (name.to_owned(), face)
             })
@@ -347,8 +351,8 @@ impl<L: Link> OutputsApp<L> {
 impl<L: Link> eframe::App for OutputsApp<L> {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.show(ui);
-        if std::mem::take(&mut self.wallpaper.wants_to_browse) {
-            self.browse(&ui.ctx().clone(), frame);
+        if let Some(scope) = self.wallpaper.wants_to_browse.take() {
+            self.browse(&ui.ctx().clone(), frame, scope);
         }
     }
 }
