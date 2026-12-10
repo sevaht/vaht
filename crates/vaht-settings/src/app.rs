@@ -1,4 +1,4 @@
-//! The window: a sidebar to search in, the form, and Save and Revert.
+//! The window: a bar to search in, the form, and Save and Revert.
 //!
 //! [`SettingsApp`] draws what [`SettingsEditor`] decides. Each change the
 //! user makes is sent to vaht at once and runs at once; Save writes the
@@ -17,8 +17,15 @@ use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
 
 /// The size the settings window opens at, in points: wide enough for a page
-/// of settings beside the list of pages.
+/// of settings.
 const WINDOW_SIZE: [f32; 2] = [900.0, 650.0];
+
+/// How wide the search box is, in points: room for a few words.
+const SEARCH_WIDTH: f32 = 280.0;
+
+/// What the bar along the top says is chosen in the Outputs window, not here.
+const CHOSEN_ELSEWHERE: &str =
+    "The style, wallpaper, and layout are all chosen in the Outputs window.";
 
 /// What the window has to say about its connection to vaht.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,13 +75,13 @@ impl SettingsApp<VahtLink> {
     pub fn run() -> anyhow::Result<()> {
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_title("vaht settings")
+                .with_title("vaht Settings")
                 .with_app_id("vaht-settings")
                 .with_inner_size(WINDOW_SIZE),
             ..eframe::NativeOptions::default()
         };
         eframe::run_native(
-            "vaht settings",
+            "vaht Settings",
             options,
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
@@ -181,20 +188,25 @@ impl<L: Link> SettingsApp<L> {
         );
     }
 
-    /// Draws the sidebar: the files, and the search.
-    fn sidebar(&mut self, ui: &mut Ui) {
-        ui.heading("Configuration");
-        // The only file there is, until the others have pages.
-        ui.strong("settings.toml");
-        ui.separator();
-        ui.label("Search");
-        let response =
-            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("name or words"));
-        if response.changed()
-            && let Some(editor) = &mut self.editor
-        {
-            editor.search(&self.search);
-        }
+    /// Draws the bar along the top: where the style, wallpaper and layout
+    /// are chosen instead, and the search.
+    fn top_bar(&mut self, ui: &mut Ui) {
+        self.outputs_pointer(ui);
+        ui.horizontal(|ui| {
+            let label = ui.label("Search:");
+            let response = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.search)
+                        .hint_text("name or words")
+                        .desired_width(SEARCH_WIDTH),
+                )
+                .labelled_by(label.id);
+            if response.changed()
+                && let Some(editor) = &mut self.editor
+            {
+                editor.search(&self.search);
+            }
+        });
     }
 
     /// Draws the buttons and the line of status along the bottom.
@@ -251,19 +263,14 @@ impl<L: Link> SettingsApp<L> {
     ) {
         let is_searching = !self.search.trim().is_empty();
         let mut group: Option<&str> = None;
-        // The style first (and its options, which come with it), then the
-        // rest, each in the order the schema has them.
-        let mut settings: Vec<&Setting> = section.settings.iter().collect();
-        settings.sort_by_key(|setting| match setting.path.to_string().as_str() {
-            "style" => 0,
-            _ => 1,
-        });
-        for setting in settings {
+        // In the order the schema has them.
+        for setting in &section.settings {
             let key = setting.path.to_string();
             if !editor.is_shown(setting)
-                || ["style_options", "workspace_styles", "outputs"].contains(&key.as_str())
+                || ["style", "style_options", "workspace_styles", "outputs"].contains(&key.as_str())
             {
-                // Chosen with the style, in the Outputs window.
+                // Chosen in the Outputs window, for each output and
+                // workspace, as the bar along the top says.
                 continue;
             }
             // Settings the schema groups are shown under a heading each.
@@ -277,16 +284,6 @@ impl<L: Link> SettingsApp<L> {
             group = setting.group.as_deref();
             if let SettingKind::Scopes(_) = &setting.kind {
                 self.scopes(ui, editor, setting, edits);
-                continue;
-            }
-            if key == "style" {
-                // Chosen in the window that shows the outputs, for each
-                // output and workspace.
-                self.outputs_pointer(
-                    ui,
-                    "The style is chosen in the Outputs window.",
-                    "Choose the style of each output and workspace",
-                );
                 continue;
             }
             let value = match self.pending.get(&setting.path) {
@@ -325,8 +322,8 @@ impl<L: Link> SettingsApp<L> {
                 continue;
             }
             if inner.path == ["wallpaper"] {
-                // Chosen in a window of its own, which shows the outputs.
-                self.wallpaper_pointer(ui, &inner.label);
+                // Chosen in the Outputs window, as the bar along the top
+                // says.
                 continue;
             }
             egui::CollapsingHeader::new(&inner.label)
@@ -342,34 +339,19 @@ impl<L: Link> SettingsApp<L> {
         }
     }
 
-    /// Draws the heading of the wallpaper settings with the button that opens
-    /// the Outputs window, where they are chosen for each output and
-    /// workspace.
-    fn wallpaper_pointer(&self, ui: &mut Ui, label: &str) {
-        ui.add_space(8.0);
-        ui.strong(label);
-        ui.separator();
-        self.outputs_pointer(
-            ui,
-            "The wallpaper is chosen in the Outputs window.",
-            "Choose the wallpaper of each output and workspace",
-        );
-    }
-
-    /// Draws `says`, where a setting is chosen, with the button that opens
-    /// the Outputs window, `hover` saying what it is for.
-    fn outputs_pointer(&self, ui: &mut Ui, says: &str, hover: &str) {
+    /// Draws the line saying what is chosen in the Outputs window, not
+    /// here, with the button that opens it.
+    fn outputs_pointer(&self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(says);
+            ui.label(CHOSEN_ELSEWHERE);
             if ui
                 .button("Outputs window...")
-                .on_hover_text(hover)
+                .on_hover_text("Choose the style, wallpaper and layout of each output")
                 .clicked()
             {
                 self.link.send(Command::Run("outputs-window".to_owned()));
             }
         });
-        ui.add_space(4.0);
     }
 
     /// Draws the tables of one shape `setting` holds by name (a device's
@@ -451,9 +433,7 @@ impl<L: Link> SettingsApp<L> {
                 .show(ui, |ui| self.problems_panel(ui));
         }
         egui::Panel::bottom("actions").show(ui, |ui| self.actions(ui));
-        egui::Panel::left("sidebar")
-            .default_size(220.0)
-            .show(ui, |ui| self.sidebar(ui));
+        egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
         let mut edits = Vec::new();
         // The editor is held here while the form is drawn, so the drawing
         // can change the rest of the window.
@@ -573,47 +553,18 @@ mod tests {
     }
 
     #[test]
-    fn the_wallpaper_is_chosen_in_the_outputs_window_opened_from_the_settings() {
-        let link = FakeLink::default();
-        let mut with_wallpaper = schema();
-        with_wallpaper["properties"]["wallpaper"] = json!({
-            "type": "object",
-            "properties": { "image": { "type": "string" } },
-        });
-        link.to_tell.borrow_mut().extend([
-            Update::Schema(with_wallpaper),
-            Update::Reading {
-                value: json!({}),
-                defaults: json!({}),
-                changed: Vec::new(),
-                styles: Vec::new(),
-                problems: Vec::new(),
-            },
-        ]);
-        let mut app = SettingsApp::new(link.clone());
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        assert!(
-            harness.query_by_label("Image").is_none(),
-            "not among the settings"
-        );
-        harness.get_by_label("The wallpaper is chosen in the Outputs window.");
-        harness.get_by_label("Outputs window...").click();
-        harness.run();
-        assert_eq!(
-            *link.sent.borrow(),
-            [Command::Run("outputs-window".to_owned())]
-        );
-    }
-
-    #[test]
-    fn the_style_is_chosen_in_the_outputs_window_opened_from_the_settings() {
-        let mut with_style = schema();
-        with_style["properties"]["style"] = json!({
+    fn one_line_at_the_top_says_what_the_outputs_window_chooses_and_opens_it() {
+        let mut with_both = schema();
+        with_both["properties"]["style"] = json!({
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "x-vaht-names": "styles",
         });
-        let (mut app, link) = named_window(with_style, json!({ "style": null }), &["default"]);
+        with_both["properties"]["wallpaper"] = json!({
+            "type": "object",
+            "title": "Wallpaper",
+            "properties": { "image": { "type": "string" } },
+        });
+        let (mut app, link) = named_window(with_both, json!({ "style": null }), &["default"]);
         let mut harness = harness_of(&mut app);
         harness.run();
         assert!(
@@ -622,7 +573,9 @@ mod tests {
                 .is_none(),
             "no list of styles"
         );
-        harness.get_by_label("The style is chosen in the Outputs window.");
+        assert!(harness.query_by_label("Image").is_none(), "no wallpaper");
+        assert!(harness.query_by_label("Wallpaper").is_none(), "no heading");
+        harness.get_by_label(CHOSEN_ELSEWHERE);
         harness.get_by_label("Outputs window...").click();
         harness.run();
         assert_eq!(

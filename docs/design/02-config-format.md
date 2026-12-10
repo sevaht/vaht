@@ -1509,9 +1509,10 @@ Unticking the output takes away all its choices; unticking the workspace, the
 one shown. Like any menu choice, these are changes in place until
 `save-settings`.
 
-The settings window does not choose the style: it says it is chosen in the
-Outputs window, whose Style tab chooses it for every output and workspace, or
-for one of either, with the style's options.
+The settings window does not choose the style: the line along its top says
+the style, wallpaper and layout are chosen in the Outputs window, whose
+Style tab chooses it for every output and workspace, or for one of either,
+with the style's options.
 
 An output profile may carry a look: `look`, with the keys `style`,
 `style_options`, `workspace_styles` and `outputs`, which together replace all
@@ -1846,11 +1847,14 @@ ask the running vaht and the dialogs use too.
   `settings` command, the root menu's *Settings*, or `vaht-settings` from a
   launcher). It is a separate program (egui, Wayland only) and a client of
   `vaht config`: it draws the form from the schema vaht describes,
-  sends each change as it is made, and so every change runs at once. *Save*
+  sends each change as it is made, and so every change runs at once. Along
+  its top, a line says the style, wallpaper and layout are chosen in the
+  Outputs window, with a button that opens it (none of them is among its
+  settings), and a search box filters the settings by name or words. *Save*
   writes the changes into `settings.toml` and *Revert* drops them; both are
   enabled only while changes are pending. A value vaht refuses is shown
-  with the reason and changes nothing. Settings that are optional (`style`,
-  `log.keep_days`...) have a *Set* box; *Reset* puts one back to its
+  with the reason and changes nothing. Settings that are optional
+  (`log.keep_days`...) have a *Set* box; *Reset* puts one back to its
   default. Every control is labeled with the setting's name, so a screen
   reader announces it. Only `settings.toml` has a page so far. No
   setting is typed as JSON: a value that may be written several ways (`rows`,

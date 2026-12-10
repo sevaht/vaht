@@ -107,13 +107,13 @@ impl OutputsApp<VahtLink> {
     pub fn run() -> anyhow::Result<()> {
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_title("Outputs")
+                .with_title("vaht Outputs")
                 .with_app_id("vaht-outputs")
                 .with_inner_size(WINDOW_SIZE),
             ..eframe::NativeOptions::default()
         };
         eframe::run_native(
-            "Outputs",
+            "vaht Outputs",
             options,
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
