@@ -230,10 +230,15 @@ fn a_profile_is_given_the_current_wallpapers_and_has_them_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     open_tab(&mut harness, "Profile");
-    for _ in 0..3 {
-        harness.get_by_label("Own wallpaper").click();
-        harness.run();
-    }
+    harness.get_by_label("Not carried: the outputs show the settings' wallpapers.");
+    harness.get_by_label("Carry the wallpapers shown").click();
+    harness.run();
+    harness.get_by_label("Default: ");
+    harness.get_by_label("~/sky.png, fill, on ");
+    harness.get_by_label("Remove wallpaper").click();
+    harness.run();
+    harness.get_by_label("Carry the wallpapers shown").click();
+    harness.run();
     harness.get_by_label("Save to \"office\"").click();
     harness.run();
     let sent = link.sent.borrow();
@@ -253,13 +258,20 @@ fn a_profile_is_given_the_current_style_and_has_it_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     open_tab(&mut harness, "Profile");
-    harness.get_by_label("Style: not changed");
-    harness.get_by_label("Use current style").click();
+    harness.get_by_label("Not carried: the outputs keep the settings' style.");
+    harness.get_by_label("Carry the current style").click();
     harness.run();
-    harness.get_by_label("Style: dark");
+    harness.get_by_label("dark");
+    assert!(
+        harness
+            .get_by_label("Update to current style")
+            .accesskit_node()
+            .is_disabled(),
+        "it is the current style"
+    );
     harness.get_by_label("Remove style").click();
     harness.run();
-    harness.get_by_label("Use current style").click();
+    harness.get_by_label("Carry the current style").click();
     harness.run();
     harness.get_by_label("Save to \"office\"").click();
     harness.run();
@@ -604,7 +616,7 @@ fn the_tabs_each_show_their_own() {
     harness.get_by_label("Default");
     assert!(harness.query_by_label("Resolution").is_none());
     open_tab(&mut harness, "Profile");
-    harness.get_by_label("Own wallpaper");
+    harness.get_by_label("Carry the wallpapers shown");
     open_tab(&mut harness, "Output");
     harness.get_by_label("Resolution");
 }

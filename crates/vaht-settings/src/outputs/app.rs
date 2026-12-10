@@ -20,7 +20,6 @@ use super::thumbnails::Thumbnails;
 use wallpaper_tab::WallpaperChoosing;
 
 mod actions;
-mod look_summary;
 mod output_tab;
 mod profile_tab;
 mod scoped;

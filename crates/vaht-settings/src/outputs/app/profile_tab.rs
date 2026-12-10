@@ -1,19 +1,25 @@
 //! What can be set of the selected profile: its cycle, whether it applies
 //! itself, and its audio sinks.
 
-use eframe::egui::{self, Ui};
+use eframe::egui::{self, Color32, Ui, Vec2};
 use vaht_audio::{PatternChoice, Sink, pattern, select};
 use vaht_ipc::ProfileFields;
+use vaht_settings_model::outputs::summary::{self, Piece, SummaryLine};
 use vaht_settings_model::outputs::{AutoApply, Outranking, OwnWallpaper};
 
 use super::OutputsApp;
-use super::look_summary::LookSummary;
 use crate::outputs::link::{Command, Link};
 
 /// How vaht picks the profile that applies by itself, for a person.
 const AUTO_APPLY_RULE: &str = "When outputs are connected or vaht starts, the profile whose ticked \
      outputs are all connected applies by itself; if several are, the one ticking the most, \
      and on a tie the one listed first.";
+
+/// The room above each of the tab's parts, in points.
+const SECTION_SPACE: f32 = 8.0;
+
+/// How wide and high a color's square is, in points.
+const SWATCH_SIZE: f32 = 12.0;
 
 /// How wide the box a sink's pattern is written in is, in points.
 const PATTERN_WIDTH: f32 = 320.0;
@@ -144,27 +150,27 @@ impl<L: Link> OutputsApp<L> {
         ui.weak(note);
     }
 
-    /// Draws which style `fields` gives the outputs, if it gives one, and
-    /// changes that: to the one they have now, or none.
+    /// Draws the style `fields` carries, a line for each choice, and changes
+    /// it: to the style the outputs have now, or none.
     fn style(&self, ui: &mut Ui, fields: &mut ProfileFields) {
-        ui.horizontal_wrapped(|ui| {
-            let Some(look) = &fields.look else {
-                ui.label("Style: not changed");
-                if ui
-                    .button("Use current style")
-                    .on_hover_text("Gives the profile the style the outputs have now")
-                    .clicked()
-                {
-                    fields.look = Some(self.current_look.clone());
-                }
-                return;
-            };
-            ui.label(format!("Style: {}", LookSummary(look)));
+        ui.add_space(SECTION_SPACE);
+        ui.strong("Style");
+        let Some(look) = &fields.look else {
+            ui.weak("Not carried: the outputs keep the settings' style.");
             if ui
-                .add_enabled(
-                    *look != self.current_look,
-                    egui::Button::new("Update to current style"),
-                )
+                .button("Carry the current style")
+                .on_hover_text("Gives the profile the style the outputs have now")
+                .clicked()
+            {
+                fields.look = Some(self.current_look.clone());
+            }
+            return;
+        };
+        Self::summary(ui, &summary::look_lines(look));
+        let is_current = *look == self.current_look;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(!is_current, egui::Button::new("Update to current style"))
                 .on_disabled_hover_text("It is the style the outputs have now")
                 .clicked()
             {
@@ -176,20 +182,71 @@ impl<L: Link> OutputsApp<L> {
         });
     }
 
-    /// Draws whether the profile gives the outputs wallpapers of its own, and
+    /// Draws the wallpapers the profile carries, a line for each choice, and
     /// changes that: to the ones shown, or none.
     fn own_wallpaper(&mut self, ui: &mut Ui) {
-        let had_own = self.window.fields().wallpaper.is_some();
-        let mut is_own = had_own;
-        let response = ui.checkbox(&mut is_own, "Own wallpaper").on_hover_text(
-            "With its own, the profile shows the wallpapers it carries, chosen on the \
-                 Wallpaper tab; without, the outputs show the ones the settings say",
-        );
-        if response.changed() && is_own != had_own {
-            self.window.set_own_wallpaper(if is_own {
-                OwnWallpaper::AsShown
-            } else {
-                OwnWallpaper::None
+        ui.add_space(SECTION_SPACE);
+        ui.strong("Wallpaper");
+        let Some(wallpapers) = self.window.fields().wallpaper else {
+            ui.weak("Not carried: the outputs show the settings' wallpapers.");
+            if ui
+                .button("Carry the wallpapers shown")
+                .on_hover_text(
+                    "Gives the profile the wallpapers shown, to change on the Wallpaper tab",
+                )
+                .clicked()
+            {
+                self.window.set_own_wallpaper(OwnWallpaper::AsShown);
+            }
+            return;
+        };
+        Self::summary(ui, &summary::wallpaper_lines(&wallpapers));
+        ui.weak("Changes on the Wallpaper tab go into the profile.");
+        if ui
+            .button("Remove wallpaper")
+            .on_hover_text("The outputs show the settings' wallpapers again")
+            .clicked()
+        {
+            self.window.set_own_wallpaper(OwnWallpaper::None);
+        }
+    }
+
+    /// Draws `lines`, each its scope then its words and colors.
+    fn summary(ui: &mut Ui, lines: &[SummaryLine]) {
+        for line in lines {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.label(format!("{}: ", line.scope));
+                for piece in &line.pieces {
+                    match piece {
+                        Piece::Text(text) => {
+                            ui.label(text);
+                        }
+                        Piece::Swatch(color) => {
+                            let (rect, _) = ui.allocate_exact_size(
+                                Vec2::splat(SWATCH_SIZE),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter().rect_filled(
+                                rect,
+                                1.0,
+                                Color32::from_rgba_unmultiplied(
+                                    color.red,
+                                    color.green,
+                                    color.blue,
+                                    color.alpha,
+                                ),
+                            );
+                            ui.painter().rect_stroke(
+                                rect,
+                                1.0,
+                                ui.visuals().widgets.noninteractive.fg_stroke,
+                                egui::StrokeKind::Inside,
+                            );
+                            ui.label(format!(" {color}"));
+                        }
+                    }
+                }
             });
         }
     }

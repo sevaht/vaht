@@ -5,6 +5,7 @@ mod arrangement;
 mod model;
 mod profile_layout;
 pub mod scoped;
+pub mod summary;
 pub mod wallpaper_changes;
 
 #[cfg(test)]

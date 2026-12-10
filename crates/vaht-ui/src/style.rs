@@ -559,7 +559,7 @@ impl Style {
 
     /// The name of the default style: `styles/default.toml`, which vaht has a copy
     /// of built in, so it needs no file.
-    pub const DEFAULT_NAME: &str = "default";
+    pub const DEFAULT_NAME: &str = vaht_ipc::LookChoice::DEFAULT_STYLE;
 
     /// The default style, as a style file: `data/styles/default.toml`, the one
     /// file that is both built in and installed for people to read and copy.

@@ -27,6 +27,11 @@ pub struct LookChoice {
     pub style_options: BTreeMap<String, String>,
 }
 
+impl LookChoice {
+    /// The style used where none is named.
+    pub const DEFAULT_STYLE: &str = "default";
+}
+
 /// An output's own choices.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]

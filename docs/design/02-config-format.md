@@ -1102,10 +1102,15 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     connected apply it by itself (a check box for each output it sets up,
     then any other its `when_connected` lists; none ticked, it applies only
     when chosen), with a line saying whether it would apply with the outputs
-    connected now or which profile would instead and why, its audio sinks (picked from the sinks there are: any device of
-    that kind, or that one), its style (**Use current style**, **Update to
-    current style**, **Remove style**), and "Own wallpaper", which gives it
-    the wallpapers shown or takes them away.
+    connected now or which profile would instead and why, and its audio
+    sinks (picked from the sinks there are: any device of that kind, or that
+    one). Then what it carries of the style and the wallpaper: a line for
+    each choice, its scope first ("Default: sky.png, fill, on ■ #1a1a1a",
+    "DP-2 on workspace 2: dark (accent blue)"), colors painted as small
+    squares beside their names. Neither carried, it says so, with **Carry the
+    current style** or **Carry the wallpapers shown**; carried, the style has
+    **Update to current style** and **Remove style**, and the wallpaper
+    **Remove wallpaper** (it is changed on the Wallpaper tab).
 
   The profile in use (or "Current outputs") is edited live: **Apply layout**
   tries an arrangement, and vaht goes back after 15 seconds unless told to
