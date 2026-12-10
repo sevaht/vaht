@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 pub use client::{Client, ClientError};
 pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};
+pub use interface::InterfaceSettings;
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};
 pub use message::{

@@ -1016,6 +1016,7 @@ outputs = [
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
 look = { style = "default" }          # the style while it is in use (§10.4)
 wallpaper = { image = "~/tv.png" }    # the wallpapers while it is in use (§4, `[wallpaper]`)
+interface = { taskbar = { auto_hide = true } }   # the interface settings while it is in use (§10.3)
 
 lid_closed = "disconnect"    # or "ignore": what a closed laptop lid does to its screen
 
@@ -1457,6 +1458,14 @@ no preset or file of its own; the root menu's **vaht ▸ Interface** (the
 `interface` list) shows each as a checkbox or a choice, and the settings
 window shows them with the rest.
 
+An output profile may carry its own: `interface`, nested as `settings.toml`
+nests them (`interface = { taskbar = { edge = "top" } }`), which replaces all
+of the settings' interface settings while it is in use. Those it leaves out
+are at their defaults then. A key that is not an interface setting's, or a
+value the setting cannot hold, makes `outputs.toml` wrong. Changes of them
+made while such a profile is in use last until it is left, as a carried
+look's do (§10.4).
+
 - **Titlebar Buttons** offers two arrangements of every button (buttons on
   the right, as Windows has them; buttons on the left, as macOS has them) and a checkbox for each button. `windows.frame.titlebar_buttons`
   is one table (`left` and `right`), so each choice is one change.
@@ -1524,8 +1533,8 @@ Going back from a tried profile takes its look back too.
 
 A profile may likewise carry `wallpaper`, written as `[wallpaper]` is, which
 replaces all of the settings' wallpapers (every output's, and each output's and
-workspace's) while it is in use. A profile may carry a look, wallpapers, both or
-neither; each part it carries is laid over the settings and each it does not is
+workspace's) while it is in use, and `interface` (§10.3). A profile may carry a
+look, wallpapers, interface settings, any of them or none; each part it carries is laid over the settings and each it does not is
 the settings' own, so a change of a part it does not carry is an ordinary change
 that `save-settings` writes. The Outputs window's Profile tab has an "Own
 wallpaper" check box, and its Wallpaper tab edits the profile's own.

@@ -159,6 +159,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
             audio: audio.iter().map(|&pattern| pattern.to_owned()).collect(),
             look: None,
             wallpaper: None,
+            interface: None,
         },
         missing: Vec::new(),
         is_applied,

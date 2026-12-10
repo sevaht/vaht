@@ -8,7 +8,7 @@
 //! edits the same setting in its file, the file wins and the change is
 //! dropped.
 
-use vaht_ipc::{Look, Wallpapers};
+use vaht_ipc::{InterfaceSettings, Look, Wallpapers};
 
 use super::{ConfigError, ConfigSource, SettingChange};
 
@@ -23,7 +23,8 @@ struct Override {
     file_said: Option<toml::Value>,
 }
 
-/// What an output profile in use carries: a look, wallpapers, or both.
+/// What an output profile in use carries: a look, wallpapers, interface
+/// settings, or some of them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ProfileSettings<'profile> {
     /// The profile's name.
@@ -32,10 +33,12 @@ pub(crate) struct ProfileSettings<'profile> {
     pub(crate) look: Option<&'profile Look>,
     /// The wallpapers, if it carries them.
     pub(crate) wallpaper: Option<&'profile Wallpapers>,
+    /// The interface settings, if it carries them.
+    pub(crate) interface: Option<&'profile InterfaceSettings>,
 }
 
-/// What the profile in use lays over the settings: its look and wallpapers,
-/// whichever it carries, and the changes of them made while it is in use,
+/// What the profile in use lays over the settings: its look, wallpapers and
+/// interface settings, whichever it carries, and the changes of them made while it is in use,
 /// which leaving it drops.
 #[derive(Debug, Clone, PartialEq)]
 struct ProfileLayer {
@@ -45,6 +48,8 @@ struct ProfileLayer {
     look: Option<Look>,
     /// The wallpapers it carries.
     wallpaper: Option<Wallpapers>,
+    /// The interface settings it carries.
+    interface: Option<InterfaceSettings>,
     /// The changes made since, oldest first.
     changes: Vec<SettingChange>,
 }
@@ -54,7 +59,13 @@ impl ProfileLayer {
     fn every_change(&self) -> impl Iterator<Item = SettingChange> + '_ {
         let look = self.look.iter().flat_map(SettingChange::of_whole_look);
         let wallpaper = self.wallpaper.iter().map(SettingChange::of_whole_wallpaper);
-        look.chain(wallpaper).chain(self.changes.iter().cloned())
+        let interface = self
+            .interface
+            .iter()
+            .flat_map(SettingChange::of_whole_interface);
+        look.chain(wallpaper)
+            .chain(interface)
+            .chain(self.changes.iter().cloned())
     }
 
     /// Returns whether `change` is of a part the profile carries, so lasts
@@ -62,6 +73,7 @@ impl ProfileLayer {
     fn takes(&self, change: &SettingChange) -> bool {
         (change.is_of_look() && self.look.is_some())
             || (change.is_of_wallpaper() && self.wallpaper.is_some())
+            || (change.is_of_interface() && self.interface.is_some())
     }
 
     /// Returns what the profile carries.
@@ -70,6 +82,7 @@ impl ProfileLayer {
             profile: &self.profile,
             look: self.look.as_ref(),
             wallpaper: self.wallpaper.as_ref(),
+            interface: self.interface.as_ref(),
         }
     }
 }
@@ -79,8 +92,8 @@ impl ProfileLayer {
 pub(crate) struct SettingOverrides {
     /// Each change, one per key, oldest first.
     changes: Vec<Override>,
-    /// What the profile in use lays over them, if it carries a look or
-    /// wallpapers.
+    /// What the profile in use lays over them, if it carries a look,
+    /// wallpapers or interface settings.
     layer: Option<ProfileLayer>,
 }
 
@@ -134,6 +147,7 @@ impl SettingOverrides {
             profile: carried.profile.to_owned(),
             look: carried.look.cloned(),
             wallpaper: carried.wallpaper.cloned(),
+            interface: carried.interface.cloned(),
             changes: Vec::new(),
         });
         true
@@ -302,6 +316,7 @@ mod tests {
             profile: "tv",
             look: Some(&look),
             wallpaper: None,
+            interface: None,
         })));
         let mut changed = overrides.with(SettingChange::of_style(&Scope::default(), "blue"), &own);
         assert!(!changed.has_unsaved(), "nothing for save-settings to write");
@@ -416,6 +431,7 @@ mod tests {
             profile: "tv",
             look: None,
             wallpaper: Some(&wallpapers),
+            interface: None,
         }));
         let image = |text: &str| change(&format!("wallpaper.image {text}"));
         let changed = overrides
@@ -434,5 +450,53 @@ mod tests {
         let mut applied = own.clone();
         left.apply_to(&mut applied).expect("applies");
         assert!(applied.get("wallpaper").is_none(), "gone with the profile");
+    }
+
+    #[test]
+    fn a_profiles_interface_settings_replace_all_of_the_settings_while_it_is_in_use() {
+        let own = file("[taskbar]\nauto_hide = true\nedge = \"bottom\"\n");
+        let interface: InterfaceSettings =
+            toml::from_str("[taskbar]\nedge = \"top\"\n").expect("valid");
+        let mut overrides = SettingOverrides::default();
+        assert!(overrides.follow_profile(Some(ProfileSettings {
+            profile: "tv",
+            look: None,
+            wallpaper: None,
+            interface: Some(&interface),
+        })));
+        let changed = overrides
+            .with(change("menus.icons false"), &own)
+            .with(change("focus.model sloppy"), &own);
+        assert_eq!(
+            changed.keys(),
+            [vec!["focus".to_owned(), "model".to_owned()]],
+            "the interface setting lasts with the profile; the other is the file's"
+        );
+        let mut applied = own.clone();
+        changed.apply_to(&mut applied).expect("applies");
+        let settings = Settings::from_table(applied).expect("valid");
+        assert_eq!(
+            (
+                settings.taskbar.edge,
+                settings.taskbar.auto_hide,
+                settings.menus.icons
+            ),
+            (crate::config::TaskbarEdge::Top, false, false),
+            "the profile's, the rest at their defaults, and the change"
+        );
+        let mut left = changed;
+        assert!(left.follow_profile(None));
+        let mut applied = own.clone();
+        left.apply_to(&mut applied).expect("applies");
+        let settings = Settings::from_table(applied).expect("valid");
+        assert_eq!(
+            (
+                settings.taskbar.edge,
+                settings.taskbar.auto_hide,
+                settings.menus.icons
+            ),
+            (crate::config::TaskbarEdge::Bottom, true, true),
+            "the file's again"
+        );
     }
 }

@@ -265,6 +265,8 @@ impl Compositor {
                 current_wallpaper: Box::new(self.config.settings.wallpaper.clone()),
                 general_wallpaper: Box::new(self.general_wallpaper()),
                 general_look: Box::new(self.general_look()),
+                current_interface: Box::new(self.current_interface()),
+                general_interface: Box::new(self.general_interface()),
             },
             Request::ApplyProfile {
                 name,

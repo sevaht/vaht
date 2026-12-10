@@ -109,6 +109,7 @@ impl<'document> ProfileList<'document> {
         Self::set_audio(table, &fields.audio);
         Self::set_carried(table, "look", fields.look.as_ref())?;
         Self::set_carried(table, "wallpaper", fields.wallpaper.as_deref())?;
+        Self::set_carried(table, "interface", fields.interface.as_deref())?;
         Self::set_connections(table, &fields.when_connected);
         Ok(())
     }
@@ -432,6 +433,7 @@ profile_applied = \"true\"
             audio: Vec::new(),
             look: None,
             wallpaper: None,
+            interface: None,
         }
     }
 
@@ -498,6 +500,7 @@ profile_applied = \"true\"
                 ..Look::default()
             }),
             wallpaper: None,
+            interface: None,
         };
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("look = { style = \"red\" }"), "{text}");
@@ -517,6 +520,7 @@ profile_applied = \"true\"
             audio: vec!["alsa_output\\.usb-.*".to_owned()],
             look: None,
             wallpaper: None,
+            interface: None,
         };
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("cycle = false"), "{text}");
@@ -532,6 +536,7 @@ profile_applied = \"true\"
             audio: Vec::new(),
             look: None,
             wallpaper: None,
+            interface: None,
         };
         let text = changed(|profiles| profiles.set_fields("single", &unsaid));
         assert!(
@@ -584,6 +589,7 @@ profile_applied = \"true\"
             audio: Vec::new(),
             look: None,
             wallpaper: Some(Box::new(wallpapers.clone())),
+            interface: None,
         };
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("wallpaper = {"), "{text}");

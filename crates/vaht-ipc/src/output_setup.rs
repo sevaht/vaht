@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Look, ModeDescription, Wallpapers};
+use crate::{InterfaceSettings, Look, ModeDescription, Wallpapers};
 
 /// How an output is turned, clockwise, and whether it is mirrored first.
 ///
@@ -196,6 +196,10 @@ pub struct ProfileFields {
     /// without it, as the settings say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<Box<Wallpapers>>,
+    /// The interface settings while it is in use, in place of all of the
+    /// settings'; without it, as the settings say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<Box<InterfaceSettings>>,
 }
 
 /// One change to the profiles in `outputs.toml`.

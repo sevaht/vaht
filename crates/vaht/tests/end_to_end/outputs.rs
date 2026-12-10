@@ -1080,6 +1080,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
         audio: vec!["hdmi".to_owned()],
         look: None,
         wallpaper: None,
+        interface: None,
     };
     let edit = |edit: ProfileEdit| {
         let reloads = vaht.logged_count("configuration reloaded");
@@ -1123,6 +1124,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
             audio: Vec::new(),
             look: None,
             wallpaper: None,
+            interface: None,
         },
         layout: ProfileLayout::AsTheOutputsAre,
     });
@@ -1172,6 +1174,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
             audio: Vec::new(),
             look: None,
             wallpaper: None,
+            interface: None,
         },
         layout: ProfileLayout::AsTheOutputsAre,
     };
@@ -1383,6 +1386,83 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
     let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("settings.toml is there");
     assert!(!settings.contains("#ff0000"), "{settings}");
+}
+
+/// Returns the interface settings `vaht` has now, and the settings' own
+/// beneath the profile in use's.
+fn interfaces(vaht: &HeadlessVaht) -> (serde_json::Value, serde_json::Value) {
+    let reply = ask(vaht, &Request::Profiles {});
+    let Reply::Profiles {
+        current_interface,
+        general_interface,
+        ..
+    } = reply
+    else {
+        panic!("not profiles: {reply:?}");
+    };
+    (current_interface.to_value(), general_interface.to_value())
+}
+
+#[test]
+fn a_profiles_interface_settings_replace_the_settings_while_it_is_in_use_and_are_never_saved() {
+    let profile = "[[profile]]\nname = \"tv\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+                   interface = { taskbar = { edge = \"top\" } }\n";
+    let (vaht, _client) = start_with("[menus]\nicons = false\n", profile);
+    let own = serde_json::json!({ "menus": { "icons": false } });
+    assert_eq!(interfaces(&vaht), (own.clone(), own.clone()));
+    let apply = Request::ApplyProfile {
+        name: "tv".to_owned(),
+        revert_after_seconds: Some(600),
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    run(&vaht, &["set-setting", "blur.enabled", "false"]);
+    assert_eq!(
+        interfaces(&vaht),
+        (
+            serde_json::json!({
+                "taskbar": { "edge": "top" },
+                "blur": { "enabled": false },
+            }),
+            own.clone()
+        ),
+        "the profile's with the change, the settings' own beneath"
+    );
+    run(&vaht, &["save-settings"]);
+    let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("settings.toml is there");
+    assert!(!saved.contains("top") && !saved.contains("blur"), "{saved}");
+    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(
+        interfaces(&vaht),
+        (own.clone(), own),
+        "gone with the profile"
+    );
+}
+
+#[test]
+fn interface_settings_saved_into_a_profile_are_written_to_it() {
+    let profile = "[[profile]]\nname = \"tv\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n";
+    let (vaht, _client) = start_with("", profile);
+    let mut fields = described_profiles(&vaht)[0].fields.clone();
+    assert_eq!(fields.interface, None);
+    fields.interface = Some(Box::new(
+        serde_json::from_value(serde_json::json!({ "taskbar": { "auto_hide": true } }))
+            .expect("interface settings"),
+    ));
+    let save = Request::EditProfiles {
+        edit: ProfileEdit::Save {
+            name: "tv".to_owned(),
+            fields: fields.clone(),
+            layout: ProfileLayout::Unchanged,
+        },
+    };
+    assert_eq!(ask(&vaht, &save), Reply::Done {});
+    assert_eq!(described_profiles(&vaht)[0].fields, fields, "read again");
+    let written = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
+        .expect("outputs.toml is there");
+    assert!(written.contains("interface"), "{written}");
 }
 
 #[test]

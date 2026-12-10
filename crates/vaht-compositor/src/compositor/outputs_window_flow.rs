@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use smithay::utils::Point;
 use vaht_ipc::{
-    Look, OutputArrangement, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
-    Wallpapers,
+    InterfaceSettings, Look, OutputArrangement, ProfileDescription, ProfileEdit, ProfileFields,
+    ProfileLayout, Wallpapers,
 };
 
 use crate::Compositor;
-use crate::config::{OutputIdentity, SmithayTransform, profile_table};
+use crate::config::{OutputIdentity, SettingOverrides, SmithayTransform, profile_table};
 use crate::event_source::Timer;
 use crate::output_management::HeadRequest;
 use crate::outputs::OutputsSnapshot;
@@ -279,6 +279,41 @@ impl Compositor {
                 tracing::warn!(%error, "the settings' own look cannot be read");
                 Look::default()
             })
+    }
+
+    /// Returns the interface settings set now: by `settings.toml`, a change
+    /// in place, or the profile in use.
+    pub(crate) fn current_interface(&self) -> InterfaceSettings {
+        self.interface_of(SettingOverrides::apply_to)
+    }
+
+    /// Returns the interface settings the settings say, without those of
+    /// the profile in use: the file with the changes made in place.
+    pub(crate) fn general_interface(&self) -> InterfaceSettings {
+        self.interface_of(SettingOverrides::apply_changes_to)
+    }
+
+    /// Returns the interface settings of `settings.toml` once `lay` has laid
+    /// the changes over it; none, said in the log, when the file cannot be
+    /// read.
+    fn interface_of(
+        &self,
+        lay: impl FnOnce(&SettingOverrides, &mut toml::Table) -> Result<(), String>,
+    ) -> InterfaceSettings {
+        let Ok(mut table) = self.config_state.source.settings_table() else {
+            return InterfaceSettings::default();
+        };
+        if let Err(message) = lay(&self.config_state.overrides, &mut table) {
+            tracing::warn!(message, "the interface settings cannot be read");
+            return InterfaceSettings::default();
+        }
+        serde_json::to_value(&table).map_or_else(
+            |error| {
+                tracing::warn!(%error, "the interface settings cannot be read");
+                InterfaceSettings::default()
+            },
+            |settings| InterfaceSettings::of(&settings),
+        )
     }
 
     /// Returns the settings' own `keys`, beneath what the profile in use lays

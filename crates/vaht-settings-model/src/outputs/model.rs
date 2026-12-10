@@ -257,6 +257,7 @@ impl OutputsWindow {
             audio: Vec::new(),
             look: None,
             wallpaper: None,
+            interface: None,
         }
     }
 

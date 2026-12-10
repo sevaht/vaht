@@ -404,6 +404,12 @@ impl TryFrom<RawOutputSettings> for OutputSettings {
             {
                 return Err(format!("two profiles are called \"{}\"", profile.name()));
             }
+            if let Some(problem) = profile.interface_problem() {
+                return Err(format!(
+                    "the profile \"{}\"'s interface: {problem}",
+                    profile.name()
+                ));
+            }
         }
         Ok(Self {
             entries,
@@ -798,6 +804,22 @@ profile_applied = "~/bin/on-profile"
         let twice = format!("{PROFILES}\n[[profile]]\nname = \"single\"\noutputs = []\n");
         let error = toml::from_str::<OutputSettings>(&twice).expect_err("refused");
         assert!(error.to_string().contains("two profiles"), "{error}");
+    }
+
+    #[rstest::rstest]
+    #[case::not_an_interface_setting("taskbar = { height = 30 }", "`taskbar.height` is not")]
+    #[case::a_value_it_cannot_hold("taskbar = { edge = \"left\" }", "unknown variant")]
+    fn a_profiles_interface_holds_only_interface_settings_it_can_have(
+        #[case] interface: &str,
+        #[case] expected: &str,
+    ) {
+        let profile =
+            format!("[[profile]]\nname = \"tv\"\noutputs = []\ninterface = {{ {interface} }}\n");
+        let error = toml::from_str::<OutputSettings>(&profile).expect_err("refused");
+        assert!(error.to_string().contains(expected), "{error}");
+        let fine = "[[profile]]\nname = \"tv\"\noutputs = []\n\
+                    interface = { taskbar = { edge = \"top\" } }\n";
+        toml::from_str::<OutputSettings>(fine).expect("an interface setting");
     }
 
     #[test]

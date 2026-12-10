@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, Look, LookChoice, OutputLook, Scope, Wallpapers, WorkspaceNumber,
+    ConfigEdit, ConfigPath, InterfaceSettings, Look, LookChoice, OutputLook, Scope, Wallpapers,
+    WorkspaceNumber,
 };
 
 use super::{Looks, Settings, schema};
@@ -59,6 +60,30 @@ impl SettingChange {
     /// Returns whether the change is of the wallpapers.
     pub(crate) fn is_of_wallpaper(&self) -> bool {
         self.key.first().is_some_and(|part| part == "wallpaper")
+    }
+
+    /// Returns whether the change is of an interface setting.
+    pub(crate) fn is_of_interface(&self) -> bool {
+        vaht_ipc::interface::is_interface(&self.key)
+    }
+
+    /// Returns the changes that make the settings say `interface` and
+    /// nothing else of the interface settings: each it says set, every other
+    /// put back to its default.
+    pub(crate) fn of_whole_interface(interface: &InterfaceSettings) -> Vec<Self> {
+        vaht_ipc::interface::KEYS
+            .iter()
+            .map(|&key| {
+                let parts = key.iter().map(|&part| part.to_owned()).collect();
+                match interface
+                    .get(key)
+                    .and_then(|value| toml::Value::try_from(value).ok())
+                {
+                    Some(value) => Self::set(parts, &value),
+                    None => Self::unset(parts),
+                }
+            })
+            .collect()
     }
 
     /// Returns the change that makes the settings say `wallpapers` and

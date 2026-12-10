@@ -105,18 +105,20 @@ impl Compositor {
         self.load_overridden();
     }
 
-    /// Takes the look and wallpapers of the output profile in use, if it
-    /// carries them, in place of the settings'; leaving such a profile takes
-    /// them away.
+    /// Takes the look, wallpapers and interface settings of the output
+    /// profile in use, if it carries them, in place of the settings'; leaving
+    /// such a profile takes them away.
     pub(crate) fn follow_profile_settings(&mut self) {
         let in_use = self.outputs.profile().and_then(|name| {
             let profile = self.config.outputs.profile(name)?;
-            let (look, wallpaper) = (profile.look(), profile.wallpaper());
-            (look.is_some() || wallpaper.is_some()).then_some(ProfileSettings {
+            let carried = ProfileSettings {
                 profile: name,
-                look,
-                wallpaper,
-            })
+                look: profile.look(),
+                wallpaper: profile.wallpaper(),
+                interface: profile.interface(),
+            };
+            (carried.look.is_some() || carried.wallpaper.is_some() || carried.interface.is_some())
+                .then_some(carried)
         });
         if self.config_state.overrides.follow_profile(in_use) {
             self.load_overridden();

@@ -255,6 +255,9 @@ impl VahtLink {
             current_wallpaper,
             general_wallpaper,
             general_look,
+            // Shown by the Interface tab, still to come.
+            current_interface: _,
+            general_interface: _,
         } = reply
         else {
             return Err(unexpected(&reply));

@@ -14,7 +14,8 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, Wallpapers,
+    InterfaceSettings, Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit,
+    Wallpapers,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -418,6 +419,14 @@ pub enum Reply {
         /// what an output profile without its own has.
         #[serde(default)]
         general_look: Box<Look>,
+        /// The interface settings now, which a profile can be given: those
+        /// set, by the file, a change in place or the profile in use.
+        #[serde(default)]
+        current_interface: Box<InterfaceSettings>,
+        /// The interface settings the settings say, without those of the
+        /// profile in use: what an output profile without its own has.
+        #[serde(default)]
+        general_interface: Box<InterfaceSettings>,
     },
     /// The words that could finish a command, for [`Request::Complete`].
     Completions {
