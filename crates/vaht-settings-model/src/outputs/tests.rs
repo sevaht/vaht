@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use vaht_ipc::{
-    ConfigEdit, ModeDescription, OutputDescription, OutputTransform, ProfileDescription,
+    ConfigEdit, Look, ModeDescription, OutputDescription, OutputTransform, ProfileDescription,
     ProfileEdit, ProfileFields, ProfileLayout, ProfileMode, ProfileOutput, Wallpapers,
 };
 
@@ -283,6 +283,17 @@ fn wallpapers(image: &str) -> Wallpapers {
     serde_json::from_value(serde_json::json!({ "image": image })).expect("wallpapers")
 }
 
+/// Returns what vaht says when the outputs show `current` wallpapers, the
+/// settings' own being `general`, and whether those are changed.
+fn showing(current: &str, general: &str, is_wallpaper_unsaved: bool) -> SettingsNow {
+    SettingsNow {
+        current_wallpaper: wallpapers(current),
+        general_wallpaper: wallpapers(general),
+        is_wallpaper_unsaved,
+        ..SettingsNow::default()
+    }
+}
+
 /// Returns the edit that sets every output's image to `image`.
 fn image_edit(image: &str) -> ConfigEdit {
     ConfigEdit::Set {
@@ -294,9 +305,12 @@ fn image_edit(image: &str) -> ConfigEdit {
 #[test]
 fn a_wallpaper_change_goes_into_a_profile_with_its_own_and_else_to_the_settings() {
     let mut outputs = window();
-    outputs.read_wallpapers(wallpapers("now.png"), wallpapers("now.png"), false);
+    outputs.read_settings(showing("now.png", "now.png", false));
     outputs.select("single");
-    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Settings);
+    assert_eq!(
+        outputs.change_target(Part::Wallpaper),
+        ChangeTarget::Settings
+    );
     assert_eq!(outputs.shown_wallpapers(), wallpapers("now.png"));
     assert_eq!(
         outputs.edit_wallpapers(vec![image_edit("all.png")]),
@@ -306,7 +320,10 @@ fn a_wallpaper_change_goes_into_a_profile_with_its_own_and_else_to_the_settings(
     let mut fields = outputs.fields();
     fields.wallpaper = Some(Box::new(wallpapers("tv.png")));
     outputs.set_fields(fields);
-    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Profile);
+    assert_eq!(
+        outputs.change_target(Part::Wallpaper),
+        ChangeTarget::Profile
+    );
     assert_eq!(outputs.shown_wallpapers(), wallpapers("tv.png"));
     assert_eq!(
         outputs.edit_wallpapers(vec![image_edit("couch.png")]),
@@ -327,14 +344,17 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
     let mut office = profile("office", true, &[]);
     office.fields.wallpaper = Some(Box::new(wallpapers("desk.png")));
     outputs.read_profiles(vec![office]);
-    outputs.read_wallpapers(wallpapers("desk.png"), wallpapers("all.png"), false);
-    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Profile);
+    outputs.read_settings(showing("desk.png", "all.png", false));
+    assert_eq!(
+        outputs.change_target(Part::Wallpaper),
+        ChangeTarget::Profile
+    );
     assert_eq!(
         outputs.edit_wallpapers(vec![image_edit("new.png")]),
         Ok(vec![image_edit("new.png")]),
         "in use: vaht changes it at once"
     );
-    outputs.read_wallpapers(wallpapers("new.png"), wallpapers("all.png"), false);
+    outputs.read_settings(showing("new.png", "all.png", false));
     assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
     let saving = outputs.save();
     assert!(!saving.settings);
@@ -343,7 +363,7 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
     };
     assert_eq!(fields.wallpaper.as_deref(), Some(&wallpapers("new.png")));
     assert!(outputs.revert(), "vaht drops the change");
-    outputs.read_wallpapers(wallpapers("desk.png"), wallpapers("all.png"), true);
+    outputs.read_settings(showing("desk.png", "all.png", true));
     assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
     assert!(outputs.save().settings, "the settings' own changed");
 }
@@ -351,18 +371,87 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
 #[test]
 fn a_profile_given_its_own_wallpapers_starts_with_those_shown() {
     let mut outputs = window();
-    outputs.read_wallpapers(wallpapers("all.png"), wallpapers("all.png"), false);
+    outputs.read_settings(showing("all.png", "all.png", false));
     outputs.select("single");
-    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Settings);
-    outputs.set_own_wallpaper(OwnWallpaper::AsShown);
-    assert_eq!(outputs.wallpaper_target(), WallpaperTarget::Profile);
+    assert_eq!(
+        outputs.change_target(Part::Wallpaper),
+        ChangeTarget::Settings
+    );
+    outputs.set_carried(Part::Wallpaper, Carry::AsShown);
+    assert_eq!(
+        outputs.change_target(Part::Wallpaper),
+        ChangeTarget::Profile
+    );
     assert_eq!(
         outputs.fields().wallpaper.as_deref(),
         Some(&wallpapers("all.png"))
     );
     assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
-    outputs.set_own_wallpaper(OwnWallpaper::None);
+    outputs.set_carried(Part::Wallpaper, Carry::None);
     assert_eq!(outputs.unsaved(), []);
+}
+
+/// Returns a look of `style`.
+fn look_of(style: &str) -> Look {
+    Look {
+        style: Some(style.to_owned()),
+        ..Look::default()
+    }
+}
+
+#[test]
+fn a_style_change_goes_into_a_profile_with_its_own_and_one_not_in_use_keeps_it() {
+    let mut outputs = window();
+    outputs.read_settings(SettingsNow {
+        current_look: look_of("dark"),
+        general_look: look_of("dark"),
+        ..SettingsNow::default()
+    });
+    let style_edit = |style: &str| {
+        look_changes::edits(
+            &vaht_ipc::Scope::default(),
+            &look_changes::LookChange::Style(style.to_owned()),
+        )
+    };
+    outputs.select("single");
+    assert_eq!(outputs.change_target(Part::Style), ChangeTarget::Settings);
+    assert_eq!(
+        outputs.edit_look(style_edit("light")),
+        Ok(style_edit("light")),
+        "for vaht: the settings' own"
+    );
+    outputs.set_carried(Part::Style, Carry::AsShown);
+    assert_eq!(outputs.change_target(Part::Style), ChangeTarget::Profile);
+    assert_eq!(outputs.shown_look(), look_of("dark"));
+    assert_eq!(outputs.edit_look(style_edit("light")), Ok(Vec::new()));
+    assert_eq!(outputs.shown_look(), look_of("light"));
+    assert_eq!(outputs.unsaved(), [Unsaved::Style]);
+    let Some(ProfileEdit::Save { fields, .. }) = outputs.save().edit else {
+        panic!("a save");
+    };
+    assert_eq!(fields.look, Some(look_of("light")));
+    outputs.set_carried(Part::Style, Carry::None);
+    assert_eq!(outputs.unsaved(), []);
+}
+
+#[test]
+fn the_profile_in_use_saves_the_style_it_shows() {
+    let mut outputs = window();
+    let mut office = profile("office", true, &[]);
+    office.fields.look = Some(look_of("dark"));
+    outputs.read_profiles(vec![office]);
+    outputs.read_settings(SettingsNow {
+        current_look: look_of("light"),
+        general_look: look_of("plain"),
+        ..SettingsNow::default()
+    });
+    assert_eq!(outputs.shown_look(), look_of("light"), "as vaht says");
+    assert_eq!(outputs.unsaved(), [Unsaved::Style]);
+    let Some(ProfileEdit::Save { fields, .. }) = outputs.save().edit else {
+        panic!("a save");
+    };
+    assert_eq!(fields.look, Some(look_of("light")));
+    assert!(outputs.revert(), "vaht drops the change");
 }
 
 #[test]

@@ -93,6 +93,7 @@ impl Client {
             | Reply::LogFilter { .. }
             | Reply::Picked { .. }
             | Reply::ConfigFiles { .. }
+            | Reply::StyleOptions { .. }
             | Reply::ConfigSchema { .. }
             | Reply::ConfigRead { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
         }

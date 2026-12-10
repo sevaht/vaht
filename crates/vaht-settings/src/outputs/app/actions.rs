@@ -21,6 +21,7 @@ impl<L: Link> OutputsApp<L> {
             .map(|unsaved| match unsaved {
                 Unsaved::Layout => "layout",
                 Unsaved::Profile => "profile settings",
+                Unsaved::Style => "style",
                 Unsaved::Wallpaper => "wallpaper",
             })
             .collect::<Vec<_>>()

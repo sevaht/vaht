@@ -5,9 +5,10 @@ use eframe::egui::{self, Color32, Ui, Vec2};
 use vaht_audio::{PatternChoice, Sink, pattern, select};
 use vaht_ipc::ProfileFields;
 use vaht_settings_model::outputs::summary::{self, Piece, SummaryLine};
-use vaht_settings_model::outputs::{AutoApply, Outranking, OwnWallpaper};
+use vaht_settings_model::outputs::{AutoApply, Carry, Outranking, Part};
 
 use super::OutputsApp;
+use super::scoped::PartWords;
 use crate::outputs::link::{Command, Link};
 
 /// How vaht picks the profile that applies by itself, for a person.
@@ -104,11 +105,11 @@ impl<L: Link> OutputsApp<L> {
         ui.checkbox(&mut fields.is_cycled, "Include in the profile cycle");
         self.connections(ui, &mut fields);
         self.audio(ui, &mut fields);
-        self.style(ui, &mut fields);
         if fields != self.window.fields() {
             self.window.set_fields(fields);
         }
-        self.own_wallpaper(ui);
+        self.carried(ui, Part::Style);
+        self.carried(ui, Part::Wallpaper);
     }
 
     /// Draws the outputs whose being connected applies the profile by itself,
@@ -150,64 +151,42 @@ impl<L: Link> OutputsApp<L> {
         ui.weak(note);
     }
 
-    /// Draws the style `fields` carries, a line for each choice, and changes
-    /// it: to the style the outputs have now, or none.
-    fn style(&self, ui: &mut Ui, fields: &mut ProfileFields) {
+    /// Draws what the profile carries of `part`, a line for each choice, and
+    /// changes that: to the one shown, or none.
+    fn carried(&mut self, ui: &mut Ui, part: Part) {
         ui.add_space(SECTION_SPACE);
-        ui.strong("Style");
-        let Some(look) = &fields.look else {
-            ui.weak("Not carried: the outputs keep the settings' style.");
+        let words = PartWords::of(part);
+        let fields = self.window.fields();
+        let lines = match part {
+            Part::Style => fields.look.as_ref().map(summary::look_lines),
+            Part::Wallpaper => fields.wallpaper.as_deref().map(summary::wallpaper_lines),
+        };
+        ui.strong(words.tab);
+        let Some(lines) = lines else {
+            ui.weak(format!("Not carried: {}.", words.without));
             if ui
-                .button("Carry the current style")
-                .on_hover_text("Gives the profile the style the outputs have now")
+                .button(format!("Carry the {} shown", words.plural))
+                .on_hover_text(format!(
+                    "Gives the profile the {} shown, to change on the {} tab",
+                    words.plural, words.tab
+                ))
                 .clicked()
             {
-                fields.look = Some(self.current_look.clone());
+                self.window.set_carried(part, Carry::AsShown);
             }
             return;
         };
-        Self::summary(ui, &summary::look_lines(look));
-        let is_current = *look == self.current_look;
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!is_current, egui::Button::new("Update to current style"))
-                .on_disabled_hover_text("It is the style the outputs have now")
-                .clicked()
-            {
-                fields.look = Some(self.current_look.clone());
-            }
-            if ui.button("Remove style").clicked() {
-                fields.look = None;
-            }
-        });
-    }
-
-    /// Draws the wallpapers the profile carries, a line for each choice, and
-    /// changes that: to the ones shown, or none.
-    fn own_wallpaper(&mut self, ui: &mut Ui) {
-        ui.add_space(SECTION_SPACE);
-        ui.strong("Wallpaper");
-        let Some(wallpapers) = self.window.fields().wallpaper else {
-            ui.weak("Not carried: the outputs show the settings' wallpapers.");
-            if ui
-                .button("Carry the wallpapers shown")
-                .on_hover_text(
-                    "Gives the profile the wallpapers shown, to change on the Wallpaper tab",
-                )
-                .clicked()
-            {
-                self.window.set_own_wallpaper(OwnWallpaper::AsShown);
-            }
-            return;
-        };
-        Self::summary(ui, &summary::wallpaper_lines(&wallpapers));
-        ui.weak("Changes on the Wallpaper tab go into the profile.");
+        Self::summary(ui, &lines);
+        ui.weak(format!(
+            "Changes on the {} tab go into the profile.",
+            words.tab
+        ));
         if ui
-            .button("Remove wallpaper")
-            .on_hover_text("The outputs show the settings' wallpapers again")
+            .button(format!("Remove {}", words.single))
+            .on_hover_text(format!("Then {}", words.without))
             .clicked()
         {
-            self.window.set_own_wallpaper(OwnWallpaper::None);
+            self.window.set_carried(part, Carry::None);
         }
     }
 

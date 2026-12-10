@@ -11,9 +11,65 @@ use vaht_ipc::{
 };
 
 use super::*;
+use vaht_ipc::{ConfigEdit, ConfigPath, Look};
+use vaht_settings_model::outputs::SettingsNow;
+
 use crate::outputs::link::Reading;
 
+mod style;
 mod wallpaper;
+
+/// Returns the changes of the settings the window sent, all of them.
+fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
+    link.sent
+        .borrow()
+        .iter()
+        .filter_map(|command| match command {
+            Command::EditSettings(edits) => Some(edits.clone()),
+            Command::Reload
+            | Command::Apply(_)
+            | Command::Arrange(_)
+            | Command::Keep
+            | Command::Revert
+            | Command::Edit(_)
+            | Command::UseSink(_)
+            | Command::SaveSettings
+            | Command::RevertSettings
+            | Command::StyleOptions(_) => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// The two columns of the Style and Wallpaper tabs.
+#[derive(Debug, Clone, Copy)]
+enum Column {
+    /// Every output's.
+    Default,
+    /// The selected output's.
+    Output,
+}
+
+/// Returns the control labeled `label` in `column`.
+fn in_column<'tree>(
+    harness: &'tree Harness<'_>,
+    column: Column,
+    label: &'tree str,
+) -> egui_kittest::Node<'tree> {
+    let index = match column {
+        Column::Default => 0,
+        Column::Output => 1,
+    };
+    harness
+        .get_all_by_label(label)
+        .nth(index)
+        .unwrap_or_else(|| panic!("{label} in the {column:?} column"))
+}
+
+/// Returns the path written as `text`.
+fn key(text: &str) -> ConfigPath {
+    ConfigPath::parse(text).expect("a key")
+}
 
 /// A line to a pretend vaht: what the window sends is kept, and what it is to
 /// be told is handed over.
@@ -83,18 +139,28 @@ fn wallpapers(value: &serde_json::Value) -> Wallpapers {
     serde_json::from_value(value.clone()).expect("valid")
 }
 
+/// Returns the look of the style `dark` everywhere.
+fn dark() -> Look {
+    Look {
+        style: Some("dark".to_owned()),
+        ..Look::default()
+    }
+}
+
 /// Returns what vaht says: two outputs, three workspaces, two profiles (the
 /// first in use, neither with wallpapers of its own), one sink, and the
 /// settings' wallpapers as `wallpaper` says.
 fn reading(wallpaper: &serde_json::Value) -> Reading {
     let workspaces = [(1, "1", true), (2, "Games", false), (3, "3", false)];
     Reading {
-        current_look: Look {
-            style: Some("dark".to_owned()),
-            ..Look::default()
+        settings: SettingsNow {
+            current_look: dark(),
+            general_look: dark(),
+            current_wallpaper: wallpapers(wallpaper),
+            general_wallpaper: wallpapers(wallpaper),
+            ..SettingsNow::default()
         },
-        current_wallpaper: wallpapers(wallpaper),
-        general_wallpaper: wallpapers(wallpaper),
+        styles: vec!["dark".to_owned(), "default".to_owned(), "light".to_owned()],
         outputs: vec![output("HDMI-A-1", 0), output("DP-2", 1920)],
         profiles: vec![
             profile("office", true, &["alsa_output\\.pci-", "bluez"]),
@@ -112,7 +178,6 @@ fn reading(wallpaper: &serde_json::Value) -> Reading {
             name: "alsa_output.pci-0.analog-stereo".to_owned(),
             description: "Built-in Speakers".to_owned(),
         }]),
-        ..Reading::default()
     }
 }
 
@@ -226,7 +291,7 @@ fn escape_goes_back_from_what_was_tried() {
 }
 
 #[test]
-fn a_profile_is_given_the_current_wallpapers_and_has_them_taken_away_again() {
+fn a_profile_is_given_the_wallpapers_shown_and_has_them_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     open_tab(&mut harness, "Profile");
@@ -254,24 +319,18 @@ fn a_profile_is_given_the_current_wallpapers_and_has_them_taken_away_again() {
 }
 
 #[test]
-fn a_profile_is_given_the_current_style_and_has_it_taken_away_again() {
+fn a_profile_is_given_the_style_shown_and_has_it_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     open_tab(&mut harness, "Profile");
     harness.get_by_label("Not carried: the outputs keep the settings' style.");
-    harness.get_by_label("Carry the current style").click();
+    harness.get_by_label("Carry the style shown").click();
     harness.run();
     harness.get_by_label("dark");
-    assert!(
-        harness
-            .get_by_label("Update to current style")
-            .accesskit_node()
-            .is_disabled(),
-        "it is the current style"
-    );
+    harness.get_by_label("Changes on the Style tab go into the profile.");
     harness.get_by_label("Remove style").click();
     harness.run();
-    harness.get_by_label("Carry the current style").click();
+    harness.get_by_label("Carry the style shown").click();
     harness.run();
     harness.get_by_label("Save to \"office\"").click();
     harness.run();

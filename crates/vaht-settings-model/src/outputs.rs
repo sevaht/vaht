@@ -2,6 +2,8 @@
 //! profiles.
 
 mod arrangement;
+mod edit_value;
+pub mod look_changes;
 mod model;
 mod profile_layout;
 pub mod scoped;
@@ -13,7 +15,7 @@ mod tests;
 
 pub use arrangement::{ArrangedOutput, Arrangement};
 pub use model::{
-    AutoApply, CycleStep, NewSettings, OutputsWindow, Outranking, OwnWallpaper,
-    REVERT_AFTER_SECONDS, Saving, Unsaved, WallpaperTarget,
+    AutoApply, Carry, ChangeTarget, CycleStep, NewSettings, OutputsWindow, Outranking, Part,
+    REVERT_AFTER_SECONDS, Saving, SettingsNow, Unsaved,
 };
 pub use profile_layout::ProfileArrangement;

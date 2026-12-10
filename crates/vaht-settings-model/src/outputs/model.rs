@@ -17,7 +17,7 @@ mod auto_apply;
 mod saving;
 
 pub use auto_apply::{AutoApply, Outranking};
-pub use saving::{OwnWallpaper, Saving, Unsaved, WallpaperTarget};
+pub use saving::{Carry, ChangeTarget, Part, Saving, SettingsNow, Unsaved};
 
 /// How long an arrangement tried waits to be kept before vaht goes back.
 pub const REVERT_AFTER_SECONDS: u32 = 15;
@@ -54,8 +54,8 @@ pub struct OutputsWindow {
     profile_layout: Option<ProfileArrangement>,
     /// The outputs as the person is arranging them.
     arranged: Arrangement,
-    /// The wallpapers now, and the settings' own.
-    wallpapers: saving::WallpapersNow,
+    /// The look and wallpapers now, and the settings' own.
+    settings_now: SettingsNow,
     /// The profiles, in the order written.
     profiles: Vec<ProfileDescription>,
     /// The profile selected, by name.

@@ -89,12 +89,6 @@ impl Looks {
                 .any(|named| named == workspace || Some(named) == before)
     }
 
-    /// Returns the style of the choice made for `scope`; every output's if
-    /// none was.
-    pub(crate) fn of_scope(&self, scope: &Scope) -> &Style {
-        self.style(self.scope_to_id.get(scope).copied().unwrap_or_default())
-    }
-
     /// Returns which look the output `connector` has on `workspace`; none is
     /// a workspace without choices of its own.
     pub(crate) fn id_for(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> LookId {

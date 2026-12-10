@@ -1,7 +1,7 @@
 //! The window itself: along the top, the profile being edited; then the
 //! picture of the outputs with their wallpapers, and tabs of what can be set
-//! of the output selected, of the wallpapers and of the profile; along the
-//! bottom, the buttons that apply, save and revert.
+//! of the output selected, of the style, of the wallpapers and of the
+//! profile; along the bottom, the buttons that apply, save and revert.
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
@@ -10,13 +10,14 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
-use vaht_ipc::{Look, ProfileEdit, WorkspaceDescription, WorkspaceNumber};
+use vaht_ipc::{ProfileEdit, WorkspaceDescription, WorkspaceNumber};
 use vaht_settings_model::outputs::scoped::is_own_on;
 use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
 use super::canvas::{self, Canvas, Face, Gesture};
 use super::link::{Command, Link, Update, VahtLink};
 use super::thumbnails::Thumbnails;
+use style_tab::StyleOptionsKnown;
 use wallpaper_tab::WallpaperChoosing;
 
 mod actions;
@@ -24,6 +25,7 @@ mod output_tab;
 mod profile_tab;
 mod scoped;
 mod spinner;
+mod style_tab;
 mod top_bar;
 mod wallpaper_tab;
 
@@ -49,6 +51,8 @@ enum Tab {
     /// How the output selected is set up.
     #[default]
     Output,
+    /// The style.
+    Style,
     /// The wallpapers.
     Wallpaper,
     /// What the profile says besides its layout.
@@ -70,8 +74,10 @@ pub struct OutputsApp<L: Link> {
     tab: Tab,
     /// The audio sinks there are.
     sinks: Vec<Sink>,
-    /// How the outputs look now, which a profile can be given.
-    current_look: Look,
+    /// The styles that can be chosen.
+    styles: Vec<String>,
+    /// The options of each style vaht has said.
+    style_options: StyleOptionsKnown,
     /// The workspaces, whose wallpapers can be chosen.
     workspaces: Vec<WorkspaceDescription>,
     /// Where vaht's configuration is, which a relative image path is from.
@@ -135,7 +141,8 @@ impl<L: Link> OutputsApp<L> {
             output: None,
             tab: Tab::default(),
             sinks: Vec::new(),
-            current_look: Look::default(),
+            styles: Vec::new(),
+            style_options: StyleOptionsKnown::default(),
             workspaces: Vec::new(),
             directory: PathBuf::new(),
             scoped_workspace: None,
@@ -153,14 +160,10 @@ impl<L: Link> OutputsApp<L> {
             match update {
                 Update::Reading(reading) => {
                     let reading = *reading;
-                    self.current_look = reading.current_look;
+                    self.styles = reading.styles;
                     self.workspaces = reading.workspaces;
                     self.directory = reading.directory;
-                    self.window.read_wallpapers(
-                        reading.current_wallpaper,
-                        reading.general_wallpaper,
-                        reading.has_general_changes,
-                    );
+                    self.window.read_settings(reading.settings);
                     self.window.read_outputs(&reading.outputs);
                     self.window.read_profiles(reading.profiles);
                     match reading.sinks {
@@ -169,6 +172,7 @@ impl<L: Link> OutputsApp<L> {
                     }
                 }
                 Update::Tried => self.window.tried(Instant::now()),
+                Update::StyleOptions(style, options) => self.style_options.read(style, options),
                 Update::Refused(why) | Update::Disconnected(why) => self.problem = Some(why),
             }
         }
@@ -219,12 +223,14 @@ impl<L: Link> OutputsApp<L> {
                     self.picture(ui);
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut self.tab, Tab::Output, "Output");
+                        ui.selectable_value(&mut self.tab, Tab::Style, "Style");
                         ui.selectable_value(&mut self.tab, Tab::Wallpaper, "Wallpaper");
                         ui.selectable_value(&mut self.tab, Tab::Profile, "Profile");
                     });
                     ui.separator();
                     match self.tab {
                         Tab::Output => self.output_tab(ui),
+                        Tab::Style => self.style_tab(ui),
                         Tab::Wallpaper => self.wallpaper_tab(ui),
                         Tab::Profile => self.profile_tab(ui),
                     }
@@ -233,11 +239,17 @@ impl<L: Link> OutputsApp<L> {
         self.keep_or_go_back(ui);
     }
 
+    /// Returns whether the tab shown has columns for a workspace and an
+    /// output.
+    fn is_scoped_tab(&self) -> bool {
+        matches!(self.tab, Tab::Style | Tab::Wallpaper)
+    }
+
     /// Returns the workspace whose wallpapers the picture shows: on the
-    /// Wallpaper tab the one its columns are for (none: as on a workspace
-    /// without its own), else the one in view.
+    /// Style and Wallpaper tabs the one their columns are for (none: as on a
+    /// workspace without its own), else the one in view.
     fn pictured_workspace(&self) -> Option<WorkspaceNumber> {
-        if self.tab == Tab::Wallpaper {
+        if self.is_scoped_tab() {
             return self.scoped_workspace;
         }
         self.workspaces
@@ -248,10 +260,17 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Returns how each output's face is painted: its wallpaper on the
-    /// workspace pictured, and whether it is connected.
+    /// workspace pictured, whether it is connected, and whether it has a
+    /// choice of its own of what the tab shown chooses.
     fn faces(&mut self) -> HashMap<String, Face> {
         let workspace = self.pictured_workspace();
         let shown = self.window.shown_wallpapers();
+        let look = self.window.shown_look();
+        let has_own = |tab: Tab, name: &str| match tab {
+            Tab::Style => is_own_on(&look, name, workspace),
+            Tab::Wallpaper => is_own_on(&shown, name, workspace),
+            Tab::Output | Tab::Profile => false,
+        };
         self.window
             .arrangement()
             .outputs()
@@ -277,7 +296,7 @@ impl<L: Link> OutputsApp<L> {
                     texture,
                     stand_in: canvas::stand_in(choice.background),
                     is_missing: self.window.is_missing(name),
-                    has_own: self.tab == Tab::Wallpaper && is_own_on(&shown, name, workspace),
+                    has_own: has_own(self.tab, name),
                 };
                 (name.to_owned(), face)
             })

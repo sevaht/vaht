@@ -245,6 +245,7 @@ fn readable(reply: &Reply) -> String {
             problems,
             ..
         } => config_files_lines(&mut text, files, (styles, style_options), problems),
+        Reply::StyleOptions { style_options } => style_option_lines(&mut text, style_options),
         Reply::ConfigSchema { schema } => {
             writeln!(
                 text,
@@ -286,7 +287,24 @@ fn config_files_lines(
             .expect("writing to a String cannot fail");
     }
     writeln!(text, "\nstyles: {}", styles.join(", ")).expect("writing to a String cannot fail");
-    for option in style_options {
+    style_option_lines(text, style_options);
+    if !problems.is_empty() {
+        writeln!(
+            text,
+            "\n{} problem(s) in the configuration, left out:",
+            problems.len()
+        )
+        .expect("writing to a String cannot fail");
+        for problem in problems {
+            writeln!(text, "  {problem}").expect("writing to a String cannot fail");
+        }
+    }
+}
+
+/// Appends a line to `text` for each of a style's `options`: its name and
+/// choices, `*` marking the one chosen.
+fn style_option_lines(text: &mut String, options: &[vaht_ipc::StyleOptionChoice]) {
+    for option in options {
         let choices: Vec<String> = option
             .choices
             .iter()
@@ -300,17 +318,6 @@ fn config_files_lines(
             .collect();
         writeln!(text, "style option {}: {}", option.name, choices.join(", "))
             .expect("writing to a String cannot fail");
-    }
-    if !problems.is_empty() {
-        writeln!(
-            text,
-            "\n{} problem(s) in the configuration, left out:",
-            problems.len()
-        )
-        .expect("writing to a String cannot fail");
-        for problem in problems {
-            writeln!(text, "  {problem}").expect("writing to a String cannot fail");
-        }
     }
 }
 

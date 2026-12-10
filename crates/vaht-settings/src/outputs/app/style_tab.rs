@@ -1,0 +1,241 @@
+//! The Style tab: where a change goes, the workspace chosen, and side by side
+//! the Default style and the selected output's, each with its style and the
+//! options that style offers, or which it shows without its own.
+
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+
+use eframe::egui::{self, Ui};
+use vaht_ipc::{ConfigEdit, Look, LookChoice, Scope, StyleOptionChoice};
+use vaht_settings_model::outputs::Part;
+use vaht_settings_model::outputs::look_changes::{self, LookChange};
+use vaht_settings_model::outputs::scoped::{self, ColumnState, ScopeColumns};
+
+use super::OutputsApp;
+use super::scoped::COLUMNS_SPACE;
+use crate::outputs::link::{Command, Link};
+
+/// The room between the options' groups, in points.
+const GROUP_SPACE: f32 = 4.0;
+
+/// The options of each style vaht has said, by the style's name; a style
+/// asked about and not yet answered has none.
+#[derive(Debug, Default)]
+pub(super) struct StyleOptionsKnown {
+    /// The options, or why the style cannot be read.
+    by_style: HashMap<String, Option<Result<Vec<StyleOptionChoice>, String>>>,
+}
+
+impl StyleOptionsKnown {
+    /// Takes what vaht said of the options of `style`.
+    pub(super) fn read(&mut self, style: String, options: Result<Vec<StyleOptionChoice>, String>) {
+        self.by_style.insert(style, Some(options));
+    }
+}
+
+impl<L: Link> OutputsApp<L> {
+    /// Draws the Style tab.
+    pub(super) fn style_tab(&mut self, ui: &mut Ui) {
+        self.target_note(ui, Part::Style);
+        let look = self.window.shown_look();
+        self.workspace_row(ui, &scoped::workspaces_with_own(&look));
+        let columns = ScopeColumns::of(self.output.as_deref(), self.scoped_workspace);
+        ui.add_space(COLUMNS_SPACE);
+        ui.columns(2, |halves| {
+            for (half, scope) in halves.iter_mut().zip(columns.scopes()) {
+                self.style_column(half, scope, &look);
+            }
+        });
+        self.also_set_row(ui, &columns.also_set(&look));
+    }
+
+    /// Makes `edits` to the look shown: into the profile not in use, which
+    /// the window keeps, or by vaht.
+    fn edit_look(&mut self, edits: Vec<ConfigEdit>) {
+        match self.window.edit_look(edits) {
+            Ok(edits) if edits.is_empty() => {}
+            Ok(edits) => self.send(Command::EditSettings(edits)),
+            Err(why) => self.problem = Some(why),
+        }
+    }
+
+    /// Draws the look of `scope` in `look`: its name, whether it has its own
+    /// or which it shows, its style and that style's options.
+    fn style_column(&mut self, ui: &mut Ui, scope: &Scope, look: &Look) {
+        ui.push_id(scoped::scope_name(scope), |ui| {
+            ui.strong(scoped::scope_name(scope));
+            let state = scoped::column_state(look, scope);
+            let connector = scope.output.as_deref().unwrap_or_default();
+            let (_, shown) = look.shown_on(connector, scope.workspace);
+            if *scope != Scope::default() {
+                let had_own = state == ColumnState::Own;
+                let mut is_own = had_own;
+                ui.checkbox(&mut is_own, "Own style");
+                if is_own != had_own {
+                    let edits = if is_own {
+                        look_changes::give(scope, &shown, look)
+                    } else {
+                        look_changes::take_away(scope, look)
+                    };
+                    self.edit_look(edits);
+                }
+            }
+            if let ColumnState::FallsBack(found) = &state {
+                ui.weak(format!("Shows {}.", scoped::scope_name(found)));
+            }
+            let mut changes = Vec::new();
+            ui.add_enabled_ui(state == ColumnState::Own, |ui| {
+                changes.extend(self.style_list(ui, &shown));
+                changes.extend(self.options_list(ui, &shown));
+            });
+            for change in changes {
+                self.edit_look(look_changes::edits(scope, &change));
+            }
+        });
+    }
+
+    /// Draws the list of styles to choose from, `shown` naming the one
+    /// chosen, and returns the change if another is chosen.
+    fn style_list(&self, ui: &mut Ui, shown: &LookChoice) -> Option<LookChange> {
+        let now = shown.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE);
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            let label = ui.label("Style:");
+            egui::ComboBox::from_id_salt("style")
+                .selected_text(now)
+                .show_ui(ui, |ui| {
+                    for style in &self.styles {
+                        if ui.selectable_label(style == now, style).clicked() && style != now {
+                            picked = Some(style.clone());
+                        }
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+        });
+        picked.map(LookChange::Style)
+    }
+
+    /// Returns the options of the style `shown` names, as it chooses them;
+    /// none until vaht says, which it is asked to.
+    fn options_of(&mut self, shown: &LookChoice) -> Option<Result<Vec<StyleOptionChoice>, String>> {
+        let style = shown
+            .style
+            .clone()
+            .unwrap_or_else(|| LookChoice::DEFAULT_STYLE.to_owned());
+        match self.style_options.by_style.get(&style) {
+            Some(Some(known)) => Some(
+                known
+                    .as_ref()
+                    .map(|options| look_changes::as_chosen(options, shown))
+                    .map_err(Clone::clone),
+            ),
+            Some(None) => None,
+            None => {
+                self.style_options.by_style.insert(style.clone(), None);
+                self.link.send(Command::StyleOptions(style));
+                None
+            }
+        }
+    }
+
+    /// Draws a list for each option of the style `shown` names, under its
+    /// group's heading, and the button that puts them all back; returns the
+    /// change made, if one is.
+    fn options_list(&mut self, ui: &mut Ui, shown: &LookChoice) -> Option<LookChange> {
+        let options = match self.options_of(shown) {
+            None => {
+                ui.weak("Reading the style's options...");
+                return None;
+            }
+            Some(Err(why)) => {
+                ui.colored_label(ui.visuals().error_fg_color, why);
+                return None;
+            }
+            Some(Ok(options)) if options.is_empty() => {
+                ui.weak("The style has no options.");
+                return None;
+            }
+            Some(Ok(options)) => options,
+        };
+        let mut change = None;
+        let is_changed = options.iter().any(|option| option.chosen != option.default);
+        // In a row, as wide as its words: a column stretches what it holds.
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(is_changed, egui::Button::new("Reset all to defaults"))
+                .clicked()
+            {
+                change = Some(LookChange::ResetOptions);
+            }
+        });
+        // A heading where the options' group changes: the options are in the
+        // order the style gives, so a group's are together.
+        let mut shown_group: Option<Option<&str>> = None;
+        for option in &options {
+            if shown_group != Some(option.group.as_deref()) {
+                shown_group = Some(option.group.as_deref());
+                ui.add_space(GROUP_SPACE);
+                ui.strong(option.group.as_deref().unwrap_or("General"));
+            }
+            if let Some(choice) = Self::option_list(ui, option) {
+                change = Some(LookChange::Option {
+                    choice: (choice != option.default).then_some(choice),
+                    name: option.name.clone(),
+                });
+            }
+        }
+        change
+    }
+
+    /// Draws the list of `option`'s choices: the default first, a line below
+    /// it, then the choices in no group, then each group under its heading.
+    /// Returns the choice picked, if another is.
+    fn option_list(ui: &mut Ui, option: &StyleOptionChoice) -> Option<String> {
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            let label = ui.label(option.label.as_deref().unwrap_or(&option.name));
+            let combo = egui::ComboBox::from_id_salt(("style-option", &option.name))
+                .selected_text(vaht_ipc::choice_title(&option.chosen))
+                .show_ui(ui, |ui| {
+                    let mut ungrouped = Vec::new();
+                    let mut headed: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+                    for choice in &option.choices {
+                        match option.groups.get(choice) {
+                            Some(group) if *choice != option.default => {
+                                headed.entry(group).or_default().push(choice);
+                            }
+                            _ => ungrouped.push(choice),
+                        }
+                    }
+                    let mut draw = |ui: &mut Ui, choice: &String| {
+                        if ui
+                            .selectable_label(
+                                *choice == option.chosen,
+                                vaht_ipc::choice_title(choice),
+                            )
+                            .clicked()
+                            && *choice != option.chosen
+                        {
+                            picked = Some(choice.clone());
+                        }
+                    };
+                    for (index, choice) in ungrouped.into_iter().enumerate() {
+                        if index == 1 {
+                            ui.separator();
+                        }
+                        draw(ui, choice);
+                    }
+                    for (group, choices) in headed {
+                        ui.separator();
+                        ui.weak(group);
+                        for choice in choices {
+                            draw(ui, choice);
+                        }
+                    }
+                });
+            combo.response.labelled_by(label.id);
+        });
+        picked
+    }
+}

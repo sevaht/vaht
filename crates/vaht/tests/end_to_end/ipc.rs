@@ -514,8 +514,6 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
         styles,
         style_options,
         problems,
-        outputs,
-        looks,
     } = config(&vaht, &["files"])
     else {
         panic!("not a file list");
@@ -566,8 +564,6 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
         ],
         "the built-in style's options"
     );
-    assert_eq!(outputs, ["HEADLESS-1"], "the connected outputs");
-    assert_eq!(looks, [], "no choice for a workspace or output");
     assert_eq!(style_options[2].name, "palette");
     assert_eq!(style_options[2].chosen, "graphite");
     assert_eq!(

@@ -16,10 +16,6 @@ use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
 
-mod look;
-
-use self::look::LookChooser;
-
 /// The size the settings window opens at, in points: wide enough for a page
 /// of settings beside the list of pages.
 const WINDOW_SIZE: [f32; 2] = [900.0, 650.0];
@@ -60,8 +56,6 @@ pub struct SettingsApp<L: Link> {
     problems: Vec<String>,
     /// The names there are of each list a setting may name (`styles`).
     names: HashMap<String, Vec<String>>,
-    /// Which output the style is chosen for, and its options.
-    look: LookChooser,
 }
 
 impl SettingsApp<VahtLink> {
@@ -108,7 +102,6 @@ impl<L: Link> SettingsApp<L> {
             status: Status::Loading,
             problems: Vec::new(),
             names: HashMap::new(),
-            look: LookChooser::default(),
         }
     }
 
@@ -129,14 +122,12 @@ impl<L: Link> SettingsApp<L> {
                     defaults,
                     changed,
                     styles,
-                    offers,
                     problems,
                 } => {
                     if let Some(editor) = &mut self.editor {
                         editor.read(value, defaults, &changed);
                     }
                     self.names.insert("styles".to_owned(), styles);
-                    self.look.read(*offers);
                     self.problems = problems;
                     self.pending.clear();
                     if !matches!(self.status, Status::Refused(_) | Status::Disconnected(_)) {
@@ -272,9 +263,7 @@ impl<L: Link> SettingsApp<L> {
             if !editor.is_shown(setting)
                 || ["style_options", "workspace_styles", "outputs"].contains(&key.as_str())
             {
-                // Chosen beside the style: its options from the lists it
-                // offers, and an output's or workspace's own look by choosing
-                // it.
+                // Chosen with the style, in the Outputs window.
                 continue;
             }
             // Settings the schema groups are shown under a heading each.
@@ -290,17 +279,16 @@ impl<L: Link> SettingsApp<L> {
                 self.scopes(ui, editor, setting, edits);
                 continue;
             }
-            let is_style = key == "style";
-            let of_output;
-            let setting = if is_style {
-                if !self.look.output_rows(ui, editor, edits) {
-                    continue;
-                }
-                of_output = self.look.style_setting(setting);
-                &of_output
-            } else {
-                setting
-            };
+            if key == "style" {
+                // Chosen in the window that shows the outputs, for each
+                // output and workspace.
+                self.outputs_pointer(
+                    ui,
+                    "The style is chosen in the Outputs window.",
+                    "Choose the style of each output and workspace",
+                );
+                continue;
+            }
             let value = match self.pending.get(&setting.path) {
                 Some(pending) => pending
                     .as_ref()
@@ -331,10 +319,6 @@ impl<L: Link> SettingsApp<L> {
                 edits.push(edit);
             }
             ui.add_space(4.0);
-            // The style's own options come right under the style that has them.
-            if is_style {
-                self.look.options_section(ui, edits);
-            }
         }
         for inner in &section.sections {
             if !editor.has_shown_settings(inner) {
@@ -365,11 +349,21 @@ impl<L: Link> SettingsApp<L> {
         ui.add_space(8.0);
         ui.strong(label);
         ui.separator();
+        self.outputs_pointer(
+            ui,
+            "The wallpaper is chosen in the Outputs window.",
+            "Choose the wallpaper of each output and workspace",
+        );
+    }
+
+    /// Draws `says`, where a setting is chosen, with the button that opens
+    /// the Outputs window, `hover` saying what it is for.
+    fn outputs_pointer(&self, ui: &mut Ui, says: &str, hover: &str) {
         ui.horizontal_wrapped(|ui| {
-            ui.label("The wallpaper is chosen in the Outputs window.");
+            ui.label(says);
             if ui
                 .button("Outputs window...")
-                .on_hover_text("Choose the wallpaper of each output and workspace")
+                .on_hover_text(hover)
                 .clicked()
             {
                 self.link.send(Command::Run("outputs-window".to_owned()));
@@ -501,10 +495,7 @@ mod tests {
     use egui_kittest::kittest::Queryable as _;
     use serde_json::json;
 
-    use vaht_ipc::StyleOptionChoice;
-
     use super::*;
-    use crate::link::StyleOffers;
 
     /// A line to a pretend vaht: what the window sends is kept, and what it
     /// is to be told is handed over.
@@ -560,7 +551,6 @@ mod tests {
                 defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
                 changed: Vec::new(),
                 styles: Vec::new(),
-            offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -597,7 +587,6 @@ mod tests {
                 defaults: json!({}),
                 changed: Vec::new(),
                 styles: Vec::new(),
-                offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -609,6 +598,31 @@ mod tests {
             "not among the settings"
         );
         harness.get_by_label("The wallpaper is chosen in the Outputs window.");
+        harness.get_by_label("Outputs window...").click();
+        harness.run();
+        assert_eq!(
+            *link.sent.borrow(),
+            [Command::Run("outputs-window".to_owned())]
+        );
+    }
+
+    #[test]
+    fn the_style_is_chosen_in_the_outputs_window_opened_from_the_settings() {
+        let mut with_style = schema();
+        with_style["properties"]["style"] = json!({
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "x-vaht-names": "styles",
+        });
+        let (mut app, link) = named_window(with_style, json!({ "style": null }), &["default"]);
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        assert!(
+            harness
+                .query_by_role(egui::accesskit::Role::ComboBox)
+                .is_none(),
+            "no list of styles"
+        );
+        harness.get_by_label("The style is chosen in the Outputs window.");
         harness.get_by_label("Outputs window...").click();
         harness.run();
         assert_eq!(
@@ -663,7 +677,6 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
-            offers: Box::default(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -689,7 +702,6 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: vec![vec!["focus".to_owned(), "model".to_owned()]],
             styles: Vec::new(),
-            offers: Box::default(),
                 problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
@@ -755,7 +767,6 @@ mod tests {
                 defaults: json!({ "rows": 1 }),
                 changed: Vec::new(),
                 styles: Vec::new(),
-                offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -784,7 +795,6 @@ mod tests {
                 value,
                 changed: Vec::new(),
                 styles: Vec::new(),
-                offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -973,7 +983,6 @@ mod tests {
             defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
             changed: Vec::new(),
             styles: Vec::new(),
-            offers: Box::default(),
             problems: vec![
                 "settings.toml: taskbar.windows: unknown field (using the default)".to_owned(),
             ],
@@ -1013,7 +1022,6 @@ mod tests {
                 value,
                 changed: Vec::new(),
                 styles: names(styles),
-                offers: Box::default(),
                 problems: Vec::new(),
             },
         ]);
@@ -1025,13 +1033,14 @@ mod tests {
         let schema = json!({
             "type": "object",
             "properties": {
-                "style": {
+                "menu_style": {
                     "anyOf": [{ "type": "string" }, { "type": "null" }],
                     "x-vaht-names": "styles",
                 },
             },
         });
-        let (mut app, link) = named_window(schema, json!({ "style": null }), &["default", "nord"]);
+        let (mut app, link) =
+            named_window(schema, json!({ "menu_style": null }), &["default", "nord"]);
         let mut harness = harness_of(&mut app);
         harness.run();
         harness.get_by_role(egui::accesskit::Role::ComboBox).click();
@@ -1041,268 +1050,10 @@ mod tests {
         assert_eq!(
             edits_sent(&link),
             [ConfigEdit::Set {
-                path: ConfigPath::parse("style").expect("a key"),
+                path: ConfigPath::parse("menu_style").expect("a key"),
                 value: json!("nord"),
             }],
             "no Set box: choosing from the list sets it"
-        );
-    }
-
-    /// A window told a style with a `scheme` option (the default is
-    /// `graphite`; `blue` is in effect) and a `size` option.
-    fn styled_window() -> (SettingsApp<FakeLink>, FakeLink) {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "style": {
-                    "anyOf": [{ "type": "string" }, { "type": "null" }],
-                    "x-vaht-names": "styles",
-                },
-                "style_options": {
-                    "type": "object",
-                    "additionalProperties": { "type": "string" },
-                },
-            },
-        });
-        let link = FakeLink::default();
-        link.to_tell.borrow_mut().extend([
-            Update::Schema(schema),
-            Update::Reading {
-                defaults: json!({ "style": null, "style_options": {} }),
-                value: json!({ "style": null, "style_options": { "scheme": "blue" } }),
-                changed: Vec::new(),
-                styles: vec!["default".to_owned()],
-                offers: Box::new(StyleOffers {
-                    common: vec![
-                        StyleOptionChoice {
-                            name: "scheme".to_owned(),
-                            label: Some("Color scheme".to_owned()),
-                            checkbox: None,
-                            group: None,
-                            default: "graphite".to_owned(),
-                            chosen: "blue".to_owned(),
-                            choices: vec![
-                                "graphite".to_owned(),
-                                "blue".to_owned(),
-                                "red".to_owned(),
-                            ],
-                            groups: [("blue".to_owned(), "Blues".to_owned())].into(),
-                        },
-                        StyleOptionChoice {
-                            name: "size".to_owned(),
-                            label: None,
-                            checkbox: None,
-                            group: None,
-                            default: "medium".to_owned(),
-                            chosen: "medium".to_owned(),
-                            choices: vec!["medium".to_owned(), "large".to_owned()],
-                            groups: std::collections::BTreeMap::new(),
-                        },
-                    ],
-                    ..StyleOffers::default()
-                }),
-                problems: Vec::new(),
-            },
-        ]);
-        (SettingsApp::new(link.clone()), link)
-    }
-
-    #[test]
-    fn the_choices_a_style_offers_are_chosen_under_style_options() {
-        let (mut app, link) = styled_window();
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness.get_by_label("Style options").click();
-        harness.run();
-        harness.get_by_label("Color scheme");
-        harness.get_by_label("size");
-        harness
-            .get_all_by_role(egui::accesskit::Role::ComboBox)
-            .nth(1) // the style's own list is the first
-            .expect("a list for the first option")
-            .click();
-        harness.run();
-        harness.get_by_label("Blues");
-        harness.get_by_label("red").click();
-        harness.run();
-        assert_eq!(
-            edits_sent(&link),
-            [ConfigEdit::Set {
-                path: ConfigPath::parse("style_options.scheme").expect("a key"),
-                value: json!("red"),
-            }]
-        );
-    }
-
-    #[test]
-    fn one_button_puts_every_option_back_to_its_default() {
-        let (mut app, link) = styled_window();
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness.get_by_label("Style options").click();
-        harness.run();
-        harness.get_by_label("Reset all to defaults").click();
-        harness.run();
-        assert_eq!(
-            edits_sent(&link),
-            [ConfigEdit::Unset {
-                path: ConfigPath::parse("style_options").expect("a key"),
-            }]
-        );
-        assert!(
-            egui_kittest::kittest::NodeT::accesskit_node(
-                &harness.get_by_label("Reset all to defaults")
-            )
-            .is_disabled(),
-            "nothing is left to reset"
-        );
-    }
-
-    #[test]
-    fn choosing_an_options_default_puts_the_setting_back() {
-        let (mut app, link) = styled_window();
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness.get_by_label("Style options").click();
-        harness.run();
-        harness
-            .get_all_by_role(egui::accesskit::Role::ComboBox)
-            .nth(1) // the style's own list is the first
-            .expect("a list for the first option")
-            .click();
-        harness.run();
-        harness.get_by_label("graphite").click();
-        harness.run();
-        assert_eq!(
-            edits_sent(&link),
-            [ConfigEdit::Unset {
-                path: ConfigPath::parse("style_options.scheme").expect("a key"),
-            }],
-            "no line is kept for the default"
-        );
-    }
-
-    /// Returns a window on a style setting, two outputs connected, whose
-    /// settings say `value`.
-    fn two_output_window(value: Value) -> (SettingsApp<FakeLink>, FakeLink) {
-        let link = FakeLink::default();
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "style": { "type": ["string", "null"], "x-vaht-names": "styles" },
-                "outputs": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "object",
-                        "properties": { "style": { "type": ["string", "null"] } },
-                    },
-                },
-            },
-        });
-        link.to_tell.borrow_mut().extend([
-            Update::Schema(schema),
-            Update::Reading {
-                value,
-                defaults: json!({}),
-                changed: Vec::new(),
-                styles: vec!["default".to_owned(), "dark".to_owned()],
-                offers: Box::new(StyleOffers {
-                    connected: vec!["DP-1".to_owned(), "DP-2".to_owned()],
-                    ..StyleOffers::default()
-                }),
-                problems: Vec::new(),
-            },
-        ]);
-        (SettingsApp::new(link.clone()), link)
-    }
-
-    /// Chooses the output `connector` in the "Style for" list.
-    fn choose_output(harness: &mut Harness<'_>, connector: &str) {
-        harness.get_by_label("Style for").click();
-        harness.run();
-        harness.get_by_label(connector).click();
-        harness.run();
-    }
-
-    #[test]
-    fn an_output_is_given_a_look_of_its_own_copied_from_all_outputs() {
-        let (mut app, link) = two_output_window(json!({ "style": "dark" }));
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        choose_output(&mut harness, "DP-2");
-        harness.get_by_label("It has the style it would without one.");
-        harness.get_by_label("A look of its own").click();
-        harness.run();
-        assert_eq!(
-            edits_sent(&link),
-            [ConfigEdit::Set {
-                path: ConfigPath::parse("outputs.DP-2").expect("a key"),
-                value: json!({ "style": "dark" }),
-            }]
-        );
-    }
-
-    #[test]
-    fn unticking_an_outputs_own_look_takes_it_away() {
-        let own = json!({ "outputs": { "DP-2": { "style": "dark" } } });
-        let (mut app, link) = two_output_window(own);
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        choose_output(&mut harness, "DP-2");
-        harness.get_by_label("A look of its own").click();
-        harness.run();
-        assert_eq!(
-            edits_sent(&link),
-            [ConfigEdit::Unset {
-                path: ConfigPath::parse("outputs.DP-2").expect("a key"),
-            }]
-        );
-    }
-
-    #[test]
-    fn a_workspace_is_given_a_look_of_its_own() {
-        let (mut app, link) = two_output_window(json!({
-            "style": "dark",
-            "workspaces": { "names": ["1", "Games"] },
-        }));
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness.get_by_label("on").click();
-        harness.run();
-        harness.get_by_label("Workspace 2 (Games)").click();
-        harness.run();
-        harness.get_by_label("A look of its own").click();
-        harness.run();
-        assert_eq!(
-            edits_sent(&link),
-            [ConfigEdit::Set {
-                path: ConfigPath::parse("workspace_styles.2").expect("a key"),
-                value: json!({ "style": "dark" }),
-            }]
-        );
-    }
-
-    #[test]
-    fn an_outputs_usual_look_is_changed_without_losing_its_workspaces() {
-        let own = json!({ "outputs": { "DP-2": {
-            "style": "dark",
-            "workspaces": { "2": { "style": "dark" } },
-        } } });
-        let (mut app, link) = two_output_window(own);
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        choose_output(&mut harness, "DP-2");
-        harness.get_by_label("A look of its own").click();
-        harness.run();
-        let unset = |key: &str| ConfigEdit::Unset {
-            path: ConfigPath::parse(key).expect("a key"),
-        };
-        assert_eq!(
-            edits_sent(&link),
-            [
-                unset("outputs.DP-2.style"),
-                unset("outputs.DP-2.style_options")
-            ]
         );
     }
 }

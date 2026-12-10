@@ -2,14 +2,14 @@
 
 use vaht_ipc::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, OutputTransform, Reply, Request, ScopedStyleOptions, StyleOptionChoice,
-    WindowDescription, WorkspaceDescription,
+    OutputDescription, OutputTransform, Reply, Request, StyleOptionChoice, WindowDescription,
+    WorkspaceDescription,
 };
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use smithay::output::Mode;
-use smithay::output::Output;
 
 use super::{Answer, IpcClient, IpcResponder, IpcServer};
 use vaht_ui::Style;
@@ -200,22 +200,20 @@ impl Compositor {
             directory: directory.display().to_string(),
             styles: StyleFile::available(directory),
             style_options: self.style_option_choices(self.config.style()),
-            outputs: self.outputs.iter().map(Output::name).collect(),
-            looks: self
-                .config
-                .settings
-                .whole_look()
-                .choices()
-                .skip(1)
-                .map(|(scope, _)| {
-                    let style = self.config.looks.of_scope(&scope);
-                    ScopedStyleOptions {
-                        style_options: self.style_option_choices(style),
-                        scope,
-                    }
-                })
-                .collect(),
             problems: self.config_problem_texts(),
+        }
+    }
+
+    /// Returns the options the style `name` declares with `choices` made, or
+    /// why it cannot be read.
+    fn style_options_of(&self, name: &str, choices: &BTreeMap<String, String>) -> Reply {
+        match StyleFile::load(self.config_state.source.directory(), name, choices) {
+            Ok(style) => Reply::StyleOptions {
+                style_options: self.style_option_choices(&style),
+            },
+            Err(error) => Reply::Error {
+                message: format!("the style {name} cannot be read: {error}"),
+            },
         }
     }
 
@@ -266,6 +264,7 @@ impl Compositor {
                 current_look: self.config.settings.whole_look(),
                 current_wallpaper: Box::new(self.config.settings.wallpaper.clone()),
                 general_wallpaper: Box::new(self.general_wallpaper()),
+                general_look: Box::new(self.general_look()),
             },
             Request::ApplyProfile {
                 name,
@@ -309,6 +308,10 @@ impl Compositor {
             }
             Request::StallRender { milliseconds } => self.stall_render(milliseconds),
             Request::ConfigFiles {} => self.config_files(),
+            Request::StyleOptions {
+                style,
+                style_options,
+            } => self.style_options_of(&style, &style_options),
             Request::ConfigSchema { file } => match schema::schema_of(file) {
                 Some(schema) => Reply::ConfigSchema { schema },
                 None => Self::undescribed(file),

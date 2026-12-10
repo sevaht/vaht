@@ -11,7 +11,8 @@
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
 //! whole of each list it subscribed to, at once and whenever it changes.
 
-use crate::Scope;
+use std::collections::BTreeMap;
+
 use crate::{
     Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, Wallpapers,
 };
@@ -110,6 +111,15 @@ pub enum Request {
     /// Which configuration files can be read, and whether each has changes
     /// not written yet, with the styles available.
     ConfigFiles {},
+    /// The options `style` declares, each with the choice in effect when
+    /// `style_options` are chosen: a style need not be in use.
+    StyleOptions {
+        /// The style: `styles/<name>.toml`.
+        style: String,
+        /// The choices made of its options.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        style_options: BTreeMap<String, String>,
+    },
     /// What `file` holds, described as JSON Schema (draft 2020-12): every
     /// key with its type, documentation, default and range, and vaht's own
     /// `x-vaht-*` hints.
@@ -225,8 +235,6 @@ impl Event {
                 directory: String::new(),
                 styles: Vec::new(),
                 style_options: Vec::new(),
-                outputs: Vec::new(),
-                looks: Vec::new(),
                 problems,
             },
         }
@@ -317,15 +325,6 @@ pub struct ConfigFileStatus {
     pub state: ConfigState,
 }
 
-/// The style options a choice of look offers, for [`Reply::ConfigFiles`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ScopedStyleOptions {
-    /// What the choice is for.
-    pub scope: Scope,
-    /// The options of its style, each with the choice in effect there.
-    pub style_options: Vec<StyleOptionChoice>,
-}
-
 /// An option the style in use declares (02 §10.5), with the choice in effect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -350,8 +349,8 @@ pub struct StyleOptionChoice {
     pub choices: Vec<String>,
     /// The group a choice says it is in, by choice: a list of many choices
     /// may show them under these headings.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub groups: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub groups: BTreeMap<String, String>,
 }
 
 /// What vaht answers a request with.
@@ -415,6 +414,10 @@ pub enum Reply {
         /// use: what an output profile without its own shows.
         #[serde(default)]
         general_wallpaper: Box<Wallpapers>,
+        /// The look the settings say, without that of the profile in use:
+        /// what an output profile without its own has.
+        #[serde(default)]
+        general_look: Box<Look>,
     },
     /// The words that could finish a command, for [`Request::Complete`].
     Completions {
@@ -425,6 +428,11 @@ pub enum Reply {
     LogFilter {
         /// The filter now in effect, in `RUST_LOG` form.
         directives: String,
+    },
+    /// The options of a style, for [`Request::StyleOptions`].
+    StyleOptions {
+        /// Each option, in the order the style gives.
+        style_options: Vec<StyleOptionChoice>,
     },
     /// The files that can be read and the styles, for
     /// [`Request::ConfigFiles`].
@@ -441,13 +449,6 @@ pub enum Reply {
         /// effect; empty for a style with none.
         #[serde(default)]
         style_options: Vec<StyleOptionChoice>,
-        /// The connectors of the connected outputs.
-        #[serde(default)]
-        outputs: Vec<String>,
-        /// The options of each choice of look made for a workspace or an
-        /// output.
-        #[serde(default)]
-        looks: Vec<ScopedStyleOptions>,
         /// What vaht could not use of the configuration files and left out,
         /// a sentence each; empty when all of it is in effect.
         problems: Vec<String>,

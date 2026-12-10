@@ -544,3 +544,41 @@ fn set_style_can_name_the_output_it_is_for() {
     assert!(saved.contains("HEADLESS-1"), "{saved}");
     assert!(!saved.starts_with("style ="), "not every output's: {saved}");
 }
+
+#[test]
+fn the_options_of_a_style_not_in_use_are_told_with_the_choices_asked_about() {
+    let vaht =
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("styles/mine.toml", OPTIONAL)]);
+    let ask = |request: &vaht_ipc::Request| {
+        vaht_ipc::Client::connect(&vaht.ipc_socket())
+            .expect("connects")
+            .request(request)
+            .expect("a reply")
+    };
+    let reply = ask(&vaht_ipc::Request::StyleOptions {
+        style: "mine".to_owned(),
+        style_options: [("scheme".to_owned(), "cyan".to_owned())].into(),
+    });
+    let vaht_ipc::Reply::StyleOptions { style_options } = reply else {
+        panic!("not style options: {reply:?}");
+    };
+    let told: Vec<(&str, &str, &str)> = style_options
+        .iter()
+        .map(|option| {
+            (
+                option.name.as_str(),
+                option.default.as_str(),
+                option.chosen.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(told, [("scheme", "magenta", "cyan")]);
+    let missing = ask(&vaht_ipc::Request::StyleOptions {
+        style: "nowhere".to_owned(),
+        style_options: [].into(),
+    });
+    assert!(
+        matches!(missing, vaht_ipc::Reply::Error { .. }),
+        "{missing:?}"
+    );
+}

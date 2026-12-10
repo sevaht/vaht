@@ -1076,9 +1076,16 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   or later in the cycle. Under it, the outputs are drawn to scale, each with
   its wallpaper painted small (as vaht paints it, so a fit or a gradient looks
   as it will), to be clicked to select and dragged into place (each against
-  another, none over another). Three tabs follow, for the output selected:
+  another, none over another). Four tabs follow, for the output selected:
   - **Output:** on or off, mode, scale, rotation, position and the primary
     place.
+  - **Style:** as the Wallpaper tab, for the look: the "Workspace" list, then
+    **Default** and the selected output's side by side, each with a "Style"
+    list (the styles there are) and a list for each option that style
+    declares, under its group's heading, with **Reset all to defaults**. A
+    column without a look of its own says which it shows; its "Own style"
+    gives it a copy. Choosing another style drops the last one's choices of
+    options. The picture marks the outputs with a look of their own.
   - **Wallpaper:** a "Workspace" list (all workspaces, or one; those with
     wallpapers of their own say so), then two columns side by side: **Default**,
     what every output without its own shows, and the selected output's, each
@@ -1107,10 +1114,11 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     one). Then what it carries of the style and the wallpaper: a line for
     each choice, its scope first ("Default: sky.png, fill, on ■ #1a1a1a",
     "DP-2 on workspace 2: dark (accent blue)"), colors painted as small
-    squares beside their names. Neither carried, it says so, with **Carry the
-    current style** or **Carry the wallpapers shown**; carried, the style has
-    **Update to current style** and **Remove style**, and the wallpaper
-    **Remove wallpaper** (it is changed on the Wallpaper tab).
+    squares beside their names. One not carried says so, with **Carry the
+    style shown** or **Carry the wallpapers shown**; one carried has
+    **Remove style** or **Remove wallpaper**, and is changed on its tab. The
+    Style and Wallpaper tabs say the same of the profile, with **Give "name"
+    its own style** (or wallpaper).
 
   The profile in use (or "Current outputs") is edited live: **Apply layout**
   tries an arrangement, and vaht goes back after 15 seconds unless told to
@@ -1138,9 +1146,11 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 - **Over IPC (built).** `profiles` describes them, each with its `layout`
   (every entry of its `outputs` with the connected output it matches, if one
   does, then each connected output it turns off), and the look and wallpapers
-  the outputs have now (`current_look`, `current_wallpaper`) and the
-  wallpapers the settings say beneath the profile in use's
-  (`general_wallpaper`); `apply-profile` and `arrange-outputs` take
+  the outputs have now (`current_look`, `current_wallpaper`) and the look
+  and wallpapers the settings say beneath the profile in use's
+  (`general_look`, `general_wallpaper`); `style-options` tells the options
+  of any style, with the choices asked about, so a style not in use can be
+  offered; `apply-profile` and `arrange-outputs` take
   `revert_after_seconds`, kept with `keep-outputs` and gone back from with
   `revert-outputs` (outputs coming or going, or a new `outputs.toml`, end the
   wait); `edit-profiles` saves, renames, reorders and deletes them. A `save`
@@ -1492,17 +1502,16 @@ Unticking the output takes away all its choices; unticking the workspace, the
 one shown. Like any menu choice, these are changes in place until
 `save-settings`.
 
-The settings window has "Style for" above the style, in the same cases: an
-output (or "All outputs") "on" a workspace (or "All workspaces"). For either
-chosen, "A look of its own" gives or takes one; the style and Style options
-below are then that choice's.
+The settings window does not choose the style: it says it is chosen in the
+Outputs window, whose Style tab chooses it for every output and workspace, or
+for one of either, with the style's options.
 
 An output profile may carry a look: `look`, with the keys `style`,
 `style_options`, `workspace_styles` and `outputs`, which together replace all
 four of the settings' while that profile is in use. A profile without one changes nothing.
-Style changes made while such a profile is in use (menu, settings window,
+Style changes made while such a profile is in use (menu, Outputs window,
 `set-setting`) last until it is left: `save-settings` does not write them, and
-only the Outputs window's **Update to current** keeps them, in the profile.
+only saving the profile in the Outputs window keeps them, in the profile.
 Going back from a tried profile takes its look back too.
 
 A profile may likewise carry `wallpaper`, written as `[wallpaper]` is, which
@@ -1587,12 +1596,12 @@ height = "$bar"                    # `$name` inside text is the variable's text
   list, a submenu of choices for each option of the style in use, the one in
   effect checked, which leaves the menus open as `styles` does) change it in
   place until `save-settings`. `vaht config files` lists each option's choices,
-  the one in effect marked `*`, and the settings window's `ConfigFiles` reply
-  carries them (`style_options`). A choice is listed with the default first and
+  the one in effect marked `*`, and the `ConfigFiles` reply carries them
+  (`style_options`). A choice is listed with the default first and
   a line under it, as the styles are. `unset-setting style_options` puts every
   option back to its default at once: the first item of the `style-options` list
-  ("Reset all to defaults") and the button in the settings window's collapsible Style options section (under the Style setting, shown only when the style has options)
-  window do it.
+  ("Reset all to defaults") and the button of that name on the Outputs
+  window's Style tab do it.
 - A style's own choice files go in a directory of their own (`styles/<style>/
   green.toml`, named `file = "<style>/green.toml"`), not beside the style: a
   `.toml` directly in `styles/` is a style. The directories under `options/` and

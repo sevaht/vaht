@@ -1,8 +1,6 @@
 //! The Wallpaper tab: what it changes, in the Default column and the selected
 //! output's, and where the change goes.
 
-use vaht_ipc::{ConfigEdit, ConfigPath};
-
 use super::*;
 
 /// Returns a window on the Wallpaper tab, the settings' wallpapers as
@@ -11,57 +9,6 @@ fn window_on_tab(wallpaper: &serde_json::Value) -> (OutputsApp<FakeLink>, FakeLi
     let (mut app, link) = window_of(reading(wallpaper));
     app.tab = Tab::Wallpaper;
     (app, link)
-}
-
-/// Returns the changes of the settings the window sent, all of them.
-fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
-    link.sent
-        .borrow()
-        .iter()
-        .filter_map(|command| match command {
-            Command::EditSettings(edits) => Some(edits.clone()),
-            Command::Reload
-            | Command::Apply(_)
-            | Command::Arrange(_)
-            | Command::Keep
-            | Command::Revert
-            | Command::Edit(_)
-            | Command::UseSink(_)
-            | Command::SaveSettings
-            | Command::RevertSettings => None,
-        })
-        .flatten()
-        .collect()
-}
-
-/// Returns the path written as `text`.
-fn key(text: &str) -> ConfigPath {
-    ConfigPath::parse(text).expect("a key")
-}
-
-/// The two columns of the tab.
-#[derive(Debug, Clone, Copy)]
-enum Column {
-    /// Every output's.
-    Default,
-    /// The selected output's.
-    Output,
-}
-
-/// Returns the control labeled `label` in `column`.
-fn in_column<'tree>(
-    harness: &'tree Harness<'_>,
-    column: Column,
-    label: &'tree str,
-) -> egui_kittest::Node<'tree> {
-    let index = match column {
-        Column::Default => 0,
-        Column::Output => 1,
-    };
-    harness
-        .get_all_by_label(label)
-        .nth(index)
-        .unwrap_or_else(|| panic!("{label} in the {column:?} column"))
 }
 
 /// Has the output `name` selected.
@@ -226,9 +173,10 @@ fn the_settings_wallpapers_changed_are_saved_or_reverted() {
     assert!(harness.query_by_label("Not saved: wallpaper").is_none());
     link.to_tell
         .borrow_mut()
-        .push_back(Update::Reading(Box::new(Reading {
-            has_general_changes: true,
-            ..reading(&json!({}))
+        .push_back(Update::Reading(Box::new({
+            let mut changed = reading(&json!({}));
+            changed.settings.is_wallpaper_unsaved = true;
+            changed
         })));
     harness.run();
     harness.get_by_label("Not saved: wallpaper");

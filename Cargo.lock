@@ -4735,6 +4735,7 @@ name = "vaht-settings-model"
 version = "0.1.0"
 dependencies = [
  "rstest",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "vaht-ipc",

@@ -10,11 +10,12 @@ use vaht_ipc::{
     Background, Color, ConfigEdit, GradientDirection, Scope, WallpaperChoice, WallpaperFit,
     Wallpapers,
 };
+use vaht_settings_model::outputs::Part;
 use vaht_settings_model::outputs::scoped::{self, ColumnState, ScopeColumns};
 use vaht_settings_model::outputs::wallpaper_changes::{self as changes, Change};
-use vaht_settings_model::outputs::{OwnWallpaper, WallpaperTarget};
 
 use super::OutputsApp;
+use super::scoped::COLUMNS_SPACE;
 use crate::outputs::link::{Command, Link};
 
 /// The ways an image fills an output, with what the tab calls each.
@@ -158,52 +159,17 @@ impl<L: Link> OutputsApp<L> {
 
     /// Draws the Wallpaper tab.
     pub(super) fn wallpaper_tab(&mut self, ui: &mut Ui) {
-        self.wallpaper_target(ui);
+        self.target_note(ui, Part::Wallpaper);
         let wallpapers = self.window.shown_wallpapers();
         self.workspace_row(ui, &scoped::workspaces_with_own(&wallpapers));
         let columns = ScopeColumns::of(self.output.as_deref(), self.scoped_workspace);
-        ui.add_space(4.0);
+        ui.add_space(COLUMNS_SPACE);
         ui.columns(2, |halves| {
             for (half, scope) in halves.iter_mut().zip(columns.scopes()) {
                 self.wallpaper_column(half, scope, &wallpapers);
             }
         });
         self.also_set_row(ui, &columns.also_set(&wallpapers));
-    }
-
-    /// Draws where a change of wallpaper goes, and the button that gives the
-    /// profile wallpapers of its own when it has none.
-    fn wallpaper_target(&mut self, ui: &mut Ui) {
-        let Some(name) = self
-            .window
-            .selected_profile()
-            .map(|profile| profile.name.clone())
-        else {
-            ui.weak("Changes here are made to the settings' wallpapers.");
-            return;
-        };
-        match self.window.wallpaper_target() {
-            WallpaperTarget::Profile => {
-                ui.weak(format!(
-                    "Profile \"{name}\" has its own wallpapers: changes here go into it."
-                ));
-            }
-            WallpaperTarget::Settings => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.weak(format!(
-                        "Profile \"{name}\" shows the settings' wallpapers: changes here change \
-                         them for every profile without its own."
-                    ));
-                    if ui
-                        .button(format!("Give \"{name}\" its own wallpaper"))
-                        .on_hover_text("Starts it with the wallpapers shown")
-                        .clicked()
-                    {
-                        self.window.set_own_wallpaper(OwnWallpaper::AsShown);
-                    }
-                });
-            }
-        }
     }
 
     /// Draws the wallpaper of `scope` among `wallpapers`: its name, whether it

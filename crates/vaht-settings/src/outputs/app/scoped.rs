@@ -1,20 +1,103 @@
-//! What the Wallpaper tab shows around its two columns: the workspace they
-//! are for, and every other scope with a choice of its own, to go to.
+//! What the Style and Wallpaper tabs show around their two columns: where a
+//! change goes, the workspace they are for, and every other scope with a
+//! choice of its own, to go to.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{Scope, WorkspaceNumber};
-use vaht_settings_model::outputs::scoped;
+use vaht_settings_model::outputs::{Carry, ChangeTarget, Part, scoped};
 
 use super::OutputsApp;
 use crate::outputs::link::Link;
 
+/// The room above the two columns, in points.
+pub(super) const COLUMNS_SPACE: f32 = 4.0;
+
 /// What the list calls every workspace.
 const EVERY_WORKSPACE: &str = "All workspaces";
 
+/// What the window calls a part, in the words its notes need.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct PartWords {
+    /// The tab that chooses it: "Style", "Wallpaper".
+    pub(super) tab: &'static str,
+    /// What the settings have: "style", "wallpapers".
+    pub(super) plural: &'static str,
+    /// What a profile is given: "style", "wallpaper".
+    pub(super) single: &'static str,
+    /// What stands for it after a comma: "it", "them".
+    pub(super) pronoun: &'static str,
+    /// What the outputs do without a profile's own.
+    pub(super) without: &'static str,
+}
+
+impl PartWords {
+    /// Returns the words for `part`.
+    pub(super) const fn of(part: Part) -> Self {
+        match part {
+            Part::Style => Self {
+                tab: "Style",
+                plural: "style",
+                single: "style",
+                pronoun: "it",
+                without: "the outputs keep the settings' style",
+            },
+            Part::Wallpaper => Self {
+                tab: "Wallpaper",
+                plural: "wallpapers",
+                single: "wallpaper",
+                pronoun: "them",
+                without: "the outputs show the settings' wallpapers",
+            },
+        }
+    }
+}
+
 impl<L: Link> OutputsApp<L> {
+    /// Draws where a change of `part` goes, and the button that gives the
+    /// profile its own when it has none.
+    pub(super) fn target_note(&mut self, ui: &mut Ui, part: Part) {
+        let words = PartWords::of(part);
+        let Some(name) = self
+            .window
+            .selected_profile()
+            .map(|profile| profile.name.clone())
+        else {
+            ui.weak(format!(
+                "Changes here are made to the settings' {}.",
+                words.plural
+            ));
+            return;
+        };
+        match self.window.change_target(part) {
+            ChangeTarget::Profile => {
+                ui.weak(format!(
+                    "Profile \"{name}\" has its own {}: changes here go into it.",
+                    words.plural
+                ));
+            }
+            ChangeTarget::Settings => {
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(format!(
+                        "Profile \"{name}\" shows the settings' {plural}: changes here change \
+                         {pronoun} for every profile without its own.",
+                        plural = words.plural,
+                        pronoun = words.pronoun,
+                    ));
+                    if ui
+                        .button(format!("Give \"{name}\" its own {}", words.single))
+                        .on_hover_text(format!("Starts it with the {} shown", words.plural))
+                        .clicked()
+                    {
+                        self.window.set_carried(part, Carry::AsShown);
+                    }
+                });
+            }
+        }
+    }
+
     /// Draws the list of workspaces the columns are for, those in `with_own`
     /// marked as having choices of their own.
     pub(super) fn workspace_row(&mut self, ui: &mut Ui, with_own: &BTreeSet<WorkspaceNumber>) {

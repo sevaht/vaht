@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use smithay::utils::Point;
 use vaht_ipc::{
-    OutputArrangement, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers,
+    Look, OutputArrangement, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
+    Wallpapers,
 };
 
 use crate::Compositor;
@@ -251,24 +252,46 @@ impl Compositor {
     /// Returns the wallpapers the settings say, without those of the profile
     /// in use: the file with the changes made in place.
     pub(crate) fn general_wallpaper(&self) -> Wallpapers {
-        let overrides = &self.config_state.overrides;
-        if !overrides.lays_wallpaper() {
+        if !self.config_state.overrides.lays_wallpaper() {
             return self.config.settings.wallpaper.clone();
         }
-        let Ok(mut table) = self.config_state.source.settings_table() else {
-            return Wallpapers::default();
-        };
-        if let Err(message) = overrides.apply_changes_to(&mut table) {
-            tracing::warn!(message, "the settings' own wallpapers cannot be read");
-            return Wallpapers::default();
-        }
-        table
-            .remove("wallpaper")
+        self.general_part(&["wallpaper"], "wallpapers")
+            .and_then(|mut table| table.remove("wallpaper"))
             .map_or_else(|| Ok(Wallpapers::default()), toml::Value::try_into)
             .unwrap_or_else(|error| {
                 tracing::warn!(%error, "the settings' own wallpapers cannot be read");
                 Wallpapers::default()
             })
+    }
+
+    /// Returns the look the settings say, without that of the profile in
+    /// use: the file with the changes made in place.
+    pub(crate) fn general_look(&self) -> Look {
+        if !self.config_state.overrides.lays_look() {
+            return self.config.settings.whole_look();
+        }
+        self.general_part(&Look::KEYS, "look")
+            .map_or_else(
+                || Ok(Look::default()),
+                |table| toml::Value::Table(table).try_into(),
+            )
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "the settings' own look cannot be read");
+                Look::default()
+            })
+    }
+
+    /// Returns the settings' own `keys`, beneath what the profile in use lays
+    /// over them, as a table; none, said in the log as `what`, when the file
+    /// cannot be read.
+    fn general_part(&self, keys: &[&str], what: &str) -> Option<toml::Table> {
+        let mut table = self.config_state.source.settings_table().ok()?;
+        if let Err(message) = self.config_state.overrides.apply_changes_to(&mut table) {
+            tracing::warn!(message, what, "the settings' own cannot be read");
+            return None;
+        }
+        table.retain(|key, _| keys.contains(&key));
+        Some(table)
     }
 
     /// Writes the outputs as they are now as the output profile `name`,

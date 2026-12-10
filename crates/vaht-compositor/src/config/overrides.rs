@@ -189,6 +189,14 @@ impl SettingOverrides {
             .is_some_and(|layer| layer.wallpaper.is_some())
     }
 
+    /// Returns whether the profile in use lays a look of its own over the
+    /// settings'.
+    pub(crate) fn lays_look(&self) -> bool {
+        self.layer
+            .as_ref()
+            .is_some_and(|layer| layer.look.is_some())
+    }
+
     /// Makes the changes in `table`, `settings.toml`'s, without what the
     /// profile in use lays over them.
     ///

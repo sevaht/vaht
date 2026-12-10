@@ -11,6 +11,8 @@ use vaht_ipc::{
     Background, ConfigEdit, ConfigPath, Scope, WallpaperChoice, WallpaperFit, Wallpapers,
 };
 
+use super::edit_value;
+
 /// A change to a wallpaper's settings, which the person made.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
@@ -66,55 +68,10 @@ const KEY: &str = "wallpaper";
 /// Returns what is wrong if an edit is not of the wallpapers or leaves them
 /// unreadable.
 pub fn apply(wallpapers: &Wallpapers, edits: &[ConfigEdit]) -> Result<Wallpapers, String> {
-    let mut value = serde_json::to_value(wallpapers).map_err(|error| error.to_string())?;
-    for edit in edits {
-        let (path, written) = match edit {
-            ConfigEdit::Set { path, value } => (path, Some(value)),
-            ConfigEdit::Unset { path } => (path, None),
-        };
-        let Some((first, inner)) = path.parts().split_first() else {
-            return Err("an edit needs a key".to_owned());
-        };
-        if first != KEY {
-            return Err(format!("{path} is not a wallpaper's setting"));
-        }
-        set(&mut value, inner, written.cloned())?;
-    }
-    serde_json::from_value(value).map_err(|error| error.to_string())
-}
-
-/// Sets the value at `path` within `value` to `written`, or takes it away,
-/// making the tables on the way that are not there.
-fn set(
-    value: &mut serde_json::Value,
-    path: &[String],
-    written: Option<serde_json::Value>,
-) -> Result<(), String> {
-    let Some((last, tables)) = path.split_last() else {
-        *value = written.unwrap_or_else(|| serde_json::json!({}));
-        return Ok(());
-    };
-    let mut table = value;
-    for part in tables {
-        let Some(object) = table.as_object_mut() else {
-            return Err(format!("{part} is not in a table"));
-        };
-        table = object
-            .entry(part.clone())
-            .or_insert_with(|| serde_json::json!({}));
-    }
-    let Some(object) = table.as_object_mut() else {
-        return Err(format!("{last} is not in a table"));
-    };
-    match written {
-        Some(written) => {
-            object.insert(last.clone(), written);
-        }
-        None => {
-            object.remove(last);
-        }
-    }
-    Ok(())
+    edit_value::apply(wallpapers, edits, |parts| match parts.split_first() {
+        Some((first, inner)) if first == KEY => Some(inner),
+        Some(_) | None => None,
+    })
 }
 
 /// Returns whether the output `scope` names has wallpapers for workspaces,

@@ -1,5 +1,6 @@
 //! The Outputs window's line to vaht and to the sound server.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
@@ -7,10 +8,10 @@ use std::thread;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
     Client, ClientError, ConfigEdit, ConfigFile, EventKind, Look, OutputArrangement,
-    OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, Wallpapers,
+    OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice,
     WorkspaceDescription,
 };
-use vaht_settings_model::outputs::REVERT_AFTER_SECONDS;
+use vaht_settings_model::outputs::{REVERT_AFTER_SECONDS, SettingsNow};
 
 use crate::link::{self, carry_out, unexpected};
 
@@ -31,8 +32,10 @@ pub enum Command {
     Edit(ProfileEdit),
     /// Make the sink of this name the one that sounds.
     UseSink(String),
-    /// Change the settings in place: the wallpapers.
+    /// Change the settings in place: the look or the wallpapers.
     EditSettings(Vec<ConfigEdit>),
+    /// Find out the options of the style of this name.
+    StyleOptions(String),
     /// Write the settings changed in place into `settings.toml`.
     SaveSettings,
     /// Drop the settings changed in place.
@@ -46,14 +49,10 @@ pub struct Reading {
     pub outputs: Vec<OutputDescription>,
     /// The profiles.
     pub profiles: Vec<ProfileDescription>,
-    /// How the outputs look now.
-    pub current_look: Look,
-    /// The wallpapers now.
-    pub current_wallpaper: Wallpapers,
-    /// The wallpapers the settings say, beneath the profile in use's.
-    pub general_wallpaper: Wallpapers,
-    /// Whether the settings' wallpapers are changed in place and not saved.
-    pub has_general_changes: bool,
+    /// The look and wallpapers now, and the settings' own.
+    pub settings: SettingsNow,
+    /// The styles that can be chosen.
+    pub styles: Vec<String>,
     /// The workspaces.
     pub workspaces: Vec<WorkspaceDescription>,
     /// Where vaht's configuration is, which a relative image path is from.
@@ -67,10 +66,8 @@ impl Default for Reading {
         Self {
             outputs: Vec::new(),
             profiles: Vec::new(),
-            current_look: Look::default(),
-            current_wallpaper: Wallpapers::default(),
-            general_wallpaper: Wallpapers::default(),
-            has_general_changes: false,
+            settings: SettingsNow::default(),
+            styles: Vec::new(),
             workspaces: Vec::new(),
             directory: PathBuf::new(),
             sinks: Ok(Vec::new()),
@@ -85,6 +82,9 @@ pub enum Update {
     Reading(Box<Reading>),
     /// What was asked to be tried was done, and waits to be kept.
     Tried,
+    /// The options of the style of this name, each with its default chosen,
+    /// or why the style cannot be read.
+    StyleOptions(String, Result<Vec<StyleOptionChoice>, String>),
     /// Something was refused, for this reason.
     Refused(String),
     /// vaht cannot be reached.
@@ -196,6 +196,7 @@ impl VahtLink {
                 return Self::serve_settings(client, &link::Command::Edit(edits));
             }
             Command::SaveSettings => return Self::serve_settings(client, &link::Command::Save),
+            Command::StyleOptions(style) => return vec![Self::style_options(client, style)],
             Command::RevertSettings => {
                 return Self::serve_settings(client, &link::Command::Revert);
             }
@@ -212,6 +213,21 @@ impl VahtLink {
         }
         updates.push(Self::read(client).unwrap_or_else(Update::Disconnected));
         updates
+    }
+
+    /// Asks for the options of the style `style`, none of them chosen.
+    fn style_options(client: &mut Client, style: String) -> Update {
+        let request = Request::StyleOptions {
+            style: style.clone(),
+            style_options: BTreeMap::new(),
+        };
+        let options = match client.request(&request) {
+            Ok(Reply::StyleOptions { style_options }) => Ok(style_options),
+            Ok(Reply::Error { message }) => Err(message),
+            Ok(other) => Err(unexpected(&other)),
+            Err(error) => Err(error.to_string()),
+        };
+        Update::StyleOptions(style, options)
     }
 
     /// Carries out `command`, a change of the settings, and returns what the
@@ -238,6 +254,7 @@ impl VahtLink {
             current_look,
             current_wallpaper,
             general_wallpaper,
+            general_look,
         } = reply
         else {
             return Err(unexpected(&reply));
@@ -249,7 +266,10 @@ impl VahtLink {
             return Err(unexpected(&reply));
         };
         let reply = ask(Request::ConfigFiles {})?;
-        let Reply::ConfigFiles { directory, .. } = reply else {
+        let Reply::ConfigFiles {
+            directory, styles, ..
+        } = reply
+        else {
             return Err(unexpected(&reply));
         };
         let reply = ask(Request::Workspaces {})?;
@@ -259,12 +279,20 @@ impl VahtLink {
         Ok(Update::Reading(Box::new(Reading {
             outputs,
             profiles,
-            current_look,
-            current_wallpaper: *current_wallpaper,
-            general_wallpaper: *general_wallpaper,
-            has_general_changes: changed
-                .iter()
-                .any(|key| key.first().is_some_and(|part| part == "wallpaper")),
+            settings: SettingsNow {
+                current_look,
+                general_look: *general_look,
+                current_wallpaper: *current_wallpaper,
+                general_wallpaper: *general_wallpaper,
+                is_look_unsaved: changed.iter().any(|key| {
+                    key.first()
+                        .is_some_and(|part| Look::KEYS.contains(&part.as_str()))
+                }),
+                is_wallpaper_unsaved: changed
+                    .iter()
+                    .any(|key| key.first().is_some_and(|part| part == "wallpaper")),
+            },
+            styles,
             workspaces,
             directory: PathBuf::from(directory),
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),

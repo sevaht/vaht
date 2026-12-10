@@ -8,10 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 
 use serde_json::Value;
-use vaht_ipc::{
-    Client, ClientError, ConfigEdit, ConfigFile, EventKind, Reply, Request, ScopedStyleOptions,
-    StyleOptionChoice,
-};
+use vaht_ipc::{Client, ClientError, ConfigEdit, ConfigFile, EventKind, Reply, Request};
 
 /// What the window asks of vaht.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,17 +56,6 @@ pub(crate) fn unexpected(reply: &Reply) -> String {
     format!("vaht answered something else: {reply:?}")
 }
 
-/// What the styles in use offer, and the outputs one can be chosen for.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct StyleOffers {
-    /// The options of the style of every output, with their choices.
-    pub common: Vec<StyleOptionChoice>,
-    /// The connected outputs' connectors.
-    pub connected: Vec<String>,
-    /// The options of each choice of look for a workspace or output.
-    pub looks: Vec<ScopedStyleOptions>,
-}
-
 /// What vaht told the window.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
@@ -85,8 +71,6 @@ pub enum Update {
         changed: Vec<Vec<String>>,
         /// The styles that can be chosen.
         styles: Vec<String>,
-        /// What styles offer, and where one can be chosen.
-        offers: Box<StyleOffers>,
         /// What vaht could not use of the configuration files and left
         /// out.
         problems: Vec<String>,
@@ -208,23 +192,13 @@ impl VahtLink {
                     changed,
                 }),
                 Ok(Reply::ConfigFiles {
-                    styles,
-                    style_options,
-                    outputs,
-                    looks,
-                    problems,
-                    ..
+                    styles, problems, ..
                 }),
             ) => updates.push(Update::Reading {
                 value,
                 defaults,
                 changed,
                 styles,
-                offers: Box::new(StyleOffers {
-                    common: style_options,
-                    connected: outputs,
-                    looks,
-                }),
                 problems,
             }),
             (Err(error), _) | (_, Err(error)) => return Err(error.to_string()),

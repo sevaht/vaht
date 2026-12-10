@@ -1248,6 +1248,45 @@ fn going_back_from_a_tried_profile_takes_its_style_back_too() {
 }
 
 #[test]
+fn the_outputs_window_is_told_the_settings_own_look_beneath_the_profile_in_uses() {
+    let profile = "[[profile]]\nname = \"styled\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+                   look = { style = \"default\" }\n";
+    let (vaht, _client) = start_with("", profile);
+    let apply = Request::ApplyProfile {
+        name: "styled".to_owned(),
+        revert_after_seconds: Some(600),
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    run(
+        &vaht,
+        &["set-setting", "style_options.taskbar_size", "\"large\""],
+    );
+    let reply = ask(&vaht, &Request::Profiles {});
+    let Reply::Profiles {
+        current_look,
+        general_look,
+        ..
+    } = reply
+    else {
+        panic!("not profiles: {reply:?}");
+    };
+    assert_eq!(
+        current_look
+            .style_options
+            .get("taskbar_size")
+            .map(String::as_str),
+        Some("large"),
+        "the change went into the profile's"
+    );
+    assert_eq!(
+        (general_look.style, general_look.style_options),
+        (None, [].into()),
+        "the settings' own, untouched beneath it"
+    );
+}
+
+#[test]
 fn a_profiles_wallpapers_replace_the_settings_while_it_is_in_use_and_are_never_saved() {
     let profile = "[[profile]]\nname = \"tv\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\

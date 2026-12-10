@@ -92,6 +92,9 @@ pub struct Look {
 }
 
 impl Look {
+    /// The keys of `settings.toml` a look is made of.
+    pub const KEYS: [&str; 4] = ["style", "style_options", "workspace_styles", "outputs"];
+
     /// Returns the choice of every output on every workspace.
     #[must_use]
     pub fn common(&self) -> LookChoice {

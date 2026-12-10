@@ -1,21 +1,36 @@
-//! What the window has changed and not saved, where a change of wallpaper
-//! goes, and what saving and reverting do.
+//! What the window has changed and not saved, where a change of style or
+//! wallpaper goes, and what saving and reverting do.
 
-use vaht_ipc::{ConfigEdit, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers};
+use vaht_ipc::{ConfigEdit, Look, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers};
 
 use super::OutputsWindow;
-use crate::outputs::wallpaper_changes;
+use crate::outputs::{look_changes, wallpaper_changes};
 
-/// The wallpapers vaht says there are.
+/// The look and wallpapers vaht says there are.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct WallpapersNow {
-    /// The wallpapers the outputs show now: the profile in use's, if it
-    /// carries its own, else the settings'.
-    current: Wallpapers,
-    /// The settings' own, beneath the profile in use's.
-    general: Wallpapers,
-    /// Whether the settings' own are changed and not saved.
-    has_general_changes: bool,
+pub struct SettingsNow {
+    /// The look the outputs have now: the profile in use's, if it carries
+    /// one, else the settings'.
+    pub current_look: Look,
+    /// The settings' own look, beneath the profile in use's.
+    pub general_look: Look,
+    /// The wallpapers the outputs show now, as the look.
+    pub current_wallpaper: Wallpapers,
+    /// The settings' own wallpapers, beneath the profile in use's.
+    pub general_wallpaper: Wallpapers,
+    /// Whether the settings' own look is changed and not saved.
+    pub is_look_unsaved: bool,
+    /// Whether the settings' own wallpapers are changed and not saved.
+    pub is_wallpaper_unsaved: bool,
+}
+
+/// A part of the settings a profile can carry beside its layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The look: the style and its options.
+    Style,
+    /// The wallpapers.
+    Wallpaper,
 }
 
 /// What has been changed and not saved.
@@ -24,29 +39,32 @@ pub enum Unsaved {
     /// The layout: the outputs arranged and not applied, or a profile not in
     /// use set up otherwise.
     Layout,
-    /// What the selected profile says besides its layout and wallpapers.
+    /// What the selected profile says besides its layout, style and
+    /// wallpapers.
     Profile,
+    /// The look: the settings' own, or the selected profile's.
+    Style,
     /// The wallpapers: the settings' own, or the selected profile's.
     Wallpaper,
 }
 
-/// Where a change of wallpaper goes.
+/// Where a change of a part goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WallpaperTarget {
-    /// Into the settings' own wallpapers, which every output profile without
-    /// its own shows: at once, and into `settings.toml` when saved.
+pub enum ChangeTarget {
+    /// Into the settings' own, which every output profile without its own
+    /// shows: at once, and into `settings.toml` when saved.
     Settings,
-    /// Into the selected profile's own wallpapers: at once while it is in
-    /// use, else kept by the window until the profile is saved.
+    /// Into the selected profile's own: at once while it is in use, else
+    /// kept by the window until the profile is saved.
     Profile,
 }
 
-/// Whether a profile has wallpapers of its own.
+/// Whether a profile carries a part of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnWallpaper {
-    /// It has, starting as those shown.
+pub enum Carry {
+    /// It does, starting as the one shown.
     AsShown,
-    /// It has none: the outputs show the settings'.
+    /// It does not: the outputs show the settings'.
     None,
 }
 
@@ -60,65 +78,101 @@ pub struct Saving {
 }
 
 impl OutputsWindow {
-    /// Follows vaht saying what the wallpapers are now (`current`), what the
-    /// settings say beneath the profile in use's (`general`), and whether the
-    /// settings' have changes not saved.
-    pub fn read_wallpapers(
-        &mut self,
-        current: Wallpapers,
-        general: Wallpapers,
-        has_general_changes: bool,
-    ) {
-        self.wallpapers = WallpapersNow {
-            current,
-            general,
-            has_general_changes,
-        };
+    /// Follows vaht saying what the look and wallpapers are now.
+    pub fn read_settings(&mut self, now: SettingsNow) {
+        self.settings_now = now;
     }
 
-    /// Returns where a change of wallpaper goes: into the selected profile if
-    /// it has wallpapers of its own, else into the settings'.
-    #[must_use]
-    pub fn wallpaper_target(&self) -> WallpaperTarget {
-        if self.selected_profile().is_some() && self.fields().wallpaper.is_some() {
-            WallpaperTarget::Profile
-        } else {
-            WallpaperTarget::Settings
+    /// Returns whether the selected profile carries `part`.
+    fn carries(&self, part: Part) -> bool {
+        let fields = self.fields();
+        match part {
+            Part::Style => fields.look.is_some(),
+            Part::Wallpaper => fields.wallpaper.is_some(),
         }
     }
 
-    /// Returns the wallpapers shown: the outputs' now, or what the profile not
-    /// in use shown would give them.
+    /// Returns where a change of `part` goes: into the selected profile if it
+    /// carries its own, else into the settings'.
+    #[must_use]
+    pub fn change_target(&self, part: Part) -> ChangeTarget {
+        if self.selected_profile().is_some() && self.carries(part) {
+            ChangeTarget::Profile
+        } else {
+            ChangeTarget::Settings
+        }
+    }
+
+    /// Returns the look shown: the outputs' now, or what the profile not in
+    /// use shown would give them.
+    #[must_use]
+    pub fn shown_look(&self) -> Look {
+        if self.edits_live() {
+            return self.settings_now.current_look.clone();
+        }
+        self.fields()
+            .look
+            .unwrap_or_else(|| self.settings_now.general_look.clone())
+    }
+
+    /// Returns the wallpapers shown, as [`Self::shown_look`] the look.
     #[must_use]
     pub fn shown_wallpapers(&self) -> Wallpapers {
         if self.edits_live() {
-            return self.wallpapers.current.clone();
+            return self.settings_now.current_wallpaper.clone();
         }
         self.fields()
             .wallpaper
-            .map_or_else(|| self.wallpapers.general.clone(), |own| *own)
+            .map_or_else(|| self.settings_now.general_wallpaper.clone(), |own| *own)
     }
 
-    /// Gives the selected profile wallpapers of its own, starting as those
-    /// shown, or takes them away (`OwnWallpaper::None`).
-    pub fn set_own_wallpaper(&mut self, own: OwnWallpaper) {
+    /// Has the selected profile carry `part` of its own, starting as the one
+    /// shown, or not (`Carry::None`).
+    pub fn set_carried(&mut self, part: Part, carry: Carry) {
         let mut fields = self.fields();
-        fields.wallpaper = match own {
-            OwnWallpaper::AsShown => Some(Box::new(self.shown_wallpapers())),
-            OwnWallpaper::None => None,
-        };
+        match (part, carry) {
+            (Part::Style, Carry::AsShown) => fields.look = Some(self.shown_look()),
+            (Part::Style, Carry::None) => fields.look = None,
+            (Part::Wallpaper, Carry::AsShown) => {
+                fields.wallpaper = Some(Box::new(self.shown_wallpapers()));
+            }
+            (Part::Wallpaper, Carry::None) => fields.wallpaper = None,
+        }
         self.set_fields(fields);
     }
 
-    /// Makes `edits` to the wallpapers shown, and returns those for vaht to
-    /// make: none when they are the profile not in use's, which the window
-    /// keeps until it is saved.
+    /// Returns whether a change of `part` is kept by the window: one of the
+    /// profile not in use's own.
+    fn keeps_changes_of(&self, part: Part) -> bool {
+        !self.edits_live() && self.change_target(part) == ChangeTarget::Profile
+    }
+
+    /// Makes `edits` to the look shown, and returns those for vaht to make:
+    /// none when they are the profile not in use's, which the window keeps
+    /// until it is saved.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong if the edits cannot be made to the profile's.
+    pub fn edit_look(&mut self, edits: Vec<ConfigEdit>) -> Result<Vec<ConfigEdit>, String> {
+        if !self.keeps_changes_of(Part::Style) {
+            return Ok(edits);
+        }
+        let mut fields = self.fields();
+        let own = fields.look.clone().unwrap_or_default();
+        fields.look = Some(look_changes::apply(&own, &edits)?);
+        self.set_fields(fields);
+        Ok(Vec::new())
+    }
+
+    /// Makes `edits` to the wallpapers shown, as [`Self::edit_look`] to the
+    /// look.
     ///
     /// # Errors
     ///
     /// Returns what is wrong if the edits cannot be made to the profile's.
     pub fn edit_wallpapers(&mut self, edits: Vec<ConfigEdit>) -> Result<Vec<ConfigEdit>, String> {
-        if self.edits_live() || self.wallpaper_target() == WallpaperTarget::Settings {
+        if !self.keeps_changes_of(Part::Wallpaper) {
             return Ok(edits);
         }
         let mut fields = self.fields();
@@ -130,12 +184,18 @@ impl OutputsWindow {
 
     /// Returns the selected profile's settings as they are to be written:
     /// without a blank audio line, which would find any device, and with the
-    /// wallpapers it shows now if it is in use and has its own.
+    /// look and wallpapers it shows now if it is in use and has its own.
     pub(super) fn fields_to_save(&self) -> ProfileFields {
         let mut fields = self.fields();
         fields.audio.retain(|pattern| !pattern.trim().is_empty());
-        if self.edits_live() && fields.wallpaper.is_some() {
-            fields.wallpaper = Some(Box::new(self.wallpapers.current.clone()));
+        if self.edits_live() {
+            let now = &self.settings_now;
+            if fields.look.is_some() {
+                fields.look = Some(now.current_look.clone());
+            }
+            if fields.wallpaper.is_some() {
+                fields.wallpaper = Some(Box::new(now.current_wallpaper.clone()));
+            }
         }
         fields
     }
@@ -149,15 +209,19 @@ impl OutputsWindow {
         }
         let to_save = self.fields_to_save();
         let written = self.selected_profile().map(|profile| &profile.fields);
-        let without_wallpaper = |fields: &ProfileFields| ProfileFields {
+        let rest = |fields: &ProfileFields| ProfileFields {
+            look: None,
             wallpaper: None,
             ..fields.clone()
         };
-        if written.is_some_and(|written| without_wallpaper(written) != without_wallpaper(&to_save))
-        {
+        if written.is_some_and(|written| rest(written) != rest(&to_save)) {
             unsaved.push(Unsaved::Profile);
         }
-        if self.wallpapers.has_general_changes
+        let now = &self.settings_now;
+        if now.is_look_unsaved || written.is_some_and(|written| written.look != to_save.look) {
+            unsaved.push(Unsaved::Style);
+        }
+        if now.is_wallpaper_unsaved
             || written.is_some_and(|written| written.wallpaper != to_save.wallpaper)
         {
             unsaved.push(Unsaved::Wallpaper);
@@ -186,18 +250,25 @@ impl OutputsWindow {
         });
         Saving {
             edit,
-            settings: self.wallpapers.has_general_changes,
+            settings: self.has_settings_changes(),
         }
     }
 
+    /// Returns whether the settings' own look or wallpapers are changed and
+    /// not saved.
+    const fn has_settings_changes(&self) -> bool {
+        self.settings_now.is_look_unsaved || self.settings_now.is_wallpaper_unsaved
+    }
+
     /// Drops what has been changed and not saved, and returns whether vaht's
-    /// changes of the settings are to be dropped too: the settings' own
-    /// wallpapers, or those of the profile in use.
+    /// changes of the settings are to be dropped too: the settings' own look
+    /// or wallpapers, or those of the profile in use.
     pub fn revert(&mut self) -> bool {
-        let is_live_profile_changed =
-            self.edits_live() && self.unsaved().contains(&Unsaved::Wallpaper);
+        let unsaved = self.unsaved();
+        let is_live_profile_changed = self.edits_live()
+            && (unsaved.contains(&Unsaved::Style) || unsaved.contains(&Unsaved::Wallpaper));
         self.draft = None;
         self.reset_arrangement();
-        self.wallpapers.has_general_changes || is_live_profile_changed
+        self.has_settings_changes() || is_live_profile_changed
     }
 }
