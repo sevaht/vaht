@@ -292,3 +292,22 @@ fn an_output_with_its_own_wallpaper_is_marked_in_the_picture() {
         "only on the Wallpaper tab"
     );
 }
+
+#[test]
+fn the_columns_rows_line_up_whether_the_output_has_its_own_wallpaper_or_not() {
+    let rows = ["Background:", "Image:", "Browse...", "Fit:"];
+    let (mut app, _link) = window_on_tab(&json!({ "image": "sky.png" }));
+    let harness = harness_of(&mut app);
+    harness.get_by_label("Shows Default.");
+    assert_columns_line_up(&harness, &rows);
+    let (mut app, _link) = window_on_tab(&json!({
+        "image": "sky.png",
+        "outputs": { "HDMI-A-1": { "image": "own.png" } },
+    }));
+    let harness = harness_of(&mut app);
+    assert!(
+        harness.query_by_label("Shows Default.").is_none(),
+        "its own"
+    );
+    assert_columns_line_up(&harness, &rows);
+}

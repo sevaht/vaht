@@ -199,3 +199,32 @@ fn a_styles_options_read_again_after_its_file_changed_are_shown_when_reloaded() 
     assert!(harness.query_by_label("Reload options").is_none());
     assert_eq!(harness.get_all_by_label("Gap").count(), 2, "both columns");
 }
+
+#[test]
+fn the_columns_rows_line_up_whether_the_output_has_its_own_style_or_not() {
+    let (mut app, link) = window_on_tab();
+    let mut harness = harness_of(&mut app);
+    link.to_tell.borrow_mut().push_back(Update::StyleOptions(
+        "dark".to_owned(),
+        Ok(vec![size_option()]),
+    ));
+    harness.run();
+    let rows = ["Style:", "Reset all to defaults", "General", "Size"];
+    assert_columns_line_up(&harness, &rows);
+    drop(harness);
+    let mut told = reading(&json!({}));
+    told.settings.current_look.outputs = [(
+        "HDMI-A-1".to_owned(),
+        serde_json::from_value(json!({ "style": "dark" })).expect("a look"),
+    )]
+    .into();
+    link.to_tell
+        .borrow_mut()
+        .push_back(Update::Reading(Box::new(told)));
+    let harness = harness_of(&mut app);
+    assert!(
+        harness.query_by_label("Shows Default.").is_none(),
+        "its own"
+    );
+    assert_columns_line_up(&harness, &rows);
+}

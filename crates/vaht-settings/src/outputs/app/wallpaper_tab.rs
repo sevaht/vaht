@@ -176,25 +176,16 @@ impl<L: Link> OutputsApp<L> {
     /// has its own or which it shows, and what can be set of it.
     fn wallpaper_column(&mut self, ui: &mut Ui, scope: &Scope, wallpapers: &Wallpapers) {
         ui.push_id(scoped::scope_name(scope), |ui| {
-            ui.strong(scoped::scope_name(scope));
             let state = scoped::column_state(wallpapers, scope);
             let connector = scope.output.as_deref().unwrap_or_default();
             let (_, shown) = wallpapers.shown_on(connector, scope.workspace);
-            if *scope != Scope::default() {
-                let had_own = state == ColumnState::Own;
-                let mut is_own = had_own;
-                ui.checkbox(&mut is_own, "Own wallpaper");
-                if is_own != had_own {
-                    let edits = if is_own {
-                        changes::give(scope, &shown, wallpapers)
-                    } else {
-                        changes::take_away(scope, wallpapers)
-                    };
-                    self.edit_wallpapers(edits);
-                }
-            }
-            if let ColumnState::FallsBack(found) = &state {
-                ui.weak(format!("Shows {}.", scoped::scope_name(found)));
+            if let Some(is_own) = Self::column_head(ui, scope, &state, "Own wallpaper") {
+                let edits = if is_own {
+                    changes::give(scope, &shown, wallpapers)
+                } else {
+                    changes::take_away(scope, wallpapers)
+                };
+                self.edit_wallpapers(edits);
             }
             ui.add_enabled_ui(state == ColumnState::Own, |ui| {
                 if let Some(change) = Self::background(ui, shown.background) {

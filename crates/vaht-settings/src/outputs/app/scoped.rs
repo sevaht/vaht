@@ -5,8 +5,9 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
-use eframe::egui::{self, Ui};
+use eframe::egui::{self, Align, Layout, Ui, Vec2};
 use vaht_ipc::{Scope, WorkspaceNumber};
+use vaht_settings_model::outputs::scoped::ColumnState;
 use vaht_settings_model::outputs::{Carry, ChangeTarget, Part, scoped};
 
 use super::OutputsApp;
@@ -14,6 +15,9 @@ use crate::outputs::link::Link;
 
 /// The room above the two columns, in points.
 pub(super) const COLUMNS_SPACE: f32 = 4.0;
+
+/// What the Default column says where the others have their check box.
+const DEFAULT_SAYS: &str = "For every output without its own.";
 
 /// What the list calls every workspace.
 const EVERY_WORKSPACE: &str = "All workspaces";
@@ -175,5 +179,47 @@ impl<L: Link> OutputsApp<L> {
                 }
             }
         });
+    }
+
+    /// Draws the head of the column for `scope`, whose state is `state`: its
+    /// name, the "Own" check box labeled `own_label` (or what the Default is
+    /// for), and which it shows without its own. Every column's head has the
+    /// same rows, of the same height, so the columns' controls line up.
+    /// Returns whether it is to have its own, when that is changed.
+    pub(super) fn column_head(
+        ui: &mut Ui,
+        scope: &Scope,
+        state: &ColumnState,
+        own_label: &str,
+    ) -> Option<bool> {
+        ui.strong(scoped::scope_name(scope));
+        let had_own = *state == ColumnState::Own;
+        let mut is_own = had_own;
+        Self::fixed_row(ui, |ui| {
+            if *scope == Scope::default() {
+                ui.weak(DEFAULT_SAYS);
+            } else {
+                ui.checkbox(&mut is_own, own_label);
+            }
+        });
+        Self::fixed_row(ui, |ui| {
+            if let ColumnState::FallsBack(found) = state {
+                ui.weak(format!("Shows {}.", scoped::scope_name(found)));
+            }
+        });
+        (is_own != had_own).then_some(is_own)
+    }
+
+    /// Draws `add` in a row as high as a check box, whatever it holds.
+    fn fixed_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+        let height = ui.spacing().interact_size.y;
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), height),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.set_min_height(height);
+                add(ui);
+            },
+        );
     }
 }

@@ -66,6 +66,18 @@ fn in_column<'tree>(
         .unwrap_or_else(|| panic!("{label} in the {column:?} column"))
 }
 
+/// Asserts that each of `labels` sits at the same height in both columns.
+fn assert_columns_line_up(harness: &Harness<'_>, labels: &[&str]) {
+    for label in labels {
+        let top = |column| in_column(harness, column, label).rect().top();
+        assert_eq!(
+            top(Column::Default),
+            top(Column::Output),
+            "{label} is level in both columns"
+        );
+    }
+}
+
 /// Returns the path written as `text`.
 fn key(text: &str) -> ConfigPath {
     ConfigPath::parse(text).expect("a key")

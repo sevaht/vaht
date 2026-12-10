@@ -47,25 +47,16 @@ impl<L: Link> OutputsApp<L> {
     /// or which it shows, its style and that style's options.
     fn style_column(&mut self, ui: &mut Ui, scope: &Scope, look: &Look) {
         ui.push_id(scoped::scope_name(scope), |ui| {
-            ui.strong(scoped::scope_name(scope));
             let state = scoped::column_state(look, scope);
             let connector = scope.output.as_deref().unwrap_or_default();
             let (_, shown) = look.shown_on(connector, scope.workspace);
-            if *scope != Scope::default() {
-                let had_own = state == ColumnState::Own;
-                let mut is_own = had_own;
-                ui.checkbox(&mut is_own, "Own style");
-                if is_own != had_own {
-                    let edits = if is_own {
-                        look_changes::give(scope, &shown, look)
-                    } else {
-                        look_changes::take_away(scope, look)
-                    };
-                    self.edit_look(edits);
-                }
-            }
-            if let ColumnState::FallsBack(found) = &state {
-                ui.weak(format!("Shows {}.", scoped::scope_name(found)));
+            if let Some(is_own) = Self::column_head(ui, scope, &state, "Own style") {
+                let edits = if is_own {
+                    look_changes::give(scope, &shown, look)
+                } else {
+                    look_changes::take_away(scope, look)
+                };
+                self.edit_look(edits);
             }
             let mut changes = Vec::new();
             ui.add_enabled_ui(state == ColumnState::Own, |ui| {
