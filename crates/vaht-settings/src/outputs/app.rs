@@ -12,12 +12,12 @@ use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
 use vaht_ipc::{ProfileEdit, WorkspaceDescription, WorkspaceNumber};
 use vaht_settings_model::outputs::scoped::is_own_on;
+use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
 use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
 use super::canvas::{self, Canvas, Face, Gesture};
 use super::link::{Command, Link, Update, VahtLink};
 use super::thumbnails::Thumbnails;
-use style_tab::StyleOptionsKnown;
 use wallpaper_tab::WallpaperChoosing;
 
 mod actions;
@@ -77,7 +77,7 @@ pub struct OutputsApp<L: Link> {
     /// The styles that can be chosen.
     styles: Vec<String>,
     /// The options of each style vaht has said.
-    style_options: StyleOptionsKnown,
+    style_options: StyleOptionLists,
     /// The workspaces, whose wallpapers can be chosen.
     workspaces: Vec<WorkspaceDescription>,
     /// Where vaht's configuration is, which a relative image path is from.
@@ -142,7 +142,7 @@ impl<L: Link> OutputsApp<L> {
             tab: Tab::default(),
             sinks: Vec::new(),
             styles: Vec::new(),
-            style_options: StyleOptionsKnown::default(),
+            style_options: StyleOptionLists::default(),
             workspaces: Vec::new(),
             directory: PathBuf::new(),
             scoped_workspace: None,
@@ -164,6 +164,7 @@ impl<L: Link> OutputsApp<L> {
                     self.workspaces = reading.workspaces;
                     self.directory = reading.directory;
                     self.window.read_settings(reading.settings);
+                    self.read_style_options_again();
                     self.window.read_outputs(&reading.outputs);
                     self.window.read_profiles(reading.profiles);
                     match reading.sinks {

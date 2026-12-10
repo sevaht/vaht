@@ -148,3 +148,54 @@ fn a_profile_not_in_use_keeps_its_style_changes_until_it_is_saved() {
     let style = fields.look.as_ref().and_then(|look| look.style.as_deref());
     assert_eq!(style, Some("light"));
 }
+
+#[test]
+fn a_styles_options_read_again_after_its_file_changed_are_shown_when_reloaded() {
+    let (mut app, link) = window_on_tab();
+    let mut harness = harness_of(&mut app);
+    let tell = |update: Update| link.to_tell.borrow_mut().push_back(update);
+    tell(Update::StyleOptions(
+        "dark".to_owned(),
+        Ok(vec![size_option()]),
+    ));
+    harness.run();
+    link.sent.borrow_mut().clear();
+    tell(Update::Reading(Box::new(reading(&json!({})))));
+    harness.run();
+    assert_eq!(
+        *link.sent.borrow(),
+        [Command::StyleOptions("dark".to_owned())],
+        "asked again: the configuration may have changed"
+    );
+    tell(Update::StyleOptions(
+        "dark".to_owned(),
+        Ok(vec![size_option()]),
+    ));
+    harness.run();
+    assert!(
+        harness.query_by_label("Reload options").is_none(),
+        "the same"
+    );
+    let gap = StyleOptionChoice {
+        name: "gap".to_owned(),
+        label: Some("Gap".to_owned()),
+        ..size_option()
+    };
+    tell(Update::StyleOptions(
+        "dark".to_owned(),
+        Ok(vec![size_option(), gap]),
+    ));
+    harness.run();
+    assert_eq!(
+        harness
+            .get_all_by_label("The file of style dark changed.")
+            .count(),
+        2,
+        "each column showing dark"
+    );
+    assert_eq!(harness.query_all_by_label("Gap").count(), 0, "not yet");
+    in_column(&harness, Column::Default, "Reload options").click();
+    harness.run();
+    assert!(harness.query_by_label("Reload options").is_none());
+    assert_eq!(harness.get_all_by_label("Gap").count(), 2, "both columns");
+}

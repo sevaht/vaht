@@ -3,7 +3,6 @@
 //! options that style offers, or which it shows without its own.
 
 use std::collections::BTreeMap;
-use std::collections::HashMap;
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{ConfigEdit, Look, LookChoice, Scope, StyleOptionChoice};
@@ -17,21 +16,6 @@ use crate::outputs::link::{Command, Link};
 
 /// The room between the options' groups, in points.
 const GROUP_SPACE: f32 = 4.0;
-
-/// The options of each style vaht has said, by the style's name; a style
-/// asked about and not yet answered has none.
-#[derive(Debug, Default)]
-pub(super) struct StyleOptionsKnown {
-    /// The options, or why the style cannot be read.
-    by_style: HashMap<String, Option<Result<Vec<StyleOptionChoice>, String>>>,
-}
-
-impl StyleOptionsKnown {
-    /// Takes what vaht said of the options of `style`.
-    pub(super) fn read(&mut self, style: String, options: Result<Vec<StyleOptionChoice>, String>) {
-        self.by_style.insert(style, Some(options));
-    }
-}
 
 impl<L: Link> OutputsApp<L> {
     /// Draws the Style tab.
@@ -117,32 +101,65 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Returns the options of the style `shown` names, as it chooses them;
-    /// none until vaht says, which it is asked to.
+    /// none until vaht says, which it is asked to the first time.
     fn options_of(&mut self, shown: &LookChoice) -> Option<Result<Vec<StyleOptionChoice>, String>> {
-        let style = shown
+        let style = Self::style_name(shown);
+        let (options, is_to_ask) = self.style_options.wanted(&style);
+        let options = options.map(|known| {
+            known
+                .as_ref()
+                .map(|options| look_changes::as_chosen(options, shown))
+                .map_err(Clone::clone)
+        });
+        if is_to_ask {
+            self.link.send(Command::StyleOptions(style));
+        }
+        options
+    }
+
+    /// Returns the name of the style `shown` names.
+    fn style_name(shown: &LookChoice) -> String {
+        shown
             .style
             .clone()
-            .unwrap_or_else(|| LookChoice::DEFAULT_STYLE.to_owned());
-        match self.style_options.by_style.get(&style) {
-            Some(Some(known)) => Some(
-                known
-                    .as_ref()
-                    .map(|options| look_changes::as_chosen(options, shown))
-                    .map_err(Clone::clone),
-            ),
-            Some(None) => None,
-            None => {
-                self.style_options.by_style.insert(style.clone(), None);
-                self.link.send(Command::StyleOptions(style));
-                None
-            }
+            .unwrap_or_else(|| LookChoice::DEFAULT_STYLE.to_owned())
+    }
+
+    /// Asks vaht again for the options of each style whose options are
+    /// shown: the configuration changed, maybe a style's file.
+    pub(super) fn read_style_options_again(&self) {
+        for style in self.style_options.to_read_again() {
+            self.link.send(Command::StyleOptions(style));
         }
+    }
+
+    /// Says so if the file of the style `shown` names changed since its
+    /// options were read, with the button that shows them as they are now.
+    fn newer_options_note(&mut self, ui: &mut Ui, shown: &LookChoice) {
+        let style = Self::style_name(shown);
+        if !self.style_options.has_newer(&style) {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!("The file of style {style} changed."),
+            );
+            if ui
+                .button("Reload options")
+                .on_hover_text("Shows the style's options as its file has them now")
+                .clicked()
+            {
+                self.style_options.show_newer(&style);
+            }
+        });
     }
 
     /// Draws a list for each option of the style `shown` names, under its
     /// group's heading, and the button that puts them all back; returns the
     /// change made, if one is.
     fn options_list(&mut self, ui: &mut Ui, shown: &LookChoice) -> Option<LookChange> {
+        self.newer_options_note(ui, shown);
         let options = match self.options_of(shown) {
             None => {
                 ui.weak("Reading the style's options...");

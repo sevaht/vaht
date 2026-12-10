@@ -7,6 +7,7 @@ pub mod look_changes;
 mod model;
 mod profile_layout;
 pub mod scoped;
+pub mod style_option_lists;
 pub mod summary;
 pub mod wallpaper_changes;
 

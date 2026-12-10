@@ -1085,7 +1085,10 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     declares, under its group's heading, with **Reset all to defaults**. A
     column without a look of its own says which it shows; its "Own style"
     gives it a copy. Choosing another style drops the last one's choices of
-    options. The picture marks the outputs with a look of their own.
+    options. The picture marks the outputs with a look of their own. A
+    style's options are read once; when vaht reloads its configuration they
+    are read again, and if a style's file changed, its column says so with
+    **Reload options**, which shows them as the file has them now.
   - **Wallpaper:** a "Workspace" list (all workspaces, or one; those with
     wallpapers of their own say so), then two columns side by side: **Default**,
     what every output without its own shows, and the selected output's, each
