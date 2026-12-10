@@ -1,10 +1,13 @@
-//! The `preferences` list: the settings a person sets once to suit
-//! themselves and keeps whatever the style, each a checkbox or a choice.
+//! The `interface` list: the interface settings, those a person sets once
+//! to suit themselves and keeps whatever the style, each a checkbox or a
+//! choice.
 //!
 //! Every item is one `set-setting` of one key, its mark read from the
 //! settings in effect, so the menu and the settings file never disagree. The
-//! keys are in [`Preferences::KEYS`], one place, from which "Reset All to
-//! Defaults" puts each back.
+//! keys are [`interface::KEYS`], shared with the Outputs window, from which
+//! "Reset All to Defaults" puts each back.
+
+use vaht_ipc::interface::{self, InterfaceKey as Key};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::{
@@ -12,67 +15,14 @@ use crate::config::{
 };
 use crate::window_manager::{TitlebarArrangement, TitlebarButton, TitlebarButtons};
 
-/// The preferences list of a menu, made from the settings in effect.
+/// The interface list of a menu, made from the settings in effect.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Preferences<'settings> {
+pub(super) struct InterfaceList<'settings> {
     /// The settings in effect, which the marks say.
     settings: &'settings Settings,
 }
 
-/// A setting's key, its parts.
-type Key = &'static [&'static str];
-
-impl<'settings> Preferences<'settings> {
-    /// The titlebar's buttons.
-    const BUTTONS_KEY: Key = &["windows", "frame", "titlebar_buttons"];
-    /// Whether frames have a handle.
-    const HANDLE_KEY: Key = &["windows", "frame", "handle"];
-    /// Whether the titlebar shows the window's icon.
-    const TITLEBAR_ICON_KEY: Key = &["windows", "frame", "icon"];
-    /// How opaque a focused window is.
-    const FOCUSED_ALPHA_KEY: Key = &["windows", "focused_alpha"];
-    /// How opaque an unfocused window is.
-    const UNFOCUSED_ALPHA_KEY: Key = &["windows", "unfocused_alpha"];
-    /// The edge the taskbar is on.
-    const EDGE_KEY: Key = &["taskbar", "edge"];
-    /// How many rows the taskbar is.
-    const ROWS_KEY: Key = &["taskbar", "rows"];
-    /// Whether the taskbar hides until the pointer touches its edge.
-    const AUTO_HIDE_KEY: Key = &["taskbar", "auto_hide"];
-    /// What the taskbar shows.
-    const WIDGETS_KEY: Key = &["taskbar", "widgets"];
-    /// How the taskbar's clock writes the time.
-    const CLOCK_FORMAT_KEY: Key = &["taskbar", "clock", "format"];
-    /// Whether menus show icons.
-    const MENU_ICONS_KEY: Key = &["menus", "icons"];
-    /// Whether lists of windows show each window's icon.
-    const WINDOW_ICONS_KEY: Key = &["menus", "window_icons"];
-    /// Whether items that run a program show the program's icon.
-    const INFERRED_ICONS_KEY: Key = &["menus", "infer_icons"];
-    /// Whether dragging to the top edge shows the picker of layouts.
-    const PICKER_KEY: Key = &["windows", "snapping", "layout_picker"];
-    /// Whether programs that ask have what is behind them blurred.
-    const BLUR_KEY: Key = &["blur", "enabled"];
-
-    /// Every setting the list changes: what "Reset All to Defaults" puts back.
-    const KEYS: [Key; 15] = [
-        Self::BUTTONS_KEY,
-        Self::HANDLE_KEY,
-        Self::TITLEBAR_ICON_KEY,
-        Self::FOCUSED_ALPHA_KEY,
-        Self::UNFOCUSED_ALPHA_KEY,
-        Self::EDGE_KEY,
-        Self::ROWS_KEY,
-        Self::AUTO_HIDE_KEY,
-        Self::WIDGETS_KEY,
-        Self::CLOCK_FORMAT_KEY,
-        Self::MENU_ICONS_KEY,
-        Self::WINDOW_ICONS_KEY,
-        Self::INFERRED_ICONS_KEY,
-        Self::PICKER_KEY,
-        Self::BLUR_KEY,
-    ];
-
+impl<'settings> InterfaceList<'settings> {
     /// The titlebar buttons, in the order the list shows them.
     const BUTTONS: [(TitlebarButton, &'static str); 6] = [
         (TitlebarButton::Menu, "Menu"),
@@ -110,17 +60,17 @@ impl<'settings> Preferences<'settings> {
     /// The numbers of rows offered, besides automatic.
     const ROWS: [u32; 3] = [1, 2, 3];
 
-    /// Returns the list of the preferences in `settings`.
+    /// Returns the list of the interface settings in `settings`.
     pub(super) const fn new(settings: &'settings Settings) -> Self {
         Self { settings }
     }
 
-    /// Returns whether choosing `command` keeps the menus open: a preference
+    /// Returns whether choosing `command` keeps the menus open: an interface
     /// is tried, and another next to it.
     pub(super) fn keeps_menus_open(command: &Command) -> bool {
         match command {
             Command::Run(Action::SetSetting(change) | Action::UnsetSetting(change)) => {
-                Self::KEYS.iter().any(|key| change.is_of(key))
+                interface::KEYS.iter().any(|key| change.is_of(key))
             }
             Command::Sequence(commands) => {
                 !commands.is_empty() && commands.iter().all(Self::keeps_menus_open)
@@ -140,10 +90,10 @@ impl<'settings> Preferences<'settings> {
         let frame = &settings.windows.frame;
         vec![
             self.titlebar_buttons(),
-            Self::checkbox("Resize Handle", Self::HANDLE_KEY, frame.handle),
+            Self::checkbox("Resize Handle", interface::HANDLE, frame.handle),
             Self::checkbox(
                 "Window Icon in Titlebar",
-                Self::TITLEBAR_ICON_KEY,
+                interface::TITLEBAR_ICON,
                 frame.icon,
             ),
             Self::submenu(
@@ -151,12 +101,12 @@ impl<'settings> Preferences<'settings> {
                 vec![
                     Self::opacities(
                         "Focused",
-                        Self::FOCUSED_ALPHA_KEY,
+                        interface::FOCUSED_ALPHA,
                         settings.windows.focused_alpha(),
                     ),
                     Self::opacities(
                         "Unfocused",
-                        Self::UNFOCUSED_ALPHA_KEY,
+                        interface::UNFOCUSED_ALPHA,
                         settings.windows.unfocused_alpha(),
                     ),
                 ],
@@ -165,25 +115,25 @@ impl<'settings> Preferences<'settings> {
             Self::submenu(
                 "Menus",
                 vec![
-                    Self::checkbox("Icons", Self::MENU_ICONS_KEY, settings.menus.icons),
+                    Self::checkbox("Icons", interface::MENU_ICONS, settings.menus.icons),
                     Self::checkbox(
                         "Window Icons",
-                        Self::WINDOW_ICONS_KEY,
+                        interface::WINDOW_ICONS,
                         settings.menus.window_icons,
                     ),
                     Self::checkbox(
                         "Program Icons",
-                        Self::INFERRED_ICONS_KEY,
+                        interface::INFERRED_ICONS,
                         settings.menus.infer_icons,
                     ),
                 ],
             ),
             Self::checkbox(
                 "Snap Layout Picker",
-                Self::PICKER_KEY,
+                interface::LAYOUT_PICKER,
                 settings.windows.snapping.layout_picker,
             ),
-            Self::checkbox("Blur", Self::BLUR_KEY, settings.blur.enabled),
+            Self::checkbox("Blur", interface::BLUR, settings.blur.enabled),
             MenuItem::Separator,
             Self::reset(),
         ]
@@ -197,7 +147,7 @@ impl<'settings> Preferences<'settings> {
             .map(|&arrangement| {
                 Self::choice(
                     arrangement.label(),
-                    Self::BUTTONS_KEY,
+                    interface::TITLEBAR_BUTTONS,
                     &Self::buttons_value(&buttons.arranged(arrangement)),
                     buttons.arrangement() == Some(arrangement),
                 )
@@ -213,7 +163,7 @@ impl<'settings> Preferences<'settings> {
             };
             Self::choice(
                 label,
-                Self::BUTTONS_KEY,
+                interface::TITLEBAR_BUTTONS,
                 &Self::buttons_value(&changed),
                 is_shown,
             )
@@ -255,14 +205,14 @@ impl<'settings> Preferences<'settings> {
         ];
         let mut rows = vec![Self::choice(
             "Automatic",
-            Self::ROWS_KEY,
+            interface::TASKBAR_ROWS,
             &toml::Value::from("auto"),
             taskbar.rows == TaskbarRows::Auto,
         )];
         rows.extend(Self::ROWS.iter().map(|&count| {
             Self::choice(
                 &count.to_string(),
-                Self::ROWS_KEY,
+                interface::TASKBAR_ROWS,
                 &toml::Value::from(i64::from(count)),
                 TaskbarRows::fixed(count) == Some(taskbar.rows),
             )
@@ -276,7 +226,7 @@ impl<'settings> Preferences<'settings> {
                     .map(|&(label, name, edge)| {
                         Self::choice(
                             label,
-                            Self::EDGE_KEY,
+                            interface::TASKBAR_EDGE,
                             &toml::Value::from(name),
                             taskbar.edge == edge,
                         )
@@ -284,7 +234,7 @@ impl<'settings> Preferences<'settings> {
                     .collect(),
             ),
             Self::submenu("Rows", rows),
-            Self::checkbox("Auto-hide", Self::AUTO_HIDE_KEY, taskbar.auto_hide),
+            Self::checkbox("Auto-hide", interface::TASKBAR_AUTO_HIDE, taskbar.auto_hide),
             Self::submenu(
                 "Clock Format",
                 Self::CLOCK_FORMATS
@@ -292,7 +242,7 @@ impl<'settings> Preferences<'settings> {
                     .map(|&(label, format)| {
                         Self::choice(
                             label,
-                            Self::CLOCK_FORMAT_KEY,
+                            interface::CLOCK_FORMAT,
                             &toml::Value::from(format),
                             clock == format,
                         )
@@ -310,7 +260,7 @@ impl<'settings> Preferences<'settings> {
             };
             Self::choice(
                 label,
-                Self::WIDGETS_KEY,
+                interface::TASKBAR_WIDGETS,
                 &toml::Value::try_from(&changed).expect("widgets are TOML (tested)"),
                 is_shown,
             )
@@ -318,9 +268,9 @@ impl<'settings> Preferences<'settings> {
         Self::submenu("Taskbar", items)
     }
 
-    /// Returns the item that puts every preference back to its default.
+    /// Returns the item that puts every interface setting back to its default.
     fn reset() -> MenuItem {
-        let unsets = Self::KEYS
+        let unsets = interface::KEYS
             .iter()
             .map(|key| {
                 Command::Run(Action::UnsetSetting(SettingChange::unset(
@@ -413,9 +363,9 @@ mod tests {
     }
 
     #[test]
-    fn the_list_has_the_preferences_in_order() {
+    fn the_list_has_the_interface_settings_in_order() {
         let settings = Settings::default();
-        let items = Preferences::new(&settings).items();
+        let items = InterfaceList::new(&settings).items();
         let labels: Vec<&str> = items
             .iter()
             .map(|item| match item {
@@ -443,7 +393,7 @@ mod tests {
     #[test]
     fn a_checkbox_asks_for_the_other_state_of_its_own_setting() {
         let settings = Settings::default();
-        let items = Preferences::new(&settings).items();
+        let items = InterfaceList::new(&settings).items();
         assert_eq!(mark(&items, "Resize Handle"), Some(false));
         assert_eq!(
             asks_for(find(&items, "Resize Handle")),
@@ -459,7 +409,7 @@ mod tests {
     #[test]
     fn the_titlebar_buttons_offer_the_arrangements_and_each_button() {
         let settings = Settings::default();
-        let items = Preferences::new(&settings).items();
+        let items = InterfaceList::new(&settings).items();
         let buttons = submenu(&items, "Titlebar Buttons");
         assert_eq!(mark(buttons, "Buttons on the Right"), Some(true));
         assert_eq!(mark(buttons, "Buttons on the Left"), Some(false));
@@ -486,7 +436,7 @@ mod tests {
             windows: toml::from_str("focused_alpha = 191").expect("valid"),
             ..Settings::default()
         };
-        let items = Preferences::new(&settings).items();
+        let items = InterfaceList::new(&settings).items();
         let focused = submenu(submenu(&items, "Opacity"), "Focused");
         assert_eq!(mark(focused, "75%"), Some(true));
         assert_eq!(mark(focused, "Opaque"), Some(false));
@@ -496,7 +446,7 @@ mod tests {
     #[test]
     fn the_taskbars_widgets_are_checkboxes_that_keep_their_order() {
         let settings = Settings::default();
-        let items = Preferences::new(&settings).items();
+        let items = InterfaceList::new(&settings).items();
         let taskbar = submenu(&items, "Taskbar");
         assert_eq!(mark(taskbar, "Clock"), Some(true));
         assert_eq!(mark(taskbar, "Next Window"), Some(false));
@@ -523,9 +473,9 @@ mod tests {
     }
 
     #[test]
-    fn resetting_unsets_every_preference_and_every_preference_keeps_the_menus_open() {
+    fn resetting_unsets_every_interface_setting_and_each_keeps_the_menus_open() {
         let settings = Settings::default();
-        let items = Preferences::new(&settings).items();
+        let items = InterfaceList::new(&settings).items();
         let MenuItem::Choice { choice, .. } = find(&items, "Reset All to Defaults") else {
             panic!("a choice");
         };
@@ -536,7 +486,7 @@ mod tests {
         else {
             panic!("a sequence");
         };
-        assert_eq!(unsets.len(), Preferences::KEYS.len());
+        assert_eq!(unsets.len(), interface::KEYS.len());
         assert!(choice.keeps_menus_open(), "the reset too");
         for item in &items {
             if let MenuItem::Choice { choice, .. } = item {
@@ -548,7 +498,7 @@ mod tests {
     #[test]
     fn every_key_the_list_changes_is_a_setting_vaht_has() {
         let value = crate::config::schema::settings_value(&Settings::default());
-        for key in Preferences::KEYS {
+        for key in interface::KEYS {
             let mut node = &value;
             for part in key {
                 node = node

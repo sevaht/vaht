@@ -412,7 +412,7 @@ rest by name, so a setting never silently does nothing:
   `window-previous`, `window-list`, `window-next`, `tray`, `clock`; the
   window arrows, Fluxbox's `prevwindow` and `nextwindow`, focus the window
   before or after in the window list's order, among the windows it shows;
-  Fluxbox puts them where `toolbar.tools` lists them, and the preferences menu
+  Fluxbox puts them where `toolbar.tools` lists them, and the interface menu
   puts them either side of the window list),
   `[taskbar.window_list]` with `show` (a matcher),
   `entry_width` (`"fill"`, sharing the whole list, or `{ max }`, from
@@ -900,14 +900,14 @@ items = [
   - `generate`: `styles` (the default, `default`, first and
     a line under it if others follow; the style in use is checked or, if it
     has options, opens the `style-options` list as its submenu in place of
-    the check), `style-options`, `preferences` (the
+    the check), `style-options`, `interface` (the
     settings a person sets once and keeps whatever the style: titlebar
     buttons, the resize handle, opacity, the taskbar, menu icons, the snap
     picker and blur, each a checkbox or a choice, with Reset All to Defaults),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
     backlight), and `vaht`, vaht's own menu (Settings..., Outputs..., Run...
-    and vaht Command..., the windows; Styles and Preferences as submenus;
+    and vaht Command..., the windows; Styles and Interface as submenus;
     Output Profiles (once there are any) and Brightness (with a backlight);
     Reload Config and Save Config; and Exit, each group under a line),
     the same wherever it is put;
@@ -924,7 +924,7 @@ items = [
   default. Menus open with their corner at the pointer and stay on the
   output; a submenu opens beside its item after `[menus] submenu_delay_milliseconds`
   or at once on a click; releasing a button on an item chooses it (choosing a
-  style or a preference leaves the menus open, as Fluxbox's style menus do,
+  style or an interface setting leaves the menus open, as Fluxbox's style menus do,
   so one can be tried after another, and the checked item moves; a middle or
   Shift click leaves any item's menus open); a menu's title is held and
   dragged to move that menu, within the output, and it stays where it was put
@@ -1447,14 +1447,14 @@ corner_radius = 5
 
 ---
 
-### 10.3 Preferences
+### 10.3 Interface settings
 
-A **preference** is a setting a person sets once to suit themselves and keeps
+An **interface setting** is one a person sets once to suit themselves and keeps
 when they change style: the titlebar's buttons, whether frames have a resize
 handle, window opacity, what the taskbar shows and where, menu icons, the snap
-picker and blur. A preference is an ordinary setting of `settings.toml`, with
-no preset or file of its own; the root menu's **vaht ▸ Preferences** (the
-`preferences` list) shows each as a checkbox or a choice, and the settings
+picker and blur. Each is an ordinary setting of `settings.toml`, with
+no preset or file of its own; the root menu's **vaht ▸ Interface** (the
+`interface` list) shows each as a checkbox or a choice, and the settings
 window shows them with the rest.
 
 - **Titlebar Buttons** offers two arrangements of every button (buttons on

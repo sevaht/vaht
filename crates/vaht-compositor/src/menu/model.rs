@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use super::preferences::Preferences;
+use super::interface::InterfaceList;
 use super::styles::StyleChoices;
 use crate::backlight::BrightnessChange;
 use crate::config::{
@@ -185,7 +185,7 @@ pub(crate) enum MenuChoice {
 
 impl MenuChoice {
     /// Returns whether choosing leaves the menus open, as Fluxbox's style
-    /// menus do, so one style or preference can be tried after another.
+    /// menus do, so one style or interface setting can be tried after another.
     pub(crate) fn keeps_menus_open(&self) -> bool {
         let Self::Run { command, .. } = self else {
             return false;
@@ -195,7 +195,7 @@ impl MenuChoice {
                 command,
                 Command::Run(Action::SetSetting(change)) if change.is_of_look()
             )
-            || Preferences::keeps_menus_open(command)
+            || InterfaceList::keeps_menus_open(command)
     }
 }
 
@@ -210,7 +210,7 @@ pub(crate) struct MenuBuilder<'state> {
     window: Option<WindowId>,
     /// What the `styles` and `style-options` lists show.
     styles: StyleChoices,
-    /// The settings in effect, for the `preferences` list.
+    /// The settings in effect, for the `interface` list.
     settings: &'state Settings,
     /// Each window's icon, for lists of windows that show them.
     window_icons: HashMap<WindowId, vaht_ui::Icon>,
@@ -515,7 +515,7 @@ impl<'state> MenuBuilder<'state> {
             self.window_item("vaht Command...", Action::CommandDialog),
             MenuItem::Separator,
             list(MenuGenerator::Styles),
-            list(MenuGenerator::Preferences),
+            list(MenuGenerator::Interface),
             MenuItem::Separator,
         ];
         // The profiles are listed once there are some.
@@ -709,7 +709,7 @@ impl<'state> MenuBuilder<'state> {
             MenuGenerator::WindowList => self.window_list(),
             MenuGenerator::Styles => self.styles.styles(),
             MenuGenerator::StyleOptions => self.styles.options(),
-            MenuGenerator::Preferences => Preferences::new(self.settings).items(),
+            MenuGenerator::Interface => InterfaceList::new(self.settings).items(),
             MenuGenerator::Profiles => self.profile_items(),
             MenuGenerator::Outputs => self.output_items(),
             MenuGenerator::Brightness => self.brightness_items(),

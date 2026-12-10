@@ -13,6 +13,7 @@
 mod client;
 mod color;
 mod config_path;
+pub mod interface;
 mod look;
 mod message;
 mod output_setup;

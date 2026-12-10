@@ -613,7 +613,7 @@ pub(crate) enum MenuGenerator {
     /// style: the titlebar's buttons, the handle, opacity, what the taskbar
     /// shows and where, menu icons, the snap picker and blur. Each is a
     /// checkbox or a choice, and choosing one leaves the menus open.
-    Preferences,
+    Interface,
     /// The output profiles, the one applied checked: choosing one
     /// applies it.
     Profiles,
@@ -623,9 +623,9 @@ pub(crate) enum MenuGenerator {
     /// The laptop screen's brightness in steps of 10%, the nearest one
     /// checked: choosing one sets it. Empty without a backlight.
     Brightness,
-    /// vaht's own menu: the styles, their options and the preferences, then
-    /// settings, the command dialog, reload and
-    /// save, and exit. It is the same wherever it is put.
+    /// vaht's own menu: the styles, their options and the interface
+    /// settings, then settings, the command dialog, reload and save, and
+    /// exit. It is the same wherever it is put.
     Vaht,
 }
 
@@ -639,7 +639,7 @@ impl MenuGenerator {
         ("layer", Self::Layer),
         ("styles", Self::Styles),
         ("style-options", Self::StyleOptions),
-        ("preferences", Self::Preferences),
+        ("interface", Self::Interface),
         ("profiles", Self::Profiles),
         ("outputs", Self::Outputs),
         ("brightness", Self::Brightness),
@@ -656,7 +656,7 @@ impl MenuGenerator {
             Self::Layer => "Layer",
             Self::Styles => "Styles",
             Self::StyleOptions => "Style Options",
-            Self::Preferences => "Preferences",
+            Self::Interface => "Interface",
             Self::Profiles => "Output Profiles",
             Self::Outputs => "Primary Output",
             Self::Brightness => "Brightness",
@@ -674,7 +674,7 @@ impl<'de> serde::Deserialize<'de> for MenuGenerator {
             .map(|&(_, generator)| generator)
             .ok_or_else(|| {
                 de::Error::custom(format!(
-                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, alpha, layer, styles, style-options, preferences, profiles, outputs, brightness and vaht"
+                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, alpha, layer, styles, style-options, interface, profiles, outputs, brightness and vaht"
                 ))
             })
     }

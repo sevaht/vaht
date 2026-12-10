@@ -15,9 +15,9 @@
 //! open a submenu or choose, Left closes the last menu, Escape closes all.
 
 mod content;
+mod interface;
 mod model;
 mod pipe;
-mod preferences;
 mod styles;
 
 use std::collections::BTreeMap;
@@ -1434,7 +1434,7 @@ mod tests {
             ]
         );
         assert!(labels[5].starts_with("Styles["), "{labels:?}");
-        assert!(labels[6].starts_with("Preferences["), "{labels:?}");
+        assert!(labels[6].starts_with("Interface["), "{labels:?}");
         assert_eq!(
             labels[7..],
             ["-", "Reload Config", "Save Config", "-", "Exit"],

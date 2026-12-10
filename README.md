@@ -26,9 +26,9 @@ options choose its colors (`--separate` keeps them apart).
 
 Colors, fonts and textures are a *style* (`styles/<name>.toml`, the `style`
 setting). Which taskbar widgets, clock and window buttons are shown, whether
-frames have a resize handle, and the like, are *preferences*: ordinary settings
-in `settings.toml`, each also a checkbox or choice under the root menu's
-vaht ▸ Preferences, so they stay as they are whatever the style.
+frames have a resize handle, and the like, are *interface settings*: ordinary
+settings in `settings.toml`, each also a checkbox or choice under the root
+menu's vaht ▸ Interface, so they stay as they are whatever the style.
 
 ## Installing
 
