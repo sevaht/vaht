@@ -119,11 +119,18 @@ impl<L: Link> OutputsApp<L> {
         ui.label("Applies by itself when these are connected:")
             .on_hover_text(AUTO_APPLY_RULE);
         ui.horizontal_wrapped(|ui| {
+            let required = self.window.required_connections();
             for name in self.window.connection_choices() {
-                let was_listed = fields.when_connected.contains(&name);
+                // An output the layout turns on is waited for, always.
+                let is_required = required.contains(&name);
+                let was_listed = is_required || fields.when_connected.contains(&name);
                 let mut is_listed = was_listed;
-                ui.checkbox(&mut is_listed, &name)
-                    .on_hover_text(AUTO_APPLY_RULE);
+                ui.add_enabled(!is_required, egui::Checkbox::new(&mut is_listed, &name))
+                    .on_hover_text(if is_required {
+                        "The layout turns this output on, so the profile cannot apply without it."
+                    } else {
+                        AUTO_APPLY_RULE
+                    });
                 if is_listed && !was_listed {
                     fields.when_connected.push(name);
                 } else if was_listed && !is_listed {

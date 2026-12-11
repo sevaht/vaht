@@ -242,10 +242,24 @@ impl OutputsWindow {
     /// Returns what the selected profile is to say, or what a new one would.
     #[must_use]
     pub fn fields(&self) -> ProfileFields {
-        self.draft.clone().unwrap_or_else(|| {
+        let fields = self.draft.clone().unwrap_or_else(|| {
             self.selected_profile()
                 .map_or_else(Self::default_fields, |profile| profile.fields.clone())
-        })
+        });
+        self.with_required_connections(fields)
+    }
+
+    /// Returns `fields` listing, among the outputs the profile applies by
+    /// itself for, every one the layout turns on: it cannot apply without
+    /// them. What the profile's file lacks of them is written when it is
+    /// next saved.
+    fn with_required_connections(&self, mut fields: ProfileFields) -> ProfileFields {
+        for name in self.required_connections() {
+            if !fields.when_connected.contains(&name) {
+                fields.when_connected.push(name);
+            }
+        }
+        fields
     }
 
     /// Returns what a profile says when nothing is said: in the cycle, applied
@@ -263,9 +277,10 @@ impl OutputsWindow {
 
     /// Changes what the selected profile is to say.
     pub fn set_fields(&mut self, fields: ProfileFields) {
-        let is_as_written = self
-            .selected_profile()
-            .is_some_and(|profile| profile.fields == fields);
+        let is_as_written = self.selected_profile().is_some_and(|profile| {
+            self.with_required_connections(profile.fields.clone())
+                == self.with_required_connections(fields.clone())
+        });
         self.draft = (!is_as_written).then_some(fields);
     }
 

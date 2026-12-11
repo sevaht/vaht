@@ -57,6 +57,29 @@ impl OutputsWindow {
         names
     }
 
+    /// Returns the outputs the selected profile, as arranged, turns on, each
+    /// as its match names it: it cannot be applied without them, so they are
+    /// always among those it applies by itself for.
+    #[must_use]
+    pub fn required_connections(&self) -> Vec<String> {
+        let Some(profile) = self.selected_profile() else {
+            return Vec::new();
+        };
+        profile
+            .layout
+            .iter()
+            .filter(|output| {
+                // A connected output is as it is being arranged now.
+                output
+                    .connector
+                    .as_deref()
+                    .and_then(|connector| self.arranged.output(connector))
+                    .map_or(output.is_enabled, |arranged| arranged.setup.is_enabled)
+            })
+            .map(|output| output.label.clone())
+            .collect()
+    }
+
     /// Returns whether the selected profile, as shown, applies by itself
     /// with the outputs connected now; none with no profile selected.
     #[must_use]

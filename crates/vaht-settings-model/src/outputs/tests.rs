@@ -708,9 +708,16 @@ fn listing(mut outputs: OutputsWindow, name: &str, listed: &[&str]) -> OutputsWi
 
 #[test]
 fn of_the_profiles_whose_outputs_are_connected_the_one_listing_most_applies_by_itself() {
-    let outputs = listing(listing(window(), "office", &["A", "B"]), "single", &["A"]);
+    let mut outputs = listing(listing(window(), "office", &["A", "B"]), "single", &["A"]);
+    // `single` turns on only A.
+    let mut profiles = outputs.profiles().to_vec();
+    for profile in &mut profiles {
+        if profile.name == "single" {
+            profile.layout = layout(&[("A", 0)], &[]);
+        }
+    }
+    outputs.read_profiles(profiles);
     assert_eq!(outputs.auto_apply(), Some(AutoApply::Applies));
-    let mut outputs = outputs;
     outputs.select("single");
     assert_eq!(
         outputs.auto_apply(),
@@ -733,7 +740,14 @@ fn of_the_profiles_whose_outputs_are_connected_the_one_listing_most_applies_by_i
     fields = outputs.fields();
     fields.when_connected.clear();
     outputs.set_fields(fields);
-    assert_eq!(outputs.auto_apply(), Some(AutoApply::WhenAsked));
+    assert_eq!(
+        outputs.auto_apply(),
+        Some(AutoApply::Outranked {
+            by: "office".to_owned(),
+            reason: Outranking::ListsMore,
+        }),
+        "A, which the layout turns on, stays listed"
+    );
     let mut outputs = listing(outputs, "away", &["A", "C"]);
     outputs.select("away");
     assert_eq!(outputs.auto_apply(), Some(AutoApply::NotConnected));
@@ -862,4 +876,23 @@ fn a_profile_not_in_use_keeps_its_interface_changes_and_starts_with_those_shown(
     assert_eq!(outputs.unsaved(), [Unsaved::Interface]);
     outputs.set_carried(Part::Interface, Carry::None);
     assert_eq!(outputs.unsaved(), []);
+}
+
+#[test]
+fn the_outputs_a_profile_turns_on_are_the_ones_it_cannot_do_without() {
+    let mut outputs = window();
+    outputs.select("away");
+    assert_eq!(
+        outputs.required_connections(),
+        ["A", "B", "C"],
+        "every output it turns on, connected or not"
+    );
+    outputs.arrangement_mut().set_enabled("B", false);
+    assert_eq!(
+        outputs.required_connections(),
+        ["A", "C"],
+        "an output turned off in the layout is no longer waited for"
+    );
+    outputs.select_live();
+    assert_eq!(outputs.required_connections(), Vec::<String>::new());
 }

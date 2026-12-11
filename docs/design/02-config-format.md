@@ -1136,8 +1136,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     "name" its own interface settings**.
   - **Profile:** whether `cycle-profile` stops there, which outputs being
     connected apply it by itself (a check box for each output it sets up,
-    then any other its `when_connected` lists; none ticked, it applies only
-    when chosen), with a line saying whether it would apply with the outputs
+    then any other its `when_connected` lists; those the layout turns on are
+    always ticked and cannot be unticked, since the profile cannot apply
+    without them; with none ticked, it applies only when chosen), with a line saying whether it would apply with the outputs
     connected now or which profile would instead and why, and its audio
     sinks (picked from the sinks there are: any device of that kind, or that
     one). Then what it carries of the style, the wallpaper and the interface

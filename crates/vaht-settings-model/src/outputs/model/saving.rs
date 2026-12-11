@@ -279,7 +279,10 @@ impl OutputsWindow {
             unsaved.push(Unsaved::Layout);
         }
         let to_save = self.fields_to_save();
-        let written = self.selected_profile().map(|profile| &profile.fields);
+        let written = self
+            .selected_profile()
+            .map(|profile| self.with_required_connections(profile.fields.clone()));
+        let written = written.as_ref();
         let rest = |fields: &ProfileFields| ProfileFields {
             look: None,
             wallpaper: None,
@@ -339,7 +342,7 @@ impl OutputsWindow {
         self.selected_profile().is_some_and(|profile| {
             self.is_arranged()
                 || self.is_live_layout_unsaved()
-                || profile.fields != self.fields_to_save()
+                || self.with_required_connections(profile.fields.clone()) != self.fields_to_save()
         })
     }
 

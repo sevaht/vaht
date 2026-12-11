@@ -754,24 +754,21 @@ fn with_no_profile_in_use_the_outputs_as_they_are_are_edited() {
 fn the_outputs_that_apply_a_profile_are_ticked_and_it_says_whether_it_would_apply() {
     let mut told = reading(&json!({}));
     told.profiles.push(profile_with_one_missing("tv"));
-    let (mut app, link) = window_of(told);
+    let (mut app, _link) = window_of(told);
     let mut harness = harness_of(&mut app);
     choose(&mut harness, "tv (needs TV-1)");
     open_tab(&mut harness, "Profile");
-    harness.get_by_label("With none ticked, it is applied only when chosen.");
-    harness.get_by_label("HDMI-A-1").click();
-    harness.run();
-    harness.get_by_label("With the outputs connected now, it applies by itself.");
-    harness.get_by_label("TV-1").click();
-    harness.run();
+    // The profile turns both on, so it waits for both: neither can be
+    // unticked.
     harness.get_by_label("Not every output ticked is connected now.");
-    harness.get_by_label("Save to \"tv\"").click();
-    harness.run();
-    let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
-        panic!("a save: {sent:?}");
-    };
-    assert_eq!(fields.when_connected, ["HDMI-A-1", "TV-1"]);
+    for name in ["HDMI-A-1", "TV-1"] {
+        let tick = harness.get_by_label(name);
+        assert_eq!(
+            tick.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::True)
+        );
+        assert!(tick.accesskit_node().is_disabled(), "{name} is turned on");
+    }
 }
 
 /// Returns whether the button `label` can be pressed.
