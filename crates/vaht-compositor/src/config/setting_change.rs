@@ -250,6 +250,17 @@ impl SettingChange {
         )
     }
 
+    /// Returns whether the change puts its key back to what `table` says
+    /// there, or, where `table` says nothing, leaves it unsaid or puts it
+    /// to what `built_in` says.
+    pub(super) fn is_back_to(&self, table: &toml::Table, built_in: &toml::Table) -> bool {
+        let value = self.value();
+        match self.read_from(table) {
+            Some(said) => value.as_ref() == Some(said),
+            None => value.is_none() || value.as_ref() == self.read_from(built_in),
+        }
+    }
+
     /// Returns what `table` says at the key, if anything.
     pub(super) fn read_from<'table>(
         &self,

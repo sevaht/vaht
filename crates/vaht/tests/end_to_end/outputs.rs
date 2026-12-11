@@ -1441,6 +1441,34 @@ fn a_profiles_interface_settings_replace_the_settings_while_it_is_in_use_and_are
 }
 
 #[test]
+fn a_change_back_to_what_the_profile_in_use_says_leaves_its_interface_settings_as_saved() {
+    let profile = "[[profile]]\nname = \"tv\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+                   interface = { taskbar = { edge = \"top\" } }\n";
+    let (vaht, _client) = start_with("", profile);
+    let apply = Request::ApplyProfile {
+        name: "tv".to_owned(),
+        revert_after_seconds: Some(600),
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    let carried = serde_json::json!({ "taskbar": { "edge": "top" } });
+    // Changed and back: what the profile says, and what it leaves to vaht.
+    for (key, changed, back) in [
+        ("taskbar.edge", "bottom", "top"),
+        ("taskbar.auto_hide", "true", "false"),
+    ] {
+        run(&vaht, &["set-setting", key, changed]);
+        assert_ne!(interfaces(&vaht).0, carried, "{key} changed");
+        run(&vaht, &["set-setting", key, back]);
+        assert_eq!(
+            interfaces(&vaht).0,
+            carried,
+            "{key} back: as the profile says"
+        );
+    }
+}
+
+#[test]
 fn interface_settings_saved_into_a_profile_are_written_to_it() {
     let profile = "[[profile]]\nname = \"tv\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n";

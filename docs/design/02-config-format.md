@@ -744,7 +744,9 @@ lid-close = "exec swaylock"
   reloads until the file says otherwise at that key, and `save-settings`
   writes every change into `settings.toml`, keeping the rest of the file.
   A change back to what the file says, or (for a key the file leaves out)
-  to what vaht has built in, is no change: nothing is left to save.
+  to what vaht has built in, is no change: nothing is left to save. So is
+  a change of what the output profile in use carries back to what it says,
+  or (for a key it leaves out) to what vaht has built in.
   `reapply-rules` gives the windows open the traits `rules.toml` now says
   (frame, layer, stickiness, opacity, pseudo-transparency, exemptions,
   focus stealing); where a window goes and how large it is are only for a

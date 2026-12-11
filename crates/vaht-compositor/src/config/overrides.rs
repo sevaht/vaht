@@ -55,17 +55,40 @@ struct ProfileLayer {
 }
 
 impl ProfileLayer {
-    /// Returns every change the layer makes, in the order made.
-    fn every_change(&self) -> impl Iterator<Item = SettingChange> + '_ {
+    /// Returns the changes that lay what the profile carries over the
+    /// settings, before any made since.
+    fn carried_changes(&self) -> impl Iterator<Item = SettingChange> + '_ {
         let look = self.look.iter().flat_map(SettingChange::of_whole_look);
         let wallpaper = self.wallpaper.iter().map(SettingChange::of_whole_wallpaper);
         let interface = self
             .interface
             .iter()
             .flat_map(SettingChange::of_whole_interface);
-        look.chain(wallpaper)
-            .chain(interface)
-            .chain(self.changes.iter().cloned())
+        look.chain(wallpaper).chain(interface)
+    }
+
+    /// Returns every change the layer makes, in the order made.
+    fn every_change(&self) -> impl Iterator<Item = SettingChange> + '_ {
+        self.carried_changes().chain(self.changes.iter().cloned())
+    }
+
+    /// Returns this layer without the changes made since that put a key
+    /// back to what the profile says, `file` being `settings.toml`'s and
+    /// `built_in` vaht's own: a key the profile leaves out is vaht's own.
+    fn without_changes_back(&self, file: &toml::Table, built_in: &toml::Table) -> Self {
+        let mut carried = file.clone();
+        for change in self.carried_changes() {
+            if let Err(message) = change.apply_to(&mut carried) {
+                tracing::warn!(message, "what the profile carries cannot be laid");
+                return self.clone();
+            }
+        }
+        let mut changes = self.changes.clone();
+        changes.retain(|made| !made.is_back_to(&carried, built_in));
+        Self {
+            changes,
+            ..self.clone()
+        }
     }
 
     /// Returns whether `change` is of a part the profile carries, so lasts
@@ -135,20 +158,21 @@ impl SettingOverrides {
         Self { changes, layer }
     }
 
-    /// Returns these without the changes of a key `settings.toml` leaves
-    /// out back to what vaht has built in, `built_in` (the settings' defaults,
-    /// in the file's shape): such a key is as the file says, so it is no
-    /// change. Moving a titlebar button down and up again is none.
+    /// Returns these without the changes that put a key back to what it
+    /// was: what `settings.toml` (`file`) says, or the profile in use, and
+    /// for a key either leaves out what vaht has built in, `built_in` (the
+    /// settings' defaults, in the file's shape). Moving a titlebar button
+    /// down and up again is no change.
     #[must_use]
-    pub(crate) fn without_built_in(&self, built_in: &toml::Table) -> Self {
+    pub(crate) fn without_changes_back(&self, file: &toml::Table, built_in: &toml::Table) -> Self {
         let mut changes = self.changes.clone();
-        changes.retain(|made| {
-            made.file_said.is_some()
-                || made.change.value().as_ref() != made.change.read_from(built_in)
-        });
+        changes.retain(|made| !made.change.is_back_to(file, built_in));
         Self {
             changes,
-            layer: self.layer.clone(),
+            layer: self
+                .layer
+                .as_ref()
+                .map(|layer| layer.without_changes_back(file, built_in)),
         }
     }
 
@@ -347,6 +371,40 @@ mod tests {
     }
 
     #[test]
+    fn a_change_back_to_what_the_profile_in_use_says_leaves_no_change() {
+        let bare = file("");
+        let built_in = Settings::built_in_table();
+        let interface = InterfaceSettings::of(&serde_json::json!({ "taskbar": { "edge": "top" } }));
+        let mut carrying = SettingOverrides::default();
+        assert!(carrying.follow_profile(Some(ProfileSettings {
+            profile: "tv",
+            look: None,
+            wallpaper: None,
+            interface: Some(&interface),
+        })));
+        let made = |overrides: &SettingOverrides, text: &str| {
+            overrides
+                .with(change(text), &bare)
+                .without_changes_back(&bare, &built_in)
+        };
+        let moved = made(&carrying, "taskbar.edge bottom");
+        assert_ne!(moved, carrying);
+        assert_eq!(
+            made(&moved, "taskbar.edge top"),
+            carrying,
+            "back to what the profile says"
+        );
+        // A key the profile leaves out is vaht's own.
+        let hidden = made(&carrying, "taskbar.auto_hide true");
+        assert_ne!(hidden, carrying);
+        assert_eq!(
+            made(&hidden, "taskbar.auto_hide false"),
+            carrying,
+            "back to vaht's own"
+        );
+    }
+
+    #[test]
     fn a_change_outlasts_reloads_until_its_file_says_otherwise() {
         let original = file("[focus]\nmodel = \"click\"\n");
         let overrides = SettingOverrides::default()
@@ -414,17 +472,17 @@ mod tests {
         let bare = file("");
         let changed = SettingOverrides::default()
             .with(change("focus.model sloppy"), &bare)
-            .without_built_in(&built_in);
+            .without_changes_back(&bare, &built_in);
         assert!(!changed.is_empty());
         let back = changed
             .with(change("focus.model click"), &bare)
-            .without_built_in(&built_in);
+            .without_changes_back(&bare, &built_in);
         assert!(back.is_empty(), "back to vaht's own");
         // A file that says otherwise is what a change goes back to.
         let own = file("[focus]\nmodel = \"sloppy\"\n");
         let to_built_in = SettingOverrides::default()
             .with(change("focus.model click"), &own)
-            .without_built_in(&built_in);
+            .without_changes_back(&own, &built_in);
         assert!(!to_built_in.is_empty(), "the file says sloppy");
     }
 
