@@ -45,15 +45,16 @@ standards.
 | `vaht-ui` | library | Panel toolkit: widgets, layout, `Canvas` (tiny-skia), `Typesetter` (cosmic-text), `Style` model. **Knows nothing about Wayland or windows** (M14) | tiny-skia, cosmic-text, image, resvg |
 | `vaht-ipc` | library | IPC message types (serde) plus a JSON Schema export (schemars), and a small blocking client | serde, serde_json |
 | `vaht-compositor` | library | The compositor | smithay, vaht-ui, vaht-ipc, zbus, toml, toml_edit |
-| `vaht-dialog` | library | What the text dialogs do (run, command, set title): their line, completion, history and how they act through IPC; the window is `vaht-settings`'s `vaht-dialog` program, in egui | vaht-ipc |
+| `vaht-dialog` | library | What the text dialogs do (run, command, set title): their line, completion, history and how they act through IPC; the window is the `vaht-dialog` name of `vaht-settings`'s `vaht-gui` program, in egui | vaht-ipc |
 | `vaht-import` | library | Converts fluxbox and fluxland setups to vaht TOML | vaht-compositor's `config` types |
 | `vaht` | **the one binary** | Subcommands (R-A3): `vaht` (run the compositor); `vaht config check\|schema` (offline) and `vaht config files\|get\|set\|unset\|save\|revert`; the IPC client commands `vaht run\|complete\|windows\|workspaces\|outputs\|subscribe\|log-filter\|stall-render\|pick\|version`; `vaht import`; `vaht ipc-schema` | all of the above, clap |
 
 **One binary, several libraries.** There is one thing to install and one
 version to match, and the compositor's tools are subcommands (as niri does
-with `niri msg`). Its dialogs and settings window are `vaht-dialog` and
-`vaht-settings`, installed beside it: egui programs, so the compositor itself
-links no toolkit. The code stays separated by crate.
+with `niri msg`). Its dialogs, settings window and Outputs window are one egui program,
+`vaht-gui`, installed beside it under the names `vaht-dialog`,
+`vaht-settings` and `vaht-outputs` (it is the window its name says), so the
+compositor itself links no toolkit and the toolkit is linked once. The code stays separated by crate.
 
 **Dialogs are client windows (decided).**
 - They are framed and focused, appear in the taskbar, and follow rules like any

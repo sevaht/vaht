@@ -1,0 +1,5 @@
+//! The window each name of `vaht-gui` shows: what its `main` does.
+
+pub(crate) mod dialog;
+pub(crate) mod outputs;
+pub(crate) mod settings;

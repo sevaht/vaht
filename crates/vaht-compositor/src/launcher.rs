@@ -38,6 +38,10 @@ use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::session_environment::TOOLKIT_DEFAULTS;
 use crate::{Compositor, WindowId};
 
+/// The program that is each of vaht's windows, as the name it is run by says
+/// (`vaht-settings`, `vaht-outputs`, `vaht-dialog`): installed beside vaht.
+const GUI_PROGRAM: &str = "vaht-gui";
+
 /// The settings window's program, which is also its window's app id.
 pub(crate) const SETTINGS_PROGRAM: &str = "vaht-settings";
 
@@ -284,7 +288,7 @@ impl Launcher {
 
     /// Starts `vaht-dialog <name>`, for `window` if it is about one.
     fn start_dialog(&mut self, name: &str, window: Option<WindowId>) {
-        let executable = self.executable.with_file_name("vaht-dialog");
+        let executable = self.executable.with_file_name(GUI_PROGRAM);
         let arguments = Self::dialog_arguments(name, window);
         let arguments: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
         self.start_helper(&executable, &arguments, name);
@@ -319,7 +323,7 @@ impl Launcher {
         {
             return;
         }
-        let executable = self.executable.with_file_name(program);
+        let executable = self.executable.with_file_name(GUI_PROGRAM);
         if let Some(pid) = self.start_helper(&executable, &[OsStr::new(program)], name) {
             self.windows.insert(program, pid);
         }

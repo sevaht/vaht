@@ -37,7 +37,8 @@ enum DialogKind {
     },
 }
 
-fn main() -> ExitCode {
+/// Runs the dialog the command line names.
+pub(crate) fn main() -> ExitCode {
     let arguments = Arguments::parse();
     entry::run("vaht-dialog", || {
         dialog(&arguments.dialog).and_then(DialogApp::run)

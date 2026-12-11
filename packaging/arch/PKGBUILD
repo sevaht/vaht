@@ -27,10 +27,10 @@ depends=(
   'xdg-desktop-portal-wlr'
 )
 makedepends=('cargo' 'git')
-# Not stripped: the line tables the release build keeps make the backtraces
-# vaht logs when it panics readable. Nor given makepkg's full debug info
-# (its debug option adds -C debuginfo=2 to RUSTFLAGS, ten times the binary).
-options=('!strip' '!debug')
+# Stripped, with what was taken out (the line tables the release build keeps,
+# which make the backtraces vaht logs when it panics readable) split into the
+# vaht-debug package. Until vaht is released, that package is installed too.
+options=('strip' 'debug')
 # Kept, if edited, when the package is upgraded.
 backup=('etc/xdg/xdg-desktop-portal-wlr/vaht')
 optdepends=(
@@ -54,6 +54,9 @@ prepare() {
 
 build() {
   cd "$(_source_directory)"
+  # makepkg's debug option adds -C debuginfo=2 to RUSTFLAGS, ten times the
+  # debug info; the line tables the release profile asks for are enough.
+  export RUSTFLAGS="${RUSTFLAGS//-C debuginfo=2/-C debuginfo=line-tables-only}"
   cargo build --release --frozen -p vaht -p vaht-settings -p vaht-audio
 }
 

@@ -13,16 +13,8 @@ readme.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "vaht-settings"
+name = "vaht-gui"
 path = "src/main.rs"
-
-[[bin]]
-name = "vaht-outputs"
-path = "src/bin/vaht-outputs.rs"
-
-[[bin]]
-name = "vaht-dialog"
-path = "src/bin/vaht-dialog.rs"
 
 [dependencies]
 anyhow.workspace = true

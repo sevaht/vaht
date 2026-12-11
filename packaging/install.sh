@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs vaht and the files it needs from the system: the executables (vaht,
-# vaht-settings, its settings window, vaht-outputs, its window for outputs,
-# their wallpapers and output profiles, vaht-dialog, its run and command
-# dialogs, and vaht-audio, which cycles the default audio sink), the
+# vaht-gui, its windows in one program (vaht-settings, the settings window;
+# vaht-outputs, the window for outputs, their wallpapers and output profiles;
+# and vaht-dialog, the run and command dialogs, are links to it, which is
+# how it knows which to be), and vaht-audio, which cycles the default audio sink), the
 # login-screen entry (wayland-sessions/vaht.desktop), the portal choice
 # (xdg-desktop-portal/vaht-portals.conf) and the session target
 # (systemd/user/vaht-session.target), which ties the portals to the session,
@@ -18,9 +19,8 @@
 #
 # What it installs, system-wide (PREFIX is /usr unless given):
 #   PREFIX/bin/vaht
-#   PREFIX/bin/vaht-settings
-#   PREFIX/bin/vaht-outputs
-#   PREFIX/bin/vaht-dialog
+#   PREFIX/bin/vaht-gui
+#   PREFIX/bin/{vaht-settings,vaht-outputs,vaht-dialog}   links to vaht-gui
 #   PREFIX/bin/vaht-audio
 #   PREFIX/share/applications/vaht-settings.desktop    the settings window, in launchers
 #   PREFIX/share/applications/vaht-outputs.desktop     the Outputs window, in launchers
@@ -41,9 +41,8 @@
 #   PREFIX/share/licenses/vaht/LICENSE
 # and for one user (--user):
 #   ~/.local/bin/vaht
-#   ~/.local/bin/vaht-settings
-#   ~/.local/bin/vaht-outputs
-#   ~/.local/bin/vaht-dialog
+#   ~/.local/bin/vaht-gui
+#   ~/.local/bin/{vaht-settings,vaht-outputs,vaht-dialog}   links to vaht-gui
 #   ~/.local/bin/vaht-audio
 #   ~/.config/xdg-desktop-portal/vaht-portals.conf
 #   ~/.config/systemd/user/vaht-session.target
@@ -110,12 +109,13 @@ fi
 # Where `vaht generate` writes what it makes, before it is installed.
 generated=target/release/generated
 
+# The windows of vaht-gui: each is a link to it by the window's name.
+windows=(vaht-settings vaht-outputs vaht-dialog)
+
 # Every file this installs, as "source destination mode".
 files=(
     "target/release/vaht ${bin_dir}/vaht 755"
-    "target/release/vaht-settings ${bin_dir}/vaht-settings 755"
-    "target/release/vaht-outputs ${bin_dir}/vaht-outputs 755"
-    "target/release/vaht-dialog ${bin_dir}/vaht-dialog 755"
+    "target/release/vaht-gui ${bin_dir}/vaht-gui 755"
     "target/release/vaht-audio ${bin_dir}/vaht-audio 755"
     "data/vaht-portals.conf ${portal_dir}/vaht-portals.conf 644"
     "data/vaht-session.target ${unit_dir}/vaht-session.target 644"
@@ -157,6 +157,11 @@ if [[ -n ${session_dir} ]]; then
 fi
 
 if [[ ${action} == uninstall ]]; then
+    for window in "${windows[@]}"; do
+        if [[ -L ${bin_dir}/${window} ]]; then
+            rm -v -- "${bin_dir}/${window}"
+        fi
+    done
     for entry in "${files[@]}"; do
         read -r _source destination _mode <<<"${entry}"
         if [[ -e ${destination} ]]; then
@@ -177,7 +182,7 @@ fi
 if [[ ${build} == yes ]]; then
     cargo build --release --locked -p vaht -p vaht-settings -p vaht-audio
 fi
-for program in vaht vaht-settings vaht-outputs vaht-dialog vaht-audio; do
+for program in vaht vaht-gui vaht-audio; do
     if [[ ! -x target/release/${program} ]]; then
         echo "install.sh: target/release/${program} is not built; run without --no-build" >&2
         exit 1
@@ -201,6 +206,10 @@ for entry in "${files[@]}"; do
     read -r source destination file_mode <<<"${entry}"
     install -Dm"${file_mode}" -- "${source}" "${destination}"
     echo "installed ${destination}"
+done
+for window in "${windows[@]}"; do
+    ln -sfn vaht-gui "${bin_dir}/${window}"
+    echo "linked ${bin_dir}/${window}"
 done
 if [[ -n ${man_dir} ]]; then
     for page in "${generated}"/man/*.1; do
