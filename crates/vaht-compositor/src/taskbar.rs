@@ -25,6 +25,7 @@
 //! taskbars share one such alarm and one tray ([`crate::taskbars`]).
 
 use std::num::NonZeroUsize;
+use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::{RoundMode, Timestamp, ToSpan, Unit, ZonedDateTime, ZonedDateTimeRound};
@@ -129,6 +130,8 @@ pub(crate) struct Taskbar {
     lists_own_output: bool,
     /// How many rows tall it is now.
     rows: u32,
+    /// The settings it was made by: its output's on the workspace shown.
+    settings: Arc<TaskbarSettings>,
 }
 
 /// Whether the taskbar shows.
@@ -187,7 +190,13 @@ impl Taskbar {
             output: output.to_owned(),
             lists_own_output: settings.windows == WindowListScope::OwnOutput,
             rows: settings.row_range().0,
+            settings: Arc::new(settings.clone()),
         })
+    }
+
+    /// Returns the settings it was made by.
+    pub(crate) fn settings(&self) -> &Arc<TaskbarSettings> {
+        &self.settings
     }
 
     /// Returns the area the taskbar `height` pixels tall takes along its
@@ -328,16 +337,15 @@ impl Taskbar {
     }
 
     /// Returns the window of the `number`th entry, from 1 at the left, of
-    /// its window list, showing `window_manager`'s windows as `settings`
-    /// say, on an output covering `whole`.
+    /// its window list, showing `window_manager`'s windows, on an output
+    /// covering `whole`.
     pub(crate) fn entry(
         &self,
         window_manager: &WindowManager,
-        settings: &TaskbarSettings,
         (number, whole): (NonZeroUsize, Area),
     ) -> Option<WindowId> {
         let own = self.lists_own_output.then_some(whole);
-        TaskbarContent::listed(window_manager, settings, own)
+        TaskbarContent::listed(window_manager, &self.settings, own)
             .get(number.get() - 1)
             .map(|window| window.id())
     }

@@ -8,6 +8,7 @@
 
 mod blur;
 mod input;
+mod interface;
 mod lock;
 mod logging;
 mod taskbar;
@@ -26,6 +27,7 @@ pub(crate) use self::input::{
     AccelProfile, AccelSpeed, ClickMethod, DeviceSettings, InputSettings, ScrollMethod, SendEvents,
     TapButtonMap,
 };
+pub(crate) use self::interface::{FrameShown, FramesShown, InterfaceId, ScopedInterfaces};
 pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
 pub(crate) use self::taskbar::{
@@ -75,6 +77,11 @@ pub(crate) struct Settings {
     pub(crate) workspaces: WorkspaceSettings,
     /// How menus search, and which icons they show.
     pub(crate) menus: MenuSettings,
+    /// The interface settings of outputs, workspaces, and outputs on
+    /// workspaces, each only those that differ from the settings' own:
+    /// `[interface.outputs.HDMI-A-1.taskbar]`, `[interface.workspaces.2.blur]`,
+    /// `[interface.outputs.HDMI-A-1.workspaces.2.windows.frame]`.
+    pub(crate) interface: ScopedInterfaces,
     /// How pointing devices behave.
     pub(crate) input: InputSettings,
     /// How a held key repeats.

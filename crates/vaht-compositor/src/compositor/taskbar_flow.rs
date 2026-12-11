@@ -9,17 +9,17 @@ use smithay::utils::{Logical, Point};
 
 use super::Compositor;
 use crate::config::{
-    CycleOrder, Looks, SettingChange, TaskbarAction, TaskbarOutput, WindowCycle,
+    Config, CycleOrder, SettingChange, TaskbarAction, TaskbarOutput, WindowCycle,
     WindowManagerAction,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::layers::OutputLayers;
 use crate::outputs::Outputs;
 use crate::scene::PointerTarget;
-use crate::taskbar::TaskbarHit;
+use crate::taskbar::{Taskbar, TaskbarHit};
 use crate::tray::TrayAction;
 use crate::window_manager::{
-    FrameLook, OutputArea, OutputAreas, Workspace, WorkspaceAreas, WorkspaceTarget,
+    Area, FrameLook, OutputArea, OutputAreas, Workspace, WorkspaceAreas, WorkspaceTarget,
 };
 use vaht_ipc::WorkspaceNumber;
 
@@ -35,7 +35,11 @@ impl Compositor {
     /// Returns those parts on each workspace: one a style is chosen for may
     /// give its taskbar and frames other sizes.
     pub(crate) fn workspace_areas(&self) -> WorkspaceAreas {
-        let others = self.config.looks.workspaces_named().map(|number| {
+        let mut named: Vec<WorkspaceNumber> = self.config.looks.workspaces_named().collect();
+        named.extend(self.config.settings.interface_workspaces());
+        named.sort_unstable();
+        named.dedup();
+        let others = named.into_iter().map(|number| {
             let workspace = Workspace::numbered(number.get());
             (workspace, self.output_areas_on(Some(number)))
         });
@@ -48,15 +52,15 @@ impl Compositor {
         let area_of = |output: &Output| {
             let whole = Outputs::geometry(output);
             let usable = OutputLayers::new(output, whole).usable_area();
-            let look = Self::frame_look_on(&self.config.looks, output, workspace);
-            let usable = match self.taskbars.on_output(&output.name()) {
-                Some(taskbar) => taskbar.reserve(usable, whole, look.metrics.taskbar_height),
-                None => usable,
-            };
-            OutputArea {
+            let look = Self::frame_look_on(&self.config, output, workspace);
+            let bare = OutputArea {
                 whole,
                 usable,
                 look,
+            };
+            OutputArea {
+                usable: self.taskbar_reserve(output, workspace, bare),
+                ..bare
             }
         };
         OutputAreas::new(
@@ -71,16 +75,44 @@ impl Compositor {
         )
     }
 
+    /// Returns what of `area`'s usable part, `output`'s before the taskbar
+    /// takes any, the taskbar on `output` leaves on `workspace`: the one
+    /// shown, if it has the same settings there, else one as it would be.
+    fn taskbar_reserve(
+        &self,
+        output: &Output,
+        workspace: Option<WorkspaceNumber>,
+        area: OutputArea,
+    ) -> Area {
+        let OutputArea {
+            whole,
+            usable,
+            look,
+        } = area;
+        let name = output.name();
+        let Some(taskbar) = self.taskbars.on_output(&name) else {
+            return usable;
+        };
+        let height = look.metrics.taskbar_height;
+        let settings = self.config.settings.taskbar_on(&name, workspace);
+        if **taskbar.settings() == *settings {
+            return taskbar.reserve(usable, whole, height);
+        }
+        Taskbar::new(&settings, &name, false)
+            .map_or(usable, |other| other.reserve(usable, whole, height))
+    }
+
     /// Returns how frames look on `output` on `workspace`.
     fn frame_look_on(
-        looks: &Looks,
+        config: &Config,
         output: &Output,
         workspace: Option<WorkspaceNumber>,
     ) -> FrameLook {
-        let id = looks.id_for(&output.name(), workspace);
+        let id = config.looks.id_for(&output.name(), workspace);
         FrameLook {
             id,
-            metrics: looks.style(id).metrics(),
+            metrics: config.looks.style(id).metrics(),
+            interface: config.settings.interface_id(&output.name(), workspace),
         }
     }
 
@@ -91,9 +123,13 @@ impl Compositor {
     pub(crate) fn sync_taskbars_quietly(&mut self) -> bool {
         let main = self.taskbar_output().name();
         let others: Vec<String> = self.outputs.iter().map(Output::name).collect();
-        let has_changed = self
-            .taskbars
-            .follow_outputs(&main, others.iter().map(String::as_str));
+        let shown = WorkspaceNumber::new(self.window_manager.current_workspace().number());
+        let settings = &self.config.settings;
+        let has_changed =
+            self.taskbars
+                .follow_outputs(&main, others.iter().map(String::as_str), |name| {
+                    settings.taskbar_on(name, Some(shown)).into_owned()
+                });
         if has_changed {
             self.start_taskbar_services();
         }
@@ -127,7 +163,7 @@ impl Compositor {
             TaskbarOutput::Connector(connector) => return Some(connector.clone()),
             TaskbarOutput::Target(head) => *head,
         };
-        let areas = Self::bare_output_areas(&self.outputs, &self.config.looks);
+        let areas = Self::bare_output_areas(&self.outputs, &self.config);
         let from = areas.at(Outputs::geometry(self.taskbar_output()).loc);
         let to = areas.target(from, head)?;
         std::iter::once(self.outputs.primary())
@@ -137,13 +173,13 @@ impl Compositor {
     }
 
     /// Returns each of `outputs` whole, before panels take any of it.
-    pub(crate) fn bare_output_areas(outputs: &Outputs, looks: &Looks) -> OutputAreas {
+    pub(crate) fn bare_output_areas(outputs: &Outputs, config: &Config) -> OutputAreas {
         let area_of = |output: &Output| {
             let whole = Outputs::geometry(output);
             OutputArea {
                 whole,
                 usable: whole,
-                look: Self::frame_look_on(looks, output, None),
+                look: Self::frame_look_on(config, output, None),
             }
         };
         OutputAreas::new(
@@ -253,11 +289,7 @@ impl Compositor {
                     .or_else(|| self.taskbars.main());
                 let window = taskbar.and_then(|taskbar| {
                     let whole = self.outputs.geometry_named(taskbar.output());
-                    taskbar.entry(
-                        &self.window_manager,
-                        &self.config.settings.taskbar,
-                        (*number, whole),
-                    )
+                    taskbar.entry(&self.window_manager, (*number, whole))
                 });
                 if let Some(window) = window {
                     self.window_manager.activate_or_minimize(window);

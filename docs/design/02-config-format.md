@@ -1466,9 +1466,39 @@ no preset or file of its own; the root menu's **vaht ▸ Interface** (the
 window's Interface tab gives each its full control; the settings window
 leaves them to it.
 
+Those keys say them for every output on every workspace. An output, a
+workspace, or an output on a workspace may say others of its own, each only
+those that differ, in the `interface` table:
+
+```toml
+[taskbar]
+edge = "bottom"
+
+[interface.outputs.DP-2.taskbar]          # DP-2's taskbar on top
+edge = "top"
+
+[interface.workspaces.2.windows.frame]    # no handles on workspace 2
+handle = false
+
+[interface.outputs.DP-2.workspaces.2.taskbar]   # DP-2 on workspace 2
+auto_hide = true
+```
+
+An output takes each setting from the narrowest scope that says it, as it
+takes its look (§10.4): its own on the workspace shown, its own, the
+workspace's, then every output's. A taskbar follows its output on the
+workspace shown, made anew when switching workspaces changes its settings; a
+window's frame, opacity and blur follow the output whose look it has (the
+one showing most of it); a menu follows the output it opens on, and the
+layout picker the output being dragged on. A program is told vaht blurs if
+any output does. A scope's table holds interface settings alone; any other
+key, or a workspace that is not a number, is an error.
+
 An output profile may carry its own: `interface`, nested as `settings.toml`
-nests them (`interface = { taskbar = { edge = "top" } }`), which replaces all
-of the settings' interface settings while it is in use. Those it leaves out
+nests them, with its narrower scopes beside them (`interface = { taskbar =
+{ edge = "top" }, outputs = { DP-2 = { taskbar = { edge = "bottom" } } } }`),
+which replaces all of the settings' interface settings, the `interface`
+table among them, while it is in use. Those it leaves out
 are at their defaults then. A key that is not an interface setting's, or a
 value the setting cannot hold, makes `outputs.toml` wrong. Changes of them
 made while such a profile is in use last until it is left, as a carried

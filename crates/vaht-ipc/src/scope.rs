@@ -103,6 +103,33 @@ impl Scope {
         self.key(&["wallpaper"], "workspaces", rest)
     }
 
+    /// Returns the key of the interface setting `rest` for the scope: as it
+    /// is for every output on every workspace (`taskbar.edge`), else within
+    /// the `interface` table (`interface.outputs.DP-2.taskbar.edge`).
+    #[must_use]
+    pub fn interface_key<Part: AsRef<str>>(&self, rest: &[Part]) -> Vec<String> {
+        let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
+        if self.is_everywhere() {
+            return rest.iter().map(|part| (*part).to_owned()).collect();
+        }
+        self.key(&["interface"], "workspaces", &rest)
+    }
+
+    /// Returns the parts that lead to the scope's own table of interface
+    /// settings, within that `interface` table or a profile's: none for
+    /// every output on every workspace, `outputs.DP-2`, `workspaces.2`,
+    /// `outputs.DP-2.workspaces.2`.
+    #[must_use]
+    pub fn interface_table(&self) -> Vec<String> {
+        self.key(&[], "workspaces", &[])
+    }
+
+    /// Returns whether it is every output on every workspace.
+    #[must_use]
+    pub const fn is_everywhere(&self) -> bool {
+        self.output.is_none() && self.workspace.is_none()
+    }
+
     /// Returns the key of `rest` in the table `within`, whose choices for
     /// every output on a workspace are in `workspaces_table`.
     fn key(&self, within: &[&str], workspaces_table: &str, rest: &[&str]) -> Vec<String> {

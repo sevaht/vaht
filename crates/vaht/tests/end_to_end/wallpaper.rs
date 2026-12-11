@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, run};
 use vaht_test_support::{HeadlessVaht, TestClient, WINDOW_COLOR, keys, solid_png};
 
 /// The wallpaper's color.
@@ -117,9 +117,9 @@ fn a_workspace_with_its_own_image_shows_it_while_shown() {
     );
     let mut client = TestClient::connect(vaht.socket());
     assert_eq!(client.screenshot().rgb(5, 300), SKY);
-    run(&vaht, "workspace 2");
+    run(&vaht, &["workspace 2"]);
     assert_eq!(client.screenshot().rgb(5, 300), BEACH, "its own image");
-    run(&vaht, "workspace 3");
+    run(&vaht, &["workspace 3"]);
     assert_eq!(client.screenshot().rgb(5, 300), SKY, "the settings' image");
 }
 
@@ -167,7 +167,7 @@ fn a_background_of_a_color_or_a_gradient_shows_where_there_is_no_image() {
     let screenshot = client.screenshot();
     assert_eq!(screenshot.rgb(5, 300), [0x10, 0x20, 0x30]);
     assert_eq!(screenshot.rgb(1900, 300), [0x10, 0x20, 0x30]);
-    run(&vaht, "workspace 2");
+    run(&vaht, &["workspace 2"]);
     let screenshot = client.screenshot();
     assert!(
         screenshot.rgb(5, 300)[0] < 8,
@@ -203,22 +203,12 @@ fn an_output_with_a_wallpaper_of_its_own_shows_it_before_every_outputs_and_befor
         ]
     };
     assert_eq!(colors(&mut client), [[0x10, 0x20, 0x30], OWN]);
-    run(&vaht, "workspace 2");
+    run(&vaht, &["workspace 2"]);
     assert_eq!(
         colors(&mut client),
         [[0x30, 0x40, 0x50], OWN],
         "the workspace's for the one without its own, the output's usual for the other"
     );
-    run(&vaht, "workspace 3");
+    run(&vaht, &["workspace 3"]);
     assert_eq!(colors(&mut client), [[0x10, 0x20, 0x30], OWN_THIRD]);
-}
-
-/// Runs the vaht command `command` against `vaht`.
-fn run(vaht: &HeadlessVaht, command: &str) {
-    let output = std::process::Command::new(EXECUTABLE)
-        .args(["run", command])
-        .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
-        .output()
-        .expect("vaht runs");
-    assert!(output.status.success(), "{output:?}");
 }

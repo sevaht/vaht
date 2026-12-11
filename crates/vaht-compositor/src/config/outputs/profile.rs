@@ -203,7 +203,7 @@ impl OutputProfile {
         if let Some(key) = interface.stray_key() {
             return Some(format!("`{key}` is not an interface setting"));
         }
-        let table = match toml::Value::try_from(interface.to_value()) {
+        let table = match toml::Value::try_from(interface.to_settings_value()) {
             Ok(toml::Value::Table(table)) => table,
             Ok(_) => return Some("it is not a table".to_owned()),
             Err(error) => return Some(error.to_string()),

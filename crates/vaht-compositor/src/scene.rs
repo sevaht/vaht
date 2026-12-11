@@ -315,7 +315,8 @@ pub(crate) struct Drawn<'state> {
     pub(crate) xwayland: Option<&'state XwaylandServer>,
     /// The session lock: while locked, the outputs show only it.
     pub(crate) lock: &'state SessionLock,
-    /// How what is behind surfaces asking for it is blurred.
+    /// How strongly what is behind surfaces asking for it is blurred; the
+    /// window manager says whether, by output.
     pub(crate) blur: BlurSettings,
     /// Where a moved window would snap, and the layout picker.
     pub(crate) snap: &'state SnapOverlay,
@@ -732,7 +733,11 @@ impl<'state> Scene<'state> {
                         .wl_surface()
                         .filter(|_| window.is_blur_allowed())
                         .and_then(|surface| {
-                            BlurElement::beneath(&surface, origin, scale, self.drawn.blur)
+                            let blur = BlurSettings {
+                                enabled: self.window_manager.blurs(window),
+                                ..self.drawn.blur
+                            };
+                            BlurElement::beneath(&surface, origin, scale, blur)
                         })
                         .map(SceneItem::Blur),
                 );
@@ -914,15 +919,19 @@ impl<'state> Scene<'state> {
         layers_for: impl Fn(Rectangle<i32, Logical>) -> &'static [Layer],
         scale: Scale<f64>,
     ) {
-        self.layers.each_by_output(layers_for, |surface, origin| {
-            let origin = origin.to_physical_precise_round(scale);
+        self.layers.each_by_output(layers_for, |surface, at| {
+            let blur = BlurSettings {
+                enabled: self.window_manager.blurs_at(at),
+                ..self.drawn.blur
+            };
+            let origin = at.to_physical_precise_round(scale);
             items.extend(
                 SurfaceSnapshot::layer(surface, origin, Self::look(scale, 1.0))
                     .into_iter()
                     .map(SceneItem::Surface),
             );
             items.extend(
-                BlurElement::beneath(surface.wl_surface(), origin, scale, self.drawn.blur)
+                BlurElement::beneath(surface.wl_surface(), origin, scale, blur)
                     .map(SceneItem::Blur),
             );
         });

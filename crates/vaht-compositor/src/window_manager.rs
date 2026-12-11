@@ -47,7 +47,9 @@ pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
 use self::workspaces::Workspaces;
 pub(crate) use self::workspaces::{Workspace, WorkspaceTarget};
-use crate::config::{Config, FrameSettings, Looks, Settings, SnapSettings, WindowManagerAction};
+use crate::config::{
+    Config, FrameShown, FramesShown, Looks, Settings, SnapSettings, WindowManagerAction,
+};
 use crate::launcher::{COMMAND_DIALOG_APP_ID, RUN_DIALOG_APP_ID, TITLE_DIALOG_APP_ID};
 use crate::resources::ResourceLedger;
 
@@ -130,12 +132,11 @@ pub(crate) struct WindowManager {
     hovered_titlebar: Option<WindowId>,
     /// Where windows can be placed on each output.
     outputs: WorkspaceAreas,
-    /// What frames show, from the settings.
-    frame: FrameSettings,
+    /// What frames show and how opaque windows are unless `set-alpha` says,
+    /// on each output and workspace, from the settings.
+    frames: FramesShown,
     /// How a resize by hand is shown, from the settings.
     resize_style: ResizeStyle,
-    /// How opaque windows are unless `set-alpha` says, from the settings.
-    default_alpha: WindowAlpha,
     /// Snapping dragged windows to the output's edges, from the settings.
     snapping: SnapSettings,
     /// Where the window being moved would snap, while one is.
@@ -161,7 +162,6 @@ impl WindowManager {
     /// Creates a window manager with no windows, its workspaces and frames
     /// as `settings` say, placing windows on `outputs`.
     pub(crate) fn new(settings: &Settings, outputs: OutputAreas) -> Self {
-        let frame = settings.windows.frame.clone();
         Self {
             windows: Windows::default(),
             workspaces: Workspaces::named(settings.workspaces.names()),
@@ -170,9 +170,8 @@ impl WindowManager {
             held_titlebar: None,
             hovered_titlebar: None,
             outputs: outputs.into(),
-            frame,
+            frames: settings.frames_shown(),
             resize_style: Self::resize_style(settings),
-            default_alpha: settings.windows.alpha(),
             snapping: settings.windows.snapping.clone(),
             drag_snap: None,
             endings: Vec::new(),
@@ -221,8 +220,14 @@ impl WindowManager {
 
     /// Changes `window`'s opacity as `change` says.
     fn change_alpha(&mut self, window: Option<WindowId>, change: AlphaChange) {
-        let defaults = self.default_alpha;
-        if let Some(target) = window.and_then(|window| self.window_mut(window)) {
+        let Some(window) = window else {
+            return;
+        };
+        let defaults = self
+            .windows
+            .get(window)
+            .map(|target| self.frame_shown(target).alpha);
+        if let (Some(defaults), Some(target)) = (defaults, self.window_mut(window)) {
             target.change_alpha(change, defaults);
             self.is_redraw_needed = true;
         }
@@ -230,7 +235,35 @@ impl WindowManager {
 
     /// Returns how opaque `window` is drawn, 0.0 to 1.0.
     pub(crate) fn opacity(&self, window: &Window) -> f32 {
-        window.opacity(self.default_alpha)
+        window.opacity(self.frame_shown(window).alpha)
+    }
+
+    /// Returns whether what is behind `window` is blurred where its program
+    /// asks, on the output and workspace whose look it has.
+    pub(crate) fn blurs(&self, window: &Window) -> bool {
+        self.frame_shown(window).blurs
+    }
+
+    /// Returns whether what is behind a surface at `point`, on the output
+    /// there on the workspace shown, is blurred where its program asks.
+    pub(crate) fn blurs_at(&self, point: Point<i32, Logical>) -> bool {
+        self.frames.get(self.areas().at(point).look.interface).blurs
+    }
+
+    /// Returns what `window`'s frame shows, and how opaque it is, on the
+    /// output and workspace whose look it has.
+    fn frame_shown(&self, window: &Window) -> &FrameShown {
+        self.frames.get(window.frame().look().interface)
+    }
+
+    /// Makes `window`'s frame show what `choice` says; returns whether its
+    /// size changed (its handle came or went).
+    fn show_frame(window: &mut Window, choice: &FrameShown) -> bool {
+        window.set_titlebar_buttons(&choice.frame.titlebar_buttons);
+        window.set_maximized_borders(MaximizedBorders::of_setting(
+            choice.frame.hide_outer_borders_when_maximized,
+        ));
+        window.set_handle(FrameHandle::of_setting(choice.frame.handle))
     }
 
     /// Returns where an outline resize in progress would put its window's
@@ -287,7 +320,6 @@ impl WindowManager {
     /// its client commits a size.
     pub(crate) fn add_window(&mut self, settings: &Settings, ledger: &ResourceLedger) -> WindowId {
         self.add_window_on(
-            settings,
             ledger,
             self.workspaces.current(),
             settings.focus.focus_new_windows,
@@ -300,22 +332,16 @@ impl WindowManager {
     /// keeps where the other was and whether it had the focus.
     pub(crate) fn add_window_on(
         &mut self,
-        settings: &Settings,
         ledger: &ResourceLedger,
         workspace: Workspace,
         is_focused: bool,
     ) -> WindowId {
-        let frame = Frame::new(
-            settings.windows.frame.titlebar_buttons.clone(),
-            self.areas().primary_look(),
-            ledger,
-        );
+        let look = self.areas().primary_look();
+        let choice = self.frames.get(look.interface).clone();
+        let frame = Frame::new(choice.frame.titlebar_buttons.clone(), look, ledger);
         let id = self.windows.insert(frame, workspace, ledger);
         if let Some(window) = self.windows.get_mut(id) {
-            window.set_maximized_borders(MaximizedBorders::of_setting(
-                settings.windows.frame.hide_outer_borders_when_maximized,
-            ));
-            window.set_handle(FrameHandle::of_setting(settings.windows.frame.handle));
+            Self::show_frame(window, &choice);
         }
         tracing::debug!(window = %id, "window opened");
         if is_focused {
@@ -562,19 +588,15 @@ impl WindowManager {
                 }
             }
         }
-        let buttons = settings.windows.frame.titlebar_buttons.clone();
-        for window in self.windows.iter_mut() {
-            window.set_titlebar_buttons(&buttons);
-            window.set_maximized_borders(MaximizedBorders::of_setting(
-                settings.windows.frame.hide_outer_borders_when_maximized,
-            ));
-            window.set_handle(FrameHandle::of_setting(settings.windows.frame.handle));
-        }
         self.resize_style = Self::resize_style(settings);
-        self.default_alpha = settings.windows.alpha();
         self.snapping = settings.windows.snapping.clone();
-        if settings.windows.frame != self.frame {
-            self.frame = settings.windows.frame.clone();
+        let frames = settings.frames_shown();
+        if frames != self.frames {
+            self.frames = frames;
+            for window in self.windows.iter_mut() {
+                let choice = self.frames.get(window.frame().look().interface);
+                Self::show_frame(window, choice);
+            }
             self.repaint_frames();
             self.refit_placed_windows();
         }
@@ -625,9 +647,19 @@ impl WindowManager {
     /// workspace, which a window moved by hand may have left behind.
     pub(crate) fn adopt_looks(&mut self) {
         let current = self.workspaces.current();
+        let mut resized = Vec::new();
         for window in self.windows.iter_mut().filter(|window| window.is_placed()) {
             let areas = self.outputs.on(window.styled_workspace(current));
-            window.adopt_look(areas.for_area(window.content_area()).look);
+            let look = areas.for_area(window.content_area()).look;
+            window.adopt_look(look);
+            if Self::show_frame(window, self.frames.get(look.interface)) {
+                resized.push(window.id());
+            }
+        }
+        // A handle that came or went changes the frame's size, which a
+        // window filling its area must keep to.
+        for id in resized {
+            self.refit_window(id);
         }
     }
 
@@ -642,7 +674,7 @@ impl WindowManager {
         for window in self.windows.iter_mut() {
             let look = window.frame().look();
             let icon_size = WidgetIcon::side(look.metrics.titlebar_height);
-            let shows_icons = self.frame.icon && icon_size > 0;
+            let shows_icons = self.frames.get(look.interface).frame.icon && icon_size > 0;
             window.show_frame_icon(shows_icons.then_some(&mut *icons), icon_size);
             window.paint_frame(looks.style(look.id), typesetter);
         }

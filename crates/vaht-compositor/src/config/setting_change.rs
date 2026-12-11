@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use vaht_ipc::interface::InterfaceKey;
 use vaht_ipc::{
     ConfigEdit, ConfigPath, InterfaceSettings, Look, LookChoice, OutputLook, Scope, Wallpapers,
     WorkspaceNumber,
@@ -69,16 +70,19 @@ impl SettingChange {
 
     /// Returns the changes that make the settings say `interface` and
     /// nothing else of the interface settings: each it says set, every other
-    /// put back to its default.
+    /// put back to its default, and the `interface` table its narrower
+    /// scopes', or none.
     pub(crate) fn of_whole_interface(interface: &InterfaceSettings) -> Vec<Self> {
+        /// The table of the narrower scopes' interface settings.
+        const SCOPED: InterfaceKey = &[vaht_ipc::interface::SCOPED_TABLE];
+        let settings = interface.to_settings_value();
         vaht_ipc::interface::KEYS
             .iter()
+            .chain(std::iter::once(&SCOPED))
             .map(|&key| {
                 let parts = key.iter().map(|&part| part.to_owned()).collect();
-                match interface
-                    .get(key)
-                    .and_then(|value| toml::Value::try_from(value).ok())
-                {
+                let said = key.iter().try_fold(&settings, |node, part| node.get(part));
+                match said.and_then(|value| toml::Value::try_from(value).ok()) {
                     Some(value) => Self::set(parts, &value),
                     None => Self::unset(parts),
                 }

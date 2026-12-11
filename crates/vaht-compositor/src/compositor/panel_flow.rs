@@ -2,10 +2,11 @@
 //! shows.
 
 use smithay::utils::{Logical, Point, Rectangle};
+use vaht_ipc::WorkspaceNumber;
 
 use super::Compositor;
 use crate::backlight::BrightnessChange;
-use crate::config::LookId;
+use crate::config::{LookId, MenuSettings};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::outputs::Outputs;
 
@@ -37,6 +38,17 @@ impl Compositor {
             .at(point)
             .unwrap_or_else(|| self.outputs.primary());
         self.config.looks.id_on(&output.name())
+    }
+
+    /// Returns which icons menus show on the output at `point`, on the
+    /// workspace shown.
+    pub(crate) fn menus_at(&self, point: Point<f64, Logical>) -> MenuSettings {
+        let output = self
+            .outputs
+            .at(point)
+            .unwrap_or_else(|| self.outputs.primary());
+        let shown = WorkspaceNumber::new(self.window_manager.current_workspace().number());
+        self.config.settings.menus_on(&output.name(), Some(shown))
     }
 
     /// Returns where the output the pointer is on is, where the level

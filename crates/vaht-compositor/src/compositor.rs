@@ -620,10 +620,8 @@ impl Compositor {
             .map_err(RunError::WatchSignals)?;
 
         let (outputs, output_changes) = Self::first_outputs(&mut backend, &config);
-        let window_manager = WindowManager::new(
-            &config.settings,
-            Self::bare_output_areas(&outputs, &config.looks),
-        );
+        let window_manager =
+            WindowManager::new(&config.settings, Self::bare_output_areas(&outputs, &config));
         let mut launcher = Launcher::new(
             listener.socket_name().to_os_string(),
             options.executable,
@@ -1306,7 +1304,7 @@ impl Compositor {
         let outputs = &self.outputs;
         let has_resized = self.taskbars.prepare(
             |name| outputs.geometry_named(name),
-            (&self.window_manager, &self.config.settings.taskbar),
+            &self.window_manager,
             &self.config.looks,
             (&mut self.typesetter, &mut self.icons),
         );
@@ -1348,7 +1346,6 @@ impl Compositor {
         let successor = self.toplevels.take_succession_of(surface.wl_surface());
         let window = match &successor {
             Some(removed) => self.window_manager.add_window_on(
-                &self.config.settings,
                 &self.ledger,
                 removed.standing.workspace,
                 removed.was_focused,

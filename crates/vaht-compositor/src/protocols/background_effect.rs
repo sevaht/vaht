@@ -13,7 +13,7 @@ impl ExtBackgroundEffectHandler for Compositor {
     fn capabilities(&self) -> Capability {
         // Told to each program as it binds: one bound while blur was off
         // learns it is on only when it binds again.
-        if self.config.settings.blur.enabled {
+        if self.config.settings.blurs_anywhere() {
             Capability::Blur
         } else {
             Capability::empty()

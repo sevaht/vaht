@@ -17,7 +17,7 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use vaht_ui::style::Metrics;
 
 use super::client::PlacementKind;
-use crate::config::LookId;
+use crate::config::{InterfaceId, LookId};
 
 /// An area in global logical coordinates.
 pub(crate) type Area = Rectangle<i32, Logical>;
@@ -41,6 +41,9 @@ pub(crate) struct FrameLook {
     pub(crate) id: LookId,
     /// That style's sizes, kept so that laying out never works them out.
     pub(crate) metrics: Metrics,
+    /// The interface settings of the output and workspace: what the frame
+    /// shows, and how opaque the window is.
+    pub(crate) interface: InterfaceId,
 }
 
 #[cfg(test)]
@@ -64,6 +67,7 @@ impl FrameLook {
                     bullet_side: vaht_ui::MarkSide::Right,
                 },
             },
+            interface: InterfaceId::default(),
         }
     }
 }

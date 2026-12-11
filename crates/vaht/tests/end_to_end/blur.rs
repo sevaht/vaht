@@ -32,3 +32,10 @@ fn a_window_asking_for_blur_still_shows() {
     client.blur_behind_window(0);
     assert_eq!(client.screenshot().bounds_of(WINDOW_COLOR), before);
 }
+
+#[test]
+fn vaht_says_it_blurs_if_any_output_does() {
+    let (_vaht, mut client) =
+        start("[blur]\nenabled = false\n[interface.outputs.HEADLESS-1.blur]\nenabled = true\n");
+    assert!(client.blurs(), "the output's own");
+}

@@ -568,12 +568,15 @@ impl Window {
         self.frame.adopt(look);
     }
 
-    /// Gives its frame the style's handle, or leaves it out.
-    pub(crate) fn set_handle(&mut self, handle: FrameHandle) {
-        if self.handle != handle {
+    /// Gives its frame the style's handle, or leaves it out; returns
+    /// whether that changed.
+    pub(crate) fn set_handle(&mut self, handle: FrameHandle) -> bool {
+        let has_changed = self.handle != handle;
+        if has_changed {
             self.handle = handle;
             self.invalidate_frame();
         }
+        has_changed
     }
 
     /// Paints the frame if anything changed.

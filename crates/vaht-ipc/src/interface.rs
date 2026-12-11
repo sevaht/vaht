@@ -1,12 +1,24 @@
 //! The interface settings: those a person sets once to suit themselves and
 //! keeps whatever the style (02 §10.3). They are ordinary settings of
-//! `settings.toml`, by these keys; the root menu's Interface list and the
-//! Outputs window's Interface tab change them, and an output profile may
-//! carry its own: [`InterfaceSettings`].
+//! `settings.toml`, by these keys, for every output on every workspace; any
+//! output, workspace, or output on a workspace may say others of its own in
+//! the `interface` table, each only those that differ. The root menu's
+//! Interface list and the Outputs window's Interface tab change them, and an
+//! output profile may carry its own: [`InterfaceSettings`].
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::{Scope, WorkspaceNumber};
+
+/// The table, in `settings.toml`, of the interface settings of the scopes
+/// narrower than every output on every workspace.
+pub const SCOPED_TABLE: &str = "interface";
+/// The table, there or in a profile's, of each output's own.
+const OUTPUTS: &str = "outputs";
+/// The table of each workspace's own, there or in an output's.
+const WORKSPACES: &str = "workspaces";
 
 /// A setting's key, its parts.
 pub type InterfaceKey = &'static [&'static str];
@@ -62,9 +74,18 @@ pub const KEYS: [InterfaceKey; 15] = [
 ];
 
 /// Returns whether `key` is an interface setting's, or inside one (a
-/// titlebar side, `windows.frame.titlebar_buttons.left`).
+/// titlebar side, `windows.frame.titlebar_buttons.left`), or the `interface`
+/// table of narrower scopes' or inside it.
 #[must_use]
 pub fn is_interface<Part: AsRef<str>>(key: &[Part]) -> bool {
+    key.first()
+        .is_some_and(|first| first.as_ref() == SCOPED_TABLE)
+        || is_every_outputs(key)
+}
+
+/// Returns whether `key` is an interface setting's as every output has it,
+/// or inside one.
+fn is_every_outputs<Part: AsRef<str>>(key: &[Part]) -> bool {
     KEYS.iter().any(|interface| {
         key.len() >= interface.len()
             && interface
@@ -74,9 +95,12 @@ pub fn is_interface<Part: AsRef<str>>(key: &[Part]) -> bool {
     })
 }
 
-/// Interface settings as a profile carries them: some of the interface
-/// keys, nested as `settings.toml` nests them (`{ taskbar = { edge = "top" }
-/// }`). Those left out are at their defaults while the profile is in use.
+/// Interface settings of every scope, as a profile carries them: some of
+/// the interface keys, nested as `settings.toml` nests them, for every
+/// output on every workspace (`{ taskbar = { edge = "top" } }`), and beside
+/// them the tables of narrower scopes, as `settings.toml`'s `interface`
+/// table has them (`outputs = { DP-2 = { taskbar = { edge = "bottom" } } }`).
+/// While the profile is in use, a key no scope says is at its default.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct InterfaceSettings {
@@ -86,17 +110,135 @@ pub struct InterfaceSettings {
 
 impl InterfaceSettings {
     /// Returns those of the interface settings `settings` (a whole
-    /// `settings.toml`, as a value) says.
+    /// `settings.toml`, as a value) says, for every scope.
     #[must_use]
     pub fn of(settings: &Value) -> Self {
         let mut picked = Self::default();
-        for key in KEYS {
-            let found = key.iter().try_fold(settings, |node, part| node.get(part));
-            if let Some(value) = found {
-                picked.set(key, value.clone());
+        picked.pick(&Scope::default(), settings);
+        if let Some(scoped) = settings.get(SCOPED_TABLE) {
+            for scope in Self::scopes_in(scoped) {
+                let table = scope
+                    .interface_table()
+                    .iter()
+                    .try_fold(scoped, |node, part| node.get(part));
+                if let Some(table) = table {
+                    picked.pick(&scope, table);
+                }
             }
         }
         picked
+    }
+
+    /// Takes the interface keys `table` says into the scope's own.
+    fn pick(&mut self, scope: &Scope, table: &Value) {
+        for key in KEYS {
+            let found = key.iter().try_fold(table, |node, part| node.get(part));
+            if let Some(value) = found {
+                self.set(&Self::key_in(scope, key), value.clone());
+            }
+        }
+    }
+
+    /// Returns the scopes `scoped`, an `interface` table, has a table for,
+    /// narrowest last: each output's, then each of its workspaces', then
+    /// each workspace's.
+    fn scopes_in(scoped: &Value) -> Vec<Scope> {
+        let numbers = |table: Option<&Value>| -> Vec<WorkspaceNumber> {
+            table
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(Map::keys)
+                .filter_map(|number| number.parse().ok())
+                .collect()
+        };
+        let mut found = Vec::new();
+        let outputs = scoped.get(OUTPUTS).and_then(Value::as_object);
+        for (connector, own) in outputs.into_iter().flatten() {
+            found.push(Scope::output(connector));
+            found.extend(
+                numbers(own.get(WORKSPACES))
+                    .into_iter()
+                    .map(|number| Scope {
+                        output: Some(connector.clone()),
+                        workspace: Some(number),
+                    }),
+            );
+        }
+        found.extend(
+            numbers(scoped.get(WORKSPACES))
+                .into_iter()
+                .map(|number| Scope {
+                    output: None,
+                    workspace: Some(number),
+                }),
+        );
+        found
+    }
+
+    /// Returns the key, within these, of the interface setting `key` of
+    /// `scope`.
+    #[must_use]
+    pub fn key_in<Part: AsRef<str>>(scope: &Scope, key: &[Part]) -> Vec<String> {
+        let mut parts = scope.interface_table();
+        parts.extend(key.iter().map(|part| part.as_ref().to_owned()));
+        parts
+    }
+
+    /// Returns the scopes narrower than every output on every workspace
+    /// that say any interface setting, each output's first.
+    #[must_use]
+    pub fn scopes(&self) -> Vec<Scope> {
+        Self::scopes_in(&self.to_value())
+            .into_iter()
+            .filter(|scope| !self.own(scope).is_empty())
+            .collect()
+    }
+
+    /// Returns what `scope` says itself, without what it takes from wider
+    /// scopes: interface keys alone (`{ taskbar = { edge = "top" } }`).
+    #[must_use]
+    pub fn own(&self, scope: &Scope) -> Self {
+        let mut own = Self::default();
+        for key in KEYS {
+            if let Some(value) = self.get(&Self::key_in(scope, key)) {
+                own.set(key, value.clone());
+            }
+        }
+        own
+    }
+
+    /// Returns what the output `connector` uses on `workspace` (none: on a
+    /// workspace without settings of its own), each key from the narrowest
+    /// scope that says it: the output on the workspace, the output, the
+    /// workspace, then every output on every workspace. Interface keys
+    /// alone; one no scope says is at its default.
+    #[must_use]
+    pub fn resolved(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> Self {
+        let mut narrowest_first = Vec::new();
+        if let Some(number) = workspace {
+            narrowest_first.push(Scope {
+                output: Some(connector.to_owned()),
+                workspace: Some(number),
+            });
+        }
+        narrowest_first.push(Scope::output(connector));
+        if let Some(number) = workspace {
+            narrowest_first.push(Scope {
+                output: None,
+                workspace: Some(number),
+            });
+        }
+        narrowest_first.push(Scope::default());
+        let mut resolved = Self::default();
+        for key in KEYS {
+            let found = narrowest_first
+                .iter()
+                .find_map(|scope| self.get(&Self::key_in(scope, key)));
+            if let Some(value) = found {
+                resolved.set(key, value.clone());
+            }
+        }
+        resolved
     }
 
     /// Returns whether it sets nothing.
@@ -158,35 +300,145 @@ impl InterfaceSettings {
         remove(&mut self.table, key);
     }
 
-    /// Returns the first key it says that is not an interface setting's,
-    /// written with dots, if there is one.
+    /// Returns the first key it says that is neither an interface
+    /// setting's nor a scope's table, written with dots, if there is one.
     #[must_use]
     pub fn stray_key(&self) -> Option<String> {
-        /// Returns the first stray key under `path`, whose table is `table`.
-        fn stray(path: &mut Vec<String>, table: &Map<String, Value>) -> Option<String> {
-            for (name, value) in table {
-                path.push(name.clone());
-                let found = if is_interface(path) {
-                    None
-                } else if let Value::Object(inner) = value {
-                    stray(path, inner)
-                } else {
-                    Some(path.join("."))
-                };
-                path.pop();
-                if found.is_some() {
-                    return found;
-                }
-            }
-            None
-        }
-        stray(&mut Vec::new(), &self.table)
+        stray_key(&self.to_value())
     }
 
     /// Returns it as a value: a table.
     #[must_use]
     pub fn to_value(&self) -> Value {
         Value::Object(self.table.clone())
+    }
+
+    /// Returns its narrower scopes' tables as `settings.toml`'s `interface`
+    /// table has them (`{ outputs = { ... }, workspaces = { ... } }`); none if
+    /// it has none.
+    #[must_use]
+    pub fn scoped_table(&self) -> Option<Value> {
+        let scoped: Map<String, Value> = [OUTPUTS, WORKSPACES]
+            .into_iter()
+            .filter_map(|name| Some((name.to_owned(), self.table.get(name)?.clone())))
+            .collect();
+        (!scoped.is_empty()).then_some(Value::Object(scoped))
+    }
+
+    /// Returns it as `settings.toml` would say it: every output's keys as
+    /// they are, the narrower scopes' in the `interface` table.
+    #[must_use]
+    pub fn to_settings_value(&self) -> Value {
+        let mut settings = self.own(&Scope::default()).table;
+        if let Some(scoped) = self.scoped_table() {
+            settings.insert(SCOPED_TABLE.to_owned(), scoped);
+        }
+        Value::Object(settings)
+    }
+}
+
+/// Returns the first key `table` says that is neither an interface
+/// setting's nor, at its top, a table of narrower scopes (`outputs`,
+/// `workspaces`) holding the same, written with dots, if there is one.
+/// `table` is a profile's `interface` table, or `settings.toml`'s scoped
+/// one (which then has no interface keys at its top).
+#[must_use]
+pub fn stray_key(table: &Value) -> Option<String> {
+    let Value::Object(top) = table else {
+        return Some(String::new());
+    };
+    ScopeTable::Everywhere.stray_in(&mut Vec::new(), top)
+}
+
+/// Which scope's table of interface settings a table is: what narrower
+/// scopes' it may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ScopeTable {
+    /// Every output's on every workspace: it may hold outputs' and
+    /// workspaces'.
+    Everywhere,
+    /// An output's: it may hold its own on workspaces.
+    Output,
+    /// A workspace's, or an output's on one: it holds no other.
+    Workspace,
+}
+
+impl ScopeTable {
+    /// Returns the scope whose tables the table `name` within this one
+    /// holds, by their names, if it may hold that table.
+    fn inner(self, name: &str) -> Option<Self> {
+        match (self, name) {
+            (Self::Everywhere, OUTPUTS) => Some(Self::Output),
+            (Self::Everywhere | Self::Output, WORKSPACES) => Some(Self::Workspace),
+            (Self::Everywhere | Self::Output | Self::Workspace, _) => None,
+        }
+    }
+
+    /// Returns whether `name` names a scope of this kind: any connector
+    /// names an output, a number a workspace.
+    fn is_name(self, name: &str) -> bool {
+        match self {
+            Self::Everywhere => false,
+            Self::Output => true,
+            Self::Workspace => name.parse::<WorkspaceNumber>().is_ok(),
+        }
+    }
+
+    /// Returns the first stray key in `table`, this scope's at `path`.
+    fn stray_in(self, path: &mut Vec<String>, table: &Map<String, Value>) -> Option<String> {
+        let start = path.len();
+        table.iter().find_map(|(name, value)| {
+            path.push(name.clone());
+            let found = match self.inner(name) {
+                Some(inner) => inner.stray_in_each(path, value),
+                None => stray_setting(start, path, value),
+            };
+            path.pop();
+            found
+        })
+    }
+
+    /// Returns the first stray key in `scopes`, at `path`: a table of
+    /// scopes of this kind, each by its name.
+    fn stray_in_each(self, path: &mut Vec<String>, scopes: &Value) -> Option<String> {
+        let Some(scopes) = scopes.as_object() else {
+            return Some(path.join("."));
+        };
+        scopes.iter().find_map(|(name, own)| {
+            path.push(name.clone());
+            let found = match own.as_object() {
+                Some(own) if self.is_name(name) => self.stray_in(path, own),
+                Some(_) | None => Some(path.join(".")),
+            };
+            path.pop();
+            found
+        })
+    }
+}
+
+/// Returns the first stray key at `path`, whose scope's table starts after
+/// `start` parts, and whose value is `value`: one neither an interface
+/// key nor a table on the way to one.
+fn stray_setting(start: usize, path: &mut Vec<String>, value: &Value) -> Option<String> {
+    let key = &path[start..];
+    if is_every_outputs(key) {
+        return None;
+    }
+    let leads_to_one = KEYS.iter().any(|interface| {
+        interface.len() > key.len()
+            && interface
+                .iter()
+                .zip(key)
+                .all(|(wanted, part)| wanted == part)
+    });
+    match value.as_object() {
+        Some(inner) if leads_to_one => inner.iter().find_map(|(name, value)| {
+            path.push(name.clone());
+            let found = stray_setting(start, path, value);
+            path.pop();
+            found
+        }),
+        Some(_) | None => Some(path.join(".")),
     }
 }
 
@@ -225,6 +477,96 @@ mod tests {
     }
 
     #[test]
+    fn each_key_comes_from_the_narrowest_scope_that_says_it() {
+        let settings = json!({
+            "taskbar": { "edge": "bottom", "auto_hide": false, "height": 30 },
+            "blur": { "enabled": true },
+            "interface": {
+                "outputs": {
+                    "DP-2": {
+                        "taskbar": { "edge": "top" },
+                        "workspaces": { "2": { "taskbar": { "auto_hide": true } } },
+                    },
+                },
+                "workspaces": { "2": { "taskbar": { "edge": "left" }, "blur": { "enabled": false } } },
+            },
+        });
+        let all = InterfaceSettings::of(&settings);
+        let two = "2".parse().ok();
+        let resolved = |connector, workspace| all.resolved(connector, workspace).to_value();
+        assert_eq!(
+            resolved("DP-2", two),
+            json!({
+                "taskbar": { "edge": "top", "auto_hide": true },
+                "blur": { "enabled": false },
+            }),
+            "the output's edge over the workspace's"
+        );
+        assert_eq!(
+            resolved("DP-2", None),
+            json!({ "taskbar": { "edge": "top", "auto_hide": false }, "blur": { "enabled": true } })
+        );
+        assert_eq!(
+            resolved("HDMI-1", two),
+            json!({ "taskbar": { "edge": "left", "auto_hide": false }, "blur": { "enabled": false } })
+        );
+        assert_eq!(
+            all.scopes(),
+            [
+                Scope::output("DP-2"),
+                Scope {
+                    output: Some("DP-2".to_owned()),
+                    workspace: two
+                },
+                Scope {
+                    output: None,
+                    workspace: two
+                },
+            ]
+        );
+        assert_eq!(
+            all.own(&Scope::output("DP-2")).to_value(),
+            json!({ "taskbar": { "edge": "top" } })
+        );
+        assert_eq!(all.stray_key(), None);
+        assert_eq!(
+            Scope::output("DP-2").interface_key(&["taskbar", "edge"]),
+            ["interface", "outputs", "DP-2", "taskbar", "edge"]
+        );
+        assert_eq!(
+            Scope::default().interface_key(&["taskbar", "edge"]),
+            ["taskbar", "edge"]
+        );
+    }
+
+    #[test]
+    fn a_key_out_of_place_among_the_scopes_is_stray() {
+        let stray = |table| stray_key(&table);
+        assert_eq!(
+            stray(json!({ "outputs": { "DP-2": { "taskbar": { "height": 3 } } } })).as_deref(),
+            Some("outputs.DP-2.taskbar.height")
+        );
+        assert_eq!(
+            stray(json!({ "workspaces": { "two": { "taskbar": { "edge": "top" } } } })).as_deref(),
+            Some("workspaces.two")
+        );
+        assert_eq!(
+            stray(json!({ "outputs": { "DP-2": { "outputs": {} } } })).as_deref(),
+            Some("outputs.DP-2.outputs")
+        );
+        assert_eq!(
+            stray(json!({ "interface": { "taskbar": {} } })).as_deref(),
+            Some("interface")
+        );
+        assert_eq!(
+            stray(
+                json!({ "outputs": { "DP-2": { "workspaces": { "1": { "blur": { "enabled": true } } } } } })
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn a_key_is_of_the_interface_if_it_is_one_or_is_inside_one() {
         assert!(is_interface(&["taskbar", "edge"]));
         assert!(is_interface(&[
@@ -235,5 +577,6 @@ mod tests {
         ]));
         assert!(!is_interface(&["taskbar"]), "the table holds more");
         assert!(!is_interface(&["taskbar", "height"]));
+        assert!(is_interface(&["interface", "outputs", "DP-2"]));
     }
 }

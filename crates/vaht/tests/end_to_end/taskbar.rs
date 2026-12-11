@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, run};
 use vaht_test_support::{
     BUTTON_LEFT, BUTTON_RIGHT, Bounds, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR,
     solid_png,
@@ -708,5 +708,65 @@ fn every_output_can_have_a_taskbar_listing_all_windows_or_its_own() {
         every_output_with("own-output"),
         (FOCUSED, BACKGROUND),
         "only the window's own output lists it"
+    );
+}
+
+/// Starts vaht with the test style, a taskbar of the window list, and
+/// `interface`, a table of interface settings of outputs and workspaces;
+/// and a client with a window open.
+fn start_with_interface(interface: &str) -> (HeadlessVaht, TestClient) {
+    let settings = format!("style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\n{interface}");
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", &settings), ("styles/test.toml", STYLE)],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    (vaht, client)
+}
+
+/// Returns the edges the taskbar shows along, of top and bottom.
+fn taskbar_edges(screenshot: &Screenshot) -> (bool, bool) {
+    let is_taskbar = |y| [FOCUSED, UNFOCUSED, BACKGROUND].contains(&screenshot.rgb(2, y));
+    (
+        is_taskbar(HEIGHT / 2),
+        is_taskbar(screenshot.height() - HEIGHT / 2),
+    )
+}
+
+#[test]
+fn an_outputs_own_interface_settings_put_its_taskbar_on_another_edge() {
+    let (_vaht, mut client) =
+        start_with_interface("[interface.outputs.HEADLESS-1.taskbar]\nedge = \"top\"\n");
+    assert_eq!(
+        taskbar_edges(&client.screenshot()),
+        (true, false),
+        "the output's own edge"
+    );
+}
+
+#[test]
+fn a_workspaces_own_interface_settings_move_the_taskbar_while_it_shows() {
+    let (vaht, mut client) =
+        start_with_interface("[interface.workspaces.2.taskbar]\nedge = \"top\"\n");
+    assert_eq!(taskbar_edges(&client.screenshot()), (false, true));
+    run(&vaht, &["workspace 2"]);
+    client.open_windows(1);
+    client.type_chord(&[
+        vaht_test_support::keys::LEFT_SUPER,
+        vaht_test_support::keys::UP,
+    ]);
+    let screenshot = client.screenshot();
+    assert_eq!(taskbar_edges(&screenshot), (true, false), "workspace 2's");
+    let maximized = screenshot.bounds_of(WINDOW_COLOR).expect("shown");
+    assert!(
+        maximized.top >= HEIGHT,
+        "kept off the taskbar at the top: {maximized:?}"
+    );
+    run(&vaht, &["workspace 1"]);
+    assert_eq!(
+        taskbar_edges(&client.screenshot()),
+        (false, true),
+        "back at the bottom"
     );
 }

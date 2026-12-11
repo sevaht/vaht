@@ -318,7 +318,8 @@ impl Compositor {
         &mut self,
         at: Point<f64, Logical>,
     ) -> HashMap<WindowId, vaht_ui::Icon> {
-        if !self.config.settings.menus.icons || !self.config.settings.menus.window_icons {
+        let menus = self.menus_at(at);
+        if !menus.icons || !menus.window_icons {
             return HashMap::new();
         }
         let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at(at).item_height);
@@ -337,7 +338,8 @@ impl Compositor {
         (extra, extra_inferred): (&[&str], &[InferredIcon]),
         at: Point<f64, Logical>,
     ) -> HashMap<String, vaht_ui::Icon> {
-        if !self.config.settings.menus.icons {
+        let menus = self.menus_at(at);
+        if !menus.icons {
             return HashMap::new();
         }
         let size = vaht_ui::WidgetIcon::side(self.menu_metrics_at(at).item_height);
@@ -353,7 +355,7 @@ impl Compositor {
                 Some((icon.to_owned(), self.icons.named(&lookup, size)?))
             })
             .collect();
-        if self.config.settings.menus.infer_icons {
+        if menus.infer_icons {
             let inferred = self.config.menus.inferred_icons();
             let own = InferredIcon::of_vaht_menu();
             for inferred in inferred.iter().chain(extra_inferred).chain(&own) {

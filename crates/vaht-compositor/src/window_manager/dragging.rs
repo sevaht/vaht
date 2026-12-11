@@ -87,7 +87,9 @@ impl WindowManager {
             self.drag_snap = None;
             return;
         }
-        let usable = self.areas().at(pointer).usable;
+        let area = self.areas().at(pointer);
+        let usable = area.usable;
+        let has_picker = self.frames.get(area.look.interface).layout_picker;
         let distance = i32::from(self.snapping.zone_distance);
         let zone = SnapTarget::at(pointer, usable, distance);
         let was_picking = self
@@ -96,7 +98,7 @@ impl WindowManager {
             .is_some_and(|snap| snap.picker.is_some());
         let mut target = zone;
         let mut picker = None;
-        if self.snapping.layout_picker
+        if has_picker
             && let Some(layout) = LayoutPicker::new(
                 self.snapping.layouts.len(),
                 usable,

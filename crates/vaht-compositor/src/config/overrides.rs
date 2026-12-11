@@ -453,6 +453,40 @@ mod tests {
     }
 
     #[test]
+    fn a_profiles_interface_settings_of_outputs_and_workspaces_replace_the_settings_own() {
+        let own = file("[interface.workspaces.2.taskbar]\nauto_hide = true\n");
+        let interface: InterfaceSettings =
+            toml::from_str("[outputs.DP-2.taskbar]\nedge = \"top\"\n").expect("valid");
+        let mut overrides = SettingOverrides::default();
+        overrides.follow_profile(Some(ProfileSettings {
+            profile: "tv",
+            look: None,
+            wallpaper: None,
+            interface: Some(&interface),
+        }));
+        let mut applied = own.clone();
+        overrides.apply_to(&mut applied).expect("applies");
+        let settings = Settings::from_table(applied).expect("valid");
+        let two = "2".parse().ok();
+        assert_eq!(
+            settings.taskbar_on("DP-2", None).edge,
+            crate::config::TaskbarEdge::Top
+        );
+        assert!(
+            !settings.taskbar_on("HDMI-1", two).auto_hide,
+            "the settings' workspace 2 is not the profile's"
+        );
+        assert!(overrides.follow_profile(None));
+        let mut applied = own.clone();
+        overrides.apply_to(&mut applied).expect("applies");
+        let settings = Settings::from_table(applied).expect("valid");
+        assert!(
+            settings.taskbar_on("HDMI-1", two).auto_hide,
+            "the file's again"
+        );
+    }
+
+    #[test]
     fn a_profiles_interface_settings_replace_all_of_the_settings_while_it_is_in_use() {
         let own = file("[taskbar]\nauto_hide = true\nedge = \"bottom\"\n");
         let interface: InterfaceSettings =

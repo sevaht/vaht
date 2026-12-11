@@ -8,6 +8,7 @@
 //! that find them in the compositor find one of each.
 
 use std::num::NonZeroUsize;
+use std::sync::Arc;
 
 use jiff::ZonedDateTime;
 use smithay::utils::{Logical, Point};
@@ -56,12 +57,15 @@ impl Taskbars {
     }
 
     /// Follows the outputs on: `main` has the main taskbar, and with
-    /// `on_every_output` each of `others` one too. Taskbars on outputs
-    /// still there are kept; returns whether any came or went.
+    /// `on_every_output` each of `others` one too, each as `settings_on`
+    /// gives its output's settings (on the workspace shown). Taskbars on
+    /// outputs still there, with the same settings, are kept; returns
+    /// whether any came, went or changed.
     pub(crate) fn follow_outputs<'name>(
         &mut self,
         main: &'name str,
         others: impl IntoIterator<Item = &'name str>,
+        settings_on: impl Fn(&str) -> TaskbarSettings,
     ) -> bool {
         if !self.settings.enabled {
             let had_any = !self.bars.is_empty();
@@ -72,51 +76,61 @@ impl Taskbars {
         if self.settings.on_every_output {
             wanted.extend(others.into_iter().filter(|name| *name != main));
         }
+        let wanted: Vec<(&str, TaskbarSettings)> = wanted
+            .into_iter()
+            .map(|name| (name, settings_on(name)))
+            .collect();
         let is_same = self.bars.len() == wanted.len()
             && self
                 .bars
                 .iter()
                 .zip(&wanted)
-                .all(|(bar, name)| bar.output() == *name);
+                .all(|(bar, (name, settings))| {
+                    bar.output() == *name && **bar.settings() == *settings
+                });
         if is_same {
             return false;
         }
         let mut kept = std::mem::take(&mut self.bars);
-        for (index, name) in wanted.iter().enumerate() {
+        for (index, (name, settings)) in wanted.iter().enumerate() {
             let is_main = index == 0;
             // The main taskbar alone has the tray, so one that becomes or
             // stops being main is made anew.
             let reused = kept
                 .iter()
-                .position(|bar| bar.output() == *name && (index == 0) == bar.has_tray())
+                .position(|bar| {
+                    bar.output() == *name
+                        && is_main == bar.has_tray()
+                        && **bar.settings() == *settings
+                })
                 .map(|position| kept.remove(position));
-            if let Some(bar) = reused.or_else(|| Taskbar::new(&self.settings, name, is_main)) {
+            if let Some(bar) = reused.or_else(|| Taskbar::new(settings, name, is_main)) {
                 self.bars.push(bar);
             }
         }
         true
     }
 
-    /// Brings each taskbar up to date with `state` (the windows and the
-    /// settings) and paints it, as `style` styles it, on its output, whose
-    /// area `whole_of` gives by name. Returns whether any changed height,
-    /// so windows keep off it anew.
+    /// Brings each taskbar up to date with `window_manager` (the windows)
+    /// and its settings, and paints it, as `style` styles it, on its output,
+    /// whose area `whole_of` gives by name. Returns whether any changed
+    /// height, so windows keep off it anew.
     pub(crate) fn prepare(
         &mut self,
         whole_of: impl Fn(&str) -> Area,
-        state: (&WindowManager, &TaskbarSettings),
+        window_manager: &WindowManager,
         looks: &Looks,
         tools: (&mut Typesetter, &mut IconStore),
     ) -> bool {
-        let (window_manager, settings) = state;
         let (typesetter, icons) = tools;
         let now = ZonedDateTime::now();
         let Self { bars, tray, .. } = self;
         let mut has_resized = false;
         for bar in bars {
+            let settings = Arc::clone(bar.settings());
             let view = TaskbarView {
                 window_manager,
-                settings,
+                settings: &settings,
                 whole: whole_of(bar.output()),
                 now: &now,
                 tray: tray.as_ref(),
@@ -181,8 +195,9 @@ impl Taskbars {
     /// Starts the tray, if the main taskbar shows one and it has not
     /// started.
     pub(crate) fn start_tray(&mut self, event_loop: EventLoopHandles<'_>) {
-        let shows_tray =
-            self.settings.enabled && self.settings.widgets.contains(&TaskbarWidget::Tray);
+        let shows_tray = self
+            .main()
+            .is_some_and(|bar| bar.settings().widgets.contains(&TaskbarWidget::Tray));
         if !shows_tray || self.tray.is_some() {
             return;
         }
@@ -301,6 +316,7 @@ impl Taskbars {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::TaskbarEdge;
 
     #[test]
     fn one_taskbar_is_on_the_main_output_unless_every_output_has_one() {
@@ -309,7 +325,8 @@ mod tests {
             ..TaskbarSettings::default()
         };
         let mut taskbars = Taskbars::new(&one);
-        assert!(taskbars.follow_outputs("A", ["A", "B"]));
+        let same = |_: &str| TaskbarSettings::default();
+        assert!(taskbars.follow_outputs("A", ["A", "B"], same));
         let outputs = |taskbars: &Taskbars| {
             taskbars
                 .iter()
@@ -317,13 +334,16 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(outputs(&taskbars), ["A"]);
-        assert!(!taskbars.follow_outputs("A", ["A", "B"]), "nothing changed");
+        assert!(
+            !taskbars.follow_outputs("A", ["A", "B"], same),
+            "nothing changed"
+        );
 
         taskbars.apply(&TaskbarSettings {
             on_every_output: true,
             ..TaskbarSettings::default()
         });
-        taskbars.follow_outputs("B", ["A", "B"]);
+        taskbars.follow_outputs("B", ["A", "B"], same);
         assert_eq!(outputs(&taskbars), ["B", "A"], "the main one first");
         assert!(taskbars.main().is_some_and(Taskbar::has_tray));
         assert!(
@@ -335,7 +355,35 @@ mod tests {
             enabled: false,
             ..TaskbarSettings::default()
         });
-        off.follow_outputs("A", ["A"]);
+        off.follow_outputs("A", ["A"], same);
         assert!(off.main().is_none());
+    }
+
+    #[test]
+    fn a_taskbar_whose_outputs_settings_change_is_made_anew_by_them() {
+        let mut taskbars = Taskbars::new(&TaskbarSettings {
+            on_every_output: true,
+            ..TaskbarSettings::default()
+        });
+        let edge_of = |edge_a: TaskbarEdge| {
+            move |name: &str| TaskbarSettings {
+                edge: if name == "A" {
+                    edge_a
+                } else {
+                    TaskbarEdge::Bottom
+                },
+                ..TaskbarSettings::default()
+            }
+        };
+        taskbars.follow_outputs("A", ["A", "B"], edge_of(TaskbarEdge::Bottom));
+        assert!(
+            taskbars.follow_outputs("A", ["A", "B"], edge_of(TaskbarEdge::Top)),
+            "A's edge changed"
+        );
+        let edge = |name| taskbars.on_output(name).map(|bar| bar.settings().edge);
+        assert_eq!(
+            (edge("A"), edge("B")),
+            (Some(TaskbarEdge::Top), Some(TaskbarEdge::Bottom))
+        );
     }
 }
