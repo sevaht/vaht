@@ -112,6 +112,13 @@ impl Settings {
 }
 
 impl Settings {
+    /// Returns what vaht has built in for every setting, in
+    /// `settings.toml`'s shape.
+    pub(crate) fn built_in_table() -> toml::Table {
+        toml::Table::try_from(Self::default())
+            .expect("the built-in settings are plain data, always a TOML table")
+    }
+
     /// Reads the settings from `table`, `settings.toml`'s.
     ///
     /// # Errors
@@ -750,6 +757,12 @@ mod tests {
             .expect("settings.toml is a configuration file");
         let parsed: Settings = toml::from_str(file.defaults).expect("the built-in file is valid");
         assert_eq!(parsed, Settings::default());
+    }
+
+    #[test]
+    fn the_built_in_table_reads_back_as_the_defaults() {
+        let table = Settings::built_in_table();
+        assert_eq!(Settings::from_table(table), Ok(Settings::default()));
     }
 
     #[rstest::rstest]

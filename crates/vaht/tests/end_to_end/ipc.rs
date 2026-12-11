@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::common::{EXECUTABLE, message};
-use vaht_ipc::{Client, ConfigFile, Reply, Request, WindowDescription};
+use vaht_ipc::{Client, ConfigEdit, ConfigFile, ConfigPath, Reply, Request, WindowDescription};
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
 
 /// Runs `vaht --json` with `arguments` and returns the reply.
@@ -634,6 +634,45 @@ fn what_the_settings_say_now_is_read_with_what_is_changed_in_place() {
     };
     assert_eq!(value["blur"]["spread"], 7, "a change made in place shows");
     assert_eq!(changed, [["blur".to_owned(), "spread".to_owned()]]);
+    run("blur.spread 3");
+    let Reply::ConfigRead { changed, .. } = config(&vaht, &["get", "settings"]) else {
+        panic!("not a reading");
+    };
+    assert!(changed.is_empty(), "back to vaht's own: {changed:?}");
+}
+
+#[test]
+fn a_table_changed_and_changed_back_as_the_outputs_window_does_is_no_change() {
+    // A file that leaves the buttons out: back means back to vaht's own.
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", "")]);
+    let Reply::ConfigRead { defaults, .. } = config(&vaht, &["get", "settings"]) else {
+        panic!("not a reading");
+    };
+    let buttons = defaults["windows"]["frame"]["titlebar_buttons"].clone();
+    let mut moved = buttons.clone();
+    moved["right"]
+        .as_array_mut()
+        .expect("a list of buttons")
+        .reverse();
+    let set = |value: &serde_json::Value| {
+        let reply = request(
+            &vaht,
+            &Request::ConfigEdit {
+                file: ConfigFile::Settings,
+                edits: vec![ConfigEdit::Set {
+                    path: ConfigPath::parse("windows.frame.titlebar_buttons").expect("a key"),
+                    value: value.clone(),
+                }],
+            },
+        );
+        assert!(matches!(reply, Reply::Done {}), "{reply:?}");
+        let Reply::ConfigRead { changed, .. } = config(&vaht, &["get", "settings"]) else {
+            panic!("not a reading");
+        };
+        changed
+    };
+    assert_eq!(set(&moved).len(), 1, "a button moved");
+    assert!(set(&buttons).is_empty(), "moved back");
 }
 
 #[test]

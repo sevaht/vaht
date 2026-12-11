@@ -135,6 +135,23 @@ impl SettingOverrides {
         Self { changes, layer }
     }
 
+    /// Returns these without the changes of a key `settings.toml` leaves
+    /// out back to what vaht has built in, `built_in` (the settings' defaults,
+    /// in the file's shape): such a key is as the file says, so it is no
+    /// change. Moving a titlebar button down and up again is none.
+    #[must_use]
+    pub(crate) fn without_built_in(&self, built_in: &toml::Table) -> Self {
+        let mut changes = self.changes.clone();
+        changes.retain(|made| {
+            made.file_said.is_some()
+                || made.change.value().as_ref() != made.change.read_from(built_in)
+        });
+        Self {
+            changes,
+            layer: self.layer.clone(),
+        }
+    }
+
     /// Lays what the profile in use carries over the settings, none if no
     /// profile in use carries anything. Returns whether that is not what was
     /// laid over them; changes made for another are dropped.
@@ -389,6 +406,26 @@ mod tests {
                 .with(change("focus.model click"), &original)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn changing_a_key_the_file_leaves_out_back_to_what_vaht_has_built_in_leaves_no_change() {
+        let built_in = file("[focus]\nmodel = \"click\"\n");
+        let bare = file("");
+        let changed = SettingOverrides::default()
+            .with(change("focus.model sloppy"), &bare)
+            .without_built_in(&built_in);
+        assert!(!changed.is_empty());
+        let back = changed
+            .with(change("focus.model click"), &bare)
+            .without_built_in(&built_in);
+        assert!(back.is_empty(), "back to vaht's own");
+        // A file that says otherwise is what a change goes back to.
+        let own = file("[focus]\nmodel = \"sloppy\"\n");
+        let to_built_in = SettingOverrides::default()
+            .with(change("focus.model click"), &own)
+            .without_built_in(&built_in);
+        assert!(!to_built_in.is_empty(), "the file says sloppy");
     }
 
     #[test]
