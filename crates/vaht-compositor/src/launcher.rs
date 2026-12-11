@@ -288,10 +288,23 @@ impl Launcher {
 
     /// Starts `vaht-dialog <name>`, for `window` if it is about one.
     fn start_dialog(&mut self, name: &str, window: Option<WindowId>) {
-        let executable = self.executable.with_file_name(GUI_PROGRAM);
+        let executable = Self::window_executable(&self.executable, "vaht-dialog");
         let arguments = Self::dialog_arguments(name, window);
         let arguments: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
         self.start_helper(&executable, &arguments, name);
+    }
+
+    /// Returns what to run to show the window `program`, beside `vaht`: its
+    /// link to `vaht-gui` when installed, which gives the process the
+    /// window's name; else `vaht-gui` itself (a build that has no links),
+    /// which names its process the same once it runs.
+    fn window_executable(vaht: &Path, program: &str) -> PathBuf {
+        let link = vaht.with_file_name(program);
+        if link.exists() {
+            link
+        } else {
+            vaht.with_file_name(GUI_PROGRAM)
+        }
     }
 
     /// Shows the settings window: the `vaht-settings` program installed
@@ -323,7 +336,7 @@ impl Launcher {
         {
             return;
         }
-        let executable = self.executable.with_file_name(GUI_PROGRAM);
+        let executable = Self::window_executable(&self.executable, program);
         if let Some(pid) = self.start_helper(&executable, &[OsStr::new(program)], name) {
             self.windows.insert(program, pid);
         }
@@ -613,4 +626,33 @@ pub(crate) enum SpawnError {
     /// The program could not be started.
     #[error("could not start the program")]
     Spawn(#[source] nix::Error),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_run_by_its_own_name_when_installed_and_by_vaht_gui_otherwise() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let vaht = directory.path().join("vaht");
+        assert_eq!(
+            Launcher::window_executable(&vaht, "vaht-outputs"),
+            directory.path().join("vaht-gui"),
+            "no link: a build"
+        );
+        std::fs::write(directory.path().join("vaht-gui"), "").expect("a program");
+        std::os::unix::fs::symlink("vaht-gui", directory.path().join("vaht-outputs"))
+            .expect("a link");
+        assert_eq!(
+            Launcher::window_executable(&vaht, "vaht-outputs"),
+            directory.path().join("vaht-outputs"),
+            "its link"
+        );
+        assert_eq!(
+            Launcher::window_executable(&vaht, "vaht-settings"),
+            directory.path().join("vaht-gui"),
+            "another window's link is not there"
+        );
+    }
 }
