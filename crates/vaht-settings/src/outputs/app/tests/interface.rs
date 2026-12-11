@@ -8,6 +8,10 @@ use vaht_ipc::interface::KEYS;
 
 use super::*;
 
+/// What the taskbar's Edge says of its bottom: wider than a column.
+const BOTTOM_SAYS: &str = "The bottom edge, along which the taskbar runs from the output's \
+                           left side to its right side, under every window it does not cover.";
+
 /// Returns the schema of two interface settings of the taskbar and one
 /// other setting.
 fn schema() -> serde_json::Value {
@@ -18,7 +22,14 @@ fn schema() -> serde_json::Value {
                 "type": "object",
                 "title": "Taskbar",
                 "properties": {
-                    "edge": { "title": "Edge", "enum": ["bottom", "top"], "default": "bottom" },
+                    "edge": {
+                        "title": "Edge",
+                        "oneOf": [
+                            { "const": "bottom", "description": BOTTOM_SAYS },
+                            { "const": "top", "description": "The top." },
+                        ],
+                        "default": "bottom",
+                    },
                     "auto_hide": { "title": "Auto-hide", "type": "boolean", "default": false },
                     "height": { "title": "Height", "type": "integer", "default": 30 },
                 },
@@ -89,6 +100,27 @@ fn the_defaults_settings_are_shown_under_their_table_and_changed_at_once() {
         edits_sent(&link).len(),
         1 + KEYS.len() + 1,
         "every interface setting unset, and every scope's"
+    );
+}
+
+#[test]
+fn a_long_note_on_the_choice_made_stays_in_its_column() {
+    let (mut app, _link) = window_on_tab(&json!({}));
+    let mut harness = harness_of(&mut app);
+    choose_output(&mut harness, "DP-2");
+    let output_column = harness.get_by_label("DP-2").rect().left();
+    let notes: Vec<_> = harness
+        .get_all_by_label(BOTTOM_SAYS)
+        .map(|note| note.rect())
+        .collect();
+    assert_eq!(notes.len(), 2, "a note in each column");
+    assert!(
+        notes[0].right() < output_column,
+        "the Default's note ends before the output's column: {notes:?}"
+    );
+    assert!(
+        notes[1].left() > output_column,
+        "the output's note is in its column: {notes:?}"
     );
 }
 

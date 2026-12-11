@@ -180,7 +180,9 @@ impl<L: Link> OutputsApp<L> {
             }
         };
         if let [setting] = row.settings.as_slice() {
-            ui.horizontal(|ui| {
+            // Wrapped within the column: the note on the choice made
+            // ("Automatic: One row, and ...") may be wider than it.
+            ui.horizontal_wrapped(|ui| {
                 edits.extend(own_box(ui));
                 ui.add_enabled_ui(is_own, |ui| {
                     edits.extend(self.interface_control(ui, cell, setting, cell.title));
