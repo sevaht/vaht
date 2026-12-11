@@ -15,3 +15,4 @@ pub mod entry;
 pub mod fonts;
 pub mod link;
 pub mod outputs;
+mod spinner;

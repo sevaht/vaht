@@ -14,7 +14,7 @@
 //! status icons ([`Tray`]); any button on one, or the wheel, goes to its
 //! program.
 //!
-//! It spans its edge, or a share of it ([`TaskbarSettings`]). An
+//! It spans its edge, or a percent of it ([`TaskbarSettings`]). An
 //! auto-hiding taskbar stays hidden until the pointer touches its edge, and
 //! hides again a while after the pointer leaves it; while hidden, its clock
 //! does not wake vaht.
@@ -161,7 +161,9 @@ impl Taskbar {
                     widgets: widgets.clone(),
                     workspace_name: String::new(),
                     entries: Vec::new(),
-                    entry_max_width: settings.window_list.entry_width.max(),
+                    // What a width is in pixels waits for the output and the
+                    // first paint.
+                    entry_max_width: u32::MAX,
                     clock: String::new(),
                     tray: Vec::new(),
                     tray_slot: 0,
@@ -469,7 +471,9 @@ impl Taskbar {
                 // A number of windows in a row: no need to lay anything out.
                 rows.clamp(fewest, most)
             } else {
-                let narrowest = limit.narrowest_entry(view.whole.size.w).unwrap_or(0);
+                let narrowest = limit
+                    .narrowest_entry(view.whole.size.w, row_height)
+                    .unwrap_or(0);
                 (fewest..most)
                     .find(|rows| {
                         content.rows = *rows;
@@ -648,7 +652,11 @@ impl TaskbarContent {
                         .flatten(),
                 })
                 .collect(),
-            entry_max_width: view.settings.window_list.entry_width.max(),
+            entry_max_width: view
+                .settings
+                .window_list
+                .entry_width
+                .max(view.whole.size.w, height),
             clock: view.settings.clock.format.format(view.now),
             tray,
             tray_slot: WidgetIcon::span(height),

@@ -89,7 +89,7 @@ use crate::idle::IdleInhibitors;
 use crate::input::Input;
 use crate::input_emulation::InputEmulation;
 use crate::ipc::IpcServer;
-use crate::launcher::Launcher;
+use crate::launcher::{Launcher, OUTPUTS_PROGRAM, SETTINGS_PROGRAM};
 use crate::layers::{LayerMaps, Layers};
 use crate::level_indicator::LevelIndicator;
 use crate::locked_screens::{LockedInput, LockedScreens};
@@ -1911,6 +1911,15 @@ impl Compositor {
     /// Brings forward the window of the application `app_id`, or runs
     /// `command_line` to start it if there is none.
     fn focus_or_exec(&mut self, app_id: &str, command_line: &str) {
+        if !self.focus_window_of(app_id) {
+            let token = self.launch_token();
+            self.launcher.run_activating(command_line, &token);
+        }
+    }
+
+    /// Brings forward the topmost window whose application id is `app_id`,
+    /// without regard to case; returns whether there is one.
+    fn focus_window_of(&mut self, app_id: &str) -> bool {
         let found = self
             .window_manager
             .windows_top_down()
@@ -1918,10 +1927,8 @@ impl Compositor {
             .map(Window::id);
         if let Some(window) = found {
             self.window_manager.activate(window);
-        } else {
-            let token = self.launch_token();
-            self.launcher.run_activating(command_line, &token);
         }
+        found.is_some()
     }
 
     /// Runs one action.
@@ -1949,8 +1956,17 @@ impl Compositor {
             }
             Action::RunDialog => self.launcher.show_dialog("run"),
             Action::CommandDialog => self.launcher.show_dialog("command"),
-            Action::Settings => self.launcher.show_settings(),
-            Action::OutputsWindow => self.launcher.show_outputs_window(),
+            // One of each: asking again brings the open one forward.
+            Action::Settings => {
+                if !self.focus_window_of(SETTINGS_PROGRAM) {
+                    self.launcher.show_settings();
+                }
+            }
+            Action::OutputsWindow => {
+                if !self.focus_window_of(OUTPUTS_PROGRAM) {
+                    self.launcher.show_outputs_window();
+                }
+            }
             Action::SetStyle(assignment) => {
                 if let Err(error) = self.change_settings(assignment.changes()) {
                     tracing::warn!(error, "the style was not set");

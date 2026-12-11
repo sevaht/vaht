@@ -101,8 +101,8 @@ rows = "auto"
 max_rows = 2
 # What makes a taskbar with rows = "auto" take another row: entries narrower
 # than { percent = <1 to 100> } of the width of the output the taskbar is on,
-# or than a number of pixels; or more windows in a row than
-# { windows = <1 or more> }. It uses the fewest rows that stay within this.
+# than a number of pixels, or than { heights = <1 or more> } taskbar heights;
+# or more windows in a row than { windows = <1 or more> }. It uses the fewest rows that stay within this.
 row_limit = { percent = 9 }
 # Whether every output has a taskbar; the one on `output` is then the main
 # one, the only one with the tray.
@@ -132,8 +132,10 @@ widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-lis
 [taskbar.window_list]
 # Which windows have an entry: a window matcher, as bindings take one.
 show = { workspace = "current" }
-# How wide entries are: "fill" shares the whole list equally among them;
-# { max = <pixels> } shares it, each at most that wide.
+# How wide entries are: "fill" divides the whole list equally among them;
+# { max = <length> } divides it, each at most that wide: a length is a number
+# of pixels, { percent = <1 to 100> } of the width of the output the taskbar
+# is on, or { heights = <1 or more> } taskbar heights.
 entry_width = "fill"
 # Whether entries show their application's icon: the one the window names,
 # else its desktop entry's, from the hicolor style or pixmaps.

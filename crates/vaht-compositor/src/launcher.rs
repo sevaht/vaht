@@ -61,6 +61,9 @@ pub(crate) struct Launcher {
     /// Which of them are vaht's own dialogs, which may always run commands
     /// over IPC.
     dialogs: Vec<Pid>,
+    /// The windows of vaht's own programs that show once at a time (the
+    /// settings and Outputs windows) started and not gone yet, by program.
+    windows: BTreeMap<&'static str, Pid>,
     /// The error output of dialogs still writing it, by process.
     error_outputs: BTreeMap<i32, EventSource<Compositor>>,
     /// Dialogs whose error output ended during the last dispatch: their
@@ -113,6 +116,7 @@ impl Launcher {
         Self {
             running: Vec::new(),
             dialogs: Vec::new(),
+            windows: BTreeMap::new(),
             error_outputs: BTreeMap::new(),
             ended_outputs: Vec::new(),
             loop_handle: loop_handle.clone(),
@@ -289,20 +293,36 @@ impl Launcher {
     /// Shows the settings window: the `vaht-settings` program installed
     /// beside vaht, which edits the configuration through vaht's IPC (and is
     /// trusted to, as the dialogs are).
+    ///
+    /// Nothing starts while the last one still runs: its window is brought
+    /// forward by whoever asks, once it has one.
     pub(crate) fn show_settings(&mut self) {
-        let executable = self.executable.with_file_name(SETTINGS_PROGRAM);
-        self.start_helper(&executable, &[OsStr::new(SETTINGS_PROGRAM)], "settings");
+        self.show_once(SETTINGS_PROGRAM, "settings");
     }
 
     /// Shows the Outputs window: the `vaht-outputs` program installed
     /// beside vaht, trusted as the settings window is.
+    ///
+    /// Nothing starts while the last one still runs, as with the settings
+    /// window.
     pub(crate) fn show_outputs_window(&mut self) {
-        let executable = self.executable.with_file_name(OUTPUTS_PROGRAM);
-        self.start_helper(
-            &executable,
-            &[OsStr::new(OUTPUTS_PROGRAM)],
-            "outputs-window",
-        );
+        self.show_once(OUTPUTS_PROGRAM, "outputs-window");
+    }
+
+    /// Starts `program`, installed beside vaht and called `name` in the
+    /// log, unless it was started and still runs.
+    fn show_once(&mut self, program: &'static str, name: &str) {
+        if self
+            .windows
+            .get(program)
+            .is_some_and(|pid| self.dialogs.contains(pid))
+        {
+            return;
+        }
+        let executable = self.executable.with_file_name(program);
+        if let Some(pid) = self.start_helper(&executable, &[OsStr::new(program)], name) {
+            self.windows.insert(program, pid);
+        }
     }
 
     /// Sets the audio sink the output profile `profile` prefers, with the
@@ -323,11 +343,11 @@ impl Launcher {
 
     /// Starts `executable` as one of vaht's own windows called `name`: its
     /// errors are logged, and its process is trusted with IPC commands.
-    fn start_helper(&mut self, executable: &Path, arguments: &[&OsStr], name: &str) {
+    fn start_helper(&mut self, executable: &Path, arguments: &[&OsStr], name: &str) -> Option<Pid> {
         let what = format!("the {name} window");
-        if let Some(pid) = self.start_logged(executable, arguments, &what, name) {
-            self.dialogs.push(pid);
-        }
+        let pid = self.start_logged(executable, arguments, &what, name)?;
+        self.dialogs.push(pid);
+        Some(pid)
     }
 
     /// Starts `executable`, described as `what`, logging what it writes to

@@ -155,7 +155,8 @@ widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-lis
 show = { workspace = "current" }    # a window matcher (§5); iconbar.mode (workspace)
 scope = "all-outputs"               # new: all-outputs | this-output
 order = "stable"                    # {static}: opening order, not focus order
-entry_width = "fill"                # alignment Relative; Left: { max = iconWidth }
+entry_width = "fill"                # alignment Relative; Left: { max = iconWidth }; a length is
+                                    # pixels, { percent = 20 } or { heights = 8 }
 icons = true                        # usePixmap
 text_padding = 10                   # iconTextPadding
 
@@ -387,11 +388,13 @@ rest by name, so a setting never silently does nothing:
   (1 to 100), `rows` (new: a number of rows, each as tall as the style's
   taskbar; or `"auto"`, the default: one, and another whenever the window
   list reaches its `row_limit`, up to `max_rows` (2 by default). `row_limit` is one of
-  three ways to say when: entries narrower than a share of the output's
+  four ways to say when: entries narrower than a percent of the output's
   width (`{ percent = 9 }`, the default, so it suits a laptop's screen and
   a television alike), entries narrower than a number of pixels
-  (`row_limit = 100`), or more windows in a row than a number
-  (`{ windows = 8 }`); the taskbar uses the fewest rows that stay within it.
+  (`row_limit = 100`), entries narrower than a number of taskbar heights
+  (`{ heights = 6 }`, following the style's size), or more windows in a row
+  than a number (`{ windows = 8 }`); the taskbar uses the fewest rows that
+  stay within it.
   The window list's entries fill the rows in order, each as wide as the rest; the tray wraps
   across the rows but never adds one; the arrows stay a row wide; the clock
   and workspace name span the rows. Windows keep off every row, and
@@ -415,8 +418,11 @@ rest by name, so a setting never silently does nothing:
   Fluxbox puts them where `toolbar.tools` lists them, and the interface menu
   puts them either side of the window list),
   `[taskbar.window_list]` with `show` (a matcher),
-  `entry_width` (`"fill"`, sharing the whole list, or `{ max }`, from
-  `iconbar.alignment` and `iconWidth`) and `icons` (each entry's icon: the one the
+  `entry_width` (`"fill"`, sharing the whole list, or `{ max = <length> }`, from
+  `iconbar.alignment` and `iconWidth`; a length is a number of pixels, which
+  is what an import writes, `{ percent = 20 }` of the output's width, or
+  `{ heights = 8 }` taskbar heights, so a size need not be tied to one
+  screen) and `icons` (each entry's icon: the one the
   window names or draws over xdg-toplevel-icon (a drawn one is read back
   through the renderer, with no `unsafe`), or, for an X11 window, its
   `_NET_WM_ICON` or else the icon bitmap in its `WM_HINTS` (what xterm sets);

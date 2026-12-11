@@ -29,7 +29,6 @@ mod interface_tab;
 mod layout_tab;
 mod profile_tab;
 mod scoped;
-mod spinner;
 mod style_tab;
 mod top_bar;
 mod wallpaper_tab;

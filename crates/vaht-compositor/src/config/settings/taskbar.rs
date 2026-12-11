@@ -10,6 +10,7 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use serde::de::{self, Deserializer};
 
+use super::{Length, WidthPercent};
 use crate::config::WindowMatcher;
 
 /// The taskbar.
@@ -39,10 +40,10 @@ pub(crate) struct TaskbarSettings {
     pub(crate) max_rows: NonZeroU32,
     /// What makes an `"auto"` taskbar take another row.
     ///
-    /// Entries narrower than a share of the output's width (`{ percent = 15
-    /// }`) or than a number of pixels (`100`), or more windows in a row than a
-    /// number (`{ windows = 8 }`). The taskbar uses the fewest rows that stay
-    /// within the limit, up to `max_rows`.
+    /// Entries narrower than a percent of the output's width, a number of
+    /// pixels or a number of taskbar heights, or more windows in a row than a
+    /// number. The taskbar uses the fewest rows that stay within the limit,
+    /// up to `max_rows`.
     #[schemars(
         title = "When to take another row",
         extend("x-vaht-group" = "Taskbar")
@@ -235,56 +236,6 @@ impl<'de> serde::Deserialize<'de> for TaskbarRows {
                 "`rows` is a number of rows or \"auto\", not `{other}`"
             ))),
         }
-    }
-}
-
-/// How much of its edge the taskbar spans, as a whole percentage from 1 to
-/// 100.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct WidthPercent(u32);
-
-impl WidthPercent {
-    /// The whole edge.
-    pub(crate) const WHOLE: Self = Self(100);
-
-    /// Returns the percentage, or `None` outside 1 to 100.
-    pub(crate) const fn new(percent: u32) -> Option<Self> {
-        if percent >= 1 && percent <= Self::WHOLE.0 {
-            Some(Self(percent))
-        } else {
-            None
-        }
-    }
-
-    /// Returns this share of `length`, at least 1.
-    pub(crate) fn of(self, length: i32) -> i32 {
-        let share = i64::from(length) * i64::from(self.0) / i64::from(Self::WHOLE.0);
-        i32::try_from(share).unwrap_or(length).max(1)
-    }
-}
-
-impl serde::Serialize for WidthPercent {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_u32(self.0)
-    }
-}
-
-impl schemars::JsonSchema for WidthPercent {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "WidthPercent".into()
-    }
-
-    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        crate::config::schema::bounded_integer(1, i64::from(Self::WHOLE.0))
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for WidthPercent {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let percent = u32::deserialize(deserializer)?;
-        Self::new(percent).ok_or_else(|| {
-            de::Error::custom(format!("{percent} is no width: it is 1 to 100 percent"))
-        })
     }
 }
 
@@ -533,25 +484,27 @@ pub(crate) enum WindowListScope {
     OwnOutput,
 }
 
-/// How wide a window list's entries are: equal shares of the whole list
-/// (`"fill"`, Fluxbox's `Relative` alignment), or of it up to a width
-/// (`{ max = <pixels> }`).
+/// How wide a window list's entries are: equal parts of the whole list
+/// (`"fill"`, Fluxbox's `Relative` alignment), or of it up to a length
+/// (`{ max = <length> }`: pixels, a percent of the output's width, or taskbar
+/// heights).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum EntryWidth {
-    /// Equal shares of the whole list.
+    /// Equal parts of the whole list.
     #[default]
     Fill,
-    /// Equal shares, each at most this many pixels.
-    AtMost(u32),
+    /// Equal parts, each at most this long.
+    AtMost(Length),
 }
 
 impl EntryWidth {
-    /// Returns the most an entry is wide, in pixels: no limit when the
-    /// entries fill the list.
-    pub(crate) const fn max(self) -> u32 {
+    /// Returns the most an entry is wide, in pixels, on an output
+    /// `output_width` wide with taskbar rows `row_height` tall: no limit when
+    /// the entries fill the list.
+    pub(crate) fn max(self, output_width: i32, row_height: u32) -> u32 {
         match self {
             Self::Fill => u32::MAX,
-            Self::AtMost(max) => max,
+            Self::AtMost(length) => length.in_pixels(output_width, row_height),
         }
     }
 }
@@ -575,19 +528,20 @@ impl schemars::JsonSchema for EntryWidth {
         "EntryWidth".into()
     }
 
-    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
             "oneOf": [
                 {
                     "const": "fill", "title": "Fill the list",
-                    "description": "Equal shares of the whole list.",
+                    "description": "Equal parts of the whole list.",
                 },
                 {
                     "type": "object", "title": "At most",
-                    "description": "Equal shares of the list, each at most this many pixels wide.",
-                    "properties": { "max": { "type": "integer", "minimum": 1, "title": "Pixels" } },
+                    "description": "Equal parts of the list, each at most this wide: a number of pixels, a percent of the output's width, or a number of taskbar heights.",
+                    "properties": { "max": generator.subschema_for::<Length>() },
                     "required": ["max"],
                     "additionalProperties": false,
+                    "default": { "max": Length::SUGGESTED_PIXELS },
                 },
             ],
         })
@@ -605,18 +559,19 @@ impl<'de> serde::Deserialize<'de> for EntryWidth {
             /// A limit.
             Limit(Limit),
         }
-        /// `{ max = <pixels> }`.
+        /// `{ max = <length> }`.
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Limit {
-            /// The most an entry is wide, in pixels.
-            max: u32,
+            /// The most an entry is wide.
+            max: Length,
         }
         match Given::deserialize(deserializer) {
             Ok(Given::Keyword(keyword)) if keyword == "fill" => Ok(Self::Fill),
             Ok(Given::Limit(Limit { max })) => Ok(Self::AtMost(max)),
             Ok(Given::Keyword(_)) | Err(_) => Err(de::Error::custom(
-                "entry_width is \"fill\" or { max = <pixels> }",
+                "entry_width is \"fill\" or { max = <length> }: a number of pixels, \
+                 { percent = <1 to 100> } or { heights = <1 or more> }",
             )),
         }
     }
@@ -624,34 +579,39 @@ impl<'de> serde::Deserialize<'de> for EntryWidth {
 
 /// What makes an `"auto"` taskbar take another row.
 ///
-/// Either its window list's entries getting too narrow, as a number of pixels
-/// (`row_limit = 100`) or a share of the width of the output the taskbar is on
-/// (`{ percent = 15 }`, so one setting suits a laptop's screen and a
-/// television), or a row holding too many windows (`{ windows = 8 }`).
+/// Either its window list's entries getting too narrow, as a length (pixels,
+/// `row_limit = 100`; a percent of the width of the output the taskbar is on,
+/// `{ percent = 15 }`, so one setting suits a laptop's screen and a
+/// television; or taskbar heights, `{ heights = 6 }`), or a row holding too
+/// many windows (`{ windows = 8 }`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RowLimit {
-    /// Entries narrower than this many pixels.
-    Pixels(u32),
-    /// Entries narrower than this share of the output's width.
-    Percent(WidthPercent),
+    /// Entries narrower than this.
+    Narrower(Length),
     /// More windows than this in a row.
     Windows(NonZeroU32),
 }
 
 impl RowLimit {
-    /// The share of the output's width that is the default.
+    /// The percent of the output's width that is the default.
     const DEFAULT_PERCENT: u32 = 9;
 
     /// The number of windows a row holds, when the limit is a count, that
     /// the schema suggests.
     const SUGGESTED_WINDOWS: u32 = 8;
 
+    /// The number of pixels the schema suggests for a limit in pixels.
+    const SUGGESTED_PIXELS: u32 = 200;
+
+    /// The number of taskbar heights the schema suggests.
+    const SUGGESTED_HEIGHTS: u32 = 6;
+
     /// Returns the narrowest an entry may be, in pixels, on an output
-    /// `output_width` wide; none when the limit is a number of windows.
-    pub(crate) fn narrowest_entry(self, output_width: i32) -> Option<u32> {
+    /// `output_width` wide with taskbar rows `row_height` tall; none when
+    /// the limit is a number of windows.
+    pub(crate) fn narrowest_entry(self, output_width: i32, row_height: u32) -> Option<u32> {
         match self {
-            Self::Pixels(pixels) => Some(pixels),
-            Self::Percent(percent) => Some(u32::try_from(percent.of(output_width)).unwrap_or(0)),
+            Self::Narrower(length) => Some(length.in_pixels(output_width, row_height)),
             Self::Windows(_) => None,
         }
     }
@@ -668,16 +628,16 @@ impl RowLimit {
                         .max(1),
                 )
             }
-            Self::Pixels(_) | Self::Percent(_) => None,
+            Self::Narrower(_) => None,
         }
     }
 }
 
 impl Default for RowLimit {
     fn default() -> Self {
-        Self::Percent(
-            WidthPercent::new(Self::DEFAULT_PERCENT).expect("the default share is from 1 to 100"),
-        )
+        Self::Narrower(Length::Percent(
+            WidthPercent::new(Self::DEFAULT_PERCENT).expect("the default percent is from 1 to 100"),
+        ))
     }
 }
 
@@ -685,12 +645,7 @@ impl serde::Serialize for RowLimit {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap as _;
         match self {
-            Self::Pixels(pixels) => serializer.serialize_u32(*pixels),
-            Self::Percent(percent) => {
-                let mut share = serializer.serialize_map(Some(1))?;
-                share.serialize_entry("percent", percent)?;
-                share.end()
-            }
+            Self::Narrower(length) => length.serialize(serializer),
             Self::Windows(windows) => {
                 let mut count = serializer.serialize_map(Some(1))?;
                 count.serialize_entry("windows", windows)?;
@@ -710,12 +665,13 @@ impl schemars::JsonSchema for RowLimit {
             "oneOf": [
                 {
                     "type": "object",
-                    "title": "Entry narrower than a share of the output's width",
-                    "description": "Another row when an entry would be narrower than this share of the width of the output the taskbar is on, so the setting suits a small screen and a large one alike.",
+                    "title": "Entry narrower than a percent of the output's width",
+                    "description": "Another row when an entry would be narrower than this percent of the width of the output the taskbar is on, so the setting suits a small screen and a large one alike.",
                     "properties": {
                         "percent": {
                             "type": "integer", "title": "Percent",
-                            "minimum": 1, "maximum": WidthPercent::WHOLE.0,
+                            "minimum": 1, "maximum": WidthPercent::WHOLE.get(),
+                            "x-unit": "%",
                         },
                     },
                     "required": ["percent"],
@@ -723,10 +679,25 @@ impl schemars::JsonSchema for RowLimit {
                     "default": { "percent": Self::DEFAULT_PERCENT },
                 },
                 {
-                    "type": "integer", "minimum": 0,
+                    "type": "integer", "minimum": 1,
                     "title": "Entry narrower than a number of pixels",
                     "description": "Another row when an entry would be narrower than this many pixels, whatever the output.",
-                    "default": 200,
+                    "x-unit": "pixels",
+                    "default": Self::SUGGESTED_PIXELS,
+                },
+                {
+                    "type": "object",
+                    "title": "Entry narrower than a number of taskbar heights",
+                    "description": "Another row when an entry would be narrower than this many times the height of a taskbar row, so it follows the style's size.",
+                    "properties": {
+                        "heights": {
+                            "type": "integer", "title": "Heights", "minimum": 1,
+                            "x-unit": "taskbar heights",
+                        },
+                    },
+                    "required": ["heights"],
+                    "additionalProperties": false,
+                    "default": { "heights": Self::SUGGESTED_HEIGHTS },
                 },
                 {
                     "type": "object",
@@ -735,6 +706,7 @@ impl schemars::JsonSchema for RowLimit {
                     "properties": {
                         "windows": {
                             "type": "integer", "title": "Windows", "minimum": 1,
+                            "x-unit": "windows",
                         },
                     },
                     "required": ["windows"],
@@ -752,19 +724,10 @@ impl<'de> serde::Deserialize<'de> for RowLimit {
         #[derive(serde::Deserialize)]
         #[serde(untagged)]
         enum Given {
-            /// A number of pixels.
-            Pixels(u32),
-            /// A share of the output's width.
-            Share(Share),
             /// A number of windows in a row.
             Count(Count),
-        }
-        /// `{ percent = <1 to 100> }`.
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Share {
-            /// The share, as a whole percentage.
-            percent: u32,
+            /// A length.
+            Length(Length),
         }
         /// `{ windows = <1 or more> }`.
         #[derive(serde::Deserialize)]
@@ -773,13 +736,10 @@ impl<'de> serde::Deserialize<'de> for RowLimit {
             /// The most windows in a row.
             windows: u32,
         }
-        let message = "row_limit is a number of pixels, { percent = <1 to 100> } \
-                       or { windows = <1 or more> }";
+        let message = "row_limit is a number of pixels, { percent = <1 to 100> }, \
+                       { heights = <1 or more> } or { windows = <1 or more> }";
         match Given::deserialize(deserializer) {
-            Ok(Given::Pixels(pixels)) => Ok(Self::Pixels(pixels)),
-            Ok(Given::Share(Share { percent })) => WidthPercent::new(percent)
-                .map(Self::Percent)
-                .ok_or_else(|| de::Error::custom(message)),
+            Ok(Given::Length(length)) => Ok(Self::Narrower(length)),
             Ok(Given::Count(Count { windows })) => NonZeroU32::new(windows)
                 .map(Self::Windows)
                 .ok_or_else(|| de::Error::custom(message)),
@@ -880,7 +840,15 @@ mod tests {
 
     #[rstest]
     #[case::fill("\"fill\"", EntryWidth::Fill)]
-    #[case::limit("{ max = 200 }", EntryWidth::AtMost(200))]
+    #[case::limit("{ max = 200 }", EntryWidth::AtMost(Length::pixels(200).expect("a length")))]
+    #[case::a_percent(
+        "{ max = { percent = 20 } }",
+        EntryWidth::AtMost(Length::Percent(WidthPercent::new(20).expect("a percent")))
+    )]
+    #[case::heights(
+        "{ max = { heights = 8 } }",
+        EntryWidth::AtMost(Length::Heights(NonZeroU32::new(8).expect("a count")))
+    )]
     fn an_entry_width_fills_the_list_or_stops_at_a_width(
         #[case] given: &str,
         #[case] expected: EntryWidth,
@@ -892,7 +860,7 @@ mod tests {
     #[test]
     fn entries_fill_the_list_unless_told_otherwise() {
         let parsed = taskbar("").expect("valid");
-        assert_eq!(parsed.window_list.entry_width.max(), u32::MAX);
+        assert_eq!(parsed.window_list.entry_width.max(1920, 24), u32::MAX);
     }
 
     #[rstest]
@@ -901,7 +869,7 @@ mod tests {
     fn an_entry_width_neither_fill_nor_a_limit_is_refused(#[case] given: &str) {
         let error =
             taskbar(&format!("[window_list]\nentry_width = {given}\n")).expect_err("refused");
-        assert!(error.contains("\"fill\" or { max = <pixels> }"), "{error}");
+        assert!(error.contains("\"fill\" or { max = <length> }"), "{error}");
     }
 
     #[rstest]
@@ -933,33 +901,37 @@ mod tests {
     }
 
     #[rstest]
-    #[case::a_share_by_default("", Some(172))]
+    #[case::a_percent_by_default("", Some(172))]
     #[case::pixels("row_limit = 100\n", Some(100))]
-    #[case::a_share("row_limit = { percent = 25 }\n", Some(480))]
+    #[case::a_percent("row_limit = { percent = 25 }\n", Some(480))]
     #[case::the_whole_width("row_limit = { percent = 100 }\n", Some(1920))]
+    #[case::heights("row_limit = { heights = 6 }\n", Some(144))]
     #[case::a_count("row_limit = { windows = 8 }\n", None)]
-    fn the_narrowest_entry_is_pixels_or_a_share_of_the_output(
+    fn the_narrowest_entry_is_pixels_or_a_percent_of_the_output(
         #[case] text: &str,
         #[case] pixels: Option<u32>,
     ) {
         let limit = taskbar(text).expect("valid").row_limit;
-        assert_eq!(limit.narrowest_entry(1920), pixels);
+        assert_eq!(limit.narrowest_entry(1920, 24), pixels);
     }
 
     #[test]
     fn the_narrowest_entry_follows_the_width_of_the_output() {
         let limit = RowLimit::default();
         assert_eq!(
-            limit.narrowest_entry(1920),
+            limit.narrowest_entry(1920, 24),
             Some(172),
             "9% of a 1080p output"
         );
         assert_eq!(
-            limit.narrowest_entry(1280),
+            limit.narrowest_entry(1280, 24),
             Some(115),
             "9% of a smaller one"
         );
-        assert_eq!(RowLimit::Pixels(100).narrowest_entry(1280), Some(100));
+        assert_eq!(
+            RowLimit::Narrower(Length::pixels(100).expect("a length")).narrowest_entry(1280, 24),
+            Some(100)
+        );
     }
 
     #[rstest]
@@ -983,12 +955,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::no_share("row_limit = { percent = 0 }\n")]
+    #[case::no_pixels("row_limit = 0\n")]
+    #[case::no_percent("row_limit = { percent = 0 }\n")]
+    #[case::no_heights("row_limit = { heights = 0 }\n")]
     #[case::too_much("row_limit = { percent = 101 }\n")]
     #[case::no_windows("row_limit = { windows = 0 }\n")]
     #[case::a_word("row_limit = \"wide\"\n")]
     #[case::another_key("row_limit = { max = 5 }\n")]
-    fn a_limit_that_is_none_of_the_three_is_refused(#[case] text: &str) {
+    fn a_limit_that_is_none_of_the_four_is_refused(#[case] text: &str) {
         let error = taskbar(text).expect_err(text);
         assert!(error.contains("row_limit is a number of pixels"), "{error}");
     }

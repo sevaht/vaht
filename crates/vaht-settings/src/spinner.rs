@@ -23,9 +23,14 @@ const LONG_STEP: i32 = 10;
 
 /// A number to be stepped within a range.
 #[derive(Debug)]
-pub(super) struct Spinner<'value> {
+pub(crate) struct Spinner<'value> {
     /// What it is called.
-    name: &'static str,
+    name: &'value str,
+    /// The label already drawn that names it, if one is: else it draws its
+    /// own.
+    named_by: Option<egui::Id>,
+    /// What the number counts, drawn after the arrows.
+    unit: Option<&'value str>,
     /// The number.
     value: &'value mut i32,
     /// What it can be; none if it cannot be changed.
@@ -55,19 +60,43 @@ struct Typing {
 impl<'value> Spinner<'value> {
     /// Returns a spinner called `name` for `value`, which can be any of
     /// `range`, or is only shown without one.
-    pub(super) fn new(
-        name: &'static str,
+    pub(crate) fn new(
+        name: &'value str,
         value: &'value mut i32,
         range: Option<RangeInclusive<i32>>,
     ) -> Self {
-        Self { name, value, range }
+        Self {
+            name,
+            named_by: None,
+            unit: None,
+            value,
+            range,
+        }
+    }
+
+    /// Has it labeled by `label`, already drawn, instead of drawing its own.
+    pub(crate) fn labelled_by(mut self, label: egui::Id) -> Self {
+        self.named_by = Some(label);
+        self
+    }
+
+    /// Has it show what the number counts after the arrows.
+    pub(crate) fn unit(mut self, unit: Option<&'value str>) -> Self {
+        self.unit = unit;
+        self
     }
 
     /// Draws it, and returns whether the number changed.
-    pub(super) fn show(self, ui: &mut Ui) -> bool {
+    pub(crate) fn show(self, ui: &mut Ui) -> bool {
         let before = *self.value;
-        let label = ui.label(self.name);
-        let Self { name, value, range } = self;
+        let label = self.named_by.unwrap_or_else(|| ui.label(self.name).id);
+        let Self {
+            name,
+            unit,
+            value,
+            range,
+            ..
+        } = self;
         ui.add_enabled_ui(range.is_some(), |ui| {
             let within = range.unwrap_or(before..=before);
             let step_to = |value: &mut i32, change: i32| {
@@ -78,7 +107,7 @@ impl<'value> Spinner<'value> {
             // The field and its arrows are one control: nothing between them.
             ui.spacing_mut().item_spacing.x = 0.0;
             let id = ui.make_persistent_id(name);
-            let field = Self::field(ui, id, value, &within).labelled_by(label.id);
+            let field = Self::field(ui, id, value, &within).labelled_by(label);
             let (area, _) =
                 ui.allocate_exact_size(Vec2::new(ARROW_WIDTH, field.rect.height()), Sense::hover());
             let (top, bottom) = area.split_top_bottom_at_fraction(0.5);
@@ -91,6 +120,10 @@ impl<'value> Spinner<'value> {
                 if Self::arrow(ui, id.with(arrow), name, arrow, rect) {
                     step_to(value, change);
                 }
+            }
+            if let Some(unit) = unit {
+                ui.add_space(4.0);
+                ui.weak(unit);
             }
         });
         *value != before

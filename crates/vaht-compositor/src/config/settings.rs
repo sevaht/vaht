@@ -9,6 +9,7 @@
 mod blur;
 mod input;
 mod interface;
+mod length;
 mod lock;
 mod logging;
 mod taskbar;
@@ -28,11 +29,11 @@ pub(crate) use self::input::{
     TapButtonMap,
 };
 pub(crate) use self::interface::{FrameShown, FramesShown, InterfaceId, ScopedInterfaces};
+pub(crate) use self::length::{Length, WidthPercent};
 pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
 pub(crate) use self::taskbar::{
-    TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WidthPercent,
-    WindowListScope,
+    TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WindowListScope,
 };
 use crate::input_emulation::InputEmulationSettings;
 use crate::session_environment::ActivationUpdate;

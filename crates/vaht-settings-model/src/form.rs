@@ -36,6 +36,9 @@ pub enum SettingKind {
         minimum: Option<i64>,
         /// The most it may be.
         maximum: Option<i64>,
+        /// What it counts, when the schema says (`x-unit`: "px", "%"),
+        /// shown beside the number; a setting's key can name one too.
+        unit: Option<String>,
     },
     /// A number with a fraction, perhaps within limits.
     Decimal {
@@ -656,6 +659,10 @@ impl<'schema> SchemaReader<'schema> {
             Some("integer") => SettingKind::Whole {
                 minimum: schema.get("minimum").and_then(Value::as_i64),
                 maximum: schema.get("maximum").and_then(Value::as_i64),
+                unit: schema
+                    .get("x-unit")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             },
             Some("number") => SettingKind::Decimal {
                 minimum: schema.get("minimum").and_then(Value::as_f64),
@@ -943,7 +950,8 @@ mod tests {
             delay.kind,
             SettingKind::Whole {
                 minimum: Some(0),
-                maximum: None
+                maximum: None,
+                unit: None,
             }
         );
         assert_eq!(
@@ -1023,7 +1031,8 @@ mod tests {
             days.kind,
             SettingKind::Whole {
                 minimum: Some(1),
-                maximum: Some(3650)
+                maximum: Some(3650),
+                unit: None,
             }
         );
     }
@@ -1117,6 +1126,58 @@ mod tests {
         let alternatives = alternatives(&form, "width");
         assert_eq!(alternatives[0].starting_value(), json!(200));
         assert_eq!(alternatives[1].starting_value(), json!({ "percent": 15 }));
+    }
+
+    #[test]
+    fn a_table_can_hold_a_choice_of_units_each_with_its_own_unit_and_start() {
+        let form = form_of(
+            &json!({
+                "Length": { "oneOf": [
+                    {
+                        "type": "integer", "minimum": 1, "title": "Pixels",
+                        "x-unit": "pixels", "default": 300,
+                    },
+                    {
+                        "type": "object", "title": "Percent", "required": ["percent"],
+                        "properties": { "percent": {
+                            "type": "integer", "minimum": 1, "maximum": 100, "x-unit": "%",
+                        } },
+                        "default": { "percent": 20 },
+                    },
+                ] },
+            }),
+            &json!({
+                "width": { "oneOf": [
+                    { "const": "fill", "title": "Fill the list" },
+                    {
+                        "type": "object", "title": "At most", "required": ["max"],
+                        "properties": { "max": { "$ref": "#/$defs/Length" } },
+                        "default": { "max": 300 },
+                    },
+                ] },
+            }),
+        );
+        let outer = alternatives(&form, "width");
+        assert_eq!(outer[1].starting_value(), json!({ "max": 300 }));
+        let Shape::Field { key, kind } = &outer[1].shape else {
+            panic!("a table with one key: {:?}", outer[1].shape);
+        };
+        assert_eq!(key, "max");
+        let SettingKind::Alternatives(units) = kind else {
+            panic!("a choice of units: {kind:?}");
+        };
+        let labels: Vec<&str> = units.iter().map(|unit| unit.label.as_str()).collect();
+        assert_eq!(labels, ["Pixels", "Percent"]);
+        assert!(matches!(
+            &units[0].shape,
+            Shape::Value(SettingKind::Whole { unit: Some(unit), .. }) if unit == "pixels"
+        ));
+        assert!(matches!(
+            &units[1].shape,
+            Shape::Field { kind: SettingKind::Whole { unit: Some(unit), maximum: Some(100), .. }, .. }
+                if unit == "%"
+        ));
+        assert_eq!(units[1].starting_value(), json!({ "percent": 20 }));
     }
 
     #[test]

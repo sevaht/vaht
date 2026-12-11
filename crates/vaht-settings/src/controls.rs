@@ -14,6 +14,8 @@ use serde_json::Value;
 use vaht_ipc::{ConfigEdit, ConfigPath};
 use vaht_settings_model::{Alternative, Choice, Setting, SettingKind, Shape};
 
+use crate::spinner::Spinner;
+
 /// What a control keeps while it is being edited.
 #[derive(Debug, Clone, PartialEq)]
 enum Draft {
@@ -33,6 +35,10 @@ enum Draft {
 pub struct Drafts {
     /// Each by the setting it is for.
     by_setting: HashMap<ConfigPath, Draft>,
+    /// What each way of writing a value said when the user last chose
+    /// another, by where the value is (as text) and which way it is: so
+    /// choosing it again brings that back.
+    remembered: HashMap<(String, usize), Value>,
 }
 
 /// One setting, to show and edit.
@@ -172,13 +178,37 @@ impl<'control> Control<'control> {
                 let response = ui.checkbox(&mut is_on, "").labelled_by(label);
                 response.changed().then_some(Value::Bool(is_on))
             }
-            SettingKind::Whole { minimum, maximum } => {
-                let mut number = current.as_i64().unwrap_or(0);
-                let range = minimum.unwrap_or(i64::MIN)..=maximum.unwrap_or(i64::MAX);
-                let response = ui
-                    .add(egui::DragValue::new(&mut number).range(range))
-                    .labelled_by(label);
-                response.changed().then(|| Value::from(number))
+            SettingKind::Whole {
+                minimum,
+                maximum,
+                unit,
+            } => {
+                let range = i64::from(i32::MIN)..=i64::from(i32::MAX);
+                let clamp = |bound: i64| bound.clamp(*range.start(), *range.end());
+                let (least, most) = (minimum.map(clamp), maximum.map(clamp));
+                let mut number =
+                    i32::try_from(clamp(current.as_i64().unwrap_or(0))).unwrap_or_default();
+                let is_changed = if least.is_some() || most.is_some() {
+                    // A number with a limit is a spin box.
+                    let within = least.unwrap_or(*range.start())..=most.unwrap_or(*range.end());
+                    let within = i32::try_from(*within.start()).unwrap_or(i32::MIN)
+                        ..=i32::try_from(*within.end()).unwrap_or(i32::MAX);
+                    let name = self.path.to_string();
+                    Spinner::new(&name, &mut number, Some(within))
+                        .labelled_by(label)
+                        .unit(unit.as_deref())
+                        .show(ui)
+                } else {
+                    // One with none is dragged or typed.
+                    let mut dragged = i64::from(number);
+                    let changed = ui
+                        .add(egui::DragValue::new(&mut dragged))
+                        .labelled_by(label)
+                        .changed();
+                    number = i32::try_from(dragged).unwrap_or(number);
+                    changed
+                };
+                is_changed.then(|| Value::from(number))
             }
             SettingKind::Decimal { minimum, maximum } => {
                 let mut number = current.as_f64().unwrap_or(0.0);
@@ -289,7 +319,8 @@ impl<'control> Control<'control> {
             .iter()
             .position(|alternative| alternative.is(current));
         let mut chosen = None;
-        let combo = egui::ComboBox::from_id_salt(self.path.to_string())
+        let at = self.path.to_string();
+        let combo = egui::ComboBox::from_id_salt(&at)
             .selected_text(active.map_or("choose", |index| alternatives[index].label.as_str()))
             .show_ui(ui, |ui| {
                 for (index, alternative) in alternatives.iter().enumerate() {
@@ -298,10 +329,24 @@ impl<'control> Control<'control> {
                         response.clone().on_hover_text(&alternative.description);
                     }
                     if response.clicked() && active != Some(index) {
-                        chosen = Some(alternative.starting_value());
+                        chosen = Some(index);
                     }
                 }
             });
+        // Leaving a way keeps what it said; choosing one brings back what it
+        // said when it was left, else what the schema suggests.
+        let chosen = chosen.map(|index| {
+            if let Some(left) = active {
+                drafts
+                    .remembered
+                    .insert((at.clone(), left), current.clone());
+            }
+            drafts
+                .remembered
+                .get(&(at.clone(), index))
+                .cloned()
+                .unwrap_or_else(|| alternatives[index].starting_value())
+        });
         combo.response.labelled_by(self.label);
         if chosen.is_some() {
             return chosen;

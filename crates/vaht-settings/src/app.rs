@@ -796,6 +796,153 @@ mod tests {
         );
     }
 
+    /// Tells the window the settings now say `value`.
+    fn tell_value(link: &FakeLink, value: Value) {
+        link.to_tell.borrow_mut().push_back(Update::Reading {
+            defaults: json!({}),
+            value,
+            changed: Vec::new(),
+            styles: Vec::new(),
+            problems: Vec::new(),
+        });
+    }
+
+    /// Returns the schema of an entry width: the list filled, or a length of
+    /// one of two units.
+    fn lengths_schema() -> Value {
+        json!({
+            "type": "object",
+            "$defs": { "Length": { "oneOf": [
+                {
+                    "type": "integer", "minimum": 1, "title": "Pixels",
+                    "x-unit": "pixels", "default": 300,
+                },
+                {
+                    "type": "object", "title": "Percent", "required": ["percent"],
+                    "properties": { "percent": {
+                        "type": "integer", "minimum": 1, "maximum": 100, "x-unit": "%",
+                    } },
+                    "default": { "percent": 20 },
+                },
+            ] } },
+            "properties": {
+                "width": {
+                    "title": "Entry width",
+                    "oneOf": [
+                        { "const": "fill", "title": "Fill the list" },
+                        {
+                            "type": "object", "title": "At most", "required": ["max"],
+                            "properties": { "max": { "$ref": "#/$defs/Length" } },
+                            "default": { "max": 300 },
+                        },
+                    ],
+                },
+            },
+        })
+    }
+
+    #[test]
+    fn a_way_left_is_brought_back_as_it_was_not_as_it_starts() {
+        let (mut app, link) = window_of(
+            lengths_schema(),
+            json!({ "width": { "max": { "percent": 40 } } }),
+        );
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        let list = |harness: &Harness<'_>, index: usize| {
+            harness
+                .get_all_by_role(egui::accesskit::Role::ComboBox)
+                .nth(index)
+                .expect("a list")
+                .click();
+        };
+        // The way of the table, and inside it the unit.
+        list(&harness, 0);
+        harness.run();
+        harness.get_by_label("Fill the list").click();
+        harness.run();
+        tell_value(&link, json!({ "width": "fill" }));
+        harness.run();
+        list(&harness, 0);
+        harness.run();
+        harness.get_by_label("At most").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link).last(),
+            Some(&ConfigEdit::Set {
+                path: ConfigPath::parse("width").expect("a key"),
+                value: json!({ "max": { "percent": 40 } }),
+            }),
+            "what it said, not the 300 pixels it starts at"
+        );
+        tell_value(&link, json!({ "width": { "max": { "percent": 40 } } }));
+        harness.run();
+        // The unit: pixels start at what the schema suggests, and the percent
+        // comes back as it was.
+        list(&harness, 1);
+        harness.run();
+        harness.get_by_label("Pixels").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link).last(),
+            Some(&ConfigEdit::Set {
+                path: ConfigPath::parse("width").expect("a key"),
+                value: json!({ "max": 300 }),
+            })
+        );
+        tell_value(&link, json!({ "width": { "max": 450 } }));
+        harness.run();
+        list(&harness, 1);
+        harness.run();
+        harness.get_by_label("Percent").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link).last(),
+            Some(&ConfigEdit::Set {
+                path: ConfigPath::parse("width").expect("a key"),
+                value: json!({ "max": { "percent": 40 } }),
+            }),
+            "back to the 40 percent it was"
+        );
+        tell_value(&link, json!({ "width": { "max": { "percent": 40 } } }));
+        harness.run();
+        list(&harness, 1);
+        harness.run();
+        harness.get_by_label("Pixels").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link).last(),
+            Some(&ConfigEdit::Set {
+                path: ConfigPath::parse("width").expect("a key"),
+                value: json!({ "max": 450 }),
+            }),
+            "and the pixels as they were changed to"
+        );
+    }
+
+    #[test]
+    fn a_number_with_limits_is_a_spinner_that_stops_at_them() {
+        let schema = json!({
+            "type": "object",
+            "properties": { "n": { "type": "integer", "minimum": 1, "maximum": 3 } },
+        });
+        let (mut app, link) = window_of(schema, json!({ "n": 3 }));
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        harness.get_by_label("Increase n").click();
+        harness.run();
+        assert_eq!(edits_sent(&link), [], "nothing above the most");
+        harness.get_by_label("Decrease n").click();
+        harness.run();
+        assert_eq!(
+            edits_sent(&link),
+            [ConfigEdit::Set {
+                path: ConfigPath::parse("n").expect("a key"),
+                value: json!(2),
+            }]
+        );
+    }
+
     #[test]
     fn a_table_by_name_has_tables_added_by_typing_a_name() {
         let schema = json!({

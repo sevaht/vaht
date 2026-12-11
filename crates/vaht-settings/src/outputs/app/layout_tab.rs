@@ -6,8 +6,8 @@ use vaht_ipc::{ModeDescription, OutputTransform};
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 use super::OutputsApp;
-use super::spinner::Spinner;
 use crate::outputs::link::Link;
+use crate::spinner::Spinner;
 
 /// The scales offered, besides the one an output has.
 const SCALES: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
