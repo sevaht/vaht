@@ -76,9 +76,9 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
     file, the setting, what is wrong and what vaht used instead, until the files
     are fixed; a click hides it (until the problems change). The banner is drawn
     from the built-in style, whatever style is in use, so a broken style cannot
-    hide it. `vaht config files` and the settings window list the problems
+    hide it. `vaht config files` and the Global settings window list the problems
     too. Fixing the files triggers the next load by itself. A change made from
-    the settings window or `vaht config set` is still refused if it is
+    the Global settings window or `vaht config set` is still refused if it is
     itself what is not valid; problems the files already had do not stop it.
 
 ---
@@ -525,9 +525,9 @@ A command is written in one of three forms:
 | Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` |
 | Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
-| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `settings` |
+| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
-| Outputs | `apply-profile <name>`, `save-profile <name>`, `outputs-window` (the Outputs window), `cycle-profile`, `cycle-primary-output` |
+| Outputs | `apply-profile <name>`, `save-profile <name>`, `output-settings` (the Output settings window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (default: `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a panel says where it went. Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a small panel shows the result; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
 | Screens | `screens-off`: puts every screen to sleep now, as `wlopm --off` does (still connected, nothing rearranged); any input wakes them. Unbound by default |
@@ -916,7 +916,7 @@ items = [
     picker and blur, each a checkbox or a choice, with Reset All to Defaults),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
-    backlight), and `vaht`, vaht's own menu (Settings..., Outputs..., Run...
+    backlight), and `vaht`, vaht's own menu (Global Settings..., Output Settings..., Run...
     and vaht Command..., the windows; Styles and Interface as submenus;
     Output Profiles (once there are any) and Brightness (with a backlight);
     Reload Config and Save Config; and Exit, each group under a line),
@@ -964,7 +964,7 @@ items = [
   the program the line runs (a leading `NAME=value` and `exec` are skipped; a
   shell or wrapper such as `sh` and `env` gives none), and for
   `focus-or-exec <app id> <command line>`, the application's, then the
-  program's; `settings`, `outputs-window` and the run, command and title
+  program's; `global-settings`, `output-settings` and the run, command and title
   dialogs show their windows' (also in the `vaht` menu). They are found as a window's are: the desktop entry (by file
   name, `StartupWMClass`, the program its `Exec` runs, or its `Name`), then
   the icon theme. `icon = ""` says an item has none. An icon is drawn in the
@@ -1076,8 +1076,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   `set-primary-output <connector>` picks one. A primary output chosen so
   stays while it is on. Menus list them with `generate = "profiles"` and
   `generate = "outputs"`.
-- **The Outputs window (built, `vaht-outputs`).** The `outputs-window` action, or
-  "Outputs..." in the `vaht` menu. Along the top, the profile being edited is
+- **The Output settings window (built, `vaht-outputs`).** The `output-settings` action, or
+  "Output Settings..." in the `vaht` menu. Along the top, the profile being edited is
   chosen from a list (the one in use marked, or "Current outputs" while none
   is); choosing one only shows it, and **Apply profile** beside the list tries it,
   if its outputs are connected. The **Profiles…** menu there makes one from the
@@ -1493,7 +1493,7 @@ handle, window opacity, what the taskbar shows and where, menu icons, the snap
 picker and blur. Each is an ordinary setting of `settings.toml`, with
 no preset or file of its own; the root menu's **vaht ▸ Interface** (the
 `interface` list) shows each as a checkbox or a choice, and the Outputs
-window's Interface tab gives each its full control; the settings window
+window's Interface tab gives each its full control; the Global settings window
 leaves them to it.
 
 Those keys say them for every output on every workspace. An output, a
@@ -1586,17 +1586,17 @@ Unticking the output takes away all its choices; unticking the workspace, the
 one shown. Like any menu choice, these are changes in place until
 `save-settings`.
 
-The settings window does not choose the style: the line along its top says
-the style, wallpaper, interface and layout are chosen in the Outputs window, whose
+The Global settings window does not choose the style: the line along its top says
+the style, wallpaper, interface and layout are chosen in the Output settings window, whose
 Style tab chooses it for every output and workspace, or for one of either,
 with the style's options.
 
 An output profile may carry a look: `look`, with the keys `style`,
 `style_options`, `workspace_styles` and `outputs`, which together replace all
 four of the settings' while that profile is in use. A profile without one changes nothing.
-Style changes made while such a profile is in use (menu, Outputs window,
+Style changes made while such a profile is in use (menu, Output settings window,
 `set-setting`) last until it is left: `save-settings` does not write them, and
-only saving the profile in the Outputs window keeps them, in the profile.
+only saving the profile in the Output settings window keeps them, in the profile.
 Going back from a tried profile takes its look back too.
 
 A profile may likewise carry `wallpaper`, written as `[wallpaper]` is, which
@@ -1604,7 +1604,7 @@ replaces all of the settings' wallpapers (every output's, and each output's and
 workspace's) while it is in use, and `interface` (§10.3). A profile may carry a
 look, wallpapers, interface settings, any of them or none; each part it carries is laid over the settings and each it does not is
 the settings' own, so a change of a part it does not carry is an ordinary change
-that `save-settings` writes. The Outputs window's Profile tab has an "Own
+that `save-settings` writes. The Output settings window's Profile tab has an "Own
 wallpaper" check box, and its Wallpaper tab edits the profile's own.
 
 Each distinct choice is read once, when the configuration is applied
@@ -1733,7 +1733,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
   green, amber, crimson, purple, slate, red, orange, gold, cyan, indigo, pink and
   brown set the seven colors, so every part follows (`blue` is the muted frost
   blue of the Nord colors). A choice's table or file may say `group =
-  "Blues"` (not a variable): the `style-options` menu and the settings window
+  "Blues"` (not a variable): the `style-options` menu and the Global settings window
   list the choices of a group together, the default first, then the choices in
   no group, then each group. Any style that declares `palette` with the
   variables of the default style can take them.
@@ -1838,7 +1838,7 @@ vaht import fluxbox-style <path>... [--to ~/.config/vaht/styles] [--force] [--no
 - **The run window converts to the run dialog:** `RunDialog`, and `Exec
   fbrun` or `Exec fluxland-run`, become `run-dialog`; their options are
   reported, since the dialog is vaht's own window (drawn by the toolkit of the
-  settings window, not by the style) and rules place it.
+  Global settings window, not by the style) and rules place it.
 - **The toolbar converts to `[taskbar]`:** its placement, tools, `maxOver`,
   `strftimeFormat`, `iconbar.mode` (a client pattern) and
   `iconbar.iconWidth`; settings that already ask for what vaht does are
@@ -1917,16 +1917,24 @@ ask the running vaht and the dialogs use too.
   `focus.model`, or `input.device."My Mouse".accel_speed` where a part is
   not a plain word (one grammar, `vaht_ipc::ConfigPath`). Changing is a
   command, so `[ipc] allow_commands = false` refuses it except from vaht's
-  own dialogs and the settings window. `vaht subscribe config` sends each file's state whenever
+  own dialogs and the Global settings window. `vaht subscribe config` sends each file's state whenever
   vaht runs a new configuration (an edit, a save, a revert, a file changed
   on disk), with a counter so a refresh is never mistaken for the last one.
-- **`vaht-settings`** is the settings window (`vaht run settings`, the
-  `settings` command, the root menu's *Settings*, or `vaht-settings` from a
+- **Two settings windows, divided by scope.** The **Global settings** window
+  (`vaht-settings`) holds the settings that have one value for the whole
+  session. The **Output settings** window (`vaht-outputs`) holds what can
+  differ by scope (the default, an output, a workspace) and be bundled into
+  an output profile: the outputs' layout, the style, the wallpapers and the
+  interface settings, besides the profiles themselves and their audio. Both
+  apply their changes at once; each says in its top line where the other's
+  settings are.
+- **`vaht-settings`** is the Global settings window (`vaht run global-settings`, the
+  `global-settings` command, the root menu's *Global Settings*, or `vaht-settings` from a
   launcher). It is a separate program (egui, Wayland only) and a client of
   `vaht config`: it draws the form from the schema vaht describes,
   sends each change as it is made, and so every change runs at once. Along
   its top, a line says the style, wallpaper, interface and layout are
-  chosen in the Outputs window, with a button that opens it (none of them
+  chosen in the Output settings window, with a button that opens it (none of them
   is among its settings), and a search box filters the settings by name or words. *Save*
   writes the changes into `settings.toml` and *Revert* drops them; both are
   enabled only while changes are pending. A value vaht refuses is shown

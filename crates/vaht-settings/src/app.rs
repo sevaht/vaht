@@ -16,16 +16,15 @@ use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
 
-/// The size the settings window opens at, in points: wide enough for a page
+/// The size the Global settings window opens at, in points: wide enough for a page
 /// of settings.
 const WINDOW_SIZE: [f32; 2] = [900.0, 650.0];
 
 /// How wide the search box is, in points: room for a few words.
 const SEARCH_WIDTH: f32 = 280.0;
 
-/// What the bar along the top says is chosen in the Outputs window, not here.
-const CHOSEN_ELSEWHERE: &str =
-    "The style, wallpaper, interface, and layout are all chosen in the Outputs window.";
+/// What the bar along the top says is chosen in the Output settings window, not here.
+const CHOSEN_ELSEWHERE: &str = "These settings have one value everywhere. What can differ by output, workspace and profile (layout, style, wallpaper, interface) is in the Output settings window.";
 
 /// What the window has to say about its connection to vaht.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +39,7 @@ enum Status {
     Disconnected(String),
 }
 
-/// The settings window.
+/// The Global settings window.
 #[derive(Debug)]
 pub struct SettingsApp<L: Link> {
     /// The line to vaht.
@@ -75,13 +74,13 @@ impl SettingsApp<VahtLink> {
     pub fn run() -> anyhow::Result<()> {
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_title("vaht Settings")
+                .with_title("vaht Global Settings")
                 .with_app_id("vaht-settings")
                 .with_inner_size(WINDOW_SIZE),
             ..eframe::NativeOptions::default()
         };
         eframe::run_native(
-            "vaht Settings",
+            "vaht Global Settings",
             options,
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
@@ -92,7 +91,7 @@ impl SettingsApp<VahtLink> {
                 Ok(Box::new(Self::new(link)))
             }),
         )
-        .map_err(|error| anyhow::anyhow!("the settings window failed: {error}"))
+        .map_err(|error| anyhow::anyhow!("the Global settings window failed: {error}"))
     }
 }
 
@@ -266,7 +265,7 @@ impl<L: Link> SettingsApp<L> {
         // In the order the schema has them.
         for setting in &section.settings {
             if !editor.is_shown(setting) {
-                // Not found, or chosen in the Outputs window, as the bar
+                // Not found, or chosen in the Output settings window, as the bar
                 // along the top says.
                 continue;
             }
@@ -332,17 +331,17 @@ impl<L: Link> SettingsApp<L> {
         }
     }
 
-    /// Draws the line saying what is chosen in the Outputs window, not
+    /// Draws the line saying what is chosen in the Output settings window, not
     /// here, with the button that opens it.
     fn outputs_pointer(&self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label(CHOSEN_ELSEWHERE);
             if ui
-                .button("Outputs window...")
+                .button("Output settings...")
                 .on_hover_text("Choose the style, wallpaper, interface and layout of each output")
                 .clicked()
             {
-                self.link.send(Command::Run("outputs-window".to_owned()));
+                self.link.send(Command::Run("output-settings".to_owned()));
             }
         });
     }
@@ -584,11 +583,11 @@ mod tests {
         );
         assert!(harness.query_by_label("Wallpaper").is_none(), "no heading");
         harness.get_by_label(CHOSEN_ELSEWHERE);
-        harness.get_by_label("Outputs window...").click();
+        harness.get_by_label("Output settings...").click();
         harness.run();
         assert_eq!(
             *link.sent.borrow(),
-            [Command::Run("outputs-window".to_owned())]
+            [Command::Run("output-settings".to_owned())]
         );
     }
 

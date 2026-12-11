@@ -39,7 +39,7 @@ impl IpcResponder for Compositor {
 impl Compositor {
     /// Returns the refusal of a command from the process `peer`, if
     /// `[ipc] allow_commands` is off and it is not one of vaht's own
-    /// dialogs (the settings window among them).
+    /// dialogs (the Global settings window among them).
     fn refuse_commands_from(&self, peer: Option<nix::unistd::Pid>) -> Option<Reply> {
         let is_own_dialog = peer.is_some_and(|pid| self.launcher.is_dialog(pid));
         (!self.config.settings.ipc.allow_commands && !is_own_dialog).then(|| Reply::Error {

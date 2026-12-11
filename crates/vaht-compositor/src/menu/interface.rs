@@ -4,7 +4,7 @@
 //!
 //! Every item is one `set-setting` of one key, its mark read from the
 //! settings in effect, so the menu and the settings file never disagree. The
-//! keys are [`interface::KEYS`], shared with the Outputs window, from which
+//! keys are [`interface::KEYS`], shared with the Output settings window, from which
 //! "Reset All to Defaults" puts each back.
 
 use vaht_ipc::interface::{self, InterfaceKey as Key};

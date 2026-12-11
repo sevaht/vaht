@@ -1,4 +1,4 @@
-//! The Outputs window's decisions: arranging outputs and changing output
+//! The Output settings window's decisions: arranging outputs and changing output
 //! profiles.
 
 mod arrangement;

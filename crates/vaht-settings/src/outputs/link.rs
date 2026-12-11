@@ -1,4 +1,4 @@
-//! The Outputs window's line to vaht and to the sound server.
+//! The Output settings window's line to vaht and to the sound server.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

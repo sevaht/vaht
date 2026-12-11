@@ -39,11 +39,13 @@ target that ties the portals to vaht's session
 (`systemd/user/vaht-session.target`), and the screen-share portal's
 settings for vaht sessions (`/etc/xdg/xdg-desktop-portal-wlr/vaht`), which
 ask which screen or window to share with vaht's own menu. It installs
-`vaht-settings` too, the window that edits the settings of a running vaht
-(`vaht run settings`, or *Settings* in the root menu), `vaht-outputs`,
-the window that arranges outputs, chooses the wallpaper of each output and
-workspace, and manages output profiles and their audio (`vaht run
-outputs-window`, or *Outputs* in the root menu), and `vaht-audio`,
+`vaht-settings` too, the Global settings window, which edits the settings
+that have one value everywhere (`vaht run global-settings`, or *Global
+Settings* in the root menu), `vaht-outputs`, the Output settings window,
+which arranges outputs, chooses the style, wallpaper and interface settings
+of each output and workspace, and manages output profiles and their audio
+(`vaht run output-settings`, or *Output Settings* in the root menu), and
+`vaht-audio`,
 which cycles the default audio sink and sets it for an output profile
 (it runs `pactl`, from `libpulse`).
 

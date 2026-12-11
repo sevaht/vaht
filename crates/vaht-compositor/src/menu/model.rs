@@ -509,8 +509,8 @@ impl<'state> MenuBuilder<'state> {
             Self::submenu_of(generator.label(), self.generate(generator))
         };
         let mut items = vec![
-            self.window_item("Settings...", Action::Settings),
-            self.window_item("Outputs...", Action::OutputsWindow),
+            self.window_item("Global Settings...", Action::GlobalSettings),
+            self.window_item("Output Settings...", Action::OutputSettings),
             self.window_item("Run...", Action::RunDialog),
             self.window_item("vaht Command...", Action::CommandDialog),
             MenuItem::Separator,

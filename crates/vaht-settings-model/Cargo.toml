@@ -1,6 +1,6 @@
 [package]
 name = "vaht-settings-model"
-description = "What the vaht settings window shows and decides: the form built from the schema, and the changes made. No toolkit."
+description = "What the vaht Global settings window shows and decides: the form built from the schema, and the changes made. No toolkit."
 keywords = ["wayland", "compositor", "settings"]
 categories = ["config"]
 version.workspace = true

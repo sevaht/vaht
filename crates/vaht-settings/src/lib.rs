@@ -1,4 +1,4 @@
-//! The vaht settings window: a client of a running vaht that edits its
+//! The vaht Global settings window: a client of a running vaht that edits its
 //! configuration.
 //!
 //! The window holds no configuration logic. vaht describes its settings

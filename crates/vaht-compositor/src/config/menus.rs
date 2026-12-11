@@ -438,7 +438,7 @@ impl InferredIcon {
     /// Returns what `command` is looked up by, if it runs a program: `exec`
     /// the program of its command line, `focus-or-exec` the application id,
     /// then that program, and what opens one of vaht's own windows that
-    /// window's app id (`settings`, `outputs-window` and the run, command and
+    /// window's app id (`settings`, `output-settings` and the run, command and
     /// title dialogs).
     pub(crate) fn of(command: &Command) -> Option<Self> {
         let Command::Run(action) = command else {
@@ -452,8 +452,8 @@ impl InferredIcon {
             } => std::iter::once(app_id.clone())
                 .chain(program_of(command_line))
                 .collect(),
-            Action::Settings => vec![SETTINGS_PROGRAM.to_owned()],
-            Action::OutputsWindow => vec![OUTPUTS_PROGRAM.to_owned()],
+            Action::GlobalSettings => vec![SETTINGS_PROGRAM.to_owned()],
+            Action::OutputSettings => vec![OUTPUTS_PROGRAM.to_owned()],
             Action::RunDialog => vec![RUN_DIALOG_APP_ID.to_owned()],
             Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
             Action::SetTitleDialog => vec![TITLE_DIALOG_APP_ID.to_owned()],
@@ -488,8 +488,8 @@ impl InferredIcon {
     /// looked up by.
     pub(crate) fn of_vaht_menu() -> Vec<Self> {
         [
-            Action::Settings,
-            Action::OutputsWindow,
+            Action::GlobalSettings,
+            Action::OutputSettings,
             Action::RunDialog,
             Action::CommandDialog,
         ]
@@ -697,8 +697,8 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let install = std::fs::read_to_string(root.join("packaging/install.sh")).expect("read");
         for action in [
-            Action::Settings,
-            Action::OutputsWindow,
+            Action::GlobalSettings,
+            Action::OutputSettings,
             Action::RunDialog,
             Action::CommandDialog,
             Action::SetTitleDialog,

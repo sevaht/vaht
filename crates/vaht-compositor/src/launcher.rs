@@ -42,10 +42,10 @@ use crate::{Compositor, WindowId};
 /// (`vaht-settings`, `vaht-outputs`, `vaht-dialog`): installed beside vaht.
 const GUI_PROGRAM: &str = "vaht-gui";
 
-/// The settings window's program, which is also its window's app id.
+/// The Global settings window's program, which is also its window's app id.
 pub(crate) const SETTINGS_PROGRAM: &str = "vaht-settings";
 
-/// The Outputs window's program, which is also its window's app id.
+/// The Output settings window's program, which is also its window's app id.
 pub(crate) const OUTPUTS_PROGRAM: &str = "vaht-outputs";
 
 /// The application id of the run dialog's window.
@@ -307,7 +307,7 @@ impl Launcher {
         }
     }
 
-    /// Shows the settings window: the `vaht-settings` program installed
+    /// Shows the Global settings window: the `vaht-settings` program installed
     /// beside vaht, which edits the configuration through vaht's IPC (and is
     /// trusted to, as the dialogs are).
     ///
@@ -317,13 +317,13 @@ impl Launcher {
         self.show_once(SETTINGS_PROGRAM, "settings");
     }
 
-    /// Shows the Outputs window: the `vaht-outputs` program installed
-    /// beside vaht, trusted as the settings window is.
+    /// Shows the Output settings window: the `vaht-outputs` program installed
+    /// beside vaht, trusted as the Global settings window is.
     ///
     /// Nothing starts while the last one still runs, as with the settings
     /// window.
     pub(crate) fn show_outputs_window(&mut self) {
-        self.show_once(OUTPUTS_PROGRAM, "outputs-window");
+        self.show_once(OUTPUTS_PROGRAM, "output-settings");
     }
 
     /// Starts `program`, installed beside vaht and called `name` in the

@@ -1356,7 +1356,12 @@ mod tests {
             .collect();
         assert_eq!(
             with_icons,
-            ["Settings...", "Outputs...", "Run...", "vaht Command..."]
+            [
+                "Global Settings...",
+                "Output Settings...",
+                "Run...",
+                "vaht Command..."
+            ]
         );
     }
 
@@ -1426,8 +1431,8 @@ mod tests {
         assert_eq!(
             labels[..5],
             [
-                "Settings...",
-                "Outputs...",
+                "Global Settings...",
+                "Output Settings...",
                 "Run...",
                 "vaht Command...",
                 "-"

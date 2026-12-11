@@ -1,4 +1,4 @@
-//! The Outputs window: arranges the outputs of a running vaht, chooses
+//! The Output settings window: arranges the outputs of a running vaht, chooses
 //! their wallpapers, and manages its output profiles and their audio.
 //!
 //! [`vaht_settings_model::outputs`] decides; [`OutputsApp`] draws it,

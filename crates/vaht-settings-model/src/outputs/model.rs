@@ -1,4 +1,4 @@
-//! What the Outputs window shows and decides: the outputs as arranged, the
+//! What the Output settings window shows and decides: the outputs as arranged, the
 //! profiles, the one selected and what is changed about it.
 //!
 //! The window edits one thing at a time. With no profile selected, or the
@@ -42,7 +42,7 @@ pub enum NewSettings {
     Shown,
 }
 
-/// The Outputs window's state.
+/// The Output settings window's state.
 #[derive(Debug, Default)]
 pub struct OutputsWindow {
     /// The outputs as vaht says they are.

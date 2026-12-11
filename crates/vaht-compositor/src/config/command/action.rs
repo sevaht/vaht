@@ -46,11 +46,12 @@ pub(crate) enum Action {
     RunDialog,
     /// Shows the command dialog: a vaht command to type and run.
     CommandDialog,
-    /// Shows the settings window: the configuration, to edit.
-    Settings,
-    /// Shows the Outputs window: the outputs and the output profiles, to
-    /// arrange and change.
-    OutputsWindow,
+    /// Shows the Global settings window: the settings that have one value
+    /// everywhere, to edit.
+    GlobalSettings,
+    /// Shows the Output settings window: what can differ by output,
+    /// workspace and profile, and the output profiles, to arrange and change.
+    OutputSettings,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
     /// Uses a style in place of the settings' (`set-style <name>`), or for
@@ -430,8 +431,8 @@ impl Action {
             "reload" => without_arguments(Self::Reload),
             "run-dialog" => without_arguments(Self::RunDialog),
             "command-dialog" => without_arguments(Self::CommandDialog),
-            "settings" => without_arguments(Self::Settings),
-            "outputs-window" => without_arguments(Self::OutputsWindow),
+            "global-settings" => without_arguments(Self::GlobalSettings),
+            "output-settings" => without_arguments(Self::OutputSettings),
             "set-title-dialog" => without_arguments(Self::SetTitleDialog),
             "set-style" => StyleAssignment::parse(arguments).map(Self::SetStyle),
             "save-settings" => without_arguments(Self::SaveSettings),
@@ -586,6 +587,7 @@ pub const ACTION_NAMES: [&str; 73] = [
     "focus-direction",
     "focus-or-exec",
     "fullscreen",
+    "global-settings",
     "go-to-marked-window",
     "hide-menus",
     "key-mode",
@@ -597,7 +599,7 @@ pub const ACTION_NAMES: [&str; 73] = [
     "move",
     "move-to",
     "next-window",
-    "outputs-window",
+    "output-settings",
     "previous-window",
     "pseudo-transparent",
     "raise",
@@ -623,7 +625,6 @@ pub const ACTION_NAMES: [&str; 73] = [
     "set-style",
     "set-title",
     "set-title-dialog",
-    "settings",
     "shade",
     "show-desktop",
     "snap-step",
@@ -658,8 +659,8 @@ impl fmt::Display for Action {
             Self::Reload => formatter.write_str("reload"),
             Self::RunDialog => formatter.write_str("run-dialog"),
             Self::CommandDialog => formatter.write_str("command-dialog"),
-            Self::Settings => formatter.write_str("settings"),
-            Self::OutputsWindow => formatter.write_str("outputs-window"),
+            Self::GlobalSettings => formatter.write_str("global-settings"),
+            Self::OutputSettings => formatter.write_str("output-settings"),
             Self::SetTitleDialog => formatter.write_str("set-title-dialog"),
             Self::SetStyle(assignment) => write!(formatter, "set-style {assignment}"),
             Self::SaveSettings => formatter.write_str("save-settings"),

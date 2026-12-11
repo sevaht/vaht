@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=vaht outputs
-Comment=Arrange the outputs of the running vaht and manage its output profiles
+Name=vaht output settings
+Comment=Arrange the outputs of the running vaht, set what differs by output, workspace and profile, and manage its output profiles
 Exec=vaht-outputs
 Icon=preferences-desktop-display
 Terminal=false
 Type=Application
 Categories=Settings;HardwareSettings;
-Keywords=vaht;outputs;monitors;displays;screens;resolution;profiles;audio;
+Keywords=vaht;output;settings;outputs;monitors;displays;screens;resolution;profiles;audio;

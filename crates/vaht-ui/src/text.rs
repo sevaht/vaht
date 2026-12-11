@@ -19,7 +19,7 @@ use crate::geometry::Rect;
 
 /// Returns the bytes of the font file the system gives for `family` at the weight asked (and not italic), and the face's index in the file.
 ///
-/// It is what a program that draws its own text (the settings window) needs to
+/// It is what a program that draws its own text (the Global settings window) needs to
 /// use the same typeface vaht's styles name. None if no such font is
 /// installed.
 #[must_use]

@@ -1957,12 +1957,12 @@ impl Compositor {
             Action::RunDialog => self.launcher.show_dialog("run"),
             Action::CommandDialog => self.launcher.show_dialog("command"),
             // One of each: asking again brings the open one forward.
-            Action::Settings => {
+            Action::GlobalSettings => {
                 if !self.focus_window_of(SETTINGS_PROGRAM) {
                     self.launcher.show_settings();
                 }
             }
-            Action::OutputsWindow => {
+            Action::OutputSettings => {
                 if !self.focus_window_of(OUTPUTS_PROGRAM) {
                     self.launcher.show_outputs_window();
                 }
@@ -2277,7 +2277,7 @@ pub struct RunOptions {
     pub backend: BackendChoice,
     /// Where the configuration files are (normally `~/.config/vaht`).
     pub config_directory: PathBuf,
-    /// vaht's own program; its dialogs and settings window are the programs
+    /// vaht's own program; its dialogs and Global settings window are the programs
     /// beside it (`vaht-dialog`, `vaht-settings`).
     pub executable: PathBuf,
     /// Whether Xwayland may start, if the settings want it; off for runs

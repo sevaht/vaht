@@ -1,4 +1,4 @@
-//! What the settings window shows and decides, without drawing anything.
+//! What the Global settings window shows and decides, without drawing anything.
 //!
 //! vaht describes its settings as JSON Schema (`vaht config schema`) and
 //! says what they are now (`vaht config get`). This crate turns those

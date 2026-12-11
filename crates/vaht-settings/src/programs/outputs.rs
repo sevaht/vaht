@@ -11,7 +11,7 @@ use vaht_settings::outputs::OutputsApp;
 #[command(version, about)]
 struct Arguments;
 
-/// Runs the Outputs window.
+/// Runs the Output settings window.
 pub(crate) fn main() -> ExitCode {
     Arguments::parse();
     entry::run("vaht-outputs", OutputsApp::run)

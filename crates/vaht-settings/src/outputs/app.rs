@@ -66,7 +66,7 @@ enum Tab {
     Profile,
 }
 
-/// The Outputs window.
+/// The Output settings window.
 #[derive(Debug)]
 pub struct OutputsApp<L: Link> {
     /// The line to vaht.
@@ -120,13 +120,13 @@ impl OutputsApp<VahtLink> {
     pub fn run() -> anyhow::Result<()> {
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_title("vaht Outputs")
+                .with_title("vaht Output Settings")
                 .with_app_id("vaht-outputs")
                 .with_inner_size(WINDOW_SIZE),
             ..eframe::NativeOptions::default()
         };
         eframe::run_native(
-            "vaht Outputs",
+            "vaht Output Settings",
             options,
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
@@ -140,7 +140,7 @@ impl OutputsApp<VahtLink> {
                 Ok(Box::new(Self::new(link, context)))
             }),
         )
-        .map_err(|error| anyhow::anyhow!("the Outputs window failed: {error}"))
+        .map_err(|error| anyhow::anyhow!("the Output settings window failed: {error}"))
     }
 }
 

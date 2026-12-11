@@ -493,7 +493,7 @@ fn config(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {
     ask(vaht, &[&["config"], arguments].concat())
 }
 
-/// Sends `request` over the socket, as the settings window does, and returns
+/// Sends `request` over the socket, as the Global settings window does, and returns
 /// the reply.
 fn request(vaht: &HeadlessVaht, request: &Request) -> Reply {
     Client::connect(&vaht.ipc_socket())

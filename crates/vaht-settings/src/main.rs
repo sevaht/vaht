@@ -2,8 +2,8 @@
 //! linked once. It is installed under the name of each window, and is the
 //! window its name says (as `BusyBox` is the tool its name says):
 //!
-//! - `vaht-settings`: the settings window of a running vaht;
-//! - `vaht-outputs`: its Outputs window;
+//! - `vaht-settings`: the Global settings window of a running vaht;
+//! - `vaht-outputs`: its Output settings window;
 //! - `vaht-dialog`: its run, command and title dialogs.
 //!
 //! vaht starts it by the name of its link when that is installed, and by

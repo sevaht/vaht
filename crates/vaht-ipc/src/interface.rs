@@ -3,7 +3,7 @@
 //! `settings.toml`, by these keys, for every output on every workspace; any
 //! output, workspace, or output on a workspace may say others of its own in
 //! the `interface` table, each only those that differ. The root menu's
-//! Interface list and the Outputs window's Interface tab change them, and an
+//! Interface list and the Output settings window's Interface tab change them, and an
 //! output profile may carry its own: [`InterfaceSettings`].
 
 use schemars::JsonSchema;

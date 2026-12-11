@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs vaht and the files it needs from the system: the executables (vaht,
-# vaht-gui, its windows in one program (vaht-settings, the settings window;
+# vaht-gui, its windows in one program (vaht-settings, the Global settings window;
 # vaht-outputs, the window for outputs, their wallpapers and output profiles;
 # and vaht-dialog, the run and command dialogs, are links to it, which is
 # how it knows which to be), and vaht-audio, which cycles the default audio sink), the
@@ -22,8 +22,8 @@
 #   PREFIX/bin/vaht-gui
 #   PREFIX/bin/{vaht-settings,vaht-outputs,vaht-dialog}   links to vaht-gui
 #   PREFIX/bin/vaht-audio
-#   PREFIX/share/applications/vaht-settings.desktop    the settings window, in launchers
-#   PREFIX/share/applications/vaht-outputs.desktop     the Outputs window, in launchers
+#   PREFIX/share/applications/vaht-settings.desktop    the Global settings window, in launchers
+#   PREFIX/share/applications/vaht-outputs.desktop     the Output settings window, in launchers
 #   PREFIX/share/applications/vaht-run.desktop         the run dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-command.desktop     the command dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-title.desktop       the title dialog's icon (hidden)
