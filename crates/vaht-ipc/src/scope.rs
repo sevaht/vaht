@@ -124,6 +124,28 @@ impl Scope {
         self.key(&[], "workspaces", &[])
     }
 
+    /// Returns it and each wider scope an output takes a setting from where
+    /// it says none, narrowest first: an output on a workspace, the output,
+    /// the workspace, then every output on every workspace.
+    #[must_use]
+    pub fn widening(&self) -> Vec<Self> {
+        let mut scopes = vec![self.clone()];
+        if self.output.is_some() && self.workspace.is_some() {
+            scopes.push(Self {
+                workspace: None,
+                ..self.clone()
+            });
+            scopes.push(Self {
+                output: None,
+                ..self.clone()
+            });
+        }
+        if !self.is_everywhere() {
+            scopes.push(Self::default());
+        }
+        scopes
+    }
+
     /// Returns whether it is every output on every workspace.
     #[must_use]
     pub const fn is_everywhere(&self) -> bool {

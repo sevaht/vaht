@@ -1112,9 +1112,17 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     those shown).
   - **Interface:** every interface setting (§10.3), under its table's
     heading (Windows, Taskbar, Menus, Blur), each with the control the
-    settings window gives a setting of its kind, then **Reset all to
-    defaults**. The same note as the Style and Wallpaper tabs says where a
-    change goes, with **Give "name" its own interface settings**.
+    settings window gives a setting of its kind. As on the Wallpaper tab, a
+    Workspace list chooses the workspace, and two columns side by side, the
+    Default and the selected output's, show each setting for it, row by row
+    level. A column narrower than every output's on every workspace has an
+    **Own** check box on each setting: ticked, it has its own, starting as
+    the one shown; else its control is grayed out and says which scope's it
+    shows. **Also set:** lists the other scopes with their own, and the
+    picture marks the outputs with their own. **Reset all to defaults**
+    unsets every interface setting, and every scope's own. The same note as
+    the Style and Wallpaper tabs says where a change goes, with **Give
+    "name" its own interface settings**.
   - **Profile:** whether `cycle-profile` stops there, which outputs being
     connected apply it by itself (a check box for each output it sets up,
     then any other its `when_connected` lists; none ticked, it applies only

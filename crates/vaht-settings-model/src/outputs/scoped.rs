@@ -51,10 +51,16 @@ impl ScopeColumns {
     /// besides every output's on every workspace, which always has one.
     #[must_use]
     pub fn also_set<S: Scoped>(&self, choices: &S) -> Vec<Scope> {
-        choices
-            .scopes()
+        self.others(choices.scopes())
+    }
+
+    /// Returns those of `scopes` the columns do not show, besides every
+    /// output's on every workspace.
+    #[must_use]
+    pub fn others(&self, scopes: impl IntoIterator<Item = Scope>) -> Vec<Scope> {
+        scopes
             .into_iter()
-            .filter(|scope| *scope != Scope::default() && self.scopes().all(|shown| shown != scope))
+            .filter(|scope| !scope.is_everywhere() && self.scopes().all(|shown| shown != scope))
             .collect()
     }
 }

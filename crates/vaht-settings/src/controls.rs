@@ -48,6 +48,10 @@ pub struct SettingView<'setting> {
     pub is_changed: bool,
     /// The names there are, for a setting that names a file (a style).
     pub names: &'setting [String],
+    /// The label already drawn that names the setting, if one is: then the
+    /// view draws only its control, labeled by it, and leaves the name and
+    /// description to whoever drew it.
+    pub named_by: Option<Id>,
 }
 
 impl SettingView<'_> {
@@ -56,16 +60,19 @@ impl SettingView<'_> {
         let setting = self.setting;
         let mut edit = None;
         ui.horizontal_wrapped(|ui| {
-            let name = ui.label(&setting.label);
-            if !setting.description.is_empty() {
-                name.clone().on_hover_text(&setting.description);
-            }
+            let name = self.named_by.unwrap_or_else(|| {
+                let name = ui.label(&setting.label);
+                if !setting.description.is_empty() {
+                    name.clone().on_hover_text(&setting.description);
+                }
+                name.id
+            });
             let mut is_set = self.value.is_some();
             // A name picks from a list, set or not: choosing sets it, and Reset
             // unsets it, so it has no Set box.
             let names_a_file = matches!(setting.kind, SettingKind::Name(_));
             if setting.is_optional && !names_a_file {
-                let toggle = ui.checkbox(&mut is_set, "Set").labelled_by(name.id);
+                let toggle = ui.checkbox(&mut is_set, "Set").labelled_by(name);
                 if toggle.changed() {
                     edit = Some(if is_set {
                         ConfigEdit::Set {
@@ -83,7 +90,7 @@ impl SettingView<'_> {
                 && let Some(value) = (Control {
                     path: &setting.path,
                     kind: &setting.kind,
-                    label: name.id,
+                    label: name,
                     names: self.names,
                 })
                 .show(ui, drafts, self.value.unwrap_or(&Value::Null))
@@ -114,7 +121,7 @@ impl SettingView<'_> {
         if let Some(note) = self.value.and_then(|value| setting.kind.note(value)) {
             ui.weak(note);
         }
-        if !setting.description.is_empty() {
+        if self.named_by.is_none() && !setting.description.is_empty() {
             ui.weak(&setting.description);
         }
         if edit.is_some() {

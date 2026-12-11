@@ -356,6 +356,36 @@ impl Form {
             .collect()
     }
 
+    /// Returns the default of what is at `key`: the setting's there, or for
+    /// a table, a table of the defaults of the settings inside it; none if
+    /// nothing there has one.
+    #[must_use]
+    pub fn default_at<Part: AsRef<str>>(&self, key: &[Part]) -> Option<Value> {
+        let mut found: Option<Value> = None;
+        for setting in self.settings_within(key) {
+            let Some(default) = &setting.default else {
+                continue;
+            };
+            let rest = &setting.path.parts()[key.len()..];
+            let Some((last, tables)) = rest.split_last() else {
+                return Some(default.clone());
+            };
+            let mut table = found.get_or_insert_with(|| Value::Object(serde_json::Map::new()));
+            for part in tables {
+                let Value::Object(inner) = table else {
+                    break;
+                };
+                table = inner
+                    .entry(part.clone())
+                    .or_insert_with(|| Value::Object(serde_json::Map::new()));
+            }
+            if let Value::Object(inner) = table {
+                inner.insert(last.clone(), default.clone());
+            }
+        }
+        found
+    }
+
     /// Returns what the form calls each table `key` is in, outermost first
     /// (`["Windows", "Frame"]` for `windows.frame.handle`), and then the
     /// setting itself if `key` is one.
@@ -845,6 +875,34 @@ mod tests {
             form.labels_along(&["windows", "frame", "buttons"]),
             ["Windows", "Frame", "Buttons"]
         );
+    }
+
+    #[test]
+    fn a_tables_default_is_made_of_its_settings_defaults() {
+        let form = form_of(
+            &json!({}),
+            &json!({
+                "frame": {
+                    "type": "object",
+                    "properties": {
+                        "handle": { "type": "boolean", "default": true },
+                        "buttons": {
+                            "type": "object",
+                            "properties": {
+                                "left": { "type": "string", "default": "menu" },
+                                "right": { "type": "string", "default": "close" },
+                            },
+                        },
+                    },
+                },
+            }),
+        );
+        assert_eq!(form.default_at(&["frame", "handle"]), Some(json!(true)));
+        assert_eq!(
+            form.default_at(&["frame", "buttons"]),
+            Some(json!({ "left": "menu", "right": "close" }))
+        );
+        assert_eq!(form.default_at(&["frame", "border"]), None);
     }
 
     #[test]

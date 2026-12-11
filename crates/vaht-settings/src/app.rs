@@ -290,6 +290,7 @@ impl<L: Link> SettingsApp<L> {
                 None => editor.value_of(&setting.path),
             };
             let view = SettingView {
+                named_by: None,
                 setting,
                 value,
                 is_default: editor.is_default(&setting.path)

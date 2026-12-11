@@ -86,13 +86,16 @@ pub fn is_interface<Part: AsRef<str>>(key: &[Part]) -> bool {
 /// Returns whether `key` is an interface setting's as every output has it,
 /// or inside one.
 fn is_every_outputs<Part: AsRef<str>>(key: &[Part]) -> bool {
-    KEYS.iter().any(|interface| {
-        key.len() >= interface.len()
-            && interface
-                .iter()
-                .zip(key)
-                .all(|(wanted, part)| *wanted == part.as_ref())
-    })
+    KEYS.iter().any(|interface| is_within(interface, key))
+}
+
+/// Returns whether `key` is the interface key `interface`, or inside it.
+fn is_within<Part: AsRef<str>>(interface: InterfaceKey, key: &[Part]) -> bool {
+    key.len() >= interface.len()
+        && interface
+            .iter()
+            .zip(key)
+            .all(|(wanted, part)| *wanted == part.as_ref())
 }
 
 /// Interface settings of every scope, as a profile carries them: some of
@@ -194,6 +197,17 @@ impl InterfaceSettings {
             .collect()
     }
 
+    /// Returns whether the output `connector` has interface settings of its
+    /// own on `workspace` (none: on every workspace): for every workspace,
+    /// or for that one.
+    #[must_use]
+    pub fn has_own_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> bool {
+        self.scopes().iter().any(|scope| {
+            scope.output.as_deref() == Some(connector)
+                && (scope.workspace.is_none() || scope.workspace == workspace)
+        })
+    }
+
     /// Returns what `scope` says itself, without what it takes from wider
     /// scopes: interface keys alone (`{ taskbar = { edge = "top" } }`).
     #[must_use]
@@ -214,31 +228,38 @@ impl InterfaceSettings {
     /// alone; one no scope says is at its default.
     #[must_use]
     pub fn resolved(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> Self {
-        let mut narrowest_first = Vec::new();
-        if let Some(number) = workspace {
-            narrowest_first.push(Scope {
-                output: Some(connector.to_owned()),
-                workspace: Some(number),
-            });
-        }
-        narrowest_first.push(Scope::output(connector));
-        if let Some(number) = workspace {
-            narrowest_first.push(Scope {
-                output: None,
-                workspace: Some(number),
-            });
-        }
-        narrowest_first.push(Scope::default());
+        let scope = Scope {
+            output: Some(connector.to_owned()),
+            workspace,
+        };
         let mut resolved = Self::default();
         for key in KEYS {
-            let found = narrowest_first
-                .iter()
-                .find_map(|scope| self.get(&Self::key_in(scope, key)));
-            if let Some(value) = found {
+            if let Some((_, value)) = self.said_for(&scope, key) {
                 resolved.set(key, value.clone());
             }
         }
         resolved
+    }
+
+    /// Returns what `scope` uses at `key` (an interface key, or inside
+    /// one), and the scope that says it: `scope` itself or the narrowest
+    /// wider one ([`Scope::widening`]); none if none does, and it is at its
+    /// default. A scope saying the interface key says all of it.
+    #[must_use]
+    pub fn said_for<Part: AsRef<str>>(
+        &self,
+        scope: &Scope,
+        key: &[Part],
+    ) -> Option<(Scope, &Value)> {
+        let interface_key = KEYS.iter().find(|interface| is_within(interface, key))?;
+        let rest = &key[interface_key.len()..];
+        scope.widening().into_iter().find_map(|wider| {
+            let whole = self.get(&Self::key_in(&wider, interface_key))?;
+            let found = rest
+                .iter()
+                .try_fold(whole, |node, part| node.get(part.as_ref()));
+            Some((wider, found?))
+        })
     }
 
     /// Returns whether it sets nothing.
@@ -529,6 +550,34 @@ mod tests {
             json!({ "taskbar": { "edge": "top" } })
         );
         assert_eq!(all.stray_key(), None);
+        let dp2_on_two = Scope {
+            output: Some("DP-2".to_owned()),
+            workspace: two,
+        };
+        assert_eq!(
+            all.said_for(&dp2_on_two, &["taskbar", "edge"]),
+            Some((Scope::output("DP-2"), &json!("top")))
+        );
+        assert_eq!(
+            all.said_for(&dp2_on_two, &["taskbar", "auto_hide"]),
+            Some((dp2_on_two.clone(), &json!(true)))
+        );
+        assert_eq!(
+            all.said_for(
+                &Scope {
+                    output: None,
+                    workspace: two
+                },
+                &["taskbar", "auto_hide"]
+            ),
+            Some((Scope::default(), &json!(false)))
+        );
+        assert_eq!(all.said_for(&Scope::default(), &["menus", "icons"]), None);
+        assert!(all.has_own_on("DP-2", None));
+        assert!(
+            !all.has_own_on("HDMI-1", two),
+            "workspace 2's is every output's"
+        );
         assert_eq!(
             Scope::output("DP-2").interface_key(&["taskbar", "edge"]),
             ["interface", "outputs", "DP-2", "taskbar", "edge"]

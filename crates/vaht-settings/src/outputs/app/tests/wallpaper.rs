@@ -11,12 +11,6 @@ fn window_on_tab(wallpaper: &serde_json::Value) -> (OutputsApp<FakeLink>, FakeLi
     (app, link)
 }
 
-/// Has the output `name` selected.
-fn choose_output(harness: &mut Harness<'_>, name: &str) {
-    harness.get_by_label(&format!("Output {name}")).click();
-    harness.run();
-}
-
 #[test]
 fn the_tab_shows_what_can_be_changed_and_where_it_goes() {
     let (mut app, _link) = window_on_tab(&json!({}));

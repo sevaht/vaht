@@ -5,8 +5,8 @@
 use serde_json::Value;
 use vaht_ipc::interface::{self, InterfaceKey};
 use vaht_ipc::{
-    Background, Color, GradientDirection, InterfaceSettings, Look, LookChoice, WallpaperChoice,
-    WallpaperFit, Wallpapers,
+    Background, Color, GradientDirection, InterfaceSettings, Look, LookChoice, Scope,
+    WallpaperChoice, WallpaperFit, Wallpapers,
 };
 
 use super::scoped::scope_name;
@@ -54,20 +54,35 @@ pub fn wallpaper_lines(wallpapers: &Wallpapers) -> Vec<SummaryLine> {
         .collect()
 }
 
-/// Returns a line for each interface setting `settings` says, in the order
-/// of [`interface::KEYS`], each titled as `title` calls its key.
+/// Returns a line for each interface setting `settings` says, every
+/// output's first and then each narrower scope's, each in the order of
+/// [`interface::KEYS`], titled as `title` calls its key, after its scope's
+/// name for a narrower scope ("DP-2: Taskbar: Edge").
 #[must_use]
 pub fn interface_lines(
     settings: &InterfaceSettings,
     title: impl Fn(InterfaceKey) -> String,
 ) -> Vec<SummaryLine> {
-    interface::KEYS
-        .iter()
-        .filter_map(|&key| {
-            settings.get(key).map(|value| SummaryLine {
-                title: title(key),
-                pieces: vec![Piece::Text(value_words(value))],
-            })
+    std::iter::once(Scope::default())
+        .chain(settings.scopes())
+        .flat_map(|scope| {
+            let own = settings.own(&scope);
+            let title = &title;
+            interface::KEYS
+                .iter()
+                .filter_map(move |&key| {
+                    let value = own.get(key)?;
+                    let title = if scope.is_everywhere() {
+                        title(key)
+                    } else {
+                        format!("{}: {}", scope_name(&scope), title(key))
+                    };
+                    Some(SummaryLine {
+                        title,
+                        pieces: vec![Piece::Text(value_words(value))],
+                    })
+                })
+                .collect::<Vec<_>>()
         })
         .collect()
 }
@@ -228,6 +243,7 @@ mod tests {
             "blur": { "enabled": false },
             "taskbar": { "edge": "top", "widgets": ["clock", "tray"] },
             "windows": { "frame": { "titlebar_buttons": { "left": [], "right": ["close"] } } },
+            "interface": { "outputs": { "DP-2": { "taskbar": { "edge": "bottom" } } } },
         }));
         let lines = interface_lines(&settings, |key| key.join("."));
         assert_eq!(
@@ -237,6 +253,7 @@ mod tests {
                 ("taskbar.edge", "top"),
                 ("taskbar.widgets", "clock, tray"),
                 ("blur.enabled", "off"),
+                ("DP-2: taskbar.edge", "bottom"),
             ]
             .map(|(title, words)| SummaryLine {
                 title: title.to_owned(),

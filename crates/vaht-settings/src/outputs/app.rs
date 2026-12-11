@@ -288,10 +288,12 @@ impl<L: Link> OutputsApp<L> {
         let workspace = self.pictured_workspace();
         let shown = self.window.shown_wallpapers();
         let look = self.window.shown_look();
+        let interface = self.window.shown_interface();
         let has_own = |tab: Tab, name: &str| match tab {
             Tab::Style => is_own_on(&look, name, workspace),
             Tab::Wallpaper => is_own_on(&shown, name, workspace),
-            Tab::Layout | Tab::Interface | Tab::Profile => false,
+            Tab::Interface => interface.has_own_on(name, workspace),
+            Tab::Layout | Tab::Profile => false,
         };
         self.window
             .arrangement()

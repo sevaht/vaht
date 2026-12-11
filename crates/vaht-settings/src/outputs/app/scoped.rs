@@ -1,6 +1,6 @@
-//! What the Style and Wallpaper tabs show around their two columns: where a
-//! change goes (which the Interface tab says too), the workspace they are
-//! for, and every other scope with a choice of its own, to go to.
+//! What the Style, Wallpaper and Interface tabs show around their two
+//! columns: where a change goes, the workspace they are for, and every
+//! other scope with a choice of its own, to go to.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
@@ -17,7 +17,7 @@ use crate::outputs::link::Link;
 pub(super) const COLUMNS_SPACE: f32 = 4.0;
 
 /// What the Default column says where the others have their check box.
-const DEFAULT_SAYS: &str = "For every output without its own.";
+pub(super) const DEFAULT_SAYS: &str = "For every output without its own.";
 
 /// What the list calls every workspace.
 const EVERY_WORKSPACE: &str = "All workspaces";
@@ -218,7 +218,7 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Draws `add` in a row as high as a check box, whatever it holds.
-    fn fixed_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    pub(super) fn fixed_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
         let height = ui.spacing().interact_size.y;
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), height),

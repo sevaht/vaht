@@ -51,20 +51,33 @@ enum Column {
     Output,
 }
 
+impl Column {
+    /// Returns where its controls come among those of the same label: the
+    /// Default's first.
+    const fn index(self) -> usize {
+        match self {
+            Self::Default => 0,
+            Self::Output => 1,
+        }
+    }
+}
+
 /// Returns the control labeled `label` in `column`.
 fn in_column<'tree>(
     harness: &'tree Harness<'_>,
     column: Column,
     label: &'tree str,
 ) -> egui_kittest::Node<'tree> {
-    let index = match column {
-        Column::Default => 0,
-        Column::Output => 1,
-    };
     harness
         .get_all_by_label(label)
-        .nth(index)
+        .nth(column.index())
         .unwrap_or_else(|| panic!("{label} in the {column:?} column"))
+}
+
+/// Selects the output `name` by clicking it in the picture.
+fn choose_output(harness: &mut Harness<'_>, name: &str) {
+    harness.get_by_label(&format!("Output {name}")).click();
+    harness.run();
 }
 
 /// Asserts that each of `labels` sits at the same height in both columns.
