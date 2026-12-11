@@ -1,12 +1,14 @@
 //! What the window has changed and not saved, where a change of style or
 //! wallpaper goes, and what saving and reverting do.
 
-use vaht_ipc::{ConfigEdit, Look, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers};
+use vaht_ipc::{
+    ConfigEdit, InterfaceSettings, Look, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers,
+};
 
 use super::OutputsWindow;
-use crate::outputs::{look_changes, wallpaper_changes};
+use crate::outputs::{interface_changes, look_changes, wallpaper_changes};
 
-/// The look and wallpapers vaht says there are.
+/// The look, wallpapers and interface settings vaht says there are.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SettingsNow {
     /// The look the outputs have now: the profile in use's, if it carries
@@ -22,6 +24,14 @@ pub struct SettingsNow {
     pub is_look_unsaved: bool,
     /// Whether the settings' own wallpapers are changed and not saved.
     pub is_wallpaper_unsaved: bool,
+    /// The interface settings set now: the profile in use's, if it carries
+    /// them, else the settings'.
+    pub current_interface: InterfaceSettings,
+    /// The settings' own interface settings, beneath the profile in use's.
+    pub general_interface: InterfaceSettings,
+    /// Whether the settings' own interface settings are changed and not
+    /// saved.
+    pub is_interface_unsaved: bool,
 }
 
 /// A part of the settings a profile can carry beside its layout.
@@ -31,6 +41,8 @@ pub enum Part {
     Style,
     /// The wallpapers.
     Wallpaper,
+    /// The interface settings.
+    Interface,
 }
 
 /// What has been changed and not saved.
@@ -47,6 +59,9 @@ pub enum Unsaved {
     Style,
     /// The wallpapers: the settings' own, or the selected profile's.
     Wallpaper,
+    /// The interface settings: the settings' own, or the selected
+    /// profile's.
+    Interface,
 }
 
 /// Where a change of a part goes.
@@ -84,7 +99,8 @@ pub struct Saving {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reverting {
     /// Whether vaht's changes of the settings are dropped: the settings' own
-    /// look or wallpapers, or those of the profile in use.
+    /// look, wallpapers or interface settings, or those of the profile in
+    /// use.
     pub settings: bool,
     /// The profile in use, to apply again, if the outputs are set up
     /// otherwise than it says.
@@ -103,6 +119,7 @@ impl OutputsWindow {
         match part {
             Part::Style => fields.look.is_some(),
             Part::Wallpaper => fields.wallpaper.is_some(),
+            Part::Interface => fields.interface.is_some(),
         }
     }
 
@@ -140,6 +157,18 @@ impl OutputsWindow {
             .map_or_else(|| self.settings_now.general_wallpaper.clone(), |own| *own)
     }
 
+    /// Returns the interface settings shown, as [`Self::shown_look`] the
+    /// look.
+    #[must_use]
+    pub fn shown_interface(&self) -> InterfaceSettings {
+        if self.edits_live() {
+            return self.settings_now.current_interface.clone();
+        }
+        self.fields()
+            .interface
+            .map_or_else(|| self.settings_now.general_interface.clone(), |own| *own)
+    }
+
     /// Has the selected profile carry `part` of its own, starting as the one
     /// shown, or not (`Carry::None`).
     pub fn set_carried(&mut self, part: Part, carry: Carry) {
@@ -151,6 +180,10 @@ impl OutputsWindow {
                 fields.wallpaper = Some(Box::new(self.shown_wallpapers()));
             }
             (Part::Wallpaper, Carry::None) => fields.wallpaper = None,
+            (Part::Interface, Carry::AsShown) => {
+                fields.interface = Some(Box::new(self.shown_interface()));
+            }
+            (Part::Interface, Carry::None) => fields.interface = None,
         }
         self.set_fields(fields);
     }
@@ -196,6 +229,23 @@ impl OutputsWindow {
         Ok(Vec::new())
     }
 
+    /// Makes `edits` to the interface settings shown, as
+    /// [`Self::edit_look`] to the look.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong if the edits cannot be made to the profile's.
+    pub fn edit_interface(&mut self, edits: Vec<ConfigEdit>) -> Result<Vec<ConfigEdit>, String> {
+        if !self.keeps_changes_of(Part::Interface) {
+            return Ok(edits);
+        }
+        let mut fields = self.fields();
+        let own = fields.interface.as_deref().cloned().unwrap_or_default();
+        fields.interface = Some(Box::new(interface_changes::apply(&own, &edits)?));
+        self.set_fields(fields);
+        Ok(Vec::new())
+    }
+
     /// Returns the selected profile's settings as they are to be written:
     /// without a blank audio line, which would find any device, and with the
     /// look and wallpapers it shows now if it is in use and has its own.
@@ -209,6 +259,9 @@ impl OutputsWindow {
             }
             if fields.wallpaper.is_some() {
                 fields.wallpaper = Some(Box::new(now.current_wallpaper.clone()));
+            }
+            if fields.interface.is_some() {
+                fields.interface = Some(Box::new(now.current_interface.clone()));
             }
         }
         fields
@@ -226,6 +279,7 @@ impl OutputsWindow {
         let rest = |fields: &ProfileFields| ProfileFields {
             look: None,
             wallpaper: None,
+            interface: None,
             ..fields.clone()
         };
         if written.is_some_and(|written| rest(written) != rest(&to_save)) {
@@ -239,6 +293,11 @@ impl OutputsWindow {
             || written.is_some_and(|written| written.wallpaper != to_save.wallpaper)
         {
             unsaved.push(Unsaved::Wallpaper);
+        }
+        if now.is_interface_unsaved
+            || written.is_some_and(|written| written.interface != to_save.interface)
+        {
+            unsaved.push(Unsaved::Interface);
         }
         unsaved
     }
@@ -269,10 +328,11 @@ impl OutputsWindow {
         }
     }
 
-    /// Returns whether the settings' own look or wallpapers are changed and
-    /// not saved.
+    /// Returns whether the settings' own look, wallpapers or interface
+    /// settings are changed and not saved.
     const fn has_settings_changes(&self) -> bool {
-        self.settings_now.is_look_unsaved || self.settings_now.is_wallpaper_unsaved
+        let now = &self.settings_now;
+        now.is_look_unsaved || now.is_wallpaper_unsaved || now.is_interface_unsaved
     }
 
     /// Drops what has been changed and not saved, and returns what vaht is
@@ -280,7 +340,9 @@ impl OutputsWindow {
     pub fn revert(&mut self) -> Reverting {
         let unsaved = self.unsaved();
         let is_live_profile_changed = self.edits_live()
-            && (unsaved.contains(&Unsaved::Style) || unsaved.contains(&Unsaved::Wallpaper));
+            && [Unsaved::Style, Unsaved::Wallpaper, Unsaved::Interface]
+                .iter()
+                .any(|part| unsaved.contains(part));
         let profile = self
             .selected_profile()
             .filter(|_| self.is_live_layout_unsaved())

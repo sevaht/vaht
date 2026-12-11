@@ -1,7 +1,7 @@
 //! The window itself: along the top, the profile being edited; then the
 //! picture of the outputs with their wallpapers, and tabs of what can be set
-//! of the output selected, of the style, of the wallpapers and of the
-//! profile; along the bottom, the buttons that apply, save and revert.
+//! of the output selected, of the style, of the wallpapers, of the
+//! interface settings and of the profile; along the bottom, the buttons that apply, save and revert.
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
 use vaht_ipc::{ProfileEdit, WorkspaceDescription, WorkspaceNumber};
+use vaht_settings_model::Form;
 use vaht_settings_model::outputs::scoped::is_own_on;
 use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
 use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
@@ -18,9 +19,11 @@ use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 use super::canvas::{self, Canvas, Face, Gesture};
 use super::link::{Command, Link, Update, VahtLink};
 use super::thumbnails::Thumbnails;
+use crate::controls::Drafts;
 use wallpaper_tab::WallpaperChoosing;
 
 mod actions;
+mod interface_tab;
 mod layout_tab;
 mod profile_tab;
 mod scoped;
@@ -56,6 +59,8 @@ enum Tab {
     Style,
     /// The wallpapers.
     Wallpaper,
+    /// The interface settings.
+    Interface,
     /// What the profile says besides its layout.
     Profile,
 }
@@ -93,6 +98,11 @@ pub struct OutputsApp<L: Link> {
     naming: Option<Naming>,
     /// Whether Delete was pressed and waits to be meant.
     is_deleting: bool,
+    /// The settings as vaht describes them, which the Interface tab draws
+    /// its controls from; none until vaht has said.
+    form: Option<Form>,
+    /// The Interface tab's values being typed.
+    drafts: Drafts,
     /// What went wrong last, if anything did.
     problem: Option<String>,
 }
@@ -151,6 +161,8 @@ impl<L: Link> OutputsApp<L> {
             thumbnails: Thumbnails::new(context),
             naming: None,
             is_deleting: false,
+            form: None,
+            drafts: Drafts::default(),
             problem: None,
         }
     }
@@ -159,6 +171,12 @@ impl<L: Link> OutputsApp<L> {
     fn take_updates(&mut self) {
         while let Some(update) = self.link.receive() {
             match update {
+                Update::Schema(schema) => match Form::from_schema(&schema) {
+                    Ok(form) => self.form = Some(form),
+                    Err(error) => {
+                        self.problem = Some(format!("the settings cannot be shown: {error}"));
+                    }
+                },
                 Update::Reading(reading) => {
                     let reading = *reading;
                     self.styles = reading.styles;
@@ -227,6 +245,7 @@ impl<L: Link> OutputsApp<L> {
                         ui.selectable_value(&mut self.tab, Tab::Layout, "Layout");
                         ui.selectable_value(&mut self.tab, Tab::Style, "Style");
                         ui.selectable_value(&mut self.tab, Tab::Wallpaper, "Wallpaper");
+                        ui.selectable_value(&mut self.tab, Tab::Interface, "Interface");
                         ui.selectable_value(&mut self.tab, Tab::Profile, "Profile");
                     });
                     ui.separator();
@@ -234,6 +253,7 @@ impl<L: Link> OutputsApp<L> {
                         Tab::Layout => self.layout_tab(ui),
                         Tab::Style => self.style_tab(ui),
                         Tab::Wallpaper => self.wallpaper_tab(ui),
+                        Tab::Interface => self.interface_tab(ui),
                         Tab::Profile => self.profile_tab(ui),
                     }
                 });
@@ -271,7 +291,7 @@ impl<L: Link> OutputsApp<L> {
         let has_own = |tab: Tab, name: &str| match tab {
             Tab::Style => is_own_on(&look, name, workspace),
             Tab::Wallpaper => is_own_on(&shown, name, workspace),
-            Tab::Layout | Tab::Profile => false,
+            Tab::Layout | Tab::Interface | Tab::Profile => false,
         };
         self.window
             .arrangement()

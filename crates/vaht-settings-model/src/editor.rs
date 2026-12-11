@@ -10,7 +10,8 @@
 //! the next reading back.
 
 use serde_json::Value;
-use vaht_ipc::{ConfigEdit, ConfigPath};
+use vaht_ipc::interface;
+use vaht_ipc::{ConfigEdit, ConfigPath, Look};
 
 use crate::form::{Form, Section, Setting};
 
@@ -115,9 +116,27 @@ impl SettingsEditor {
         self.query = text.trim().to_lowercase();
     }
 
-    /// Returns whether `setting` matches the search.
+    /// Returns whether `setting` is chosen in the Outputs window, not among
+    /// the settings: the style (for each output and workspace), the
+    /// wallpapers, and the interface settings.
+    #[must_use]
+    pub fn is_chosen_elsewhere(setting: &Setting) -> bool {
+        let parts = setting.path.parts();
+        let is_of_look = parts
+            .first()
+            .is_some_and(|first| Look::KEYS.contains(&first.as_str()) || first == "wallpaper");
+        is_of_look || interface::is_interface(parts)
+    }
+
+    /// Returns whether `setting` is shown: it is not chosen elsewhere, and
+    /// it matches the search.
     #[must_use]
     pub fn is_shown(&self, setting: &Setting) -> bool {
+        !Self::is_chosen_elsewhere(setting) && self.matches(setting)
+    }
+
+    /// Returns whether `setting` matches the search.
+    fn matches(&self, setting: &Setting) -> bool {
         self.query.is_empty()
             || [
                 setting.label.as_str(),
@@ -253,7 +272,11 @@ mod tests {
                 .map(|setting| setting.path.to_string())
                 .collect()
         };
-        assert_eq!(shown(&editor).len(), 3, "no search shows everything");
+        assert_eq!(
+            shown(&editor),
+            ["focus.auto_raise", "focus.model"],
+            "no search shows everything but the style, chosen in the Outputs window"
+        );
         editor.search("  RISES ");
         assert_eq!(
             shown(&editor),

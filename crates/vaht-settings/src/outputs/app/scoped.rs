@@ -1,6 +1,6 @@
 //! What the Style and Wallpaper tabs show around their two columns: where a
-//! change goes, the workspace they are for, and every other scope with a
-//! choice of its own, to go to.
+//! change goes (which the Interface tab says too), the workspace they are
+//! for, and every other scope with a choice of its own, to go to.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
@@ -25,7 +25,7 @@ const EVERY_WORKSPACE: &str = "All workspaces";
 /// What the window calls a part, in the words its notes need.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PartWords {
-    /// The tab that chooses it: "Style", "Wallpaper".
+    /// The tab that chooses it: "Style", "Wallpaper", "Interface".
     pub(super) tab: &'static str,
     /// What the settings have: "style", "wallpapers".
     pub(super) plural: &'static str,
@@ -54,6 +54,13 @@ impl PartWords {
                 single: "wallpaper",
                 pronoun: "them",
                 without: "the outputs show the settings' wallpapers",
+            },
+            Part::Interface => Self {
+                tab: "Interface",
+                plural: "interface settings",
+                single: "interface settings",
+                pronoun: "them",
+                without: "the settings' interface settings are used",
             },
         }
     }

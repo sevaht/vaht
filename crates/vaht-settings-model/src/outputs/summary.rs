@@ -1,9 +1,12 @@
 //! What a profile carries, in words and colors: one line for each choice of
-//! style or wallpaper, its scope first, as the Profile tab lists them.
+//! style or wallpaper, its scope first, and for each interface setting, as
+//! the Profile tab lists them.
 
+use serde_json::Value;
+use vaht_ipc::interface::{self, InterfaceKey};
 use vaht_ipc::{
-    Background, Color, GradientDirection, Look, LookChoice, WallpaperChoice, WallpaperFit,
-    Wallpapers,
+    Background, Color, GradientDirection, InterfaceSettings, Look, LookChoice, WallpaperChoice,
+    WallpaperFit, Wallpapers,
 };
 
 use super::scoped::scope_name;
@@ -17,11 +20,12 @@ pub enum Piece {
     Swatch(Color),
 }
 
-/// One choice: where it applies, and what it is.
+/// One choice: what it is of, and what it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SummaryLine {
-    /// What the scope is called: `Default`, `DP-2 on workspace 2`.
-    pub scope: String,
+    /// What it is of: a scope (`Default`, `DP-2 on workspace 2`), or an
+    /// interface setting (`Taskbar: Edge`).
+    pub title: String,
     /// What is chosen there.
     pub pieces: Vec<Piece>,
 }
@@ -31,7 +35,7 @@ pub struct SummaryLine {
 pub fn look_lines(look: &Look) -> Vec<SummaryLine> {
     look.choices()
         .map(|(scope, choice)| SummaryLine {
-            scope: scope_name(&scope),
+            title: scope_name(&scope),
             pieces: vec![Piece::Text(look_words(&choice))],
         })
         .collect()
@@ -44,10 +48,46 @@ pub fn wallpaper_lines(wallpapers: &Wallpapers) -> Vec<SummaryLine> {
     wallpapers
         .choices()
         .map(|(scope, choice)| SummaryLine {
-            scope: scope_name(&scope),
+            title: scope_name(&scope),
             pieces: wallpaper_pieces(&choice),
         })
         .collect()
+}
+
+/// Returns a line for each interface setting `settings` says, in the order
+/// of [`interface::KEYS`], each titled as `title` calls its key.
+#[must_use]
+pub fn interface_lines(
+    settings: &InterfaceSettings,
+    title: impl Fn(InterfaceKey) -> String,
+) -> Vec<SummaryLine> {
+    interface::KEYS
+        .iter()
+        .filter_map(|&key| {
+            settings.get(key).map(|value| SummaryLine {
+                title: title(key),
+                pieces: vec![Piece::Text(value_words(value))],
+            })
+        })
+        .collect()
+}
+
+/// Returns a setting's value in words: `on` or `off`, a list joined by
+/// commas, a table as each key and its value.
+fn value_words(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Bool(true) => "on".to_owned(),
+        Value::Bool(false) => "off".to_owned(),
+        Value::Array(items) if items.is_empty() => "none".to_owned(),
+        Value::Array(items) => items.iter().map(value_words).collect::<Vec<_>>().join(", "),
+        Value::Object(table) => table
+            .iter()
+            .map(|(key, inner)| format!("{key} {}", value_words(inner)))
+            .collect::<Vec<_>>()
+            .join("; "),
+        Value::Number(_) | Value::Null => value.to_string(),
+    }
 }
 
 /// Returns a style in words: its name, and the choice of each option it has
@@ -140,15 +180,15 @@ mod tests {
             wallpaper_lines(&wallpapers),
             [
                 SummaryLine {
-                    scope: "Default".to_owned(),
+                    title: "Default".to_owned(),
                     pieces: vec![text("sky.png, fill, on "), Piece::Swatch(gray)],
                 },
                 SummaryLine {
-                    scope: "Default on workspace 2".to_owned(),
+                    title: "Default on workspace 2".to_owned(),
                     pieces: vec![text("beach.png, tile, on "), Piece::Swatch(gray)],
                 },
                 SummaryLine {
-                    scope: "DP-2".to_owned(),
+                    title: "DP-2".to_owned(),
                     pieces: vec![
                         text("gradient top left to bottom right "),
                         Piece::Swatch(Color::rgb(0x40, 0x20, 0x60)),
@@ -171,14 +211,37 @@ mod tests {
             look_lines(&look),
             [
                 SummaryLine {
-                    scope: "Default".to_owned(),
+                    title: "Default".to_owned(),
                     pieces: vec![text("default (accent blue, size large)")],
                 },
                 SummaryLine {
-                    scope: "DP-2".to_owned(),
+                    title: "DP-2".to_owned(),
                     pieces: vec![text("light")],
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn each_interface_setting_said_is_a_line_titled_by_its_key_in_words() {
+        let settings = InterfaceSettings::of(&serde_json::json!({
+            "blur": { "enabled": false },
+            "taskbar": { "edge": "top", "widgets": ["clock", "tray"] },
+            "windows": { "frame": { "titlebar_buttons": { "left": [], "right": ["close"] } } },
+        }));
+        let lines = interface_lines(&settings, |key| key.join("."));
+        assert_eq!(
+            lines,
+            [
+                ("windows.frame.titlebar_buttons", "left none; right close"),
+                ("taskbar.edge", "top"),
+                ("taskbar.widgets", "clock, tray"),
+                ("blur.enabled", "off"),
+            ]
+            .map(|(title, words)| SummaryLine {
+                title: title.to_owned(),
+                pieces: vec![text(words)],
+            })
         );
     }
 }

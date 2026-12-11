@@ -338,6 +338,56 @@ impl Form {
             .into_iter()
             .find(|setting| &setting.path == path)
     }
+
+    /// Returns the settings at `key` or inside it: the one setting there,
+    /// or each of the table's there.
+    #[must_use]
+    pub fn settings_within<Part: AsRef<str>>(&self, key: &[Part]) -> Vec<&Setting> {
+        self.settings()
+            .into_iter()
+            .filter(|setting| {
+                let parts = setting.path.parts();
+                parts.len() >= key.len()
+                    && key
+                        .iter()
+                        .zip(parts)
+                        .all(|(wanted, part)| wanted.as_ref() == part)
+            })
+            .collect()
+    }
+
+    /// Returns what the form calls each table `key` is in, outermost first
+    /// (`["Windows", "Frame"]` for `windows.frame.handle`), and then the
+    /// setting itself if `key` is one.
+    #[must_use]
+    pub fn labels_along<Part: AsRef<str>>(&self, key: &[Part]) -> Vec<String> {
+        let mut labels = Vec::new();
+        let mut section = &self.root;
+        for (index, part) in key.iter().enumerate() {
+            let within = &key[..=index];
+            let is_it = |path: &[String]| {
+                path.len() == within.len()
+                    && within
+                        .iter()
+                        .zip(path)
+                        .all(|(wanted, found)| wanted.as_ref() == found)
+            };
+            if let Some(inner) = section.sections.iter().find(|inner| is_it(&inner.path)) {
+                labels.push(inner.label.clone());
+                section = inner;
+            } else if let Some(setting) = section
+                .settings
+                .iter()
+                .find(|setting| is_it(setting.path.parts()))
+            {
+                labels.push(setting.label.clone());
+                break;
+            } else {
+                labels.push(part.as_ref().to_owned());
+            }
+        }
+        labels
+    }
 }
 
 /// Reads one schema document.
@@ -743,6 +793,58 @@ mod tests {
     fn setting<'form>(form: &'form Form, key: &str) -> &'form Setting {
         form.setting(&ConfigPath::parse(key).expect("a key"))
             .unwrap_or_else(|| panic!("no setting {key}"))
+    }
+
+    #[test]
+    fn the_settings_within_a_key_and_the_labels_along_it_are_found() {
+        let form = form_of(
+            &json!({}),
+            &json!({
+                "windows": {
+                    "type": "object",
+                    "title": "Windows",
+                    "properties": {
+                        "frame": {
+                            "type": "object",
+                            "title": "Frame",
+                            "properties": {
+                                "handle": { "type": "boolean", "title": "Handle" },
+                                "buttons": {
+                                    "type": "object",
+                                    "title": "Buttons",
+                                    "properties": {
+                                        "left": { "type": "string" },
+                                        "right": { "type": "string" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            }),
+        );
+        let paths = |key: &[&str]| -> Vec<String> {
+            form.settings_within(key)
+                .iter()
+                .map(|setting| setting.path.to_string())
+                .collect()
+        };
+        assert_eq!(
+            paths(&["windows", "frame", "buttons"]),
+            ["windows.frame.buttons.left", "windows.frame.buttons.right"]
+        );
+        assert_eq!(
+            paths(&["windows", "frame", "handle"]),
+            ["windows.frame.handle"]
+        );
+        assert_eq!(
+            form.labels_along(&["windows", "frame", "handle"]),
+            ["Windows", "Frame", "Handle"]
+        );
+        assert_eq!(
+            form.labels_along(&["windows", "frame", "buttons"]),
+            ["Windows", "Frame", "Buttons"]
+        );
     }
 
     #[test]

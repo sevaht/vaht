@@ -25,7 +25,7 @@ const SEARCH_WIDTH: f32 = 280.0;
 
 /// What the bar along the top says is chosen in the Outputs window, not here.
 const CHOSEN_ELSEWHERE: &str =
-    "The style, wallpaper, and layout are all chosen in the Outputs window.";
+    "The style, wallpaper, interface, and layout are all chosen in the Outputs window.";
 
 /// What the window has to say about its connection to vaht.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -265,12 +265,9 @@ impl<L: Link> SettingsApp<L> {
         let mut group: Option<&str> = None;
         // In the order the schema has them.
         for setting in &section.settings {
-            let key = setting.path.to_string();
-            if !editor.is_shown(setting)
-                || ["style", "style_options", "workspace_styles", "outputs"].contains(&key.as_str())
-            {
-                // Chosen in the Outputs window, for each output and
-                // workspace, as the bar along the top says.
+            if !editor.is_shown(setting) {
+                // Not found, or chosen in the Outputs window, as the bar
+                // along the top says.
                 continue;
             }
             // Settings the schema groups are shown under a heading each.
@@ -321,11 +318,6 @@ impl<L: Link> SettingsApp<L> {
             if !editor.has_shown_settings(inner) {
                 continue;
             }
-            if inner.path == ["wallpaper"] {
-                // Chosen in the Outputs window, as the bar along the top
-                // says.
-                continue;
-            }
             egui::CollapsingHeader::new(&inner.label)
                 .id_salt(inner.path.join("."))
                 .default_open(is_searching)
@@ -346,7 +338,7 @@ impl<L: Link> SettingsApp<L> {
             ui.label(CHOSEN_ELSEWHERE);
             if ui
                 .button("Outputs window...")
-                .on_hover_text("Choose the style, wallpaper and layout of each output")
+                .on_hover_text("Choose the style, wallpaper, interface and layout of each output")
                 .clicked()
             {
                 self.link.send(Command::Run("outputs-window".to_owned()));
@@ -559,6 +551,14 @@ mod tests {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "x-vaht-names": "styles",
         });
+        with_both["properties"]["taskbar"] = json!({
+            "type": "object",
+            "title": "Taskbar",
+            "properties": {
+                "edge": { "title": "Edge", "enum": ["bottom", "top"] },
+                "height": { "title": "Height", "type": "integer" },
+            },
+        });
         with_both["properties"]["wallpaper"] = json!({
             "type": "object",
             "title": "Wallpaper",
@@ -574,6 +574,13 @@ mod tests {
             "no list of styles"
         );
         assert!(harness.query_by_label("Image").is_none(), "no wallpaper");
+        harness.get_by_label("Taskbar").click();
+        harness.run();
+        harness.get_by_label("Height");
+        assert!(
+            harness.query_by_label("Edge").is_none(),
+            "no interface setting"
+        );
         assert!(harness.query_by_label("Wallpaper").is_none(), "no heading");
         harness.get_by_label(CHOSEN_ELSEWHERE);
         harness.get_by_label("Outputs window...").click();

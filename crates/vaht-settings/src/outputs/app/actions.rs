@@ -24,6 +24,7 @@ impl<L: Link> OutputsApp<L> {
                 Unsaved::Profile => "profile settings",
                 Unsaved::Style => "style",
                 Unsaved::Wallpaper => "wallpaper",
+                Unsaved::Interface => "interface",
             })
             .collect::<Vec<_>>()
             .join(", ")

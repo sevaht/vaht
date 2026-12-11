@@ -3,6 +3,7 @@
 
 mod arrangement;
 mod edit_value;
+pub mod interface_changes;
 pub mod look_changes;
 mod model;
 mod profile_layout;

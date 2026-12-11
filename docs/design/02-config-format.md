@@ -1077,9 +1077,10 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   or later in the cycle. Under it, the outputs are drawn to scale, each with
   its wallpaper painted small (as vaht paints it, so a fit or a gradient looks
   as it will), to be clicked to select and dragged into place (each against
-  another, none over another). Four tabs follow, for the output selected:
-  - **Layout:** on or off, mode, scale, rotation, position and the primary
-    place: with the picture, how the profile sets the outputs up.
+  another, none over another). Five tabs follow:
+  - **Layout:** the output selected: on or off, mode, scale, rotation,
+    position and the primary place; with the picture, how the profile sets
+    the outputs up.
   - **Style:** as the Wallpaper tab, for the look: the "Workspace" list, then
     **Default** and the selected output's side by side, each with a "Style"
     list (the styles there are) and a list for each option that style
@@ -1109,14 +1110,20 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     wallpapers of its own, else into the settings', which every profile
     without its own shows (**Give "name" its own wallpaper** starts it with
     those shown).
+  - **Interface:** every interface setting (§10.3), under its table's
+    heading (Windows, Taskbar, Menus, Blur), each with the control the
+    settings window gives a setting of its kind, then **Reset all to
+    defaults**. The same note as the Style and Wallpaper tabs says where a
+    change goes, with **Give "name" its own interface settings**.
   - **Profile:** whether `cycle-profile` stops there, which outputs being
     connected apply it by itself (a check box for each output it sets up,
     then any other its `when_connected` lists; none ticked, it applies only
     when chosen), with a line saying whether it would apply with the outputs
     connected now or which profile would instead and why, and its audio
     sinks (picked from the sinks there are: any device of that kind, or that
-    one). Then what it carries of the style and the wallpaper: a line for
-    each choice, its scope first ("Default: sky.png, fill, on ■ #1a1a1a",
+    one). Then what it carries of the style, the wallpaper and the interface
+    settings: a line for each choice, its scope first (each interface setting
+    it says, by its table and name: "Taskbar: Edge: top") ("Default: sky.png, fill, on ■ #1a1a1a",
     "DP-2 on workspace 2: dark (accent blue)"), colors painted as small
     squares beside their names. One not carried says so, with **Carry the
     style shown** or **Carry the wallpapers shown**; one carried has
@@ -1455,8 +1462,9 @@ when they change style: the titlebar's buttons, whether frames have a resize
 handle, window opacity, what the taskbar shows and where, menu icons, the snap
 picker and blur. Each is an ordinary setting of `settings.toml`, with
 no preset or file of its own; the root menu's **vaht ▸ Interface** (the
-`interface` list) shows each as a checkbox or a choice, and the settings
-window shows them with the rest.
+`interface` list) shows each as a checkbox or a choice, and the Outputs
+window's Interface tab gives each its full control; the settings window
+leaves them to it.
 
 An output profile may carry its own: `interface`, nested as `settings.toml`
 nests them (`interface = { taskbar = { edge = "top" } }`), which replaces all
@@ -1519,7 +1527,7 @@ one shown. Like any menu choice, these are changes in place until
 `save-settings`.
 
 The settings window does not choose the style: the line along its top says
-the style, wallpaper and layout are chosen in the Outputs window, whose
+the style, wallpaper, interface and layout are chosen in the Outputs window, whose
 Style tab chooses it for every output and workspace, or for one of either,
 with the style's options.
 
@@ -1857,9 +1865,9 @@ ask the running vaht and the dialogs use too.
   launcher). It is a separate program (egui, Wayland only) and a client of
   `vaht config`: it draws the form from the schema vaht describes,
   sends each change as it is made, and so every change runs at once. Along
-  its top, a line says the style, wallpaper and layout are chosen in the
-  Outputs window, with a button that opens it (none of them is among its
-  settings), and a search box filters the settings by name or words. *Save*
+  its top, a line says the style, wallpaper, interface and layout are
+  chosen in the Outputs window, with a button that opens it (none of them
+  is among its settings), and a search box filters the settings by name or words. *Save*
   writes the changes into `settings.toml` and *Revert* drops them; both are
   enabled only while changes are pending. A value vaht refuses is shown
   with the reason and changes nothing. Settings that are optional

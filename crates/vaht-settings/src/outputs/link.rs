@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 
+use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
+use vaht_ipc::interface;
 use vaht_ipc::{
     Client, ClientError, ConfigEdit, ConfigFile, EventKind, Look, OutputArrangement,
     OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice,
@@ -32,7 +34,8 @@ pub enum Command {
     Edit(ProfileEdit),
     /// Make the sink of this name the one that sounds.
     UseSink(String),
-    /// Change the settings in place: the look or the wallpapers.
+    /// Change the settings in place: the look, the wallpapers or the
+    /// interface settings.
     EditSettings(Vec<ConfigEdit>),
     /// Find out the options of the style of this name.
     StyleOptions(String),
@@ -78,6 +81,9 @@ impl Default for Reading {
 /// What the window is told.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
+    /// The settings' schema (JSON Schema), sent once, first: what the
+    /// Interface tab draws its controls from.
+    Schema(Value),
     /// How things are now.
     Reading(Box<Reading>),
     /// What was asked to be tried was done, and waits to be kept.
@@ -151,6 +157,9 @@ impl VahtLink {
         let _requests = thread::Builder::new()
             .name("vaht-outputs requests".to_owned())
             .spawn(move || {
+                if update_sender.send(Self::schema(&mut requests)).is_err() {
+                    return;
+                }
                 for command in command_queue {
                     let sent = Self::serve(&mut requests, command)
                         .into_iter()
@@ -215,6 +224,18 @@ impl VahtLink {
         updates
     }
 
+    /// Asks for the settings' schema.
+    fn schema(client: &mut Client) -> Update {
+        match client.request(&Request::ConfigSchema {
+            file: ConfigFile::Settings,
+        }) {
+            Ok(Reply::ConfigSchema { schema }) => Update::Schema(schema),
+            Ok(Reply::Error { message }) => Update::Refused(message),
+            Ok(other) => Update::Disconnected(unexpected(&other)),
+            Err(error) => Update::Disconnected(error.to_string()),
+        }
+    }
+
     /// Asks for the options of the style `style`, none of them chosen.
     fn style_options(client: &mut Client, style: String) -> Update {
         let request = Request::StyleOptions {
@@ -255,9 +276,8 @@ impl VahtLink {
             current_wallpaper,
             general_wallpaper,
             general_look,
-            // Shown by the Interface tab, still to come.
-            current_interface: _,
-            general_interface: _,
+            current_interface,
+            general_interface,
         } = reply
         else {
             return Err(unexpected(&reply));
@@ -294,6 +314,9 @@ impl VahtLink {
                 is_wallpaper_unsaved: changed
                     .iter()
                     .any(|key| key.first().is_some_and(|part| part == "wallpaper")),
+                current_interface: *current_interface,
+                general_interface: *general_interface,
+                is_interface_unsaved: changed.iter().any(|key| interface::is_interface(key)),
             },
             styles,
             workspaces,

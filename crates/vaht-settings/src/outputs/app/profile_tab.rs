@@ -110,6 +110,7 @@ impl<L: Link> OutputsApp<L> {
         }
         self.carried(ui, Part::Style);
         self.carried(ui, Part::Wallpaper);
+        self.carried(ui, Part::Interface);
     }
 
     /// Draws the outputs whose being connected applies the profile by itself,
@@ -160,6 +161,9 @@ impl<L: Link> OutputsApp<L> {
         let lines = match part {
             Part::Style => fields.look.as_ref().map(summary::look_lines),
             Part::Wallpaper => fields.wallpaper.as_deref().map(summary::wallpaper_lines),
+            Part::Interface => fields.interface.as_deref().map(|settings| {
+                summary::interface_lines(settings, |key| self.interface_title(key))
+            }),
         };
         ui.strong(words.tab);
         let Some(lines) = lines else {
@@ -176,6 +180,9 @@ impl<L: Link> OutputsApp<L> {
             }
             return;
         };
+        if lines.is_empty() {
+            ui.label("Carried: each at its default.");
+        }
         Self::summary(ui, &lines);
         ui.weak(format!(
             "Changes on the {} tab go into the profile.",
@@ -195,7 +202,7 @@ impl<L: Link> OutputsApp<L> {
         for line in lines {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                ui.label(format!("{}: ", line.scope));
+                ui.label(format!("{}: ", line.title));
                 for piece in &line.pieces {
                     match piece {
                         Piece::Text(text) => {

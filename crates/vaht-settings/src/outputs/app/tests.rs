@@ -16,6 +16,7 @@ use vaht_settings_model::outputs::SettingsNow;
 
 use crate::outputs::link::Reading;
 
+mod interface;
 mod style;
 mod wallpaper;
 
