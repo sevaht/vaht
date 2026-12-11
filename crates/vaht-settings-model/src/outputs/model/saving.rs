@@ -89,7 +89,11 @@ pub enum Carry {
 pub struct Saving {
     /// The edit of the selected profile, if one is selected.
     pub edit: Option<ProfileEdit>,
-    /// Whether the settings' changes are written into `settings.toml` too.
+    /// Whether the selected profile is changed and not saved: whether the
+    /// edit is to be made.
+    pub profile: bool,
+    /// Whether the default look, wallpapers or interface settings (the
+    /// settings' own) are changed, to be written into `settings.toml`.
     pub settings: bool,
     /// Whether anything is changed and not saved: whether saving is offered.
     pub has_changes: bool,
@@ -323,9 +327,20 @@ impl OutputsWindow {
         });
         Saving {
             edit,
+            profile: self.is_profile_unsaved(),
             settings: self.has_settings_changes(),
             has_changes: !self.unsaved().is_empty(),
         }
+    }
+
+    /// Returns whether the selected profile is changed and not saved: its
+    /// layout, or what it says besides.
+    fn is_profile_unsaved(&self) -> bool {
+        self.selected_profile().is_some_and(|profile| {
+            self.is_arranged()
+                || self.is_live_layout_unsaved()
+                || profile.fields != self.fields_to_save()
+        })
     }
 
     /// Returns whether the settings' own look, wallpapers or interface

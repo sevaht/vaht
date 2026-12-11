@@ -16,6 +16,7 @@ use vaht_settings_model::outputs::SettingsNow;
 
 use crate::outputs::link::Reading;
 
+mod closing;
 mod interface;
 mod style;
 mod wallpaper;
@@ -342,7 +343,7 @@ fn a_profile_is_given_the_wallpapers_shown_and_has_them_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     open_tab(&mut harness, "Profile");
-    harness.get_by_label("Not carried: the outputs show the settings' wallpapers.");
+    harness.get_by_label("Not carried: the outputs show the default wallpapers.");
     harness.get_by_label("Carry the wallpapers shown").click();
     harness.run();
     harness.get_by_label("Default: ");
@@ -370,7 +371,7 @@ fn a_profile_is_given_the_style_shown_and_has_it_taken_away_again() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     open_tab(&mut harness, "Profile");
-    harness.get_by_label("Not carried: the outputs keep the settings' style.");
+    harness.get_by_label("Not carried: the outputs keep the default style.");
     harness.get_by_label("Carry the style shown").click();
     harness.run();
     harness.get_by_label("dark");
@@ -740,7 +741,12 @@ fn with_no_profile_in_use_the_outputs_as_they_are_are_edited() {
     let mut harness = harness_of(&mut app);
     open_tab(&mut harness, "Profile");
     harness.get_by_label("No profile is in use.");
-    assert!(harness.get_by_label("Save").accesskit_node().is_disabled());
+    assert!(
+        harness
+            .get_by_label("Save defaults")
+            .accesskit_node()
+            .is_disabled()
+    );
     assert!(link.sent.borrow().is_empty());
 }
 

@@ -1084,7 +1084,7 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   - **Style:** as the Wallpaper tab, for the look: the "Workspace" list, then
     **Default** and the selected output's side by side, each with a "Style"
     list (the styles there are) and a list for each option that style
-    declares, under its group's heading, with **Reset all to defaults**. A
+    declares, under its group's heading, with **Reset options to the style's own**. A
     column without a look of its own says which it shows; its "Own style"
     gives it a copy. Choosing another style drops the last one's choices of
     options. The picture marks the outputs with a look of their own. A
@@ -1107,20 +1107,21 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     shows it in the columns. The picture shows that workspace's wallpapers,
     and marks the outputs showing one of their own, not the Default's, with
     an "own" tag in the corner. A note says where a change goes: into the profile, if it has
-    wallpapers of its own, else into the settings', which every profile
-    without its own shows (**Give "name" its own wallpaper** starts it with
+    wallpapers of its own, else into the default wallpapers
+    (`settings.toml`'s), which every profile without its own shows (**Give "name" its own wallpaper** starts it with
     those shown).
   - **Interface:** every interface setting (§10.3), under its table's
-    heading (Windows, Taskbar, Menus, Blur), each with the control the
-    settings window gives a setting of its kind. As on the Wallpaper tab, a
-    Workspace list chooses the workspace, and two columns side by side, the
-    Default and the selected output's, show each setting for it, row by row
-    level. A column narrower than every output's on every workspace has an
-    **Own** check box on each setting: ticked, it has its own, starting as
-    the one shown; else its control is grayed out and says which scope's it
+    heading (Windows, Taskbar, Menus, Blur), each in a frame of its own:
+    its name and what it is for, then its control, of the kind a setting of
+    its kind is given. As on the Wallpaper tab, a Workspace list chooses the
+    workspace, and two columns side by side, the Default and the selected
+    output's, show each setting for it, row by row level. A column narrower
+    than every output's on every workspace has an **Own** check box above
+    each setting's control: ticked, it has its own, starting as the one
+    shown; else its control is grayed out and the box says which scope's it
     shows. **Also set:** lists the other scopes with their own, and the
-    picture marks the outputs with their own. **Reset all to defaults**
-    unsets every interface setting, and every scope's own. The same note as
+    picture marks the outputs with their own. **Reset all to vaht's built-in values**
+    unsets every default interface setting, and every scope's own. The same note as
     the Style and Wallpaper tabs says where a change goes, with **Give
     "name" its own interface settings**.
   - **Profile:** whether `cycle-profile` stops there, which outputs being
@@ -1147,12 +1148,22 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   gives it), and what is changed there is kept by the window until saved,
   the outputs staying as they are. Along the bottom, what is not saved is
   listed (an arrangement tried and kept that differs from what the profile
-  in use says counts as its layout); **Save to "name"** writes the profile
-  (its layout as the outputs are if it is in use, as shown if it is not, and
-  its settings) and the settings' style and wallpapers into `settings.toml`
-  if they changed; **Revert** drops all of it, applying the profile in use
-  again if the outputs differ from it (to keep or go back from, as above).
-  Both are offered only while something is not saved. **Save as new
+  in use says counts as its layout). A change to the default style,
+  wallpapers or interface settings shows at once, but is written into
+  `settings.toml` only when saved. **Save** says what it writes: **Save to
+  "name"** the profile (its layout as the outputs are if it is in use, as
+  shown if it is not, and its settings), **Save defaults** the default
+  style, wallpapers and interface settings into `settings.toml`, or **Save
+  to "name" and defaults** both. **Revert** drops all of it, applying the
+  profile in use again if the outputs differ from it (to keep or go back
+  from, as above). Both are offered only while something is not saved.
+  Closing the window with something not saved asks first: **Save and
+  close** saves it and closes once vaht has; **Close without saving**
+  closes, what vaht was changed staying in effect, unsaved, until it
+  restarts, and the window opened again still offers **Save** and
+  **Revert** for it (what only the window holds, a profile not in use's changes or
+  a layout not applied, is dropped, and the prompt says so); **Cancel** (or
+  Escape) stays. **Save as new
   profile…** saves a copy under a new name. It writes
   `outputs.toml` itself, keeping the comments.
 - **Making profiles (built).** The window, or by hand: arrange the outputs
@@ -1649,7 +1660,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
   it is on, and Softer Gradient Shading) and groups the rest by the part of the
   look they are for (Taskbar, Focused windows, Unfocused windows, Menus) and
   Sizes. The `styles` list opens this list from the style in use, as its
-  submenu; the list ends with "Reset all to defaults".
+  submenu; the list ends with "Reset options to the style's own".
 - A choice that does not exist, or cannot be read, is noted as a problem
   (against its own file) and the option's default is used. Options are listed
   sorted by name, each with its default choice first.
@@ -1663,7 +1674,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
   (`style_options`). A choice is listed with the default first and
   a line under it, as the styles are. `unset-setting style_options` puts every
   option back to its default at once: the first item of the `style-options` list
-  ("Reset all to defaults") and the button of that name on the Outputs
+  ("Reset options to the style's own") and the button of that name on the Outputs
   window's Style tab do it.
 - A style's own choice files go in a directory of their own (`styles/<style>/
   green.toml`, named `file = "<style>/green.toml"`), not beside the style: a

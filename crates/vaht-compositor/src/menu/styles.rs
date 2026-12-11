@@ -240,7 +240,7 @@ impl StyleChoices {
         items.extend(plain);
         items.push(MenuItem::Separator);
         items.push(MenuItem::Choice {
-            label: "Reset all to defaults".to_owned(),
+            label: "Reset options to the style's own".to_owned(),
             choice: Self::change(SettingChange::resetting_options(&self.scope)),
             mark: None,
             icon: None,
@@ -283,7 +283,7 @@ mod tests {
         else {
             panic!("one submenu, a line, a reset: {items:?}");
         };
-        assert_eq!(reset, "Reset all to defaults");
+        assert_eq!(reset, "Reset options to the style's own");
         assert!(
             matches!(items[2], MenuItem::Choice {
                 choice: MenuChoice::Run { command: Command::Run(Action::SetSetting(ref change)), .. },
@@ -411,7 +411,7 @@ mod tests {
                 "menu >",
                 "Sizes >",
                 "----",
-                "[-] Reset all to defaults"
+                "[-] Reset options to the style's own"
             ],
             "each checkbox has its own state; the sizes share a submenu"
         );
@@ -507,7 +507,7 @@ mod tests {
                 "Menus",
                 "Sizes",
                 "-",
-                "Reset all to defaults"
+                "Reset options to the style's own"
             ]
         );
     }

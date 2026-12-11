@@ -94,7 +94,9 @@ fn the_defaults_settings_are_shown_under_their_table_and_changed_at_once() {
     );
     pick(&mut harness, Column::Default, "Edge", "top");
     assert_eq!(edits_sent(&link), [set("taskbar.edge", json!("top"))]);
-    harness.get_by_label("Reset all to defaults").click();
+    harness
+        .get_by_label("Reset all to vaht's built-in values")
+        .click();
     harness.run();
     assert_eq!(
         edits_sent(&link).len(),
@@ -108,19 +110,14 @@ fn a_long_note_on_the_choice_made_stays_in_its_column() {
     let (mut app, _link) = window_on_tab(&json!({}));
     let mut harness = harness_of(&mut app);
     choose_output(&mut harness, "DP-2");
-    let output_column = harness.get_by_label("DP-2").rect().left();
     let notes: Vec<_> = harness
         .get_all_by_label(BOTTOM_SAYS)
         .map(|note| note.rect())
         .collect();
     assert_eq!(notes.len(), 2, "a note in each column");
     assert!(
-        notes[0].right() < output_column,
-        "the Default's note ends before the output's column: {notes:?}"
-    );
-    assert!(
-        notes[1].left() > output_column,
-        "the output's note is in its column: {notes:?}"
+        notes[0].right() < notes[1].left(),
+        "the Default's note ends before the output's begins: {notes:?}"
     );
 }
 
@@ -131,11 +128,19 @@ fn an_output_is_given_its_own_setting_starting_as_it_shows_it() {
     choose_output(&mut harness, "DP-2");
     harness.get_by_label("DP-2");
     assert_eq!(harness.get_all_by_label("Shows Default.").count(), 2);
-    harness
+    let own = harness
         .get_all_by_label("Own")
         .next()
-        .expect("the Edge row's")
-        .click();
+        .expect("the Edge row's");
+    let edge = harness
+        .get_all_by_role_and_label(Role::ComboBox, "Edge")
+        .nth(Column::Output.index())
+        .expect("the output's Edge");
+    assert!(
+        own.rect().bottom() <= edge.rect().top(),
+        "Own is above the control, not beside it"
+    );
+    own.click();
     harness.run();
     assert_eq!(
         edits_sent(&link),
@@ -213,7 +218,7 @@ fn a_profile_carrying_nothing_of_the_interface_says_so_and_can_carry_it() {
     let mut harness = harness_of(&mut app);
     choose(&mut harness, "single");
     open_tab(&mut harness, "Profile");
-    harness.get_by_label_contains("Not carried: the settings' interface settings are used");
+    harness.get_by_label_contains("Not carried: the default interface settings are used");
     harness
         .get_by_label("Carry the interface settings shown")
         .click();

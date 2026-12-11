@@ -3,7 +3,7 @@
 //! offered together, while something is not saved.
 
 use eframe::egui::{self, Ui};
-use vaht_settings_model::outputs::{NewSettings, Unsaved};
+use vaht_settings_model::outputs::{NewSettings, Saving, Unsaved};
 
 use super::{Naming, OutputsApp};
 use crate::outputs::link::{Command, Link};
@@ -16,7 +16,7 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Returns what `unsaved` says, as the bar lists it: `layout, wallpaper`.
-    fn unsaved_list(unsaved: &[Unsaved]) -> String {
+    pub(super) fn unsaved_list(unsaved: &[Unsaved]) -> String {
         unsaved
             .iter()
             .map(|unsaved| match unsaved {
@@ -48,7 +48,7 @@ impl<L: Link> OutputsApp<L> {
 
     /// Drops every change not saved: vaht's of the settings, and the outputs
     /// set up otherwise than the profile in use says, by applying it again.
-    fn revert(&mut self) {
+    pub(super) fn revert(&mut self) {
         self.wallpaper.forget_draft();
         let reverting = self.window.revert();
         if reverting.settings {
@@ -57,6 +57,53 @@ impl<L: Link> OutputsApp<L> {
         }
         if let Some(profile) = reverting.profile {
             self.send(Command::Apply(profile));
+        }
+    }
+
+    /// Returns what the Save button says it writes: the selected profile,
+    /// the defaults, or both.
+    fn save_label(&self, saving: &Saving) -> String {
+        match self.window.selected_profile() {
+            Some(profile) if saving.profile && saving.settings => {
+                format!("Save to \"{}\" and defaults", profile.name)
+            }
+            Some(profile) if saving.profile || !saving.settings => {
+                format!("Save to \"{}\"", profile.name)
+            }
+            Some(_) | None => "Save defaults".to_owned(),
+        }
+    }
+
+    /// Returns what the Save button's hover says saving does.
+    pub(super) fn save_hover(&self, saving: &Saving) -> String {
+        let profile = if !saving.profile {
+            None
+        } else if self.window.edits_live() {
+            Some("Saves the outputs as they are into the profile, with its settings")
+        } else {
+            Some("Saves the profile as shown; the outputs stay as they are")
+        };
+        let defaults = saving.settings.then_some(
+            "Writes the default style, wallpapers and interface settings, which show already, \
+             into settings.toml",
+        );
+        let said: Vec<&str> = profile.into_iter().chain(defaults).collect();
+        if said.is_empty() {
+            "Saves what is changed".to_owned()
+        } else {
+            said.join(". ")
+        }
+    }
+
+    /// Saves what is changed: the selected profile, if it is, and the
+    /// defaults into `settings.toml`, if they are.
+    pub(super) fn save(&mut self) {
+        let saving = self.window.save();
+        if saving.profile {
+            self.edit(saving.edit);
+        }
+        if saving.settings {
+            self.send(Command::SaveSettings);
         }
     }
 
@@ -86,35 +133,21 @@ impl<L: Link> OutputsApp<L> {
                 self.revert();
             }
             let saving = self.window.save();
-            let (label, hover) = match self.window.selected_profile() {
-                None => (
-                    "Save".to_owned(),
-                    "Writes the wallpapers into settings.toml",
-                ),
-                Some(profile) if self.window.edits_live() => (
-                    format!("Save to \"{}\"", profile.name),
-                    "Saves the outputs as they are into the profile, with its settings",
-                ),
-                Some(profile) => (
-                    format!("Save to \"{}\"", profile.name),
-                    "Saves the profile as shown; the outputs stay as they are",
-                ),
-            };
             let why_not = if saving.has_changes {
                 "Apply the layout first"
             } else {
                 "Nothing is changed"
             };
             if ui
-                .add_enabled(saving.has_changes && !is_to_apply, egui::Button::new(label))
-                .on_hover_text(hover)
+                .add_enabled(
+                    saving.has_changes && !is_to_apply,
+                    egui::Button::new(self.save_label(&saving)),
+                )
+                .on_hover_text(self.save_hover(&saving))
                 .on_disabled_hover_text(why_not)
                 .clicked()
             {
-                self.edit(saving.edit);
-                if saving.settings {
-                    self.send(Command::SaveSettings);
-                }
+                self.save();
             }
             self.save_as_new_button(ui);
             if !unsaved.is_empty() {

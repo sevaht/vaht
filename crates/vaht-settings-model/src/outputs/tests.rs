@@ -318,6 +318,13 @@ fn a_wallpaper_change_goes_into_a_profile_with_its_own_and_else_to_the_settings(
         Ok(vec![image_edit("all.png")]),
         "for vaht: the settings' own"
     );
+    outputs.read_settings(showing("all.png", "all.png", true));
+    let saving = outputs.save();
+    assert_eq!(
+        (saving.profile, saving.settings),
+        (false, true),
+        "the defaults alone to save"
+    );
     let mut fields = outputs.fields();
     fields.wallpaper = Some(Box::new(wallpapers("tv.png")));
     outputs.set_fields(fields);
@@ -333,7 +340,9 @@ fn a_wallpaper_change_goes_into_a_profile_with_its_own_and_else_to_the_settings(
     );
     assert_eq!(outputs.shown_wallpapers(), wallpapers("couch.png"));
     assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
-    let Some(ProfileEdit::Save { fields, .. }) = outputs.save().edit else {
+    let saving = outputs.save();
+    assert!(saving.profile, "the profile to save too");
+    let Some(ProfileEdit::Save { fields, .. }) = saving.edit else {
         panic!("a save");
     };
     assert_eq!(fields.wallpaper.as_deref(), Some(&wallpapers("couch.png")));

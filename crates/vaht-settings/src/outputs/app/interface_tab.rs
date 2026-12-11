@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use eframe::egui::{Id, Ui};
+use eframe::egui::{self, Id, Ui};
 use vaht_ipc::interface::{self, InterfaceKey};
 use vaht_ipc::{ConfigEdit, ConfigPath, InterfaceSettings, Scope, WorkspaceNumber};
 use vaht_settings_model::outputs::scoped::{self, ScopeColumns};
@@ -20,8 +20,8 @@ use crate::outputs::link::{Command, Link};
 /// The room above a table's heading, in points.
 const HEADING_SPACE: f32 = 8.0;
 
-/// The room under each setting, in points.
-const SETTING_SPACE: f32 = 4.0;
+/// The room between settings' frames, in points.
+const SETTING_SPACE: f32 = 8.0;
 
 /// What a narrower scope's column says where the Default's says what it
 /// is for.
@@ -96,25 +96,29 @@ impl<L: Link> OutputsApp<L> {
                 ui.separator();
                 table = Some(heading.clone());
             }
-            // Named once across both columns, by the tables it is in below
-            // the heading too ("Frame: Handle"), with what it is for.
-            let title = ui.label(labels.get(1..).unwrap_or_default().join(": "));
-            if let [setting] = row.settings.as_slice()
-                && !setting.description.is_empty()
-            {
-                ui.weak(&setting.description);
-            }
-            ui.columns(scopes.len(), |halves| {
-                for (half, scope) in halves.iter_mut().zip(&scopes) {
-                    half.push_id(scoped::scope_name(scope), |ui| {
-                        let cell = InterfaceCell {
-                            shown: &shown,
-                            scope,
-                            title: title.id,
-                        };
-                        edits.extend(self.interface_cell(ui, &form, &cell, &row));
-                    });
+            // A frame for each, so each reads as one block: named once across
+            // both columns, by the tables it is in below the heading too
+            // ("Frame: Handle"), with what it is for, then the columns.
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let title = ui.strong(labels.get(1..).unwrap_or_default().join(": "));
+                if let [setting] = row.settings.as_slice()
+                    && !setting.description.is_empty()
+                {
+                    ui.weak(&setting.description);
                 }
+                ui.columns(scopes.len(), |halves| {
+                    for (half, scope) in halves.iter_mut().zip(&scopes) {
+                        half.push_id(scoped::scope_name(scope), |ui| {
+                            let cell = InterfaceCell {
+                                shown: &shown,
+                                scope,
+                                title: title.id,
+                            };
+                            edits.extend(self.interface_cell(ui, &form, &cell, &row));
+                        });
+                    }
+                });
             });
             ui.add_space(SETTING_SPACE);
         }
@@ -122,10 +126,10 @@ impl<L: Link> OutputsApp<L> {
         self.also_set_row(ui, &columns.others(shown.scopes()));
         ui.add_space(HEADING_SPACE);
         if ui
-            .button("Reset all to defaults")
+            .button("Reset all to vaht's built-in values")
             .on_hover_text(
-                "Puts every interface setting back to its default, and takes away every \
-                 output's and workspace's own",
+                "Puts every default interface setting back to the value vaht has built in, \
+                 and takes away every output's and workspace's own",
             )
             .clicked()
         {
@@ -138,8 +142,8 @@ impl<L: Link> OutputsApp<L> {
 
     /// Draws `row` in `cell`'s column: for a scope narrower than every
     /// output's, an Own box (whether it has its own) and which it shows
-    /// otherwise, then each setting's control, which only its own can
-    /// change; one setting's on the same line. Returns the edits made.
+    /// otherwise, then under them each setting's control, which only its
+    /// own can change. Returns the edits made.
     fn interface_cell(
         &mut self,
         ui: &mut Ui,
@@ -179,26 +183,17 @@ impl<L: Link> OutputsApp<L> {
                 ui.weak(format!("Shows {}.", scoped::scope_name(&from)));
             }
         };
-        if let [setting] = row.settings.as_slice() {
-            // Wrapped within the column: the note on the choice made
-            // ("Automatic: One row, and ...") may be wider than it.
-            ui.horizontal_wrapped(|ui| {
-                edits.extend(own_box(ui));
-                ui.add_enabled_ui(is_own, |ui| {
-                    edits.extend(self.interface_control(ui, cell, setting, cell.title));
-                });
-                shows(ui);
-            });
-            return edits;
-        }
-        // A table's settings, each on its own lines: the Own box above them,
-        // a row every column has (empty in the Default's) so the columns'
-        // controls line up.
+        // The Own box above the controls, on a row every column has (empty
+        // in the Default's) so the columns' controls line up.
         Self::fixed_row(ui, |ui| {
             edits.extend(own_box(ui));
             shows(ui);
         });
         ui.add_enabled_ui(is_own, |ui| {
+            if let [setting] = row.settings.as_slice() {
+                edits.extend(self.interface_control(ui, cell, setting, cell.title));
+                return;
+            }
             for setting in &row.settings {
                 // Named by its own label in each column ("Left"), the row's
                 // title being the table's.

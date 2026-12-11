@@ -19,7 +19,9 @@ fn the_tab_shows_what_can_be_changed_and_where_it_goes() {
     harness.get_by_label("HDMI-A-1");
     assert_eq!(harness.get_all_by_label("Background:").count(), 2);
     assert_eq!(harness.get_all_by_label("Browse...").count(), 2);
-    harness.get_by_label_contains("Profile \"office\" shows the settings' wallpapers");
+    harness.get_by_label_contains(
+        "Profile \"office\" has no wallpaper of its own and uses the default wallpapers",
+    );
     harness.get_by_label("Give \"office\" its own wallpaper");
 }
 
@@ -174,9 +176,17 @@ fn the_settings_wallpapers_changed_are_saved_or_reverted() {
         })));
     harness.run();
     harness.get_by_label("Not saved: wallpaper");
-    harness.get_by_label("Save to \"office\"").click();
+    harness.get_by_label("Save defaults").click();
     harness.run();
     assert!(link.sent.borrow().contains(&Command::SaveSettings));
+    assert!(
+        !link
+            .sent
+            .borrow()
+            .iter()
+            .any(|sent| matches!(sent, Command::Edit(_))),
+        "the profile, not changed, is left alone"
+    );
     harness.get_by_label("Revert").click();
     harness.run();
     assert_eq!(link.sent.borrow().last(), Some(&Command::RevertSettings));

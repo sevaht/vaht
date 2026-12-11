@@ -20,9 +20,11 @@ use super::canvas::{self, Canvas, Face, Gesture};
 use super::link::{Command, Link, Update, VahtLink};
 use super::thumbnails::Thumbnails;
 use crate::controls::Drafts;
+use closing::Closing;
 use wallpaper_tab::WallpaperChoosing;
 
 mod actions;
+mod closing;
 mod interface_tab;
 mod layout_tab;
 mod profile_tab;
@@ -98,6 +100,8 @@ pub struct OutputsApp<L: Link> {
     naming: Option<Naming>,
     /// Whether Delete was pressed and waits to be meant.
     is_deleting: bool,
+    /// Where closing the window with changes not saved is.
+    closing: Closing,
     /// The settings as vaht describes them, which the Interface tab draws
     /// its controls from; none until vaht has said.
     form: Option<Form>,
@@ -161,6 +165,7 @@ impl<L: Link> OutputsApp<L> {
             thumbnails: Thumbnails::new(context),
             naming: None,
             is_deleting: false,
+            closing: Closing::Not,
             form: None,
             drafts: Drafts::default(),
             problem: None,
@@ -193,7 +198,10 @@ impl<L: Link> OutputsApp<L> {
                 }
                 Update::Tried => self.window.tried(Instant::now()),
                 Update::StyleOptions(style, options) => self.style_options.read(style, options),
-                Update::Refused(why) | Update::Disconnected(why) => self.problem = Some(why),
+                Update::Refused(why) | Update::Disconnected(why) => {
+                    self.closing.refused(&why);
+                    self.problem = Some(why);
+                }
             }
         }
     }
@@ -259,6 +267,7 @@ impl<L: Link> OutputsApp<L> {
                 });
         });
         self.keep_or_go_back(ui);
+        self.close_with_care(ui);
     }
 
     /// Returns whether the tab shown has columns for a workspace and an

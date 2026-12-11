@@ -79,9 +79,13 @@ fn a_styles_options_are_asked_for_once_and_a_choice_of_one_is_sent() {
     ));
     harness.run();
     assert!(
-        in_column(&harness, Column::Default, "Reset all to defaults")
-            .accesskit_node()
-            .is_disabled()
+        in_column(
+            &harness,
+            Column::Default,
+            "Reset options to the style's own"
+        )
+        .accesskit_node()
+        .is_disabled()
     );
     pick(&mut harness, Column::Default, "Size", "large");
     assert_eq!(
@@ -209,7 +213,12 @@ fn the_columns_rows_line_up_whether_the_output_has_its_own_style_or_not() {
         Ok(vec![size_option()]),
     ));
     harness.run();
-    let rows = ["Style:", "Reset all to defaults", "General", "Size"];
+    let rows = [
+        "Style:",
+        "Reset options to the style's own",
+        "General",
+        "Size",
+    ];
     assert_columns_line_up(&harness, &rows);
     drop(harness);
     let mut told = reading(&json!({}));

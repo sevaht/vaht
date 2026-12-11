@@ -46,21 +46,21 @@ impl PartWords {
                 plural: "style",
                 single: "style",
                 pronoun: "it",
-                without: "the outputs keep the settings' style",
+                without: "the outputs keep the default style",
             },
             Part::Wallpaper => Self {
                 tab: "Wallpaper",
                 plural: "wallpapers",
                 single: "wallpaper",
                 pronoun: "them",
-                without: "the outputs show the settings' wallpapers",
+                without: "the outputs show the default wallpapers",
             },
             Part::Interface => Self {
                 tab: "Interface",
                 plural: "interface settings",
                 single: "interface settings",
                 pronoun: "them",
-                without: "the settings' interface settings are used",
+                without: "the default interface settings are used",
             },
         }
     }
@@ -77,7 +77,8 @@ impl<L: Link> OutputsApp<L> {
             .map(|profile| profile.name.clone())
         else {
             ui.weak(format!(
-                "Changes here are made to the settings' {}.",
+                "Changes here are made to the default {}, which every profile without its own \
+                 uses.",
                 words.plural
             ));
             return;
@@ -92,8 +93,9 @@ impl<L: Link> OutputsApp<L> {
             ChangeTarget::Settings => {
                 ui.horizontal_wrapped(|ui| {
                     ui.weak(format!(
-                        "Profile \"{name}\" shows the settings' {plural}: changes here change \
-                         {pronoun} for every profile without its own.",
+                        "Profile \"{name}\" has no {single} of its own and uses the default \
+                         {plural}: changes here change {pronoun} for every profile without its own.",
+                        single = words.single,
                         plural = words.plural,
                         pronoun = words.pronoun,
                     ));

@@ -171,7 +171,10 @@ impl<L: Link> OutputsApp<L> {
         // In a row, as wide as its words: a column stretches what it holds.
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(is_changed, egui::Button::new("Reset all to defaults"))
+                .add_enabled(
+                    is_changed,
+                    egui::Button::new("Reset options to the style's own"),
+                )
                 .clicked()
             {
                 change = Some(LookChange::ResetOptions);
