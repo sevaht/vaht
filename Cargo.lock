@@ -4721,6 +4721,7 @@ dependencies = [
  "nix 0.32.0",
  "rfd",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "vaht-audio",

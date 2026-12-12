@@ -12,6 +12,8 @@ pub mod app;
 mod brightness;
 pub mod controls;
 pub mod dialog;
+mod dunst;
+mod dunst_panel;
 pub mod entry;
 pub mod fonts;
 pub mod link;

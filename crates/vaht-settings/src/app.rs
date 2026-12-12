@@ -15,6 +15,8 @@ use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 
 use crate::brightness::BrightnessControl;
 use crate::controls::{Drafts, SettingView};
+use crate::dunst::DunstAppearance;
+use crate::dunst_panel::DunstPanel;
 use crate::link::{Command, Link, Update, VahtLink};
 
 /// The size the Global settings window opens at, in points: wide enough for a page
@@ -65,6 +67,8 @@ pub struct SettingsApp<L: Link> {
     names: HashMap<String, Vec<String>>,
     /// The backlit screen's brightness.
     brightness: BrightnessControl,
+    /// vaht's appearance for dunst.
+    dunst: DunstPanel,
 }
 
 impl SettingsApp<VahtLink> {
@@ -91,7 +95,9 @@ impl SettingsApp<VahtLink> {
                 let link = VahtLink::connect(move || context.request_repaint())
                     .map_err(|error| format!("vaht cannot be reached: {error}"))?;
                 link.send(Command::Reload);
-                Ok(Box::new(Self::new(link)))
+                let mut window = Self::new(link);
+                window.dunst = DunstPanel::new(DunstAppearance::from_environment());
+                Ok(Box::new(window))
             }),
         )
         .map_err(|error| anyhow::anyhow!("the Global settings window failed: {error}"))
@@ -112,6 +118,7 @@ impl<L: Link> SettingsApp<L> {
             problems: Vec::new(),
             names: HashMap::new(),
             brightness: BrightnessControl::default(),
+            dunst: DunstPanel::default(),
         }
     }
 
@@ -448,6 +455,7 @@ impl<L: Link> SettingsApp<L> {
                     if let Some(percent) = self.brightness.show(ui, &self.search) {
                         self.link.send(Command::SetBrightness(percent));
                     }
+                    self.dunst.show(ui, &self.search, DunstAppearance::reload);
                     let root = editor.form().root().clone();
                     self.section(ui, editor, &root, &mut edits);
                 });
