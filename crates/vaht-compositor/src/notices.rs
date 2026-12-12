@@ -36,9 +36,6 @@ const LEVEL_TAG: &str = "vaht-level";
 /// How long the daemon shows a notice: as long as its own rules say.
 const DAEMONS_CHOICE: i32 = -1;
 
-/// How long the daemon is asked to show a level: news only while it is new.
-const LEVEL_TIMEOUT_MILLISECONDS: i32 = 2000;
-
 /// What a notice is about: a new one replaces the last of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum NoticeKind {
@@ -72,6 +69,9 @@ pub(crate) struct Notice {
     pub(crate) body: String,
     /// A level it reports, in percent, which a daemon may draw as a bar.
     pub(crate) level: Option<u8>,
+    /// How long it stays, when that is vaht's to say; else as long as the
+    /// daemon's rules say.
+    pub(crate) shown_for: Option<Duration>,
     /// The area of the output it is about, where vaht draws it if no daemon
     /// does.
     pub(crate) bounds: Rectangle<i32, Logical>,
@@ -103,11 +103,9 @@ impl Notice {
             self.body.clone()
         };
         let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
-        let timeout = if self.level.is_some() {
-            LEVEL_TIMEOUT_MILLISECONDS
-        } else {
-            DAEMONS_CHOICE
-        };
+        let timeout = self.shown_for.map_or(DAEMONS_CHOICE, |shown_for| {
+            i32::try_from(shown_for.as_millis()).unwrap_or(i32::MAX)
+        });
         if let Some(level) = self.level {
             // A level is news only while it is new, and each replaces the
             // last, by dunst's name for that and by the older one.
@@ -328,6 +326,7 @@ mod tests {
             summary: "Screenshot saved".to_owned(),
             body: "/a & <b>".to_owned(),
             level,
+            shown_for: level.map(|_| Duration::from_secs(3)),
             bounds: Rectangle::default(),
         }
     }
@@ -366,10 +365,7 @@ mod tests {
             assert_eq!(shown[0].summary, "Screenshot saved");
             assert_eq!(shown[0].body, body);
             assert!(shown[0].hints.is_empty(), "{:?}", shown[0].hints);
-            assert_eq!(
-                (shown[0].timeout, shown[1].timeout),
-                (DAEMONS_CHOICE, LEVEL_TIMEOUT_MILLISECONDS)
-            );
+            assert_eq!((shown[0].timeout, shown[1].timeout), (DAEMONS_CHOICE, 3000));
             assert_eq!(shown[1].replaces, 1);
             assert_eq!(
                 shown[1].hints,

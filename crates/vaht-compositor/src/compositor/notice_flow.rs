@@ -9,10 +9,8 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
 use crate::notices::{Notice, NoticeKind};
 
-/// How long vaht's own drawing of a level stays.
-const LEVEL_SHOWN_FOR: Duration = Duration::from_millis(1200);
-
-/// How long vaht's own drawing of words stays: long enough to read a path.
+/// How long vaht's own drawing of a notice stays, when nothing says: long
+/// enough to read a path.
 const WORDS_SHOWN_FOR: Duration = Duration::from_secs(5);
 
 impl Compositor {
@@ -38,6 +36,7 @@ impl Compositor {
                 bindings.join("` and `")
             ),
             level: None,
+            shown_for: None,
             bounds: self.pointer_output_bounds(),
         });
     }
@@ -64,11 +63,7 @@ impl Compositor {
     /// Draws `notice` in the level indicator low on the output it is about,
     /// for a moment.
     fn draw_notice(&mut self, notice: &Notice) {
-        let shown_for = if notice.level.is_some() {
-            LEVEL_SHOWN_FOR
-        } else {
-            WORDS_SHOWN_FOR
-        };
+        let shown_for = notice.shown_for.unwrap_or(WORDS_SHOWN_FOR);
         let look = self.look_at(notice.bounds.loc.to_f64());
         self.level_indicator.announce(
             notice.line(),

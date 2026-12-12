@@ -128,6 +128,7 @@ impl Compositor {
             summary: summary.to_owned(),
             body,
             level: None,
+            shown_for: None,
             bounds,
         });
     }

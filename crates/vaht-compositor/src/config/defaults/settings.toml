@@ -290,3 +290,8 @@ files = 5
 # unset, Screenshots in $XDG_PICTURES_DIR, else in ~/Pictures. `~/` is the home
 # directory.
 # directory = "~/Pictures/Screenshots"
+
+[notices]
+# How many seconds (1 to 60) the notice of a new brightness stays. Others
+# stay as long as the notification daemon's own rules say.
+brightness_seconds = 2

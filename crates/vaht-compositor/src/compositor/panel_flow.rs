@@ -33,6 +33,7 @@ impl Compositor {
             summary: format!("Brightness {percent}%"),
             body: String::new(),
             level: Some(percent),
+            shown_for: Some(self.config.settings.notices.brightness_seconds.duration()),
             bounds,
         });
     }

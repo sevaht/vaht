@@ -12,6 +12,7 @@ mod interface;
 mod length;
 mod lock;
 mod logging;
+mod notices;
 mod taskbar;
 
 use std::collections::BTreeMap;
@@ -32,6 +33,7 @@ pub(crate) use self::interface::{FrameShown, FramesShown, InterfaceId, ScopedInt
 pub(crate) use self::length::{Length, WidthPercent};
 pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
+pub(crate) use self::notices::NoticeSettings;
 pub(crate) use self::taskbar::{
     TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WindowListScope,
 };
@@ -96,6 +98,8 @@ pub(crate) struct Settings {
     pub(crate) xwayland: XwaylandSettings,
     /// Screenshots, as the `screenshot` action takes them.
     pub(crate) screenshots: ScreenshotSettings,
+    /// How long vaht's notices stay.
+    pub(crate) notices: NoticeSettings,
     /// vaht's IPC socket.
     pub(crate) ipc: IpcSettings,
     /// How big the log file may grow, and how many are kept.
