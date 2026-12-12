@@ -576,7 +576,8 @@ My `keys`, converted (repetitive lines shortened):
 ```toml
 # Keys: modifiers Super, Alt, Ctrl, Shift joined by "+", then an xkb key name.
 # A chain is several chords separated by spaces: "Super+A Super+B".
-# "AnyModifiers+" lets other modifiers be held too.
+# "AnyModifiers+" lets other modifiers be held too. "|" lists several
+# triggers for one command: "XF86AudioPlay | Super+P".
 [keys]
 "Alt+Tab"         = { action = "next-window",     windows = { workspace = "current" } }
 "Alt+Shift+Tab"   = { action = "previous-window", windows = { workspace = "current" } }
@@ -683,6 +684,13 @@ lid-close = "exec swaylock"
   contexts come first, then these rules within each; each chord of a chain
   follows them. One chord cannot be bound both marked and not in one table.
   A key mode's end chord is exact.
+- One binding may list several triggers for its command, separated by `|`
+  (`"XF86AudioPlay | Super+P"`; the `|` key itself is `bar`): keys and
+  chains in `[keys]` and key modes, mouse triggers in `[mouse.*]`, not
+  switches. They are one command, so a `toggle` takes its turns across all
+  of them. A trigger listed twice, here or in another binding, is refused.
+  This also settles a tie:
+  `"AnyModifiers+Ctrl+X | Ctrl+Shift+X" = "exec one"`.
 - A bound key press, and its release, never reach the focused window.
 - A bound button press never reaches the window either: vaht holds the
   pointer until the button is released. A `Drag+` binding runs once the

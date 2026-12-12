@@ -541,6 +541,33 @@ mod tests {
     }
 
     #[test]
+    fn alternatives_run_one_command_and_share_its_turns() {
+        let parsed = bindings(
+            "[keys]\n\"XF86AudioPlay | Super+P|x t\" = { toggle = [\"raise\", \"lower\"] }\n\
+             [mouse.desktop]\n\"Left | Super+Right\" = \"reload\"\n",
+        )
+        .expect("valid bindings");
+        let media = KeyChord::new(Modifiers::default(), Keysym::XF86_AudioPlay);
+        let super_p = KeyChord::new(held(&["super"]), Keysym::p);
+        let KeyLookup::Bound(Command::Toggle(first)) = parsed.key(None, &[], media) else {
+            panic!("the media key is bound");
+        };
+        let KeyLookup::Bound(Command::Toggle(second)) = parsed.key(None, &[], super_p) else {
+            panic!("Super+P is bound");
+        };
+        assert_eq!(first.next(), &first.commands[0]);
+        assert_eq!(second.next(), &second.commands[1], "one toggle's turns");
+        let x = KeyChord::new(Modifiers::default(), Keysym::x);
+        assert!(matches!(parsed.key(None, &[], x), KeyLookup::Chain(_)));
+        let desktop = |names: &[&str], button| {
+            parsed.button(&[MouseContext::Desktop], held(names), button, false)
+        };
+        let left = desktop(&[], MouseButton::Left);
+        assert!(matches!(left, ButtonLookup::Bound(_)), "{left:?}");
+        assert_eq!(desktop(&["super"], MouseButton::Right), left);
+    }
+
+    #[test]
     fn a_frame_context_comes_before_window_and_double_falls_back_to_press() {
         let parsed = bindings(
             "[mouse.titlebar]\n\"Left\" = \"raise\"\n\"Drag+Left\" = \"start-moving\"\n\
@@ -574,6 +601,14 @@ mod tests {
 
     #[rstest]
     #[case::unknown_key("[keys]\n\"Super+Banana\" = \"close\"", "not an xkb key name")]
+    #[case::alternative_twice("[keys]\n\"a | A\" = \"close\"", "bound twice")]
+    #[case::alternative_bound_elsewhere(
+        "[keys]\n\"a | b\" = \"close\"\n\"b\" = \"kill\"",
+        "bound twice"
+    )]
+    #[case::empty_alternative("[keys]\n\"a |\" = \"close\"", "nothing on one side")]
+    #[case::bad_alternative("[keys]\n\"a | Banana\" = \"close\"", "not an xkb key name")]
+    #[case::button_among_keys("[keys]\n\"a | Drag+Left\" = \"close\"", "is not one")]
     #[case::unknown_modifier("[keys]\n\"Hyper+T\" = \"close\"", "is not one")]
     #[case::same_chord_twice(
         "[keys]\n\"Super+T\" = \"close\"\n\"Mod4+t\" = \"kill\"",

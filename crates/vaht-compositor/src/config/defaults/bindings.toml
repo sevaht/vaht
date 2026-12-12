@@ -8,6 +8,9 @@
 # held too ("AnyModifiers+XF86AudioPlay" plays with Shift held). A binding
 # without it wins over one with it. So for the mouse.
 #
+# Several triggers for one command are separated by "|":
+# "XF86AudioPlay | Super+P". (The "|" key itself is "bar".)
+#
 # Mouse: [mouse.<context>], where the context is desktop, titlebar, window
 # (anywhere on a window, normally with a modifier), border, taskbar,
 # window-list-entry, handle, grip-left or grip-right. A press on a frame part

@@ -33,7 +33,8 @@ impl Compositor {
             kind: NoticeKind::Binding,
             summary: format!("No binding runs for {pressed}"),
             body: format!(
-                "`{}` match it equally. Bind {pressed} itself to say which runs.",
+                "`{}` match it equally. To say which runs, add `| {pressed}` to that \
+                 binding.",
                 bindings.join("` and `")
             ),
             level: None,
