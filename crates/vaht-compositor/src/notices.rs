@@ -1,0 +1,382 @@
+//! vaht's short-lived notices, shown by the user's notification daemon.
+//!
+//! A notice goes to `org.freedesktop.Notifications` on the session bus
+//! (dunst, mako and the like), so it looks and lasts as the user's other
+//! notifications do. A daemon is not required: when none answers, the
+//! caller draws the notice itself.
+//!
+//! A new notice of a kind replaces the last of it rather than stacking.
+//! While one is being sent, only the newest of those that follow is kept, to
+//! be sent once the daemon has answered and named what it replaces.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use futures_util::stream;
+use smithay::utils::{Logical, Rectangle};
+use zbus::Variant;
+
+use crate::Compositor;
+use crate::bus::Bus;
+use crate::event_loop_handles::EventLoopHandles;
+use crate::event_source::StreamSource;
+
+/// The notification daemon's name on the bus, and its interface.
+const SERVER: &str = "org.freedesktop.Notifications";
+
+/// Where the daemon serves it.
+const SERVER_PATH: &str = "/org/freedesktop/Notifications";
+
+/// How long the daemon is waited for before vaht draws the notice itself.
+const ANSWER_WAIT: Duration = Duration::from_secs(5);
+
+/// How long the daemon shows a notice: as long as its own rules say.
+const DAEMONS_CHOICE: i32 = -1;
+
+/// What a notice is about: a new one replaces the last of its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum NoticeKind {
+    /// A screenshot saved, or not.
+    Screenshot,
+    /// The backlight's level.
+    Brightness,
+}
+
+impl NoticeKind {
+    /// Returns the name of the icon a notice of this kind has.
+    const fn icon(self) -> &'static str {
+        match self {
+            Self::Screenshot => "camera-photo",
+            Self::Brightness => "display-brightness",
+        }
+    }
+}
+
+/// Something to tell the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Notice {
+    /// What it is about.
+    pub(crate) kind: NoticeKind,
+    /// What happened, in a line.
+    pub(crate) summary: String,
+    /// More about it; may be empty.
+    pub(crate) body: String,
+    /// A level it reports, in percent, which a daemon may draw as a bar.
+    pub(crate) level: Option<u8>,
+    /// The area of the output it is about, where vaht draws it if no daemon
+    /// does.
+    pub(crate) bounds: Rectangle<i32, Logical>,
+}
+
+impl Notice {
+    /// Returns the notice in one line, as vaht draws it.
+    pub(crate) fn line(&self) -> String {
+        if self.body.is_empty() {
+            self.summary.clone()
+        } else {
+            format!("{}: {}", self.summary, self.body)
+        }
+    }
+
+    /// Sends the notice to the daemon on `bus`, in place of the one it
+    /// numbered `replaces` (0 for none), and returns its number for this one.
+    async fn deliver(&self, bus: &Bus, replaces: u32) -> zbus::Result<u32> {
+        let connection = bus.builder().method_timeout(ANSWER_WAIT).build().await?;
+        let server = zbus::Proxy::new(&connection, SERVER, SERVER_PATH, SERVER).await?;
+        let capabilities: Vec<String> = server.call("GetCapabilities", &()).await?;
+        // A daemon that reads markup in bodies would read a path's `&` too.
+        let body = if capabilities.iter().any(|name| name == "body-markup") {
+            self.body
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        } else {
+            self.body.clone()
+        };
+        let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        if let Some(level) = self.level {
+            // A level is news only while it is new, and each replaces the
+            // last, by dunst's name for that and by the older one.
+            hints.insert("value", Variant::from(i32::from(level)));
+            hints.insert("transient", Variant::from(true));
+            hints.insert("x-dunst-stack-tag", Variant::from("vaht-level"));
+            hints.insert(
+                "x-canonical-private-synchronous",
+                Variant::from("vaht-level"),
+            );
+        }
+        let actions: &[&str] = &[];
+        server
+            .call(
+                "Notify",
+                &(
+                    "vaht",
+                    replaces,
+                    self.kind.icon(),
+                    self.summary.as_str(),
+                    body.as_str(),
+                    actions,
+                    hints,
+                    DAEMONS_CHOICE,
+                ),
+            )
+            .await
+    }
+}
+
+/// What is known of the notices of one kind.
+#[derive(Debug, Default)]
+struct Sent {
+    /// The daemon's number for the last, 0 for none.
+    number: u32,
+    /// The send, held until it is answered.
+    source: Option<StreamSource<Compositor>>,
+    /// Whether the daemon has yet to answer.
+    is_waiting: bool,
+    /// The newest notice waiting for that answer.
+    next: Option<Notice>,
+}
+
+/// The notices sent to the daemon.
+#[derive(Debug)]
+pub(crate) struct Notices {
+    /// The bus the daemon is on.
+    bus: Bus,
+    /// What is known of each kind sent.
+    sent: HashMap<NoticeKind, Sent>,
+}
+
+impl Notices {
+    /// Notices for the daemon on `bus` (normally [`Bus::Session`]).
+    pub(crate) fn new(bus: Bus) -> Self {
+        Self {
+            bus,
+            sent: HashMap::new(),
+        }
+    }
+
+    /// Sends `notice`, or keeps it for when the daemon has answered the last
+    /// of its kind; [`Compositor::notice_answered`] hears how it went.
+    ///
+    /// # Errors
+    ///
+    /// Returns the notice if it cannot be sent at all.
+    pub(crate) fn send(
+        &mut self,
+        notice: Notice,
+        event_loop: EventLoopHandles<'_>,
+    ) -> Result<(), Notice> {
+        let EventLoopHandles { handle, ledger } = event_loop;
+        let sent = self.sent.entry(notice.kind).or_default();
+        if sent.is_waiting {
+            sent.next = Some(notice);
+            return Ok(());
+        }
+        let bus = self.bus.clone();
+        let replaces = sent.number;
+        let sending = notice.clone();
+        let answer = stream::once(async move {
+            let number = sending.deliver(&bus, replaces).await;
+            (sending, number)
+        });
+        let heard = StreamSource::start(handle, ledger, answer, |(notice, number), compositor| {
+            // Heard outside this callback, as it releases the source.
+            let posted = compositor
+                .mailbox
+                .post("a notice's answer", move |compositor| {
+                    compositor.notice_answered(&notice, number);
+                });
+            if !posted {
+                tracing::debug!("a notice was answered after vaht stopped");
+            }
+        });
+        match heard {
+            Ok(source) => {
+                sent.source = Some(source);
+                sent.is_waiting = true;
+                Ok(())
+            }
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "a notice cannot be sent"
+                );
+                Err(notice)
+            }
+        }
+    }
+
+    /// Takes the daemon's answer for `kind`, its number for the notice if it
+    /// showed it; returns the notice that waited for the answer.
+    pub(crate) fn answered(&mut self, kind: NoticeKind, number: Option<u32>) -> Option<Notice> {
+        let sent = self.sent.entry(kind).or_default();
+        sent.is_waiting = false;
+        sent.source = None;
+        sent.number = number.unwrap_or(0);
+        sent.next.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use zbus::OwnedVariant;
+
+    use super::*;
+    use crate::bus::PrivateBus;
+
+    /// A notification as a server was asked to show it.
+    #[derive(Debug)]
+    struct Shown {
+        /// The number it replaces.
+        replaces: u32,
+        /// Its summary.
+        summary: String,
+        /// Its body.
+        body: String,
+        /// The names of its hints, sorted.
+        hints: Vec<String>,
+    }
+
+    /// A notification daemon that keeps what it is asked to show.
+    #[derive(Debug, Default)]
+    struct Daemon {
+        /// What it was asked to show.
+        shown: Arc<Mutex<Vec<Shown>>>,
+        /// Whether it says it reads markup in bodies.
+        reads_markup: bool,
+    }
+
+    #[zbus::interface(name = "org.freedesktop.Notifications")]
+    impl Daemon {
+        fn get_capabilities(&self) -> Vec<&str> {
+            if self.reads_markup {
+                vec!["body", "body-markup"]
+            } else {
+                vec!["body"]
+            }
+        }
+
+        #[expect(clippy::too_many_arguments, reason = "the protocol's arguments")]
+        #[expect(unused_variables, reason = "arguments a test does not look at")]
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "zbus hands a method's arguments over owned"
+        )]
+        fn notify(
+            &self,
+            application: &str,
+            replaces: u32,
+            icon: &str,
+            summary: &str,
+            body: &str,
+            actions: Vec<String>,
+            hints: HashMap<String, OwnedVariant>,
+            timeout: i32,
+        ) -> u32 {
+            let mut hints: Vec<String> = hints.into_keys().collect();
+            hints.sort();
+            let mut shown = self.shown.lock().expect("not poisoned");
+            shown.push(Shown {
+                replaces,
+                summary: summary.to_owned(),
+                body: body.to_owned(),
+                hints,
+            });
+            u32::try_from(shown.len()).expect("few")
+        }
+    }
+
+    /// A notice of `kind`.
+    fn notice(kind: NoticeKind, level: Option<u8>) -> Notice {
+        Notice {
+            kind,
+            summary: "Screenshot saved".to_owned(),
+            body: "/a & <b>".to_owned(),
+            level,
+            bounds: Rectangle::default(),
+        }
+    }
+
+    #[test]
+    fn a_daemon_is_told_and_markup_is_escaped_only_for_one_that_reads_it() {
+        let bus = PrivateBus::start();
+        for (reads_markup, body) in [(false, "/a & <b>"), (true, "/a &amp; &lt;b&gt;")] {
+            let daemon = Daemon {
+                reads_markup,
+                ..Daemon::default()
+            };
+            let shown = Arc::clone(&daemon.shown);
+            zbus::block_on(async {
+                let server = bus
+                    .bus()
+                    .builder()
+                    .serve_at(SERVER_PATH, daemon)
+                    .name(SERVER)
+                    .build()
+                    .await
+                    .expect("a daemon");
+                let number = notice(NoticeKind::Screenshot, None)
+                    .deliver(&bus.bus(), 7)
+                    .await
+                    .expect("shown");
+                assert_eq!(number, 1);
+                notice(NoticeKind::Brightness, Some(40))
+                    .deliver(&bus.bus(), number)
+                    .await
+                    .expect("shown");
+                server.release_name(SERVER).await.expect("released");
+            });
+            let shown = shown.lock().expect("not poisoned");
+            assert_eq!(shown[0].replaces, 7);
+            assert_eq!(shown[0].summary, "Screenshot saved");
+            assert_eq!(shown[0].body, body);
+            assert!(shown[0].hints.is_empty(), "{:?}", shown[0].hints);
+            assert_eq!(shown[1].replaces, 1);
+            assert_eq!(
+                shown[1].hints,
+                [
+                    "transient",
+                    "value",
+                    "x-canonical-private-synchronous",
+                    "x-dunst-stack-tag"
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn with_no_daemon_the_send_fails() {
+        // No bus at all: a private one would start the installed daemon.
+        let bus = Bus::At("unix:path=/nonexistent/bus".to_owned());
+        let sent = zbus::block_on(notice(NoticeKind::Screenshot, None).deliver(&bus, 0));
+        assert!(sent.is_err(), "{sent:?}");
+    }
+
+    #[test]
+    fn only_the_newest_notice_waits_for_the_daemons_answer() {
+        let mut notices = Notices::new(Bus::Session);
+        let kind = NoticeKind::Brightness;
+        notices.sent.entry(kind).or_default().is_waiting = true;
+        // What `send` does while waiting.
+        for level in [10, 20] {
+            notices.sent.entry(kind).or_default().next = Some(notice(kind, Some(level)));
+        }
+        assert_eq!(
+            notices.answered(kind, Some(3)),
+            Some(notice(kind, Some(20)))
+        );
+        assert_eq!(notices.sent[&kind].number, 3);
+        assert_eq!(notices.answered(kind, None), None);
+        assert_eq!(notices.sent[&kind].number, 0, "a failure replaces nothing");
+    }
+
+    #[test]
+    fn a_notice_in_one_line_says_its_summary_and_body() {
+        let mut told = notice(NoticeKind::Screenshot, None);
+        assert_eq!(told.line(), "Screenshot saved: /a & <b>");
+        told.body.clear();
+        assert_eq!(told.line(), "Screenshot saved");
+    }
+}

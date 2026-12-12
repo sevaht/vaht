@@ -16,6 +16,7 @@ use crate::Compositor;
 use crate::backend::{PendingCapture, Readiness};
 use crate::capture::{CaptureError, CaptureView, CapturedPointer};
 use crate::log_fields;
+use crate::notices::{Notice, NoticeKind};
 use crate::outputs::Outputs;
 use crate::scene::WindowPart;
 use crate::screenshot::{OutputShot, Screenshot, ScreenshotError, ScreenshotTarget, Shots};
@@ -51,7 +52,7 @@ impl Compositor {
             Ok(pending) => pending,
             Err(error) => {
                 tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
-                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+                self.screenshot_notice("Screenshot not saved", String::new(), bounds);
                 return;
             }
         };
@@ -88,7 +89,7 @@ impl Compositor {
             Ok(shots) => shots,
             Err(error) => {
                 tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
-                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+                self.screenshot_notice("Screenshot not saved", String::new(), bounds);
                 return;
             }
         };
@@ -113,8 +114,20 @@ impl Compositor {
             });
         if let Err(error) = spawned {
             tracing::warn!(%target, %error, "screenshot not saved");
-            self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+            self.screenshot_notice("Screenshot not saved", String::new(), bounds);
         }
+    }
+
+    /// Tells the person about a screenshot taken of the output covering
+    /// `bounds`.
+    fn screenshot_notice(&mut self, summary: &str, body: String, bounds: Rectangle<i32, Logical>) {
+        self.notify(Notice {
+            kind: NoticeKind::Screenshot,
+            summary: summary.to_owned(),
+            body,
+            level: None,
+            bounds,
+        });
     }
 
     /// Tells the person how a screenshot's saving went.
@@ -127,11 +140,11 @@ impl Compositor {
         match result {
             Ok(path) => {
                 tracing::info!(%target, path = %path.display(), "screenshot saved");
-                self.announce_level_on(format!("Saved {}", path.display()), bounds);
+                self.screenshot_notice("Screenshot saved", path.display().to_string(), bounds);
             }
             Err(error) => {
                 tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
-                self.announce_level_on("Screenshot not saved".to_owned(), bounds);
+                self.screenshot_notice("Screenshot not saved", String::new(), bounds);
             }
         }
     }

@@ -1,5 +1,5 @@
-//! The panel that shows a level (brightness, volume) low on the screen for
-//! a moment after it changes.
+//! The panel that shows a notice low on the screen for a moment, where no
+//! notification daemon shows it ([`crate::notices`]).
 
 use std::time::Duration;
 
@@ -21,9 +21,6 @@ pub(crate) struct LevelIndicator {
 }
 
 impl LevelIndicator {
-    /// How long the panel stays after a change.
-    const SHOWN_FOR: Duration = Duration::from_millis(1200);
-
     /// How far above the bottom of the screen the panel is.
     const RISE: i32 = 120;
 
@@ -33,11 +30,11 @@ impl LevelIndicator {
     }
 
     /// Shows `text` low on the output covering `bounds`, and hides it after
-    /// a moment, through `handles`.
+    /// `shown_for`, through `handles`.
     pub(crate) fn announce(
         &mut self,
         text: String,
-        bounds: Rectangle<i32, Logical>,
+        (bounds, shown_for): (Rectangle<i32, Logical>, Duration),
         style: (&Style, &mut Typesetter),
         handles: EventLoopHandles<'_>,
     ) {
@@ -49,7 +46,7 @@ impl LevelIndicator {
         match Timer::once(
             handles.handle,
             handles.ledger,
-            Self::SHOWN_FOR,
+            shown_for,
             Compositor::hide_level_indicator,
         ) {
             Ok(timer) => self.hide_timer = Some(timer),

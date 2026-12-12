@@ -8,6 +8,7 @@ use super::Compositor;
 use crate::backlight::BrightnessChange;
 use crate::config::{LookId, MenuSettings};
 use crate::event_loop_handles::EventLoopHandles;
+use crate::notices::{Notice, NoticeKind};
 use crate::outputs::Outputs;
 
 impl Compositor {
@@ -27,7 +28,13 @@ impl Compositor {
             .outputs
             .internal_panel()
             .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
-        self.announce_level_on(format!("Brightness {percent}%"), bounds);
+        self.notify(Notice {
+            kind: NoticeKind::Brightness,
+            summary: format!("Brightness {percent}%"),
+            body: String::new(),
+            level: Some(percent),
+            bounds,
+        });
     }
 
     /// Returns which look the output at `point` has, the primary output's
@@ -55,26 +62,6 @@ impl Compositor {
     /// indicator shows by default.
     pub(crate) fn pointer_output_bounds(&self) -> Rectangle<i32, Logical> {
         self.outputs.geometry_at(self.pointer_location())
-    }
-
-    /// Shows `text` in the level indicator low on the output covering
-    /// `bounds`, for a moment.
-    pub(crate) fn announce_level_on(&mut self, text: String, bounds: Rectangle<i32, Logical>) {
-        let look = self.look_at(bounds.loc.to_f64());
-        self.level_indicator.announce(
-            text,
-            bounds,
-            (self.config.looks.style(look), &mut self.typesetter),
-            EventLoopHandles::new(&self.loop_handle, &self.ledger),
-        );
-        self.schedule_render();
-    }
-
-    /// Hides the level indicator.
-    pub(crate) fn hide_level_indicator(&mut self) {
-        if self.level_indicator.hide() {
-            self.schedule_render();
-        }
     }
 
     /// Shows the tooltip for what the pointer has rested on.

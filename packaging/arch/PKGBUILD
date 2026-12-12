@@ -34,6 +34,7 @@ options=('strip' 'debug')
 # Kept, if edited, when the package is upgraded.
 backup=('etc/xdg/xdg-desktop-portal-wlr/vaht')
 optdepends=(
+  'notification-daemon: shows vaht'\''s notices, such as where a screenshot went (dunst, mako)'
   'xdg-desktop-portal-gtk: file chooser and other desktop portals'
   'grim: screenshots'
   'wl-clipboard: clipboard on the command line'
