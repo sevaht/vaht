@@ -97,7 +97,7 @@ use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
 use crate::mailbox::Mailbox;
 use crate::menu::MenuStack;
-use crate::notices::Notices;
+use crate::notifications::Notifications;
 use crate::output_memory::OutputMemory;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
@@ -154,7 +154,7 @@ mod configuration_flow;
 mod icon_flow;
 
 /// Telling the user something, by their notification daemon or vaht's drawing.
-mod notice_flow;
+mod notification_flow;
 mod panel_flow;
 
 /// The script in the configuration directory that vaht runs once when it
@@ -287,8 +287,8 @@ pub struct Compositor {
     pub(crate) level_indicator: LevelIndicator,
     /// The laptop screen's backlight.
     pub(crate) brightness: Brightness,
-    /// The notices sent to the user's notification daemon.
-    pub(crate) notices: Notices,
+    /// The notifications sent to the user's notification daemon.
+    pub(crate) notifications: Notifications,
     /// What the screens of a locked session are doing.
     pub(crate) locked_screens: LockedScreens,
     /// The run of frames that failed to draw, if one is going.
@@ -688,7 +688,7 @@ impl Compositor {
             tooltip: Tooltip::default(),
             level_indicator: LevelIndicator::default(),
             brightness: Brightness::find(Bus::System),
-            notices: Notices::new(Bus::Session),
+            notifications: Notifications::new(Bus::Session),
             render_failures: RenderFailures::default(),
             locked_screens: LockedScreens::default(),
             render_retry: None,

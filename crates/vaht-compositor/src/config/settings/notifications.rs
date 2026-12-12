@@ -1,21 +1,21 @@
-//! How long vaht's notices stay, where that is vaht's to say (02 §7).
+//! How long vaht's notifications stay, where that is vaht's to say (02 §7).
 
 use std::time::Duration;
 
-/// The notices vaht shows through the notification daemon, or draws itself
+/// The notifications vaht shows through the notification daemon, or draws itself
 /// without one.
 #[derive(
     Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
-pub(crate) struct NoticeSettings {
-    /// How many seconds the notice of a new brightness stays (1 to 60).
+pub(crate) struct NotificationSettings {
+    /// How many seconds the notification of a new brightness stays (1 to 60).
     /// Others stay as long as the notification daemon's own rules say.
     #[schemars(title = "Show brightness for (seconds)")]
     pub(crate) brightness_seconds: BrightnessSeconds,
 }
 
-/// How long a brightness notice stays: from 1 to 60 seconds.
+/// How long a brightness notification stays: from 1 to 60 seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(try_from = "u32")]
 pub(crate) struct BrightnessSeconds(u32);
@@ -73,11 +73,11 @@ mod tests {
     #[case::set("brightness_seconds = 5", Some(5))]
     #[case::none("brightness_seconds = 0", None)]
     #[case::too_long("brightness_seconds = 61", None)]
-    fn a_brightness_notice_stays_from_1_to_60_seconds(
+    fn a_brightness_notification_stays_from_1_to_60_seconds(
         #[case] text: &str,
         #[case] seconds: Option<u64>,
     ) {
-        let read = toml::from_str::<NoticeSettings>(text).ok();
+        let read = toml::from_str::<NotificationSettings>(text).ok();
         assert_eq!(
             read.map(|settings| settings.brightness_seconds.duration()),
             seconds.map(Duration::from_secs)

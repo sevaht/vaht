@@ -7,18 +7,18 @@ use crate::Compositor;
 use crate::config::Ambiguity;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
-use crate::notices::{Notice, NoticeKind};
+use crate::notifications::{Notification, NotificationKind};
 
-/// How long vaht's own drawing of a notice stays, when nothing says: long
+/// How long vaht's own drawing of a notification stays, when nothing says: long
 /// enough to read a path.
 const WORDS_SHOWN_FOR: Duration = Duration::from_secs(5);
 
 impl Compositor {
-    /// Tells the user `notice`.
-    pub(crate) fn notify(&mut self, notice: Notice) {
+    /// Tells the user `notification`.
+    pub(crate) fn notify(&mut self, notification: Notification) {
         let handles = EventLoopHandles::new(&self.loop_handle, &self.ledger);
-        if let Err(notice) = self.notices.send(notice, handles) {
-            self.draw_notice(&notice);
+        if let Err(notification) = self.notifications.send(notification, handles) {
+            self.draw_notification(&notification);
         }
     }
 
@@ -27,8 +27,8 @@ impl Compositor {
     pub(crate) fn report_ambiguity(&mut self, ambiguity: &Ambiguity) {
         let Ambiguity { pressed, bindings } = ambiguity;
         tracing::debug!(%pressed, ?bindings, "bindings tie for a press; none runs");
-        self.notify(Notice {
-            kind: NoticeKind::Binding,
+        self.notify(Notification {
+            kind: NotificationKind::Binding,
             summary: format!("No binding runs for {pressed}"),
             body: format!(
                 "`{}` match it equally. To say which runs, add `| {pressed}` to that \
@@ -41,33 +41,37 @@ impl Compositor {
         });
     }
 
-    /// Takes the daemon's answer to `notice`: its number for it, or why it
+    /// Takes the daemon's answer to `notification`: its number for it, or why it
     /// did not show it, in which case vaht draws it.
-    pub(crate) fn notice_answered(&mut self, notice: &Notice, number: zbus::Result<u32>) {
+    pub(crate) fn notification_answered(
+        &mut self,
+        notification: &Notification,
+        number: zbus::Result<u32>,
+    ) {
         let number = match number {
             Ok(number) => Some(number),
             Err(error) => {
                 tracing::debug!(
                     error = log_fields::error_chain(&error),
-                    "no notification daemon showed a notice; vaht draws it"
+                    "no notification daemon showed a notification; vaht draws it"
                 );
-                self.draw_notice(notice);
+                self.draw_notification(notification);
                 None
             }
         };
-        if let Some(next) = self.notices.answered(notice.kind, number) {
+        if let Some(next) = self.notifications.answered(notification.kind, number) {
             self.notify(next);
         }
     }
 
-    /// Draws `notice` in the level indicator low on the output it is about,
+    /// Draws `notification` in the level indicator low on the output it is about,
     /// for a moment.
-    fn draw_notice(&mut self, notice: &Notice) {
-        let shown_for = notice.shown_for.unwrap_or(WORDS_SHOWN_FOR);
-        let look = self.look_at(notice.bounds.loc.to_f64());
+    fn draw_notification(&mut self, notification: &Notification) {
+        let shown_for = notification.shown_for.unwrap_or(WORDS_SHOWN_FOR);
+        let look = self.look_at(notification.bounds.loc.to_f64());
         self.level_indicator.announce(
-            notice.line(),
-            (notice.bounds, shown_for),
+            notification.line(),
+            (notification.bounds, shown_for),
             (self.config.looks.style(look), &mut self.typesetter),
             EventLoopHandles::new(&self.loop_handle, &self.ledger),
         );

@@ -291,7 +291,7 @@ files = 5
 # directory.
 # directory = "~/Pictures/Screenshots"
 
-[notices]
-# How many seconds (1 to 60) the notice of a new brightness stays. Others
+[notifications]
+# How many seconds (1 to 60) the notification of a new brightness stays. Others
 # stay as long as the notification daemon's own rules say.
 brightness_seconds = 2

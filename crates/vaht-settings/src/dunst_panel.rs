@@ -34,7 +34,7 @@ impl DunstPanel {
         if !Self::SEARCHED.contains(&search.trim().to_lowercase()) {
             return;
         }
-        ui.heading("Notifications");
+        ui.heading("Notification appearance");
         let is_installed = appearance.is_installed();
         let label = if is_installed {
             "Remove vaht's dunst appearance"

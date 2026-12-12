@@ -8,7 +8,7 @@ use super::Compositor;
 use crate::backlight::BrightnessChange;
 use crate::config::{LookId, MenuSettings};
 use crate::event_loop_handles::EventLoopHandles;
-use crate::notices::{Notice, NoticeKind};
+use crate::notifications::{Notification, NotificationKind};
 use crate::outputs::Outputs;
 
 impl Compositor {
@@ -28,12 +28,18 @@ impl Compositor {
             .outputs
             .internal_panel()
             .map_or_else(|| self.outputs.primary_geometry(), Outputs::geometry);
-        self.notify(Notice {
-            kind: NoticeKind::Brightness,
+        self.notify(Notification {
+            kind: NotificationKind::Brightness,
             summary: format!("Brightness {percent}%"),
             body: String::new(),
             level: Some(percent),
-            shown_for: Some(self.config.settings.notices.brightness_seconds.duration()),
+            shown_for: Some(
+                self.config
+                    .settings
+                    .notifications
+                    .brightness_seconds
+                    .duration(),
+            ),
             bounds,
         });
     }

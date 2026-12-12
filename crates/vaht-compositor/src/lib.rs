@@ -55,7 +55,7 @@ mod log_filter;
 mod log_rotation;
 mod mailbox;
 mod menu;
-mod notices;
+mod notifications;
 mod output_management;
 mod output_memory;
 mod output_power;

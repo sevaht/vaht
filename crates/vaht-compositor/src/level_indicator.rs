@@ -1,5 +1,5 @@
-//! The panel that shows a notice low on the screen for a moment, where no
-//! notification daemon shows it ([`crate::notices`]).
+//! The panel that shows a notification low on the screen for a moment, where no
+//! notification daemon shows it ([`crate::notifications`]).
 
 use std::time::Duration;
 

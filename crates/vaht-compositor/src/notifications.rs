@@ -1,11 +1,11 @@
-//! vaht's short-lived notices, shown by the user's notification daemon.
+//! vaht's short-lived notifications, shown by the user's notification daemon.
 //!
-//! A notice goes to `org.freedesktop.Notifications` on the session bus
+//! A notification goes to `org.freedesktop.Notifications` on the session bus
 //! (dunst, mako and the like), so it looks and lasts as the user's other
 //! notifications do. A daemon is not required: when none answers, the
-//! caller draws the notice itself.
+//! caller draws the notification itself.
 //!
-//! A new notice of a kind replaces the last of it rather than stacking.
+//! A new notification of a kind replaces the last of it rather than stacking.
 //! While one is being sent, only the newest of those that follow is kept, to
 //! be sent once the daemon has answered and named what it replaces.
 
@@ -27,18 +27,18 @@ const SERVER: &str = "org.freedesktop.Notifications";
 /// Where the daemon serves it.
 const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 
-/// How long the daemon is waited for before vaht draws the notice itself.
+/// How long the daemon is waited for before vaht draws the notification itself.
 const ANSWER_WAIT: Duration = Duration::from_secs(5);
 
 /// The name by which each level a daemon shows replaces the last.
 const LEVEL_TAG: &str = "vaht-level";
 
-/// How long the daemon shows a notice: as long as its own rules say.
+/// How long the daemon shows a notification: as long as its own rules say.
 const DAEMONS_CHOICE: i32 = -1;
 
-/// What a notice is about: a new one replaces the last of its kind.
+/// What a notification is about: a new one replaces the last of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum NoticeKind {
+pub(crate) enum NotificationKind {
     /// A screenshot saved, or not.
     Screenshot,
     /// The backlight's level.
@@ -47,8 +47,8 @@ pub(crate) enum NoticeKind {
     Binding,
 }
 
-impl NoticeKind {
-    /// Returns the name of the icon a notice of this kind has.
+impl NotificationKind {
+    /// Returns the name of the icon a notification of this kind has.
     const fn icon(self) -> &'static str {
         match self {
             Self::Screenshot => "camera-photo",
@@ -60,9 +60,9 @@ impl NoticeKind {
 
 /// Something to tell the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Notice {
+pub(crate) struct Notification {
     /// What it is about.
-    pub(crate) kind: NoticeKind,
+    pub(crate) kind: NotificationKind,
     /// What happened, in a line.
     pub(crate) summary: String,
     /// More about it; may be empty.
@@ -77,8 +77,8 @@ pub(crate) struct Notice {
     pub(crate) bounds: Rectangle<i32, Logical>,
 }
 
-impl Notice {
-    /// Returns the notice in one line, as vaht draws it.
+impl Notification {
+    /// Returns the notification in one line, as vaht draws it.
     pub(crate) fn line(&self) -> String {
         if self.body.is_empty() {
             self.summary.clone()
@@ -87,7 +87,7 @@ impl Notice {
         }
     }
 
-    /// Sends the notice to the daemon on `bus`, in place of the one it
+    /// Sends the notification to the daemon on `bus`, in place of the one it
     /// numbered `replaces` (0 for none), and returns its number for this one.
     async fn deliver(&self, bus: &Bus, replaces: u32) -> zbus::Result<u32> {
         let connection = bus.builder().method_timeout(ANSWER_WAIT).build().await?;
@@ -133,7 +133,7 @@ impl Notice {
     }
 }
 
-/// What is known of the notices of one kind: which of them to send, and in
+/// What is known of the notifications of one kind: which of them to send, and in
 /// place of which.
 #[derive(Debug, Default)]
 struct Sent {
@@ -141,44 +141,44 @@ struct Sent {
     number: u32,
     /// Whether the daemon has yet to answer.
     is_waiting: bool,
-    /// The newest notice waiting for that answer.
-    next: Option<Notice>,
+    /// The newest notification waiting for that answer.
+    next: Option<Notification>,
 }
 
 impl Sent {
-    /// Returns `notice` with the number it replaces if it is to be sent now;
+    /// Returns `notification` with the number it replaces if it is to be sent now;
     /// else keeps it until the daemon has answered.
-    fn offer(&mut self, notice: Notice) -> Option<(Notice, u32)> {
+    fn offer(&mut self, notification: Notification) -> Option<(Notification, u32)> {
         if self.is_waiting {
-            self.next = Some(notice);
+            self.next = Some(notification);
             return None;
         }
         self.is_waiting = true;
-        Some((notice, self.number))
+        Some((notification, self.number))
     }
 
-    /// Takes the daemon's answer, its number for the notice if it showed it;
-    /// returns the notice that waited for it.
-    fn answered(&mut self, number: Option<u32>) -> Option<Notice> {
+    /// Takes the daemon's answer, its number for the notification if it showed it;
+    /// returns the notification that waited for it.
+    fn answered(&mut self, number: Option<u32>) -> Option<Notification> {
         self.is_waiting = false;
         self.number = number.unwrap_or(0);
         self.next.take()
     }
 }
 
-/// The notices sent to the daemon.
+/// The notifications sent to the daemon.
 #[derive(Debug)]
-pub(crate) struct Notices {
+pub(crate) struct Notifications {
     /// The bus the daemon is on.
     bus: Bus,
     /// What is known of each kind sent.
-    sent: HashMap<NoticeKind, Sent>,
+    sent: HashMap<NotificationKind, Sent>,
     /// The send of each kind not yet answered.
-    sends: HashMap<NoticeKind, StreamSource<Compositor>>,
+    sends: HashMap<NotificationKind, StreamSource<Compositor>>,
 }
 
-impl Notices {
-    /// Notices for the daemon on `bus` (normally [`Bus::Session`]).
+impl Notifications {
+    /// Notifications for the daemon on `bus` (normally [`Bus::Session`]).
     pub(crate) fn new(bus: Bus) -> Self {
         Self {
             bus,
@@ -187,39 +187,46 @@ impl Notices {
         }
     }
 
-    /// Sends `notice`, or keeps it for when the daemon has answered the last
-    /// of its kind; [`Compositor::notice_answered`] hears how it went.
+    /// Sends `notification`, or keeps it for when the daemon has answered the last
+    /// of its kind; [`Compositor::notification_answered`] hears how it went.
     ///
     /// # Errors
     ///
-    /// Returns the notice if it cannot be sent at all.
+    /// Returns the notification if it cannot be sent at all.
     pub(crate) fn send(
         &mut self,
-        notice: Notice,
+        notification: Notification,
         event_loop: EventLoopHandles<'_>,
-    ) -> Result<(), Notice> {
+    ) -> Result<(), Notification> {
         let EventLoopHandles { handle, ledger } = event_loop;
-        let kind = notice.kind;
-        let Some((notice, replaces)) = self.sent.entry(kind).or_default().offer(notice) else {
+        let kind = notification.kind;
+        let Some((notification, replaces)) = self.sent.entry(kind).or_default().offer(notification)
+        else {
             return Ok(());
         };
         let bus = self.bus.clone();
-        let sending = notice.clone();
+        let sending = notification.clone();
         let answer = stream::once(async move {
             let number = sending.deliver(&bus, replaces).await;
             (sending, number)
         });
-        let heard = StreamSource::start(handle, ledger, answer, |(notice, number), compositor| {
-            // Heard outside this callback, as it releases the source.
-            let posted = compositor
-                .mailbox
-                .post("a notice's answer", move |compositor| {
-                    compositor.notice_answered(&notice, number);
-                });
-            if !posted {
-                tracing::debug!("a notice was answered after vaht stopped");
-            }
-        });
+        let heard = StreamSource::start(
+            handle,
+            ledger,
+            answer,
+            |(notification, number), compositor| {
+                // Heard outside this callback, as it releases the source.
+                let posted =
+                    compositor
+                        .mailbox
+                        .post("a notification's answer", move |compositor| {
+                            compositor.notification_answered(&notification, number);
+                        });
+                if !posted {
+                    tracing::debug!("a notification was answered after vaht stopped");
+                }
+            },
+        );
         match heard {
             Ok(source) => {
                 self.sends.insert(kind, source);
@@ -228,18 +235,22 @@ impl Notices {
             Err(error) => {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
-                    "a notice cannot be sent"
+                    "a notification cannot be sent"
                 );
-                // Nothing is coming: the next notice is sent at once.
+                // Nothing is coming: the next notification is sent at once.
                 self.sent.entry(kind).or_default().answered(None);
-                Err(notice)
+                Err(notification)
             }
         }
     }
 
-    /// Takes the daemon's answer for `kind`, its number for the notice if it
-    /// showed it; returns the notice that waited for the answer.
-    pub(crate) fn answered(&mut self, kind: NoticeKind, number: Option<u32>) -> Option<Notice> {
+    /// Takes the daemon's answer for `kind`, its number for the notification if it
+    /// showed it; returns the notification that waited for the answer.
+    pub(crate) fn answered(
+        &mut self,
+        kind: NotificationKind,
+        number: Option<u32>,
+    ) -> Option<Notification> {
         self.sends.remove(&kind);
         self.sent.entry(kind).or_default().answered(number)
     }
@@ -319,9 +330,9 @@ mod tests {
         }
     }
 
-    /// A notice of `kind`.
-    fn notice(kind: NoticeKind, level: Option<u8>) -> Notice {
-        Notice {
+    /// A notification of `kind`.
+    fn notification(kind: NotificationKind, level: Option<u8>) -> Notification {
+        Notification {
             kind,
             summary: "Screenshot saved".to_owned(),
             body: "/a & <b>".to_owned(),
@@ -349,12 +360,12 @@ mod tests {
                     .build()
                     .await
                     .expect("a daemon");
-                let number = notice(NoticeKind::Screenshot, None)
+                let number = notification(NotificationKind::Screenshot, None)
                     .deliver(&bus.bus(), 7)
                     .await
                     .expect("shown");
                 assert_eq!(number, 1);
-                notice(NoticeKind::Brightness, Some(40))
+                notification(NotificationKind::Brightness, Some(40))
                     .deliver(&bus.bus(), number)
                     .await
                     .expect("shown");
@@ -383,14 +394,15 @@ mod tests {
     fn with_no_daemon_the_send_fails() {
         // No bus at all: a private one would start the installed daemon.
         let bus = Bus::At("unix:path=/nonexistent/bus".to_owned());
-        let sent = zbus::block_on(notice(NoticeKind::Screenshot, None).deliver(&bus, 0));
+        let sent =
+            zbus::block_on(notification(NotificationKind::Screenshot, None).deliver(&bus, 0));
         assert!(sent.is_err(), "{sent:?}");
     }
 
     #[test]
-    fn only_the_newest_notice_waits_for_the_daemons_answer() {
+    fn only_the_newest_notification_waits_for_the_daemons_answer() {
         let mut sent = Sent::default();
-        let level = |level| notice(NoticeKind::Brightness, Some(level));
+        let level = |level| notification(NotificationKind::Brightness, Some(level));
         assert_eq!(sent.offer(level(10)), Some((level(10), 0)));
         assert_eq!(sent.offer(level(20)), None);
         assert_eq!(sent.offer(level(30)), None);
@@ -405,8 +417,8 @@ mod tests {
     }
 
     #[test]
-    fn a_notice_in_one_line_says_its_summary_and_body() {
-        let mut told = notice(NoticeKind::Screenshot, None);
+    fn a_notification_in_one_line_says_its_summary_and_body() {
+        let mut told = notification(NotificationKind::Screenshot, None);
         assert_eq!(told.line(), "Screenshot saved: /a & <b>");
         told.body.clear();
         assert_eq!(told.line(), "Screenshot saved");
