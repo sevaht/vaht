@@ -396,11 +396,11 @@ fn a_window_sent_to_another_workspace_shows_only_there() {
     let mut desktop = Desktop::with_windows(1);
     let content = desktop.content().expect("the window is shown");
 
-    desktop.type_chord(&[keys::LEFT_SUPER, keys::F2]);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::LEFT_SHIFT, keys::F2]);
     assert_eq!(desktop.content(), None, "gone from workspace 1");
-    desktop.type_chord(&[keys::LEFT_CONTROL, keys::F2]);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::F2]);
     assert_eq!(desktop.content(), Some(content), "shown on workspace 2");
-    desktop.type_chord(&[keys::LEFT_CONTROL, keys::F1]);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::F1]);
     assert_eq!(desktop.content(), None, "and not on workspace 1");
 }
 

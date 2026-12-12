@@ -622,9 +622,9 @@ My `keys`, converted (repetitive lines shortened):
 "Super+Right" = "snap-step right"
 "Super+Up"    = "snap-step up"
 "Super+Down"  = "snap-step down"
-"Ctrl+F1"       = "workspace 1"            # ... through F12
-"Super+F1"      = "send-to-workspace 1"    # ... through F12
-"Ctrl+Super+F1" = "take-to-workspace 1"    # ... through F12
+"Super+F1"       = "workspace 1"            # ... through F12
+"Super+Shift+F1" = "send-to-workspace 1"    # ... through F12
+"Ctrl+Super+F1"  = "take-to-workspace 1"    # ... through F12
 
 # Key modes: [key_modes.<name>] holds the only keys bound after
 # "key-mode <name>", until Escape (or the end chord "key-mode <name> <chord>"

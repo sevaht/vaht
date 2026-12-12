@@ -69,7 +69,7 @@ fn a_workspace_rule_opens_the_window_there() {
         None,
         "not on workspace 1"
     );
-    client.type_chord(&[keys::LEFT_CONTROL, keys::F2]);
+    client.type_chord(&[keys::LEFT_SUPER, keys::F2]);
     assert!(
         client.screenshot().bounds_of(WINDOW_COLOR).is_some(),
         "on workspace 2"
