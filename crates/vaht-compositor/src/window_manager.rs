@@ -14,6 +14,7 @@
 //! rule here is tested on its own, by unit and property tests below.
 
 mod arrange;
+mod desktop;
 mod direction;
 mod family;
 mod focus;
@@ -28,6 +29,7 @@ use smithay::utils::{Logical, Point};
 use vaht_ui::{IconStore, Typesetter, WidgetIcon};
 
 pub(crate) use self::arrange::ArrangeStyle;
+use self::desktop::ShownDesktops;
 use self::focus::Focus;
 pub(crate) use self::focus::{CycleDirection, FocusPlace};
 pub(crate) use self::output_areas::{OutputAreas, OutputTarget, WorkspaceAreas};
@@ -123,6 +125,8 @@ pub(crate) struct WindowManager {
     workspaces: Workspaces,
     /// Which window has keyboard focus, and which had it before.
     focus: Focus,
+    /// The workspaces whose desktop is shown.
+    desktops: ShownDesktops,
     /// The window a snap step down just minimized: a step up restores it
     /// while the modifiers that went down for it are held.
     snap_minimized: Option<WindowId>,
@@ -166,6 +170,7 @@ impl WindowManager {
             windows: Windows::default(),
             workspaces: Workspaces::named(settings.workspaces.names()),
             focus: Focus::default(),
+            desktops: ShownDesktops::default(),
             snap_minimized: None,
             held_titlebar: None,
             hovered_titlebar: None,
@@ -1573,6 +1578,49 @@ mod tests {
         assert_eq!(desk.manager.focused(), None);
         desk.run(&action("show-desktop"));
         assert_eq!(desk.shown().len(), windows.len());
+    }
+
+    #[test]
+    fn showing_the_desktop_again_restores_only_what_it_hid_and_its_focus() {
+        let mut desk = Desk::new();
+        let [hidden_before, focused, other] = [desk.open(), desk.open(), desk.open()];
+        desk.run_on(&action("minimize"), Some(hidden_before));
+        desk.manager.focus(Some(focused));
+        desk.run(&action("show-desktop"));
+        desk.run(&action("workspace 2"));
+        let elsewhere = desk.open();
+        desk.run(&action("workspace 1"));
+        desk.run(&action("show-desktop"));
+        let shown = desk.shown();
+        assert!(
+            shown.contains(&focused) && shown.contains(&other),
+            "{shown:?}"
+        );
+        assert!(!shown.contains(&hidden_before) && !shown.contains(&elsewhere));
+        assert_eq!(desk.manager.focused(), Some(focused));
+    }
+
+    #[test]
+    fn a_window_restored_by_hand_is_all_the_next_two_presses_move() {
+        let mut desk = Desk::new();
+        let [first, second] = [desk.open(), desk.open()];
+        desk.run(&action("show-desktop"));
+        desk.manager.activate(first);
+        desk.run(&action("show-desktop"));
+        assert_eq!(desk.shown(), []);
+        desk.run(&action("show-desktop"));
+        assert_eq!(desk.shown(), [first], "not {second:?}");
+    }
+
+    #[test]
+    fn after_a_window_is_restored_and_minimized_again_nothing_is_put_back() {
+        let mut desk = Desk::new();
+        let [first, _second] = [desk.open(), desk.open()];
+        desk.run(&action("show-desktop"));
+        desk.manager.activate(first);
+        desk.run_on(&action("minimize"), Some(first));
+        desk.run(&action("show-desktop"));
+        assert_eq!(desk.shown(), []);
     }
 
     #[test]

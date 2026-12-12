@@ -32,6 +32,10 @@ impl WindowManager {
                 tracing::debug!(window = %focused.id(), app_id = focused.app_id(), "focused");
             }
         }
+        // A window taken up again: the desktop is no longer what is wanted.
+        if window.is_some() {
+            self.desktops.forget(current);
+        }
         self.focus.set(window);
     }
 

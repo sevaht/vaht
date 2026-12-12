@@ -1,4 +1,4 @@
-//! Moving windows between workspaces and outputs, and showing the desktop.
+//! Moving windows between workspaces and outputs.
 
 use smithay::utils::{Logical, Point};
 
@@ -91,20 +91,6 @@ impl WindowManager {
                 window.place(placement, to);
             }
         });
-        self.is_redraw_needed = true;
-    }
-
-    /// Minimizes every window shown, or, when none is, restores the
-    /// minimized windows of the current workspace.
-    pub(crate) fn show_desktop(&mut self) {
-        let current = self.workspaces.current();
-        let is_desktop_shown = self.windows.shown_top_down(current).next().is_none();
-        for window in self.windows.iter_mut() {
-            if window.state().is_sticky || window.workspace() == current {
-                window.set_minimized(!is_desktop_shown);
-            }
-        }
-        self.focus_most_recent();
         self.is_redraw_needed = true;
     }
 }

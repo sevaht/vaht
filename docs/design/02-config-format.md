@@ -522,7 +522,7 @@ A command is written in one of three forms:
 | Window state | `close`, `kill`, `minimize`, `maximize [horizontal\|vertical]`, `fullscreen`, `shade`, `stick`, `pseudo-transparent` (toggles showing only the wallpaper through the window's clear parts, as the rule of that name does), `blur` (toggles whether what is behind the window is blurred where its program asks, as the rule of that name does; the window menu has it as a checkbox), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>` |
 | Window placement | `move <dx> <dy>`, `move-to <x> <y>`, `resize <dw> <dh>`, `resize-to <w> <h>`, `snap-step <direction>`, `tile <cell>`, `send-to-output next\|previous\|<n>`, `arrange <style>` |
 | Grabs | `start-moving`, `start-resizing [nearest-corner\|<corner>]` |
-| Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` |
+| Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` (minimizes the windows shown; again, restores those it minimized and the focus, unless a window there has had focus since) |
 | Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
 | Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings` |
