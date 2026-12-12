@@ -85,6 +85,9 @@ pub enum Request {
         /// The change.
         edit: ProfileEdit,
     },
+    /// How bright the backlit screen looks, if the machine has a backlight.
+    /// `brightness set <percent>`, run, changes it.
+    Brightness {},
     /// Sends the lists `events` names now, and again whenever they change,
     /// as [`Event`]s on this connection.
     Subscribe {
@@ -185,6 +188,8 @@ pub enum EventKind {
     /// The configuration: sent whenever vaht runs a new one (the files
     /// changed, a change made in place, saved or reverted).
     Config,
+    /// The backlit screen's brightness, as [`Request::Brightness`] answers.
+    Brightness,
 }
 
 /// A list a client subscribed to, sent at once and whenever it changes.
@@ -219,6 +224,11 @@ pub enum Event {
         /// each.
         problems: Vec<String>,
     },
+    /// The backlit screen's brightness.
+    Brightness {
+        /// How bright it looks, in percent; none without a backlight.
+        percent: Option<u8>,
+    },
 }
 
 impl Event {
@@ -229,6 +239,7 @@ impl Event {
             Self::Windows { windows } => Reply::Windows { windows },
             Self::Workspaces { workspaces } => Reply::Workspaces { workspaces },
             Self::Outputs { outputs, profile } => Reply::Outputs { outputs, profile },
+            Self::Brightness { percent } => Reply::Brightness { percent },
             Self::Config {
                 files, problems, ..
             } => Reply::ConfigFiles {
@@ -249,6 +260,7 @@ impl Event {
             Self::Workspaces { .. } => EventKind::Workspaces,
             Self::Outputs { .. } => EventKind::Outputs,
             Self::Config { .. } => EventKind::Config,
+            Self::Brightness { .. } => EventKind::Brightness,
         }
     }
 }
@@ -381,6 +393,11 @@ pub enum Reply {
         /// will once this is zero.
         #[serde(default)]
         background_work: u32,
+    },
+    /// The backlit screen's brightness, for [`Request::Brightness`].
+    Brightness {
+        /// How bright it looks, in percent; none without a backlight.
+        percent: Option<u8>,
     },
     /// The request was carried out.
     Done {},

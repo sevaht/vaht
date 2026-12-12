@@ -70,6 +70,7 @@ impl Commander for IpcCommander {
             Reply::Error { message } => Err(CommandError::Refused(message)),
             other @ (Reply::Version { .. }
             | Reply::Diagnostics { .. }
+            | Reply::Brightness { .. }
             | Reply::Windows { .. }
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }

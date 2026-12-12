@@ -9,6 +9,7 @@
 //! is the window for outputs, their wallpapers and their profiles.
 
 pub mod app;
+mod brightness;
 pub mod controls;
 pub mod dialog;
 pub mod entry;

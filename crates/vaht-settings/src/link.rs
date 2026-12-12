@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 
 use serde_json::Value;
-use vaht_ipc::{Client, ClientError, ConfigEdit, ConfigFile, EventKind, Reply, Request};
+use vaht_ipc::{Client, ClientError, ConfigEdit, ConfigFile, Event, EventKind, Reply, Request};
 
 /// What the window asks of vaht.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,6 +23,9 @@ pub enum Command {
     Revert,
     /// Run this command in vaht, written as a binding writes one.
     Run(String),
+    /// Make the backlit screen look this bright, in percent; changes no
+    /// setting.
+    SetBrightness(u8),
 }
 
 /// Carries out `command` in vaht: what the windows that edit the settings
@@ -40,6 +43,10 @@ pub(crate) fn carry_out(client: &mut Client, command: &Command) -> Result<(), St
         }),
         Command::Run(command) => client.request(&Request::Run {
             command: command.clone(),
+            window: None,
+        }),
+        Command::SetBrightness(percent) => client.request(&Request::Run {
+            command: format!("brightness set {percent}"),
             window: None,
         }),
     };
@@ -79,6 +86,9 @@ pub enum Update {
     Refused(String),
     /// A save went through.
     Saved,
+    /// How bright the backlit screen looks, in percent; none without a
+    /// backlight. Sent once, and whenever it changes.
+    Brightness(Option<u8>),
     /// vaht cannot be reached: the reason.
     Disconnected(String),
 }
@@ -111,17 +121,23 @@ impl VahtLink {
     pub fn connect(wake: impl Fn() + Send + Clone + 'static) -> Result<Self, ClientError> {
         let mut requests = Client::connect_from_environment()?;
         let mut events = Client::connect_from_environment()?;
-        events.subscribe(vec![EventKind::Config])?;
+        events.subscribe(vec![EventKind::Config, EventKind::Brightness])?;
         let (commands, command_queue) = mpsc::channel();
         let (update_sender, updates) = mpsc::channel();
         // A new configuration is news to follow, whoever made it.
         let reload = commands.clone();
         let hears = wake.clone();
+        let told = update_sender.clone();
         let _events = thread::Builder::new()
             .name("vaht-settings events".to_owned())
             .spawn(move || {
-                while events.next_event().is_ok() {
-                    if reload.send(Command::Reload).is_err() {
+                while let Ok(event) = events.next_event() {
+                    let is_heard = if let Event::Brightness { percent } = event {
+                        told.send(Update::Brightness(percent)).is_ok()
+                    } else {
+                        reload.send(Command::Reload).is_ok()
+                    };
+                    if !is_heard {
                         return;
                     }
                     hears();
@@ -154,6 +170,11 @@ impl VahtLink {
                 }
             }
             Err(message) => updates.push(Update::Refused(message)),
+        }
+        // The brightness is no setting: there is nothing to read again, and
+        // a slider dragged sends many.
+        if matches!(command, Command::SetBrightness(_)) {
+            return updates;
         }
         match Self::read(client, has_schema) {
             Ok(read) => updates.splice(0..0, read),

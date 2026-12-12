@@ -259,6 +259,7 @@ impl Compositor {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             Request::Diagnostics {} => self.diagnostics(),
+            Request::Brightness {} => self.ipc_event(EventKind::Brightness).into_reply(),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
                 current_look: self.config.settings.whole_look(),
@@ -295,16 +296,9 @@ impl Compositor {
             Request::Complete { line } => Reply::Completions {
                 names: complete(&line, &self.known_names()),
             },
-            Request::Windows {} => Reply::Windows {
-                windows: self.window_infos(),
-            },
-            Request::Workspaces {} => Reply::Workspaces {
-                workspaces: self.workspace_infos(),
-            },
-            Request::Outputs {} => Reply::Outputs {
-                outputs: output_infos(&self.outputs, &self.backend),
-                profile: self.outputs.profile().map(str::to_owned),
-            },
+            Request::Windows {} => self.ipc_event(EventKind::Windows).into_reply(),
+            Request::Workspaces {} => self.ipc_event(EventKind::Workspaces).into_reply(),
+            Request::Outputs {} => self.ipc_event(EventKind::Outputs).into_reply(),
             Request::LogFilter { directives, reset } => {
                 self.change_log_filter(directives.as_deref(), reset)
             }
@@ -371,6 +365,9 @@ impl Compositor {
             EventKind::Outputs => Event::Outputs {
                 outputs: output_infos(&self.outputs, &self.backend),
                 profile: self.outputs.profile().map(str::to_owned),
+            },
+            EventKind::Brightness => Event::Brightness {
+                percent: self.brightness.percent(),
             },
             EventKind::Config => Event::Config {
                 generation: self.config_state.generation,

@@ -13,6 +13,7 @@ use serde_json::Value;
 use vaht_ipc::{ConfigEdit, ConfigPath};
 use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 
+use crate::brightness::BrightnessControl;
 use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
 
@@ -62,6 +63,8 @@ pub struct SettingsApp<L: Link> {
     problems: Vec<String>,
     /// The names there are of each list a setting may name (`styles`).
     names: HashMap<String, Vec<String>>,
+    /// The backlit screen's brightness.
+    brightness: BrightnessControl,
 }
 
 impl SettingsApp<VahtLink> {
@@ -108,6 +111,7 @@ impl<L: Link> SettingsApp<L> {
             status: Status::Loading,
             problems: Vec::new(),
             names: HashMap::new(),
+            brightness: BrightnessControl::default(),
         }
     }
 
@@ -115,6 +119,7 @@ impl<L: Link> SettingsApp<L> {
     fn take_updates(&mut self) {
         while let Some(update) = self.link.receive() {
             match update {
+                Update::Brightness(percent) => self.brightness.follow(percent),
                 Update::Schema(schema) => match Form::from_schema(&schema) {
                     Ok(form) => self.editor = Some(SettingsEditor::new(form)),
                     Err(error) => {
@@ -440,6 +445,9 @@ impl<L: Link> SettingsApp<L> {
                         ui.label("Waiting for vaht…");
                         return;
                     };
+                    if let Some(percent) = self.brightness.show(ui, &self.search) {
+                        self.link.send(Command::SetBrightness(percent));
+                    }
                     let root = editor.form().root().clone();
                     self.section(ui, editor, &root, &mut edits);
                 });
@@ -605,7 +613,11 @@ mod tests {
             .iter()
             .filter_map(|command| match command {
                 Command::Edit(edits) => Some(edits.clone()),
-                Command::Reload | Command::Save | Command::Revert | Command::Run(_) => None,
+                Command::Reload
+                | Command::Save
+                | Command::Revert
+                | Command::Run(_)
+                | Command::SetBrightness(_) => None,
             })
             .flatten()
             .collect()
@@ -694,6 +706,23 @@ mod tests {
         let mut harness = harness_of(&mut app);
         harness.run();
         harness.get_by_label("Not changed: blur passes are from 1 to 6, not 99");
+    }
+
+    #[test]
+    fn the_brightness_slider_follows_vaht_and_sets_it() {
+        let (mut app, link) = window();
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        assert!(harness.query_by_label("Screen").is_none(), "no backlight");
+        link.to_tell
+            .borrow_mut()
+            .push_back(Update::Brightness(Some(40)));
+        harness.run();
+        harness.get_by_role(egui::accesskit::Role::Slider).focus();
+        harness.run();
+        harness.key_press(egui::Key::ArrowRight);
+        harness.run();
+        assert_eq!(link.sent.borrow().last(), Some(&Command::SetBrightness(41)));
     }
 
     #[test]

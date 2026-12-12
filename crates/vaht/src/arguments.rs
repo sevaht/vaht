@@ -355,6 +355,8 @@ pub enum EventList {
     /// The configuration: each file and whether it has changes not written,
     /// whenever vaht runs a new configuration.
     Config,
+    /// The backlit screen's brightness, in percent.
+    Brightness,
 }
 
 impl EventList {
@@ -366,6 +368,7 @@ impl EventList {
             Self::Workspaces => vaht_ipc::EventKind::Workspaces,
             Self::Outputs => vaht_ipc::EventKind::Outputs,
             Self::Config => vaht_ipc::EventKind::Config,
+            Self::Brightness => vaht_ipc::EventKind::Brightness,
         }
     }
 }

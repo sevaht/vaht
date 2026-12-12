@@ -187,6 +187,13 @@ fn readable(reply: &Reply) -> String {
             writeln!(text, "{version}").expect("writing to a String cannot fail");
         }
         Reply::Diagnostics { .. } => diagnostics_reply(&mut text, reply),
+        Reply::Brightness { percent } => {
+            let shown = percent.map_or_else(
+                || "no backlight".to_owned(),
+                |percent| format!("{percent}%"),
+            );
+            writeln!(text, "{shown}").expect("writing to a String cannot fail");
+        }
         Reply::Done {} => {}
         Reply::LogFilter { directives } => {
             writeln!(text, "{directives}").expect("writing to a String cannot fail");
@@ -432,6 +439,14 @@ mod tests {
             }],
         };
         assert_eq!(readable(&reply), "7\t*\tf-s\tkitty\t~/scm\n");
+    }
+
+    #[test]
+    fn a_brightness_prints_in_percent_or_says_there_is_no_backlight() {
+        let lit = Reply::Brightness { percent: Some(40) };
+        assert_eq!(readable(&lit), "40%\n");
+        let none = Reply::Brightness { percent: None };
+        assert_eq!(readable(&none), "no backlight\n");
     }
 
     #[test]
