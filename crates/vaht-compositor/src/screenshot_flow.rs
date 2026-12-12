@@ -5,7 +5,7 @@
 //! compositor's backend, outputs and mailbox (DESIGN.md, R-M2); the screenshot's
 //! own data and file naming are in [`crate::screenshot`].
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use jiff::ZonedDateTime;
 use smithay::backend::renderer::sync::SyncPoint;
@@ -57,9 +57,11 @@ impl Compositor {
             }
         };
         let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
-        let directory = directory.map_or_else(
-            || Self::default_screenshot_directory(&home),
-            |given| Screenshot::directory_named(given, &home),
+        let directory = Screenshot::directory(
+            directory,
+            self.config.settings.screenshots.directory.as_deref(),
+            std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from),
+            &home,
         );
         let file_name = Screenshot::file_name(&ZonedDateTime::now());
         let job = ScreenshotJob {
@@ -228,12 +230,6 @@ impl Compositor {
                 .collect::<Result<_, ShootError>>()
                 .map(Shots::Outputs),
         }
-    }
-
-    /// Returns where screenshots go unless a directory is given.
-    fn default_screenshot_directory(home: &Path) -> PathBuf {
-        let pictures = std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from);
-        Screenshot::default_directory(pictures, home)
     }
 }
 

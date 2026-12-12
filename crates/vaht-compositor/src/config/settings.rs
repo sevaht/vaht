@@ -94,6 +94,8 @@ pub(crate) struct Settings {
     pub(crate) lock: LockSettings,
     /// X11 programs.
     pub(crate) xwayland: XwaylandSettings,
+    /// Screenshots, as the `screenshot` action takes them.
+    pub(crate) screenshots: ScreenshotSettings,
     /// vaht's IPC socket.
     pub(crate) ipc: IpcSettings,
     /// How big the log file may grow, and how many are kept.
@@ -604,6 +606,19 @@ impl Default for KeyboardSettings {
             repeat_rate: Self::DEFAULT_REPEAT_RATE,
         }
     }
+}
+
+/// Screenshots, as the `screenshot` action takes them.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ScreenshotSettings {
+    /// Where they are saved, `~/` being the home directory, for a binding
+    /// that names no directory of its own. Unset, `Screenshots` in
+    /// `$XDG_PICTURES_DIR`, else in `~/Pictures`.
+    #[schemars(title = "Folder")]
+    pub(crate) directory: Option<String>,
 }
 
 /// X11 programs, through Xwayland.

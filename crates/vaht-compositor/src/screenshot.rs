@@ -332,9 +332,31 @@ impl Screenshot {
             .join(SCREENSHOT_SUBDIRECTORY)
     }
 
-    /// Returns the directory `given` names: `~/` is `home`; anything else
-    /// as it is written.
-    pub(crate) fn directory_named(given: &str, home: &Path) -> PathBuf {
+    /// Returns where a screenshot goes: the directory its `screenshot`
+    /// action `asked` for, else the one `set` in the settings, else the
+    /// default in `pictures` or `home`. An empty name says nothing.
+    pub(crate) fn directory(
+        asked: Option<&str>,
+        set: Option<&str>,
+        pictures: Option<PathBuf>,
+        home: &Path,
+    ) -> PathBuf {
+        asked
+            .into_iter()
+            .chain(set)
+            .find(|name| !name.is_empty())
+            .map_or_else(
+                || Self::default_directory(pictures, home),
+                |name| Self::directory_named(name, home),
+            )
+    }
+
+    /// Returns the directory `given` names: `~` and `~/` are `home`; anything
+    /// else as it is written.
+    fn directory_named(given: &str, home: &Path) -> PathBuf {
+        if given == "~" {
+            return home.to_path_buf();
+        }
         given
             .strip_prefix("~/")
             .map_or_else(|| PathBuf::from(given), |rest| home.join(rest))
@@ -513,6 +535,23 @@ mod tests {
             (pixel.red(), pixel.green(), pixel.blue())
         });
         assert_eq!(colors, [(255, 0, 0), (0, 0, 255)]);
+    }
+
+    #[rstest]
+    #[case::the_default(None, None, "/data/Pics/Screenshots")]
+    #[case::the_setting(None, Some("~/Shots"), "/home/u/Shots")]
+    #[case::home_itself(None, Some("~"), "/home/u")]
+    #[case::the_action_over_the_setting(Some("/tmp/a"), Some("~/Shots"), "/tmp/a")]
+    #[case::an_empty_setting_says_nothing(None, Some(""), "/data/Pics/Screenshots")]
+    fn a_screenshot_goes_where_the_action_else_the_setting_says(
+        #[case] asked: Option<&str>,
+        #[case] set: Option<&str>,
+        #[case] directory: &str,
+    ) {
+        assert_eq!(
+            Screenshot::directory(asked, set, Some("/data/Pics".into()), Path::new("/home/u")),
+            PathBuf::from(directory)
+        );
     }
 
     #[test]

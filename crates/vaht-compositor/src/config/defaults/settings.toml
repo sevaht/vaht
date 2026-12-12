@@ -284,3 +284,9 @@ files = 5
 # at start, at each rotation and hourly; unset, they are kept until
 # rotation drops them. vaht.log itself is never deleted.
 # delete_after_days = 14
+
+[screenshots]
+# Where the `screenshot` action saves, for a binding that names no directory:
+# unset, Screenshots in $XDG_PICTURES_DIR, else in ~/Pictures. `~/` is the home
+# directory.
+# directory = "~/Pictures/Screenshots"
