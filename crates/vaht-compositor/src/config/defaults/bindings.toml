@@ -42,6 +42,7 @@
 "Super+Right" = "snap-step right"
 "Super+Up" = "snap-step up"
 "Super+Down" = "snap-step down"
+"Super+D" = "show-desktop"
 "Ctrl+Alt+Left" = "workspace previous"
 "Ctrl+Alt+Right" = "workspace next"
 "Super+Prior" = "workspace previous"

@@ -582,7 +582,7 @@ My `keys`, converted (repetitive lines shortened):
 "Alt+Tab"         = { action = "next-window",     windows = { workspace = "current" } }
 "Alt+Shift+Tab"   = { action = "previous-window", windows = { workspace = "current" } }
 "Super+R"         = "run-dialog"
-"Super+D"         = "exec discord"
+"Super+D"         = "show-desktop"
 "Super+T"         = "exec kitty"
 "Super+B"         = "exec brave"
 "Super+S"         = "exec spotify-launcher"
