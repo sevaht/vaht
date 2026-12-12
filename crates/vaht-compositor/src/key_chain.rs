@@ -15,7 +15,9 @@
 
 use std::time::{Duration, Instant};
 
-use crate::config::{Bindings, Command, KeyChord, KeyLookup, KeyModeSwitch};
+use crate::config::{
+    Ambiguity, Bindings, ChordPattern, Command, KeyChord, KeyLookup, KeyModeSwitch,
+};
 
 /// What a chord pressed does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub(crate) enum ChordOutcome {
     Run(Command),
     /// It is vaht's, running nothing yet: a chain goes on, or ends.
     Taken,
+    /// It is vaht's, running nothing: bindings tie for it.
+    Ambiguous(Ambiguity),
     /// It is the focused window's.
     Pass,
 }
@@ -31,8 +35,9 @@ pub(crate) enum ChordOutcome {
 /// The chords pressed toward a chain, and the key mode.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct KeyChain {
-    /// The chords of the chain pressed so far, none outside one.
-    pressed: Vec<KeyChord>,
+    /// What matched the chords of the chain pressed so far, none outside
+    /// one.
+    pressed: Vec<ChordPattern>,
     /// When the last of them was pressed.
     last_press: Option<Instant>,
     /// The key mode, if not `[keys]`'s.
@@ -65,18 +70,22 @@ impl KeyChain {
             self.give_up();
             return ChordOutcome::Taken;
         }
-        self.pressed.push(chord);
-        match bindings.key(self.mode(), &self.pressed) {
+        match bindings.key(self.mode(), &self.pressed, chord) {
             KeyLookup::Bound(command) => {
                 self.give_up();
                 ChordOutcome::Run(command.clone())
             }
-            KeyLookup::Chain => {
+            KeyLookup::Chain(pattern) => {
+                self.pressed.push(pattern);
                 self.last_press = Some(now);
                 ChordOutcome::Taken
             }
+            KeyLookup::Ambiguous(ambiguity) => {
+                self.give_up();
+                ChordOutcome::Ambiguous(ambiguity)
+            }
             KeyLookup::Unbound => {
-                let was_in_chain = self.pressed.len() > 1;
+                let was_in_chain = !self.pressed.is_empty();
                 self.give_up();
                 if !was_in_chain && self.mode.as_ref().is_some_and(|mode| mode.end == chord) {
                     tracing::info!("key mode ended");

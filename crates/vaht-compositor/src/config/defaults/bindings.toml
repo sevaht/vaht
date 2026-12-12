@@ -3,7 +3,10 @@
 #     vaht config check --print-defaults
 #
 # Keys: modifiers (Super, Ctrl, Alt, Shift) joined by "+", then an xkb key
-# name, such as "Super+T" or "XF86AudioMute".
+# name, such as "Super+T" or "XF86AudioMute". A binding needs exactly the
+# modifiers it names, unless it begins "AnyModifiers+": then others may be
+# held too ("AnyModifiers+XF86AudioPlay" plays with Shift held). A binding
+# without it wins over one with it. So for the mouse.
 #
 # Mouse: [mouse.<context>], where the context is desktop, titlebar, window
 # (anywhere on a window, normally with a modifier), border, taskbar,

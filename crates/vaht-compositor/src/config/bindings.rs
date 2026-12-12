@@ -18,11 +18,14 @@
 //!
 //! A key chord is modifiers joined by `+`, then an xkb key name; a chain
 //! is chords separated by spaces ([`key_table`]). A mouse
-//! trigger is modifiers, optionally `Double` or `Drag`, then a button. The
+//! trigger is modifiers, optionally `Double` or `Drag`, then a button. Either
+//! takes exactly the modifiers it names, unless it says `AnyModifiers`
+//! ([`matching`]). The
 //! file replaces the built-in bindings as a whole, as Fluxbox's `keys` file
 //! does, so what it says is everything that is bound.
 
 mod key_table;
+mod matching;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -41,6 +44,20 @@ use crate::window_manager::{FramePart, GripSide};
 
 pub(crate) use self::key_table::KeyLookup;
 use self::key_table::KeyTable;
+pub(crate) use self::matching::Ambiguity;
+use self::matching::Match;
+use self::matching::ModifierRule;
+
+/// What a mouse button press is bound to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ButtonLookup<'bindings> {
+    /// These.
+    Bound(ButtonBindings<'bindings>),
+    /// Nothing runs, but the press is taken: bindings tie for it.
+    Ambiguous(Ambiguity),
+    /// Nothing.
+    Unbound,
+}
 
 /// Every binding.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -125,12 +142,18 @@ impl Bindings {
         std::iter::once(KeyModeSwitch::DEFAULT).chain(self.key_modes.keys().map(String::as_str))
     }
 
-    /// Returns what `pressed`, chords pressed in turn, is bound to in the
-    /// key mode `mode` (`[keys]` if none, or if there is no such mode).
-    pub(crate) fn key(&self, mode: Option<&str>, pressed: &[KeyChord]) -> KeyLookup<'_> {
+    /// Returns what `chord` is bound to after the chords of a chain that
+    /// `before` matched, in the key mode `mode` (`[keys]` if none, or if
+    /// there is no such mode).
+    pub(crate) fn key(
+        &self,
+        mode: Option<&str>,
+        before: &[ChordPattern],
+        chord: KeyChord,
+    ) -> KeyLookup<'_> {
         mode.and_then(|mode| self.key_modes.get(mode))
             .unwrap_or(&self.keys)
-            .lookup(pressed)
+            .lookup(before, chord)
     }
 
     /// Reads `[key_modes]`, refusing a mode named as `[keys]` is.
@@ -159,10 +182,17 @@ impl Bindings {
         target: Option<&PointerTarget>,
         modifiers: Modifiers,
         steps: f64,
-    ) -> Option<&Command> {
-        let button = MouseButton::for_scroll(steps)?;
-        self.button(MouseContext::search_order(target), modifiers, button, false)?
-            .press
+    ) -> ButtonLookup<'_> {
+        let Some(button) = MouseButton::for_scroll(steps) else {
+            return ButtonLookup::Unbound;
+        };
+        match self.button(MouseContext::search_order(target), modifiers, button, false) {
+            // A wheel has no drag to hold for.
+            ButtonLookup::Bound(ButtonBindings { press: None, .. }) => ButtonLookup::Unbound,
+            found @ (ButtonLookup::Bound(_)
+            | ButtonLookup::Ambiguous(_)
+            | ButtonLookup::Unbound) => found,
+        }
     }
 
     /// Returns what pressing `button` with `modifiers` is bound to in the first of `contexts` that binds it at all.
@@ -175,28 +205,47 @@ impl Bindings {
         modifiers: Modifiers,
         button: MouseButton,
         is_double: bool,
-    ) -> Option<ButtonBindings<'_>> {
-        let trigger = |gesture| MouseTrigger {
-            modifiers,
-            gesture,
-            button,
-        };
-        contexts.iter().find_map(|context| {
-            let bindings = &self.mouse.get(context)?.0;
-            let single = bindings.get(&trigger(Gesture::Press));
-            let press = if is_double {
-                bindings.get(&trigger(Gesture::Double)).or(single)
-            } else {
-                single
+    ) -> ButtonLookup<'_> {
+        for context in contexts {
+            let Some(bindings) = self.mouse.get(context) else {
+                continue;
             };
-            let drag = bindings.get(&trigger(Gesture::Drag));
-            (press.is_some() || drag.is_some()).then_some(ButtonBindings { press, drag })
-        })
+            let find = |gesture| bindings.find(modifiers, gesture, button);
+            let press = match is_double.then(|| find(Gesture::Double)) {
+                None | Some(Match::Unbound) => find(Gesture::Press),
+                Some(double) => double,
+            };
+            let tie = |gesture, tied: Vec<MouseTrigger>| {
+                let pressed = MouseTrigger {
+                    modifiers: ModifierRule::exactly(modifiers),
+                    gesture,
+                    button,
+                };
+                ButtonLookup::Ambiguous(Ambiguity::new(&pressed, tied))
+            };
+            let press = match press {
+                Match::Bound((_, command)) => Some(command),
+                Match::Unbound => None,
+                Match::Ambiguous(tied) => {
+                    return tie(Gesture::Press, tied.iter().map(|tied| tied.0).collect());
+                }
+            };
+            let drag = match find(Gesture::Drag) {
+                Match::Bound((_, command)) => Some(command),
+                Match::Unbound => None,
+                Match::Ambiguous(tied) => {
+                    return tie(Gesture::Drag, tied.iter().map(|tied| tied.0).collect());
+                }
+            };
+            if press.is_some() || drag.is_some() {
+                return ButtonLookup::Bound(ButtonBindings { press, drag });
+            }
+        }
+        ButtonLookup::Unbound
     }
 }
 
-/// A set of modifier keys, one bit each; a binding needs exactly its set
-/// held, all others up.
+/// A set of modifier keys, one bit each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) struct Modifiers(u8);
 
@@ -276,6 +325,16 @@ impl Modifiers {
         Ok((modifiers, rest))
     }
 
+    /// Returns whether every one of `other` is among these.
+    const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// Returns how many there are.
+    const fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+
     /// Adds `other`, unless it is already there; returns whether it was new.
     const fn insert(&mut self, other: Self) -> bool {
         let is_new = self.0 & other.0 == 0;
@@ -322,10 +381,16 @@ impl KeyChord {
         self.key.is_modifier_key()
     }
 
-    /// Parses `Super+T`.
+    /// Parses `Super+T`, a chord as it is pressed.
     pub(super) fn parse(text: &str) -> Result<Self, String> {
         let (modifiers, words) = Modifiers::split_from(text)?;
-        let [key] = words.as_slice() else {
+        let key = Self::keysym(text, &words)?;
+        Ok(Self::new(modifiers, key))
+    }
+
+    /// Returns the keysym `words`, what `text` has besides modifiers, name.
+    fn keysym(text: &str, words: &[&str]) -> Result<Keysym, String> {
+        let [key] = words else {
             return Err(format!(
                 "`{text}`: modifiers are Super, Ctrl, Alt and Shift; `{}` is not one",
                 words.first().copied().unwrap_or_default()
@@ -342,7 +407,7 @@ impl KeyChord {
         if keysym == Keysym::NoSymbol {
             return Err(format!("`{key}` is not an xkb key name"));
         }
-        Ok(Self::new(modifiers, keysym))
+        Ok(keysym)
     }
 }
 
@@ -361,6 +426,35 @@ impl<'de> serde::Deserialize<'de> for KeyChord {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
         Self::parse(&text).map_err(de::Error::custom)
+    }
+}
+
+/// A chord as a binding writes it: the key, and the modifiers it needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ChordPattern {
+    /// The modifiers it needs.
+    rule: ModifierRule,
+    /// The key.
+    key: Keysym,
+}
+
+impl ChordPattern {
+    /// Parses `Super+T` or `AnyModifiers+XF86AudioPlay`.
+    fn parse(text: &str) -> Result<Self, String> {
+        let (rule, words) = ModifierRule::split_from(text)?;
+        let key = KeyChord::keysym(text, &words)?;
+        Ok(Self { rule, key })
+    }
+
+    /// Returns the chord that presses it with no other modifiers.
+    const fn chord(self) -> KeyChord {
+        KeyChord::new(self.rule.named, self.key)
+    }
+}
+
+impl fmt::Display for ChordPattern {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}{}", self.rule, xkb::keysym_get_name(self.key))
     }
 }
 
@@ -531,8 +625,8 @@ enum Gesture {
 /// A mouse binding's trigger, such as `Alt+Drag+Left`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct MouseTrigger {
-    /// The modifiers held.
-    modifiers: Modifiers,
+    /// The modifiers it needs.
+    modifiers: ModifierRule,
     /// How the button is used.
     gesture: Gesture,
     /// Which mouse button it is on.
@@ -542,7 +636,7 @@ struct MouseTrigger {
 impl MouseTrigger {
     /// Parses `Alt+Drag+Left`.
     fn parse(text: &str) -> Result<Self, String> {
-        let (modifiers, words) = Modifiers::split_from(text)?;
+        let (modifiers, words) = ModifierRule::split_from(text)?;
         let (button_name, gestures) = words
             .split_last()
             .ok_or_else(|| "a mouse binding needs a button".to_owned())?;
@@ -597,6 +691,24 @@ impl<'de> serde::Deserialize<'de> for MouseTrigger {
 /// The mouse bindings of one context.
 #[derive(Debug, Clone, Default)]
 struct MouseBindings(HashMap<MouseTrigger, Command>);
+
+impl MouseBindings {
+    /// Returns which trigger of `button` used as `gesture` the modifiers
+    /// `held` pick, with its command.
+    fn find(
+        &self,
+        held: Modifiers,
+        gesture: Gesture,
+        button: MouseButton,
+    ) -> Match<(MouseTrigger, &Command)> {
+        let candidates = self
+            .0
+            .iter()
+            .filter(|(trigger, _)| trigger.gesture == gesture && trigger.button == button)
+            .map(|(trigger, command)| (trigger.modifiers, (*trigger, command)));
+        ModifierRule::pick(candidates, held)
+    }
+}
 
 impl<'de> serde::Deserialize<'de> for MouseBindings {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -681,9 +793,57 @@ mod tests {
         )
         .expect("valid");
         let expected = expected.map(|text| Command::Run(Action::parse(text).expect("valid")));
+        let expected = expected.as_ref().map_or(ButtonLookup::Unbound, |command| {
+            ButtonLookup::Bound(ButtonBindings {
+                press: Some(command),
+                drag: None,
+            })
+        });
         assert_eq!(
             bindings.scroll(target.as_ref(), Modifiers::default(), steps),
-            expected.as_ref()
+            expected
+        );
+    }
+
+    #[rstest]
+    #[case::the_exact_one_in_the_first_context(&["shift"], "raise")]
+    #[case::the_marked_one_over_a_later_context(&["super"], "lower")]
+    fn a_marked_mouse_binding_takes_other_modifiers(
+        #[case] names: &[&str],
+        #[case] expected: &str,
+    ) {
+        let parsed = bindings(
+            "[mouse.titlebar]\n\"Shift+Left\" = \"raise\"\n\"AnyModifiers+Left\" = \"lower\"\n\
+             [mouse.window]\n\"Super+Left\" = \"start-moving\"\n",
+        )
+        .expect("valid");
+        let expected = Command::Run(Action::parse(expected).expect("valid"));
+        let contexts = [MouseContext::Titlebar, MouseContext::Window];
+        assert_eq!(
+            parsed.button(&contexts, held(names), MouseButton::Left, false),
+            ButtonLookup::Bound(ButtonBindings {
+                press: Some(&expected),
+                drag: None
+            })
+        );
+    }
+
+    #[test]
+    fn mouse_bindings_that_tie_run_neither() {
+        let parsed = bindings(
+            "[mouse.desktop]\n\"AnyModifiers+Shift+ScrollUp\" = \"reload\"\n\
+             \"AnyModifiers+Alt+ScrollUp\" = \"exit\"\n",
+        )
+        .expect("valid");
+        assert_eq!(
+            parsed.scroll(None, held(&["alt", "shift"]), -120.0),
+            ButtonLookup::Ambiguous(Ambiguity {
+                pressed: "Alt+Shift+ScrollUp".to_owned(),
+                bindings: vec![
+                    "AnyModifiers+Alt+ScrollUp".to_owned(),
+                    "AnyModifiers+Shift+ScrollUp".to_owned()
+                ],
+            })
         );
     }
 
@@ -694,19 +854,19 @@ mod tests {
                 .expect("valid bindings");
         let super_r = KeyChord::new(held(&["super"]), Keysym::r);
         assert_eq!(
-            parsed.key(None, &[super_r]),
+            parsed.key(None, &[], super_r),
             KeyLookup::Bound(&Command::Run(Action::Exec("fuzzel".to_owned())))
         );
         assert_eq!(super_r.to_string(), "Super+r");
         let alt_shift_tab = KeyChord::new(held(&["alt", "shift"]), Keysym::Tab);
         assert_eq!(
-            parsed.key(None, &[alt_shift_tab]),
+            parsed.key(None, &[], alt_shift_tab),
             KeyLookup::Bound(&Command::Run(Action::WindowManager(
                 WindowManagerAction::Raise
             )))
         );
         assert_eq!(
-            parsed.key(None, &[KeyChord::new(held(&["alt"]), Keysym::Tab)]),
+            parsed.key(None, &[], KeyChord::new(held(&["alt"]), Keysym::Tab)),
             KeyLookup::Unbound,
             "Alt+Tab is not Alt+Shift+Tab"
         );
@@ -721,9 +881,10 @@ mod tests {
         .expect("valid bindings");
         let contexts = [MouseContext::Titlebar, MouseContext::Window];
         let none = Modifiers::default();
-        let titlebar = parsed
-            .button(&contexts, none, MouseButton::Left, true)
-            .expect("the titlebar binds Left");
+        let ButtonLookup::Bound(titlebar) = parsed.button(&contexts, none, MouseButton::Left, true)
+        else {
+            panic!("the titlebar binds Left");
+        };
         assert_eq!(
             titlebar.press,
             Some(&Command::Run(Action::WindowManager(
@@ -731,13 +892,15 @@ mod tests {
             )))
         );
         assert_eq!(titlebar.drag, Some(&Command::Run(Action::StartMoving)));
-        let alt = parsed
-            .button(&contexts, held(&["alt"]), MouseButton::Left, false)
-            .expect("the window binds Alt+Left");
+        let ButtonLookup::Bound(alt) =
+            parsed.button(&contexts, held(&["alt"]), MouseButton::Left, false)
+        else {
+            panic!("the window binds Alt+Left");
+        };
         assert_eq!(alt.press, Some(&Command::Run(Action::StartMoving)));
         assert_eq!(
             parsed.button(&contexts, none, MouseButton::Right, false),
-            None
+            ButtonLookup::Unbound
         );
     }
 

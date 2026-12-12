@@ -3,27 +3,29 @@
 //! A binding's key is one chord (`Super+T`) or a chain of them separated
 //! by spaces (`Super+A Super+B`, Fluxbox's chained bindings): the chain
 //! runs its command once every chord of it is pressed in turn. A chain's
-//! beginning cannot be bound itself, as nothing would tell the two apart.
+//! beginning cannot be bound itself, as nothing would tell the two apart,
+//! and one chord cannot be bound both with `AnyModifiers` and without.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 
 use serde::de::{self, Deserializer};
 
 use super::super::command::Command;
 use super::super::unique_map;
-use super::KeyChord;
+use super::matching::Match;
+use super::{Ambiguity, ChordPattern, KeyChord, ModifierRule};
 
 /// Chords pressed one after another.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct KeyChain(Vec<KeyChord>);
+pub(crate) struct KeyChain(Vec<ChordPattern>);
 
 impl KeyChain {
     /// Parses `Super+A Super+B`.
     fn parse(text: &str) -> Result<Self, String> {
         let chords = text
             .split_whitespace()
-            .map(KeyChord::parse)
+            .map(ChordPattern::parse)
             .collect::<Result<Vec<_>, _>>()?;
         if chords.is_empty() {
             return Err("a key binding needs a key".to_owned());
@@ -53,12 +55,15 @@ impl<'de> serde::Deserialize<'de> for KeyChain {
 }
 
 /// What the chords pressed so far are bound to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum KeyLookup<'table> {
     /// A whole binding: this runs.
     Bound(&'table Command),
-    /// The beginning of a chain: more chords are to come.
-    Chain,
+    /// The beginning of a chain, its last chord matched by this: more
+    /// chords are to come.
+    Chain(ChordPattern),
+    /// Nothing runs, but the chord is taken: bindings tie for it.
+    Ambiguous(Ambiguity),
     /// Nothing.
     Unbound,
 }
@@ -68,19 +73,41 @@ pub(crate) enum KeyLookup<'table> {
 pub(crate) struct KeyTable {
     /// Each binding.
     bindings: HashMap<KeyChain, Command>,
-    /// Every beginning of a chain bound, shorter than the chain.
-    beginnings: HashSet<Vec<KeyChord>>,
+    /// The chords that go on from each beginning of the chains bound, the
+    /// empty one among them.
+    followers: HashMap<Vec<ChordPattern>, Vec<ChordPattern>>,
 }
 
 impl KeyTable {
-    /// Returns what `pressed`, chords pressed in turn, is bound to.
-    pub(crate) fn lookup(&self, pressed: &[KeyChord]) -> KeyLookup<'_> {
-        if let Some(command) = self.bindings.get(&KeyChain(pressed.to_vec())) {
-            KeyLookup::Bound(command)
-        } else if self.beginnings.contains(pressed) {
-            KeyLookup::Chain
-        } else {
-            KeyLookup::Unbound
+    /// Returns what `chord` is bound to after the chords of a chain that
+    /// `before` matched.
+    pub(crate) fn lookup(&self, before: &[ChordPattern], chord: KeyChord) -> KeyLookup<'_> {
+        let candidates = self
+            .followers
+            .get(before)
+            .into_iter()
+            .flatten()
+            .filter(|pattern| pattern.key == chord.key)
+            .map(|pattern| (pattern.rule, *pattern));
+        let chain = |last| KeyChain([before, &[last]].concat());
+        match ModifierRule::pick(candidates, chord.modifiers) {
+            Match::Unbound => KeyLookup::Unbound,
+            Match::Ambiguous(tied) => {
+                let pressed: Vec<String> = before
+                    .iter()
+                    .map(|pattern| pattern.chord())
+                    .chain([chord])
+                    .map(|chord| chord.to_string())
+                    .collect();
+                KeyLookup::Ambiguous(Ambiguity::new(
+                    &pressed.join(" "),
+                    tied.into_iter().map(chain),
+                ))
+            }
+            Match::Bound(pattern) => self
+                .bindings
+                .get(&chain(pattern))
+                .map_or(KeyLookup::Chain(pattern), KeyLookup::Bound),
         }
     }
 
@@ -90,27 +117,39 @@ impl KeyTable {
     }
 
     /// Builds the table of `bindings`, refusing a chain whose beginning is
-    /// bound too, or a chain that repeats.
+    /// bound too, a chain that repeats, or a chord bound both with
+    /// `AnyModifiers` and without.
     fn new(bindings: HashMap<KeyChain, Command>) -> Result<Self, String> {
-        let mut beginnings = HashSet::new();
+        let mut followers = HashMap::<Vec<ChordPattern>, Vec<ChordPattern>>::new();
         for (chain, command) in &bindings {
             if chain.0.len() > 1 && command.repeats() {
                 return Err(format!("`{chain}`: a chain of keys cannot repeat"));
             }
-            for length in 1..chain.0.len() {
+            for (length, &next) in chain.0.iter().enumerate() {
                 let beginning = &chain.0[..length];
-                if bindings.contains_key(&KeyChain(beginning.to_vec())) {
+                if length > 0 && bindings.contains_key(&KeyChain(beginning.to_vec())) {
                     return Err(format!(
                         "`{}` is bound, so it cannot begin `{chain}`",
                         KeyChain(beginning.to_vec())
                     ));
                 }
-                beginnings.insert(beginning.to_vec());
+                let known = followers.entry(beginning.to_vec()).or_default();
+                if known.contains(&next) {
+                    continue;
+                }
+                if known.iter().any(|other| other.chord() == next.chord()) {
+                    return Err(format!(
+                        "`{}` is bound both with {} and without",
+                        next.chord(),
+                        ModifierRule::ANY_WORD
+                    ));
+                }
+                known.push(next);
             }
         }
         Ok(Self {
             bindings,
-            beginnings,
+            followers,
         })
     }
 }
@@ -124,6 +163,7 @@ impl<'de> serde::Deserialize<'de> for KeyTable {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
     use smithay::input::keyboard::Keysym;
 
     use super::super::Modifiers;
@@ -140,28 +180,116 @@ mod tests {
         KeyChord::new(Modifiers::named("Super").expect("a modifier"), key)
     }
 
+    /// Returns what `chords`, pressed in turn, are bound to.
+    fn pressed<'table>(table: &'table KeyTable, chords: &[KeyChord]) -> KeyLookup<'table> {
+        let mut before = Vec::new();
+        let mut found = KeyLookup::Unbound;
+        for &chord in chords {
+            found = table.lookup(&before, chord);
+            if let KeyLookup::Chain(pattern) = found {
+                before.push(pattern);
+            }
+        }
+        found
+    }
+
+    /// `key` pressed with the modifiers `names` held.
+    fn with(names: &[&str], key: Keysym) -> KeyChord {
+        let mut held = Modifiers::default();
+        for name in names {
+            held.insert(Modifiers::named(name).expect("a modifier"));
+        }
+        KeyChord::new(held, key)
+    }
+
+    /// The command `text`.
+    fn runs(text: &str) -> Command {
+        Command::Run(Action::parse(text).expect("valid"))
+    }
+
     #[test]
     fn a_chain_runs_once_every_chord_is_pressed() {
         let parsed =
             table("\"Super+X Super+T\" = \"exec kitty\"\n\"Super+R\" = \"reload\"").expect("valid");
-        assert_eq!(parsed.lookup(&[with_super(Keysym::x)]), KeyLookup::Chain);
+        let x = with_super(Keysym::x);
+        assert!(matches!(pressed(&parsed, &[x]), KeyLookup::Chain(_)));
         assert_eq!(
-            parsed.lookup(&[with_super(Keysym::x), with_super(Keysym::t)]),
-            KeyLookup::Bound(&Command::Run(Action::Exec("kitty".to_owned())))
+            pressed(&parsed, &[x, with_super(Keysym::t)]),
+            KeyLookup::Bound(&runs("exec kitty"))
         );
         assert_eq!(
-            parsed.lookup(&[with_super(Keysym::x), with_super(Keysym::r)]),
+            pressed(&parsed, &[x, with_super(Keysym::r)]),
             KeyLookup::Unbound,
             "a binding of its own is not part of the chain"
         );
         assert_eq!(
-            parsed.lookup(&[with_super(Keysym::r)]),
-            KeyLookup::Bound(&Command::Run(Action::Reload))
+            pressed(&parsed, &[with_super(Keysym::r)]),
+            KeyLookup::Bound(&runs("reload"))
         );
         assert_eq!(
-            parsed.lookup(&[KeyChord::new(Modifiers::default(), Keysym::x)]),
+            pressed(&parsed, &[with(&[], Keysym::x)]),
             KeyLookup::Unbound
         );
+    }
+
+    #[rstest]
+    #[case::nothing_held(&[], "exec loose")]
+    #[case::the_exact_one(&["Shift"], "exec exact")]
+    #[case::another(&["Ctrl"], "exec loose")]
+    #[case::the_exact_one_and_more(&["Shift", "Ctrl"], "exec loose")]
+    #[case::the_more_specific(&["Super"], "exec super")]
+    fn a_marked_binding_takes_what_no_exact_one_does(
+        #[case] held: &[&str],
+        #[case] expected: &str,
+    ) {
+        let parsed = table(
+            "\"AnyModifiers+X\" = \"exec loose\"\n\"Shift+X\" = \"exec exact\"\n\
+             \"AnyModifiers+Super+X\" = \"exec super\"\n",
+        )
+        .expect("valid");
+        assert_eq!(
+            pressed(&parsed, &[with(held, Keysym::x)]),
+            KeyLookup::Bound(&runs(expected))
+        );
+    }
+
+    #[test]
+    fn two_marked_bindings_naming_as_many_modifiers_tie() {
+        let parsed =
+            table("\"AnyModifiers+Shift+X\" = \"reload\"\n\"anymodifiers+Ctrl+X\" = \"exit\"\n")
+                .expect("valid");
+        assert_eq!(
+            pressed(&parsed, &[with(&["Ctrl", "Shift"], Keysym::x)]),
+            KeyLookup::Ambiguous(Ambiguity {
+                pressed: "Ctrl+Shift+x".to_owned(),
+                bindings: vec![
+                    "AnyModifiers+Ctrl+x".to_owned(),
+                    "AnyModifiers+Shift+x".to_owned()
+                ],
+            })
+        );
+        assert_eq!(
+            pressed(&parsed, &[with(&[], Keysym::x)]),
+            KeyLookup::Unbound
+        );
+    }
+
+    #[test]
+    fn a_chains_chords_are_each_matched_alike() {
+        let parsed = table("\"AnyModifiers+Super+X AnyModifiers+T\" = \"exit\"").expect("valid");
+        let chords = [
+            with(&["Super", "Shift"], Keysym::x),
+            with(&["Ctrl"], Keysym::t),
+        ];
+        assert_eq!(pressed(&parsed, &chords), KeyLookup::Bound(&runs("exit")));
+    }
+
+    #[rstest]
+    #[case::one_chord("\"X\" = \"exit\"\n\"AnyModifiers+X\" = \"reload\"")]
+    #[case::a_chains_beginning("\"X T\" = \"exit\"\n\"AnyModifiers+X R\" = \"reload\"")]
+    fn a_chord_marked_and_not_is_refused(#[case] text: &str) {
+        let error = table(text).expect_err("both ways");
+        assert!(error.contains("with AnyModifiers and without"), "{error}");
     }
 
     #[test]

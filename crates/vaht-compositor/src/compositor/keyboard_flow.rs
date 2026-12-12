@@ -72,6 +72,7 @@ impl Compositor {
         );
         match bound {
             Some(Some(KeyPress::Binding(command))) => self.run_key_binding(keycode, command),
+            Some(Some(KeyPress::Ambiguous(ambiguity))) => self.report_ambiguity(&ambiguity),
             Some(Some(KeyPress::Menu(key))) => {
                 let snapshot = self.menus.snapshot();
                 let style = (&self.config.looks, &mut self.typesetter);
@@ -125,12 +126,7 @@ impl Compositor {
             .raw_latin_sym_or_raw_current_sym()
             .map(|key| KeyChord::new(held, key));
         let press = (state, Instant::now());
-        match self.input.key(keycode, press, chord, &self.config.bindings) {
-            FilterResult::Forward => FilterResult::Forward,
-            FilterResult::Intercept(command) => {
-                FilterResult::Intercept(command.map(KeyPress::Binding))
-            }
-        }
+        self.input.key(keycode, press, chord, &self.config.bindings)
     }
 
     /// Runs a bound key's `command` for the focused window, and starts

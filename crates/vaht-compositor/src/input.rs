@@ -20,8 +20,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use crate::Compositor;
 use crate::button_codes;
 use crate::config::{
-    Bindings, Command, Config, KeyChord, KeyModeSwitch, KeyboardSettings, Modifiers, MouseButton,
-    MouseContext,
+    Ambiguity, Bindings, ButtonLookup, Command, Config, KeyChord, KeyModeSwitch, KeyboardSettings,
+    Modifiers, MouseButton, MouseContext,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::{RepeatingTimer, Timer};
@@ -115,6 +115,8 @@ pub(crate) enum PressOutcome {
 pub(crate) enum KeyPress {
     /// Runs a key binding's command.
     Binding(Command),
+    /// Tells of bindings that tie for the key, so none runs.
+    Ambiguous(Ambiguity),
     /// Acts on the open menus.
     Menu(MenuKey),
     /// Switches to this virtual terminal (Ctrl+Alt+F1 and so on).
@@ -130,6 +132,8 @@ pub(crate) enum AfterClick {
     HoldTaskbarButton,
     /// The tray item pressed is asked for what the button means.
     AskTrayItem(TrayItemKey, TrayAction),
+    /// Bindings tie for the press: it is held from the client, and told of.
+    ReportAmbiguity(Ambiguity),
     /// The press is bound: `press` runs now, and the press is held from the
     /// client, `drag` running if the pointer moves first.
     RunBinding {
@@ -242,7 +246,7 @@ impl Input {
         (state, now): (KeyState, Instant),
         chord: Option<KeyChord>,
         bindings: &Bindings,
-    ) -> FilterResult<Option<Command>> {
+    ) -> FilterResult<Option<KeyPress>> {
         match state {
             KeyState::Pressed => {
                 self.key_repeat = None;
@@ -251,16 +255,17 @@ impl Input {
                 let Some(chord) = chord else {
                     return FilterResult::Forward;
                 };
-                let command = match self.key_chain.press(chord, now, bindings) {
+                let taken = match self.key_chain.press(chord, now, bindings) {
                     ChordOutcome::Pass => return FilterResult::Forward,
                     ChordOutcome::Taken => None,
+                    ChordOutcome::Ambiguous(ambiguity) => Some(KeyPress::Ambiguous(ambiguity)),
                     ChordOutcome::Run(command) => {
                         tracing::debug!(%chord, "key binding");
-                        Some(command)
+                        Some(KeyPress::Binding(command))
                     }
                 };
                 self.suppressed_keys.insert(keycode);
-                FilterResult::Intercept(command)
+                FilterResult::Intercept(taken)
             }
             KeyState::Released => {
                 if self
@@ -410,7 +415,7 @@ impl Input {
         let window = press.target.and_then(PointerTarget::binding_window);
         let interval = config.settings.windows.double_click_interval();
         let is_double = self.is_double_click(press.button, window, press.time, interval);
-        let bound = MouseButton::from_code(press.button).and_then(|button| {
+        let found = MouseButton::from_code(press.button).map_or(ButtonLookup::Unbound, |button| {
             config.bindings.button(
                 MouseContext::search_order(press.target),
                 press.modifiers,
@@ -418,11 +423,15 @@ impl Input {
                 is_double,
             )
         });
-        if let Some(bindings) = bound {
-            return AfterClick::RunBinding {
-                press: bindings.press.cloned().map(Box::new),
-                drag: bindings.drag.cloned().map(Box::new),
-            };
+        match found {
+            ButtonLookup::Bound(bindings) => {
+                return AfterClick::RunBinding {
+                    press: bindings.press.cloned().map(Box::new),
+                    drag: bindings.drag.cloned().map(Box::new),
+                };
+            }
+            ButtonLookup::Ambiguous(ambiguity) => return AfterClick::ReportAmbiguity(ambiguity),
+            ButtonLookup::Unbound => {}
         }
         match press.target {
             Some(PointerTarget::Window(WindowTarget::Frame { window, part })) => part

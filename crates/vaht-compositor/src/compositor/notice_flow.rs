@@ -4,9 +4,10 @@
 use std::time::Duration;
 
 use crate::Compositor;
+use crate::config::Ambiguity;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
-use crate::notices::Notice;
+use crate::notices::{Notice, NoticeKind};
 
 /// How long vaht's own drawing of a level stays.
 const LEVEL_SHOWN_FOR: Duration = Duration::from_millis(1200);
@@ -21,6 +22,23 @@ impl Compositor {
         if let Err(notice) = self.notices.send(notice, handles) {
             self.draw_notice(&notice);
         }
+    }
+
+    /// Tells the user that bindings tie for what they pressed, and how to
+    /// settle it.
+    pub(crate) fn report_ambiguity(&mut self, ambiguity: &Ambiguity) {
+        let Ambiguity { pressed, bindings } = ambiguity;
+        tracing::warn!(%pressed, ?bindings, "bindings tie for a press; none runs");
+        self.notify(Notice {
+            kind: NoticeKind::Binding,
+            summary: format!("No binding runs for {pressed}"),
+            body: format!(
+                "`{}` match it equally. Bind {pressed} itself to say which runs.",
+                bindings.join("` and `")
+            ),
+            level: None,
+            bounds: self.pointer_output_bounds(),
+        });
     }
 
     /// Takes the daemon's answer to `notice`: its number for it, or why it

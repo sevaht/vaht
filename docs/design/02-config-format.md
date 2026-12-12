@@ -576,6 +576,7 @@ My `keys`, converted (repetitive lines shortened):
 ```toml
 # Keys: modifiers Super, Alt, Ctrl, Shift joined by "+", then an xkb key name.
 # A chain is several chords separated by spaces: "Super+A Super+B".
+# "AnyModifiers+" lets other modifiers be held too.
 [keys]
 "Alt+Tab"         = { action = "next-window",     windows = { workspace = "current" } }
 "Alt+Shift+Tab"   = { action = "previous-window", windows = { workspace = "current" } }
@@ -672,6 +673,16 @@ lid-close = "exec swaylock"
 - `bindings.toml` replaces the built-in bindings as a whole, as Fluxbox's
   `keys` file does. `vaht config check --print-defaults` prints the built-in file to
   start from.
+- A binding needs exactly the modifiers it names held, so `XF86AudioPlay`
+  does nothing while Shift is. Marked `AnyModifiers+`
+  (`"AnyModifiers+XF86AudioPlay"`, `"AnyModifiers+Super+Drag+Left"`) it needs
+  those it names and takes any others too. An unmarked binding of exactly
+  what is held wins; else, of the marked ones, the one naming most. Two
+  naming as many (`AnyModifiers+Ctrl+X` and `AnyModifiers+Shift+X`, both
+  held) run neither: the press is taken and a notice names them. The mouse's
+  contexts come first, then these rules within each; each chord of a chain
+  follows them. One chord cannot be bound both marked and not in one table.
+  A key mode's end chord is exact.
 - A bound key press, and its release, never reach the focused window.
 - A bound button press never reaches the window either: vaht holds the
   pointer until the button is released. A `Drag+` binding runs once the

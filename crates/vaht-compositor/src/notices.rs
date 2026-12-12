@@ -40,6 +40,8 @@ pub(crate) enum NoticeKind {
     Screenshot,
     /// The backlight's level.
     Brightness,
+    /// A press that bindings tie for.
+    Binding,
 }
 
 impl NoticeKind {
@@ -48,6 +50,7 @@ impl NoticeKind {
         match self {
             Self::Screenshot => "camera-photo",
             Self::Brightness => "display-brightness",
+            Self::Binding => "input-keyboard",
         }
     }
 }

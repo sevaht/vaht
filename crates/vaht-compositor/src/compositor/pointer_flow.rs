@@ -11,7 +11,7 @@ use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 
 use super::Compositor;
 use crate::button_codes;
-use crate::config::{FocusModel, MenuRequest};
+use crate::config::{ButtonLookup, FocusModel, MenuRequest};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::{ExecutionContext, Press};
 use crate::grab::WindowGrab;
@@ -359,6 +359,10 @@ impl Compositor {
                     self.set_grab(WindowGrab::hold(window, drag.map(|drag| *drag), start));
                 }
             }
+            AfterClick::ReportAmbiguity(ambiguity) => {
+                self.report_ambiguity(&ambiguity);
+                self.set_grab(WindowGrab::hold(window, None, start));
+            }
             AfterClick::DragFrame(dragged, drag) => {
                 self.start_window_grab(dragged, drag, start.start, serial);
             }
@@ -397,12 +401,22 @@ impl Compositor {
             return false;
         };
         let target = self.scene().target_at(pointer.current_location());
-        let Some(command) = self
-            .config
-            .bindings
-            .scroll(target.as_ref(), self.held_modifiers(), steps)
-            .cloned()
-        else {
+        let command =
+            match self
+                .config
+                .bindings
+                .scroll(target.as_ref(), self.held_modifiers(), steps)
+            {
+                ButtonLookup::Bound(bindings) => bindings.press.cloned(),
+                ButtonLookup::Ambiguous(ambiguity) => {
+                    if notches != 0 {
+                        self.report_ambiguity(&ambiguity);
+                    }
+                    return true;
+                }
+                ButtonLookup::Unbound => None,
+            };
+        let Some(command) = command else {
             return false;
         };
         let window = target.as_ref().and_then(PointerTarget::binding_window);

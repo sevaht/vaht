@@ -41,7 +41,8 @@ use vaht_ipc::LookChoice;
 use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
-    Bindings, KeyChord, KeyLookup, Modifiers, MouseButton, MouseContext, SwitchFlip, SwitchKind,
+    Ambiguity, Bindings, ButtonLookup, ChordPattern, KeyChord, KeyLookup, Modifiers, MouseButton,
+    MouseContext, SwitchFlip, SwitchKind,
 };
 pub use self::command::ACTION_NAMES;
 pub(crate) use self::command::StyleAssignment;
