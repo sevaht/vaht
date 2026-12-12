@@ -36,6 +36,9 @@ const LEVEL_TAG: &str = "vaht-level";
 /// How long the daemon shows a notice: as long as its own rules say.
 const DAEMONS_CHOICE: i32 = -1;
 
+/// How long the daemon is asked to show a level: news only while it is new.
+const LEVEL_TIMEOUT_MILLISECONDS: i32 = 2000;
+
 /// What a notice is about: a new one replaces the last of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum NoticeKind {
@@ -100,6 +103,11 @@ impl Notice {
             self.body.clone()
         };
         let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        let timeout = if self.level.is_some() {
+            LEVEL_TIMEOUT_MILLISECONDS
+        } else {
+            DAEMONS_CHOICE
+        };
         if let Some(level) = self.level {
             // A level is news only while it is new, and each replaces the
             // last, by dunst's name for that and by the older one.
@@ -120,7 +128,7 @@ impl Notice {
                     body.as_str(),
                     actions,
                     hints,
-                    DAEMONS_CHOICE,
+                    timeout,
                 ),
             )
             .await
@@ -259,6 +267,8 @@ mod tests {
         body: String,
         /// The names of its hints, sorted.
         hints: Vec<String>,
+        /// How long it asks to be shown, in milliseconds.
+        timeout: i32,
     }
 
     /// A notification daemon that keeps what it is asked to show.
@@ -305,6 +315,7 @@ mod tests {
                 summary: summary.to_owned(),
                 body: body.to_owned(),
                 hints,
+                timeout,
             });
             u32::try_from(shown.len()).expect("few")
         }
@@ -355,6 +366,10 @@ mod tests {
             assert_eq!(shown[0].summary, "Screenshot saved");
             assert_eq!(shown[0].body, body);
             assert!(shown[0].hints.is_empty(), "{:?}", shown[0].hints);
+            assert_eq!(
+                (shown[0].timeout, shown[1].timeout),
+                (DAEMONS_CHOICE, LEVEL_TIMEOUT_MILLISECONDS)
+            );
             assert_eq!(shown[1].replaces, 1);
             assert_eq!(
                 shown[1].hints,
