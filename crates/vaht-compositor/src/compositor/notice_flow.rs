@@ -28,7 +28,7 @@ impl Compositor {
     /// settle it.
     pub(crate) fn report_ambiguity(&mut self, ambiguity: &Ambiguity) {
         let Ambiguity { pressed, bindings } = ambiguity;
-        tracing::warn!(%pressed, ?bindings, "bindings tie for a press; none runs");
+        tracing::debug!(%pressed, ?bindings, "bindings tie for a press; none runs");
         self.notify(Notice {
             kind: NoticeKind::Binding,
             summary: format!("No binding runs for {pressed}"),

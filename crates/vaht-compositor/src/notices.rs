@@ -30,6 +30,9 @@ const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 /// How long the daemon is waited for before vaht draws the notice itself.
 const ANSWER_WAIT: Duration = Duration::from_secs(5);
 
+/// The name by which each level a daemon shows replaces the last.
+const LEVEL_TAG: &str = "vaht-level";
+
 /// How long the daemon shows a notice: as long as its own rules say.
 const DAEMONS_CHOICE: i32 = -1;
 
@@ -102,11 +105,8 @@ impl Notice {
             // last, by dunst's name for that and by the older one.
             hints.insert("value", Variant::from(i32::from(level)));
             hints.insert("transient", Variant::from(true));
-            hints.insert("x-dunst-stack-tag", Variant::from("vaht-level"));
-            hints.insert(
-                "x-canonical-private-synchronous",
-                Variant::from("vaht-level"),
-            );
+            hints.insert("x-dunst-stack-tag", Variant::from(LEVEL_TAG));
+            hints.insert("x-canonical-private-synchronous", Variant::from(LEVEL_TAG));
         }
         let actions: &[&str] = &[];
         server
@@ -127,17 +127,37 @@ impl Notice {
     }
 }
 
-/// What is known of the notices of one kind.
+/// What is known of the notices of one kind: which of them to send, and in
+/// place of which.
 #[derive(Debug, Default)]
 struct Sent {
     /// The daemon's number for the last, 0 for none.
     number: u32,
-    /// The send, held until it is answered.
-    source: Option<StreamSource<Compositor>>,
     /// Whether the daemon has yet to answer.
     is_waiting: bool,
     /// The newest notice waiting for that answer.
     next: Option<Notice>,
+}
+
+impl Sent {
+    /// Returns `notice` with the number it replaces if it is to be sent now;
+    /// else keeps it until the daemon has answered.
+    fn offer(&mut self, notice: Notice) -> Option<(Notice, u32)> {
+        if self.is_waiting {
+            self.next = Some(notice);
+            return None;
+        }
+        self.is_waiting = true;
+        Some((notice, self.number))
+    }
+
+    /// Takes the daemon's answer, its number for the notice if it showed it;
+    /// returns the notice that waited for it.
+    fn answered(&mut self, number: Option<u32>) -> Option<Notice> {
+        self.is_waiting = false;
+        self.number = number.unwrap_or(0);
+        self.next.take()
+    }
 }
 
 /// The notices sent to the daemon.
@@ -147,6 +167,8 @@ pub(crate) struct Notices {
     bus: Bus,
     /// What is known of each kind sent.
     sent: HashMap<NoticeKind, Sent>,
+    /// The send of each kind not yet answered.
+    sends: HashMap<NoticeKind, StreamSource<Compositor>>,
 }
 
 impl Notices {
@@ -155,6 +177,7 @@ impl Notices {
         Self {
             bus,
             sent: HashMap::new(),
+            sends: HashMap::new(),
         }
     }
 
@@ -170,13 +193,11 @@ impl Notices {
         event_loop: EventLoopHandles<'_>,
     ) -> Result<(), Notice> {
         let EventLoopHandles { handle, ledger } = event_loop;
-        let sent = self.sent.entry(notice.kind).or_default();
-        if sent.is_waiting {
-            sent.next = Some(notice);
+        let kind = notice.kind;
+        let Some((notice, replaces)) = self.sent.entry(kind).or_default().offer(notice) else {
             return Ok(());
-        }
+        };
         let bus = self.bus.clone();
-        let replaces = sent.number;
         let sending = notice.clone();
         let answer = stream::once(async move {
             let number = sending.deliver(&bus, replaces).await;
@@ -195,8 +216,7 @@ impl Notices {
         });
         match heard {
             Ok(source) => {
-                sent.source = Some(source);
-                sent.is_waiting = true;
+                self.sends.insert(kind, source);
                 Ok(())
             }
             Err(error) => {
@@ -204,6 +224,8 @@ impl Notices {
                     error = &error as &dyn std::error::Error,
                     "a notice cannot be sent"
                 );
+                // Nothing is coming: the next notice is sent at once.
+                self.sent.entry(kind).or_default().answered(None);
                 Err(notice)
             }
         }
@@ -212,11 +234,8 @@ impl Notices {
     /// Takes the daemon's answer for `kind`, its number for the notice if it
     /// showed it; returns the notice that waited for the answer.
     pub(crate) fn answered(&mut self, kind: NoticeKind, number: Option<u32>) -> Option<Notice> {
-        let sent = self.sent.entry(kind).or_default();
-        sent.is_waiting = false;
-        sent.source = None;
-        sent.number = number.unwrap_or(0);
-        sent.next.take()
+        self.sends.remove(&kind);
+        self.sent.entry(kind).or_default().answered(number)
     }
 }
 
@@ -359,20 +378,19 @@ mod tests {
 
     #[test]
     fn only_the_newest_notice_waits_for_the_daemons_answer() {
-        let mut notices = Notices::new(Bus::Session);
-        let kind = NoticeKind::Brightness;
-        notices.sent.entry(kind).or_default().is_waiting = true;
-        // What `send` does while waiting.
-        for level in [10, 20] {
-            notices.sent.entry(kind).or_default().next = Some(notice(kind, Some(level)));
-        }
+        let mut sent = Sent::default();
+        let level = |level| notice(NoticeKind::Brightness, Some(level));
+        assert_eq!(sent.offer(level(10)), Some((level(10), 0)));
+        assert_eq!(sent.offer(level(20)), None);
+        assert_eq!(sent.offer(level(30)), None);
+        assert_eq!(sent.answered(Some(3)), Some(level(30)));
+        assert_eq!(sent.offer(level(30)), Some((level(30), 3)));
+        assert_eq!(sent.answered(None), None);
         assert_eq!(
-            notices.answered(kind, Some(3)),
-            Some(notice(kind, Some(20)))
+            sent.offer(level(40)),
+            Some((level(40), 0)),
+            "a failure replaces nothing"
         );
-        assert_eq!(notices.sent[&kind].number, 3);
-        assert_eq!(notices.answered(kind, None), None);
-        assert_eq!(notices.sent[&kind].number, 0, "a failure replaces nothing");
     }
 
     #[test]

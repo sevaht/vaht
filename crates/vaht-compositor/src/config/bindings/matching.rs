@@ -72,15 +72,11 @@ impl ModifierRule {
     /// [`Self::ANY_WORD`] from the words before the last.
     pub(super) fn split_from(text: &str) -> Result<(Self, Vec<&str>), String> {
         let (named, mut words) = Modifiers::split_from(text)?;
+        let last = words.pop();
         let count = words.len();
-        let last = words.len().saturating_sub(1);
-        let mut index = 0;
-        words.retain(|word| {
-            let is_mark = index < last && word.eq_ignore_ascii_case(Self::ANY_WORD);
-            index += 1;
-            !is_mark
-        });
+        words.retain(|word| !word.eq_ignore_ascii_case(Self::ANY_WORD));
         let marks = count - words.len();
+        words.extend(last);
         if marks > 1 {
             return Err(format!("`{text}` says {} twice", Self::ANY_WORD));
         }
