@@ -10,7 +10,7 @@
 
 use vaht_ipc::{InterfaceSettings, Look, Wallpapers};
 
-use super::{ConfigError, ConfigSource, SettingChange};
+use super::{ConfigError, ConfigSource, SettingChange, Unsaid};
 
 /// A change made, and what the file said at its key then.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,9 +73,9 @@ impl ProfileLayer {
     }
 
     /// Returns this layer without the changes made since that put a key
-    /// back to what the profile says, `file` being `settings.toml`'s and
-    /// `built_in` vaht's own: a key the profile leaves out is vaht's own.
-    fn without_changes_back(&self, file: &toml::Table, built_in: &toml::Table) -> Self {
+    /// back to what the profile says, `file` being `settings.toml`'s: a key
+    /// the profile leaves out is as `unsaid` has it.
+    fn without_changes_back(&self, file: &toml::Table, unsaid: Unsaid<'_>) -> Self {
         let mut carried = file.clone();
         for change in self.carried_changes() {
             if let Err(message) = change.apply_to(&mut carried) {
@@ -84,7 +84,7 @@ impl ProfileLayer {
             }
         }
         let mut changes = self.changes.clone();
-        changes.retain(|made| !made.is_back_to(&carried, built_in));
+        changes.retain(|made| !made.is_back_to(&carried, unsaid));
         Self {
             changes,
             ..self.clone()
@@ -160,19 +160,18 @@ impl SettingOverrides {
 
     /// Returns these without the changes that put a key back to what it
     /// was: what `settings.toml` (`file`) says, or the profile in use, and
-    /// for a key either leaves out what vaht has built in, `built_in` (the
-    /// settings' defaults, in the file's shape). Moving a titlebar button
-    /// down and up again is no change.
+    /// for a key either leaves out what `unsaid` has for it. Moving a
+    /// titlebar button down and up again is no change.
     #[must_use]
-    pub(crate) fn without_changes_back(&self, file: &toml::Table, built_in: &toml::Table) -> Self {
+    pub(crate) fn without_changes_back(&self, file: &toml::Table, unsaid: Unsaid<'_>) -> Self {
         let mut changes = self.changes.clone();
-        changes.retain(|made| !made.change.is_back_to(file, built_in));
+        changes.retain(|made| !made.change.is_back_to(file, unsaid));
         Self {
             changes,
             layer: self
                 .layer
                 .as_ref()
-                .map(|layer| layer.without_changes_back(file, built_in)),
+                .map(|layer| layer.without_changes_back(file, unsaid)),
         }
     }
 
@@ -371,9 +370,39 @@ mod tests {
     }
 
     #[test]
+    fn a_style_option_put_back_to_the_default_the_profile_writes_out_is_no_change() {
+        let bare = file("");
+        let built_in = Settings::built_in_table();
+        // The default style, which is built in, and its own default shading.
+        let unsaid = Unsaid::new(&built_in, std::path::Path::new("/nonexistent"));
+        let look: Look = toml::from_str("style_options = { shading = \"deep\" }").expect("a look");
+        let mut carrying = SettingOverrides::default();
+        assert!(carrying.follow_profile(Some(ProfileSettings {
+            profile: "office",
+            look: Some(&look),
+            wallpaper: None,
+            interface: None,
+        })));
+        let soft = carrying
+            .with(change("style_options.shading soft"), &bare)
+            .without_changes_back(&bare, unsaid);
+        assert_ne!(soft, carrying);
+        // The window takes the choice out, the default being what it is.
+        for back in [&["style_options", "shading"][..], &["style_options"]] {
+            let unset = SettingChange::unset(back.iter().map(|&part| part.to_owned()).collect());
+            assert_eq!(
+                soft.with(unset, &bare).without_changes_back(&bare, unsaid),
+                carrying,
+                "{back:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_change_back_to_what_the_profile_in_use_says_leaves_no_change() {
         let bare = file("");
         let built_in = Settings::built_in_table();
+        let unsaid = Unsaid::new(&built_in, std::path::Path::new("/nonexistent"));
         let interface = InterfaceSettings::of(&serde_json::json!({ "taskbar": { "edge": "top" } }));
         let mut carrying = SettingOverrides::default();
         assert!(carrying.follow_profile(Some(ProfileSettings {
@@ -385,7 +414,7 @@ mod tests {
         let made = |overrides: &SettingOverrides, text: &str| {
             overrides
                 .with(change(text), &bare)
-                .without_changes_back(&bare, &built_in)
+                .without_changes_back(&bare, unsaid)
         };
         let moved = made(&carrying, "taskbar.edge bottom");
         assert_ne!(moved, carrying);
@@ -470,19 +499,20 @@ mod tests {
     fn changing_a_key_the_file_leaves_out_back_to_what_vaht_has_built_in_leaves_no_change() {
         let built_in = file("[focus]\nmodel = \"click\"\n");
         let bare = file("");
+        let unsaid = Unsaid::new(&built_in, std::path::Path::new("/nonexistent"));
         let changed = SettingOverrides::default()
             .with(change("focus.model sloppy"), &bare)
-            .without_changes_back(&bare, &built_in);
+            .without_changes_back(&bare, unsaid);
         assert!(!changed.is_empty());
         let back = changed
             .with(change("focus.model click"), &bare)
-            .without_changes_back(&bare, &built_in);
+            .without_changes_back(&bare, unsaid);
         assert!(back.is_empty(), "back to vaht's own");
         // A file that says otherwise is what a change goes back to.
         let own = file("[focus]\nmodel = \"sloppy\"\n");
         let to_built_in = SettingOverrides::default()
             .with(change("focus.model click"), &own)
-            .without_changes_back(&own, &built_in);
+            .without_changes_back(&own, unsaid);
         assert!(!to_built_in.is_empty(), "the file says sloppy");
     }
 

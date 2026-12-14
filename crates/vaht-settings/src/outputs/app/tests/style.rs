@@ -256,3 +256,28 @@ fn the_columns_rows_line_up_whether_the_output_has_its_own_style_or_not() {
     );
     assert_columns_line_up(&harness, &rows);
 }
+
+#[test]
+fn an_options_default_is_written_out_where_the_profile_writes_it_out() {
+    let mut reading = reading(&json!({}));
+    let written: Look =
+        serde_json::from_value(json!({ "style_options": { "size": "small" } })).expect("a look");
+    for profile in &mut reading.profiles {
+        profile.fields.look = Some(written.clone());
+    }
+    let (mut app, link) = window_of(reading);
+    app.tab = Tab::Style;
+    link.to_tell.borrow_mut().push_back(Update::StyleOptions(
+        "default".to_owned(),
+        Ok(vec![StyleOptionChoice {
+            chosen: "large".to_owned(),
+            ..size_option()
+        }]),
+    ));
+    let mut harness = harness_of(&mut app);
+    choose(&mut harness, "single");
+    pick(&mut harness, Column::Default, "Size", "large");
+    harness.get_by_label("Not saved: style");
+    pick(&mut harness, Column::Default, "Size", "small");
+    assert!(harness.query_by_label("Not saved: style").is_none());
+}

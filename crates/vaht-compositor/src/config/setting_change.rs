@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::Path;
 
 use vaht_ipc::interface::InterfaceKey;
 use vaht_ipc::{
@@ -10,7 +11,59 @@ use vaht_ipc::{
     WorkspaceNumber,
 };
 
-use super::{Looks, Settings, schema};
+use super::{Looks, Settings, Style, StyleFile, schema};
+
+/// What a setting is where nothing says it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Unsaid<'config> {
+    /// The settings' defaults, in the file's shape.
+    built_in: &'config toml::Table,
+    /// The configuration directory, where styles are found.
+    directory: &'config Path,
+}
+
+impl<'config> Unsaid<'config> {
+    /// The settings' defaults `built_in`, and the styles of the
+    /// configuration `directory`.
+    pub(crate) const fn new(built_in: &'config toml::Table, directory: &'config Path) -> Self {
+        Self {
+            built_in,
+            directory,
+        }
+    }
+
+    /// Returns whether `said`, at `key` of `table`, is what the style named
+    /// there has for it unsaid: a choice of a style option that is its
+    /// default, or a table of such choices.
+    fn is_style_default(&self, key: &[String], table: &toml::Table, said: &toml::Value) -> bool {
+        const OPTIONS: &str = "style_options";
+        let (look, option) = match key {
+            [look @ .., options] if options == OPTIONS => (look, None),
+            [look @ .., options, option] if options == OPTIONS => (look, Some(option)),
+            _ => return false,
+        };
+        let name = look
+            .iter()
+            .try_fold(table, |table, part| table.get(part)?.as_table())
+            .and_then(|look| look.get("style")?.as_str())
+            .unwrap_or(Style::DEFAULT_NAME);
+        let Ok(style) = StyleFile::load(self.directory, name, &BTreeMap::new()) else {
+            return false;
+        };
+        let is_default = |option: &str, choice: &toml::Value| {
+            style.options().options.iter().any(|declared| {
+                declared.name == option && choice.as_str() == Some(declared.default.as_str())
+            })
+        };
+        match (option, said) {
+            (Some(option), choice) => is_default(option, choice),
+            (None, toml::Value::Table(choices)) => choices
+                .iter()
+                .all(|(option, choice)| is_default(option, choice)),
+            (None, _) => false,
+        }
+    }
+}
 
 /// One setting changed: its key and value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,12 +312,16 @@ impl SettingChange {
 
     /// Returns whether the change puts its key back to what `table` says
     /// there, or, where `table` says nothing, leaves it unsaid or puts it
-    /// to what `built_in` says.
-    pub(super) fn is_back_to(&self, table: &toml::Table, built_in: &toml::Table) -> bool {
+    /// to what `unsaid` has for it. Taking out a style option that says the
+    /// style's own default changes nothing either.
+    pub(super) fn is_back_to(&self, table: &toml::Table, unsaid: Unsaid<'_>) -> bool {
         let value = self.value();
         match self.read_from(table) {
-            Some(said) => value.as_ref() == Some(said),
-            None => value.is_none() || value.as_ref() == self.read_from(built_in),
+            Some(said) => {
+                value.as_ref() == Some(said)
+                    || (value.is_none() && unsaid.is_style_default(&self.key, table, said))
+            }
+            None => value.is_none() || value.as_ref() == self.read_from(unsaid.built_in),
         }
     }
 

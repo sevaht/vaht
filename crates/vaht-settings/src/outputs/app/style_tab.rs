@@ -67,9 +67,38 @@ impl<L: Link> OutputsApp<L> {
                 changes.extend(self.options_list(ui, &shown));
             });
             for change in changes {
+                let change = self.written_as_saved(scope, &shown, change);
                 self.edit_look(look_changes::edits(scope, &change));
             }
         });
+    }
+
+    /// Returns `change` of `scope`'s look with an option's default written
+    /// out where the selected profile saves it written out, so that choosing
+    /// what is saved again leaves nothing to save.
+    fn written_as_saved(
+        &mut self,
+        scope: &Scope,
+        shown: &LookChoice,
+        change: LookChange,
+    ) -> LookChange {
+        let LookChange::Option { name, choice: None } = change else {
+            return change;
+        };
+        let is_written = self
+            .window
+            .selected_profile()
+            .and_then(|profile| profile.fields.look.as_ref())
+            .is_some_and(|look| look_changes::says_option(look, scope, &name));
+        let default = is_written
+            .then(|| self.options_of(shown)?.ok())
+            .flatten()
+            .and_then(|options| options.into_iter().find(|option| option.name == name))
+            .map(|option| option.default);
+        LookChange::Option {
+            name,
+            choice: default,
+        }
     }
 
     /// Draws the list of styles to choose from, `shown` naming the one

@@ -7,7 +7,7 @@ use super::Compositor;
 use crate::backend::Backend;
 use crate::config::{
     Config, ConfigProblem, ConfigSource, Loaded, ProfileSettings, SettingChange, SettingOverrides,
-    Settings,
+    Settings, Unsaid,
 };
 use crate::config_banner::ConfigBanner;
 use crate::log_fields;
@@ -75,16 +75,17 @@ impl Compositor {
             .source
             .settings_table()
             .map_err(|error| error.to_string())?;
+        let directory = self.config_state.source.directory();
+        let built_in = Settings::built_in_table();
         let overrides = changes
             .into_iter()
             .fold(self.config_state.overrides.clone(), |overrides, change| {
                 overrides.with(change, &file)
             })
-            .without_changes_back(&file, &Settings::built_in_table());
+            .without_changes_back(&file, Unsaid::new(&built_in, directory));
         // Refused only if the change itself leaves something out: problems the
         // files already had do not stop settings being changed (the window
         // that fixes them is how they get fixed).
-        let directory = self.config_state.source.directory();
         let before =
             Config::load_lenient(directory, &self.config_state.overrides, Some(&self.config));
         let after = Config::load_lenient(directory, &overrides, Some(&self.config));

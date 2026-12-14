@@ -112,6 +112,20 @@ pub fn as_chosen(options: &[StyleOptionChoice], choice: &LookChoice) -> Vec<Styl
         .collect()
 }
 
+/// Returns whether `look` itself says which choice `scope` makes of the
+/// style's option `name`.
+#[must_use]
+pub fn says_option(look: &Look, scope: &Scope, name: &str) -> bool {
+    let Ok(look) = serde_json::to_value(look) else {
+        return false;
+    };
+    scope
+        .look_key(&["style_options", name])
+        .iter()
+        .try_fold(&look, |table, part| table.get(part))
+        .is_some()
+}
+
 /// Returns whether the output `scope` names has looks for workspaces, which
 /// a table of its own keeps beside its usual look.
 fn keeps_workspaces(scope: &Scope, look: &Look) -> bool {
