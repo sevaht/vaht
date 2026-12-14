@@ -37,6 +37,7 @@ use serde::de::{self, Deserializer};
 use smithay::input::keyboard::ModifiersState;
 use smithay::input::keyboard::{Keysym, xkb};
 use vaht_ipc::MouseContext;
+pub(crate) use vaht_ipc::SwitchFlip;
 
 use super::command::{Command, KeyModeSwitch};
 
@@ -67,20 +68,6 @@ pub(crate) struct Bindings {
     switches: HashMap<SwitchFlip, Command>,
 }
 
-/// A switch flipping: a laptop's lid, or a convertible's tablet mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum SwitchFlip {
-    /// The lid closed.
-    LidClose,
-    /// The lid opened.
-    LidOpen,
-    /// The convertible folded into a tablet.
-    TabletModeOn,
-    /// The convertible unfolded into a laptop.
-    TabletModeOff,
-}
-
 /// Which switch flipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SwitchKind {
@@ -90,15 +77,15 @@ pub(crate) enum SwitchKind {
     TabletMode,
 }
 
-impl SwitchFlip {
-    /// Returns the flip of the `switch` to on (`is_on`: the lid closed, or
+impl SwitchKind {
+    /// Returns the flip of this switch to on (`is_on`: the lid closed, or
     /// a tablet) or off.
-    pub(crate) const fn new(switch: SwitchKind, is_on: bool) -> Self {
-        match (switch, is_on) {
-            (SwitchKind::Lid, true) => Self::LidClose,
-            (SwitchKind::Lid, false) => Self::LidOpen,
-            (SwitchKind::TabletMode, true) => Self::TabletModeOn,
-            (SwitchKind::TabletMode, false) => Self::TabletModeOff,
+    pub(crate) const fn flip(self, is_on: bool) -> SwitchFlip {
+        match (self, is_on) {
+            (Self::Lid, true) => SwitchFlip::LidClose,
+            (Self::Lid, false) => SwitchFlip::LidOpen,
+            (Self::TabletMode, true) => SwitchFlip::TabletModeOn,
+            (Self::TabletMode, false) => SwitchFlip::TabletModeOff,
         }
     }
 }
@@ -404,19 +391,12 @@ mod tests {
     fn a_switch_flipping_runs_its_binding() {
         let bindings: Bindings =
             toml::from_str("[switches]\nlid-close = \"exec swaylock\"\n").expect("valid");
-        let closed = SwitchFlip::new(SwitchKind::Lid, true);
+        let closed = SwitchKind::Lid.flip(true);
         assert!(bindings.switch(closed).is_some(), "the lid closed");
-        assert!(
-            bindings
-                .switch(SwitchFlip::new(SwitchKind::Lid, false))
-                .is_none()
-        );
+        assert!(bindings.switch(SwitchKind::Lid.flip(false)).is_none());
+        assert_eq!(SwitchKind::TabletMode.flip(true), SwitchFlip::TabletModeOn);
         assert_eq!(
-            SwitchFlip::new(SwitchKind::TabletMode, true),
-            SwitchFlip::TabletModeOn
-        );
-        assert_eq!(
-            SwitchFlip::new(SwitchKind::TabletMode, false),
+            SwitchKind::TabletMode.flip(false),
             SwitchFlip::TabletModeOff
         );
     }

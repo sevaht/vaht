@@ -66,6 +66,10 @@ fn reading(is_changed: bool) -> Update {
                 table: BindingTable::Mouse(MouseContext::Desktop),
                 bindings: vec![binding("Right", "root-menu")],
             },
+            BindingList {
+                table: BindingTable::Switches,
+                bindings: Vec::new(),
+            },
         ],
         is_changed,
         problems: Vec::new(),
@@ -216,6 +220,26 @@ fn a_key_mode_is_added_by_name() {
 }
 
 #[test]
+fn a_switch_is_given_a_command_and_has_no_trigger_to_type() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Switches");
+    click(&mut harness, "The lid closes");
+    assert!(harness.query_by_label("When pressed:").is_none());
+    assert!(harness.query_by_label("Do nothing").is_none());
+    retype(&mut harness, "Do:", "exec swaylock");
+    click(&mut harness, "Apply");
+    assert_eq!(
+        link.edits(),
+        [BindingEdit::Set {
+            table: BindingTable::Switches,
+            trigger: "lid-close".to_owned(),
+            command: json!("exec swaylock"),
+        }]
+    );
+}
+
+#[test]
 fn a_search_narrows_the_list() {
     let (mut app, _link) = window();
     let mut harness = harness_of(&mut app);
@@ -272,5 +296,5 @@ fn the_keyboard_opens_a_binding_and_starts_in_its_first_field() {
         egui::Key::Tab,
     );
     harness.run();
-    harness.get_by_label("Add to Desktop");
+    harness.get_by_label("The lid closes");
 }

@@ -3,7 +3,7 @@
 use eframe::egui::{self, Ui};
 use vaht_ipc::BindingEdit;
 use vaht_settings_model::bindings::{
-    BindingDraft, CommandDraft, Gesture, MouseChord, Repeat, heading,
+    BindingDraft, CommandDraft, Gesture, MouseChord, Repeat, heading, trigger_name,
 };
 
 use super::link::{Command, Link};
@@ -79,14 +79,16 @@ impl Editor {
     /// Draws the fields, and returns what the user asked of the binding, in
     /// a table whose triggers are `bound`.
     pub(super) fn show(&mut self, ui: &mut Ui, bound: &[&str], link: &impl Link) -> Option<Asked> {
-        let kind = if self.draft.original.is_some() {
-            "Change a binding"
-        } else {
-            "New binding"
+        let title = match &self.draft.original {
+            Some(trigger) if self.draft.is_switch() => {
+                trigger_name(&self.draft.table, trigger).to_owned()
+            }
+            Some(_) => format!("Change a binding: {}", heading(&self.draft.table)),
+            None => format!("New binding: {}", heading(&self.draft.table)),
         };
-        ui.strong(format!("{kind}: {}", heading(&self.draft.table)));
+        ui.strong(title);
         // Enter in a one-line field applies, as in a form.
-        let mut is_entered = self.triggers(ui, link);
+        let mut is_entered = !self.draft.is_switch() && self.triggers(ui, link);
         is_entered |= self.command(ui, link);
         let mut asked = None;
         ui.horizontal(|ui| {
@@ -100,10 +102,16 @@ impl Editor {
                 asked = Some(Asked::Cancel);
             }
             if let Some(original) = &self.draft.original {
-                if ui.button("Duplicate").clicked() {
+                let is_switch = self.draft.is_switch();
+                if !is_switch && ui.button("Duplicate").clicked() {
                     asked = Some(Asked::Duplicate);
                 }
-                if ui.button("Remove binding").clicked() {
+                let remove = if is_switch {
+                    "Do nothing"
+                } else {
+                    "Remove binding"
+                };
+                if self.draft.is_bound && ui.button(remove).clicked() {
                     asked = Some(Asked::Remove(BindingEdit::Remove {
                         table: self.draft.table.clone(),
                         trigger: original.clone(),
@@ -117,12 +125,18 @@ impl Editor {
         asked
     }
 
+    /// Returns what names this editing, so its first field takes the focus
+    /// once.
+    fn what(&self) -> String {
+        format!("binding {:?}", self.draft.original)
+    }
+
     /// Draws the fields for what is pressed; returns whether Enter was
     /// pressed in one.
     fn triggers(&mut self, ui: &mut Ui, link: &impl Link) -> bool {
         let is_mouse = self.draft.is_mouse();
         let count = self.draft.triggers.len();
-        let what = format!("binding {:?}", self.draft.original);
+        let what = self.what();
         let mut is_entered = false;
         let mut removed = None;
         for (at, trigger) in self.draft.triggers.iter_mut().enumerate() {
@@ -219,7 +233,9 @@ impl Editor {
     /// Draws the fields for what the binding does; returns whether Enter was
     /// pressed in one.
     fn command(&mut self, ui: &mut Ui, link: &impl Link) -> bool {
-        let repeats_here = !self.draft.is_mouse();
+        let repeats_here = !self.draft.is_mouse() && !self.draft.is_switch();
+        // Without trigger fields, the first command's starts with the focus.
+        let start = self.draft.is_switch().then(|| self.what());
         let mut is_entered = false;
         match &mut self.draft.command {
             CommandDraft::Written(text) => {
@@ -247,6 +263,9 @@ impl Editor {
                             )
                             .labelled_by(label.id);
                         is_entered |= Self::is_entered(ui, &field);
+                        if let (0, Some(what)) = (at, &start) {
+                            crate::keyboard::start_at(ui, &field, what);
+                        }
                         if field.has_focus() {
                             self.step = at;
                         }

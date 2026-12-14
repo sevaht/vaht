@@ -37,8 +37,8 @@ impl BindingsDocument {
             .map_err(|error: toml::de::Error| error.message().to_owned())
     }
 
-    /// Returns every table: `[keys]`, the key modes by name, then each mouse
-    /// context, with its bindings in the file's order.
+    /// Returns every table: `[keys]`, the key modes by name, each mouse
+    /// context, then `[switches]`, with its bindings in the file's order.
     pub(super) fn tables(&self) -> Result<Vec<BindingList>, String> {
         let values = self.values()?;
         let mut modes: Vec<String> = self
@@ -50,6 +50,7 @@ impl BindingsDocument {
         std::iter::once(BindingTable::Keys)
             .chain(modes.into_iter().map(BindingTable::KeyMode))
             .chain(MouseContext::ALL.map(BindingTable::Mouse))
+            .chain([BindingTable::Switches])
             .map(|table| self.list(table, &values))
             .collect()
     }
@@ -67,6 +68,10 @@ impl BindingsDocument {
                 .and_then(|bindings| bindings.remove(trigger))
                 .map(drop)
                 .ok_or_else(|| Self::not_bound(table, trigger)),
+            BindingEdit::Rename {
+                table: BindingTable::Switches,
+                ..
+            } => Err("a switch cannot be another: remove its command".to_owned()),
             BindingEdit::Rename { table, from, to } => {
                 let bindings = self
                     .headed_table_mut(&table.path())
@@ -324,12 +329,24 @@ mod tests {
     }
 
     #[test]
+    fn a_switch_is_bound_in_a_table_of_its_own() {
+        let written =
+            edited(&[set("switches", "lid-close", json!("exec swaylock"))]).expect("edited");
+        assert!(
+            written.ends_with("[switches]\nlid-close = \"exec swaylock\"\n"),
+            "{written}"
+        );
+        let document = BindingsDocument::parse(&written).expect("TOML");
+        assert!(document.bindings().is_ok());
+    }
+
+    #[test]
     fn tables_list_every_context_and_the_modes_in_the_files_order() {
         let tables = BindingsDocument::parse(FILE)
             .expect("TOML")
             .tables()
             .expect("listed");
-        assert_eq!(tables.len(), 2 + MouseContext::ALL.len());
+        assert_eq!(tables.len(), 3 + MouseContext::ALL.len());
         let triggers: Vec<&str> = tables[0]
             .bindings
             .iter()
@@ -352,6 +369,14 @@ mod tests {
             to: "Super+Q".to_owned(),
         },
         "bound already"
+    )]
+    #[case::a_switch_renamed(
+        BindingEdit::Rename {
+            table: BindingTable::Switches,
+            from: "lid-close".to_owned(),
+            to: "lid-open".to_owned(),
+        },
+        "cannot be another"
     )]
     #[case::no_such_mode(set("key_modes.none", "a", json!("close")), "no key mode")]
     #[case::mode_twice(BindingEdit::AddMode { mode: "moving".to_owned() }, "already")]

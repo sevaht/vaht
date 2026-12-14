@@ -26,6 +26,8 @@ pub struct BindingDraft {
     pub table: BindingTable,
     /// The trigger of the binding changed; none for a new one.
     pub original: Option<String>,
+    /// Whether there is a binding to remove.
+    pub is_bound: bool,
     /// The triggers that run it, any one of them.
     pub triggers: Vec<String>,
     /// What it does.
@@ -42,11 +44,12 @@ impl BindingDraft {
         // A mouse trigger starts as what its boxes show.
         let trigger = match table {
             BindingTable::Mouse(_) => MouseChord::default().to_string(),
-            BindingTable::Keys | BindingTable::KeyMode(_) => String::new(),
+            BindingTable::Keys | BindingTable::KeyMode(_) | BindingTable::Switches => String::new(),
         };
         Self {
             table,
             original: None,
+            is_bound: false,
             triggers: vec![trigger],
             command: CommandDraft::default(),
         }
@@ -58,6 +61,7 @@ impl BindingDraft {
         Self {
             table,
             original: Some(binding.trigger.clone()),
+            is_bound: !binding.command.is_null(),
             triggers: binding
                 .trigger
                 .split(Self::SEPARATOR)
@@ -80,6 +84,12 @@ impl BindingDraft {
     #[must_use]
     pub const fn is_mouse(&self) -> bool {
         matches!(self.table, BindingTable::Mouse(_))
+    }
+
+    /// Returns whether it is a switch's, whose trigger is fixed.
+    #[must_use]
+    pub const fn is_switch(&self) -> bool {
+        matches!(self.table, BindingTable::Switches)
     }
 
     /// Returns the edits that make the binding so, in a table whose triggers

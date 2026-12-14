@@ -10,7 +10,7 @@ mod command;
 mod draft;
 mod mouse;
 
-use vaht_ipc::{Binding, BindingList, BindingTable, MouseContext};
+use vaht_ipc::{Binding, BindingList, BindingTable, MouseContext, SwitchFlip};
 
 pub use command::{CommandDraft, Repeat};
 pub use draft::{BindingDraft, DraftProblem};
@@ -26,11 +26,13 @@ pub enum Tab {
     Modes,
     /// The mouse, a group for each context.
     Mouse,
+    /// `[switches]`: the lid and tablet mode.
+    Switches,
 }
 
 impl Tab {
     /// Every tab, in the order shown.
-    pub const ALL: [Self; 3] = [Self::Keys, Self::Modes, Self::Mouse];
+    pub const ALL: [Self; 4] = [Self::Keys, Self::Modes, Self::Mouse, Self::Switches];
 
     /// Returns what the tab says.
     #[must_use]
@@ -39,6 +41,7 @@ impl Tab {
             Self::Keys => "Keys",
             Self::Modes => "Key modes",
             Self::Mouse => "Mouse",
+            Self::Switches => "Switches",
         }
     }
 
@@ -56,6 +59,7 @@ impl Tab {
             (Self::Keys, BindingTable::Keys)
                 | (Self::Modes, BindingTable::KeyMode(_))
                 | (Self::Mouse, BindingTable::Mouse(_))
+                | (Self::Switches, BindingTable::Switches)
         )
     }
 }
@@ -65,6 +69,8 @@ impl Tab {
 pub struct Row<'model> {
     /// The binding.
     pub binding: &'model Binding,
+    /// What runs it: the trigger, or what a switch's means.
+    pub name: &'model str,
     /// What it does, in a line.
     pub summary: String,
 }
@@ -88,9 +94,27 @@ pub struct BindingsModel {
 }
 
 impl BindingsModel {
-    /// Takes the tables vaht said.
+    /// Takes the tables vaht said. Every switch is listed, one that does
+    /// nothing with a `null` command.
     pub fn read(&mut self, tables: Vec<BindingList>) {
         self.tables = tables;
+        for list in &mut self.tables {
+            if list.table != BindingTable::Switches {
+                continue;
+            }
+            list.bindings = SwitchFlip::ALL
+                .map(|flip| {
+                    list.bindings
+                        .iter()
+                        .find(|binding| binding.trigger == flip.name())
+                        .cloned()
+                        .unwrap_or_else(|| Binding {
+                            trigger: flip.name().to_owned(),
+                            command: serde_json::Value::Null,
+                        })
+                })
+                .into();
+        }
     }
 
     /// Shows only the bindings whose trigger or command has every word of
@@ -114,7 +138,12 @@ impl BindingsModel {
                     .iter()
                     .map(|binding| Row {
                         binding,
-                        summary: CommandDraft::of(&binding.command).summary(),
+                        name: trigger_name(&list.table, &binding.trigger),
+                        summary: if binding.command.is_null() {
+                            "does nothing".to_owned()
+                        } else {
+                            CommandDraft::of(&binding.command).summary()
+                        },
                     })
                     .filter(|row| self.matches(row))
                     .collect(),
@@ -141,14 +170,14 @@ impl BindingsModel {
             .iter()
             .filter_map(|list| match &list.table {
                 BindingTable::KeyMode(mode) => Some(mode.as_str()),
-                BindingTable::Keys | BindingTable::Mouse(_) => None,
+                BindingTable::Keys | BindingTable::Mouse(_) | BindingTable::Switches => None,
             })
             .collect()
     }
 
     /// Returns whether `row` has every word searched for.
     fn matches(&self, row: &Row<'_>) -> bool {
-        let text = format!("{}\n{}", row.binding.trigger, row.summary).to_lowercase();
+        let text = format!("{}\n{}\n{}", row.binding.trigger, row.name, row.summary).to_lowercase();
         self.search
             .split_whitespace()
             .all(|word| text.contains(word))
@@ -162,7 +191,26 @@ pub fn heading(table: &BindingTable) -> String {
         BindingTable::Keys => "Keys".to_owned(),
         BindingTable::KeyMode(mode) => format!("Key mode: {mode}"),
         BindingTable::Mouse(context) => explanation(*context).0.to_owned(),
+        BindingTable::Switches => "Switches".to_owned(),
     }
+}
+
+/// Returns what a list calls `trigger`, of `table`: for a switch, what
+/// flips it.
+#[must_use]
+pub fn trigger_name<'trigger>(table: &BindingTable, trigger: &'trigger str) -> &'trigger str {
+    if *table != BindingTable::Switches {
+        return trigger;
+    }
+    SwitchFlip::ALL
+        .into_iter()
+        .find(|flip| flip.name() == trigger)
+        .map_or(trigger, |flip| match flip {
+            SwitchFlip::LidClose => "The lid closes",
+            SwitchFlip::LidOpen => "The lid opens",
+            SwitchFlip::TabletModeOn => "Folded into a tablet",
+            SwitchFlip::TabletModeOff => "Unfolded into a laptop",
+        })
 }
 
 /// Returns what a mouse context is called and where it applies.
@@ -234,6 +282,33 @@ mod tests {
             .map(|row| row.binding.trigger.as_str())
             .collect();
         assert_eq!(triggers, kept);
+    }
+
+    #[test]
+    fn every_switch_is_listed_bound_or_not() {
+        let mut model = BindingsModel::default();
+        model.read(vec![BindingList {
+            table: BindingTable::Switches,
+            bindings: vec![Binding {
+                trigger: "lid-open".to_owned(),
+                command: json!("reload"),
+            }],
+        }]);
+        let rows: Vec<(&str, String)> = model
+            .groups(Tab::Switches)
+            .into_iter()
+            .flat_map(|group| group.rows)
+            .map(|row| (row.name, row.summary))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("The lid closes", "does nothing".to_owned()),
+                ("The lid opens", "reload".to_owned()),
+                ("Folded into a tablet", "does nothing".to_owned()),
+                ("Unfolded into a laptop", "does nothing".to_owned()),
+            ]
+        );
     }
 
     #[test]

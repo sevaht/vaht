@@ -71,8 +71,46 @@ impl MouseContext {
     }
 }
 
+/// A switch flipping: a laptop's lid, or a convertible's tablet mode; what
+/// `[switches]` binds.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum SwitchFlip {
+    /// The lid closed.
+    LidClose,
+    /// The lid opened.
+    LidOpen,
+    /// The convertible folded into a tablet.
+    TabletModeOn,
+    /// The convertible unfolded into a laptop.
+    TabletModeOff,
+}
+
+impl SwitchFlip {
+    /// Every flip, in the order to list them.
+    pub const ALL: [Self; 4] = [
+        Self::LidClose,
+        Self::LidOpen,
+        Self::TabletModeOn,
+        Self::TabletModeOff,
+    ];
+
+    /// Returns the name `bindings.toml` gives it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::LidClose => "lid-close",
+            Self::LidOpen => "lid-open",
+            Self::TabletModeOn => "tablet-mode-on",
+            Self::TabletModeOff => "tablet-mode-off",
+        }
+    }
+}
+
 /// A table of bindings, written as `bindings.toml` heads it: `keys`,
-/// `key_modes.<mode>` or `mouse.<context>`.
+/// `key_modes.<mode>`, `mouse.<context>` or `switches`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub enum BindingTable {
@@ -82,6 +120,8 @@ pub enum BindingTable {
     KeyMode(String),
     /// The mouse bindings of a context.
     Mouse(MouseContext),
+    /// `[switches]`, whose triggers are [`SwitchFlip`]s' names.
+    Switches,
 }
 
 impl BindingTable {
@@ -91,6 +131,8 @@ impl BindingTable {
     const KEY_MODES: &str = "key_modes";
     /// The table the mouse contexts are in.
     const MOUSE: &str = "mouse";
+    /// The name of `[switches]`.
+    const SWITCHES: &str = "switches";
 
     /// Returns the keys that lead to the table, from the top of the file.
     #[must_use]
@@ -99,13 +141,14 @@ impl BindingTable {
             Self::Keys => vec![Self::KEYS],
             Self::KeyMode(mode) => vec![Self::KEY_MODES, mode],
             Self::Mouse(context) => vec![Self::MOUSE, context.name()],
+            Self::Switches => vec![Self::SWITCHES],
         }
     }
 }
 
 /// Why text does not name a [`BindingTable`].
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` is not a table of bindings: keys, key_modes.<mode> or mouse.<context>")]
+#[error("`{0}` is not a table of bindings: keys, key_modes.<mode>, mouse.<context> or switches")]
 pub struct NotABindingTable(pub String);
 
 impl fmt::Display for BindingTable {
@@ -125,7 +168,9 @@ impl FromStr for BindingTable {
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let table = match text.split_once('.') {
-            None => (text == Self::KEYS).then_some(Self::Keys),
+            None => [Self::Keys, Self::Switches]
+                .into_iter()
+                .find(|table| table.to_string() == text),
             Some((Self::KEY_MODES, mode)) => {
                 (!mode.is_empty()).then(|| Self::KeyMode(mode.to_owned()))
             }
@@ -185,7 +230,7 @@ pub enum BindingEdit {
         /// The trigger, as the file writes it.
         trigger: String,
     },
-    /// Gives a binding another trigger, where it is.
+    /// Gives a binding another trigger, where it is. A switch's cannot be.
     Rename {
         /// Where.
         table: BindingTable,
@@ -225,6 +270,7 @@ mod tests {
     #[case::keys("keys", BindingTable::Keys)]
     #[case::mode("key_modes.moving", BindingTable::KeyMode("moving".to_owned()))]
     #[case::mouse("mouse.grip-left", BindingTable::Mouse(MouseContext::GripLeft))]
+    #[case::switches("switches", BindingTable::Switches)]
     fn a_table_is_named_as_the_file_heads_it(#[case] text: &str, #[case] table: BindingTable) {
         assert_eq!(text.parse(), Ok(table.clone()));
         assert_eq!(table.to_string(), text);
@@ -233,9 +279,19 @@ mod tests {
     #[rstest]
     #[case::unknown_context("mouse.dock")]
     #[case::no_mode("key_modes.")]
-    #[case::other("switches")]
+    #[case::other("lid")]
     fn other_text_names_no_table(#[case] text: &str) {
         assert!(text.parse::<BindingTable>().is_err(), "{text}");
+    }
+
+    #[test]
+    fn every_flip_is_named_as_it_is_written() {
+        for flip in SwitchFlip::ALL {
+            assert_eq!(
+                serde_json::to_value(flip).expect("a name"),
+                serde_json::Value::String(flip.name().to_owned())
+            );
+        }
     }
 
     #[test]

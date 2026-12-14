@@ -297,10 +297,15 @@ impl<L: Link> BindingsApp<L> {
             if let BindingTable::Mouse(context) = group.table {
                 ui.weak(explanation(*context).1);
             }
+            if *group.table == BindingTable::Switches {
+                ui.weak("What a laptop's lid and a convertible's tablet mode do.");
+            }
             Self::rows(ui, group, self.editor.as_ref(), &mut opened);
-            if ui
-                .button(format!("Add to {}", heading(group.table)))
-                .clicked()
+            // Switches are a fixed list: there are none to add.
+            if *group.table != BindingTable::Switches
+                && ui
+                    .button(format!("Add to {}", heading(group.table)))
+                    .clicked()
             {
                 opened = Some(BindingDraft::new(group.table.clone()));
             }
@@ -345,7 +350,7 @@ impl<L: Link> BindingsApp<L> {
                         editor.draft.table == *group.table
                             && editor.draft.original.as_ref() == Some(&row.binding.trigger)
                     });
-                    let button = egui::Button::new(&row.binding.trigger)
+                    let button = egui::Button::new(row.name)
                         .selected(is_edited)
                         .frame_when_inactive(is_edited);
                     if ui.add(button).clicked() {

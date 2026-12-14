@@ -36,9 +36,13 @@ impl CommandDraft {
     /// The key a form's text is read under.
     const KEY: &str = "command";
 
-    /// Returns the fields for the command `value`.
+    /// Returns the fields for the command `value`; empty ones for none
+    /// (`null`), as a switch that does nothing has.
     #[must_use]
     pub fn of(value: &Value) -> Self {
+        if value.is_null() {
+            return Self::default();
+        }
         if let Some(steps) = Self::steps_of(value) {
             return Self::Steps {
                 steps,

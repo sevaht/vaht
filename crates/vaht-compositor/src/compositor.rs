@@ -74,10 +74,10 @@ use crate::chord_recording::ChordRecording;
 use crate::client::{ClientListener, ListenError};
 use crate::client_cleanup::{ClientCleanup, FrameCounted};
 use crate::config::KeyboardSettings;
+use crate::config::SwitchKind;
 use crate::config::{
     Action, Command, Config, ConfigSource, Delay, ResizeFrom, WindowManagerAction,
 };
-use crate::config::{SwitchFlip, SwitchKind};
 use crate::config_state::ConfigState;
 use crate::cursor::Cursor;
 use crate::debug_hooks::DebugHooks;
@@ -1600,7 +1600,7 @@ impl Compositor {
                 };
                 if let Some(switch) = switch {
                     let is_on = event.state() == SwitchState::On;
-                    let flip = SwitchFlip::new(switch, is_on);
+                    let flip = switch.flip(is_on);
                     tracing::info!(?flip, "switch flipped");
                     if switch == SwitchKind::Lid {
                         if !is_on {

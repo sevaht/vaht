@@ -1973,7 +1973,8 @@ ask the running vaht and the dialogs use too.
   <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,
   `remove-mode`, `rename-mode` and
   `restore-built-in`. A table is named as the file heads it:
-  `keys`, `key_modes.<mode>` or `mouse.<context>`. Each change runs at once
+  `keys`, `key_modes.<mode>`, `mouse.<context>` or `switches` (whose
+  triggers are the four flips, so none is renamed). Each change runs at once
   if vaht can run the whole configuration with it, and is refused with the
   reason if not. `vaht config save` writes the changes, keeping the file's
   comments and order, and `vaht config revert bindings` drops them. With no
@@ -1993,6 +1994,8 @@ ask the running vaht and the dialogs use too.
 - **The Bindings window** (`vaht-bindings`, the `bindings-settings` action,
   "Bindings..." in vaht's menu) lists what the keys, key modes and mouse
   buttons do, in the file's order, with a search over triggers and commands.
+  Its Switches tab lists the lid and tablet mode flips, each with what it
+  does or nothing.
   A binding picked is changed in the fields under the list: several triggers,
   a chord recorded from the keyboard or typed, the mouse's modifiers, gesture
   and button, the commands with completion, and whether a key repeats. The
