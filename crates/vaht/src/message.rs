@@ -260,6 +260,11 @@ fn readable(reply: &Reply) -> String {
                 writeln!(text, "{number}\t{rule}").expect("writing to a String cannot fail");
             }
         }
+        Reply::RuleSubject { app_id } => {
+            if let Some(app_id) = app_id {
+                writeln!(text, "{app_id}").expect("writing to a String cannot fail");
+            }
+        }
         Reply::Chord { name } => {
             if let Some(name) = name {
                 writeln!(text, "{name}").expect("writing to a String cannot fail");

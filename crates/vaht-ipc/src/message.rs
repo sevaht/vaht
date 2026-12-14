@@ -188,6 +188,9 @@ pub enum Request {
         /// What to change, in order.
         edits: Vec<RuleEdit>,
     },
+    /// Takes the application a window rule was last asked for, by the
+    /// `add-window-rule` action: each asking is answered once.
+    TakeRuleSubject {},
     /// Takes the next key chord pressed, whatever it is bound to, and answers
     /// with its name ([`Reply::Chord`]).
     ///
@@ -602,6 +605,11 @@ pub enum Reply {
         has_file: bool,
         /// Whether there are changes not written.
         state: ConfigState,
+    },
+    /// The answer to [`Request::TakeRuleSubject`].
+    RuleSubject {
+        /// The application id; none if no rule was asked for since.
+        app_id: Option<String>,
     },
     /// The chord recorded, for [`Request::RecordChord`]: none if Escape was
     /// pressed, or the keyboard's focus moved on.

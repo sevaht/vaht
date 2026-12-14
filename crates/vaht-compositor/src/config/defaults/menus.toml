@@ -47,6 +47,7 @@ items = [
     { label = "Raise", command = "raise" },
     { label = "Lower", command = "lower" },
     { label = "Set Window Title", command = "set-title-dialog" },
+    { label = "Window Rules...", command = "add-window-rule" },
     { generate = "send-to-workspace" },
     { generate = "layer" },
     { generate = "alpha" },

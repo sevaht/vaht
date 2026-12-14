@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=vaht window rules
+Comment=Change what the running vaht does with particular windows
+Exec=vaht-rules
+Icon=preferences-system-windows
+Terminal=false
+Type=Application
+Categories=Settings;DesktopSettings;
+Keywords=vaht;window;rules;placement;workspace;

@@ -465,6 +465,9 @@ impl Compositor {
             Request::ConfigRead { file } => self.read_config(file),
             Request::BindingsRead {} => self.read_bindings(),
             Request::RulesRead {} => self.read_rules(),
+            Request::TakeRuleSubject {} => Reply::RuleSubject {
+                app_id: self.rule_subject.take(),
+            },
             Request::RulesEdit { edits } => {
                 self.change_config_for(peer, |compositor| compositor.change_rules(&edits))
             }

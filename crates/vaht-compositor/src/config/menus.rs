@@ -16,8 +16,8 @@ use serde::de::{self, Deserializer};
 
 use super::command::{Action, Command, WindowManagerAction};
 use crate::launcher::{
-    BINDINGS_PROGRAM, COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RUN_DIALOG_APP_ID, SETTINGS_PROGRAM,
-    TITLE_DIALOG_APP_ID,
+    BINDINGS_PROGRAM, COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RULES_PROGRAM, RUN_DIALOG_APP_ID,
+    SETTINGS_PROGRAM, TITLE_DIALOG_APP_ID,
 };
 use crate::window_manager::Axes;
 
@@ -455,6 +455,7 @@ impl InferredIcon {
             Action::GlobalSettings => vec![SETTINGS_PROGRAM.to_owned()],
             Action::OutputSettings => vec![OUTPUTS_PROGRAM.to_owned()],
             Action::BindingsSettings => vec![BINDINGS_PROGRAM.to_owned()],
+            Action::RuleSettings | Action::AddWindowRule => vec![RULES_PROGRAM.to_owned()],
             Action::RunDialog => vec![RUN_DIALOG_APP_ID.to_owned()],
             Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
             Action::SetTitleDialog => vec![TITLE_DIALOG_APP_ID.to_owned()],
@@ -492,6 +493,7 @@ impl InferredIcon {
             Action::GlobalSettings,
             Action::OutputSettings,
             Action::BindingsSettings,
+            Action::RuleSettings,
             Action::RunDialog,
             Action::CommandDialog,
         ]
@@ -788,8 +790,8 @@ mod tests {
         assert_eq!(menus.icons(), ["named", "palette"]);
         assert_eq!(
             menus.inferred_icons().len(),
-            3,
-            "a, b and the window menu's title dialog"
+            4,
+            "a, b and the window menu's title dialog and rules window"
         );
     }
 

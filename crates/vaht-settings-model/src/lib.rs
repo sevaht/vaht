@@ -17,6 +17,7 @@ mod editor;
 mod form;
 mod label;
 pub mod outputs;
+pub mod rules;
 
 pub use editor::SettingsEditor;
 pub use form::{Alternative, Choice, Form, FormError, Section, Setting, SettingKind, Shape};

@@ -92,7 +92,9 @@ use crate::idle::IdleInhibitors;
 use crate::input::Input;
 use crate::input_emulation::InputEmulation;
 use crate::ipc::IpcServer;
-use crate::launcher::{BINDINGS_PROGRAM, Launcher, OUTPUTS_PROGRAM, SETTINGS_PROGRAM};
+use crate::launcher::{
+    BINDINGS_PROGRAM, Launcher, OUTPUTS_PROGRAM, RULES_PROGRAM, SETTINGS_PROGRAM,
+};
 use crate::layers::{LayerMaps, Layers};
 use crate::level_indicator::LevelIndicator;
 use crate::locked_screens::{LockedInput, LockedScreens};
@@ -362,6 +364,9 @@ pub struct Compositor {
     pub(crate) pick: Option<Pick>,
     /// The program waiting for the next key chord, if one is.
     pub(crate) chord_recording: Option<ChordRecording>,
+    /// The application a window rule was asked for, until the Window rules
+    /// window takes it.
+    pub(crate) rule_subject: Option<String>,
     /// The signals vaht handles, registered with the event loop.
     _signals: EventSource<Self>,
     /// What waits for the GPU to finish drawing a capture.
@@ -734,6 +739,7 @@ impl Compositor {
             ipc,
             pick: None,
             chord_recording: None,
+            rule_subject: None,
             _signals: signals,
             gpu_waits: Vec::new(),
             mailbox,
@@ -1951,6 +1957,16 @@ impl Compositor {
         found.is_some()
     }
 
+    /// Brings forward or starts the Window rules window, with a new rule
+    /// asked for the application of `subject`, if any.
+    fn show_rules_window(&mut self, subject: Option<WindowId>) {
+        // Before the window comes forward, which is when it looks.
+        self.rule_subject = subject
+            .and_then(|window| self.window_manager.window(window))
+            .map(|window| window.app_id().to_owned());
+        self.bring_or_show(RULES_PROGRAM, Launcher::show_rules_window);
+    }
+
     /// Brings forward the window of `program`, or starts it as `show` does:
     /// there is one of each of vaht's windows.
     fn bring_or_show(&mut self, program: &'static str, show: fn(&mut Launcher)) {
@@ -1993,6 +2009,8 @@ impl Compositor {
             Action::BindingsSettings => {
                 self.bring_or_show(BINDINGS_PROGRAM, Launcher::show_bindings_window);
             }
+            Action::RuleSettings => self.show_rules_window(None),
+            Action::AddWindowRule => self.show_rules_window(context.window),
             Action::SetStyle(assignment) => {
                 if let Err(error) = self.change_settings(assignment.changes()) {
                     tracing::warn!(error, "the style was not set");

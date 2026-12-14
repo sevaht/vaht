@@ -7,7 +7,8 @@
 //! and passes the user's changes on. [`link`] is the line to vaht, [`app`]
 //! the window, [`controls`] the widget for each kind of setting; [`outputs`]
 //! is the window for outputs, their wallpapers and their profiles, and
-//! [`bindings`] the one for keys and mouse buttons.
+//! [`bindings`] the one for keys and mouse buttons, [`rules`] the one for
+//! window rules.
 
 pub mod app;
 mod appearance;
@@ -23,4 +24,5 @@ pub mod link;
 mod mako;
 mod mako_panel;
 pub mod outputs;
+pub mod rules;
 mod spinner;

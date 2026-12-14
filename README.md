@@ -48,12 +48,14 @@ which arranges outputs, chooses the style, wallpaper and interface settings
 of each output and workspace, and manages output profiles and their audio
 (`vaht run output-settings`, or *Output Settings* in the root menu),
 `vaht-bindings`, the Bindings window, which changes what the keys and mouse
-buttons do (`vaht run bindings-settings`, or *Bindings* in the root menu), and
+buttons do (`vaht run bindings-settings`, or *Bindings* in the root menu), `vaht-rules`,
+the Window rules window (`vaht run rule-settings`, or *Window Rules* in the
+root menu or a window's menu), and
 `vaht-audio`,
 which cycles the default audio sink and sets it for an output profile
 (it runs `pactl`, from `libpulse`).
 
-The three windows work by keyboard alone. Tab and Shift+Tab, or Down and Up, go
+The windows work by keyboard alone. Tab and Shift+Tab, or Down and Up, go
 from control to control, the window scrolling along; Left and Right go across
 to the control beside; Enter or Space presses one. An open
 list or menu takes the arrows, Home, End, the page keys and, in a list, an

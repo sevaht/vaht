@@ -55,6 +55,11 @@ pub(crate) enum Action {
     /// Shows the Bindings window: what the keys and mouse buttons do, to
     /// change.
     BindingsSettings,
+    /// Shows the Window rules window.
+    RuleSettings,
+    /// Shows the Window rules window with a new rule for the window acted
+    /// on.
+    AddWindowRule,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
     /// Uses a style in place of the settings' (`set-style <name>`), or for
@@ -437,6 +442,8 @@ impl Action {
             "global-settings" => without_arguments(Self::GlobalSettings),
             "output-settings" => without_arguments(Self::OutputSettings),
             "bindings-settings" => without_arguments(Self::BindingsSettings),
+            "rule-settings" => without_arguments(Self::RuleSettings),
+            "add-window-rule" => without_arguments(Self::AddWindowRule),
             "set-title-dialog" => without_arguments(Self::SetTitleDialog),
             "set-style" => StyleAssignment::parse(arguments).map(Self::SetStyle),
             "save-settings" => without_arguments(Self::SaveSettings),
@@ -572,9 +579,10 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 74] = [
+pub const ACTION_NAMES: [&str; 76] = [
     "activate-tray-item",
     "activate-window-list-entry",
+    "add-window-rule",
     "add-workspace",
     "apply-profile",
     "arrange",
@@ -615,6 +623,7 @@ pub const ACTION_NAMES: [&str; 74] = [
     "resize",
     "resize-to",
     "root-menu",
+    "rule-settings",
     "run-dialog",
     "save-profile",
     "save-settings",
@@ -667,6 +676,8 @@ impl fmt::Display for Action {
             Self::GlobalSettings => formatter.write_str("global-settings"),
             Self::OutputSettings => formatter.write_str("output-settings"),
             Self::BindingsSettings => formatter.write_str("bindings-settings"),
+            Self::RuleSettings => formatter.write_str("rule-settings"),
+            Self::AddWindowRule => formatter.write_str("add-window-rule"),
             Self::SetTitleDialog => formatter.write_str("set-title-dialog"),
             Self::SetStyle(assignment) => write!(formatter, "set-style {assignment}"),
             Self::SaveSettings => formatter.write_str("save-settings"),

@@ -4677,6 +4677,7 @@ dependencies = [
  "tracing",
  "vaht-dialog",
  "vaht-ipc",
+ "vaht-settings-model",
  "vaht-ui",
  "x11rb 0.14.0",
  "xcursor",

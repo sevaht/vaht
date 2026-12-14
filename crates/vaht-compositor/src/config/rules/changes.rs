@@ -112,6 +112,7 @@ impl RuleChanges {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use vaht_settings_model::rules::{KEYS, RuleDraft};
 
     use super::*;
 
@@ -145,6 +146,19 @@ mod tests {
             .with(directory.path(), &edit)
             .expect_err("refused");
         assert!(error.contains("nope"), "{error}");
+    }
+
+    #[test]
+    fn every_key_the_rules_window_offers_is_one_vaht_applies() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        for spec in KEYS {
+            let mut draft = RuleDraft::new("kitty");
+            draft.set(spec, true);
+            let edit = draft.edit().expect(spec.key);
+            RuleChanges::default()
+                .with(directory.path(), &[edit])
+                .expect(spec.key);
+        }
     }
 
     #[test]

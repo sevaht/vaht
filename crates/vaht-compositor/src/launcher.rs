@@ -39,7 +39,7 @@ use crate::session_environment::TOOLKIT_DEFAULTS;
 use crate::{Compositor, WindowId};
 
 /// The program that is each of vaht's windows, as the name it is run by says
-/// (`vaht-settings`, `vaht-outputs`, `vaht-bindings`, `vaht-dialog`):
+/// (`vaht-settings`, `vaht-outputs`, `vaht-bindings`, `vaht-rules`, `vaht-dialog`):
 /// installed beside vaht.
 const GUI_PROGRAM: &str = "vaht-gui";
 
@@ -51,6 +51,9 @@ pub(crate) const OUTPUTS_PROGRAM: &str = "vaht-outputs";
 
 /// The Bindings window's program, and its window's app id.
 pub(crate) const BINDINGS_PROGRAM: &str = "vaht-bindings";
+
+/// The Window rules window's program, and its window's app id.
+pub(crate) const RULES_PROGRAM: &str = "vaht-rules";
 
 /// The application id of the run dialog's window.
 pub(crate) const RUN_DIALOG_APP_ID: &str = "vaht-run";
@@ -334,6 +337,12 @@ impl Launcher {
     /// beside vaht, trusted as the Global settings window is.
     pub(crate) fn show_bindings_window(&mut self) {
         self.show_once(BINDINGS_PROGRAM, "bindings-settings");
+    }
+
+    /// Shows the Window rules window: the `vaht-rules` program installed
+    /// beside vaht, trusted as the Global settings window is.
+    pub(crate) fn show_rules_window(&mut self) {
+        self.show_once(RULES_PROGRAM, "rule-settings");
     }
 
     /// Starts `program`, installed beside vaht and called `name` in the
