@@ -4,6 +4,7 @@
 //!
 //! - `vaht-settings`: the Global settings window of a running vaht;
 //! - `vaht-outputs`: its Output settings window;
+//! - `vaht-bindings`: its Bindings window;
 //! - `vaht-dialog`: its run, command and title dialogs.
 //!
 //! vaht starts it by the name of its link when that is installed, and by
@@ -19,7 +20,7 @@ use vaht_settings::entry;
 
 mod programs;
 
-use programs::{dialog, outputs, settings};
+use programs::{bindings, dialog, outputs, settings};
 
 /// Gives the process `name` as its short name, which `ps`, `top` and `pkill`
 /// match: it is otherwise the file that was run, which may be `vaht-gui`.
@@ -48,13 +49,14 @@ fn main() -> ExitCode {
     match name {
         Some("vaht-settings") => settings::main(),
         Some("vaht-outputs") => outputs::main(),
+        Some("vaht-bindings") => bindings::main(),
         Some("vaht-dialog") => dialog::main(),
         other => {
             let called = other.unwrap_or("an unreadable name").to_owned();
             entry::run("vaht-gui", || {
                 anyhow::bail!(
                     "vaht-gui is run by the name of the window it shows: vaht-settings, \
-                     vaht-outputs or vaht-dialog, not {called}"
+                     vaht-outputs, vaht-bindings or vaht-dialog, not {called}"
                 )
             })
         }

@@ -367,6 +367,23 @@ pub(crate) fn is_shortcut(ui: &Ui, key: Key) -> bool {
     ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key))
 }
 
+/// Takes Ctrl+Tab or Ctrl+Page Down, which go to the next of `count` tabs,
+/// and either with Shift or Page Up, which go back; returns how many tabs on
+/// to go, going round.
+pub(crate) fn tab_steps(ui: &Ui, count: usize) -> Option<usize> {
+    let back = Modifiers::COMMAND | Modifiers::SHIFT;
+    ui.input_mut(|input| {
+        // Shift first: a press with it would be taken for one without.
+        if input.consume_key(back, Key::Tab) || input.consume_key(Modifiers::COMMAND, Key::PageUp) {
+            Some(count - 1)
+        } else {
+            (input.consume_key(Modifiers::COMMAND, Key::Tab)
+                || input.consume_key(Modifiers::COMMAND, Key::PageDown))
+            .then_some(1)
+        }
+    })
+}
+
 /// Asks the window to close on Ctrl+W.
 pub(crate) fn close_on_shortcut(ui: &Ui) {
     if is_shortcut(ui, Key::W) {

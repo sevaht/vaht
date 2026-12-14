@@ -294,25 +294,11 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Closes on Ctrl+W, and goes to the next tab on Ctrl+Tab or Ctrl+Page
-    /// Down, to the one before with Shift or Page Up.
+    /// Closes on Ctrl+W, and goes to another tab on Ctrl+Tab and the like.
     fn take_shortcuts(&mut self, ui: &Ui) {
         crate::keyboard::close_on_shortcut(ui);
-        let back = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
-        let step = ui.input_mut(|input| {
-            // Shift first: a press with it would be taken for one without.
-            if input.consume_key(back, egui::Key::Tab)
-                || input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageUp)
-            {
-                Some(Tab::ALL.len() - 1)
-            } else {
-                (input.consume_key(egui::Modifiers::COMMAND, egui::Key::Tab)
-                    || input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageDown))
-                .then_some(1)
-            }
-        });
-        if let Some(step) = step {
-            self.tab = self.tab.after(step);
+        if let Some(steps) = crate::keyboard::tab_steps(ui, Tab::ALL.len()) {
+            self.tab = self.tab.after(steps);
         }
     }
 

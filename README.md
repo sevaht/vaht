@@ -46,18 +46,21 @@ that have one value everywhere (`vaht run global-settings`, or *Global
 Settings* in the root menu), `vaht-outputs`, the Output settings window,
 which arranges outputs, chooses the style, wallpaper and interface settings
 of each output and workspace, and manages output profiles and their audio
-(`vaht run output-settings`, or *Output Settings* in the root menu), and
+(`vaht run output-settings`, or *Output Settings* in the root menu),
+`vaht-bindings`, the Bindings window, which changes what the keys and mouse
+buttons do (`vaht run bindings-settings`, or *Bindings* in the root menu), and
 `vaht-audio`,
 which cycles the default audio sink and sets it for an output profile
 (it runs `pactl`, from `libpulse`).
 
-The two windows work by keyboard alone. Tab and Shift+Tab, or Down and Up, go
+The three windows work by keyboard alone. Tab and Shift+Tab, or Down and Up, go
 from control to control, the window scrolling along; Left and Right go across
 to the control beside; Enter or Space presses one. An open
 list or menu takes the arrows, Home, End, the page keys and, in a list, an
 entry's first letter; Enter chooses and Escape or Tab leaves it. Ctrl+W
-closes a window; in Global settings Ctrl+F goes to the search and Ctrl+S
-saves; in Output settings Ctrl+Tab or Ctrl+Page Down goes to the next tab.
+closes a window; in Global settings and Bindings Ctrl+F goes to the search
+and Ctrl+S saves; in Output settings and Bindings Ctrl+Tab or Ctrl+Page Down
+goes to the next tab.
 Arranging outputs by keyboard is done with the Position fields of the Layout
 tab.
 

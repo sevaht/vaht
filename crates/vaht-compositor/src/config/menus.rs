@@ -16,7 +16,7 @@ use serde::de::{self, Deserializer};
 
 use super::command::{Action, Command, WindowManagerAction};
 use crate::launcher::{
-    COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RUN_DIALOG_APP_ID, SETTINGS_PROGRAM,
+    BINDINGS_PROGRAM, COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RUN_DIALOG_APP_ID, SETTINGS_PROGRAM,
     TITLE_DIALOG_APP_ID,
 };
 use crate::window_manager::Axes;
@@ -454,6 +454,7 @@ impl InferredIcon {
                 .collect(),
             Action::GlobalSettings => vec![SETTINGS_PROGRAM.to_owned()],
             Action::OutputSettings => vec![OUTPUTS_PROGRAM.to_owned()],
+            Action::BindingsSettings => vec![BINDINGS_PROGRAM.to_owned()],
             Action::RunDialog => vec![RUN_DIALOG_APP_ID.to_owned()],
             Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
             Action::SetTitleDialog => vec![TITLE_DIALOG_APP_ID.to_owned()],
@@ -490,6 +491,7 @@ impl InferredIcon {
         [
             Action::GlobalSettings,
             Action::OutputSettings,
+            Action::BindingsSettings,
             Action::RunDialog,
             Action::CommandDialog,
         ]

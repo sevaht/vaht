@@ -204,6 +204,8 @@ pub enum BindingEdit {
         /// Its name.
         mode: String,
     },
+    /// Puts vaht's built-in bindings in place of every one.
+    RestoreBuiltIn {},
     /// Renames a key mode. The commands naming it are left as they are.
     RenameMode {
         /// Its name.

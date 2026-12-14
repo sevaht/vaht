@@ -301,6 +301,8 @@ pub enum BindingsCommand {
         /// Its name.
         mode: String,
     },
+    /// Puts vaht's built-in bindings in place of every one.
+    RestoreBuiltIn,
     /// Renames a key mode.
     RenameMode {
         /// Its name.
@@ -334,6 +336,7 @@ impl BindingsCommand {
             Self::Remove { table, trigger } => BindingEdit::Remove { table, trigger },
             Self::Rename { table, from, to } => BindingEdit::Rename { table, from, to },
             Self::AddMode { mode } => BindingEdit::AddMode { mode },
+            Self::RestoreBuiltIn => BindingEdit::RestoreBuiltIn {},
             Self::RemoveMode { mode } => BindingEdit::RemoveMode { mode },
             Self::RenameMode { from, to } => BindingEdit::RenameMode { from, to },
         };

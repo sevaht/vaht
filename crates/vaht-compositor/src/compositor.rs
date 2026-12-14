@@ -92,7 +92,7 @@ use crate::idle::IdleInhibitors;
 use crate::input::Input;
 use crate::input_emulation::InputEmulation;
 use crate::ipc::IpcServer;
-use crate::launcher::{Launcher, OUTPUTS_PROGRAM, SETTINGS_PROGRAM};
+use crate::launcher::{BINDINGS_PROGRAM, Launcher, OUTPUTS_PROGRAM, SETTINGS_PROGRAM};
 use crate::layers::{LayerMaps, Layers};
 use crate::level_indicator::LevelIndicator;
 use crate::locked_screens::{LockedInput, LockedScreens};
@@ -1951,6 +1951,14 @@ impl Compositor {
         found.is_some()
     }
 
+    /// Brings forward the window of `program`, or starts it as `show` does:
+    /// there is one of each of vaht's windows.
+    fn bring_or_show(&mut self, program: &'static str, show: fn(&mut Launcher)) {
+        if !self.focus_window_of(program) {
+            show(&mut self.launcher);
+        }
+    }
+
     /// Runs one action.
     fn run_action(&mut self, action: &Action, context: &mut ExecutionContext<'_>) {
         tracing::debug!(%action, window = ?context.window, "running an action");
@@ -1976,16 +1984,14 @@ impl Compositor {
             }
             Action::RunDialog => self.launcher.show_dialog("run"),
             Action::CommandDialog => self.launcher.show_dialog("command"),
-            // One of each: asking again brings the open one forward.
             Action::GlobalSettings => {
-                if !self.focus_window_of(SETTINGS_PROGRAM) {
-                    self.launcher.show_settings();
-                }
+                self.bring_or_show(SETTINGS_PROGRAM, Launcher::show_settings);
             }
             Action::OutputSettings => {
-                if !self.focus_window_of(OUTPUTS_PROGRAM) {
-                    self.launcher.show_outputs_window();
-                }
+                self.bring_or_show(OUTPUTS_PROGRAM, Launcher::show_outputs_window);
+            }
+            Action::BindingsSettings => {
+                self.bring_or_show(BINDINGS_PROGRAM, Launcher::show_bindings_window);
             }
             Action::SetStyle(assignment) => {
                 if let Err(error) = self.change_settings(assignment.changes()) {

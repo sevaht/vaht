@@ -6,10 +6,12 @@
 //! and runs it at once; this crate draws what [`vaht_settings_model`] decides
 //! and passes the user's changes on. [`link`] is the line to vaht, [`app`]
 //! the window, [`controls`] the widget for each kind of setting; [`outputs`]
-//! is the window for outputs, their wallpapers and their profiles.
+//! is the window for outputs, their wallpapers and their profiles, and
+//! [`bindings`] the one for keys and mouse buttons.
 
 pub mod app;
 mod appearance;
+pub mod bindings;
 mod brightness;
 pub mod controls;
 pub mod dialog;

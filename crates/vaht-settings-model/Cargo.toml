@@ -16,6 +16,8 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+# A command's other forms are edited as the TOML the file writes.
+toml.workspace = true
 vaht-ipc.workspace = true
 
 [dev-dependencies]

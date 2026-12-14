@@ -2,6 +2,7 @@
 # Installs vaht and the files it needs from the system: the executables (vaht,
 # vaht-gui, its windows in one program (vaht-settings, the Global settings window;
 # vaht-outputs, the window for outputs, their wallpapers and output profiles;
+# vaht-bindings, the window for keys and mouse buttons;
 # and vaht-dialog, the run and command dialogs, are links to it, which is
 # how it knows which to be), and vaht-audio, which cycles the default audio sink), the
 # login-screen entry (wayland-sessions/vaht.desktop), the portal choice
@@ -20,10 +21,11 @@
 # What it installs, system-wide (PREFIX is /usr unless given):
 #   PREFIX/bin/vaht
 #   PREFIX/bin/vaht-gui
-#   PREFIX/bin/{vaht-settings,vaht-outputs,vaht-dialog}   links to vaht-gui
+#   PREFIX/bin/{vaht-settings,vaht-outputs,vaht-bindings,vaht-dialog}   links to vaht-gui
 #   PREFIX/bin/vaht-audio
 #   PREFIX/share/applications/vaht-settings.desktop    the Global settings window, in launchers
 #   PREFIX/share/applications/vaht-outputs.desktop     the Output settings window, in launchers
+#   PREFIX/share/applications/vaht-bindings.desktop    the Bindings window, in launchers
 #   PREFIX/share/applications/vaht-run.desktop         the run dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-command.desktop     the command dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-title.desktop       the title dialog's icon (hidden)
@@ -43,7 +45,7 @@
 # and for one user (--user):
 #   ~/.local/bin/vaht
 #   ~/.local/bin/vaht-gui
-#   ~/.local/bin/{vaht-settings,vaht-outputs,vaht-dialog}   links to vaht-gui
+#   ~/.local/bin/{vaht-settings,vaht-outputs,vaht-bindings,vaht-dialog}   links to vaht-gui
 #   ~/.local/bin/vaht-audio
 #   ~/.config/xdg-desktop-portal/vaht-portals.conf
 #   ~/.local/share/xdg-desktop-portal/portals/vaht.portal
@@ -114,7 +116,7 @@ fi
 generated=target/release/generated
 
 # The windows of vaht-gui: each is a link to it by the window's name.
-windows=(vaht-settings vaht-outputs vaht-dialog)
+windows=(vaht-settings vaht-outputs vaht-bindings vaht-dialog)
 
 # Every file this installs, as "source destination mode".
 files=(
@@ -152,6 +154,7 @@ if [[ -n ${session_dir} ]]; then
         "${generated}/fish/vaht-audio.fish ${completions_dir}/fish/vendor_completions.d/vaht-audio.fish 644"
         "data/vaht-settings.desktop ${application_dir}/vaht-settings.desktop 644"
         "data/vaht-outputs.desktop ${application_dir}/vaht-outputs.desktop 644"
+        "data/vaht-bindings.desktop ${application_dir}/vaht-bindings.desktop 644"
         "data/vaht-run.desktop ${application_dir}/vaht-run.desktop 644"
         "data/vaht-command.desktop ${application_dir}/vaht-command.desktop 644"
         "data/vaht-title.desktop ${application_dir}/vaht-title.desktop 644"

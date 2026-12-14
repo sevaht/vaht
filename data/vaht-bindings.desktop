@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=vaht bindings
+Comment=Change what the keys and mouse buttons do in the running vaht
+Exec=vaht-bindings
+Icon=preferences-desktop-keyboard-shortcuts
+Terminal=false
+Type=Application
+Categories=Settings;DesktopSettings;
+Keywords=vaht;bindings;keys;shortcuts;hotkeys;mouse;keyboard;

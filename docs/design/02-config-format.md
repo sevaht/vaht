@@ -543,7 +543,7 @@ A command is written in one of three forms:
 | Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` (minimizes the windows shown; again, restores those it minimized and the focus, unless a window there has had focus since) |
 | Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
-| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings` |
+| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings`, `bindings-settings` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
 | Outputs | `apply-profile <name>`, `save-profile <name>`, `output-settings` (the Output settings window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (the directory given; else `[screenshots] directory` of `settings.toml`; else `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a notification says where it went (the user's notification daemon shows it, `org.freedesktop.Notifications`, as it does vaht's brightness level; without one vaht draws it itself). Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
@@ -953,7 +953,7 @@ items = [
     picker and blur, each a checkbox or a choice, with Reset All to Defaults),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
-    backlight), and `vaht`, vaht's own menu (Output Settings..., Global Settings..., Run...
+    backlight), and `vaht`, vaht's own menu (Output Settings..., Global Settings..., Bindings..., Run...
     and vaht Command..., the windows; Styles and Interface as submenus;
     Output Profiles (once there are any) and Brightness (with a backlight);
     Reload Config and Save Config; and Exit, each group under a line),
@@ -1971,7 +1971,8 @@ ask the running vaht and the dialogs use too.
 - **`vaht bindings`** reads and changes `bindings.toml` the same way: `list`
   (each binding's table, trigger and command), `set <table> <trigger>
   <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,
-  `remove-mode` and `rename-mode`. A table is named as the file heads it:
+  `remove-mode`, `rename-mode` and
+  `restore-built-in`. A table is named as the file heads it:
   `keys`, `key_modes.<mode>` or `mouse.<context>`. Each change runs at once
   if vaht can run the whole configuration with it, and is refused with the
   reason if not. `vaht config save` writes the changes, keeping the file's
@@ -1989,6 +1990,17 @@ ask the running vaht and the dialogs use too.
   interface settings, besides the profiles themselves and their audio. Both
   apply their changes at once; each says in its top line where the other's
   settings are.
+- **The Bindings window** (`vaht-bindings`, the `bindings-settings` action,
+  "Bindings..." in vaht's menu) lists what the keys, key modes and mouse
+  buttons do, in the file's order, with a search over triggers and commands.
+  A binding picked is changed in the fields under the list: several triggers,
+  a chord recorded from the keyboard or typed, the mouse's modifiers, gesture
+  and button, the commands with completion, and whether a key repeats. The
+  other forms of command are edited as the file writes them. Apply runs the
+  change at once, or shows why vaht refuses it; Save and Revert are as in the
+  settings windows, and *Restore built-in bindings* asks first. It is a
+  client of `vaht bindings`' requests and holds no rules of its own about
+  what a trigger or command means.
 - **vaht's mako appearance** (soft dark, rounded, a larger title, icons to
   32 pixels; brightness shades the box) is installed and removed by a button
   at the top of the Global settings window, shown where mako is installed. It

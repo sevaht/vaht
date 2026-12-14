@@ -1,0 +1,249 @@
+//! What the Bindings window shows and decides, without drawing anything.
+//!
+//! [`BindingsModel`] holds the tables vaht said (`bindings-read`) and gives
+//! each [`Tab`]'s groups of rows, narrowed by a search. A binding being
+//! edited is a [`BindingDraft`]: what the user has typed and chosen, which
+//! becomes the edits to send. A trigger's mouse form is a [`MouseChord`],
+//! and a command's fields a [`CommandDraft`].
+
+mod command;
+mod draft;
+mod mouse;
+
+use vaht_ipc::{Binding, BindingList, BindingTable, MouseContext};
+
+pub use command::{CommandDraft, Repeat};
+pub use draft::{BindingDraft, DraftProblem};
+pub use mouse::{Gesture, MouseChord};
+
+/// A page of the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+    /// `[keys]`.
+    #[default]
+    Keys,
+    /// The key modes.
+    Modes,
+    /// The mouse, a group for each context.
+    Mouse,
+}
+
+impl Tab {
+    /// Every tab, in the order shown.
+    pub const ALL: [Self; 3] = [Self::Keys, Self::Modes, Self::Mouse];
+
+    /// Returns what the tab says.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Keys => "Keys",
+            Self::Modes => "Key modes",
+            Self::Mouse => "Mouse",
+        }
+    }
+
+    /// Returns the tab `steps` after this one, going round.
+    #[must_use]
+    pub fn after(self, steps: usize) -> Self {
+        let at = Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0);
+        Self::ALL[(at + steps) % Self::ALL.len()]
+    }
+
+    /// Returns whether `table` is shown on this tab.
+    const fn shows(self, table: &BindingTable) -> bool {
+        matches!(
+            (self, table),
+            (Self::Keys, BindingTable::Keys)
+                | (Self::Modes, BindingTable::KeyMode(_))
+                | (Self::Mouse, BindingTable::Mouse(_))
+        )
+    }
+}
+
+/// One binding as a list shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row<'model> {
+    /// The binding.
+    pub binding: &'model Binding,
+    /// What it does, in a line.
+    pub summary: String,
+}
+
+/// A table's rows under its heading.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group<'model> {
+    /// Which table.
+    pub table: &'model BindingTable,
+    /// The bindings that match the search.
+    pub rows: Vec<Row<'model>>,
+}
+
+/// The bindings as vaht says they are.
+#[derive(Debug, Clone, Default)]
+pub struct BindingsModel {
+    /// Every table.
+    tables: Vec<BindingList>,
+    /// The words searched for.
+    search: String,
+}
+
+impl BindingsModel {
+    /// Takes the tables vaht said.
+    pub fn read(&mut self, tables: Vec<BindingList>) {
+        self.tables = tables;
+    }
+
+    /// Shows only the bindings whose trigger or command has every word of
+    /// `words`, in any letter case.
+    pub fn search(&mut self, words: &str) {
+        self.search = words.to_lowercase();
+    }
+
+    /// Returns the groups `tab` shows. A table without a match is left out
+    /// while searching.
+    #[must_use]
+    pub fn groups(&self, tab: Tab) -> Vec<Group<'_>> {
+        let is_searching = !self.search.trim().is_empty();
+        self.tables
+            .iter()
+            .filter(|list| tab.shows(&list.table))
+            .map(|list| Group {
+                table: &list.table,
+                rows: list
+                    .bindings
+                    .iter()
+                    .map(|binding| Row {
+                        binding,
+                        summary: CommandDraft::of(&binding.command).summary(),
+                    })
+                    .filter(|row| self.matches(row))
+                    .collect(),
+            })
+            .filter(|group| !is_searching || !group.rows.is_empty())
+            .collect()
+    }
+
+    /// Returns the triggers `table` binds, as written.
+    #[must_use]
+    pub fn triggers(&self, table: &BindingTable) -> Vec<&str> {
+        self.tables
+            .iter()
+            .filter(|list| list.table == *table)
+            .flat_map(|list| &list.bindings)
+            .map(|binding| binding.trigger.as_str())
+            .collect()
+    }
+
+    /// Returns the key modes' names.
+    #[must_use]
+    pub fn modes(&self) -> Vec<&str> {
+        self.tables
+            .iter()
+            .filter_map(|list| match &list.table {
+                BindingTable::KeyMode(mode) => Some(mode.as_str()),
+                BindingTable::Keys | BindingTable::Mouse(_) => None,
+            })
+            .collect()
+    }
+
+    /// Returns whether `row` has every word searched for.
+    fn matches(&self, row: &Row<'_>) -> bool {
+        let text = format!("{}\n{}", row.binding.trigger, row.summary).to_lowercase();
+        self.search
+            .split_whitespace()
+            .all(|word| text.contains(word))
+    }
+}
+
+/// Returns what heads the group of `table`.
+#[must_use]
+pub fn heading(table: &BindingTable) -> String {
+    match table {
+        BindingTable::Keys => "Keys".to_owned(),
+        BindingTable::KeyMode(mode) => format!("Key mode: {mode}"),
+        BindingTable::Mouse(context) => explanation(*context).0.to_owned(),
+    }
+}
+
+/// Returns what a mouse context is called and where it applies.
+#[must_use]
+pub const fn explanation(context: MouseContext) -> (&'static str, &'static str) {
+    match context {
+        MouseContext::Desktop => ("Desktop", "Where there is no window."),
+        MouseContext::Titlebar => (
+            "Titlebar",
+            "A window's titlebar, apart from its buttons, with the lines around it.",
+        ),
+        MouseContext::Window => (
+            "Window",
+            "Anywhere on a window, frame included; normally with a modifier.",
+        ),
+        MouseContext::Border => ("Border", "A window's lines below its titlebar."),
+        MouseContext::Taskbar => ("Taskbar", "The taskbar."),
+        MouseContext::WindowListEntry => (
+            "Window list entry",
+            "A window's entry in the taskbar's list.",
+        ),
+        MouseContext::Handle => ("Handle", "The strip along a window's bottom."),
+        MouseContext::GripLeft => ("Left grip", "The left end of a window's handle."),
+        MouseContext::GripRight => ("Right grip", "The right end of a window's handle."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    fn model() -> BindingsModel {
+        let binding = |trigger: &str, command: serde_json::Value| Binding {
+            trigger: trigger.to_owned(),
+            command,
+        };
+        let mut model = BindingsModel::default();
+        model.read(vec![
+            BindingList {
+                table: BindingTable::Keys,
+                bindings: vec![
+                    binding("Super+T", json!("exec kitty")),
+                    binding("Alt+F4", json!("close")),
+                ],
+            },
+            BindingList {
+                table: BindingTable::Mouse(MouseContext::Desktop),
+                bindings: vec![binding("Right", json!("root-menu"))],
+            },
+        ]);
+        model
+    }
+
+    #[rstest]
+    #[case::by_trigger("alt", &["Alt+F4"])]
+    #[case::by_command("KITTY", &["Super+T"])]
+    #[case::every_word("super exec", &["Super+T"])]
+    #[case::nothing("super close", &[])]
+    fn a_search_keeps_the_rows_with_every_word(#[case] words: &str, #[case] kept: &[&str]) {
+        let mut model = model();
+        model.search(words);
+        let triggers: Vec<&str> = model
+            .groups(Tab::Keys)
+            .iter()
+            .flat_map(|group| &group.rows)
+            .map(|row| row.binding.trigger.as_str())
+            .collect();
+        assert_eq!(triggers, kept);
+    }
+
+    #[test]
+    fn each_tab_shows_its_own_tables() {
+        let model = model();
+        assert_eq!(model.groups(Tab::Keys).len(), 1);
+        assert_eq!(model.groups(Tab::Modes).len(), 0);
+        assert_eq!(
+            model.groups(Tab::Mouse)[0].table,
+            &BindingTable::Mouse(MouseContext::Desktop)
+        );
+    }
+}

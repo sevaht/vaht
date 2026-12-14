@@ -5,6 +5,7 @@ use toml_edit::{DocumentMut, Item, TableLike};
 use vaht_ipc::{Binding, BindingEdit, BindingList, BindingTable, MouseContext};
 
 use super::Bindings;
+use crate::config::Config;
 
 /// A bindings file's text, parsed to be changed.
 #[derive(Debug, Clone)]
@@ -76,6 +77,11 @@ impl BindingsDocument {
                 })
             }
             BindingEdit::AddMode { mode } => self.add_mode(mode),
+            BindingEdit::RestoreBuiltIn {} => {
+                let [file, ..] = Config::FILES;
+                *self = Self::parse(file.defaults)?;
+                Ok(())
+            }
             BindingEdit::RemoveMode { mode } => self
                 .table_mut(&["key_modes"])
                 .and_then(|modes| modes.remove(mode))

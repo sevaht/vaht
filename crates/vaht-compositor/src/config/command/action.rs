@@ -52,6 +52,9 @@ pub(crate) enum Action {
     /// Shows the Output settings window: what can differ by output,
     /// workspace and profile, and the output profiles, to arrange and change.
     OutputSettings,
+    /// Shows the Bindings window: what the keys and mouse buttons do, to
+    /// change.
+    BindingsSettings,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
     /// Uses a style in place of the settings' (`set-style <name>`), or for
@@ -433,6 +436,7 @@ impl Action {
             "command-dialog" => without_arguments(Self::CommandDialog),
             "global-settings" => without_arguments(Self::GlobalSettings),
             "output-settings" => without_arguments(Self::OutputSettings),
+            "bindings-settings" => without_arguments(Self::BindingsSettings),
             "set-title-dialog" => without_arguments(Self::SetTitleDialog),
             "set-style" => StyleAssignment::parse(arguments).map(Self::SetStyle),
             "save-settings" => without_arguments(Self::SaveSettings),
@@ -568,12 +572,13 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 73] = [
+pub const ACTION_NAMES: [&str; 74] = [
     "activate-tray-item",
     "activate-window-list-entry",
     "add-workspace",
     "apply-profile",
     "arrange",
+    "bindings-settings",
     "blur",
     "brightness",
     "close",
@@ -661,6 +666,7 @@ impl fmt::Display for Action {
             Self::CommandDialog => formatter.write_str("command-dialog"),
             Self::GlobalSettings => formatter.write_str("global-settings"),
             Self::OutputSettings => formatter.write_str("output-settings"),
+            Self::BindingsSettings => formatter.write_str("bindings-settings"),
             Self::SetTitleDialog => formatter.write_str("set-title-dialog"),
             Self::SetStyle(assignment) => write!(formatter, "set-style {assignment}"),
             Self::SaveSettings => formatter.write_str("save-settings"),
