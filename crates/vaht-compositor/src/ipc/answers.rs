@@ -3,7 +3,7 @@
 use vaht_ipc::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
     OutputDescription, OutputTransform, Reply, Request, StyleOptionChoice, WindowDescription,
-    WorkspaceDescription,
+    WorkspaceDescription, WorkspaceNumber,
 };
 
 use std::collections::BTreeMap;
@@ -19,8 +19,8 @@ use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
 use crate::config::{
-    Action, Command, KnownNames, SettingChange, Settings, SmithayTransform, StyleFile, complete,
-    schema,
+    Action, Command, KnownNames, Looks, SettingChange, Settings, SmithayTransform, StyleFile,
+    complete, schema,
 };
 use crate::execution::ExecutionContext;
 use crate::log_filter::LogFilterHandle;
@@ -217,6 +217,55 @@ impl Compositor {
         }
     }
 
+    /// Returns the style `name`, or else the one `output` (every output's
+    /// without one) shows, with `choices` made over those in use; or why it
+    /// cannot be had.
+    fn style_resolved(
+        &self,
+        name: Option<String>,
+        choices: BTreeMap<String, String>,
+        output: Option<&str>,
+    ) -> Reply {
+        let error = |message| Reply::Error { message };
+        if name.is_some() && output.is_some() {
+            return error("name a style or an output, not both".to_owned());
+        }
+        if let Some(connector) = output
+            && !output_infos(&self.outputs, &self.backend)
+                .iter()
+                .any(|known| known.connector == connector)
+        {
+            return error(format!("there is no output {connector}"));
+        }
+        let look = self.config.settings.whole_look();
+        let (name, chosen) = if let Some(name) = name {
+            (name, choices)
+        } else {
+            let in_use = match output {
+                Some(connector) => {
+                    let workspace =
+                        WorkspaceNumber::new(self.window_manager.current_workspace().number());
+                    look.shown_on(connector, Some(workspace)).1
+                }
+                None => look.common(),
+            };
+            let mut chosen = in_use.style_options.clone();
+            chosen.extend(choices);
+            (Looks::style_name(&in_use).to_owned(), chosen)
+        };
+        match StyleFile::load(self.config_state.source.directory(), &name, &chosen) {
+            Ok(style) => match style.option_problems() {
+                [] => Reply::Style {
+                    colors: style.dialog_palette(),
+                    elements: style.element_values(),
+                    style: name,
+                },
+                problems => error(problems.join("; ")),
+            },
+            Err(problem) => error(format!("the style {name} cannot be read: {problem}")),
+        }
+    }
+
     /// Returns the options `style` declares, as clients are told of them.
     fn style_option_choices(&self, style: &Style) -> Vec<StyleOptionChoice> {
         OptionLibrary::new(self.config_state.source.directory())
@@ -309,6 +358,11 @@ impl Compositor {
                 style,
                 style_options,
             } => self.style_options_of(&style, &style_options),
+            Request::Style {
+                style,
+                style_options,
+                output,
+            } => self.style_resolved(style, style_options, output.as_deref()),
             Request::ConfigSchema { file } => match schema::schema_of(file) {
                 Some(schema) => Reply::ConfigSchema { schema },
                 None => Self::undescribed(file),

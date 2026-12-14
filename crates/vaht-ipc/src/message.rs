@@ -128,6 +128,20 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         style_options: BTreeMap<String, String>,
     },
+    /// A style with every option applied: how each element looks, and the
+    /// colors vaht's windows take from it.
+    Style {
+        /// The style: `styles/<name>.toml`; the one in use when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<String>,
+        /// Choices of its options, over those in use for the style in use.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        style_options: BTreeMap<String, String>,
+        /// The output, by connector, whose style in use is meant; every
+        /// output's when absent. Not with `style`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<String>,
+    },
     /// What `file` holds, described as JSON Schema (draft 2020-12): every
     /// key with its type, documentation, default and range, and vaht's own
     /// `x-vaht-*` hints.
@@ -482,6 +496,17 @@ pub enum Reply {
     StyleOptions {
         /// Each option, in the order the style gives.
         style_options: Vec<StyleOptionChoice>,
+    },
+    /// A style resolved, for [`Request::Style`].
+    Style {
+        /// The style's name.
+        style: String,
+        /// The colors vaht's windows take from it.
+        colors: crate::DialogPalette,
+        /// How each element looks, keyed as a style file writes it: what it
+        /// is when focused, and under the name of each other state what
+        /// differs then.
+        elements: serde_json::Value,
     },
     /// The files that can be read and the styles, for
     /// [`Request::ConfigFiles`].

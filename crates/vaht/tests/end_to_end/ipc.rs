@@ -766,3 +766,39 @@ fn a_command_being_typed_completes_from_what_vaht_knows() {
         "horizontal\nvertical\n"
     );
 }
+
+#[test]
+fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let show = |arguments: &[&str]| {
+        let reply = ask(&vaht, &[&["style", "show"], arguments].concat());
+        let Reply::Style {
+            style,
+            colors,
+            elements,
+        } = reply
+        else {
+            panic!("not a style: {reply:?}");
+        };
+        (style, colors, elements)
+    };
+    let (name, graphite, elements) = show(&[]);
+    assert_eq!(name, "default");
+    assert!(graphite.is_dark);
+    assert_eq!(elements["menu.frame"]["corner_radius"], 8);
+    let (_, filled, _) = show(&["default", "--option", "menu_body=filled"]);
+    assert_ne!(filled.background, graphite.background);
+    let readable = message(&vaht, &["style", "show"]);
+    let text = String::from_utf8(readable.stdout).expect("text");
+    assert!(
+        text.contains("\nelements.menu.frame.corner_radius = 8\n"),
+        "{text}"
+    );
+    for refused in [
+        &["style", "show", "no-such-style"][..],
+        &["style", "show", "--option", "menu_body=no-such-body"],
+        &["style", "show", "--output", "no-such-output"],
+    ] {
+        assert!(!message(&vaht, refused).status.success(), "{refused:?}");
+    }
+}

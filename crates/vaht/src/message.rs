@@ -234,6 +234,9 @@ fn readable(reply: &Reply) -> String {
                 output_lines(&mut text, output);
             }
         }
+        Reply::Style {
+            colors, elements, ..
+        } => style_lines(&mut text, *colors, elements),
         Reply::WallpaperPreviews { previews } => preview_lines(&mut text, previews),
         Reply::Completions { names } => {
             for name in names {
@@ -276,6 +279,20 @@ fn readable(reply: &Reply) -> String {
         }
     }
     text
+}
+
+/// Appends the lines of a `style show` reply to `text`: each of the colors and
+/// of the elements' values, by key.
+fn style_lines(text: &mut String, colors: vaht_ipc::DialogPalette, elements: &serde_json::Value) {
+    let colors = serde_json::to_value(colors).expect("colors are plain data, always encodable");
+    let mut lines = String::new();
+    for (name, value) in [("colors", &colors), ("elements", elements)] {
+        setting_lines(&mut lines, value, &mut vec![name.to_owned()], &[]);
+    }
+    // No setting is marked as changed, so no line needs the mark's room.
+    for line in lines.lines() {
+        writeln!(text, "{}", line.trim_start()).expect("writing to a String cannot fail");
+    }
 }
 
 /// Appends a line to `text` for each of `previews`: the size of the output it

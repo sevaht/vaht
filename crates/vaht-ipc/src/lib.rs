@@ -13,6 +13,7 @@
 mod client;
 mod color;
 mod config_path;
+mod dialog;
 pub mod interface;
 mod look;
 mod message;
@@ -27,6 +28,7 @@ use std::path::{Path, PathBuf};
 pub use client::{Client, ClientError};
 pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};
+pub use dialog::DialogPalette;
 pub use interface::InterfaceSettings;
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};

@@ -86,6 +86,7 @@ impl Client {
             other @ (Reply::Version { .. }
             | Reply::Diagnostics { .. }
             | Reply::Brightness { .. }
+            | Reply::Style { .. }
             | Reply::WallpaperPreviews { .. }
             | Reply::Windows { .. }
             | Reply::Workspaces { .. }
