@@ -21,7 +21,7 @@ use crate::Compositor;
 use crate::button_codes;
 use crate::config::{
     Ambiguity, Bindings, ButtonLookup, Command, Config, KeyChord, KeyModeSwitch, KeyboardSettings,
-    Modifiers, MouseButton, MouseContext,
+    Modifiers, MouseButton, contexts_under,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::{RepeatingTimer, Timer};
@@ -453,7 +453,7 @@ impl Input {
         let is_double = self.is_double_click(press.button, window, press.time, interval);
         let found = MouseButton::from_code(press.button).map_or(ButtonLookup::Unbound, |button| {
             config.bindings.button(
-                MouseContext::search_order(press.target),
+                contexts_under(press.target),
                 press.modifiers,
                 button,
                 is_double,

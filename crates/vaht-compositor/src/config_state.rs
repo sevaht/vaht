@@ -2,7 +2,7 @@
 //! themselves: where it is read from, what was changed in place, the notice
 //! that it has problems, and how many were run.
 
-use crate::config::{ConfigSource, SettingOverrides};
+use crate::config::{ConfigSource, InPlaceChanges};
 use crate::config_banner::ConfigBanner;
 
 /// The parts of configuration that surround the settings in effect.
@@ -10,8 +10,8 @@ use crate::config_banner::ConfigBanner;
 pub(crate) struct ConfigState {
     /// Where the configuration comes from, and when it is read again.
     pub(crate) source: ConfigSource,
-    /// Settings changed in place, not yet saved.
-    pub(crate) overrides: SettingOverrides,
+    /// What is changed in place, not yet saved.
+    pub(crate) changes: InPlaceChanges,
     /// The red notice that the configuration has problems.
     pub(crate) banner: ConfigBanner,
     /// How many configurations vaht has run, for those following them.
@@ -24,7 +24,7 @@ impl ConfigState {
     pub(crate) fn new(source: ConfigSource, banner: ConfigBanner) -> Self {
         Self {
             source,
-            overrides: SettingOverrides::default(),
+            changes: InPlaceChanges::default(),
             banner,
             generation: 0,
         }

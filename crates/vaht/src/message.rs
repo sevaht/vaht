@@ -254,6 +254,7 @@ fn readable(reply: &Reply) -> String {
             let mut path = Vec::new();
             setting_lines(&mut text, value, &mut path, changed);
         }
+        Reply::Bindings { tables, .. } => binding_lines(&mut text, tables),
         Reply::Picked { choice } => {
             if let Some(choice) = choice {
                 writeln!(text, "{choice}").expect("writing to a String cannot fail");
@@ -264,6 +265,21 @@ fn readable(reply: &Reply) -> String {
         }
     }
     text
+}
+
+/// Appends a line to `text` for each binding of `tables`: its table, trigger
+/// and command.
+fn binding_lines(text: &mut String, tables: &[vaht_ipc::BindingList]) {
+    for list in tables {
+        for binding in &list.bindings {
+            let command = binding
+                .command
+                .as_str()
+                .map_or_else(|| binding.command.to_string(), str::to_owned);
+            writeln!(text, "{}\t{}\t{command}", list.table, binding.trigger)
+                .expect("writing to a String cannot fail");
+        }
+    }
 }
 
 /// Appends a line to `text` for each of `windows`: its id, workspace, state,

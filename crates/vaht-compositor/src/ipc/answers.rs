@@ -19,8 +19,8 @@ use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
 use crate::config::{
-    Action, Command, KnownNames, Looks, SettingChange, Settings, SmithayTransform, StyleFile,
-    complete, schema,
+    Action, Command, Config, KnownNames, Looks, SettingChange, Settings, SmithayTransform,
+    StyleFile, complete, schema,
 };
 use crate::execution::ExecutionContext;
 use crate::log_filter::LogFilterHandle;
@@ -109,6 +109,19 @@ impl Compositor {
         })
     }
 
+    /// Makes `change` to the configuration for the process `peer`, if it may
+    /// run commands, and returns the reply.
+    fn change_config_for(
+        &mut self,
+        peer: Option<nix::unistd::Pid>,
+        change: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Reply {
+        if let Some(refused) = self.refuse_commands_from(peer) {
+            return refused;
+        }
+        change(self).map_or_else(|message| Reply::Error { message }, |()| Reply::Done {})
+    }
+
     /// Makes `edits` to `file` in place, all or none.
     fn edit_config(&mut self, file: ConfigFile, edits: &[ConfigEdit]) -> Result<(), String> {
         match file {
@@ -119,12 +132,11 @@ impl Compositor {
                     .collect::<Result<Vec<_>, _>>()?;
                 self.change_settings(changes)
             }
-            ConfigFile::Outputs | ConfigFile::Bindings | ConfigFile::Rules | ConfigFile::Menus => {
-                Err(format!(
-                    "{} cannot be edited through IPC yet",
-                    file.file_name()
-                ))
-            }
+            ConfigFile::Bindings => Err("bindings.toml is edited with bindings-edit".to_owned()),
+            ConfigFile::Outputs | ConfigFile::Rules | ConfigFile::Menus => Err(format!(
+                "{} cannot be edited through IPC yet",
+                file.file_name()
+            )),
         }
     }
 
@@ -135,26 +147,35 @@ impl Compositor {
                 self.revert_settings();
                 Ok(())
             }
-            ConfigFile::Outputs | ConfigFile::Bindings | ConfigFile::Rules | ConfigFile::Menus => {
-                Err(format!(
-                    "{} cannot be edited through IPC yet",
-                    file.file_name()
-                ))
+            ConfigFile::Bindings => {
+                self.revert_bindings();
+                Ok(())
             }
+            ConfigFile::Outputs | ConfigFile::Rules | ConfigFile::Menus => Err(format!(
+                "{} cannot be edited through IPC yet",
+                file.file_name()
+            )),
         }
     }
 
     /// Returns each file that can be read, with whether it has changes not
     /// written.
     fn config_file_infos(&self) -> Vec<ConfigFileStatus> {
-        vec![ConfigFileStatus {
-            file: ConfigFile::Settings,
-            state: if self.config_state.overrides.has_unsaved() {
+        let changes = &self.config_state.changes;
+        [
+            (ConfigFile::Settings, changes.settings.has_unsaved()),
+            (ConfigFile::Bindings, !changes.bindings.is_empty()),
+        ]
+        .into_iter()
+        .map(|(file, is_changed)| ConfigFileStatus {
+            file,
+            state: if is_changed {
                 ConfigState::Changed
             } else {
                 ConfigState::Clean
             },
-        }]
+        })
+        .collect()
     }
 
     /// Returns what could not be used of the configuration files, a sentence
@@ -191,11 +212,30 @@ impl Compositor {
             ConfigFile::Settings => Reply::ConfigRead {
                 value: schema::settings_value(&self.config.settings),
                 defaults: schema::settings_value(&Settings::default()),
-                changed: self.config_state.overrides.keys(),
+                changed: self.config_state.changes.settings.keys(),
             },
             ConfigFile::Outputs | ConfigFile::Bindings | ConfigFile::Rules | ConfigFile::Menus => {
                 Self::undescribed(file)
             }
+        }
+    }
+
+    /// Returns what `bindings.toml` says now.
+    fn read_bindings(&self) -> Reply {
+        let directory = self.config_state.source.directory();
+        let changes = &self.config_state.changes.bindings;
+        let [bindings_file, ..] = Config::FILES;
+        match changes.tables(directory) {
+            Ok(tables) => Reply::Bindings {
+                tables,
+                has_file: bindings_file.path(directory).exists(),
+                state: if changes.is_empty() {
+                    ConfigState::Clean
+                } else {
+                    ConfigState::Changed
+                },
+            },
+            Err(message) => Reply::Error { message },
         }
     }
 
@@ -385,26 +425,16 @@ impl Compositor {
                 None => Self::undescribed(file),
             },
             Request::ConfigRead { file } => self.read_config(file),
+            Request::BindingsRead {} => self.read_bindings(),
             Request::ConfigEdit { file, edits } => {
-                if let Some(refused) = self.refuse_commands_from(peer) {
-                    return refused;
-                }
-                self.edit_config(file, &edits)
-                    .map_or_else(|message| Reply::Error { message }, |()| Reply::Done {})
+                self.change_config_for(peer, |compositor| compositor.edit_config(file, &edits))
             }
-            Request::ConfigSave {} => {
-                if let Some(refused) = self.refuse_commands_from(peer) {
-                    return refused;
-                }
-                self.save_settings()
-                    .map_or_else(|message| Reply::Error { message }, |()| Reply::Done {})
+            Request::BindingsEdit { edits } => {
+                self.change_config_for(peer, |compositor| compositor.change_bindings(edits))
             }
+            Request::ConfigSave {} => self.change_config_for(peer, Self::save_changes),
             Request::ConfigRevert { file } => {
-                if let Some(refused) = self.refuse_commands_from(peer) {
-                    return refused;
-                }
-                self.revert_config(file)
-                    .map_or_else(|message| Reply::Error { message }, |()| Reply::Done {})
+                self.change_config_for(peer, |compositor| compositor.revert_config(file))
             }
             // A connection answers this itself, and a pick comes later.
             Request::Subscribe { .. } | Request::Pick { .. } => Reply::Error {

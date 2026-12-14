@@ -19,8 +19,8 @@ use vaht_ipc::{LookChoice, Scope};
 use vaht_ui::Style;
 
 use super::{
-    Bindings, Config, ConfigFile, Looks, Menus, OutputSettings, Rules, SettingOverrides, Settings,
-    StyleFile,
+    BindingChanges, Bindings, Config, ConfigFile, InPlaceChanges, Looks, Menus, OutputSettings,
+    Rules, SettingOverrides, Settings, StyleFile,
 };
 
 /// What vaht used in place of something it could not.
@@ -109,7 +109,9 @@ pub(crate) struct Loaded {
     pub(crate) problems: Vec<ConfigProblem>,
     /// Whether the settings changed in place no longer fit the files, and
     /// were not applied.
-    pub(crate) dropped_overrides: bool,
+    pub(crate) dropped_setting_changes: bool,
+    /// Whether the same is so of the bindings changed in place.
+    pub(crate) dropped_binding_changes: bool,
 }
 
 impl Config {
@@ -122,10 +124,10 @@ impl Config {
     /// A file that is not is replaced by its part of `previous` (the
     /// configuration in effect), else the built-in one, and in `settings.toml`
     /// a setting that is not valid is left out, so it is the default.
-    /// `overrides` are the settings changed in place.
+    /// `changes` are those made in place.
     pub(crate) fn load_lenient(
         directory: &Path,
-        overrides: &SettingOverrides,
+        changes: &InPlaceChanges,
         previous: Option<&Self>,
     ) -> Loaded {
         let [
@@ -143,21 +145,23 @@ impl Config {
             Instead::BuiltIn
         };
         let mut problems = Vec::new();
-        let (settings, dropped_overrides) = Self::lenient_settings(
+        let (settings, dropped_setting_changes) = Self::lenient_settings(
             settings_file,
             directory,
-            overrides,
+            &changes.settings,
             (fallback, instead),
+            &mut problems,
+        );
+        let (bindings, dropped_binding_changes) = Self::lenient_bindings(
+            bindings_file,
+            directory,
+            &changes.bindings,
+            (&fallback.bindings, instead),
             &mut problems,
         );
         let looks = Self::lenient_looks(directory, &settings, &mut problems);
         let mut config = Self {
-            bindings: Self::lenient_file::<Bindings>(
-                bindings_file,
-                directory,
-                (&fallback.bindings, instead),
-                &mut problems,
-            ),
+            bindings,
             settings,
             rules: Self::lenient_file::<Rules>(
                 rules_file,
@@ -197,8 +201,33 @@ impl Config {
         Loaded {
             config,
             problems,
-            dropped_overrides,
+            dropped_setting_changes,
+            dropped_binding_changes,
         }
+    }
+
+    /// Reads `bindings.toml` with `changes` made, or without them if they
+    /// cannot be; returns whether they could not.
+    fn lenient_bindings(
+        file: ConfigFile,
+        directory: &Path,
+        changes: &BindingChanges,
+        fallback: (&Bindings, Instead),
+        problems: &mut Vec<ConfigProblem>,
+    ) -> (Bindings, bool) {
+        if !changes.is_empty() {
+            match changes.read(directory) {
+                Ok(bindings) => return (bindings, false),
+                Err(message) => problems.push(ConfigProblem {
+                    file: "the bindings changed in place".to_owned(),
+                    key: None,
+                    message,
+                    instead: Instead::Left,
+                }),
+            }
+        }
+        let bindings = Self::lenient_file::<Bindings>(file, directory, fallback, problems);
+        (bindings, !changes.is_empty())
     }
 
     /// Reads `file` from `directory` as a `T`, or `fallback`'s version of it,
@@ -271,7 +300,7 @@ impl Config {
         fallback: (&Self, Instead),
         problems: &mut Vec<ConfigProblem>,
     ) -> (Settings, bool) {
-        let mut dropped_overrides = false;
+        let mut dropped_setting_changes = false;
         let mut user = match file.read_table(directory) {
             Ok(table) => table,
             Err(error) => {
@@ -289,7 +318,7 @@ impl Config {
             match overrides.apply_to(&mut changed) {
                 Ok(()) => user = changed,
                 Err(message) => {
-                    dropped_overrides = true;
+                    dropped_setting_changes = true;
                     problems.push(ConfigProblem {
                         file: "the settings changed in place".to_owned(),
                         key: None,
@@ -311,7 +340,7 @@ impl Config {
             });
             Settings::default()
         });
-        (settings, dropped_overrides)
+        (settings, dropped_setting_changes)
     }
 
     /// Takes out of `table` each setting that does not deserialize, noting
@@ -397,7 +426,7 @@ mod tests {
     }
 
     fn load(directory: &tempfile::TempDir) -> Loaded {
-        Config::load_lenient(directory.path(), &SettingOverrides::default(), None)
+        Config::load_lenient(directory.path(), &InPlaceChanges::default(), None)
     }
 
     #[test]
@@ -503,8 +532,7 @@ mod tests {
         let good = directory(&[("settings.toml", "[taskbar]\nrows = 3\n")]);
         let before = load(&good).config;
         let broken = directory(&[("settings.toml", "[taskbar\nrows = ")]);
-        let loaded =
-            Config::load_lenient(broken.path(), &SettingOverrides::default(), Some(&before));
+        let loaded = Config::load_lenient(broken.path(), &InPlaceChanges::default(), Some(&before));
         assert_eq!(loaded.problems.len(), 1);
         assert_eq!(loaded.problems[0].instead, Instead::LastGood);
         assert_eq!(

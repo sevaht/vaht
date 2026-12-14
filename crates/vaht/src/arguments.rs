@@ -207,6 +207,12 @@ pub enum LiveCommand {
         #[command(subcommand)]
         command: StyleCommand,
     },
+    /// Keys and mouse buttons, as the running vaht binds them.
+    Bindings {
+        /// What to do.
+        #[command(subcommand)]
+        command: BindingsCommand,
+    },
     /// Lists the windows, topmost first: id, workspace (`*` for every
     /// one), state, application id and title.
     Windows,
@@ -245,6 +251,90 @@ pub enum LiveCommand {
         #[arg(long)]
         title: Option<String>,
     },
+}
+
+/// What `vaht bindings` does.
+///
+/// A table is `keys`, `key_modes.<mode>` or `mouse.<context>`. Changes are
+/// made in place: `vaht config save` writes them, `vaht config revert
+/// bindings` drops them.
+#[derive(Debug, Clone, clap::Subcommand)]
+pub enum BindingsCommand {
+    /// Lists every binding: table, trigger and command, tabs between.
+    List,
+    /// Binds a trigger: `vaht bindings set keys Super+T "exec kitty"`. The
+    /// command is a string, or JSON for the longer forms.
+    Set {
+        /// The table.
+        table: vaht_ipc::BindingTable,
+        /// What is pressed.
+        trigger: String,
+        /// What it does.
+        action: String,
+    },
+    /// Removes a binding.
+    Remove {
+        /// The table.
+        table: vaht_ipc::BindingTable,
+        /// The trigger, as the file writes it.
+        trigger: String,
+    },
+    /// Gives a binding another trigger.
+    Rename {
+        /// The table.
+        table: vaht_ipc::BindingTable,
+        /// The trigger, as the file writes it.
+        from: String,
+        /// Its new trigger.
+        to: String,
+    },
+    /// Adds a key mode.
+    AddMode {
+        /// Its name.
+        mode: String,
+    },
+    /// Removes a key mode and its bindings.
+    RemoveMode {
+        /// Its name.
+        mode: String,
+    },
+    /// Renames a key mode.
+    RenameMode {
+        /// Its name.
+        from: String,
+        /// Its new name.
+        to: String,
+    },
+}
+
+impl BindingsCommand {
+    /// Returns the request as the protocol writes it.
+    #[must_use]
+    pub fn to_request(&self) -> vaht_ipc::Request {
+        use vaht_ipc::BindingEdit;
+        let edit = match self.clone() {
+            Self::List => return vaht_ipc::Request::BindingsRead {},
+            Self::Set {
+                table,
+                trigger,
+                action,
+            } => BindingEdit::Set {
+                table,
+                trigger,
+                // An array or a table where it is one, else the string.
+                command: serde_json::from_str::<serde_json::Value>(&action)
+                    .ok()
+                    .filter(|value| value.is_array() || value.is_object())
+                    .unwrap_or(serde_json::Value::String(action)),
+            },
+            Self::Remove { table, trigger } => BindingEdit::Remove { table, trigger },
+            Self::Rename { table, from, to } => BindingEdit::Rename { table, from, to },
+            Self::AddMode { mode } => BindingEdit::AddMode { mode },
+            Self::RemoveMode { mode } => BindingEdit::RemoveMode { mode },
+            Self::RenameMode { from, to } => BindingEdit::RenameMode { from, to },
+        };
+        vaht_ipc::Request::BindingsEdit { edits: vec![edit] }
+    }
 }
 
 /// What `vaht style` does.
@@ -470,6 +560,7 @@ impl LiveCommand {
             },
             Self::Complete { line } => vaht_ipc::Request::Complete { line: line.clone() },
             Self::Style { command } => command.to_request(),
+            Self::Bindings { command } => command.to_request(),
             Self::Windows => vaht_ipc::Request::Windows {},
             Self::Workspaces => vaht_ipc::Request::Workspaces {},
             Self::Outputs => vaht_ipc::Request::Outputs {},

@@ -46,6 +46,7 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Run { .. }
         | LiveCommand::Complete { .. }
         | LiveCommand::Style { .. }
+        | LiveCommand::Bindings { .. }
         | LiveCommand::Windows
         | LiveCommand::Workspaces
         | LiveCommand::Outputs

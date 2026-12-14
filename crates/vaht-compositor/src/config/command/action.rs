@@ -67,7 +67,7 @@ pub(crate) enum Action {
     /// (`unset-setting <key>`), until `save-settings` takes it out of the
     /// file.
     UnsetSetting(SettingChange),
-    /// Writes the settings changed in place into the files.
+    /// Writes what is changed in place, settings and bindings, into the files.
     SaveSettings,
     /// Applies the output profile with this name (`outputs.toml`).
     ApplyProfile(String),

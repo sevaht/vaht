@@ -525,10 +525,10 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     };
     assert_eq!(
         files,
-        [vaht_ipc::ConfigFileStatus {
-            file: ConfigFile::Settings,
+        [ConfigFile::Settings, ConfigFile::Bindings].map(|file| vaht_ipc::ConfigFileStatus {
+            file,
             state: vaht_ipc::ConfigState::Clean,
-        }]
+        })
     );
     assert_eq!(
         Path::new(&directory),

@@ -15,6 +15,7 @@
 
 mod bindings;
 mod command;
+mod in_place;
 mod lenient;
 mod library;
 mod looks;
@@ -41,8 +42,8 @@ use vaht_ipc::LookChoice;
 use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
-    Ambiguity, Bindings, ButtonLookup, ChordPattern, KeyChord, KeyLookup, Modifiers, MouseButton,
-    MouseContext, SwitchFlip, SwitchKind,
+    Ambiguity, BindingChanges, Bindings, ButtonLookup, ChordPattern, KeyChord, KeyLookup,
+    Modifiers, MouseButton, SwitchFlip, SwitchKind, contexts_under,
 };
 pub use self::command::ACTION_NAMES;
 pub(crate) use self::command::StyleAssignment;
@@ -50,6 +51,7 @@ pub(crate) use self::command::{
     Action, Command, CycleOrder, Delay, KeyModeSwitch, KnownNames, MenuRequest, ResizeFrom,
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
 };
+pub(crate) use self::in_place::InPlaceChanges;
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
 pub(crate) use self::looks::{LookId, Looks};
 pub(crate) use self::matcher::WindowMatcher;
@@ -104,10 +106,15 @@ impl ConfigFile {
         self.read(directory)
     }
 
+    /// Returns where this file is in `directory`.
+    pub(crate) fn path(self, directory: &Path) -> PathBuf {
+        directory.join(self.name)
+    }
+
     /// Returns this file's text in `directory`, or its built-in version if
     /// it is missing, and where it came from.
     fn text(self, directory: &Path) -> Result<(String, PathBuf), ConfigError> {
-        let path = directory.join(self.name);
+        let path = self.path(directory);
         match std::fs::read_to_string(&path) {
             Ok(text) => Ok((text, path)),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok((
@@ -170,7 +177,7 @@ impl Config {
     /// Returns the first problem found: a file that cannot be read, or one
     /// that is not valid, with the line and column of the problem.
     pub fn load(directory: &Path) -> Result<Self, ConfigError> {
-        Self::load_with(directory, &SettingOverrides::default())
+        Self::load_with(directory, &InPlaceChanges::default())
     }
 
     /// Returns the JSON Schema of `file`, or none if it is not described yet
@@ -187,7 +194,7 @@ impl Config {
     /// the first, this finds them all, as a running vaht does.
     #[must_use]
     pub fn problems(directory: &Path) -> Vec<String> {
-        Self::load_lenient(directory, &SettingOverrides::default(), None)
+        Self::load_lenient(directory, &InPlaceChanges::default(), None)
             .problems
             .iter()
             .map(ToString::to_string)
@@ -195,23 +202,30 @@ impl Config {
     }
 
     /// Reads and validates the configuration in `directory`, as
-    /// [`Config::load`] does, with the settings `overrides` changes.
+    /// [`Config::load`] does, with what `changes` changes.
     ///
     /// # Errors
     ///
     /// Returns the first problem found, as [`Config::load`] does, or what
-    /// is wrong with the settings changed.
+    /// is wrong with what is changed.
     pub(crate) fn load_with(
         directory: &Path,
-        overrides: &SettingOverrides,
+        changes: &InPlaceChanges,
     ) -> Result<Self, ConfigError> {
         let [bindings, settings, rules, menus, outputs] = Self::FILES;
-        let settings = Self::strict_settings(settings, directory, overrides)?;
+        let settings = Self::strict_settings(settings, directory, &changes.settings)?;
         let looks = Looks::read(settings.whole_look(), |_, choice| {
             Self::strict_style(directory, choice)
         })?;
         let config = Self {
-            bindings: bindings.read(directory)?,
+            bindings: if changes.bindings.is_empty() {
+                bindings.read(directory)?
+            } else {
+                changes
+                    .bindings
+                    .read(directory)
+                    .map_err(|message| ConfigError::Changed { message })?
+            },
             settings,
             rules: rules.read(directory)?,
             menus: menus.read(directory)?,
@@ -361,8 +375,9 @@ pub enum ConfigError {
         message: String,
     },
 
-    /// The settings changed in place (`set-setting`) are not valid.
-    #[error("the settings changed in place: {message}")]
+    /// What is changed in place (`set-setting`, the settings windows) is not
+    /// valid.
+    #[error("what is changed in place: {message}")]
     Changed {
         /// What is wrong.
         message: String,

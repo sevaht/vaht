@@ -99,7 +99,8 @@ impl Client {
             | Reply::ConfigFiles { .. }
             | Reply::StyleOptions { .. }
             | Reply::ConfigSchema { .. }
-            | Reply::ConfigRead { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
+            | Reply::ConfigRead { .. }
+            | Reply::Bindings { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
         }
     }
 

@@ -125,7 +125,10 @@ impl ConfigSource {
 
     /// Writes `document` to `path`, beside and renamed over, so a reader never
     /// sees half.
-    fn write_document(path: PathBuf, document: &toml_edit::DocumentMut) -> Result<(), ConfigError> {
+    pub(super) fn write_document(
+        path: PathBuf,
+        document: &toml_edit::DocumentMut,
+    ) -> Result<(), ConfigError> {
         let temporary = path.with_extension("toml.vaht-new");
         std::fs::write(&temporary, document.to_string())
             .and_then(|()| std::fs::rename(&temporary, &path))

@@ -1,0 +1,129 @@
+//! The changes made to the bindings in place and not yet written: what a
+//! Bindings window edits, until it saves or reverts.
+
+use std::path::Path;
+
+use vaht_ipc::{BindingEdit, BindingList};
+
+use super::Bindings;
+use super::document::BindingsDocument;
+use crate::config::{Config, ConfigError, ConfigSource};
+
+/// Edits to `bindings.toml`, in the order made. With no file, they are
+/// made to the built-in one, which saving writes out whole.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct BindingChanges(Vec<BindingEdit>);
+
+impl BindingChanges {
+    /// Returns whether nothing is changed.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Returns these changes with `edits` after them.
+    pub(crate) fn with(&self, edits: Vec<BindingEdit>) -> Self {
+        let mut changes = self.0.clone();
+        changes.extend(edits);
+        Self(changes)
+    }
+
+    /// Returns what is bound with the changes made to the file in
+    /// `directory`.
+    pub(crate) fn read(&self, directory: &Path) -> Result<Bindings, String> {
+        self.document(directory)?.bindings()
+    }
+
+    /// Returns every table of bindings with the changes made.
+    pub(crate) fn tables(&self, directory: &Path) -> Result<Vec<BindingList>, String> {
+        self.document(directory)?.tables()
+    }
+
+    /// Returns no changes if these leave the file in `directory` saying what
+    /// it says, else these.
+    pub(crate) fn without_changes_back(self, directory: &Path) -> Self {
+        let says = |changes: &Self| changes.document(directory)?.values();
+        match (says(&self), says(&Self::default())) {
+            (Ok(changed), Ok(file)) if changed == file => Self::default(),
+            _ => self,
+        }
+    }
+
+    /// Writes the file with the changes made, if there are any.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it cannot be.
+    pub(crate) fn save(&self, source: &ConfigSource) -> Result<(), String> {
+        if self.is_empty() {
+            return Ok(());
+        }
+        let [file, ..] = Config::FILES;
+        let document = self.document(source.directory())?;
+        ConfigSource::write_document(file.path(source.directory()), document.document())
+            .map_err(|error: ConfigError| error.to_string())
+    }
+
+    /// Returns the file in `directory`, or the built-in one, with the changes
+    /// made.
+    fn document(&self, directory: &Path) -> Result<BindingsDocument, String> {
+        let [file, ..] = Config::FILES;
+        let (text, path) = file.text(directory).map_err(|error| error.to_string())?;
+        let mut document = BindingsDocument::parse(&text)
+            .map_err(|message| format!("{}: {message}", path.display()))?;
+        for edit in &self.0 {
+            document.apply(edit)?;
+        }
+        Ok(document)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use vaht_ipc::BindingTable;
+
+    use super::*;
+
+    fn set(trigger: &str, command: &str) -> Vec<BindingEdit> {
+        vec![BindingEdit::Set {
+            table: BindingTable::Keys,
+            trigger: trigger.to_owned(),
+            command: json!(command),
+        }]
+    }
+
+    #[test]
+    fn the_first_save_writes_the_built_in_file_with_the_changes() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let source = ConfigSource::new(directory.path().to_path_buf());
+        let changes = BindingChanges::default().with(set("Super+T", "exec foot"));
+        changes.save(&source).expect("written");
+        let written =
+            std::fs::read_to_string(directory.path().join("bindings.toml")).expect("made");
+        let [file, ..] = Config::FILES;
+        assert!(
+            written.starts_with("# vaht's built-in bindings"),
+            "{written}"
+        );
+        assert_eq!(
+            written.lines().count(),
+            file.defaults.lines().count() + 1,
+            "one binding more: {written}"
+        );
+        assert!(changes.read(directory.path()).is_ok());
+    }
+
+    #[test]
+    fn changing_back_leaves_nothing_changed() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let changed = BindingChanges::default().with(set("Alt+F4", "kill"));
+        assert!(
+            !changed
+                .clone()
+                .without_changes_back(directory.path())
+                .is_empty()
+        );
+        let back = changed.with(set("Alt+F4", "close"));
+        assert!(back.without_changes_back(directory.path()).is_empty());
+    }
+}

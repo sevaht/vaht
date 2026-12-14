@@ -1968,6 +1968,17 @@ ask the running vaht and the dialogs use too.
   own dialogs and the Global settings window. `vaht subscribe config` sends each file's state whenever
   vaht runs a new configuration (an edit, a save, a revert, a file changed
   on disk), with a counter so a refresh is never mistaken for the last one.
+- **`vaht bindings`** reads and changes `bindings.toml` the same way: `list`
+  (each binding's table, trigger and command), `set <table> <trigger>
+  <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,
+  `remove-mode` and `rename-mode`. A table is named as the file heads it:
+  `keys`, `key_modes.<mode>` or `mouse.<context>`. Each change runs at once
+  if vaht can run the whole configuration with it, and is refused with the
+  reason if not. `vaht config save` writes the changes, keeping the file's
+  comments and order, and `vaht config revert bindings` drops them. With no
+  `bindings.toml` the changes are made to the built-in file, which saving
+  writes out whole with them in it. The requests are `bindings-read` and
+  `bindings-edit`.
 - **Two settings windows, divided by scope.** The **Global settings** window
   (`vaht-settings`) holds the settings that have one value for the whole
   session. The **Output settings** window (`vaht-outputs`) holds what can

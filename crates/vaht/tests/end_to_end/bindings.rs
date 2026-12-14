@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::common::EXECUTABLE;
+use vaht_ipc::{BindingEdit, BindingTable, Client, ConfigState, Reply, Request};
 use vaht_test_support::{
     BUTTON_LEFT, HeadlessVaht, KeyboardFocus, TestClient, WINDOW_COLOR, keys, wait_for_file,
 };
@@ -220,6 +221,48 @@ fn double_clicking_the_titlebar_runs_its_binding() {
     client.click(title.0, title.1, BUTTON_LEFT);
     vaht.wait_for_logged("program exited", 1);
     assert!(files.path("double").exists());
+}
+
+#[test]
+fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
+    let file = "# Mine.\n[keys]\n\"Super+A\" = \"reload\"\n";
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("bindings.toml", file)]);
+    let path = vaht.config_directory().join("bindings.toml");
+    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ask = |request: Request| client.request(&request).expect("a reply");
+    let set = |trigger: &str, command: &str| Request::BindingsEdit {
+        edits: vec![BindingEdit::Set {
+            table: BindingTable::Keys,
+            trigger: trigger.to_owned(),
+            command: command.into(),
+        }],
+    };
+    assert_eq!(ask(set("Super+T", "exit")), Reply::Done {});
+    let Reply::Error { message } = ask(set("Mod4+t", "reload")) else {
+        panic!("one chord cannot be bound twice");
+    };
+    assert!(message.contains("bound twice"), "{message}");
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), file);
+    let Reply::Bindings {
+        tables,
+        has_file,
+        state,
+    } = ask(Request::BindingsRead {})
+    else {
+        panic!("not the bindings");
+    };
+    assert!(has_file);
+    assert_eq!(state, ConfigState::Changed);
+    assert_eq!(tables[0].bindings.len(), 2, "{tables:?}");
+    assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        format!("{file}\"Super+T\" = \"exit\"\n")
+    );
+    let mut keyboard = TestClient::connect(vaht.socket());
+    keyboard.press_key(keys::LEFT_SUPER);
+    keyboard.press_key(keys::LETTER_T);
+    assert_eq!(vaht.wait_for_exit().live_count("window"), 0);
 }
 
 #[test]

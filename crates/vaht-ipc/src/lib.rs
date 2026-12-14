@@ -10,6 +10,7 @@
 //! vaht listens at [`socket_path`] and tells the programs it starts where,
 //! in [`SOCKET_VARIABLE`].
 
+mod bindings;
 mod client;
 mod color;
 mod config_path;
@@ -25,6 +26,9 @@ mod workspace_number;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+pub use bindings::{
+    Binding, BindingEdit, BindingList, BindingTable, MouseContext, NotABindingTable,
+};
 pub use client::{Client, ClientError};
 pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};

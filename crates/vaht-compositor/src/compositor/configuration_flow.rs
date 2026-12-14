@@ -1,15 +1,16 @@
 //! Reading, applying, changing and saving the configuration.
 
 use std::time::Instant;
-use vaht_ipc::WorkspaceNumber;
+use vaht_ipc::{BindingEdit, WorkspaceNumber};
 
 use super::Compositor;
 use crate::backend::Backend;
 use crate::config::{
-    Config, ConfigProblem, ConfigSource, Loaded, ProfileSettings, SettingChange, SettingOverrides,
-    Settings, Unsaid,
+    BindingChanges, Config, ConfigProblem, ConfigSource, InPlaceChanges, Loaded, ProfileSettings,
+    SettingChange, Settings, Unsaid,
 };
 use crate::config_banner::ConfigBanner;
+use crate::config_state::ConfigState;
 use crate::log_fields;
 use crate::session_environment::LiveSessionSettings;
 
@@ -23,16 +24,20 @@ impl Compositor {
             .source
             .watch(&self.loop_handle, &self.ledger);
         if let Ok(file) = self.config_state.source.settings_table() {
-            self.config_state.overrides.follow_file(&file);
+            self.config_state.changes.settings.follow_file(&file);
         }
-        let loaded = Config::load_lenient(
-            self.config_state.source.directory(),
-            &self.config_state.overrides,
-            Some(&self.config),
-        );
-        if loaded.dropped_overrides {
+        let directory = self.config_state.source.directory();
+        let bindings = std::mem::take(&mut self.config_state.changes.bindings);
+        self.config_state.changes.bindings = bindings.without_changes_back(directory);
+        let loaded =
+            Config::load_lenient(directory, &self.config_state.changes, Some(&self.config));
+        if loaded.dropped_setting_changes {
             tracing::warn!("the settings changed in place no longer apply; they are dropped");
-            self.config_state.overrides = self.config_state.overrides.reverted();
+            self.config_state.changes.settings = self.config_state.changes.settings.reverted();
+        }
+        if loaded.dropped_binding_changes {
+            tracing::warn!("the bindings changed in place no longer apply; they are dropped");
+            self.config_state.changes.bindings = BindingChanges::default();
         }
         let problems = loaded.problems.len();
         self.apply_loaded(loaded);
@@ -77,18 +82,47 @@ impl Compositor {
             .map_err(|error| error.to_string())?;
         let directory = self.config_state.source.directory();
         let built_in = Settings::built_in_table();
-        let overrides = changes
+        let settings = changes
             .into_iter()
-            .fold(self.config_state.overrides.clone(), |overrides, change| {
-                overrides.with(change, &file)
-            })
+            .fold(
+                self.config_state.changes.settings.clone(),
+                |overrides, change| overrides.with(change, &file),
+            )
             .without_changes_back(&file, Unsaid::new(&built_in, directory));
-        // Refused only if the change itself leaves something out: problems the
-        // files already had do not stop settings being changed (the window
-        // that fixes them is how they get fixed).
+        self.run_if_valid(InPlaceChanges {
+            settings,
+            ..self.config_state.changes.clone()
+        })
+    }
+
+    /// Makes `edits` to the bindings in place, all of them or none, as
+    /// [`Compositor::change_settings`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, changing nothing.
+    pub(crate) fn change_bindings(&mut self, edits: Vec<BindingEdit>) -> Result<(), String> {
+        let directory = self.config_state.source.directory();
+        let bindings = self.config_state.changes.bindings.with(edits);
+        // An edit that cannot be made is said as it is, not as a problem.
+        bindings.read(directory)?;
+        let bindings = bindings.without_changes_back(directory);
+        self.run_if_valid(InPlaceChanges {
+            bindings,
+            ..self.config_state.changes.clone()
+        })
+    }
+
+    /// Takes `changes` as those in place and runs them, unless they leave
+    /// something out.
+    ///
+    /// Problems the files already had do not stop changes being made: the
+    /// window that fixes them is how they get fixed.
+    fn run_if_valid(&mut self, changes: InPlaceChanges) -> Result<(), String> {
+        let directory = self.config_state.source.directory();
         let before =
-            Config::load_lenient(directory, &self.config_state.overrides, Some(&self.config));
-        let after = Config::load_lenient(directory, &overrides, Some(&self.config));
+            Config::load_lenient(directory, &self.config_state.changes, Some(&self.config));
+        let after = Config::load_lenient(directory, &changes, Some(&self.config));
         if let Some(introduced) = after
             .problems
             .iter()
@@ -96,7 +130,7 @@ impl Compositor {
         {
             return Err(introduced.reason());
         }
-        self.config_state.overrides = overrides;
+        self.config_state.changes = changes;
         self.apply_loaded(after);
         Ok(())
     }
@@ -104,7 +138,13 @@ impl Compositor {
     /// Puts the settings back to what `settings.toml` says: the changes
     /// made in place are dropped.
     pub(crate) fn revert_settings(&mut self) {
-        self.config_state.overrides = self.config_state.overrides.reverted();
+        self.config_state.changes.settings = self.config_state.changes.settings.reverted();
+        self.load_overridden();
+    }
+
+    /// Puts the bindings back to what `bindings.toml` says.
+    pub(crate) fn revert_bindings(&mut self) {
+        self.config_state.changes.bindings = BindingChanges::default();
         self.load_overridden();
     }
 
@@ -123,7 +163,7 @@ impl Compositor {
             (carried.look.is_some() || carried.wallpaper.is_some() || carried.interface.is_some())
                 .then_some(carried)
         });
-        if self.config_state.overrides.follow_profile(in_use) {
+        if self.config_state.changes.settings.follow_profile(in_use) {
             self.load_overridden();
         }
     }
@@ -132,22 +172,28 @@ impl Compositor {
     fn load_overridden(&mut self) {
         let loaded = Config::load_lenient(
             self.config_state.source.directory(),
-            &self.config_state.overrides,
+            &self.config_state.changes,
             Some(&self.config),
         );
         self.apply_loaded(loaded);
     }
 
-    /// Writes the settings changed in place into their file.
+    /// Writes what is changed in place into its files.
     ///
     /// # Errors
     ///
-    /// Returns what is wrong; the changes are kept.
-    pub(crate) fn save_settings(&mut self) -> Result<(), String> {
-        self.config_state
-            .overrides
-            .save(&self.config_state.source)
-            .map_err(|error| error.to_string())
+    /// Returns what is wrong; the changes not written are kept.
+    pub(crate) fn save_changes(&mut self) -> Result<(), String> {
+        let ConfigState {
+            source, changes, ..
+        } = &mut self.config_state;
+        changes
+            .settings
+            .save(source)
+            .map_err(|error| error.to_string())?;
+        changes.bindings.save(source)?;
+        changes.bindings = BindingChanges::default();
+        Ok(())
     }
 
     /// Makes `config` the configuration in effect, changing what differs.
@@ -207,7 +253,7 @@ impl Compositor {
     /// was left out.
     pub(crate) fn first_config(source: &ConfigSource) -> (Config, ConfigBanner) {
         let started = Instant::now();
-        let loaded = Config::load_lenient(source.directory(), &SettingOverrides::default(), None);
+        let loaded = Config::load_lenient(source.directory(), &InPlaceChanges::default(), None);
         tracing::info!(
             elapsed_milliseconds = log_fields::milliseconds(started.elapsed()),
             "the configuration is read"

@@ -252,7 +252,7 @@ impl Compositor {
     /// Returns the wallpapers the settings say, without those of the profile
     /// in use: the file with the changes made in place.
     pub(crate) fn general_wallpaper(&self) -> Wallpapers {
-        if !self.config_state.overrides.lays_wallpaper() {
+        if !self.config_state.changes.settings.lays_wallpaper() {
             return self.config.settings.wallpaper.clone();
         }
         self.general_part(&["wallpaper"], "wallpapers")
@@ -267,7 +267,7 @@ impl Compositor {
     /// Returns the look the settings say, without that of the profile in
     /// use: the file with the changes made in place.
     pub(crate) fn general_look(&self) -> Look {
-        if !self.config_state.overrides.lays_look() {
+        if !self.config_state.changes.settings.lays_look() {
             return self.config.settings.whole_look();
         }
         self.general_part(&Look::KEYS, "look")
@@ -303,7 +303,7 @@ impl Compositor {
         let Ok(mut table) = self.config_state.source.settings_table() else {
             return InterfaceSettings::default();
         };
-        if let Err(message) = lay(&self.config_state.overrides, &mut table) {
+        if let Err(message) = lay(&self.config_state.changes.settings, &mut table) {
             tracing::warn!(message, "the interface settings cannot be read");
             return InterfaceSettings::default();
         }
@@ -321,7 +321,12 @@ impl Compositor {
     /// cannot be read.
     fn general_part(&self, keys: &[&str], what: &str) -> Option<toml::Table> {
         let mut table = self.config_state.source.settings_table().ok()?;
-        if let Err(message) = self.config_state.overrides.apply_changes_to(&mut table) {
+        if let Err(message) = self
+            .config_state
+            .changes
+            .settings
+            .apply_changes_to(&mut table)
+        {
             tracing::warn!(message, what, "the settings' own cannot be read");
             return None;
         }

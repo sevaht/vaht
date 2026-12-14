@@ -24,6 +24,8 @@
 //! file replaces the built-in bindings as a whole, as Fluxbox's `keys` file
 //! does, so what it says is everything that is bound.
 
+mod changes;
+mod document;
 mod key_table;
 mod matching;
 mod mouse;
@@ -34,15 +36,17 @@ use std::fmt;
 use serde::de::{self, Deserializer};
 use smithay::input::keyboard::ModifiersState;
 use smithay::input::keyboard::{Keysym, xkb};
+use vaht_ipc::MouseContext;
 
 use super::command::{Command, KeyModeSwitch};
 
+pub(crate) use self::changes::BindingChanges;
 pub(crate) use self::key_table::KeyLookup;
 use self::key_table::KeyTable;
 pub(crate) use self::matching::Ambiguity;
 use self::matching::ModifierRule;
 use self::mouse::MouseTable;
-pub(crate) use self::mouse::{ButtonLookup, MouseButton, MouseContext};
+pub(crate) use self::mouse::{ButtonLookup, MouseButton, contexts_under};
 use crate::scene::PointerTarget;
 
 /// Every binding.

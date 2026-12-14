@@ -15,8 +15,8 @@ use crate::WallpaperChoice;
 use std::collections::BTreeMap;
 
 use crate::{
-    InterfaceSettings, Look, OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit,
-    Wallpapers,
+    BindingEdit, BindingList, InterfaceSettings, Look, OutputArrangement, OutputTransform,
+    ProfileDescription, ProfileEdit, Wallpapers,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -170,6 +170,14 @@ pub enum Request {
         file: ConfigFile,
         /// What to change, in order.
         edits: Vec<ConfigEdit>,
+    },
+    /// What `bindings.toml` says now, with the changes made in place.
+    BindingsRead {},
+    /// Makes `edits` to `bindings.toml` in place, all of them or none, as
+    /// [`Request::ConfigEdit`] does for the settings.
+    BindingsEdit {
+        /// What to change, in order.
+        edits: Vec<BindingEdit>,
     },
     /// Writes every change made in place into its file, keeping the file's
     /// comments and layout, and answers `Done`.
@@ -559,6 +567,17 @@ pub enum Reply {
         /// The keys changed in place and not written, each as a path
         /// (`["focus", "model"]`).
         changed: Vec<Vec<String>>,
+    },
+    /// The bindings, for [`Request::BindingsRead`].
+    Bindings {
+        /// Each table: `[keys]`, then the key modes by name, then every mouse
+        /// context.
+        tables: Vec<BindingList>,
+        /// Whether there is a `bindings.toml`; without one the bindings are
+        /// vaht's built-in ones.
+        has_file: bool,
+        /// Whether there are changes not written.
+        state: ConfigState,
     },
     /// The item chosen, for [`Request::Pick`]: none if the menu was closed
     /// without a choice.

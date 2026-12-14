@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use serde::de::{self, Deserializer};
+use vaht_ipc::MouseContext;
 
 use super::super::command::Command;
 use super::super::unique_map;
@@ -57,7 +58,7 @@ impl MouseTable {
         let Some(button) = MouseButton::for_scroll(steps) else {
             return ButtonLookup::Unbound;
         };
-        match self.button(MouseContext::search_order(target), modifiers, button, false) {
+        match self.button(contexts_under(target), modifiers, button, false) {
             // A wheel has no drag to hold for.
             ButtonLookup::Bound(ButtonBindings { press: None, .. }) => ButtonLookup::Unbound,
             found @ (ButtonLookup::Bound(_)
@@ -116,80 +117,54 @@ impl MouseTable {
     }
 }
 
-/// Where the pointer is when a mouse binding applies (Fluxbox's `OnWindow`,
-/// `OnTitlebar`…). A press on a frame part looks in that part's context
-/// first, then in `window`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum MouseContext {
-    /// The desktop: no window.
-    Desktop,
-    /// The taskbar.
-    Taskbar,
-    /// A window's entry in the taskbar's window list.
-    WindowListEntry,
-    /// A window's titlebar, apart from its buttons: the strip from the line
-    /// above it to the line under it, the lines at its sides included.
-    Titlebar,
-    /// Anywhere on a window, frame included.
-    Window,
-    /// A window's border: its lines below the titlebar's.
-    Border,
-    /// The left grip of a window's handle.
-    GripLeft,
-    /// The right grip of a window's handle.
-    GripRight,
-    /// A window's handle.
-    Handle,
-}
-
-impl MouseContext {
-    /// Returns the contexts a press on `target` (none: the desktop) looks
-    /// in, most specific first: a frame part's own, then `window`; a window
-    /// list entry's, then `taskbar`. A layer
-    /// surface below the windows (a wallpaper) counts as the desktop; one
-    /// above them (a panel) has no bindings: its client handles the press.
-    pub(crate) const fn search_order(target: Option<&PointerTarget>) -> &'static [Self] {
-        match target {
-            Some(PointerTarget::Window(WindowTarget::Frame {
-                part: FramePart::Titlebar(_),
-                ..
-            })) => &[Self::Titlebar, Self::Window],
-            Some(PointerTarget::Window(WindowTarget::Frame {
-                part: FramePart::Border(_),
-                ..
-            })) => &[Self::Border, Self::Window],
-            Some(PointerTarget::Window(WindowTarget::Frame {
-                part: FramePart::Handle,
-                ..
-            })) => &[Self::Handle, Self::Border, Self::Window],
-            Some(PointerTarget::Window(WindowTarget::Frame {
-                part: FramePart::Grip(GripSide::Left),
-                ..
-            })) => &[Self::GripLeft, Self::Window],
-            Some(PointerTarget::Window(WindowTarget::Frame {
-                part: FramePart::Grip(GripSide::Right),
-                ..
-            })) => &[Self::GripRight, Self::Window],
-            Some(PointerTarget::Window(WindowTarget::Surface { .. })) => &[Self::Window],
-            Some(PointerTarget::Taskbar(Some(TaskbarHit::Entry(_)))) => {
-                &[Self::WindowListEntry, Self::Taskbar]
-            }
-            Some(PointerTarget::Taskbar(_)) => &[Self::Taskbar],
-            Some(PointerTarget::Layer {
-                is_below_windows: true,
-                ..
-            })
-            | None => &[Self::Desktop],
-            Some(
-                PointerTarget::Layer {
-                    is_below_windows: false,
-                    ..
-                }
-                | PointerTarget::Unmanaged { .. }
-                | PointerTarget::Lock { .. },
-            ) => &[],
+/// Returns the contexts a press on `target` (none: the desktop) looks in,
+/// most specific first.
+///
+/// A frame part's own comes before `window`; a window list entry's, before
+/// `taskbar`. A layer surface below the windows (a wallpaper) counts as the
+/// desktop; one above them (a panel) has no bindings: its client handles the
+/// press.
+pub(crate) const fn contexts_under(target: Option<&PointerTarget>) -> &'static [MouseContext] {
+    use MouseContext as Context;
+    match target {
+        Some(PointerTarget::Window(WindowTarget::Frame {
+            part: FramePart::Titlebar(_),
+            ..
+        })) => &[Context::Titlebar, Context::Window],
+        Some(PointerTarget::Window(WindowTarget::Frame {
+            part: FramePart::Border(_),
+            ..
+        })) => &[Context::Border, Context::Window],
+        Some(PointerTarget::Window(WindowTarget::Frame {
+            part: FramePart::Handle,
+            ..
+        })) => &[Context::Handle, Context::Border, Context::Window],
+        Some(PointerTarget::Window(WindowTarget::Frame {
+            part: FramePart::Grip(GripSide::Left),
+            ..
+        })) => &[Context::GripLeft, Context::Window],
+        Some(PointerTarget::Window(WindowTarget::Frame {
+            part: FramePart::Grip(GripSide::Right),
+            ..
+        })) => &[Context::GripRight, Context::Window],
+        Some(PointerTarget::Window(WindowTarget::Surface { .. })) => &[Context::Window],
+        Some(PointerTarget::Taskbar(Some(TaskbarHit::Entry(_)))) => {
+            &[Context::WindowListEntry, Context::Taskbar]
         }
+        Some(PointerTarget::Taskbar(_)) => &[Context::Taskbar],
+        Some(PointerTarget::Layer {
+            is_below_windows: true,
+            ..
+        })
+        | None => &[Context::Desktop],
+        Some(
+            PointerTarget::Layer {
+                is_below_windows: false,
+                ..
+            }
+            | PointerTarget::Unmanaged { .. }
+            | PointerTarget::Lock { .. },
+        ) => &[],
     }
 }
 
