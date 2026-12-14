@@ -39,7 +39,7 @@ fn tab_to(harness: &mut Harness<'_>, words: &str) {
 }
 
 /// Presses Down in an open menu until what has the focus says `words`.
-fn tab_to_entry(harness: &mut Harness<'_>, words: &str) {
+fn arrow_to(harness: &mut Harness<'_>, words: &str) {
     for _ in 0..10 {
         if focus(harness).0 == words {
             return;
@@ -65,7 +65,7 @@ fn what_takes_the_focus_is_scrolled_into_view() {
 }
 
 #[test]
-fn control_and_a_page_key_goes_round_the_tabs() {
+fn control_with_a_page_key_or_tab_goes_round_the_tabs() {
     let (mut app, _link) = window_of(reading(&json!({})));
     let mut harness = harness_of(&mut app);
     for _ in 0..2 {
@@ -73,6 +73,12 @@ fn control_and_a_page_key_goes_round_the_tabs() {
     }
     press(&mut harness, egui::Modifiers::COMMAND, egui::Key::PageUp);
     harness.get_by_label("Workspace:");
+    // Ctrl+Tab goes on and, with Shift, back.
+    press(&mut harness, egui::Modifiers::COMMAND, egui::Key::Tab);
+    press(&mut harness, egui::Modifiers::COMMAND, egui::Key::Tab);
+    let back = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+    press(&mut harness, back, egui::Key::Tab);
+    press(&mut harness, back, egui::Key::Tab);
     drop(harness);
     assert_eq!(app.tab, Tab::Style);
 }
@@ -121,7 +127,7 @@ fn a_profile_to_be_deleted_asks_with_cancel_focused_and_escape_cancels() {
     let mut harness = harness_of(&mut app);
     tab_to(&mut harness, "Profiles…");
     press(&mut harness, egui::Modifiers::NONE, egui::Key::Enter);
-    tab_to_entry(&mut harness, "Delete");
+    arrow_to(&mut harness, "Delete");
     press(&mut harness, egui::Modifiers::NONE, egui::Key::Enter);
     assert_eq!(focus(&harness).0, "Cancel");
     press(&mut harness, egui::Modifiers::NONE, egui::Key::Escape);

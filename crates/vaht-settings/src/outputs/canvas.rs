@@ -8,6 +8,9 @@ use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, TextureId, 
 use vaht_ipc::{Background, Color};
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
+/// How round the corners of the picture and its outputs are, in points.
+const CORNER_RADIUS: f32 = 4.0;
+
 /// How far outside an output the ring of its focus is drawn, in points.
 const FOCUS_GAP: f32 = 3.0;
 
@@ -241,7 +244,7 @@ impl Canvas {
         let (area, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
         ui.painter()
-            .rect_filled(area, 4.0, ui.visuals().extreme_bg_color);
+            .rect_filled(area, CORNER_RADIUS, ui.visuals().extreme_bg_color);
         if self
             .drag
             .as_ref()
@@ -290,7 +293,7 @@ impl Canvas {
                 let ring = ui.visuals().widgets.active.bg_stroke;
                 ui.painter().rect_stroke(
                     rect.expand(FOCUS_GAP),
-                    4.0,
+                    CORNER_RADIUS,
                     ring,
                     egui::StrokeKind::Outside,
                 );
@@ -319,10 +322,10 @@ impl Canvas {
                 painter.image(texture, rect, whole, Color32::WHITE);
             }
             Some(Face { stand_in, .. }) => {
-                painter.rect_filled(rect, 4.0, stand_in);
+                painter.rect_filled(rect, CORNER_RADIUS, stand_in);
             }
             None if is_on => {
-                painter.rect_filled(rect, 4.0, visuals.widgets.inactive.bg_fill);
+                painter.rect_filled(rect, CORNER_RADIUS, visuals.widgets.inactive.bg_fill);
             }
             None => {}
         }
@@ -341,7 +344,7 @@ impl Canvas {
             ];
             painter.extend(egui::Shape::dashed_line(&corners, stroke, DASH, DASH));
         } else {
-            painter.rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
+            painter.rect_stroke(rect, CORNER_RADIUS, stroke, egui::StrokeKind::Inside);
         }
         if face.is_some_and(|face| face.has_own) {
             Self::mark_own(painter, rect, visuals.selection.bg_fill);

@@ -9,11 +9,29 @@ use eframe::egui::{
 /// The entries a page key moves over.
 const PAGE: usize = 8;
 
+/// An entry of an open list or menu.
+struct Entry {
+    /// What drawing it returned.
+    response: Response,
+    /// Its words, typed to reach it; empty for one not reached so.
+    words: String,
+}
+
+/// When something was first drawn since it opened, and last drawn, as egui's
+/// pass numbers.
+#[derive(Clone, Copy)]
+struct Drawn {
+    /// The first pass since it opened.
+    first: u64,
+    /// The latest pass.
+    last: u64,
+}
+
 /// The entries of an open drop-down list or menu, as they are drawn.
 #[derive(Default)]
 pub(crate) struct ListItems {
-    /// Each entry's response and words, in order.
-    entries: Vec<(Response, String)>,
+    /// Each entry, in order.
+    entries: Vec<Entry>,
     /// The entry chosen now.
     chosen: Option<usize>,
 }
@@ -35,7 +53,7 @@ impl ListItems {
         let shown = combo.show_ui(ui, |ui| {
             let mut items = Self::default();
             content(ui, &mut items);
-            is_left = items.steer(ui);
+            is_left = items.take_keys(ui);
         });
         if is_left {
             shown.response.request_focus();
@@ -51,7 +69,7 @@ impl ListItems {
         let shown = ui.menu_button(title, |ui| {
             let mut items = Self::default();
             content(ui, &mut items);
-            is_left = items.steer(ui);
+            is_left = items.take_keys(ui);
         });
         if is_left {
             shown.response.request_focus();
@@ -62,7 +80,10 @@ impl ListItems {
     /// unless it cannot be used now; returns it.
     pub(crate) fn add_button(&mut self, response: Response) -> Response {
         if response.enabled() {
-            self.entries.push((response.clone(), String::new()));
+            self.entries.push(Entry {
+                response: response.clone(),
+                words: String::new(),
+            });
         }
         response
     }
@@ -79,7 +100,10 @@ impl ListItems {
         if is_chosen {
             self.chosen = Some(self.entries.len());
         }
-        self.entries.push((response.clone(), words));
+        self.entries.push(Entry {
+            response: response.clone(),
+            words,
+        });
         response
     }
 
@@ -102,11 +126,11 @@ impl ListItems {
 
     /// Does what the keys pressed ask of the open list; returns whether it was
     /// left by the keyboard.
-    fn steer(&self, ui: &mut Ui) -> bool {
+    fn take_keys(&self, ui: &mut Ui) -> bool {
         if self.entries.is_empty() {
             return false;
         }
-        let is_picked = self.entries.iter().any(|(response, _)| response.clicked());
+        let is_picked = self.entries.iter().any(|entry| entry.response.clicked());
         let is_tabbed = ui.input_mut(|input| {
             input.consume_key(Modifiers::NONE, Key::Tab)
                 || input.consume_key(Modifiers::SHIFT, Key::Tab)
@@ -120,7 +144,7 @@ impl ListItems {
         let focused = self
             .entries
             .iter()
-            .position(|(response, _)| response.has_focus());
+            .position(|entry| entry.response.has_focus());
         if is_just_opened(ui, "list opened") {
             self.focus(ui, self.chosen.unwrap_or(0), Some(Align::Center));
             return false;
@@ -129,7 +153,7 @@ impl ListItems {
             // The arrows are the list's, not the window's.
             ui.memory_mut(|memory| {
                 memory.set_focus_lock_filter(
-                    self.entries[at].0.id,
+                    self.entries[at].response.id,
                     EventFilter {
                         tab: true,
                         horizontal_arrows: true,
@@ -139,14 +163,14 @@ impl ListItems {
                 );
             });
         }
-        if let Some(to) = self.asked_for(ui, focused) {
+        if let Some(to) = self.moved_to(ui, focused) {
             self.focus(ui, to, None);
         }
         false
     }
 
     /// Returns the entry the keys pressed move the focus to, `from` having it.
-    fn asked_for(&self, ui: &Ui, from: Option<usize>) -> Option<usize> {
+    fn moved_to(&self, ui: &Ui, from: Option<usize>) -> Option<usize> {
         let last = self.entries.len() - 1;
         let at = from.or(self.chosen).unwrap_or(0);
         ui.input(|input| {
@@ -182,12 +206,12 @@ impl ListItems {
         let count = self.entries.len();
         (1..=count)
             .map(|step| (at + step) % count)
-            .find(|&index| self.entries[index].1.to_lowercase().starts_with(&typed))
+            .find(|&index| self.entries[index].words.to_lowercase().starts_with(&typed))
     }
 
     /// Puts the focus on entry `at` and scrolls it into view.
     fn focus(&self, ui: &Ui, at: usize, align: Option<Align>) {
-        let response = &self.entries[at].0;
+        let response = &self.entries[at].response;
         response.request_focus();
         response.scroll_to_me(align);
         // The next pass keeps the arrows for the list.
@@ -201,13 +225,13 @@ impl ListItems {
 pub(crate) fn is_just_opened(ui: &Ui, what: &str) -> bool {
     let key = ui.scope_id().with(what);
     let now = ui.ctx().cumulative_pass_nr();
-    let seen: Option<[u64; 2]> = ui.data(|data| data.get_temp(key));
-    let opened = match seen {
-        Some([opened, last]) if last + 1 >= now => opened,
+    let seen: Option<Drawn> = ui.data(|data| data.get_temp(key));
+    let first = match seen {
+        Some(drawn) if drawn.last + 1 >= now => drawn.first,
         _ => now,
     };
-    ui.data_mut(|data| data.insert_temp(key, [opened, now]));
-    now <= opened + 1
+    ui.data_mut(|data| data.insert_temp(key, Drawn { first, last: now }));
+    now <= first + 1
 }
 
 /// Puts the focus on `response` when the prompt `ui` draws it in opens, so it
