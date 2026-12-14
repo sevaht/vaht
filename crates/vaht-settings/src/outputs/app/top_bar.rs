@@ -64,7 +64,10 @@ impl<L: Link> OutputsApp<L> {
                     let edit = self.window.delete();
                     self.edit(edit);
                 }
-                if ui.button("Cancel").clicked() {
+                let cancel = ui.button("Cancel");
+                // The safe answer, for a press too many.
+                crate::keyboard::start_at(ui, &cancel, "deleting");
+                if cancel.clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape)) {
                     self.is_deleting = false;
                 }
             });

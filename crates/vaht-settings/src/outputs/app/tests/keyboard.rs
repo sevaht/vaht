@@ -38,6 +38,17 @@ fn tab_to(harness: &mut Harness<'_>, words: &str) {
     panic!("Tab never reaches {words}");
 }
 
+/// Presses Down in an open menu until what has the focus says `words`.
+fn tab_to_entry(harness: &mut Harness<'_>, words: &str) {
+    for _ in 0..10 {
+        if focus(harness).0 == words {
+            return;
+        }
+        press(harness, egui::Modifiers::NONE, egui::Key::ArrowDown);
+    }
+    panic!("the arrows never reach {words}");
+}
+
 #[test]
 fn what_takes_the_focus_is_scrolled_into_view() {
     let (mut app, _link) = window_of(reading(&json!({})));
@@ -102,4 +113,18 @@ fn a_color_is_typed_into_the_field_beside_its_button() {
             value: json!({ "solid": "#102030" }),
         }]
     );
+}
+
+#[test]
+fn a_profile_to_be_deleted_asks_with_cancel_focused_and_escape_cancels() {
+    let (mut app, link) = window_of(reading(&json!({})));
+    let mut harness = harness_of(&mut app);
+    tab_to(&mut harness, "Profiles…");
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::Enter);
+    tab_to_entry(&mut harness, "Delete");
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::Enter);
+    assert_eq!(focus(&harness).0, "Cancel");
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::Escape);
+    assert!(harness.query_by_label_contains("Really delete").is_none());
+    assert_eq!(edits_sent(&link), []);
 }
