@@ -15,6 +15,7 @@ pub mod bindings;
 mod brightness;
 pub mod controls;
 pub mod dialog;
+mod editing;
 pub mod entry;
 pub mod fonts;
 mod keyboard;

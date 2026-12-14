@@ -9,6 +9,7 @@ use vaht_settings_model::bindings::{
 
 use super::editor::{Asked, Editor};
 use super::link::{Command, Link, Update, VahtLink};
+use crate::editing::{BarAction, Status, actions_bar, confirm_restore};
 
 /// The size the window opens at, in points: a list and the fields under it.
 const WINDOW_SIZE: [f32; 2] = [900.0, 700.0];
@@ -18,19 +19,6 @@ const SEARCH_WIDTH: f32 = 280.0;
 
 /// The space between a list's columns, in points.
 const COLUMN_GAP: f32 = 24.0;
-
-/// What the window has to say about vaht.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Status {
-    /// Waiting for the first reading.
-    Loading,
-    /// Showing what vaht says.
-    Ready,
-    /// vaht refused the last change, for this reason.
-    Refused(String),
-    /// vaht cannot be reached, or said something unreadable.
-    Disconnected(String),
-}
 
 /// The Bindings window.
 #[derive(Debug)]
@@ -213,37 +201,18 @@ impl<L: Link> BindingsApp<L> {
 
     /// Draws the buttons and the line of status along the bottom.
     fn actions(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            let save = ui
-                .add_enabled(self.is_changed, egui::Button::new("Save"))
-                .on_hover_text("Write the changes into bindings.toml (Ctrl+S)");
-            if save.clicked() || (self.is_changed && crate::keyboard::is_shortcut(ui, egui::Key::S))
-            {
+        match actions_bar(ui, "bindings.toml", &self.status, self.is_changed) {
+            Some(BarAction::Save) => {
                 self.status = Status::Ready;
                 self.link.send(Command::Save);
             }
-            if ui
-                .add_enabled(self.is_changed, egui::Button::new("Revert"))
-                .on_hover_text("Drop the changes: bindings.toml runs as it says")
-                .clicked()
-            {
+            Some(BarAction::Revert) => {
                 self.editor = None;
                 self.status = Status::Ready;
                 self.link.send(Command::Revert);
             }
-            match &self.status {
-                Status::Loading => ui.label("Reading the bindings…"),
-                Status::Ready if self.is_changed => ui.label("Changed, not saved yet."),
-                Status::Ready => ui.label("Everything is saved."),
-                Status::Refused(message) => ui.colored_label(
-                    ui.visuals().error_fg_color,
-                    format!("Not changed: {message}"),
-                ),
-                Status::Disconnected(message) => {
-                    ui.colored_label(ui.visuals().error_fg_color, message)
-                }
-            };
-        });
+            None => {}
+        }
     }
 
     /// Draws the fields of the binding being changed, if one is, and does
@@ -424,23 +393,12 @@ impl<L: Link> BindingsApp<L> {
         if !self.is_restoring {
             return;
         }
-        let modal = egui::Modal::new(egui::Id::unique("restore built-ins")).show(ui.ctx(), |ui| {
-            ui.heading("Restore the built-in bindings?");
-            ui.label("Every binding of yours is replaced. Revert brings them back until you save.");
-            ui.horizontal(|ui| {
-                let restore = ui.button("Restore");
-                let keep = ui.button("Keep mine");
-                crate::keyboard::start_at(ui, &keep, "restore built-ins");
-                if restore.clicked() {
-                    Some(true)
-                } else {
-                    keep.clicked().then_some(false)
-                }
-            })
-            .inner
-        });
-        let is_escaped = ui.input(|input| input.key_pressed(egui::Key::Escape));
-        if let Some(restores) = modal.inner.or(is_escaped.then_some(false)) {
+        let answer = confirm_restore(
+            ui,
+            "Restore the built-in bindings?",
+            "Every binding of yours is replaced. Revert brings them back until you save.",
+        );
+        if let Some(restores) = answer {
             self.is_restoring = false;
             if restores {
                 self.editor = None;
