@@ -1958,6 +1958,11 @@ ask the running vaht and the dialogs use too.
   drop-ins; with no `dunstrc` of their own, one is made as a link to the
   system's, as dunst reads drop-ins only beside the `dunstrc` it uses. It
   does not follow vaht's style.
+- **vaht's mako appearance** (the same look; brightness shades the box) has
+  its own button, shown where mako is installed. It writes `vaht.conf` in the
+  user's mako directory and one `include` line at the top of mako's config,
+  whose own settings, below it, win. Neither appearance names an icon: each
+  program's icon is found as the daemon finds it.
 - **`vaht-settings`** is the Global settings window (`vaht run global-settings`, the
   `global-settings` command, the root menu's *Global Settings*, or `vaht-settings` from a
   launcher). It is a separate program (egui, Wayland only) and a client of

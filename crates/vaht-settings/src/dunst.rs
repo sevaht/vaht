@@ -7,7 +7,6 @@
 //! read it, so one is made as a link to the system's and removed again.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::{fs, io};
 
 use anyhow::{Context as _, bail};
@@ -34,26 +33,6 @@ pub(crate) struct DunstAppearance {
 }
 
 impl DunstAppearance {
-    /// The program that has dunst read its settings again.
-    const CONTROL_PROGRAM: &str = "dunstctl";
-
-    /// Returns where this user's dunst reads its settings, if dunst is
-    /// installed.
-    pub(crate) fn from_environment() -> Option<Self> {
-        let path = std::env::var_os("PATH")?;
-        std::env::split_paths(&path)
-            .any(|directory| directory.join(Self::CONTROL_PROGRAM).is_file())
-            .then_some(())?;
-        let config_home = std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|home| !home.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".config")))?;
-        let system = std::env::var_os("XDG_CONFIG_DIRS")
-            .filter(|directories| !directories.is_empty())
-            .unwrap_or_else(|| "/etc".into());
-        Some(Self::new(&config_home, std::env::split_paths(&system)))
-    }
-
     /// The appearance under `config_home`, over the system's configuration
     /// directories.
     pub(crate) fn new(config_home: &Path, system: impl IntoIterator<Item = PathBuf>) -> Self {
@@ -162,20 +141,6 @@ impl DunstAppearance {
             fs::remove_file(&base).with_context(|| format!("cannot remove {}", base.display()))?;
         }
         fs::remove_file(&drop_in).with_context(|| format!("cannot remove {}", drop_in.display()))
-    }
-
-    /// Has a running dunst read its settings again; one not running reads
-    /// them when it starts.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a tool waited for at once, not a program of the user's"
-    )]
-    pub(crate) fn reload() {
-        match Command::new(Self::CONTROL_PROGRAM).arg("reload").status() {
-            Ok(status) if status.success() => {}
-            Ok(status) => tracing::debug!(%status, "dunst did not reload"),
-            Err(error) => tracing::debug!(%error, "dunst cannot be told to reload"),
-        }
     }
 }
 
