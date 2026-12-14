@@ -134,3 +134,41 @@ fn a_profile_to_be_deleted_asks_with_cancel_focused_and_escape_cancels() {
     assert!(harness.query_by_label_contains("Really delete").is_none());
     assert_eq!(edits_sent(&link), []);
 }
+
+/// Returns which widget has the focus.
+fn focused(harness: &Harness<'_>) -> egui::accesskit::NodeId {
+    harness
+        .get_all(egui_kittest::kittest::By::new())
+        .find(|found| found.accesskit_node().is_focused())
+        .expect("something has the focus")
+        .accesskit_node()
+        .locate()
+        .0
+}
+
+#[test]
+fn the_down_and_up_arrows_go_control_by_control_passing_none_over() {
+    let (mut app, _link) = window_of(reading(&json!({})));
+    app.tab = Tab::Style;
+    let mut harness = harness_of(&mut app);
+    // The last of the tabs; the tab's own controls follow.
+    tab_to(&mut harness, "Profile");
+    let by_tab: Vec<_> = (0..12)
+        .map(|_| {
+            press(&mut harness, egui::Modifiers::NONE, egui::Key::Tab);
+            focused(&harness)
+        })
+        .collect();
+    for _ in 0..12 {
+        press(&mut harness, egui::Modifiers::SHIFT, egui::Key::Tab);
+    }
+    let down: Vec<_> = (0..12)
+        .map(|_| {
+            press(&mut harness, egui::Modifiers::NONE, egui::Key::ArrowDown);
+            focused(&harness)
+        })
+        .collect();
+    assert_eq!(down, by_tab);
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::ArrowUp);
+    assert_eq!(focused(&harness), by_tab[10]);
+}

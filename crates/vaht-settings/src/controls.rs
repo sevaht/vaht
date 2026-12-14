@@ -202,10 +202,11 @@ impl<'control> Control<'control> {
                 } else {
                     // One with none is dragged or typed.
                     let mut dragged = i64::from(number);
-                    let changed = ui
+                    let response = ui
                         .add(egui::DragValue::new(&mut dragged))
-                        .labelled_by(label)
-                        .changed();
+                        .labelled_by(label);
+                    crate::keyboard::keeps_arrows(ui, &response);
+                    let changed = response.changed();
                     number = i32::try_from(dragged).unwrap_or(number);
                     changed
                 };
@@ -217,6 +218,7 @@ impl<'control> Control<'control> {
                 let response = ui
                     .add(egui::DragValue::new(&mut number).range(range).speed(0.01))
                     .labelled_by(label);
+                crate::keyboard::keeps_arrows(ui, &response);
                 response
                     .changed()
                     .then(|| serde_json::Number::from_f64(number).map(Value::Number))
@@ -556,6 +558,7 @@ impl<'control> Control<'control> {
                     .desired_rows(2),
             )
             .labelled_by(self.label);
+        crate::keyboard::keeps_arrows(ui, &response);
         let mut chosen = None;
         if response.lost_focus() {
             match serde_json::from_str::<Value>(&text) {

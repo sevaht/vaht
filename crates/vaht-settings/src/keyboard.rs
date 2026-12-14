@@ -3,7 +3,8 @@
 //! to what has the focus, prompts that start with it, and shortcuts.
 
 use eframe::egui::{
-    self, Align, ComboBox, EventFilter, Id, Key, Modifiers, Response, Ui, WidgetText,
+    self, Align, ComboBox, EventFilter, FocusDirection, Id, Key, Modifiers, Response, Ui,
+    WidgetText,
 };
 
 /// The entries a page key moves over.
@@ -240,6 +241,46 @@ pub(crate) fn start_at(ui: &Ui, response: &Response, what: &str) {
     if is_just_opened(ui, what) {
         response.request_focus();
         ui.ctx().request_repaint();
+    }
+}
+
+/// Where the widget that uses Up and Down itself, having the focus, is noted.
+fn arrow_keeper() -> Id {
+    Id::unique("widget keeping the arrows")
+}
+
+/// Leaves Up and Down to `response`, a field they step or move about in,
+/// while it has the focus. Call it each time the field is drawn.
+pub(crate) fn keeps_arrows(ui: &Ui, response: &Response) {
+    if response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(arrow_keeper(), response.id));
+    }
+}
+
+/// Makes Down and Up go to the next control and the one before, as Tab and
+/// Shift+Tab do. egui's own choice, the nearest one that way, passes over a
+/// control standing a little to the side. Call it before drawing anything.
+///
+/// Open lists and menus, and fields told to [`keeps_arrows`], have the arrows
+/// to themselves.
+pub(crate) fn step_by_arrows(ui: &Ui) {
+    let Some(focused) = ui.memory(egui::Memory::focused) else {
+        return;
+    };
+    let keeper: Option<Id> = ui.data(|data| data.get_temp(arrow_keeper()));
+    if keeper == Some(focused) || egui::Popup::is_any_open(ui.ctx()) {
+        return;
+    }
+    let step = ui.input(|input| {
+        let pressed = |key| input.modifiers.is_none() && input.key_pressed(key);
+        if pressed(Key::ArrowDown) {
+            Some(FocusDirection::Next)
+        } else {
+            pressed(Key::ArrowUp).then_some(FocusDirection::Previous)
+        }
+    });
+    if let Some(step) = step {
+        ui.memory_mut(|memory| memory.move_focus(step));
     }
 }
 

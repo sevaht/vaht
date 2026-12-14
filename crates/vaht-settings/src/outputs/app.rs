@@ -322,6 +322,7 @@ impl<L: Link> OutputsApp<L> {
         self.take_browsed();
         self.follow_selection();
         self.take_shortcuts(ui);
+        crate::keyboard::step_by_arrows(ui);
         egui::Panel::top("profile").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("actions").show(ui, |ui| self.actions(ui));
         egui::CentralPanel::default().show(ui, |ui| {

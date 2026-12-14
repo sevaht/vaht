@@ -575,6 +575,8 @@ fn the_keyboards_arrows_step_the_position_while_it_is_being_typed() {
     harness.key_press(egui::Key::ArrowDown);
     harness.key_press(egui::Key::PageUp);
     harness.run();
+    let field = harness.get_by_role_and_label(egui::accesskit::Role::TextInput, "Y");
+    assert!(field.is_focused(), "the arrows are the field's");
     assert_eq!(applied_y(&mut harness, &link), 12);
 }
 

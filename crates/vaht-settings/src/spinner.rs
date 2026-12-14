@@ -165,6 +165,7 @@ impl<'value> Spinner<'value> {
                 .desired_width(FIELD_WIDTH)
                 .align(Align2::RIGHT_CENTER),
         );
+        crate::keyboard::keeps_arrows(ui, &response);
         if response.lost_focus() {
             ui.data_mut(|data| data.remove::<Typing>(id));
             let is_cancelled = ui.input(|input| input.key_pressed(Key::Escape));

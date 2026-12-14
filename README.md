@@ -51,8 +51,9 @@ of each output and workspace, and manages output profiles and their audio
 which cycles the default audio sink and sets it for an output profile
 (it runs `pactl`, from `libpulse`).
 
-The two windows work by keyboard alone. Tab and Shift+Tab go from control to
-control, the window scrolling along; Enter or Space presses one. An open
+The two windows work by keyboard alone. Tab and Shift+Tab, or Down and Up, go
+from control to control, the window scrolling along; Left and Right go across
+to the control beside; Enter or Space presses one. An open
 list or menu takes the arrows, Home, End, the page keys and, in a list, an
 entry's first letter; Enter chooses and Escape or Tab leaves it. Ctrl+W
 closes a window; in Global settings Ctrl+F goes to the search and Ctrl+S

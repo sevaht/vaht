@@ -431,6 +431,7 @@ impl<L: Link> SettingsApp<L> {
     pub fn show(&mut self, ui: &mut Ui) {
         self.take_updates();
         crate::keyboard::close_on_shortcut(ui);
+        crate::keyboard::step_by_arrows(ui);
         if !self.problems.is_empty() {
             egui::Panel::top("problems")
                 .frame(
