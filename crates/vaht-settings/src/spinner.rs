@@ -117,7 +117,7 @@ impl<'value> Spinner<'value> {
                 1
             };
             for (arrow, rect, change) in [(Arrow::Up, top, step), (Arrow::Down, bottom, -step)] {
-                if Self::arrow(ui, id.with(arrow), name, arrow, rect) {
+                if Self::arrow(ui, name, arrow, rect, &field) {
                     step_to(value, change);
                 }
             }
@@ -181,8 +181,14 @@ impl<'value> Spinner<'value> {
 
     /// Draws an arrow over `rect`, and returns whether to step now: when
     /// pressed, and again and again while the button stays down.
-    fn arrow(ui: &mut Ui, id: egui::Id, name: &str, arrow: Arrow, rect: Rect) -> bool {
-        let response = ui.interact(rect, id, Sense::click());
+    fn arrow(ui: &mut Ui, name: &str, arrow: Arrow, rect: Rect, field: &Response) -> bool {
+        let id = field.id.with(arrow);
+        // For the pointer only: the keyboard's arrows step the field itself,
+        // so Tab does not stop here, and a press leaves the focus there.
+        let response = ui.interact(rect, id, Sense::CLICK);
+        if response.is_pointer_button_down_on() || response.clicked() {
+            field.request_focus();
+        }
         let label = match arrow {
             Arrow::Up => format!("Increase {name}"),
             Arrow::Down => format!("Decrease {name}"),

@@ -581,6 +581,31 @@ fn the_keyboards_arrows_step_the_position_while_it_is_being_typed() {
 }
 
 #[test]
+fn a_spinners_arrows_are_for_the_pointer_and_leave_the_focus_in_its_field() {
+    let (mut app, _link) = window();
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("Output DP-2").click();
+    harness.run();
+    let arrow = harness.get_by_label("Increase Y").rect().center();
+    harness.hover_at(arrow);
+    harness.drag_at(arrow);
+    harness.drop_at(arrow);
+    harness.run();
+    let is_in_the_field = |harness: &Harness<'_>| {
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, "Y")
+            .is_focused()
+    };
+    assert!(is_in_the_field(&harness));
+    harness.key_press(egui::Key::Tab);
+    harness.run();
+    assert!(!is_in_the_field(&harness));
+    for name in ["Increase Y", "Decrease Y"] {
+        assert!(!harness.get_by_label(name).is_focused(), "{name}");
+    }
+}
+
+#[test]
 fn a_held_arrow_keeps_stepping_until_let_go() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
