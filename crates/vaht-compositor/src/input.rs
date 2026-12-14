@@ -81,6 +81,41 @@ pub(crate) struct ButtonPress<'target> {
     pub(crate) time: Instant,
 }
 
+/// What a press does to focus and stacking, apart from any binding it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Claim {
+    /// Both stay as they are: the press was a binding's, made with modifiers
+    /// held, and the binding says what is to happen.
+    Nothing,
+    /// The window pressed, or with none the desktop, takes focus.
+    Focus,
+    /// The window pressed is raised, and takes focus.
+    FocusAndRaise,
+}
+
+impl Claim {
+    /// Returns what `press` on `window`, which does `then`, claims.
+    fn of(
+        press: &ButtonPress<'_>,
+        then: &AfterClick,
+        window: Option<WindowId>,
+        config: &Config,
+    ) -> Self {
+        let is_modified = press.modifiers != Modifiers::default();
+        let is_bindings = matches!(
+            then,
+            AfterClick::RunBinding { .. } | AfterClick::ReportAmbiguity(_)
+        );
+        if is_modified && is_bindings {
+            Self::Nothing
+        } else if window.is_some() && config.settings.focus.raise_on_click {
+            Self::FocusAndRaise
+        } else {
+            Self::Focus
+        }
+    }
+}
+
 /// What a button press does.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PressOutcome {
@@ -103,8 +138,8 @@ pub(crate) enum PressOutcome {
         /// The window pressed, which gets focus; none for the desktop,
         /// which takes it from every window.
         window: Option<WindowId>,
-        /// Whether the window is raised first.
-        raises: bool,
+        /// What the press does to focus and stacking first.
+        claim: Claim,
         /// What happens then.
         then: AfterClick,
     },
@@ -287,7 +322,8 @@ impl Input {
     /// Decides what `press` does under `config`.
     ///
     /// On a panel, it is the panel's; otherwise the window pressed is focused
-    /// (and raised, if the settings say so), then a titlebar button pressed
+    /// (and raised, if the settings say so; neither for a binding pressed with
+    /// modifiers held), then a titlebar button pressed
     /// without modifiers is held, a bound press runs its binding, and an
     /// unbound press on a border resizes. A double click is recognized here,
     /// so the press is recorded.
@@ -341,7 +377,7 @@ impl Input {
         };
         PressOutcome::Click {
             window,
-            raises: window.is_some() && config.settings.focus.raise_on_click,
+            claim: Claim::of(press, &then, window, config),
             then,
         }
     }
@@ -607,11 +643,11 @@ mod tests {
         )
     }
 
-    /// Returns what the press does after focusing, and whether it raises.
-    fn then(outcome: PressOutcome) -> (AfterClick, bool) {
+    /// Returns what the press does after focusing, and what it claims.
+    fn then(outcome: PressOutcome) -> (AfterClick, Claim) {
         match outcome {
-            PressOutcome::Click { then, raises, .. } => (then, raises),
-            PressOutcome::ClickTaskbar { then, .. } => (then, false),
+            PressOutcome::Click { then, claim, .. } => (then, claim),
+            PressOutcome::ClickTaskbar { then, .. } => (then, Claim::Nothing),
             PressOutcome::ClickLayer(_) => panic!("no layer surface was pressed"),
             PressOutcome::ClickUnmanaged => panic!("no X11 menu was pressed"),
         }
@@ -671,27 +707,36 @@ mod tests {
     }
 
     #[rstest]
-    #[case::raised_by_default("", Under::Titlebar, true)]
-    #[case::not_when_the_settings_say_so(
+    #[case::raised_by_default("", Under::Titlebar, false, Claim::FocusAndRaise)]
+    #[case::not_raised_when_the_settings_say_so(
         "[focus]\nraise_on_click = false\n",
         Under::Titlebar,
-        false
+        false,
+        Claim::Focus
     )]
-    #[case::nothing_to_raise_on_the_desktop("", Under::Desktop, false)]
-    fn a_pressed_window_is_raised_if_the_settings_say_so(
+    #[case::nothing_to_raise_on_the_desktop("", Under::Desktop, false, Claim::Focus)]
+    #[case::a_modified_binding_takes_neither("", Under::Border, true, Claim::Nothing)]
+    #[case::a_modified_press_bound_to_nothing_is_a_click("", Under::Desktop, true, Claim::Focus)]
+    fn a_press_claims_focus_and_stacking_unless_it_is_a_modified_binding(
         #[case] settings: &str,
         #[case] under: Under,
-        #[case] raises: bool,
+        #[case] holds_alt: bool,
+        #[case] claim: Claim,
     ) {
         let config = config(BINDINGS, settings);
+        let modifiers = if holds_alt {
+            alt()
+        } else {
+            Modifiers::default()
+        };
         let outcome = press(
             &mut Input::default(),
             &config,
             under,
-            Modifiers::default(),
+            modifiers,
             Instant::now(),
         );
-        assert_eq!(then(outcome).1, raises);
+        assert_eq!(then(outcome).1, claim);
     }
 
     #[test]

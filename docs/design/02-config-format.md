@@ -203,6 +203,10 @@ files = 5                       # new: files kept, vaht.log included
 `settings.toml` accepts the sections whose features exist, and refuses the
 rest by name, so a setting never silently does nothing:
 
+- A click focuses (and, with `raise_on_click`, raises) what it lands on,
+  except a press with modifiers held that runs a binding: that does only what
+  the binding says (`raise`, `focus`), so `Super+Right` for a menu leaves the
+  window under the pointer where it is.
 - `[focus]`: `model` (`click`, `sloppy`, or `strict-sloppy`: as sloppy,
   but a window takes focus only when the pointer moves into it from
   elsewhere, never one raised or moved under it, however the pointer

@@ -16,7 +16,7 @@ use crate::config::{ButtonLookup, FocusModel, MenuRequest};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::{ExecutionContext, Press};
 use crate::grab::WindowGrab;
-use crate::input::{AfterClick, ButtonPress, PressOutcome};
+use crate::input::{AfterClick, ButtonPress, Claim, PressOutcome};
 use crate::protocols::NOTIFICATION_NAMESPACE;
 use crate::scene::{PointerTarget, WindowTarget};
 use crate::window_manager::{FramePart, WindowId};
@@ -325,13 +325,15 @@ impl Compositor {
             PressOutcome::ClickTaskbar { window, then } => (window, then),
             PressOutcome::Click {
                 window,
-                raises,
+                claim,
                 then,
             } => {
-                if let Some(raised) = window.filter(|_| raises) {
+                if let Some(raised) = window.filter(|_| claim == Claim::FocusAndRaise) {
                     self.window_manager.raise(raised);
                 }
-                self.window_manager.focus(window);
+                if claim != Claim::Nothing {
+                    self.window_manager.focus(window);
+                }
                 (window, then)
             }
         };
