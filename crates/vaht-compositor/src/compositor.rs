@@ -64,6 +64,7 @@ use crate::protocols::LayerClicks;
 use crate::render::RenderTicket;
 use std::collections::HashMap;
 
+use crate::appearance_portal::AppearancePortal;
 use crate::backend::{FrameReport, Readiness, RenderError, RenderPass};
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
@@ -292,6 +293,8 @@ pub struct Compositor {
     pub(crate) brightness: Brightness,
     /// The notifications sent to the user's notification daemon.
     pub(crate) notifications: Notifications,
+    /// Telling programs which colors are preferred, once started.
+    pub(crate) appearance_portal: Option<AppearancePortal>,
     /// What the screens of a locked session are doing.
     pub(crate) locked_screens: LockedScreens,
     /// The run of frames that failed to draw, if one is going.
@@ -692,6 +695,7 @@ impl Compositor {
             level_indicator: LevelIndicator::default(),
             brightness: Brightness::find(Bus::System),
             notifications: Notifications::new(Bus::Session),
+            appearance_portal: None,
             render_failures: RenderFailures::default(),
             locked_screens: LockedScreens::default(),
             render_retry: None,
@@ -749,6 +753,7 @@ impl Compositor {
             .watch(&self.loop_handle, &self.ledger);
         self.watch_desktop_entries();
         self.start_taskbar_services();
+        self.follow_color_scheme();
         self.warm_menu_icons();
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&self.config.settings.input);

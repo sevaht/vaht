@@ -248,7 +248,15 @@ rest by name, so a setting never silently does nothing:
   its title (the one the taskbar shows); Fluxbox showed it where tabs were
   in the titlebar and showed icons (`tabs.intitlebar`, `tabs.usePixmap`).
 - `[workspaces]`: `names`, at least one.
-- `[session]`: `update_activation_environment` (from
+- `[session]`: `color_scheme`, `dark` (the default) or `light`: the colors
+  you prefer, which programs ask the desktop portal for (`color-scheme` of
+  `org.freedesktop.appearance`; GTK 4 with libadwaita, Qt 6, Firefox and
+  Chromium follow it, GTK 3 programs keep their theme) and hear of when it
+  changes. vaht is the portal's backend for it (`data/vaht.portal`,
+  `data/vaht-portals.conf`), one answer for the whole session, so it is not
+  part of a look or a profile; vaht's own windows follow it unless
+  `dialog_colors` says otherwise.
+  `update_activation_environment` (from
   fluxland's `session.updateActivationEnvironment`): `auto` (when vaht
   runs the session from a terminal, not nested or headless), `always` or
   `never` (a change is followed while vaht runs: turned on, vaht tells the
@@ -1642,9 +1650,10 @@ identity and sizes (`OutputArea::look`, `WorkspaceAreas`), which a window
 keeps while it is there.
 
 `dialog_colors` is part of a look, beside `style` and `style_options`: what
-colors vaht's own windows (egui's). `match_style`, the default, takes a few
-colors from the style shown where the window is, each made to read on what it
-is drawn on; `dark` and `light` are egui's own. A workspace's or output's look
+colors vaht's own windows (egui's). `match_system`, the default, is egui's own
+`dark` or `light` as `[session] color_scheme` says; `dark` and `light` are
+those whatever it says; `match_style` takes a few colors from the style shown
+where the window is, each made to read on what it is drawn on. A workspace's or output's look
 that says nothing of it has every output's. An open window follows changes.
 
 ### 10.5 Options: choices a style lets people make

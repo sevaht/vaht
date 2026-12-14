@@ -1,0 +1,4 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.vaht
+Interfaces=org.freedesktop.impl.portal.Settings
+UseIn=vaht

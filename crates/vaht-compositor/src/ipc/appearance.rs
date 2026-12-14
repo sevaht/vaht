@@ -4,6 +4,7 @@
 use vaht_ipc::{DialogAppearance, DialogColors, EventKind, WorkspaceNumber};
 
 use crate::Compositor;
+use crate::config::ColorScheme;
 use crate::window_manager::Window;
 
 impl Compositor {
@@ -44,6 +45,10 @@ impl Compositor {
         let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
         let look = self.config.settings.whole_look();
         match look.dialog_colors_on(connector, Some(workspace)) {
+            DialogColors::MatchSystem => match self.config.settings.session.color_scheme {
+                ColorScheme::Dark => DialogAppearance::Dark,
+                ColorScheme::Light => DialogAppearance::Light,
+            },
             DialogColors::Dark => DialogAppearance::Dark,
             DialogColors::Light => DialogAppearance::Light,
             DialogColors::MatchStyle => DialogAppearance::Style {

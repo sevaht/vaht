@@ -808,7 +808,7 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
 }
 
 #[test]
-fn a_window_is_told_the_colors_its_style_or_the_setting_gives() {
+fn a_window_is_told_the_preferred_colors_unless_the_settings_say_otherwise() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut events = Client::connect(&vaht.ipc_socket()).expect("connects");
     events
@@ -819,16 +819,18 @@ fn a_window_is_told_the_colors_its_style_or_the_setting_gives() {
             return appearance;
         }
     };
+    assert_eq!(told(), DialogAppearance::Dark);
+    let set = |key: &str, value: &str| {
+        let arguments = ["config", "set", key, value];
+        assert!(message(&vaht, &arguments).status.success(), "{key} {value}");
+    };
+    set("session.color_scheme", "light");
+    assert_eq!(told(), DialogAppearance::Light);
+    set("dialog_colors", "dark");
+    assert_eq!(told(), DialogAppearance::Dark);
+    set("dialog_colors", "match_style");
     let DialogAppearance::Style { colors } = told() else {
-        panic!("the style's, unless the settings say otherwise");
+        panic!("the style's");
     };
     assert!(colors.is_dark);
-    let set = |value: &str| {
-        let arguments = ["config", "set", "dialog_colors", value];
-        assert!(message(&vaht, &arguments).status.success(), "{value}");
-    };
-    set("light");
-    assert_eq!(told(), DialogAppearance::Light);
-    set("match_style");
-    assert_eq!(told(), DialogAppearance::Style { colors });
 }

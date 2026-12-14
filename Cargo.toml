@@ -42,6 +42,8 @@ egui_kittest = "0.38"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 # `StreamExt`, to read D-Bus signal streams; zbus already depends on it.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# A queue of changes for a future serving on D-Bus; futures-util depends on it.
+futures-channel = "0.3"
 # Raster images (wallpapers, icons) in every common format, chosen by their
 # contents; no encoders or threads, which vaht does not need.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }

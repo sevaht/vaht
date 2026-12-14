@@ -56,9 +56,10 @@ pub(crate) struct Settings {
     /// option, such as `{ scheme = "blue" }`; an option left out has its
     /// default choice.
     pub(crate) style_options: BTreeMap<String, String>,
-    /// What vaht's own windows (egui's) are colored by: the style shown
-    /// where the window is (`match_style`, the default), or egui's own
-    /// `dark` or `light`.
+    /// What vaht's own windows (egui's) are colored by: egui's own `dark`
+    /// or `light` as `[session] color_scheme` says (`match_system`, the
+    /// default), one of the two whatever it says, or the style shown where
+    /// the window is (`match_style`).
     pub(crate) dialog_colors: Option<DialogColors>,
     /// The workspaces with a style and options of their own, by number:
     /// `[workspace_styles.2]`.
@@ -758,12 +759,37 @@ pub(super) fn file_path(path: &str, config_directory: &Path) -> Option<PathBuf> 
     }
 }
 
+/// The colors the user prefers.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    serde::Deserialize,
+    serde::Serialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ColorScheme {
+    /// Dark backgrounds.
+    #[default]
+    Dark,
+    /// Light backgrounds.
+    Light,
+}
+
 /// Starting the session.
 #[derive(
     Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct SessionSettings {
+    /// Whether programs are told the user prefers dark or light colors
+    /// (the desktop portal's `color-scheme`); vaht's own windows follow it
+    /// unless `dialog_colors` says otherwise.
+    pub(crate) color_scheme: ColorScheme,
     /// When the D-Bus and systemd activation environment is told of the
     /// session, so portals find it; read at start.
     pub(crate) update_activation_environment: ActivationUpdate,

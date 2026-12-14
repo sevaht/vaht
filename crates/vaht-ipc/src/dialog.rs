@@ -30,23 +30,27 @@ pub struct DialogPalette {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DialogColors {
-    /// The style shown where the window is.
+    /// egui's own dark or light colors, as the session's preference
+    /// (`[session] color_scheme`) says.
     #[default]
-    MatchStyle,
+    MatchSystem,
     /// egui's own dark colors, whatever the style.
     Dark,
     /// egui's own light colors, whatever the style.
     Light,
+    /// The style shown where the window is.
+    MatchStyle,
 }
 
 impl DialogColors {
     /// Every choice, in the order offered.
-    pub const ALL: [Self; 3] = [Self::MatchStyle, Self::Dark, Self::Light];
+    pub const ALL: [Self; 4] = [Self::MatchSystem, Self::Dark, Self::Light, Self::MatchStyle];
 
     /// Returns the choice as a list shows it.
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
+            Self::MatchSystem => "Match system",
             Self::MatchStyle => "Match style",
             Self::Dark => "Dark",
             Self::Light => "Light",

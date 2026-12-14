@@ -66,11 +66,11 @@ pub(crate) use self::profile_list::ProfileList;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::setting_change::SettingChange;
 pub(crate) use self::settings::{
-    AccelProfile, AccelSpeed, BlurSettings, ClickMethod, DeviceSettings, FileCount, FocusModel,
-    FrameShown, FramesShown, InputSettings, InterfaceId, KeyboardSettings, LoggingSettings,
-    MenuSearch, MenuSettings, ScrollMethod, SendEvents, Settings, SnapSettings, TapButtonMap,
-    TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WidthPercent,
-    WindowListScope, XResources,
+    AccelProfile, AccelSpeed, BlurSettings, ClickMethod, ColorScheme, DeviceSettings, FileCount,
+    FocusModel, FrameShown, FramesShown, InputSettings, InterfaceId, KeyboardSettings,
+    LoggingSettings, MenuSearch, MenuSettings, ScrollMethod, SendEvents, Settings, SnapSettings,
+    TapButtonMap, TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget,
+    WidthPercent, WindowListScope, XResources,
 };
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;

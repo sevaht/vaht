@@ -187,6 +187,7 @@ impl Compositor {
         self.warm_menu_icons();
         self.follow_session_settings(&session_before);
         self.start_taskbar_services();
+        self.follow_color_scheme();
         if let Some(changes) = output_changes {
             self.follow_output_changes(&changes);
         }
