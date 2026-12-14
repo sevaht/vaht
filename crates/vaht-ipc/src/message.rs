@@ -179,6 +179,12 @@ pub enum Request {
         /// What to change, in order.
         edits: Vec<BindingEdit>,
     },
+    /// Takes the next key chord pressed, whatever it is bound to, and answers
+    /// with its name ([`Reply::Chord`]).
+    ///
+    /// The reply waits for the press, as [`Request::Pick`]'s does for the
+    /// user. A program that may not run commands may not record.
+    RecordChord {},
     /// Writes every change made in place into its file, keeping the file's
     /// comments and layout, and answers `Done`.
     ConfigSave {},
@@ -578,6 +584,12 @@ pub enum Reply {
         has_file: bool,
         /// Whether there are changes not written.
         state: ConfigState,
+    },
+    /// The chord recorded, for [`Request::RecordChord`]: none if Escape was
+    /// pressed, or the keyboard's focus moved on.
+    Chord {
+        /// The chord, such as `Super+t`.
+        name: Option<String>,
     },
     /// The item chosen, for [`Request::Pick`]: none if the menu was closed
     /// without a choice.

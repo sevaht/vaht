@@ -266,6 +266,36 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
 }
 
 #[test]
+fn a_bound_chord_is_recorded_instead_of_run() {
+    let bindings = "[keys]\n\"Super+T\" = \"exit\"\n";
+    let vaht =
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("bindings.toml", bindings)]);
+    let socket = vaht.ipc_socket();
+    let (reply, replies) = std::sync::mpsc::channel();
+    let recording = std::thread::spawn(move || {
+        let recorded = Client::connect(&socket)
+            .expect("connects")
+            .request(&Request::RecordChord {})
+            .expect("a reply");
+        reply.send(recorded).expect("the test still waits");
+    });
+    vaht.wait_for_logged("recording the next key chord", 1);
+    let mut keyboard = TestClient::connect(vaht.socket());
+    keyboard.type_chord(&[keys::LEFT_SUPER, keys::LETTER_T]);
+    assert_eq!(
+        replies.recv_timeout(Duration::from_secs(10)),
+        Ok(Reply::Chord {
+            name: Some("Super+t".to_owned())
+        })
+    );
+    recording.join().expect("recorded");
+    // Not recording any more, so the same chord runs its binding.
+    keyboard.press_key(keys::LEFT_SUPER);
+    keyboard.press_key(keys::LETTER_T);
+    assert_eq!(vaht.wait_for_exit().live_count("window"), 0);
+}
+
+#[test]
 fn the_exit_action_stops_vaht_cleanly() {
     let bindings = "[keys]\n\"Super+T\" = \"exit\"\n";
     let vaht =

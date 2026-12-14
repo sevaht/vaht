@@ -1978,7 +1978,9 @@ ask the running vaht and the dialogs use too.
   comments and order, and `vaht config revert bindings` drops them. With no
   `bindings.toml` the changes are made to the built-in file, which saving
   writes out whole with them in it. The requests are `bindings-read` and
-  `bindings-edit`.
+  `bindings-edit`. `vaht bindings record` (`record-chord`) takes the next
+  chord pressed, whatever it is bound to, and prints its name. Escape alone,
+  or the keyboard's focus moving on, ends it with none.
 - **Two settings windows, divided by scope.** The **Global settings** window
   (`vaht-settings`) holds the settings that have one value for the whole
   session. The **Output settings** window (`vaht-outputs`) holds what can

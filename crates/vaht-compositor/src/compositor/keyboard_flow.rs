@@ -73,6 +73,7 @@ impl Compositor {
         match bound {
             Some(Some(KeyPress::Binding(command))) => self.run_key_binding(keycode, command),
             Some(Some(KeyPress::Ambiguous(ambiguity))) => self.report_ambiguity(&ambiguity),
+            Some(Some(KeyPress::Recorded(chord))) => self.end_chord_recording(Some(chord)),
             Some(Some(KeyPress::Menu(key))) => {
                 let snapshot = self.menus.snapshot();
                 let style = (&self.config.looks, &mut self.typesetter);
@@ -110,6 +111,19 @@ impl Compositor {
             self.input.claim_release(keycode);
             return FilterResult::Intercept(Some(KeyPress::SwitchTerminal(terminal)));
         }
+        let chord = keysym
+            .raw_latin_sym_or_raw_current_sym()
+            .map(|key| KeyChord::new(held, key));
+        // A chord being recorded is told, whatever it would have done. The
+        // modifiers pressed for it go where they would.
+        if self.chord_recording.is_some()
+            && state == KeyState::Pressed
+            && let Some(chord) = chord.filter(|chord| !chord.is_modifier())
+            && !self.session_lock.is_locked()
+        {
+            self.input.claim_release(keycode);
+            return FilterResult::Intercept(Some(KeyPress::Recorded(chord)));
+        }
         // A window taking every key gets them, bound or not; a locked
         // session's keys are its locker's.
         if self.are_shortcuts_inhibited() || self.session_lock.is_locked() {
@@ -122,9 +136,6 @@ impl Compositor {
                 keysym.modified_sym(),
             ))));
         }
-        let chord = keysym
-            .raw_latin_sym_or_raw_current_sym()
-            .map(|key| KeyChord::new(held, key));
         let press = (state, Instant::now());
         self.input.key(keycode, press, chord, &self.config.bindings)
     }

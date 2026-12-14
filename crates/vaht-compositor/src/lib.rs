@@ -21,6 +21,7 @@ mod buffer_fences;
 mod bus;
 mod button_codes;
 mod capture;
+mod chord_recording;
 mod client;
 mod client_cleanup;
 mod color;

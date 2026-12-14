@@ -70,6 +70,7 @@ use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
 use crate::bus::Bus;
 use crate::capture::ScreenCapture;
+use crate::chord_recording::ChordRecording;
 use crate::client::{ClientListener, ListenError};
 use crate::client_cleanup::{ClientCleanup, FrameCounted};
 use crate::config::KeyboardSettings;
@@ -359,6 +360,8 @@ pub struct Compositor {
     pub(crate) ipc: Option<IpcServer>,
     /// The pick an IPC client asked for, while the user has not answered.
     pub(crate) pick: Option<Pick>,
+    /// The program waiting for the next key chord, if one is.
+    pub(crate) chord_recording: Option<ChordRecording>,
     /// The signals vaht handles, registered with the event loop.
     _signals: EventSource<Self>,
     /// What waits for the GPU to finish drawing a capture.
@@ -435,6 +438,7 @@ impl Compositor {
         self.launcher.release_ended_outputs();
         self.follow_input_emulation_question();
         self.follow_pick();
+        self.follow_chord_recording();
         self.settle();
         let before_clients = Instant::now();
         let mut roster = std::mem::take(&mut self.clients);
@@ -729,6 +733,7 @@ impl Compositor {
             sandbox_listeners: Vec::new(),
             ipc,
             pick: None,
+            chord_recording: None,
             _signals: signals,
             gpu_waits: Vec::new(),
             mailbox,

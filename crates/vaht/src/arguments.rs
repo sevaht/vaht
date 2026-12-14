@@ -262,6 +262,9 @@ pub enum LiveCommand {
 pub enum BindingsCommand {
     /// Lists every binding: table, trigger and command, tabs between.
     List,
+    /// Waits for a key chord and prints its name, as a binding writes it;
+    /// nothing if Escape is pressed.
+    Record,
     /// Binds a trigger: `vaht bindings set keys Super+T "exec kitty"`. The
     /// command is a string, or JSON for the longer forms.
     Set {
@@ -314,6 +317,7 @@ impl BindingsCommand {
         use vaht_ipc::BindingEdit;
         let edit = match self.clone() {
             Self::List => return vaht_ipc::Request::BindingsRead {},
+            Self::Record => return vaht_ipc::Request::RecordChord {},
             Self::Set {
                 table,
                 trigger,

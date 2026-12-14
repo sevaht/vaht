@@ -156,6 +156,8 @@ pub(crate) enum KeyPress {
     Menu(MenuKey),
     /// Switches to this virtual terminal (Ctrl+Alt+F1 and so on).
     SwitchTerminal(i32),
+    /// Tells the program recording a chord that this one was pressed.
+    Recorded(KeyChord),
 }
 
 /// What a press on a window or the desktop does after focusing.

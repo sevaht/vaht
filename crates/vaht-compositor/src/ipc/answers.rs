@@ -32,6 +32,13 @@ impl IpcResponder for Compositor {
         if let Request::Pick { title, items } = request {
             return self.start_pick(client.number, title, items);
         }
+        if request == (Request::RecordChord {}) {
+            // It takes a key from whoever has the keyboard.
+            return match self.refuse_commands_from(client.peer) {
+                Some(refused) => Answer::Now(refused),
+                None => self.start_chord_recording(client.number),
+            };
+        }
         Answer::Now(self.answer_now(request, client.peer))
     }
 }
@@ -436,10 +443,12 @@ impl Compositor {
             Request::ConfigRevert { file } => {
                 self.change_config_for(peer, |compositor| compositor.revert_config(file))
             }
-            // A connection answers this itself, and a pick comes later.
-            Request::Subscribe { .. } | Request::Pick { .. } => Reply::Error {
-                message: "subscriptions are kept by the connection".to_owned(),
-            },
+            // A connection subscribes itself; a pick and a chord come later.
+            Request::Subscribe { .. } | Request::Pick { .. } | Request::RecordChord {} => {
+                Reply::Error {
+                    message: "answered by the connection, or later".to_owned(),
+                }
+            }
         }
     }
 }
