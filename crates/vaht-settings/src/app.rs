@@ -13,11 +13,11 @@ use serde_json::Value;
 use vaht_ipc::{ConfigEdit, ConfigPath};
 use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 
-use crate::appearance::NotificationDaemon;
-use crate::appearance_panel::AppearancePanel;
 use crate::brightness::BrightnessControl;
 use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
+use crate::mako::MakoAppearance;
+use crate::mako_panel::MakoPanel;
 
 /// The size the Global settings window opens at, in points: wide enough for a page
 /// of settings.
@@ -67,8 +67,8 @@ pub struct SettingsApp<L: Link> {
     names: HashMap<String, Vec<String>>,
     /// The backlit screen's brightness.
     brightness: BrightnessControl,
-    /// vaht's appearance for notifications.
-    appearance: AppearancePanel,
+    /// vaht's appearance for mako.
+    mako: MakoPanel,
 }
 
 impl SettingsApp<VahtLink> {
@@ -96,7 +96,7 @@ impl SettingsApp<VahtLink> {
                     .map_err(|error| format!("vaht cannot be reached: {error}"))?;
                 link.send(Command::Reload);
                 let mut window = Self::new(link);
-                window.appearance = AppearancePanel::new(NotificationDaemon::from_environment());
+                window.mako = MakoPanel::new(MakoAppearance::from_environment());
                 Ok(Box::new(window))
             }),
         )
@@ -118,7 +118,7 @@ impl<L: Link> SettingsApp<L> {
             problems: Vec::new(),
             names: HashMap::new(),
             brightness: BrightnessControl::default(),
-            appearance: AppearancePanel::default(),
+            mako: MakoPanel::default(),
         }
     }
 
@@ -455,8 +455,7 @@ impl<L: Link> SettingsApp<L> {
                     if let Some(percent) = self.brightness.show(ui, &self.search) {
                         self.link.send(Command::SetBrightness(percent));
                     }
-                    self.appearance
-                        .show(ui, &self.search, NotificationDaemon::reload);
+                    self.mako.show(ui, &self.search, MakoAppearance::reload);
                     let root = editor.form().root().clone();
                     self.section(ui, editor, &root, &mut edits);
                 });

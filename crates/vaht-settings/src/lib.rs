@@ -9,15 +9,13 @@
 //! is the window for outputs, their wallpapers and their profiles.
 
 pub mod app;
-mod appearance;
-mod appearance_panel;
 mod brightness;
 pub mod controls;
 pub mod dialog;
-mod dunst;
 pub mod entry;
 pub mod fonts;
 pub mod link;
 mod mako;
+mod mako_panel;
 pub mod outputs;
 mod spinner;

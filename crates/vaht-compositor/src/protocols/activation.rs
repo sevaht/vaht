@@ -38,8 +38,7 @@ const ACTIVATION_PATIENCE: Duration = Duration::from_secs(10);
 #[derive(Debug)]
 struct LaunchToken;
 
-/// The layer-shell namespace notification daemons give their surfaces (dunst,
-/// mako).
+/// The layer-shell namespace notification daemons give their surfaces.
 pub(crate) const NOTIFICATION_NAMESPACE: &str = "notifications";
 
 /// The user's clicks on layer surfaces, which let a window come forward.

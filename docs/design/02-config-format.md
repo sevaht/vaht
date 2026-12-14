@@ -1951,18 +1951,12 @@ ask the running vaht and the dialogs use too.
   interface settings, besides the profiles themselves and their audio. Both
   apply their changes at once; each says in its top line where the other's
   settings are.
-- **vaht's dunst appearance** (soft dark, rounded, icons to 32 pixels) is
-  installed and removed by a button at the top of the Global settings window,
-  shown where dunst is installed. It is `dunstrc.d/00-vaht.conf` in the
-  user's dunst directory, over their `dunstrc` and under their later
-  drop-ins; with no `dunstrc` of their own, one is made as a link to the
-  system's, as dunst reads drop-ins only beside the `dunstrc` it uses. It
-  does not follow vaht's style.
-- **vaht's mako appearance** (the same look; brightness shades the box) has
-  its own button, shown where mako is installed. It writes `vaht.conf` in the
-  user's mako directory and one `include` line at the top of mako's config,
-  whose own settings, below it, win. Neither appearance names an icon: each
-  program's icon is found as the daemon finds it.
+- **vaht's mako appearance** (soft dark, rounded, a larger title, icons to
+  32 pixels; brightness shades the box) is installed and removed by a button
+  at the top of the Global settings window, shown where mako is installed. It
+  writes `vaht.conf` in the user's mako directory and one `include` line at
+  the top of mako's config, whose own settings, below it, win. It names no
+  icon, and does not follow vaht's style.
 - **`vaht-settings`** is the Global settings window (`vaht run global-settings`, the
   `global-settings` command, the root menu's *Global Settings*, or `vaht-settings` from a
   launcher). It is a separate program (egui, Wayland only) and a client of

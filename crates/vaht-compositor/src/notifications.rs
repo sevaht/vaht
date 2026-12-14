@@ -1,7 +1,7 @@
 //! vaht's short-lived notifications, shown by the user's notification daemon.
 //!
 //! A notification goes to `org.freedesktop.Notifications` on the session bus
-//! (dunst, mako and the like), so it looks and lasts as the user's other
+//! (mako and the like), so it looks and lasts as the user's other
 //! notifications do. A daemon is not required: when none answers, the
 //! caller draws the notification itself.
 //!
@@ -108,10 +108,9 @@ impl Notification {
         });
         if let Some(level) = self.level {
             // A level is news only while it is new, and each replaces the
-            // last, by dunst's name for that and by the older one.
+            // last.
             hints.insert("value", Variant::from(i32::from(level)));
             hints.insert("transient", Variant::from(true));
-            hints.insert("x-dunst-stack-tag", Variant::from(LEVEL_TAG));
             hints.insert("x-canonical-private-synchronous", Variant::from(LEVEL_TAG));
         }
         let actions: &[&str] = &[];
@@ -380,12 +379,7 @@ mod tests {
             assert_eq!(shown[1].replaces, 1);
             assert_eq!(
                 shown[1].hints,
-                [
-                    "transient",
-                    "value",
-                    "x-canonical-private-synchronous",
-                    "x-dunst-stack-tag"
-                ]
+                ["transient", "value", "x-canonical-private-synchronous"]
             );
         }
     }

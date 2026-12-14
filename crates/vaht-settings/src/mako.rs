@@ -6,6 +6,7 @@
 //! therefore win. An included file's sections end with it.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::{fs, io};
 
 use anyhow::Context as _;
@@ -26,6 +27,26 @@ pub(crate) struct MakoAppearance {
 }
 
 impl MakoAppearance {
+    /// The program that has mako read its settings again.
+    const CONTROL_PROGRAM: &str = "makoctl";
+
+    /// Returns where this user's mako reads its settings, if mako is
+    /// installed.
+    pub(crate) fn from_environment() -> Option<Self> {
+        let path = std::env::var_os("PATH")?;
+        std::env::split_paths(&path)
+            .any(|directory| directory.join(Self::CONTROL_PROGRAM).is_file())
+            .then_some(())?;
+        let variable = |name| {
+            std::env::var_os(name)
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        };
+        let home = variable("HOME")?;
+        let config_home = variable("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+        Some(Self::new(&home, &config_home))
+    }
+
     /// The appearance for the user at `home` with `config_home`: mako reads
     /// `~/.mako/config` before the one under `config_home`.
     pub(crate) fn new(home: &Path, config_home: &Path) -> Self {
@@ -111,6 +132,20 @@ impl MakoAppearance {
         match fs::remove_file(&self.style) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             removed => removed.with_context(|| format!("cannot remove {}", self.style.display())),
+        }
+    }
+
+    /// Has a running mako read its settings again; one not running reads them
+    /// when it starts.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a tool waited for at once, not a program of the user's"
+    )]
+    pub(crate) fn reload() {
+        match Command::new(Self::CONTROL_PROGRAM).arg("reload").status() {
+            Ok(status) if status.success() => {}
+            Ok(status) => tracing::debug!(%status, "mako did not reload"),
+            Err(error) => tracing::debug!(%error, "mako cannot be told to reload"),
         }
     }
 }
