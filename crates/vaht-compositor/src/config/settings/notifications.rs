@@ -1,11 +1,11 @@
-//! How long vaht's notifications stay, where that is vaht's to say (02 §7).
+//! vaht's notifications, and what clicking one allows (02 §7).
 
 use std::time::Duration;
 
 /// The notifications vaht shows through the notification daemon, or draws itself
-/// without one.
+/// without one, and clicks on any notification.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct NotificationSettings {
@@ -13,6 +13,28 @@ pub(crate) struct NotificationSettings {
     /// Others stay as long as the notification daemon's own rules say.
     #[schemars(title = "Show brightness for (seconds)")]
     pub(crate) brightness_seconds: BrightnessSeconds,
+    /// How long after a click on a notification a program may bring its window forward without a token.
+    ///
+    /// Some notification daemons (dunst) pass none. 0 for never.
+    #[schemars(title = "Focus allowed after a click (milliseconds)")]
+    pub(crate) activation_grace_milliseconds: u64,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            brightness_seconds: BrightnessSeconds::default(),
+            activation_grace_milliseconds: 500,
+        }
+    }
+}
+
+impl NotificationSettings {
+    /// Returns how long after a click on a notification a program may bring
+    /// its window forward.
+    pub(crate) const fn activation_grace(&self) -> Duration {
+        Duration::from_millis(self.activation_grace_milliseconds)
+    }
 }
 
 /// How long a brightness notification stays: from 1 to 60 seconds.

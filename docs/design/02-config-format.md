@@ -407,6 +407,9 @@ rest by name, so a setting never silently does nothing:
   `systray.activationGrace`: for that long after a click on a tray item,
   its program may bring its windows forward without a token, as its menu
   often cannot pass one; known by the process the bus reports),
+  `[notifications] activation_grace_milliseconds` (500; the same after a click
+  on a notification, for one window, as not every daemon passes a token; a
+  token the daemon makes from the click is honored without it),
   `[taskbar.tooltips]` `enabled` and `delay_milliseconds` (from
   `tooltipDelay`;
   resting the pointer on an entry whose title does not fit shows the whole

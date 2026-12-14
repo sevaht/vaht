@@ -295,3 +295,6 @@ files = 5
 # How many seconds (1 to 60) the notification of a new brightness stays. Others
 # stay as long as the notification daemon's own rules say.
 brightness_seconds = 2
+# How long after a click on a notification a program may bring its window
+# forward by itself, as some daemons (dunst) pass no token; 0 for never.
+activation_grace_milliseconds = 500

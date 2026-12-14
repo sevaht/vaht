@@ -86,6 +86,7 @@ use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagManager;
 use smithay::wayland::xwayland_keyboard_grab::XWaylandKeyboardGrabState;
 use smithay::wayland::xwayland_shell::XWaylandShellState;
 
+pub(crate) use self::activation::{LayerClicks, NOTIFICATION_NAMESPACE};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{ClockSource, Monotonic};
 

@@ -6,6 +6,7 @@ use smithay::backend::input::{Axis, ButtonState, InputBackend, InputTime};
 use smithay::backend::input::{Event as _, PointerAxisEvent as _, PointerButtonEvent as _};
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::input::pointer::{ButtonEvent, GrabStartData, MotionEvent};
+use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 
@@ -16,6 +17,7 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::{ExecutionContext, Press};
 use crate::grab::WindowGrab;
 use crate::input::{AfterClick, ButtonPress, PressOutcome};
+use crate::protocols::NOTIFICATION_NAMESPACE;
 use crate::scene::{PointerTarget, WindowTarget};
 use crate::window_manager::{FramePart, WindowId};
 use crate::{input, pointer_lock};
@@ -229,6 +231,7 @@ impl Compositor {
             }
             ButtonState::Pressed => {}
             ButtonState::Released => {
+                self.layer_clicks.release(serial);
                 let menu_of = self.window_manager.release_titlebar_button(location);
                 self.release_taskbar_button(location);
                 if self.menus.is_open() {
@@ -261,6 +264,18 @@ impl Compositor {
             },
         );
         pointer.frame(self);
+    }
+
+    /// Records that the layer surface `surface` was pressed, with `serial`.
+    fn note_layer_press(&mut self, surface: &WlSurface, serial: Serial) {
+        let is_notification = self
+            .layers
+            .find(surface)
+            .is_some_and(|layer| layer.namespace() == NOTIFICATION_NAMESPACE);
+        if let Ok(client) = self.display_handle.get_client(surface.id()) {
+            self.layer_clicks
+                .press(client.id(), serial, is_notification);
+        }
     }
 
     /// Handles a press of `button` at `location` while nothing holds the pointer, as `Input` decides.
@@ -303,6 +318,7 @@ impl Compositor {
         let (window, then) = match self.input.press(&press, &self.config) {
             PressOutcome::ClickLayer(surface) => {
                 self.layers.click(&surface);
+                self.note_layer_press(&surface, serial);
                 return;
             }
             PressOutcome::ClickUnmanaged => return,

@@ -124,3 +124,48 @@ fn a_panel_clicked_for_the_keyboard_keeps_it_when_it_redraws() {
         "and redrawing keeps it"
     );
 }
+
+/// Starts vaht with `[notifications]` as `settings` say, a window of a program
+/// in the background (the first client), one of another with focus, and a
+/// notification daemon whose notification was just clicked (the second).
+fn clicked_notification(settings: &str) -> (HeadlessVaht, TestClient, TestClient, TestClient) {
+    let settings = format!("[notifications]\n{settings}\n");
+    let (vaht, mut background) = start(&[("settings.toml", &settings)]);
+    background.open_windows(1);
+    let mut focused = TestClient::connect(vaht.socket());
+    focused.open_windows(1);
+    let mut daemon = TestClient::connect(vaht.socket());
+    daemon.open_notification(PANEL_COLOR);
+    daemon.click(10, 10, BUTTON_LEFT);
+    (vaht, background, focused, daemon)
+}
+
+#[test]
+fn a_token_made_from_a_click_on_a_notification_brings_a_window_forward() {
+    let (_vaht, mut background, _focused, mut daemon) =
+        clicked_notification("activation_grace_milliseconds = 0");
+    let token = daemon.activation_token(true);
+    background.activate_window(0, &token);
+    assert_eq!(background.keyboard_focus(), KeyboardFocus::Window(0));
+}
+
+#[test]
+fn a_click_on_a_notification_lets_one_window_forward_without_its_token() {
+    let (_vaht, mut background, mut focused, _daemon) =
+        clicked_notification("activation_grace_milliseconds = 30000");
+    let token = background.activation_token(false);
+    background.activate_window(0, &token);
+    assert_eq!(background.keyboard_focus(), KeyboardFocus::Window(0));
+    let token = focused.activation_token(false);
+    focused.activate_window(0, &token);
+    assert_eq!(focused.keyboard_focus(), KeyboardFocus::Nothing, "used up");
+}
+
+#[test]
+fn without_a_grace_a_click_lets_no_window_forward_by_itself() {
+    let (_vaht, mut background, _focused, _daemon) =
+        clicked_notification("activation_grace_milliseconds = 0");
+    let token = background.activation_token(false);
+    background.activate_window(0, &token);
+    assert_eq!(background.keyboard_focus(), KeyboardFocus::Nothing);
+}

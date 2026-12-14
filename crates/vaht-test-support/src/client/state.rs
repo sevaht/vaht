@@ -2,6 +2,9 @@
 //! up to date: the toolkit's handlers, and the protocol objects whose events
 //! the client records or ignores.
 
+use smithay_client_toolkit::reexports::protocols::xdg::activation::v1::client::xdg_activation_token_v1::{
+    self, XdgActivationTokenV1,
+};
 use std::time::Duration;
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
@@ -147,6 +150,8 @@ pub(super) struct ClientState {
     /// The serial of the last button press vaht sent this client, which
     /// a drag it starts names.
     pub(super) last_button_serial: Option<u32>,
+    /// The activation token vaht last made for this client.
+    pub(super) activation_token: Option<String>,
     /// The fractional scale vaht last preferred, in 120ths
     /// (`wp_fractional_scale_v1.preferred_scale`), if it said one.
     pub(super) fractional_scale: Option<u32>,
@@ -271,6 +276,7 @@ impl ClientState {
             kde_modes: Vec::new(),
             kde_requests: 0,
             last_button_serial: None,
+            activation_token: None,
             screencopy_buffer: None,
             screencopy_described: false,
             screencopy_result: None,
@@ -1249,3 +1255,21 @@ impl DataSourceHandler for ClientState {
 
 delegate_registry!(ClientState);
 smithay_client_toolkit::delegate_dispatch2!(ClientState);
+
+/// Takes the token of an activation token object.
+pub(super) struct ActivationEvents;
+
+impl Dispatch<XdgActivationTokenV1, ActivationEvents> for ClientState {
+    fn event(
+        state: &mut Self,
+        _token: &XdgActivationTokenV1,
+        event: xdg_activation_token_v1::Event,
+        _data: &ActivationEvents,
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        if let xdg_activation_token_v1::Event::Done { token } = event {
+            state.activation_token = Some(token);
+        }
+    }
+}

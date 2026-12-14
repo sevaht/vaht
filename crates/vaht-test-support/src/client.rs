@@ -60,7 +60,7 @@ use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::z
 use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_v3::ZwpTextInputV3;
 use self::state::{
     CaptureFrameEvents, CaptureSessionEvents, ClientState, FeedbackEvents, IdleEvents,
-    HandMadeRole, KeyboardEvents, LockEvents, LockSurfaceEvents, NoEvents, PointerEvents,
+    ActivationEvents, HandMadeRole, KeyboardEvents, LockEvents, LockSurfaceEvents, NoEvents, PointerEvents,
     PresentationEvents, RelativeMotionEvents, SessionLockEvents, TextFieldEvents, bind,
 };
 use crate::queue::dispatch_until;
@@ -1252,6 +1252,46 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Opens a layer surface over the whole output named as a notification
+    /// daemon names its own, filled with `color`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht has no layer shell or the connection fails.
+    pub fn open_notification(&mut self, color: [u8; 3]) {
+        let surface = self.open_layer_named("notifications", TestLayer::Top, color, |cover| {
+            cover.set_anchor(Anchor::all());
+        });
+        self.state.layers.push(surface);
+    }
+
+    /// Returns an activation token vaht makes for this client: with
+    /// `from_click`, naming the last button press, as a notification daemon
+    /// makes one to pass on.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no button was pressed on the client's surfaces when one is
+    /// to be named, or the connection fails.
+    pub fn activation_token(&mut self, from_click: bool) -> String {
+        let handle = self.queue.handle();
+        let token = self
+            .activation
+            .get_activation_token(&handle, ActivationEvents);
+        if from_click {
+            self.roundtrip();
+            let serial = self.state.last_button_serial.expect("a button was pressed");
+            token.set_serial(serial, &self.seat);
+        }
+        token.commit();
+        self.state.activation_token = None;
+        self.dispatch_until(|state| state.activation_token.is_some());
+        self.state
+            .activation_token
+            .take()
+            .expect("the token waited for")
+    }
+
     /// Locks the session, as a screen locker does: a surface filled with
     /// `color` on every output. Returns whether vaht said it is locked.
     ///
@@ -1468,13 +1508,24 @@ impl TestClient {
         color: [u8; 3],
         arrange: impl FnOnce(&LayerSurface),
     ) -> LayerSurface {
+        self.open_layer_named("vaht.test", layer, color, arrange)
+    }
+
+    /// Does what [`Self::open_layer`] does, with `namespace`.
+    fn open_layer_named(
+        &mut self,
+        namespace: &str,
+        layer: TestLayer,
+        color: [u8; 3],
+        arrange: impl FnOnce(&LayerSurface),
+    ) -> LayerSurface {
         let handle = self.queue.handle();
         let surface = self.state.compositor.create_surface(&handle);
         let layer_surface = self.state.layer_shell.create_layer_surface(
             &handle,
             surface,
             layer.into(),
-            Some("vaht.test"),
+            Some(namespace),
             None,
         );
         arrange(&layer_surface);

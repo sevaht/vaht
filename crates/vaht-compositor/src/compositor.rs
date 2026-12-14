@@ -60,6 +60,7 @@ use vaht_ui::Typesetter;
 use crate::backend::{Backend, BackendChoice, BackendError};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
+use crate::protocols::LayerClicks;
 use crate::render::RenderTicket;
 use std::collections::HashMap;
 
@@ -281,6 +282,8 @@ pub struct Compositor {
     /// The program of the tray item last clicked, and when: it may bring
     /// its windows forward for `activation_grace_milliseconds`.
     pub(crate) tray_grant: Option<(u32, Instant)>,
+    /// The clicks on layer surfaces that let a window come forward.
+    pub(crate) layer_clicks: LayerClicks,
     /// The tooltip for what the pointer rests on.
     pub(crate) tooltip: Tooltip,
     /// The panel that shows a level just changed (the brightness).
@@ -693,6 +696,7 @@ impl Compositor {
             locked_screens: LockedScreens::default(),
             render_retry: None,
             tray_grant: None,
+            layer_clicks: LayerClicks::default(),
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
             icons: Self::icons_in_background(&mailbox),
             entry_watch: None,

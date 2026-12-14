@@ -3,18 +3,22 @@
 //!
 //! vaht honors a token made by the client that had keyboard focus, used
 //! within [`ACTIVATION_PATIENCE`]: the window is restored, its workspace
-//! shown, and it is raised and focused. Any other request is refused and
-//! logged, so a program in the background cannot take focus by itself,
+//! shown, and it is raised and focused. So is a token made from a click on a
+//! layer surface by the client clicked (a notification, a panel, a launcher).
+//! Any other request is refused and logged, so a program in the background cannot take focus by itself,
 //! unless the program was started by a key or menu item a moment ago (it
 //! has the token vaht gave it in `XDG_ACTIVATION_TOKEN`), or a rule says the window may (`focus_stealing = "allow"`), or the
 //! user clicked the program's tray item a moment ago
-//! (`activation_grace_milliseconds`); a rule saying `"deny"` refuses even a good
-//! token.
+//! (`[taskbar.tray] activation_grace_milliseconds`) or a notification
+//! (`[notifications] activation_grace_milliseconds`, for one request); a rule
+//! saying `"deny"` refuses even a good token.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use smithay::reexports::wayland_server::Resource as _;
+use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::Serial;
 use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
@@ -33,6 +37,59 @@ const ACTIVATION_PATIENCE: Duration = Duration::from_secs(10);
 /// to bring forward is brought.
 #[derive(Debug)]
 struct LaunchToken;
+
+/// The layer-shell namespace notification daemons give their surfaces (dunst,
+/// mako).
+pub(crate) const NOTIFICATION_NAMESPACE: &str = "notifications";
+
+/// The user's clicks on layer surfaces, which let a window come forward.
+#[derive(Debug, Default)]
+pub(crate) struct LayerClicks {
+    /// The client clicked last, and the serials of the press and release.
+    clicked: Option<(ClientId, Vec<Serial>)>,
+    /// Whether a button pressed on a layer surface is still down.
+    is_held: bool,
+    /// When a notification was clicked, until a window has come forward.
+    notification: Option<Instant>,
+}
+
+impl LayerClicks {
+    /// A button went down, with `serial`, on a surface of `client`, of a
+    /// notification daemon if `is_notification`.
+    pub(crate) fn press(&mut self, client: ClientId, serial: Serial, is_notification: bool) {
+        self.clicked = Some((client, vec![serial]));
+        self.is_held = true;
+        self.notification = is_notification.then(Instant::now);
+    }
+
+    /// The button came up, with `serial`: a program may act on either.
+    pub(crate) fn release(&mut self, serial: Serial) {
+        if !std::mem::take(&mut self.is_held) {
+            return;
+        }
+        if let Some((_, serials)) = &mut self.clicked {
+            serials.push(serial);
+        }
+        if let Some(clicked_at) = &mut self.notification {
+            *clicked_at = Instant::now();
+        }
+    }
+
+    /// Returns whether `client` made a token with `serial` from the click.
+    fn is_from_click(&self, client: Option<&ClientId>, serial: Option<Serial>) -> bool {
+        self.clicked.as_ref().is_some_and(|(clicked, serials)| {
+            client == Some(clicked) && serial.is_some_and(|serial| serials.contains(&serial))
+        })
+    }
+
+    /// Returns whether a notification was clicked within `grace`, and uses
+    /// that up: it brings one window forward.
+    fn take_notification(&mut self, grace: Duration) -> bool {
+        self.notification
+            .take()
+            .is_some_and(|clicked_at| clicked_at.elapsed() < grace)
+    }
+}
 
 impl Compositor {
     /// Returns a new activation token for a program the user just asked to
@@ -73,6 +130,10 @@ impl XdgActivationHandler for Compositor {
         let is_asked_for = is_from_focus && token_data.timestamp.elapsed() < ACTIVATION_PATIENCE;
         let is_launched = token_data.user_data.get::<LaunchToken>().is_some()
             && token_data.timestamp.elapsed() < ACTIVATION_PATIENCE;
+        let is_clicked = self.layer_clicks.is_from_click(
+            token_data.client_id.as_ref(),
+            token_data.serial.as_ref().map(|(serial, _)| *serial),
+        ) && token_data.timestamp.elapsed() < ACTIVATION_PATIENCE;
         let policy = self
             .window_manager
             .window(window)
@@ -89,7 +150,13 @@ impl XdgActivationHandler for Compositor {
                         u32::try_from(credentials.pid).is_ok_and(|client| client == pid)
                     })
         });
-        if policy.honors(is_asked_for || is_granted || is_launched) {
+        // The first request after the click uses its allowance up, so a
+        // window brought forward by the click's token leaves none for another.
+        let notification_grace = self.config.settings.notifications.activation_grace();
+        let is_after_notification = self.layer_clicks.take_notification(notification_grace);
+        let is_allowed =
+            is_asked_for || is_granted || is_launched || is_clicked || is_after_notification;
+        if policy.honors(is_allowed) {
             tracing::debug!(window = %window, "activation honored");
             self.window_manager.activate(window);
         } else {
