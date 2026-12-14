@@ -1,13 +1,13 @@
 //! Reading, applying, changing and saving the configuration.
 
 use std::time::Instant;
-use vaht_ipc::{BindingEdit, WorkspaceNumber};
+use vaht_ipc::{BindingEdit, RuleEdit, WorkspaceNumber};
 
 use super::Compositor;
 use crate::backend::Backend;
 use crate::config::{
     BindingChanges, Config, ConfigProblem, ConfigSource, InPlaceChanges, Loaded, ProfileSettings,
-    SettingChange, Settings, Unsaid,
+    RuleChanges, SettingChange, Settings, Unsaid,
 };
 use crate::config_banner::ConfigBanner;
 use crate::config_state::ConfigState;
@@ -29,6 +29,8 @@ impl Compositor {
         let directory = self.config_state.source.directory();
         let bindings = std::mem::take(&mut self.config_state.changes.bindings);
         self.config_state.changes.bindings = bindings.without_changes_back(directory);
+        let rules = std::mem::take(&mut self.config_state.changes.rules);
+        self.config_state.changes.rules = rules.without_changes_back(directory);
         let loaded =
             Config::load_lenient(directory, &self.config_state.changes, Some(&self.config));
         if loaded.dropped_setting_changes {
@@ -38,6 +40,10 @@ impl Compositor {
         if loaded.dropped_binding_changes {
             tracing::warn!("the bindings changed in place no longer apply; they are dropped");
             self.config_state.changes.bindings = BindingChanges::default();
+        }
+        if loaded.dropped_rule_changes {
+            tracing::warn!("the rules changed in place no longer apply; they are dropped");
+            self.config_state.changes.rules = RuleChanges::default();
         }
         let problems = loaded.problems.len();
         self.apply_loaded(loaded);
@@ -113,6 +119,25 @@ impl Compositor {
         })
     }
 
+    /// Makes `edits` to the window rules in place, all of them or none.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, changing nothing.
+    pub(crate) fn change_rules(&mut self, edits: &[RuleEdit]) -> Result<(), String> {
+        let directory = self.config_state.source.directory();
+        let rules = self
+            .config_state
+            .changes
+            .rules
+            .with(directory, edits)?
+            .without_changes_back(directory);
+        self.run_if_valid(InPlaceChanges {
+            rules,
+            ..self.config_state.changes.clone()
+        })
+    }
+
     /// Takes `changes` as those in place and runs them, unless they leave
     /// something out.
     ///
@@ -145,6 +170,12 @@ impl Compositor {
     /// Puts the bindings back to what `bindings.toml` says.
     pub(crate) fn revert_bindings(&mut self) {
         self.config_state.changes.bindings = BindingChanges::default();
+        self.load_overridden();
+    }
+
+    /// Puts the window rules back to what `rules.toml` says.
+    pub(crate) fn revert_rules(&mut self) {
+        self.config_state.changes.rules = RuleChanges::default();
         self.load_overridden();
     }
 
@@ -193,6 +224,8 @@ impl Compositor {
             .map_err(|error| error.to_string())?;
         changes.bindings.save(source)?;
         changes.bindings = BindingChanges::default();
+        changes.rules.save(source)?;
+        changes.rules = RuleChanges::default();
         Ok(())
     }
 

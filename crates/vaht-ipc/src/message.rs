@@ -14,6 +14,7 @@
 use crate::WallpaperChoice;
 use std::collections::BTreeMap;
 
+use crate::rules::RuleEdit;
 use crate::{
     BindingEdit, BindingList, InterfaceSettings, Look, OutputArrangement, OutputTransform,
     ProfileDescription, ProfileEdit, Wallpapers,
@@ -178,6 +179,14 @@ pub enum Request {
     BindingsEdit {
         /// What to change, in order.
         edits: Vec<BindingEdit>,
+    },
+    /// What `rules.toml` says now, with the changes made in place.
+    RulesRead {},
+    /// Makes `edits` to `rules.toml` in place, all of them or none, as
+    /// [`Request::ConfigEdit`] does for the settings.
+    RulesEdit {
+        /// What to change, in order.
+        edits: Vec<RuleEdit>,
     },
     /// Takes the next key chord pressed, whatever it is bound to, and answers
     /// with its name ([`Reply::Chord`]).
@@ -581,6 +590,15 @@ pub enum Reply {
         tables: Vec<BindingList>,
         /// Whether there is a `bindings.toml`; without one the bindings are
         /// vaht's built-in ones.
+        has_file: bool,
+        /// Whether there are changes not written.
+        state: ConfigState,
+    },
+    /// The window rules, for [`Request::RulesRead`].
+    Rules {
+        /// Each rule as the file writes it, in order.
+        rules: Vec<serde_json::Value>,
+        /// Whether there is a `rules.toml`.
         has_file: bool,
         /// Whether there are changes not written.
         state: ConfigState,

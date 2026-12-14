@@ -101,6 +101,7 @@ impl Client {
             | Reply::ConfigSchema { .. }
             | Reply::ConfigRead { .. }
             | Reply::Bindings { .. }
+            | Reply::Rules { .. }
             | Reply::Chord { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
         }
     }

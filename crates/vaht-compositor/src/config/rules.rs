@@ -14,10 +14,14 @@
 //! matching rule overrides an earlier one key by key. Rule keys for features
 //! vaht does not have yet are refused, so a rule never silently does nothing.
 
+mod changes;
+mod document;
+
 use std::num::NonZeroUsize;
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
+pub(crate) use self::changes::RuleChanges;
 use super::matcher::WindowMatcher;
 use crate::window_manager::{
     Axes, Exemption, Placement, StackLayer, TileCell, Window, WindowAlpha, Workspace,

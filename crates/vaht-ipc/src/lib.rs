@@ -19,6 +19,7 @@ pub mod interface;
 mod look;
 mod message;
 mod output_setup;
+mod rules;
 mod scope;
 mod wallpaper;
 mod workspace_number;
@@ -45,6 +46,7 @@ pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,
     ProfileLayout, ProfileMode, ProfileOutput,
 };
+pub use rules::RuleEdit;
 pub use scope::{Scope, Scoped};
 #[doc(inline)]
 pub use wallpaper::{

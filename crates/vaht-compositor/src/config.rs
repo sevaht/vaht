@@ -65,6 +65,7 @@ pub(crate) use self::outputs::{
 };
 pub(crate) use self::overrides::{ProfileSettings, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;
+pub(crate) use self::rules::RuleChanges;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::setting_change::{SettingChange, Unsaid};
 pub(crate) use self::settings::{
@@ -227,7 +228,14 @@ impl Config {
                     .map_err(|message| ConfigError::Changed { message })?
             },
             settings,
-            rules: rules.read(directory)?,
+            rules: if changes.rules.is_empty() {
+                rules.read(directory)?
+            } else {
+                changes
+                    .rules
+                    .read(directory)
+                    .map_err(|message| ConfigError::Changed { message })?
+            },
             menus: menus.read(directory)?,
             outputs: outputs.read(directory)?,
             looks,

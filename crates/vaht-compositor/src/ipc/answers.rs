@@ -140,7 +140,8 @@ impl Compositor {
                 self.change_settings(changes)
             }
             ConfigFile::Bindings => Err("bindings.toml is edited with bindings-edit".to_owned()),
-            ConfigFile::Outputs | ConfigFile::Rules | ConfigFile::Menus => Err(format!(
+            ConfigFile::Rules => Err("rules.toml is edited with rules-edit".to_owned()),
+            ConfigFile::Outputs | ConfigFile::Menus => Err(format!(
                 "{} cannot be edited through IPC yet",
                 file.file_name()
             )),
@@ -158,7 +159,11 @@ impl Compositor {
                 self.revert_bindings();
                 Ok(())
             }
-            ConfigFile::Outputs | ConfigFile::Rules | ConfigFile::Menus => Err(format!(
+            ConfigFile::Rules => {
+                self.revert_rules();
+                Ok(())
+            }
+            ConfigFile::Outputs | ConfigFile::Menus => Err(format!(
                 "{} cannot be edited through IPC yet",
                 file.file_name()
             )),
@@ -172,6 +177,7 @@ impl Compositor {
         [
             (ConfigFile::Settings, changes.settings.has_unsaved()),
             (ConfigFile::Bindings, !changes.bindings.is_empty()),
+            (ConfigFile::Rules, !changes.rules.is_empty()),
         ]
         .into_iter()
         .map(|(file, is_changed)| ConfigFileStatus {
@@ -236,6 +242,31 @@ impl Compositor {
             Ok(tables) => Reply::Bindings {
                 tables,
                 has_file: bindings_file.path(directory).exists(),
+                state: if changes.is_empty() {
+                    ConfigState::Clean
+                } else {
+                    ConfigState::Changed
+                },
+            },
+            Err(message) => Reply::Error { message },
+        }
+    }
+
+    /// Returns what `rules.toml` says now.
+    fn read_rules(&self) -> Reply {
+        let directory = self.config_state.source.directory();
+        let changes = &self.config_state.changes.rules;
+        let [_, _, rules_file, ..] = Config::FILES;
+        let rules = changes.values(directory).and_then(|rules| {
+            rules
+                .iter()
+                .map(|rule| serde_json::to_value(rule).map_err(|error| error.to_string()))
+                .collect::<Result<Vec<_>, _>>()
+        });
+        match rules {
+            Ok(rules) => Reply::Rules {
+                rules,
+                has_file: rules_file.path(directory).exists(),
                 state: if changes.is_empty() {
                     ConfigState::Clean
                 } else {
@@ -433,6 +464,10 @@ impl Compositor {
             },
             Request::ConfigRead { file } => self.read_config(file),
             Request::BindingsRead {} => self.read_bindings(),
+            Request::RulesRead {} => self.read_rules(),
+            Request::RulesEdit { edits } => {
+                self.change_config_for(peer, |compositor| compositor.change_rules(&edits))
+            }
             Request::ConfigEdit { file, edits } => {
                 self.change_config_for(peer, |compositor| compositor.edit_config(file, &edits))
             }

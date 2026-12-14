@@ -889,6 +889,14 @@ focus_stealing = "allow"        # FocusProtection {Gain}; also "deny", "default"
   The other keys are refused until their features exist.
   `vaht import fluxbox` converts `apps` (workspaces counted from 0 there)
   and reports the rest.
+- **`vaht rules`** (`rules-read`, `rules-edit`) lists the running vaht's
+  rules and changes them: `add`, `set`, `remove`, `move` and
+  `restore-built-in`, each rule given as JSON with the file's keys and named
+  by its number. A change applies at once to windows that open afterwards
+  (`vaht run reapply-rules` applies what it can to those open); `vaht config
+  save` writes it, keeping the file's comments, each rule's moving with it,
+  and `vaht config revert rules` drops it. Changes not saved are dropped if
+  the file is changed on disk meanwhile.
 
 ---
 

@@ -6,6 +6,8 @@
 use std::path::Path;
 
 use crate::common::EXECUTABLE;
+use serde_json::json;
+use vaht_ipc::{Client, ConfigState, Reply, Request, RuleEdit};
 use vaht_test_support::{
     BUILT_IN_METRICS, HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
@@ -15,6 +17,42 @@ fn start(rules: &str) -> (HeadlessVaht, TestClient) {
     let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("rules.toml", rules)]);
     let client = TestClient::connect(vaht.socket());
     (vaht, client)
+}
+
+#[test]
+fn a_rule_made_over_the_socket_applies_and_is_written_when_saved() {
+    let (vaht, mut client) = start("# Mine.\n");
+    let path = vaht.config_directory().join("rules.toml");
+    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ask = |request: Request| ipc.request(&request).expect("a reply");
+    let insert = |rule: serde_json::Value| Request::RulesEdit {
+        edits: vec![RuleEdit::Insert { at: None, rule }],
+    };
+    let Reply::Error { message } = ask(insert(json!({ "match": {}, "nope": 1 }))) else {
+        panic!("an unknown key is no rule");
+    };
+    assert!(message.contains("nope"), "{message}");
+    let rule = json!({ "match": { "app_id": "vaht.test" }, "workspace": 2 });
+    assert_eq!(ask(insert(rule.clone())), Reply::Done {});
+    assert_eq!(
+        ask(Request::RulesRead {}),
+        Reply::Rules {
+            rules: vec![rule],
+            has_file: true,
+            state: ConfigState::Changed,
+        }
+    );
+    client.open_windows(1);
+    let Reply::Windows { windows } = ask(Request::Windows {}) else {
+        panic!("not the windows");
+    };
+    assert_eq!(windows[0].workspace, Some(2));
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), "# Mine.\n");
+    assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        "# Mine.\n\n[[rule]]\nmatch = { app_id = \"vaht.test\" }\nworkspace = 2\n"
+    );
 }
 
 #[test]
@@ -84,8 +122,8 @@ fn first_window_workspace(vaht: &HeadlessVaht) -> Option<usize> {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs");
-    let reply: vaht_ipc::Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
-    let vaht_ipc::Reply::Windows { windows } = reply else {
+    let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let Reply::Windows { windows } = reply else {
         panic!("not a window list: {reply:?}");
     };
     windows.first().expect("a window").workspace

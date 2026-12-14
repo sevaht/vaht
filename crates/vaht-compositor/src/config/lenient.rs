@@ -20,7 +20,7 @@ use vaht_ui::Style;
 
 use super::{
     BindingChanges, Bindings, Config, ConfigFile, InPlaceChanges, Looks, Menus, OutputSettings,
-    Rules, SettingOverrides, Settings, StyleFile,
+    RuleChanges, Rules, SettingOverrides, Settings, StyleFile,
 };
 
 /// What vaht used in place of something it could not.
@@ -112,6 +112,8 @@ pub(crate) struct Loaded {
     pub(crate) dropped_setting_changes: bool,
     /// Whether the same is so of the bindings changed in place.
     pub(crate) dropped_binding_changes: bool,
+    /// Whether the same is so of the rules changed in place.
+    pub(crate) dropped_rule_changes: bool,
 }
 
 impl Config {
@@ -159,16 +161,18 @@ impl Config {
             (&fallback.bindings, instead),
             &mut problems,
         );
+        let (rules, dropped_rule_changes) = Self::lenient_rules(
+            rules_file,
+            directory,
+            &changes.rules,
+            (&fallback.rules, instead),
+            &mut problems,
+        );
         let looks = Self::lenient_looks(directory, &settings, &mut problems);
         let mut config = Self {
             bindings,
             settings,
-            rules: Self::lenient_file::<Rules>(
-                rules_file,
-                directory,
-                (&fallback.rules, instead),
-                &mut problems,
-            ),
+            rules,
             menus: Self::lenient_file::<Menus>(
                 menus_file,
                 directory,
@@ -203,7 +207,32 @@ impl Config {
             problems,
             dropped_setting_changes,
             dropped_binding_changes,
+            dropped_rule_changes,
         }
+    }
+
+    /// Reads `rules.toml` with `changes` made, or without them if they
+    /// cannot be; returns whether they could not.
+    fn lenient_rules(
+        file: ConfigFile,
+        directory: &Path,
+        changes: &RuleChanges,
+        fallback: (&Rules, Instead),
+        problems: &mut Vec<ConfigProblem>,
+    ) -> (Rules, bool) {
+        if !changes.is_empty() {
+            match changes.read(directory) {
+                Ok(rules) => return (rules, false),
+                Err(message) => problems.push(ConfigProblem {
+                    file: "the rules changed in place".to_owned(),
+                    key: None,
+                    message,
+                    instead: Instead::Left,
+                }),
+            }
+        }
+        let rules = Self::lenient_file::<Rules>(file, directory, fallback, problems);
+        (rules, !changes.is_empty())
     }
 
     /// Reads `bindings.toml` with `changes` made, or without them if they

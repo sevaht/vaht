@@ -255,6 +255,11 @@ fn readable(reply: &Reply) -> String {
             setting_lines(&mut text, value, &mut path, changed);
         }
         Reply::Bindings { tables, .. } => binding_lines(&mut text, tables),
+        Reply::Rules { rules, .. } => {
+            for (number, rule) in (1..).zip(rules) {
+                writeln!(text, "{number}\t{rule}").expect("writing to a String cannot fail");
+            }
+        }
         Reply::Chord { name } => {
             if let Some(name) = name {
                 writeln!(text, "{name}").expect("writing to a String cannot fail");
