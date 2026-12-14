@@ -12,6 +12,7 @@
 //! protocol allows is dropped.
 
 mod answers;
+mod appearance;
 mod connection;
 mod previews;
 
@@ -139,13 +140,44 @@ impl IpcServer {
             .collect()
     }
 
+    /// Returns the clients subscribed to `kind`.
+    pub(crate) fn subscribers(&self, kind: EventKind) -> Vec<IpcClient> {
+        self.connections
+            .iter()
+            .filter_map(|(&number, served)| {
+                let connection = served.connection.as_ref()?;
+                connection
+                    .subscriptions()
+                    .any(|subscribed| subscribed == kind)
+                    .then(|| IpcClient {
+                        number,
+                        peer: connection.peer(),
+                    })
+            })
+            .collect()
+    }
+
     /// Sends `event` to each client subscribed to it whose last copy
     /// differs; a client that can take no more is dropped.
     pub(crate) fn publish(&mut self, event: &Event) {
+        self.publish_where(event, |_| true);
+    }
+
+    /// Sends `event` to the client of connection `number`, as
+    /// [`IpcServer::publish`] would: an event that is its own.
+    pub(crate) fn publish_to(&mut self, number: u64, event: &Event) {
+        self.publish_where(event, |known| known == number);
+    }
+
+    /// Sends `event` to the clients of the connections `is_meant` picks.
+    fn publish_where(&mut self, event: &Event, is_meant: impl Fn(u64) -> bool) {
         let mut line = serde_json::to_vec(event).expect("events are plain data, always encodable");
         line.push(b'\n');
         let kind = event.kind();
         self.connections.retain(|number, served| {
+            if !is_meant(*number) {
+                return true;
+            }
             let Some(connection) = &mut served.connection else {
                 return true;
             };

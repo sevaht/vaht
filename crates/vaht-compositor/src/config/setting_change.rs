@@ -52,7 +52,7 @@ impl SettingChange {
     /// Returns whether the change is of how outputs look: the style, its
     /// options, or an output's own.
     pub(crate) fn is_of_look(&self) -> bool {
-        let look_keys = ["style", "style_options", "workspace_styles", "outputs"];
+        let look_keys = Look::KEYS;
         self.key
             .first()
             .is_some_and(|part| look_keys.contains(&part.as_str()))
@@ -99,7 +99,7 @@ impl SettingChange {
 
     /// Returns the changes that make the settings say `look` and nothing
     /// else of how outputs look.
-    pub(crate) fn of_whole_look(look: &Look) -> [Self; 4] {
+    pub(crate) fn of_whole_look(look: &Look) -> [Self; 5] {
         let change = |key: &str, value: Option<toml::Value>| {
             let key = vec![key.to_owned()];
             match value {
@@ -115,6 +115,11 @@ impl SettingChange {
             change(
                 "style_options",
                 table(toml::Value::try_from(&look.style_options)),
+            ),
+            change(
+                "dialog_colors",
+                look.dialog_colors
+                    .and_then(|colors| table(toml::Value::try_from(colors))),
             ),
             change(
                 "workspace_styles",
@@ -139,6 +144,8 @@ impl SettingChange {
         let own = OutputLook {
             style: Some(Looks::style_name(look).to_owned()),
             style_options: look.style_options.clone(),
+            // Its own starts as every output's.
+            dialog_colors: None,
             // A workspace's choice is a table of its own, with none in it.
             workspaces: match scope.workspace {
                 Some(_) => BTreeMap::new(),

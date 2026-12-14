@@ -185,6 +185,20 @@ impl Compositor {
         }
     }
 
+    /// Returns what `file` says now.
+    fn read_config(&self, file: ConfigFile) -> Reply {
+        match file {
+            ConfigFile::Settings => Reply::ConfigRead {
+                value: schema::settings_value(&self.config.settings),
+                defaults: schema::settings_value(&Settings::default()),
+                changed: self.config_state.overrides.keys(),
+            },
+            ConfigFile::Outputs | ConfigFile::Bindings | ConfigFile::Rules | ConfigFile::Menus => {
+                Self::undescribed(file)
+            }
+        }
+    }
+
     /// Returns the error for a file that cannot be described yet.
     fn undescribed(file: ConfigFile) -> Reply {
         Reply::Error {
@@ -308,7 +322,10 @@ impl Compositor {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             Request::Diagnostics {} => self.diagnostics(),
-            Request::Brightness {} => self.ipc_event(EventKind::Brightness).into_reply(),
+            Request::Brightness {} => self.ipc_event(EventKind::Brightness, peer).into_reply(),
+            Request::DialogAppearance {} => self
+                .ipc_event(EventKind::DialogAppearance, peer)
+                .into_reply(),
             Request::WallpaperPreviews {} => self.wallpaper_previews(),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
@@ -346,9 +363,9 @@ impl Compositor {
             Request::Complete { line } => Reply::Completions {
                 names: complete(&line, &self.known_names()),
             },
-            Request::Windows {} => self.ipc_event(EventKind::Windows).into_reply(),
-            Request::Workspaces {} => self.ipc_event(EventKind::Workspaces).into_reply(),
-            Request::Outputs {} => self.ipc_event(EventKind::Outputs).into_reply(),
+            Request::Windows {} => self.ipc_event(EventKind::Windows, peer).into_reply(),
+            Request::Workspaces {} => self.ipc_event(EventKind::Workspaces, peer).into_reply(),
+            Request::Outputs {} => self.ipc_event(EventKind::Outputs, peer).into_reply(),
             Request::LogFilter { directives, reset } => {
                 self.change_log_filter(directives.as_deref(), reset)
             }
@@ -367,17 +384,7 @@ impl Compositor {
                 Some(schema) => Reply::ConfigSchema { schema },
                 None => Self::undescribed(file),
             },
-            Request::ConfigRead { file } => match file {
-                ConfigFile::Settings => Reply::ConfigRead {
-                    value: schema::settings_value(&self.config.settings),
-                    defaults: schema::settings_value(&Settings::default()),
-                    changed: self.config_state.overrides.keys(),
-                },
-                ConfigFile::Outputs
-                | ConfigFile::Bindings
-                | ConfigFile::Rules
-                | ConfigFile::Menus => Self::undescribed(file),
-            },
+            Request::ConfigRead { file } => self.read_config(file),
             Request::ConfigEdit { file, edits } => {
                 if let Some(refused) = self.refuse_commands_from(peer) {
                     return refused;
@@ -409,8 +416,14 @@ impl Compositor {
 
 impl Compositor {
     /// Returns the list `kind` as it is now, for clients subscribed to it.
-    pub(crate) fn ipc_event(&self, kind: EventKind) -> Event {
+    ///
+    /// `peer` is the process that is to have it, which the colors of a
+    /// window depend on.
+    pub(crate) fn ipc_event(&self, kind: EventKind, peer: Option<nix::unistd::Pid>) -> Event {
         match kind {
+            EventKind::DialogAppearance => Event::DialogAppearance {
+                appearance: self.dialog_appearance(peer),
+            },
             EventKind::Windows => Event::Windows {
                 windows: self.window_infos(),
             },
@@ -439,7 +452,11 @@ impl Compositor {
             return;
         };
         for kind in kinds {
-            let event = self.ipc_event(kind);
+            if kind == EventKind::DialogAppearance {
+                self.publish_dialog_appearances();
+                continue;
+            }
+            let event = self.ipc_event(kind, None);
             if let Some(server) = &mut self.ipc {
                 server.publish(&event);
             }

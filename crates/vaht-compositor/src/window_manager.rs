@@ -634,6 +634,19 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
+    /// Returns the connector of the output `point` is on, or of the output
+    /// showing the window `window` if one is given.
+    pub(crate) fn connector_of(
+        &self,
+        window: Option<WindowId>,
+        point: Point<i32, Logical>,
+    ) -> Option<&str> {
+        let area = window
+            .and_then(|window| self.window(window))
+            .map_or_else(|| self.areas().at(point).whole, Window::outer_area);
+        self.areas().name_for(area)
+    }
+
     /// Returns the outputs' areas on the workspace shown.
     fn areas(&self) -> &OutputAreas {
         self.outputs.on(self.workspaces.current())

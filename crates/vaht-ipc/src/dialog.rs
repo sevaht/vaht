@@ -25,3 +25,46 @@ pub struct DialogPalette {
     /// Text that is a link.
     pub link: Color,
 }
+
+/// What vaht's own windows (egui's) are colored by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DialogColors {
+    /// The style shown where the window is.
+    #[default]
+    MatchStyle,
+    /// egui's own dark colors, whatever the style.
+    Dark,
+    /// egui's own light colors, whatever the style.
+    Light,
+}
+
+impl DialogColors {
+    /// Every choice, in the order offered.
+    pub const ALL: [Self; 3] = [Self::MatchStyle, Self::Dark, Self::Light];
+
+    /// Returns the choice as a list shows it.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::MatchStyle => "Match style",
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+}
+
+/// The colors a window of vaht's is to have where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "scheme", rename_all = "snake_case")]
+pub enum DialogAppearance {
+    /// egui's own dark colors.
+    Dark,
+    /// egui's own light colors.
+    Light,
+    /// These, from the style shown there.
+    Style {
+        /// The colors.
+        colors: DialogPalette,
+    },
+}

@@ -57,6 +57,25 @@ fn a_new_style_is_chosen_for_the_default_and_drops_the_last_ones_options() {
 }
 
 #[test]
+fn the_colors_of_vahts_windows_are_chosen_with_the_look() {
+    let (mut app, link) = window_on_tab();
+    let mut harness = harness_of(&mut app);
+    pick(
+        &mut harness,
+        Column::Default,
+        "Dialog colors (egui):",
+        "Light",
+    );
+    assert_eq!(
+        edits_sent(&link),
+        [ConfigEdit::Set {
+            path: key("dialog_colors"),
+            value: json!("light"),
+        }]
+    );
+}
+
+#[test]
 fn a_styles_options_are_asked_for_once_and_a_choice_of_one_is_sent() {
     let (mut app, link) = window_on_tab();
     let mut harness = harness_of(&mut app);

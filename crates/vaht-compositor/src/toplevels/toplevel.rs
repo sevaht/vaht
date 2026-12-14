@@ -558,7 +558,7 @@ impl Toplevel {
     /// For an X11 window it is the one its `_NET_WM_PID` names; for a Wayland
     /// window, the one the kernel says is at the other end of the client's
     /// socket.
-    fn program(&self, display: &DisplayHandle) -> Option<i32> {
+    pub(crate) fn program(&self, display: &DisplayHandle) -> Option<i32> {
         if let Some(surface) = self.x11() {
             return surface
                 .pid()

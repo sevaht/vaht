@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 pub use client::{Client, ClientError};
 pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};
-pub use dialog::DialogPalette;
+pub use dialog::{DialogAppearance, DialogColors, DialogPalette};
 pub use interface::InterfaceSettings;
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};

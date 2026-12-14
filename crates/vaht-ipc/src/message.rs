@@ -142,6 +142,9 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<String>,
     },
+    /// What a window of vaht's is to be colored by where the asking program's
+    /// window is (where one would open, while it has none).
+    DialogAppearance {},
     /// What `file` holds, described as JSON Schema (draft 2020-12): every
     /// key with its type, documentation, default and range, and vaht's own
     /// `x-vaht-*` hints.
@@ -208,6 +211,9 @@ pub enum EventKind {
     Config,
     /// The backlit screen's brightness, as [`Request::Brightness`] answers.
     Brightness,
+    /// What to color a window of the subscriber's by, as
+    /// [`Request::DialogAppearance`] answers: its own copy of it.
+    DialogAppearance,
 }
 
 /// A list a client subscribed to, sent at once and whenever it changes.
@@ -247,6 +253,11 @@ pub enum Event {
         /// How bright it looks, in percent; none without a backlight.
         percent: Option<u8>,
     },
+    /// What to color a window by ([`EventKind::DialogAppearance`]).
+    DialogAppearance {
+        /// The colors.
+        appearance: crate::DialogAppearance,
+    },
 }
 
 impl Event {
@@ -258,6 +269,7 @@ impl Event {
             Self::Workspaces { workspaces } => Reply::Workspaces { workspaces },
             Self::Outputs { outputs, profile } => Reply::Outputs { outputs, profile },
             Self::Brightness { percent } => Reply::Brightness { percent },
+            Self::DialogAppearance { appearance } => Reply::DialogAppearance { appearance },
             Self::Config {
                 files, problems, ..
             } => Reply::ConfigFiles {
@@ -279,6 +291,7 @@ impl Event {
             Self::Outputs { .. } => EventKind::Outputs,
             Self::Config { .. } => EventKind::Config,
             Self::Brightness { .. } => EventKind::Brightness,
+            Self::DialogAppearance { .. } => EventKind::DialogAppearance,
         }
     }
 }
@@ -496,6 +509,11 @@ pub enum Reply {
     StyleOptions {
         /// Each option, in the order the style gives.
         style_options: Vec<StyleOptionChoice>,
+    },
+    /// What to color a window by, for [`Request::DialogAppearance`].
+    DialogAppearance {
+        /// The colors.
+        appearance: crate::DialogAppearance,
     },
     /// A style resolved, for [`Request::Style`].
     Style {

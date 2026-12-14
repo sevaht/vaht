@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Scope, Scoped, WorkspaceNumber};
+use crate::{DialogColors, Scope, Scoped, WorkspaceNumber};
 
 /// A style and the choices of its options.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -25,6 +25,10 @@ pub struct LookChoice {
     /// its default choice.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
+    /// What vaht's own windows are colored by there; as every output's on
+    /// every workspace when absent, which is the style when that is absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dialog_colors: Option<DialogColors>,
 }
 
 impl LookChoice {
@@ -43,20 +47,26 @@ pub struct OutputLook {
     /// The choices of that style's options.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
+    /// What vaht's own windows are colored by there; as every output's on
+    /// every workspace when absent, which is the style when that is absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dialog_colors: Option<DialogColors>,
     /// The workspaces on which the output has a choice of its own.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub workspaces: BTreeMap<WorkspaceNumber, LookChoice>,
 }
 
 impl OutputLook {
-    /// Returns the output's usual choice; none for one naming no style and
-    /// no option, which where it names no workspace shows every output's.
+    /// Returns the output's usual choice; none for one that says nothing of
+    /// it, which where it names no workspace shows every output's.
     #[must_use]
     pub fn usual(&self) -> Option<LookChoice> {
-        let has_one = self.style.is_some() || !self.style_options.is_empty();
+        let has_one =
+            self.style.is_some() || !self.style_options.is_empty() || self.dialog_colors.is_some();
         has_one.then(|| LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
+            dialog_colors: self.dialog_colors,
         })
     }
 }
@@ -66,6 +76,7 @@ impl From<LookChoice> for OutputLook {
         Self {
             style: usual.style,
             style_options: usual.style_options,
+            dialog_colors: usual.dialog_colors,
             workspaces: BTreeMap::new(),
         }
     }
@@ -82,6 +93,9 @@ pub struct Look {
     /// The choices of that style's options.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
+    /// What vaht's own windows are colored by there; the style when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dialog_colors: Option<DialogColors>,
     /// The workspaces on which every output without a choice of its own has
     /// another.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -93,7 +107,13 @@ pub struct Look {
 
 impl Look {
     /// The keys of `settings.toml` a look is made of.
-    pub const KEYS: [&str; 4] = ["style", "style_options", "workspace_styles", "outputs"];
+    pub const KEYS: [&str; 5] = [
+        "style",
+        "style_options",
+        "dialog_colors",
+        "workspace_styles",
+        "outputs",
+    ];
 
     /// Returns the choice of every output on every workspace.
     #[must_use]
@@ -101,7 +121,23 @@ impl Look {
         LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
+            dialog_colors: self.dialog_colors,
         }
+    }
+
+    /// Returns what colors vaht's windows on the output `connector` on
+    /// `workspace`: what is said for there, else for every output.
+    #[must_use]
+    pub fn dialog_colors_on(
+        &self,
+        connector: &str,
+        workspace: Option<WorkspaceNumber>,
+    ) -> DialogColors {
+        let (_, shown) = self.shown_on(connector, workspace);
+        shown
+            .dialog_colors
+            .or(self.dialog_colors)
+            .unwrap_or_default()
     }
 
     /// Returns what the output `connector` shows on `workspace` (none: on a
@@ -205,6 +241,27 @@ mod tests {
             look.choices()
                 .any(|made| made == (scope.clone(), shown.clone())),
             "{scope:?}"
+        );
+    }
+
+    #[test]
+    fn dialog_colors_are_what_is_said_there_else_for_every_output() {
+        let mut light = choice("dell");
+        light.dialog_colors = Some(DialogColors::Light);
+        let look = Look {
+            dialog_colors: Some(DialogColors::Dark),
+            outputs: BTreeMap::from([
+                ("DP-1".to_owned(), OutputLook::from(light)),
+                ("DP-2".to_owned(), OutputLook::from(choice("dell"))),
+            ]),
+            ..Look::default()
+        };
+        assert_eq!(look.dialog_colors_on("DP-1", None), DialogColors::Light);
+        assert_eq!(look.dialog_colors_on("DP-2", None), DialogColors::Dark);
+        assert_eq!(look.dialog_colors_on("eDP-1", None), DialogColors::Dark);
+        assert_eq!(
+            Look::default().dialog_colors_on("eDP-1", None),
+            DialogColors::MatchStyle
         );
     }
 }

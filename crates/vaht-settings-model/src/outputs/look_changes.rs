@@ -7,7 +7,7 @@
 //! copies the style and options it shows now, and taking it away puts the
 //! scope back to what it would show without.
 
-use vaht_ipc::{ConfigEdit, ConfigPath, Look, LookChoice, Scope, StyleOptionChoice};
+use vaht_ipc::{ConfigEdit, ConfigPath, DialogColors, Look, LookChoice, Scope, StyleOptionChoice};
 
 use super::edit_value;
 
@@ -26,6 +26,9 @@ pub enum LookChange {
     },
     /// Every option is as the style says.
     ResetOptions,
+    /// vaht's own windows are colored so; none for as every output's are,
+    /// which for every output is by the style.
+    DialogColors(Option<DialogColors>),
 }
 
 /// Returns the path of the setting `rest` within the look of `scope`.
@@ -35,6 +38,10 @@ fn path(scope: &Scope, rest: &[&str]) -> ConfigPath {
 
 /// Returns the edits that make `change` to the look of `scope`, which has
 /// one of its own.
+///
+/// # Panics
+///
+/// Never: every choice is a word JSON holds.
 #[must_use]
 pub fn edits(scope: &Scope, change: &LookChange) -> Vec<ConfigEdit> {
     match change {
@@ -59,6 +66,13 @@ pub fn edits(scope: &Scope, change: &LookChange) -> Vec<ConfigEdit> {
         }],
         LookChange::ResetOptions => vec![ConfigEdit::Unset {
             path: path(scope, &["style_options"]),
+        }],
+        LookChange::DialogColors(Some(colors)) => vec![ConfigEdit::Set {
+            path: path(scope, &["dialog_colors"]),
+            value: serde_json::to_value(colors).expect("a choice is a word"),
+        }],
+        LookChange::DialogColors(None) => vec![ConfigEdit::Unset {
+            path: path(scope, &["dialog_colors"]),
         }],
     }
 }
@@ -152,7 +166,11 @@ pub fn take_away(scope: &Scope, look: &Look) -> Vec<ConfigEdit> {
         path: path(scope, rest),
     };
     if keeps_workspaces(scope, look) {
-        vec![unset(&["style"]), unset(&["style_options"])]
+        vec![
+            unset(&["style"]),
+            unset(&["style_options"]),
+            unset(&["dialog_colors"]),
+        ]
     } else {
         vec![unset(&[])]
     }
@@ -188,6 +206,7 @@ mod tests {
             Some(LookChoice {
                 style: Some("dark".to_owned()),
                 style_options: [("accent".to_owned(), "blue".to_owned())].into(),
+                dialog_colors: None,
             })
         );
         assert!(given.has_own(&dp2));
@@ -228,6 +247,7 @@ mod tests {
             LookChoice {
                 style: Some("light".to_owned()),
                 style_options: [].into(),
+                dialog_colors: None,
             }
         );
         let option = |choice: Option<&str>| LookChange::Option {
@@ -267,6 +287,7 @@ mod tests {
                 ("gap".to_owned(), "huge".to_owned()),
             ]
             .into(),
+            dialog_colors: None,
         };
         let chosen: Vec<String> =
             as_chosen(&[option("size"), option("gap"), option("pad")], &choice)
@@ -282,5 +303,20 @@ mod tests {
             path: ConfigPath::parse("wallpaper.image").expect("a key"),
         };
         assert!(apply(&Look::default(), &[edit]).is_err());
+    }
+
+    #[test]
+    fn dialog_colors_are_chosen_for_a_scope_and_start_as_every_outputs() {
+        let before = look(json!({ "dialog_colors": "light" }));
+        let dp2 = Scope::output("DP-2");
+        let (_, shown) = before.shown_on("DP-2", None);
+        let given = apply(&before, &give(&dp2, &shown, &before)).expect("applies");
+        assert_eq!(given.outputs["DP-2"].dialog_colors, None);
+        let chosen = LookChange::DialogColors(Some(DialogColors::Dark));
+        let dark = apply(&given, &edits(&dp2, &chosen)).expect("applies");
+        assert_eq!(dark.dialog_colors_on("DP-2", None), DialogColors::Dark);
+        assert_eq!(dark.dialog_colors_on("DP-1", None), DialogColors::Light);
+        let matched = apply(&dark, &edits(&dp2, &LookChange::DialogColors(None))).expect("applies");
+        assert_eq!(matched, given);
     }
 }

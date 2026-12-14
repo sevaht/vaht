@@ -62,6 +62,11 @@ impl Connection {
         }
     }
 
+    /// Returns the process at the other end, if known.
+    pub(super) const fn peer(&self) -> Option<nix::unistd::Pid> {
+        self.peer
+    }
+
     /// Returns the lists the client subscribed to.
     pub(super) fn subscriptions(&self) -> impl Iterator<Item = EventKind> + '_ {
         self.subscriptions.keys().copied()

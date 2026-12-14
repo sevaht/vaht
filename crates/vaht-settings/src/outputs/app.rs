@@ -134,6 +134,7 @@ impl OutputsApp<VahtLink> {
             options,
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
+                crate::appearance::follow(&creation.egui_ctx);
                 let context = creation.egui_ctx.clone();
                 let link = VahtLink::connect({
                     let context = context.clone();

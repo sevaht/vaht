@@ -1,6 +1,6 @@
 //! The button that installs or removes vaht's mako appearance.
 
-use eframe::egui::{self, Ui};
+use eframe::egui::Ui;
 
 use crate::mako::MakoAppearance;
 
@@ -59,7 +59,7 @@ impl MakoPanel {
             reload();
         }
         if let Some(failure) = &self.failure {
-            ui.colored_label(egui::Color32::LIGHT_RED, failure);
+            ui.colored_label(ui.visuals().error_fg_color, failure);
         }
         ui.add_space(8.0);
     }

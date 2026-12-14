@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Size};
 use vaht_ipc::Wallpapers;
-use vaht_ipc::{Look, LookChoice, OutputLook, WorkspaceNumber};
+use vaht_ipc::{DialogColors, Look, LookChoice, OutputLook, WorkspaceNumber};
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{
@@ -56,6 +56,10 @@ pub(crate) struct Settings {
     /// option, such as `{ scheme = "blue" }`; an option left out has its
     /// default choice.
     pub(crate) style_options: BTreeMap<String, String>,
+    /// What vaht's own windows (egui's) are colored by: the style shown
+    /// where the window is (`match_style`, the default), or egui's own
+    /// `dark` or `light`.
+    pub(crate) dialog_colors: Option<DialogColors>,
     /// The workspaces with a style and options of their own, by number:
     /// `[workspace_styles.2]`.
     pub(crate) workspace_styles: BTreeMap<WorkspaceNumber, LookChoice>,
@@ -112,6 +116,7 @@ impl Settings {
         Look {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
+            dialog_colors: self.dialog_colors,
             workspace_styles: self.workspace_styles.clone(),
             outputs: self.outputs.clone(),
         }

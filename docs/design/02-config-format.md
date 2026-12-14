@@ -1641,6 +1641,12 @@ Each distinct choice is read once, when the configuration is applied
 identity and sizes (`OutputArea::look`, `WorkspaceAreas`), which a window
 keeps while it is there.
 
+`dialog_colors` is part of a look, beside `style` and `style_options`: what
+colors vaht's own windows (egui's). `match_style`, the default, takes a few
+colors from the style shown where the window is, each made to read on what it
+is drawn on; `dark` and `light` are egui's own. A workspace's or output's look
+that says nothing of it has every output's. An open window follows changes.
+
 ### 10.5 Options: choices a style lets people make
 
 A style can offer named choices, such as a color palette or a size, so one file
@@ -1911,6 +1917,7 @@ ask the running vaht and the dialogs use too.
 | `{"request":"workspaces"}` | | `{"reply":"workspaces","workspaces":[{"number":1,"name":"…","is_current":true}]}` |
 | `{"request":"wallpaper-previews"}` | | `{"reply":"wallpaper-previews","previews":[…]}`: a copy at most 480 pixels wide of each wallpaper vaht has painted for an output there is, each with `wallpaper`, `output_pixels`, `preview_pixels` and `path`: a file of premultiplied RGBA beside the socket, kept until previews are asked for again. A wallpaper not shown since vaht started is not painted and not listed, nor is a centered or tiled one painted at another scale than its output's |
 | `{"request":"style"}` | `style`, `style_options`, `output` | `{"reply":"style","style":"default","colors":{…},"elements":{…}}`: a style with every option applied. `colors` are those vaht's windows take from it (`background`, `text`, `weak_text`, `accent`, `on_accent`, `link`, `is_dark`); `elements` is each element's look when focused, keyed as a style file writes it, with what differs in another state under that state's name. Without `style`, the style in use: every output's, or `output`'s. `vaht style show [<name>] [--option <name>=<choice>] [--output <connector>]` |
+| `{"request":"dialog-appearance"}` | | `{"reply":"dialog-appearance","appearance":{"scheme":"style","colors":{…}}}`, or `"scheme":"dark"` or `"light"`: what a window of vaht's is to be colored by on the output where the asking program's window is (where the pointer is, while it has none), as `dialog_colors` says. Subscribed to (`dialog-appearance`), each subscriber is sent its own, whenever it changes |
 | `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `workspaces`, `outputs` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent |
 | `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0,"is_scanned_out":false}]}`, on and off, in the order found; `mode` is `null` for an output off; `is_scanned_out` is true when its last changed frame was a program's own buffer shown with no copy |
 

@@ -67,6 +67,16 @@ impl OutputAreas {
             .copied()
     }
 
+    /// Returns the connector of the output showing the most of `area`, or
+    /// the primary output's if none shows any; none while no name is known.
+    pub(crate) fn name_for(&self, area: Area) -> Option<&str> {
+        let output = self.for_area(area);
+        self.iter()
+            .position(|known| *known == output)
+            .and_then(|index| self.names.get(index))
+            .map(String::as_str)
+    }
+
     /// Returns the areas of head `number`, from 1 left to right and then
     /// top to bottom, if there is one.
     pub(crate) fn numbered(&self, number: NonZeroUsize) -> Option<OutputArea> {

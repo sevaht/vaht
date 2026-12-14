@@ -7,7 +7,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::common::{EXECUTABLE, message};
-use vaht_ipc::{Client, ConfigEdit, ConfigFile, ConfigPath, Reply, Request, WindowDescription};
+use vaht_ipc::{
+    Client, ConfigEdit, ConfigFile, ConfigPath, DialogAppearance, Event, EventKind, Reply, Request,
+    WindowDescription,
+};
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
 
 /// Runs `vaht --json` with `arguments` and returns the reply.
@@ -341,21 +344,22 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
             }
         }
     });
-    let next = || -> vaht_ipc::Event {
+    let next = || -> Event {
         let line = received
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("an event in time");
         serde_json::from_str(&line).expect("an event")
     };
-    let current = |event: &vaht_ipc::Event| match event {
-        vaht_ipc::Event::Workspaces { workspaces } => workspaces
+    let current = |event: &Event| match event {
+        Event::Workspaces { workspaces } => workspaces
             .iter()
             .find(|workspace| workspace.is_current)
             .map(|workspace| workspace.number),
-        vaht_ipc::Event::Windows { .. }
-        | vaht_ipc::Event::Outputs { .. }
-        | vaht_ipc::Event::Config { .. }
-        | vaht_ipc::Event::Brightness { .. } => None,
+        Event::Windows { .. }
+        | Event::Outputs { .. }
+        | Event::Config { .. }
+        | Event::Brightness { .. }
+        | Event::DialogAppearance { .. } => None,
     };
     let first = [next(), next()];
     assert!(
@@ -363,9 +367,9 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
         "{first:?}"
     );
     assert!(
-        first.iter().any(
-            |event| matches!(event, vaht_ipc::Event::Windows { windows } if windows.is_empty())
-        ),
+        first
+            .iter()
+            .any(|event| matches!(event, Event::Windows { windows } if windows.is_empty())),
         "{first:?}"
     );
 
@@ -375,7 +379,7 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
     let opened = loop {
-        if let vaht_ipc::Event::Windows { windows } = next()
+        if let Event::Windows { windows } = next()
             && !windows.is_empty()
         {
             break windows;
@@ -801,4 +805,30 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
     ] {
         assert!(!message(&vaht, refused).status.success(), "{refused:?}");
     }
+}
+
+#[test]
+fn a_window_is_told_the_colors_its_style_or_the_setting_gives() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut events = Client::connect(&vaht.ipc_socket()).expect("connects");
+    events
+        .subscribe(vec![EventKind::DialogAppearance])
+        .expect("subscribed");
+    let mut told = || loop {
+        if let Event::DialogAppearance { appearance } = events.next_event().expect("an event") {
+            return appearance;
+        }
+    };
+    let DialogAppearance::Style { colors } = told() else {
+        panic!("the style's, unless the settings say otherwise");
+    };
+    assert!(colors.is_dark);
+    let set = |value: &str| {
+        let arguments = ["config", "set", "dialog_colors", value];
+        assert!(message(&vaht, &arguments).status.success(), "{value}");
+    };
+    set("light");
+    assert_eq!(told(), DialogAppearance::Light);
+    set("match_style");
+    assert_eq!(told(), DialogAppearance::Style { colors });
 }

@@ -109,14 +109,18 @@ fn value_words(value: &Value) -> String {
 /// one for, as `dark (accent blue, size large)`.
 fn look_words(choice: &LookChoice) -> String {
     let style = choice.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE);
-    if choice.style_options.is_empty() {
-        return style.to_owned();
-    }
+    let colors = choice
+        .dialog_colors
+        .map(|colors| format!("dialog colors {}", colors.title().to_lowercase()));
     let options: Vec<String> = choice
         .style_options
         .iter()
         .map(|(option, chosen)| format!("{option} {chosen}"))
+        .chain(colors)
         .collect();
+    if options.is_empty() {
+        return style.to_owned();
+    }
     format!("{style} ({})", options.join(", "))
 }
 

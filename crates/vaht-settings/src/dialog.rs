@@ -81,6 +81,7 @@ impl DialogApp {
             options,
             Box::new(|creation| {
                 crate::fonts::install(&creation.egui_ctx);
+                crate::appearance::follow(&creation.egui_ctx);
                 Ok(Box::new(app))
             }),
         )

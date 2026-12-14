@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Ui};
-use vaht_ipc::{ConfigEdit, Look, LookChoice, Scope, StyleOptionChoice};
+use vaht_ipc::{ConfigEdit, DialogColors, Look, LookChoice, Scope, StyleOptionChoice};
 use vaht_settings_model::outputs::Part;
 use vaht_settings_model::outputs::look_changes::{self, LookChange};
 use vaht_settings_model::outputs::scoped::{self, ColumnState, ScopeColumns};
@@ -61,6 +61,8 @@ impl<L: Link> OutputsApp<L> {
             let mut changes = Vec::new();
             ui.add_enabled_ui(state == ColumnState::Own, |ui| {
                 changes.extend(self.style_list(ui, &shown));
+                let is_every_output = *scope == Scope::default();
+                changes.extend(Self::dialog_colors_list(ui, &shown, is_every_output));
                 changes.extend(self.options_list(ui, &shown));
             });
             for change in changes {
@@ -89,6 +91,48 @@ impl<L: Link> OutputsApp<L> {
                 .labelled_by(label.id);
         });
         picked.map(LookChange::Style)
+    }
+
+    /// Draws the list of what colors vaht's own windows, `shown` saying
+    /// which is chosen, and returns the change if another is. Every output's
+    /// own choice (`is_every_output`) has no other to match.
+    fn dialog_colors_list(
+        ui: &mut Ui,
+        shown: &LookChoice,
+        is_every_output: bool,
+    ) -> Option<LookChange> {
+        /// The entry that leaves every output's choice to say.
+        const MATCH_DEFAULT: &str = "Match default";
+        // Unsaid, every output's is by the style; so that is what it shows.
+        let now = if is_every_output {
+            Some(shown.dialog_colors.unwrap_or_default())
+        } else {
+            shown.dialog_colors
+        };
+        let title =
+            |colors: Option<DialogColors>| colors.map_or(MATCH_DEFAULT, DialogColors::title);
+        let offered = (!is_every_output)
+            .then_some(None)
+            .into_iter()
+            .chain(DialogColors::ALL.map(Some));
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            let label = ui.label("Dialog colors (egui):");
+            egui::ComboBox::from_id_salt("dialog-colors")
+                .selected_text(title(now))
+                .show_ui(ui, |ui| {
+                    for colors in offered {
+                        if ui.selectable_label(colors == now, title(colors)).clicked()
+                            && colors != now
+                        {
+                            picked = Some(LookChange::DialogColors(colors));
+                        }
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+        });
+        picked
     }
 
     /// Returns the options of the style `shown` names, as it chooses them;

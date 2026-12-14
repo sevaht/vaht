@@ -198,27 +198,7 @@ fn readable(reply: &Reply) -> String {
         Reply::LogFilter { directives } => {
             writeln!(text, "{directives}").expect("writing to a String cannot fail");
         }
-        Reply::Windows { windows } => {
-            for window in windows {
-                let workspace = window
-                    .workspace
-                    .map_or_else(|| "*".to_owned(), |number| number.to_string());
-                let state = [
-                    (window.is_focused, 'f'),
-                    (window.is_minimized, 'm'),
-                    (window.is_shaded, 's'),
-                ]
-                .iter()
-                .map(|(is_set, letter)| if *is_set { *letter } else { '-' })
-                .collect::<String>();
-                writeln!(
-                    text,
-                    "{}\t{workspace}\t{state}\t{}\t{}",
-                    window.id, window.app_id, window.title
-                )
-                .expect("writing to a String cannot fail");
-            }
-        }
+        Reply::Windows { windows } => window_lines(&mut text, windows),
         Reply::Workspaces { workspaces } => {
             for workspace in workspaces {
                 let mark = if workspace.is_current { '*' } else { ' ' };
@@ -233,6 +213,11 @@ fn readable(reply: &Reply) -> String {
             for output in outputs {
                 output_lines(&mut text, output);
             }
+        }
+        Reply::DialogAppearance { appearance } => {
+            let line =
+                serde_json::to_string(appearance).expect("colors are plain data, always encodable");
+            writeln!(text, "{line}").expect("writing to a String cannot fail");
         }
         Reply::Style {
             colors, elements, ..
@@ -279,6 +264,30 @@ fn readable(reply: &Reply) -> String {
         }
     }
     text
+}
+
+/// Appends a line to `text` for each of `windows`: its id, workspace, state,
+/// application id and title.
+fn window_lines(text: &mut String, windows: &[vaht_ipc::WindowDescription]) {
+    for window in windows {
+        let workspace = window
+            .workspace
+            .map_or_else(|| "*".to_owned(), |number| number.to_string());
+        let state = [
+            (window.is_focused, 'f'),
+            (window.is_minimized, 'm'),
+            (window.is_shaded, 's'),
+        ]
+        .iter()
+        .map(|(is_set, letter)| if *is_set { *letter } else { '-' })
+        .collect::<String>();
+        writeln!(
+            text,
+            "{}\t{workspace}\t{state}\t{}\t{}",
+            window.id, window.app_id, window.title
+        )
+        .expect("writing to a String cannot fail");
+    }
 }
 
 /// Appends the lines of a `style show` reply to `text`: each of the colors and
