@@ -172,3 +172,74 @@ fn the_down_and_up_arrows_go_control_by_control_passing_none_over() {
     press(&mut harness, egui::Modifiers::NONE, egui::Key::ArrowUp);
     assert_eq!(focused(&harness), by_tab[10]);
 }
+
+/// Clicks at `position` with the mouse and lets the window settle.
+fn click_at(harness: &mut Harness<'_>, position: egui::Pos2) {
+    harness.hover_at(position);
+    harness.drag_at(position);
+    harness.drop_at(position);
+    harness.run();
+}
+
+/// Returns a window on the Style tab, and which widgets Tab reaches after the
+/// last of the tabs: the tab's first controls.
+fn style_tab_controls(harness: &mut Harness<'_>) -> [egui::accesskit::NodeId; 2] {
+    tab_to(harness, "Profile");
+    [(), ()].map(|()| {
+        press(harness, egui::Modifiers::NONE, egui::Key::Tab);
+        focused(harness)
+    })
+}
+
+#[test]
+fn an_arrow_pressed_with_nothing_focused_starts_at_the_first_control() {
+    let (mut app, _link) = window_of(reading(&json!({})));
+    let mut harness = harness_of(&mut app);
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::ArrowDown);
+    let by_arrow = focused(&harness);
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::Escape);
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::Tab);
+    assert_eq!(focused(&harness), by_arrow);
+}
+
+#[test]
+fn a_clicked_control_has_the_focus() {
+    let (mut app, _link) = window_of(reading(&json!({})));
+    let mut harness = harness_of(&mut app);
+    let tab = harness.get_by_label("Style").rect().center();
+    click_at(&mut harness, tab);
+    assert_eq!(focus(&harness).0, "Style");
+}
+
+#[test]
+fn a_list_used_with_the_mouse_leaves_the_focus_on_it() {
+    let (mut app, _link) = window_of(reading(&json!({})));
+    app.tab = Tab::Style;
+    let mut harness = harness_of(&mut app);
+    let [_, workspace] = style_tab_controls(&mut harness);
+    let list = harness
+        .get_all(egui_kittest::kittest::By::new())
+        .find(|found| found.accesskit_node().locate().0 == workspace)
+        .expect("the list")
+        .rect()
+        .center();
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::Escape);
+    click_at(&mut harness, list);
+    let entry = harness.get_by_label_contains("Workspace 2").rect().center();
+    click_at(&mut harness, entry);
+    assert_eq!(focused(&harness), workspace);
+}
+
+#[test]
+fn a_click_on_a_tabs_empty_space_takes_the_keyboard_into_the_tab() {
+    let (mut app, _link) = window_of(reading(&json!({})));
+    app.tab = Tab::Style;
+    let mut harness = harness_of(&mut app);
+    let [first, _] = style_tab_controls(&mut harness);
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::Escape);
+    // Text is as empty as the space round it: nothing to focus there.
+    let text = harness.get_by_label("Default").rect().center();
+    click_at(&mut harness, text);
+    press(&mut harness, egui::Modifiers::NONE, egui::Key::ArrowDown);
+    assert_eq!(focused(&harness), first);
+}

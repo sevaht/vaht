@@ -126,7 +126,7 @@ impl ListItems {
     }
 
     /// Does what the keys pressed ask of the open list; returns whether it was
-    /// left by the keyboard.
+    /// left, by a choice or by the keyboard.
     fn take_keys(&self, ui: &mut Ui) -> bool {
         if self.entries.is_empty() {
             return false;
@@ -140,7 +140,7 @@ impl ListItems {
             ui.close();
         }
         if is_picked || is_tabbed || ui.input(|input| input.key_pressed(Key::Escape)) {
-            return !ui.input(|input| input.pointer.any_click());
+            return true;
         }
         let focused = self
             .entries
@@ -257,23 +257,80 @@ pub(crate) fn keeps_arrows(ui: &Ui, response: &Response) {
     }
 }
 
+/// Gives the keyboard's focus to what the mouse clicks or has dragged, as
+/// egui does only for text fields, so the keys go on from there. Call it
+/// before drawing anything.
+pub(crate) fn follow_clicks(ui: &Ui) {
+    let used = ui
+        .ctx()
+        .interaction_snapshot(|snapshot| snapshot.clicked.or(snapshot.drag_stopped));
+    let can_focus = |id: &Id| {
+        ui.ctx()
+            .read_response(*id)
+            .is_some_and(|response| response.sense.is_focusable())
+    };
+    if let Some(id) = used.filter(can_focus) {
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+}
+
+/// What holds the focus for a tab's controls, after a click between them.
+fn pane_id() -> Id {
+    Id::unique("the pane's controls")
+}
+
+/// Takes the keyboard into the controls drawn after this when the mouse
+/// clicks between them, where there is nothing to focus: the next key starts
+/// at the first of them. Call it first within their scroll area.
+pub(crate) fn pane(ui: &mut Ui) {
+    let id = pane_id();
+    let is_clicked = ui.input(|input| input.pointer.primary_clicked())
+        && ui.rect_contains_pointer(ui.clip_rect())
+        && ui
+            .ctx()
+            .interaction_snapshot(|snapshot| snapshot.clicked)
+            .and_then(|clicked| ui.ctx().read_response(clicked))
+            .is_none_or(|response| !response.sense.is_focusable());
+    // Focusable only while it has the focus, to be passed on from: Tab does
+    // not stop here. egui takes the focus from what is drawn unfocusable, or
+    // is clicked outside of, so it is drawn before it is given the focus.
+    let is_held = is_clicked || ui.memory(|memory| memory.has_focus(id));
+    let sense = if is_held {
+        egui::Sense::focusable_noninteractive()
+    } else {
+        egui::Sense::hover()
+    };
+    let here = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
+    ui.interact(here, id, sense);
+    if is_clicked {
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+}
+
 /// Makes Down and Up go to the next control and the one before, as Tab and
 /// Shift+Tab do. egui's own choice, the nearest one that way, passes over a
 /// control standing a little to the side. Call it before drawing anything.
 ///
-/// Open lists and menus, and fields told to [`keeps_arrows`], have the arrows
-/// to themselves.
+/// With nothing focused, an arrow goes to the first control. Open lists and
+/// menus, and fields told to [`keeps_arrows`], have the arrows to themselves.
 pub(crate) fn step_by_arrows(ui: &Ui) {
-    let Some(focused) = ui.memory(egui::Memory::focused) else {
-        return;
-    };
+    let focused = ui.memory(egui::Memory::focused);
     let keeper: Option<Id> = ui.data(|data| data.get_temp(arrow_keeper()));
-    if keeper == Some(focused) || egui::Popup::is_any_open(ui.ctx()) {
+    if (focused.is_some() && keeper == focused) || egui::Popup::is_any_open(ui.ctx()) {
         return;
     }
     let step = ui.input(|input| {
         let pressed = |key| input.modifiers.is_none() && input.key_pressed(key);
-        if pressed(Key::ArrowDown) {
+        let is_starting = focused.is_none()
+            && [
+                Key::ArrowUp,
+                Key::ArrowDown,
+                Key::ArrowLeft,
+                Key::ArrowRight,
+            ]
+            .into_iter()
+            .any(pressed);
+        if is_starting || pressed(Key::ArrowDown) {
             Some(FocusDirection::Next)
         } else {
             pressed(Key::ArrowUp).then_some(FocusDirection::Previous)
@@ -302,7 +359,7 @@ pub(crate) fn keep_focus_in_view(ui: &Ui) {
     let focused = ui.memory(egui::Memory::focused);
     let key = ui.scope_id().with("focus seen");
     let seen: Option<Id> = ui.data(|data| data.get_temp(key));
-    if focused == seen {
+    if focused == seen || focused == Some(pane_id()) {
         return;
     }
     let Some(focused) = focused else {

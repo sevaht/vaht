@@ -322,6 +322,7 @@ impl<L: Link> OutputsApp<L> {
         self.take_browsed();
         self.follow_selection();
         self.take_shortcuts(ui);
+        crate::keyboard::follow_clicks(ui);
         crate::keyboard::step_by_arrows(ui);
         egui::Panel::top("profile").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("actions").show(ui, |ui| self.actions(ui));
@@ -337,6 +338,7 @@ impl<L: Link> OutputsApp<L> {
                         }
                     });
                     ui.separator();
+                    crate::keyboard::pane(ui);
                     match self.tab {
                         Tab::Layout => self.layout_tab(ui),
                         Tab::Style => self.style_tab(ui),

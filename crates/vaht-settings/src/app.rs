@@ -431,6 +431,7 @@ impl<L: Link> SettingsApp<L> {
     pub fn show(&mut self, ui: &mut Ui) {
         self.take_updates();
         crate::keyboard::close_on_shortcut(ui);
+        crate::keyboard::follow_clicks(ui);
         crate::keyboard::step_by_arrows(ui);
         if !self.problems.is_empty() {
             egui::Panel::top("problems")
@@ -454,6 +455,7 @@ impl<L: Link> SettingsApp<L> {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     crate::keyboard::keep_focus_in_view(ui);
+                    crate::keyboard::pane(ui);
                     let Some(editor) = &editor else {
                         ui.label("Waiting for vaht…");
                         return;
