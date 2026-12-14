@@ -307,6 +307,27 @@ pub(crate) fn pane(ui: &mut Ui) {
     }
 }
 
+/// Keeps Up and Down from stepping the number drawn next, one under the id
+/// [`passes_arrows`] noted as `what`, so they only go past it. Call it just
+/// before drawing the number.
+pub(crate) fn hold_back_arrows(ui: &Ui, what: &str) {
+    let key = ui.scope_id().with(what);
+    let number: Option<Id> = ui.data(|data| data.get_temp(key));
+    if number.is_some_and(|id| ui.memory(|memory| memory.has_focus(id))) {
+        ui.input_mut(|input| {
+            input.count_and_consume_key(Modifiers::NONE, Key::ArrowUp);
+            input.count_and_consume_key(Modifiers::NONE, Key::ArrowDown);
+        });
+    }
+}
+
+/// Notes `response` as the number [`hold_back_arrows`] is called for as
+/// `what`.
+pub(crate) fn passes_arrows(ui: &Ui, what: &str, response: &Response) {
+    let key = ui.scope_id().with(what);
+    ui.data_mut(|data| data.insert_temp(key, response.id));
+}
+
 /// Makes Down and Up go to the next control and the one before, as Tab and
 /// Shift+Tab do. egui's own choice, the nearest one that way, passes over a
 /// control standing a little to the side. Call it before drawing anything.
