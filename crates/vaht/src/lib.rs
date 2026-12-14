@@ -10,6 +10,7 @@ pub mod arguments;
 pub mod config;
 pub mod doctor;
 pub mod generate;
+pub mod home;
 pub mod import;
 pub mod logging;
 pub mod message;

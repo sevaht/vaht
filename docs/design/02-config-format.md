@@ -54,6 +54,9 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
   executable script named `autostart` in the configuration directory, once
   at start, if there is one, found as `settings.toml` is. My existing script
   is just renamed.
+- **vaht runs from `$HOME`,** wherever it was started: it runs itself again
+  there, `$PWD` naming it, so programs it starts open in the home directory
+  and a relative path it is given is from there.
 - **Reloading** happens automatically when a file changes (decided), and also
   on the `reload` action and on SIGHUP. Rules apply to windows opened after the
   change.

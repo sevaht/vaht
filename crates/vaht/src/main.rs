@@ -111,6 +111,13 @@ fn main() -> ExitCode {
         }
         None => {}
     }
+    // First of all, as it runs vaht again. Failing it, vaht runs where it was
+    // started.
+    if let Err(error) = vaht::home::start_in_home() {
+        vaht::terminal::report_error(
+            &anyhow::Error::new(error).context("could not start in the home directory"),
+        );
+    }
     // Before any thread starts: logging starts the first one.
     let signals = match vaht_compositor::ProcessSignals::block() {
         Ok(signals) => signals,

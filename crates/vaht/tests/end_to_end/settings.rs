@@ -111,6 +111,33 @@ fn the_autostart_script_runs_once_vaht_starts() {
 }
 
 #[test]
+fn a_program_vaht_starts_is_in_the_home_directory_wherever_vaht_was_started() {
+    let files = tempfile::tempdir().expect("a temporary directory");
+    let home = files
+        .path()
+        .canonicalize()
+        .expect("it is there")
+        .join("home");
+    std::fs::create_dir(&home).expect("made");
+    let marker = files.path().join("started");
+    // vaht's own `$PWD`, as the script's shell corrects its own.
+    let script = format!(
+        "#!/bin/sh\n{{ pwd -P; tr '\\0' '\\n' </proc/$PPID/environ | grep '^PWD='; }} >'{}'\n",
+        marker.display()
+    );
+    let home_text = home.to_str().expect("a UTF-8 path");
+    // The tests run in their crate's directory, not in this home.
+    let _vaht = HeadlessVaht::start_with_environment(
+        Path::new(EXECUTABLE),
+        &[("autostart", script.as_bytes())],
+        &[("HOME", home_text)],
+    );
+    wait_for_file(&marker, |text| {
+        text == format!("{home_text}\nPWD={home_text}\n")
+    });
+}
+
+#[test]
 fn an_autostart_script_that_is_not_executable_is_left_alone_with_a_warning() {
     let files = tempfile::tempdir().expect("a temporary directory");
     let marker = files.path().join("started");
