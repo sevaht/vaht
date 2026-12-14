@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
+use std::time::Instant;
 
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
@@ -323,6 +324,14 @@ impl VahtLink {
             directory: PathBuf::from(directory),
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
         })))
+    }
+}
+
+impl VahtLink {
+    /// Returns the next update, waiting until `deadline` for one.
+    pub(super) fn wait(&self, deadline: Instant) -> Option<Update> {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        self.updates.recv_timeout(remaining).ok()
     }
 }
 

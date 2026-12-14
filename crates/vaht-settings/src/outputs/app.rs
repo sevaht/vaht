@@ -66,6 +66,9 @@ enum Tab {
     Profile,
 }
 
+/// How long the window waits, before its first frame, for what it draws.
+const FIRST_PICTURE_WAIT: Duration = Duration::from_secs(1);
+
 /// The Output settings window.
 #[derive(Debug)]
 pub struct OutputsApp<L: Link> {
@@ -137,10 +140,28 @@ impl OutputsApp<VahtLink> {
                 })
                 .map_err(|error| format!("vaht cannot be reached: {error}"))?;
                 link.send(Command::Reload);
-                Ok(Box::new(Self::new(link, context)))
+                let mut window = Self::new(link, context);
+                window.prepare(Instant::now() + FIRST_PICTURE_WAIT);
+                Ok(Box::new(window))
             }),
         )
         .map_err(|error| anyhow::anyhow!("the Output settings window failed: {error}"))
+    }
+
+    /// Waits for how things are and for the wallpapers on the picture, so the
+    /// first frame shows them; past `deadline` they arrive as they can.
+    fn prepare(&mut self, deadline: Instant) {
+        while let Some(update) = self.link.wait(deadline) {
+            let is_reading = matches!(update, Update::Reading(_));
+            self.take(update);
+            if is_reading {
+                break;
+            }
+        }
+        self.follow_selection();
+        // Asking for the faces has their wallpapers painted.
+        let _faces = self.faces();
+        self.thumbnails.finish(deadline);
     }
 }
 
@@ -174,33 +195,38 @@ impl<L: Link> OutputsApp<L> {
     /// Takes what vaht has sent.
     fn take_updates(&mut self) {
         while let Some(update) = self.link.receive() {
-            match update {
-                Update::Schema(schema) => match Form::from_schema(&schema) {
-                    Ok(form) => self.form = Some(form),
-                    Err(error) => {
-                        self.problem = Some(format!("the settings cannot be shown: {error}"));
-                    }
-                },
-                Update::Reading(reading) => {
-                    let reading = *reading;
-                    self.styles = reading.styles;
-                    self.workspaces = reading.workspaces;
-                    self.directory = reading.directory;
-                    self.window.read_settings(reading.settings);
-                    self.read_style_options_again();
-                    self.window.read_outputs(&reading.outputs);
-                    self.window.read_profiles(reading.profiles);
-                    match reading.sinks {
-                        Ok(sinks) => self.sinks = sinks,
-                        Err(why) => self.problem = Some(why),
-                    }
+            self.take(update);
+        }
+    }
+
+    /// Takes one thing vaht has sent.
+    fn take(&mut self, update: Update) {
+        match update {
+            Update::Schema(schema) => match Form::from_schema(&schema) {
+                Ok(form) => self.form = Some(form),
+                Err(error) => {
+                    self.problem = Some(format!("the settings cannot be shown: {error}"));
                 }
-                Update::Tried => self.window.tried(Instant::now()),
-                Update::StyleOptions(style, options) => self.style_options.read(style, options),
-                Update::Refused(why) | Update::Disconnected(why) => {
-                    self.closing.refused(&why);
-                    self.problem = Some(why);
+            },
+            Update::Reading(reading) => {
+                let reading = *reading;
+                self.styles = reading.styles;
+                self.workspaces = reading.workspaces;
+                self.directory = reading.directory;
+                self.window.read_settings(reading.settings);
+                self.read_style_options_again();
+                self.window.read_outputs(&reading.outputs);
+                self.window.read_profiles(reading.profiles);
+                match reading.sinks {
+                    Ok(sinks) => self.sinks = sinks,
+                    Err(why) => self.problem = Some(why),
                 }
+            }
+            Update::Tried => self.window.tried(Instant::now()),
+            Update::StyleOptions(style, options) => self.style_options.read(style, options),
+            Update::Refused(why) | Update::Disconnected(why) => {
+                self.closing.refused(&why);
+                self.problem = Some(why);
             }
         }
     }

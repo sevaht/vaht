@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
+use std::time::Instant;
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use vaht_ipc::WallpaperChoice;
@@ -82,19 +83,8 @@ impl Thumbnails {
         pixels: [u32; 2],
         directory: &Path,
     ) -> Option<&TextureHandle> {
-        while let Ok((key, image)) = self.made.try_recv() {
-            let slot = match image {
-                Some(image) => {
-                    let name =
-                        format!("wallpaper {} {}x{}", self.slots.len(), pixels[0], pixels[1]);
-                    Slot::Ready(
-                        self.context
-                            .load_texture(name, image, TextureOptions::LINEAR),
-                    )
-                }
-                None => Slot::Failed,
-            };
-            self.slots.insert(key, slot);
+        while let Ok(made) = self.made.try_recv() {
+            self.keep(made);
         }
         let key = (choice.clone(), pixels);
         if !self.slots.contains_key(&key) {
@@ -104,6 +94,33 @@ impl Thumbnails {
         match self.slots.get(&key) {
             Some(Slot::Ready(texture)) => Some(texture),
             Some(Slot::Making | Slot::Failed) | None => None,
+        }
+    }
+
+    /// Keeps what a thread made, as a texture.
+    fn keep(&mut self, (key, image): Made) {
+        let slot = match image {
+            Some(image) => {
+                let [width, height] = key.1;
+                let name = format!("wallpaper {} {width}x{height}", self.slots.len());
+                Slot::Ready(
+                    self.context
+                        .load_texture(name, image, TextureOptions::LINEAR),
+                )
+            }
+            None => Slot::Failed,
+        };
+        self.slots.insert(key, slot);
+    }
+
+    /// Waits until every thumbnail asked for is painted, or until `deadline`.
+    pub(super) fn finish(&mut self, deadline: Instant) {
+        while self.slots.values().any(|slot| matches!(slot, Slot::Making)) {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let Ok(made) = self.made.recv_timeout(remaining) else {
+                return;
+            };
+            self.keep(made);
         }
     }
 
@@ -237,6 +254,16 @@ mod tests {
         let image = Thumbnails::render(&key, Path::new("/"), &Decoded::default()).expect("painted");
         assert_eq!(image.resolution(), [480, 270]);
         assert_eq!(image.pixels()[0], egui::Color32::from_rgb(10, 20, 30));
+    }
+
+    #[test]
+    fn a_thumbnail_waited_for_is_there_the_first_time_it_is_drawn() {
+        let mut thumbnails = Thumbnails::new(egui::Context::default());
+        let choice = choice(Background::Solid(Color::BLACK));
+        let pixels = [1920, 1080];
+        assert!(thumbnails.get(&choice, pixels, Path::new("/")).is_none());
+        thumbnails.finish(Instant::now() + std::time::Duration::from_secs(30));
+        assert!(thumbnails.get(&choice, pixels, Path::new("/")).is_some());
     }
 
     #[test]
