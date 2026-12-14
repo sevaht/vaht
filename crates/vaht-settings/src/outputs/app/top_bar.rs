@@ -6,6 +6,7 @@ use eframe::egui::{self, Ui};
 use vaht_settings_model::outputs::{CycleStep, NewSettings};
 
 use super::{Naming, OutputsApp};
+use crate::keyboard::ListItems;
 use crate::outputs::link::{Command, Link};
 
 /// How wide the list of profiles is, in points: room for a name and what is
@@ -109,28 +110,30 @@ impl<L: Link> OutputsApp<L> {
             .profiles()
             .iter()
             .any(|profile| profile.is_applied);
-        let response = egui::ComboBox::from_id_salt("profile")
-            .selected_text(self.profile_title(selected))
-            .width(PROFILE_LIST_WIDTH)
-            .show_ui(ui, |ui| {
+        let response = ListItems::drop_down(
+            ui,
+            egui::ComboBox::from_id_salt("profile")
+                .selected_text(self.profile_title(selected))
+                .width(PROFILE_LIST_WIDTH),
+            |ui, items| {
                 if !is_one_in_use
-                    && ui
-                        .selectable_label(selected.is_none(), CURRENT_OUTPUTS)
+                    && items
+                        .entry(ui, selected.is_none(), CURRENT_OUTPUTS)
                         .clicked()
                 {
                     chosen = Some(None);
                 }
                 for name in &names {
                     let is_selected = selected == Some(name.as_str());
-                    if ui
-                        .selectable_label(is_selected, self.profile_title(Some(name)))
+                    if items
+                        .entry(ui, is_selected, self.profile_title(Some(name)))
                         .clicked()
                     {
                         chosen = Some(Some(name.clone()));
                     }
                 }
-            })
-            .response;
+            },
+        );
         if let Some(name) = chosen
             && name.as_deref() != selected
         {
@@ -150,9 +153,9 @@ impl<L: Link> OutputsApp<L> {
     fn profile_menu(&mut self, ui: &mut Ui, selected: Option<&str>) {
         let has_selection = selected.is_some();
         let is_pending = self.is_to_apply() || self.is_waiting();
-        ui.menu_button("Profiles…", |ui| {
-            if ui
-                .add_enabled(!is_pending, egui::Button::new("New profile…"))
+        ListItems::menu(ui, "Profiles…", |ui, items| {
+            if items
+                .add_button(ui.add_enabled(!is_pending, egui::Button::new("New profile…")))
                 .on_hover_text(
                     "Saves the outputs as they are as a new profile: in the cycle, \
                      applying itself, with no audio",
@@ -162,14 +165,14 @@ impl<L: Link> OutputsApp<L> {
             {
                 self.naming = Some(Naming::New(String::new(), NewSettings::Default));
             }
-            if ui
-                .add_enabled(has_selection, egui::Button::new("Rename…"))
+            if items
+                .add_button(ui.add_enabled(has_selection, egui::Button::new("Rename…")))
                 .clicked()
             {
                 self.naming = selected.map(|name| Naming::Rename(name.to_owned()));
             }
-            if ui
-                .add_enabled(has_selection, egui::Button::new("Delete"))
+            if items
+                .add_button(ui.add_enabled(has_selection, egui::Button::new("Delete")))
                 .clicked()
             {
                 self.is_deleting = true;
@@ -180,8 +183,8 @@ impl<L: Link> OutputsApp<L> {
                 ("Move later in the cycle", CycleStep::Later),
             ] {
                 let edit = self.window.move_selected(step);
-                if ui
-                    .add_enabled(edit.is_some(), egui::Button::new(label))
+                if items
+                    .add_button(ui.add_enabled(edit.is_some(), egui::Button::new(label)))
                     .clicked()
                 {
                     self.edit(edit);
@@ -215,6 +218,7 @@ impl<L: Link> OutputsApp<L> {
             "New name"
         });
         let response = ui.text_edit_singleline(name).labelled_by(label.id);
+        crate::keyboard::start_at(ui, &response, "naming");
         let is_free = self.window.is_free_name(name);
         let is_entered =
             response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));

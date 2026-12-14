@@ -15,6 +15,7 @@ pub mod controls;
 pub mod dialog;
 pub mod entry;
 pub mod fonts;
+mod keyboard;
 pub mod link;
 mod mako;
 mod mako_panel;

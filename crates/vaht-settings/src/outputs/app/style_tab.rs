@@ -12,6 +12,7 @@ use vaht_settings_model::outputs::scoped::{self, ColumnState, ScopeColumns};
 
 use super::OutputsApp;
 use super::scoped::COLUMNS_SPACE;
+use crate::keyboard::ListItems;
 use crate::outputs::link::{Command, Link};
 
 /// The room between the options' groups, in points.
@@ -78,17 +79,18 @@ impl<L: Link> OutputsApp<L> {
         let mut picked = None;
         ui.horizontal(|ui| {
             let label = ui.label("Style:");
-            egui::ComboBox::from_id_salt("style")
-                .selected_text(now)
-                .show_ui(ui, |ui| {
+            ListItems::drop_down(
+                ui,
+                egui::ComboBox::from_id_salt("style").selected_text(now),
+                |ui, items| {
                     for style in &self.styles {
-                        if ui.selectable_label(style == now, style).clicked() && style != now {
+                        if items.entry(ui, style == now, style).clicked() && style != now {
                             picked = Some(style.clone());
                         }
                     }
-                })
-                .response
-                .labelled_by(label.id);
+                },
+            )
+            .labelled_by(label.id);
         });
         picked.map(LookChange::Style)
     }
@@ -118,19 +120,19 @@ impl<L: Link> OutputsApp<L> {
         let mut picked = None;
         ui.horizontal(|ui| {
             let label = ui.label("Dialog colors (egui):");
-            egui::ComboBox::from_id_salt("dialog-colors")
-                .selected_text(title(now))
-                .show_ui(ui, |ui| {
+            ListItems::drop_down(
+                ui,
+                egui::ComboBox::from_id_salt("dialog-colors").selected_text(title(now)),
+                |ui, items| {
                     for colors in offered {
-                        if ui.selectable_label(colors == now, title(colors)).clicked()
-                            && colors != now
+                        if items.entry(ui, colors == now, title(colors)).clicked() && colors != now
                         {
                             picked = Some(LookChange::DialogColors(colors));
                         }
                     }
-                })
-                .response
-                .labelled_by(label.id);
+                },
+            )
+            .labelled_by(label.id);
         });
         picked
     }
@@ -250,9 +252,11 @@ impl<L: Link> OutputsApp<L> {
         let mut picked = None;
         ui.horizontal(|ui| {
             let label = ui.label(option.label.as_deref().unwrap_or(&option.name));
-            let combo = egui::ComboBox::from_id_salt(("style-option", &option.name))
-                .selected_text(vaht_ipc::choice_title(&option.chosen))
-                .show_ui(ui, |ui| {
+            let combo = ListItems::drop_down(
+                ui,
+                egui::ComboBox::from_id_salt(("style-option", &option.name))
+                    .selected_text(vaht_ipc::choice_title(&option.chosen)),
+                |ui, items| {
                     let mut ungrouped = Vec::new();
                     let mut headed: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
                     for choice in &option.choices {
@@ -264,11 +268,8 @@ impl<L: Link> OutputsApp<L> {
                         }
                     }
                     let mut draw = |ui: &mut Ui, choice: &String| {
-                        if ui
-                            .selectable_label(
-                                *choice == option.chosen,
-                                vaht_ipc::choice_title(choice),
-                            )
+                        if items
+                            .entry(ui, *choice == option.chosen, vaht_ipc::choice_title(choice))
                             .clicked()
                             && *choice != option.chosen
                         {
@@ -288,8 +289,9 @@ impl<L: Link> OutputsApp<L> {
                             draw(ui, choice);
                         }
                     }
-                });
-            combo.response.labelled_by(label.id);
+                },
+            );
+            combo.labelled_by(label.id);
         });
         picked
     }

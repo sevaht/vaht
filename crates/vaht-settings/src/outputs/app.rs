@@ -66,6 +66,34 @@ enum Tab {
     Profile,
 }
 
+impl Tab {
+    /// Every tab, in the order shown.
+    const ALL: [Self; 5] = [
+        Self::Layout,
+        Self::Style,
+        Self::Wallpaper,
+        Self::Interface,
+        Self::Profile,
+    ];
+
+    /// Returns what the tab says.
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Layout => "Layout",
+            Self::Style => "Style",
+            Self::Wallpaper => "Wallpaper",
+            Self::Interface => "Interface",
+            Self::Profile => "Profile",
+        }
+    }
+
+    /// Returns the tab `steps` after this one, going round.
+    fn after(self, steps: usize) -> Self {
+        let at = Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0);
+        Self::ALL[(at + steps) % Self::ALL.len()]
+    }
+}
+
 /// How long the window waits, before its first frame, for vaht to say how
 /// things are: long enough for an answer, too short to be felt.
 const FIRST_READING_WAIT: Duration = Duration::from_millis(100);
@@ -266,24 +294,46 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
+    /// Closes on Ctrl+W, and goes to the next tab on Ctrl+Tab or Ctrl+Page
+    /// Down, to the one before with Shift or Page Up.
+    fn take_shortcuts(&mut self, ui: &Ui) {
+        crate::keyboard::close_on_shortcut(ui);
+        let back = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        let step = ui.input_mut(|input| {
+            // Shift first: a press with it would be taken for one without.
+            if input.consume_key(back, egui::Key::Tab)
+                || input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageUp)
+            {
+                Some(Tab::ALL.len() - 1)
+            } else {
+                (input.consume_key(egui::Modifiers::COMMAND, egui::Key::Tab)
+                    || input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageDown))
+                .then_some(1)
+            }
+        });
+        if let Some(step) = step {
+            self.tab = self.tab.after(step);
+        }
+    }
+
     /// Draws the window in `ui`, after taking what vaht has sent.
     pub fn show(&mut self, ui: &mut Ui) {
         self.take_updates();
         self.take_browsed();
         self.follow_selection();
+        self.take_shortcuts(ui);
         egui::Panel::top("profile").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("actions").show(ui, |ui| self.actions(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    crate::keyboard::keep_focus_in_view(ui);
                     self.picture(ui);
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.tab, Tab::Layout, "Layout");
-                        ui.selectable_value(&mut self.tab, Tab::Style, "Style");
-                        ui.selectable_value(&mut self.tab, Tab::Wallpaper, "Wallpaper");
-                        ui.selectable_value(&mut self.tab, Tab::Interface, "Interface");
-                        ui.selectable_value(&mut self.tab, Tab::Profile, "Profile");
+                        for tab in Tab::ALL {
+                            ui.selectable_value(&mut self.tab, tab, tab.title());
+                        }
                     });
                     ui.separator();
                     match self.tab {
@@ -404,9 +454,13 @@ impl<L: Link> OutputsApp<L> {
             ));
             ui.add_space(PROMPT_GAP);
             ui.horizontal(|ui| {
-                if ui.button("Keep").clicked() {
+                let keep = ui.button("Keep");
+                let go_back = ui.button("Go back");
+                // The safe answer, for a picture that cannot be seen.
+                crate::keyboard::start_at(ui, &go_back, "keep or go back");
+                if keep.clicked() {
                     Some(Command::Keep)
-                } else if ui.button("Go back").clicked() {
+                } else if go_back.clicked() {
                     Some(Command::Revert)
                 } else {
                     None

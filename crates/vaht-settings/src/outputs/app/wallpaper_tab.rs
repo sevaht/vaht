@@ -16,6 +16,7 @@ use vaht_settings_model::outputs::wallpaper_changes::{self as changes, Change};
 
 use super::OutputsApp;
 use super::scoped::COLUMNS_SPACE;
+use crate::keyboard::ListItems;
 use crate::outputs::link::{Command, Link};
 
 /// The ways an image fills an output, with what the tab calls each.
@@ -26,6 +27,9 @@ const FITS: [(WallpaperFit, &str); 5] = [
     (WallpaperFit::Tile, "Tile"),
     (WallpaperFit::Stretch, "Stretch"),
 ];
+
+/// How wide the field a color is typed in is, in points.
+const COLOR_FIELD_WIDTH: f32 = 70.0;
 
 /// The ways a gradient runs, with what the tab calls each.
 const DIRECTIONS: [(GradientDirection, &str); 4] = [
@@ -250,15 +254,16 @@ impl<L: Link> OutputsApp<L> {
                     .iter()
                     .find(|(known, _)| *known == direction)
                     .map_or("", |(_, title)| title);
-                egui::ComboBox::from_id_salt("wallpaper-direction")
-                    .selected_text(title)
-                    .show_ui(ui, |ui| {
+                ListItems::drop_down(
+                    ui,
+                    egui::ComboBox::from_id_salt("wallpaper-direction").selected_text(title),
+                    |ui, items| {
                         for (known, title) in DIRECTIONS {
-                            ui.selectable_value(&mut picked, known, title);
+                            items.value(ui, &mut picked, known, title);
                         }
-                    })
-                    .response
-                    .labelled_by(label.id);
+                    },
+                )
+                .labelled_by(label.id);
                 if picked != direction {
                     changed = Some(Background::Gradient {
                         direction: picked,
@@ -271,14 +276,40 @@ impl<L: Link> OutputsApp<L> {
         changed.map(Change::Background)
     }
 
-    /// Draws a button choosing a color, `color` being the one now, and
-    /// returns the one chosen.
+    /// Draws a button choosing a color, `color` being the one now, and a
+    /// field to type it in, the button's picker taking a pointer; returns the
+    /// one chosen.
     fn color_button(ui: &mut Ui, label: &str, color: Color) -> Option<Color> {
         let text = ui.label(label);
         let mut rgb = [color.red, color.green, color.blue];
         let response = ui.color_edit_button_srgb(&mut rgb);
         response.labelled_by(text.id);
-        (rgb != [color.red, color.green, color.blue]).then(|| Color::rgb(rgb[0], rgb[1], rgb[2]))
+        let picked = (rgb != [color.red, color.green, color.blue])
+            .then(|| Color::rgb(rgb[0], rgb[1], rgb[2]));
+        Self::color_field(ui, label, text.id, color).or(picked)
+    }
+
+    /// Draws the field `color` is typed in, named by `label`, and returns the
+    /// color typed once the field is left: `#rrggbb`, or a color's name.
+    /// What is no color changes nothing.
+    fn color_field(ui: &mut Ui, label: &str, named_by: egui::Id, color: Color) -> Option<Color> {
+        let key = ui.scope_id().with(("color typed", label));
+        let mut typed: String = ui
+            .data(|data| data.get_temp(key))
+            .unwrap_or_else(|| color.to_string());
+        let field = ui
+            .add(egui::TextEdit::singleline(&mut typed).desired_width(COLOR_FIELD_WIDTH))
+            .labelled_by(named_by);
+        if field.has_focus() {
+            ui.data_mut(|data| data.insert_temp(key, typed));
+            return None;
+        }
+        ui.data_mut(|data| data.remove::<String>(key));
+        let is_cancelled = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        (field.lost_focus() && !is_cancelled)
+            .then(|| typed.trim().parse::<Color>().ok())
+            .flatten()
+            .filter(|typed| *typed != color)
     }
 
     /// Draws the image's controls for `scope`, `shown` being its wallpaper,
@@ -352,15 +383,16 @@ impl<L: Link> OutputsApp<L> {
                 .map_or("", |(_, title)| title);
             let mut picked = shown.fit;
             ui.add_enabled_ui(shown.image.is_some(), |ui| {
-                egui::ComboBox::from_id_salt("wallpaper-fit")
-                    .selected_text(title)
-                    .show_ui(ui, |ui| {
+                ListItems::drop_down(
+                    ui,
+                    egui::ComboBox::from_id_salt("wallpaper-fit").selected_text(title),
+                    |ui, items| {
                         for (known, title) in FITS {
-                            ui.selectable_value(&mut picked, known, title);
+                            items.value(ui, &mut picked, known, title);
                         }
-                    })
-                    .response
-                    .labelled_by(label.id)
+                    },
+                )
+                .labelled_by(label.id)
             });
             if picked != shown.fit {
                 change = Some(Change::Fit(picked));

@@ -213,6 +213,9 @@ impl<L: Link> SettingsApp<L> {
                         .desired_width(SEARCH_WIDTH),
                 )
                 .labelled_by(label.id);
+            if crate::keyboard::is_shortcut(ui, egui::Key::F) {
+                response.request_focus();
+            }
             if response.changed()
                 && let Some(editor) = &mut self.editor
             {
@@ -228,11 +231,10 @@ impl<L: Link> SettingsApp<L> {
             .as_ref()
             .map_or(0, SettingsEditor::changed_count);
         ui.horizontal(|ui| {
-            if ui
+            let save = ui
                 .add_enabled(unsaved > 0, egui::Button::new("Save"))
-                .on_hover_text("Write the changes into settings.toml")
-                .clicked()
-            {
+                .on_hover_text("Write the changes into settings.toml (Ctrl+S)");
+            if save.clicked() || (unsaved > 0 && crate::keyboard::is_shortcut(ui, egui::Key::S)) {
                 self.link.send(Command::Save);
             }
             if ui
@@ -428,6 +430,7 @@ impl<L: Link> SettingsApp<L> {
     /// edits the user makes.
     pub fn show(&mut self, ui: &mut Ui) {
         self.take_updates();
+        crate::keyboard::close_on_shortcut(ui);
         if !self.problems.is_empty() {
             egui::Panel::top("problems")
                 .frame(
@@ -449,6 +452,7 @@ impl<L: Link> SettingsApp<L> {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    crate::keyboard::keep_focus_in_view(ui);
                     let Some(editor) = &editor else {
                         ui.label("Waiting for vaht…");
                         return;
@@ -693,6 +697,29 @@ mod tests {
         harness.get_by_label("Revert").click();
         harness.run();
         assert_eq!(*link.sent.borrow(), [Command::Save, Command::Revert]);
+    }
+
+    #[test]
+    fn control_f_goes_to_the_search_and_control_s_saves_what_changed() {
+        let (mut app, link) = window();
+        link.to_tell.borrow_mut().push_back(Update::Reading {
+            value: json!({ "focus": { "model": "sloppy" } }),
+            defaults: json!({ "focus": { "model": "click" } }),
+            changed: vec![vec!["focus".to_owned(), "model".to_owned()]],
+            styles: Vec::new(),
+            problems: Vec::new(),
+        });
+        let mut harness = harness_of(&mut app);
+        harness.run();
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::F);
+        harness.run();
+        harness.event(egui::Event::Text("raise".to_owned()));
+        harness.run();
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::S);
+        harness.run();
+        assert_eq!(*link.sent.borrow(), [Command::Save]);
+        drop(harness);
+        assert_eq!(app.search, "raise");
     }
 
     #[test]

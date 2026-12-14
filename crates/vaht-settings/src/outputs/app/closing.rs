@@ -126,10 +126,10 @@ impl<L: Link> OutputsApp<L> {
                     .clicked()
                 {
                     Some(Answer::LeaveUnsaved)
-                } else if ui.button("Cancel").clicked() {
-                    Some(Answer::Stay)
                 } else {
-                    None
+                    let cancel = ui.button("Cancel");
+                    crate::keyboard::start_at(ui, &cancel, "closing");
+                    cancel.clicked().then_some(Answer::Stay)
                 }
             })
             .inner

@@ -11,6 +11,7 @@ use vaht_settings_model::outputs::scoped::ColumnState;
 use vaht_settings_model::outputs::{Carry, ChangeTarget, Part, scoped};
 
 use super::OutputsApp;
+use crate::keyboard::ListItems;
 use crate::outputs::link::Link;
 
 /// The room above the two columns, in points.
@@ -145,20 +146,17 @@ impl<L: Link> OutputsApp<L> {
         let before = self.scoped_workspace;
         ui.horizontal(|ui| {
             let label = ui.label("Workspace:");
-            egui::ComboBox::from_id_salt("scoped-workspace")
-                .selected_text(selected_title)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.scoped_workspace, None, EVERY_WORKSPACE);
+            ListItems::drop_down(
+                ui,
+                egui::ComboBox::from_id_salt("scoped-workspace").selected_text(selected_title),
+                |ui, items| {
+                    items.value(ui, &mut self.scoped_workspace, None, EVERY_WORKSPACE);
                     for number in workspaces {
-                        ui.selectable_value(
-                            &mut self.scoped_workspace,
-                            Some(number),
-                            title(number),
-                        );
+                        items.value(ui, &mut self.scoped_workspace, Some(number), title(number));
                     }
-                })
-                .response
-                .labelled_by(label.id);
+                },
+            )
+            .labelled_by(label.id);
         });
         if self.scoped_workspace != before {
             self.wallpaper.forget_draft();

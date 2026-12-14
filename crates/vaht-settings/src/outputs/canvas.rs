@@ -8,6 +8,9 @@ use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, TextureId, 
 use vaht_ipc::{Background, Color};
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
+/// How far outside an output the ring of its focus is drawn, in points.
+const FOCUS_GAP: f32 = 3.0;
+
 /// How tall the picture is, in points.
 const HEIGHT: f32 = 260.0;
 
@@ -283,6 +286,15 @@ impl Canvas {
             }
             let face = faces.get(connector).copied();
             Self::paint(ui, rect, output, face, selected == Some(connector));
+            if response.has_focus() {
+                let ring = ui.visuals().widgets.active.bg_stroke;
+                ui.painter().rect_stroke(
+                    rect.expand(FOCUS_GAP),
+                    4.0,
+                    ring,
+                    egui::StrokeKind::Outside,
+                );
+            }
         }
         gesture
     }

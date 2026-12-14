@@ -18,6 +18,7 @@ use crate::outputs::link::Reading;
 
 mod closing;
 mod interface;
+mod keyboard;
 mod style;
 mod wallpaper;
 

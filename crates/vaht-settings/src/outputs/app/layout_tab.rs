@@ -6,6 +6,7 @@ use vaht_ipc::{ModeDescription, OutputTransform};
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 use super::OutputsApp;
+use crate::keyboard::ListItems;
 use crate::outputs::link::Link;
 use crate::spinner::Spinner;
 
@@ -44,37 +45,41 @@ impl<L: Link> OutputsApp<L> {
             Self::mode_row(ui, output, arrangement);
             ui.horizontal(|ui| {
                 let label = ui.label("Scale");
-                egui::ComboBox::from_id_salt("scale")
-                    .selected_text(Self::scale_name(setup.scale))
-                    .show_ui(ui, |ui| {
+                ListItems::drop_down(
+                    ui,
+                    egui::ComboBox::from_id_salt("scale")
+                        .selected_text(Self::scale_name(setup.scale)),
+                    |ui, items| {
                         for scale in SCALES {
                             let is_current = (setup.scale - scale).abs() < f64::EPSILON;
-                            if ui
-                                .selectable_label(is_current, Self::scale_name(scale))
+                            if items
+                                .entry(ui, is_current, Self::scale_name(scale))
                                 .clicked()
                             {
                                 arrangement.set_scale(connector, scale);
                             }
                         }
-                    })
-                    .response
-                    .labelled_by(label.id);
+                    },
+                )
+                .labelled_by(label.id);
                 let label = ui.label("Rotation");
-                egui::ComboBox::from_id_salt("rotation")
-                    .selected_text(Self::transform_name(setup.transform))
-                    .show_ui(ui, |ui| {
+                ListItems::drop_down(
+                    ui,
+                    egui::ComboBox::from_id_salt("rotation")
+                        .selected_text(Self::transform_name(setup.transform)),
+                    |ui, items| {
                         for transform in OutputTransform::ALL {
                             let is_current = setup.transform == transform;
-                            if ui
-                                .selectable_label(is_current, Self::transform_name(transform))
+                            if items
+                                .entry(ui, is_current, Self::transform_name(transform))
                                 .clicked()
                             {
                                 arrangement.set_transform(connector, transform);
                             }
                         }
-                    })
-                    .response
-                    .labelled_by(label.id);
+                    },
+                )
+                .labelled_by(label.id);
             });
             if (setup.scale - 1.0).abs() > f64::EPSILON {
                 ui.weak(format!(
@@ -124,9 +129,11 @@ impl<L: Link> OutputsApp<L> {
         ui.horizontal(|ui| {
             let label = ui.label("Resolution");
             let resolution = output.setup.mode.map(|mode| [mode.width, mode.height]);
-            egui::ComboBox::from_id_salt("resolution")
-                .selected_text(resolution.map_or_else(String::new, Self::resolution_name))
-                .show_ui(ui, |ui| {
+            ListItems::drop_down(
+                ui,
+                egui::ComboBox::from_id_salt("resolution")
+                    .selected_text(resolution.map_or_else(String::new, Self::resolution_name)),
+                |ui, items| {
                     let recommended = output.recommended_resolution();
                     for offered in output.resolutions() {
                         let is_current = resolution == Some(offered);
@@ -134,18 +141,20 @@ impl<L: Link> OutputsApp<L> {
                             Self::resolution_name(offered),
                             recommended == Some(offered),
                         );
-                        if ui.selectable_label(is_current, name).clicked() {
+                        if items.entry(ui, is_current, name).clicked() {
                             arrangement.set_resolution(connector, offered);
                         }
                     }
-                })
-                .response
-                .labelled_by(label.id);
+                },
+            )
+            .labelled_by(label.id);
             let label = ui.label("Refresh rate");
             let rate = output.setup.mode.map(|mode| mode.refresh_millihertz);
-            egui::ComboBox::from_id_salt("refresh")
-                .selected_text(rate.map_or_else(String::new, Self::rate_name))
-                .show_ui(ui, |ui| {
+            ListItems::drop_down(
+                ui,
+                egui::ComboBox::from_id_salt("refresh")
+                    .selected_text(rate.map_or_else(String::new, Self::rate_name)),
+                |ui, items| {
                     let Some(mode) = output.setup.mode else {
                         return;
                     };
@@ -156,7 +165,7 @@ impl<L: Link> OutputsApp<L> {
                             Self::rate_name(offered),
                             recommended == Some(offered),
                         );
-                        if ui.selectable_label(is_current, name).clicked() {
+                        if items.entry(ui, is_current, name).clicked() {
                             arrangement.set_mode(
                                 connector,
                                 ModeDescription {
@@ -166,9 +175,9 @@ impl<L: Link> OutputsApp<L> {
                             );
                         }
                     }
-                })
-                .response
-                .labelled_by(label.id);
+                },
+            )
+            .labelled_by(label.id);
         });
     }
 

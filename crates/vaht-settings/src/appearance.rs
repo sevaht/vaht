@@ -24,6 +24,9 @@ struct Shading {
     faint: f32,
 }
 
+/// How thick the ring round what has the focus is, in points.
+const FOCUS_RING: f32 = 2.0;
+
 /// The shading of every control.
 const SHADING: Shading = Shading {
     still: [0.0, 0.2],
@@ -37,7 +40,7 @@ const SHADING: Shading = Shading {
 /// Colors the window of `context` as vaht says, from before its first frame
 /// and whenever that changes. Without a vaht that says, it stays dark.
 pub(crate) fn follow(context: &egui::Context) {
-    context.set_theme(Theme::Dark);
+    apply(context, DialogAppearance::Dark);
     let (mut events, first) = match subscribe() {
         Ok(subscribed) => subscribed,
         Err(error) => {
@@ -88,8 +91,16 @@ fn apply(context: &egui::Context, appearance: DialogAppearance) {
             (theme, visuals_of(&colors))
         }
     };
-    context.set_visuals_of(theme, visuals);
+    context.set_visuals_of(theme, ringed(visuals));
     context.set_theme(theme);
+}
+
+/// Returns `visuals` with what has the focus ringed, clearly.
+fn ringed(mut visuals: Visuals) -> Visuals {
+    // In the color of text, which reads on any ground; an accent may not.
+    visuals.widgets.active.bg_stroke =
+        Stroke::new(FOCUS_RING, visuals.widgets.active.fg_stroke.color);
+    visuals
 }
 
 /// Returns what egui draws a window of the colors `palette` with.
@@ -154,8 +165,18 @@ mod tests {
     fn a_window_takes_each_choice_and_changes_from_one_to_another() {
         let context = egui::Context::default();
         let ground = |context: &egui::Context| context.global_style().visuals.panel_fill;
+        let ring = |context: &egui::Context| {
+            context
+                .global_style()
+                .visuals
+                .widgets
+                .active
+                .bg_stroke
+                .width
+        };
         apply(&context, DialogAppearance::Style { colors: palette() });
         assert_eq!(ground(&context), Color32::from_rgb(10, 20, 30));
+        assert!((ring(&context) - FOCUS_RING).abs() < f32::EPSILON);
         apply(&context, DialogAppearance::Light);
         assert_eq!(ground(&context), Visuals::light().panel_fill);
         apply(&context, DialogAppearance::Dark);

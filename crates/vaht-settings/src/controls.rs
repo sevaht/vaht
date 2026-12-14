@@ -14,6 +14,7 @@ use serde_json::Value;
 use vaht_ipc::{ConfigEdit, ConfigPath};
 use vaht_settings_model::{Alternative, Choice, Setting, SettingKind, Shape};
 
+use crate::keyboard::ListItems;
 use crate::spinner::Spinner;
 
 /// What a control keeps while it is being edited.
@@ -320,11 +321,13 @@ impl<'control> Control<'control> {
             .position(|alternative| alternative.is(current));
         let mut chosen = None;
         let at = self.path.to_string();
-        let combo = egui::ComboBox::from_id_salt(&at)
-            .selected_text(active.map_or("choose", |index| alternatives[index].label.as_str()))
-            .show_ui(ui, |ui| {
+        let combo = ListItems::drop_down(
+            ui,
+            egui::ComboBox::from_id_salt(&at)
+                .selected_text(active.map_or("choose", |index| alternatives[index].label.as_str())),
+            |ui, items| {
                 for (index, alternative) in alternatives.iter().enumerate() {
-                    let response = ui.selectable_label(active == Some(index), &alternative.label);
+                    let response = items.entry(ui, active == Some(index), &alternative.label);
                     if !alternative.description.is_empty() {
                         response.clone().on_hover_text(&alternative.description);
                     }
@@ -332,7 +335,8 @@ impl<'control> Control<'control> {
                         chosen = Some(index);
                     }
                 }
-            });
+            },
+        );
         // Leaving a way keeps what it said; choosing one brings back what it
         // said when it was left, else what the schema suggests.
         let chosen = chosen.map(|index| {
@@ -347,7 +351,7 @@ impl<'control> Control<'control> {
                 .cloned()
                 .unwrap_or_else(|| alternatives[index].starting_value())
         });
-        combo.response.labelled_by(self.label);
+        combo.labelled_by(self.label);
         if chosen.is_some() {
             return chosen;
         }
@@ -384,24 +388,25 @@ impl<'control> Control<'control> {
     ) -> Option<Value> {
         let now = current.as_str();
         let mut chosen = None;
-        let combo = egui::ComboBox::from_id_salt(path.to_string())
-            .selected_text(now.unwrap_or("(default)"))
-            .show_ui(ui, |ui| {
+        let combo = ListItems::drop_down(
+            ui,
+            egui::ComboBox::from_id_salt(path.to_string())
+                .selected_text(now.unwrap_or("(default)")),
+            |ui, items| {
                 for (index, name) in names.iter().enumerate() {
                     // The default (vaht's own) is first, a line below it.
                     if index == 1 && names.first().is_some_and(|first| first == "default") {
                         ui.separator();
                     }
-                    if ui
-                        .selectable_label(now == Some(name.as_str()), name)
-                        .clicked()
+                    if items.entry(ui, now == Some(name.as_str()), name).clicked()
                         && now != Some(name.as_str())
                     {
                         chosen = Some(Value::String(name.clone()));
                     }
                 }
-            });
-        combo.response.labelled_by(label);
+            },
+        );
+        combo.labelled_by(label);
         chosen
     }
 
@@ -431,18 +436,20 @@ impl<'control> Control<'control> {
         label: Id,
     ) -> Option<Value> {
         let mut selected = current.to_owned();
-        let combo = egui::ComboBox::from_id_salt(path.to_string())
-            .selected_text(current)
-            .show_ui(ui, |ui| {
+        let combo = ListItems::drop_down(
+            ui,
+            egui::ComboBox::from_id_salt(path.to_string()).selected_text(current),
+            |ui, items| {
                 for choice in choices {
                     let response =
-                        ui.selectable_value(&mut selected, choice.value.clone(), &choice.value);
+                        items.value(ui, &mut selected, choice.value.clone(), &choice.value);
                     if !choice.description.is_empty() {
                         response.on_hover_text(&choice.description);
                     }
                 }
-            });
-        combo.response.labelled_by(label);
+            },
+        );
+        combo.labelled_by(label);
         (selected != current).then_some(Value::String(selected))
     }
 
