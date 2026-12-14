@@ -30,9 +30,6 @@ const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 /// How long the daemon is waited for before vaht draws the notification itself.
 const ANSWER_WAIT: Duration = Duration::from_secs(5);
 
-/// The name by which each level a daemon shows replaces the last.
-const LEVEL_TAG: &str = "vaht-level";
-
 /// How long the daemon shows a notification: as long as its own rules say.
 const DAEMONS_CHOICE: i32 = -1;
 
@@ -107,11 +104,11 @@ impl Notification {
             i32::try_from(shown_for.as_millis()).unwrap_or(i32::MAX)
         });
         if let Some(level) = self.level {
-            // A level is news only while it is new, and each replaces the
-            // last.
+            // A level is news only while it is new. Each replaces the last by
+            // its number alone: mako 1.11 crashes when a tag hint comes with
+            // one (upstream.md, issue 17).
             hints.insert("value", Variant::from(i32::from(level)));
             hints.insert("transient", Variant::from(true));
-            hints.insert("x-canonical-private-synchronous", Variant::from(LEVEL_TAG));
         }
         let actions: &[&str] = &[];
         server
@@ -377,10 +374,7 @@ mod tests {
             assert!(shown[0].hints.is_empty(), "{:?}", shown[0].hints);
             assert_eq!((shown[0].timeout, shown[1].timeout), (DAEMONS_CHOICE, 3000));
             assert_eq!(shown[1].replaces, 1);
-            assert_eq!(
-                shown[1].hints,
-                ["transient", "value", "x-canonical-private-synchronous"]
-            );
+            assert_eq!(shown[1].hints, ["transient", "value"]);
         }
     }
 

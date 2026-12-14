@@ -211,3 +211,10 @@ manual = "remove the relay, start vaht-outputs from vaht's menu, exit vaht, then
   branch = "main"
   file = "src/lib.rs"
   present = 'use std::eprintln as log_error;'
+
+[[issue]]
+id = 17
+title = "mako: replacing a notification by number and tag at once crashes it"
+workaround = "no tag hint on vaht's notifications (notifications.rs)"
+if_fixed = "nothing needed: the number does the replacing; drop the comment naming this issue"
+manual = "mako --version past 1.11.0, or dbus/xdg.c on main comparing replace_notif with notif before destroying it"

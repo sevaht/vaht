@@ -47,6 +47,7 @@ would make unnecessary, and what to do then.
 | 10 cosmic-text log | yes | yes | | |
 | 11 overlay planes | | | | enable them on NVIDIA and look |
 | 12 Steam, MangoHud | | | | launch a game |
+| 17 mako replace crash | | | | read `dbus/xdg.c` on main; send an update with `notify-send -r` and the tag hint |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -580,3 +581,36 @@ makes each window's standard error a pipe that a thread of its own passes on
 to where it went, dropping what can no longer be delivered: writing to
 standard error then never fails. After it, the same headless test exits with
 status 1 three times of three.
+
+---
+
+## 17. mako: replacing a notification by number and tag at once crashes it
+
+- **Project:** mako (emersion/mako)
+- **Status:** not filed; still on main on 2026-12-13
+
+**Symptom.** A `Notify` that names the notification it replaces and also
+carries `x-canonical-private-synchronous` (or `x-dunst-stack-tag`) aborts mako.
+Under vaht, dragging the brightness slider made its notification flicker and
+then stop: D-Bus kept starting mako again, and each update killed it.
+
+**See it.** With mako 1.11.0 running:
+```
+h=string:x-canonical-private-synchronous:level
+id=$(notify-send -p -h $h Level 1)
+notify-send -r $id -h $h Level 2
+```
+In an isolated instance mako aborted at the first update (`free(): chunks in
+smallbin corrupted`); without the hint it took 100 updates.
+
+**Cause.** `handle_notify` (`dbus/xdg.c`) takes the notification numbered
+`replaces_id`, gives it the tag, and then looks for another with that tag:
+`get_tagged_notification` finds the same one, which is inserted after itself
+and destroyed while still in use.
+
+**Fix, if filed.** Skip the tagged replacement when the one found is the
+notification itself (`replace_notif != notif`).
+
+**What vaht does.** It sends no tag hint: each notification replaces the last
+by its number (`notifications.rs`). Other programs that send both still crash
+mako.
