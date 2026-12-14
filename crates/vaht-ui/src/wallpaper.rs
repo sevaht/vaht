@@ -27,6 +27,53 @@ pub struct Wallpaper {
 }
 
 impl Wallpaper {
+    /// How wide a preview is, in pixels, at most.
+    const PREVIEW_WIDTH: u32 = 480;
+
+    /// Returns `painted` shrunk to a preview at most 480 pixels wide, each
+    /// pixel the average of those it covers.
+    #[must_use]
+    pub fn preview(painted: &Pixmap) -> Option<Pixmap> {
+        let (width, height) = (painted.width(), painted.height());
+        let across = width.min(Self::PREVIEW_WIDTH);
+        let down = (u64::from(height) * u64::from(across) / u64::from(width.max(1))).max(1);
+        let down = u32::try_from(down).ok()?;
+        let to_index = |value: u32| usize::try_from(value).ok();
+        let columns = to_index(width)?;
+        let data = painted.data();
+        let mut preview = Pixmap::new(across, down)?;
+        let mut pixels = preview.data_mut().as_chunks_mut::<4>().0.iter_mut();
+        for y in 0..down {
+            let (top, bottom) = Self::span(y, down, height);
+            for x in 0..across {
+                let (left, right) = Self::span(x, across, width);
+                let mut sum = [0_u64; 4];
+                for row in top..bottom {
+                    for column in left..right {
+                        let at = (to_index(row)? * columns + to_index(column)?) * 4;
+                        for (channel, total) in sum.iter_mut().enumerate() {
+                            *total += u64::from(*data.get(at + channel)?);
+                        }
+                    }
+                }
+                let count = u64::from((bottom - top) * (right - left)).max(1);
+                let average = sum.map(|total| u8::try_from(total / count).unwrap_or(u8::MAX));
+                *pixels.next()? = average;
+            }
+        }
+        Some(preview)
+    }
+
+    /// Returns the range of the `of` source pixels that make pixel `index` of
+    /// `count`.
+    fn span(index: u32, count: u32, of: u32) -> (u32, u32) {
+        let edge = |at: u32| {
+            u32::try_from(u64::from(at) * u64::from(of) / u64::from(count.max(1))).unwrap_or(of)
+        };
+        let start = edge(index);
+        (start, edge(index + 1).max(start + 1).min(of.max(start + 1)))
+    }
+
     /// Decodes the image at `path`, in any format [`crate::raster`] reads.
     ///
     /// # Errors

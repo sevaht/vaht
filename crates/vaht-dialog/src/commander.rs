@@ -71,6 +71,7 @@ impl Commander for IpcCommander {
             other @ (Reply::Version { .. }
             | Reply::Diagnostics { .. }
             | Reply::Brightness { .. }
+            | Reply::WallpaperPreviews { .. }
             | Reply::Windows { .. }
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }

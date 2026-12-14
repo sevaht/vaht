@@ -11,6 +11,7 @@
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
 //! whole of each list it subscribed to, at once and whenever it changes.
 
+use crate::WallpaperChoice;
 use std::collections::BTreeMap;
 
 use crate::{
@@ -88,6 +89,9 @@ pub enum Request {
     /// How bright the backlit screen looks, if the machine has a backlight.
     /// `brightness set <percent>`, run, changes it.
     Brightness {},
+    /// Small copies of the wallpapers vaht has painted, so a window that
+    /// pictures the outputs need not read the images itself.
+    WallpaperPreviews {},
     /// Sends the lists `events` names now, and again whenever they change,
     /// as [`Event`]s on this connection.
     Subscribe {
@@ -366,6 +370,20 @@ pub struct StyleOptionChoice {
     pub groups: BTreeMap<String, String>,
 }
 
+/// A small copy of a painted wallpaper, in a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct WallpaperPreview {
+    /// The wallpaper painted.
+    pub wallpaper: WallpaperChoice,
+    /// The size of the output it was painted for, in its pixels.
+    pub output_pixels: [u32; 2],
+    /// The size of the copy.
+    pub preview_pixels: [u32; 2],
+    /// The file holding it: premultiplied RGBA, 8 bits a channel, row by
+    /// row. It lasts until previews are asked for again.
+    pub path: String,
+}
+
 /// What vaht answers a request with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reply", rename_all = "kebab-case", deny_unknown_fields)]
@@ -398,6 +416,11 @@ pub enum Reply {
     Brightness {
         /// How bright it looks, in percent; none without a backlight.
         percent: Option<u8>,
+    },
+    /// The wallpapers painted, for [`Request::WallpaperPreviews`].
+    WallpaperPreviews {
+        /// Each wallpaper at each size it was painted for.
+        previews: Vec<WallpaperPreview>,
     },
     /// The request was carried out.
     Done {},

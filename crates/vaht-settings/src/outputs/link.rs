@@ -6,13 +6,14 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
 
+use eframe::egui::ColorImage;
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::interface;
 use vaht_ipc::{
     Client, ClientError, ConfigEdit, ConfigFile, EventKind, Look, OutputArrangement,
     OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice,
-    WorkspaceDescription,
+    WallpaperChoice, WallpaperPreview, WorkspaceDescription,
 };
 use vaht_settings_model::outputs::{REVERT_AFTER_SECONDS, SettingsNow};
 
@@ -79,12 +80,25 @@ impl Default for Reading {
     }
 }
 
+/// A wallpaper vaht has painted, small.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Preview {
+    /// The wallpaper.
+    pub wallpaper: WallpaperChoice,
+    /// The size of the output it was painted for, in its pixels.
+    pub output_pixels: [u32; 2],
+    /// The picture.
+    pub image: ColorImage,
+}
+
 /// What the window is told.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
     /// The settings' schema (JSON Schema), sent once, first: what the
     /// Interface tab draws its controls from.
     Schema(Value),
+    /// The wallpapers vaht has painted, sent once, before the first reading.
+    Previews(Vec<Preview>),
     /// How things are now.
     Reading(Box<Reading>),
     /// What was asked to be tried was done, and waits to be kept.
@@ -158,7 +172,9 @@ impl VahtLink {
         let _requests = thread::Builder::new()
             .name("vaht-outputs requests".to_owned())
             .spawn(move || {
-                if update_sender.send(Self::schema(&mut requests)).is_err() {
+                if update_sender.send(Self::previews(&mut requests)).is_err()
+                    || update_sender.send(Self::schema(&mut requests)).is_err()
+                {
                     return;
                 }
                 for command in command_queue {
@@ -223,6 +239,38 @@ impl VahtLink {
         }
         updates.push(Self::read(client).unwrap_or_else(Update::Disconnected));
         updates
+    }
+
+    /// Asks for the wallpapers vaht has painted; without them the window
+    /// paints its own.
+    fn previews(client: &mut Client) -> Update {
+        let previews = match client.request(&Request::WallpaperPreviews {}) {
+            Ok(Reply::WallpaperPreviews { previews }) => previews,
+            Ok(other) => {
+                tracing::debug!(reply = ?other, "vaht gave no wallpaper previews");
+                Vec::new()
+            }
+            Err(error) => {
+                tracing::debug!(%error, "vaht gave no wallpaper previews");
+                Vec::new()
+            }
+        };
+        Update::Previews(previews.into_iter().filter_map(Self::preview).collect())
+    }
+
+    /// Reads the file of `preview`; none if it is not what it says.
+    fn preview(preview: WallpaperPreview) -> Option<Preview> {
+        let [width, height] = preview
+            .preview_pixels
+            .map(|side| usize::try_from(side).unwrap_or_default());
+        let pixels = std::fs::read(&preview.path)
+            .inspect_err(|error| tracing::debug!(%error, "a wallpaper preview cannot be read"))
+            .ok()?;
+        (pixels.len() == width * height * 4).then(|| Preview {
+            wallpaper: preview.wallpaper,
+            output_pixels: preview.output_pixels,
+            image: ColorImage::from_rgba_premultiplied([width, height], &pixels),
+        })
     }
 
     /// Asks for the settings' schema.

@@ -53,7 +53,7 @@ use smithay::wayland::dmabuf::DmabufFeedback;
 use smithay::wayland::shell::wlr_layer::Layer;
 use smithay::xwayland::X11Surface;
 
-pub(crate) use self::backdrop::Backdrop;
+pub(crate) use self::backdrop::{Backdrop, PaintedPreview};
 pub(crate) use self::blur::{BlurElement, BlurRenderer};
 pub(crate) use self::color_element::{ColorElement, ColorRenderer};
 pub(crate) use self::corner_texture::CornerTexture;

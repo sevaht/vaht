@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::common::{EXECUTABLE, run};
+use vaht_ipc::{Client, Reply, Request};
 use vaht_test_support::{HeadlessVaht, TestClient, WINDOW_COLOR, keys, solid_png};
 
 /// The wallpaper's color.
@@ -211,4 +212,29 @@ fn an_output_with_a_wallpaper_of_its_own_shows_it_before_every_outputs_and_befor
     );
     run(&vaht, &["workspace 3"]);
     assert_eq!(colors(&mut client), [[0x10, 0x20, 0x30], OWN_THIRD]);
+}
+
+#[test]
+fn a_painted_wallpaper_is_offered_small_in_a_file() {
+    let settings = "[wallpaper]\nbackground = { solid = \"#102030\" }\n";
+    let vaht =
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", settings)]);
+    let mut client = TestClient::connect(vaht.socket());
+    // A screenshot is answered once the wallpaper is painted.
+    let _painted = client.screenshot();
+    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connected");
+    let reply = ipc
+        .request(&Request::WallpaperPreviews {})
+        .expect("answered");
+    let Reply::WallpaperPreviews { previews } = reply else {
+        panic!("{reply:?}");
+    };
+    let [preview] = previews.as_slice() else {
+        panic!("{previews:?}");
+    };
+    assert_eq!(preview.output_pixels, [1920, 1080]);
+    assert_eq!(preview.preview_pixels, [480, 270]);
+    let pixels = std::fs::read(&preview.path).expect("written");
+    assert_eq!(pixels.len(), 480 * 270 * 4);
+    assert_eq!(pixels[..4], [0x10, 0x20, 0x30, 0xff]);
 }

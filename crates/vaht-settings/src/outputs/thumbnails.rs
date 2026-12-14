@@ -8,14 +8,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Instant;
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use vaht_ipc::WallpaperChoice;
 use vaht_ui::{Pixmap, Size, Wallpaper};
-
-/// How wide a thumbnail is, in pixels, at most.
-const WIDTH: u32 = 480;
 
 /// A thumbnail: a wallpaper painted for an output of this many pixels.
 type Key = (WallpaperChoice, [u32; 2]);
@@ -113,15 +109,9 @@ impl Thumbnails {
         self.slots.insert(key, slot);
     }
 
-    /// Waits until every thumbnail asked for is painted, or until `deadline`.
-    pub(super) fn finish(&mut self, deadline: Instant) {
-        while self.slots.values().any(|slot| matches!(slot, Slot::Making)) {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            let Ok(made) = self.made.recv_timeout(remaining) else {
-                return;
-            };
-            self.keep(made);
-        }
+    /// Takes a thumbnail made elsewhere, so it is not painted here.
+    pub(super) fn offer(&mut self, choice: WallpaperChoice, pixels: [u32; 2], image: ColorImage) {
+        self.keep(((choice, pixels), Some(image)));
     }
 
     /// Forgets every thumbnail and image, so a changed file is read again.
@@ -165,7 +155,14 @@ impl Thumbnails {
             Some(image) => image.paint(size, choice.fit, choice.background),
             None => Wallpaper::paint_background(choice.background, size),
         }?;
-        Self::shrunk(&full)
+        Wallpaper::preview(&full).map(|preview| Self::color_image(&preview))
+    }
+
+    /// Returns `preview` as an image of the window's.
+    pub(super) fn color_image(preview: &Pixmap) -> ColorImage {
+        let size = [preview.width(), preview.height()]
+            .map(|side| usize::try_from(side).unwrap_or_default());
+        ColorImage::from_rgba_premultiplied(size, preview.data())
     }
 
     /// Returns the image at `path`, decoded now if it was not before; none if
@@ -184,50 +181,6 @@ impl Thumbnails {
                 }
             })
             .clone()
-    }
-
-    /// Returns `full` shrunk to at most [`WIDTH`] pixels across, each pixel the
-    /// average of those it covers.
-    fn shrunk(full: &Pixmap) -> Option<ColorImage> {
-        let (width, height) = (full.width(), full.height());
-        let across = width.min(WIDTH);
-        let down = (u64::from(height) * u64::from(across) / u64::from(width.max(1))).max(1);
-        let down = u32::try_from(down).ok()?;
-        let to_index = |value: u32| usize::try_from(value).ok();
-        let columns = to_index(width)?;
-        let data = full.data();
-        let mut pixels = Vec::with_capacity(to_index(across)? * to_index(down)? * 4);
-        for y in 0..down {
-            let (top, bottom) = Self::span(y, down, height);
-            for x in 0..across {
-                let (left, right) = Self::span(x, across, width);
-                let mut sum = [0_u64; 4];
-                for row in top..bottom {
-                    for column in left..right {
-                        let at = (to_index(row)? * columns + to_index(column)?) * 4;
-                        for (channel, total) in sum.iter_mut().enumerate() {
-                            *total += u64::from(*data.get(at + channel)?);
-                        }
-                    }
-                }
-                let count = u64::from((bottom - top) * (right - left)).max(1);
-                pixels.extend(sum.map(|total| u8::try_from(total / count).unwrap_or(u8::MAX)));
-            }
-        }
-        Some(ColorImage::from_rgba_premultiplied(
-            [to_index(across)?, to_index(down)?],
-            &pixels,
-        ))
-    }
-
-    /// Returns the range of the `of` source pixels that make pixel `index` of
-    /// `count`.
-    fn span(index: u32, count: u32, of: u32) -> (u32, u32) {
-        let edge = |at: u32| {
-            u32::try_from(u64::from(at) * u64::from(of) / u64::from(count.max(1))).unwrap_or(of)
-        };
-        let start = edge(index);
-        (start, edge(index + 1).max(start + 1).min(of.max(start + 1)))
     }
 }
 
@@ -257,13 +210,16 @@ mod tests {
     }
 
     #[test]
-    fn a_thumbnail_waited_for_is_there_the_first_time_it_is_drawn() {
+    fn an_offered_thumbnail_is_there_the_first_time_it_is_drawn() {
         let mut thumbnails = Thumbnails::new(egui::Context::default());
         let choice = choice(Background::Solid(Color::BLACK));
-        let pixels = [1920, 1080];
-        assert!(thumbnails.get(&choice, pixels, Path::new("/")).is_none());
-        thumbnails.finish(Instant::now() + std::time::Duration::from_secs(30));
-        assert!(thumbnails.get(&choice, pixels, Path::new("/")).is_some());
+        let image = ColorImage::filled([2, 2], egui::Color32::BLACK);
+        thumbnails.offer(choice.clone(), [1920, 1080], image);
+        assert!(
+            thumbnails
+                .get(&choice, [1920, 1080], Path::new("/"))
+                .is_some()
+        );
     }
 
     #[test]

@@ -13,6 +13,7 @@
 
 mod answers;
 mod connection;
+mod previews;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -24,6 +25,7 @@ use calloop::{Interest, LoopHandle, Mode, PostAction};
 use vaht_ipc::{Event, EventKind, Reply, Request};
 
 use self::connection::{Connection, Progress};
+use self::previews::PreviewFiles;
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
@@ -296,6 +298,9 @@ impl IpcServer {
 
 impl Drop for IpcServer {
     fn drop(&mut self) {
+        if let Err(error) = PreviewFiles::beside(&self.path).remove() {
+            tracing::warn!(%error, "could not remove the wallpaper previews");
+        }
         if let Err(error) = std::fs::remove_file(&self.path) {
             tracing::warn!(%error, path = %self.path.display(), "could not remove the IPC socket");
         }

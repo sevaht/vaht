@@ -234,6 +234,7 @@ fn readable(reply: &Reply) -> String {
                 output_lines(&mut text, output);
             }
         }
+        Reply::WallpaperPreviews { previews } => preview_lines(&mut text, previews),
         Reply::Completions { names } => {
             for name in names {
                 writeln!(text, "{name}").expect("writing to a String cannot fail");
@@ -275,6 +276,16 @@ fn readable(reply: &Reply) -> String {
         }
     }
     text
+}
+
+/// Appends a line to `text` for each of `previews`: the size of the output it
+/// is for and its file.
+fn preview_lines(text: &mut String, previews: &[vaht_ipc::WallpaperPreview]) {
+    for preview in previews {
+        let [width, height] = preview.output_pixels;
+        writeln!(text, "{width}x{height}\t{}", preview.path)
+            .expect("writing to a String cannot fail");
+    }
 }
 
 /// Appends the lines of a `config files` reply to `text`: each file and its

@@ -260,6 +260,7 @@ impl Compositor {
             },
             Request::Diagnostics {} => self.diagnostics(),
             Request::Brightness {} => self.ipc_event(EventKind::Brightness).into_reply(),
+            Request::WallpaperPreviews {} => self.wallpaper_previews(),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
                 current_look: self.config.settings.whole_look(),

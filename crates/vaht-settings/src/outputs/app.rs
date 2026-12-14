@@ -66,8 +66,9 @@ enum Tab {
     Profile,
 }
 
-/// How long the window waits, before its first frame, for what it draws.
-const FIRST_PICTURE_WAIT: Duration = Duration::from_secs(1);
+/// How long the window waits, before its first frame, for vaht to say how
+/// things are: long enough for an answer, too short to be felt.
+const FIRST_READING_WAIT: Duration = Duration::from_millis(100);
 
 /// The Output settings window.
 #[derive(Debug)]
@@ -141,15 +142,15 @@ impl OutputsApp<VahtLink> {
                 .map_err(|error| format!("vaht cannot be reached: {error}"))?;
                 link.send(Command::Reload);
                 let mut window = Self::new(link, context);
-                window.prepare(Instant::now() + FIRST_PICTURE_WAIT);
+                window.prepare(Instant::now() + FIRST_READING_WAIT);
                 Ok(Box::new(window))
             }),
         )
         .map_err(|error| anyhow::anyhow!("the Output settings window failed: {error}"))
     }
 
-    /// Waits for how things are and for the wallpapers on the picture, so the
-    /// first frame shows them; past `deadline` they arrive as they can.
+    /// Waits for how things are, and the wallpaper previews that come first,
+    /// so the first frame shows them; past `deadline` they arrive as they can.
     fn prepare(&mut self, deadline: Instant) {
         while let Some(update) = self.link.wait(deadline) {
             let is_reading = matches!(update, Update::Reading(_));
@@ -158,10 +159,6 @@ impl OutputsApp<VahtLink> {
                 break;
             }
         }
-        self.follow_selection();
-        // Asking for the faces has their wallpapers painted.
-        let _faces = self.faces();
-        self.thumbnails.finish(deadline);
     }
 }
 
@@ -202,6 +199,12 @@ impl<L: Link> OutputsApp<L> {
     /// Takes one thing vaht has sent.
     fn take(&mut self, update: Update) {
         match update {
+            Update::Previews(previews) => {
+                for preview in previews {
+                    self.thumbnails
+                        .offer(preview.wallpaper, preview.output_pixels, preview.image);
+                }
+            }
             Update::Schema(schema) => match Form::from_schema(&schema) {
                 Ok(form) => self.form = Some(form),
                 Err(error) => {

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use smithay::utils::{Logical, Rectangle, Scale};
-use vaht_ipc::{WallpaperChoice, Wallpapers, WorkspaceNumber};
+use vaht_ipc::{WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber};
 use vaht_ui::{Pixmap, Wallpaper};
 
 use super::{PanelTexture, SceneItem};
@@ -72,6 +72,8 @@ struct Painting {
     is_shown: bool,
     /// The pixels, `scale` of them to a logical pixel of the area.
     pixels: Pixmap,
+    /// The pixels shrunk, for windows that picture the outputs.
+    preview: Option<Pixmap>,
     /// How many of the pixels make a logical one: the screens' scale, so the
     /// wallpaper is shown at the resolution of the screen.
     scale: f64,
@@ -83,6 +85,17 @@ struct Painting {
     texture: PanelTexture,
 }
 
+/// A painted wallpaper's preview.
+#[derive(Debug)]
+pub(crate) struct PaintedPreview<'backdrop> {
+    /// Which wallpaper it is.
+    pub(crate) wallpaper: &'backdrop WallpaperChoice,
+    /// The size of the output it is for, in its pixels.
+    pub(crate) output_pixels: [u32; 2],
+    /// The preview.
+    pub(crate) pixels: &'backdrop Pixmap,
+}
+
 /// A painting a thread made, on its way to the backdrop.
 #[derive(Debug)]
 pub(crate) struct Painted {
@@ -92,6 +105,8 @@ pub(crate) struct Painted {
     area: Rectangle<i32, Logical>,
     /// The pixels, if there were any to make.
     pixels: Option<Pixmap>,
+    /// The pixels shrunk.
+    preview: Option<Pixmap>,
     /// How many of the pixels make a logical one.
     scale: f64,
     /// The backdrop's version it was made for.
@@ -216,6 +231,7 @@ impl Backdrop {
             choice,
             area,
             pixels,
+            preview,
             scale,
             version,
         } = made;
@@ -237,6 +253,7 @@ impl Backdrop {
             area,
             is_shown: kept.is_some_and(|index| self.paintings[index].is_shown),
             pixels,
+            preview,
             scale,
             generation: self.generation,
             version,
@@ -367,11 +384,13 @@ impl Backdrop {
                     Some(image) => image.paint(size, painted.fit, painted.background),
                     None => Wallpaper::paint_background(painted.background, size),
                 };
+                let preview = pixels.as_ref().and_then(Wallpaper::preview);
                 mailbox.post("a wallpaper painted", move |state| {
                     state.backdrop.accept_painting(Painted {
                         choice: painted,
                         area,
                         pixels,
+                        preview,
                         scale,
                         version,
                     });
@@ -438,6 +457,46 @@ impl Backdrop {
             piece.copies += 1;
             piece.texture.upload_sized(&copy, area.size, piece.copies);
         }
+    }
+
+    /// Returns the previews of the wallpapers painted for `outputs`, by
+    /// their areas and scales, as they would be painted now.
+    ///
+    /// One centered or tiled looks different painted at another scale than
+    /// the output's, so such a painting is left out.
+    pub(crate) fn previews(
+        &self,
+        outputs: &[(Rectangle<i32, Logical>, f64)],
+    ) -> Vec<PaintedPreview<'_>> {
+        let mut previews: Vec<PaintedPreview<'_>> = Vec::new();
+        for (area, scale) in outputs {
+            let output_pixels = [area.size.w, area.size.h].map(|side| Self::scaled(side, *scale));
+            for painting in &self.paintings {
+                #[expect(
+                    clippy::float_cmp,
+                    reason = "a scale that is the same, exactly, paints the same"
+                )]
+                let is_alike = painting.scale == *scale
+                    || !matches!(
+                        painting.choice.fit,
+                        WallpaperFit::Center | WallpaperFit::Tile
+                    );
+                let is_wanted = painting.area == *area
+                    && painting.version == self.version
+                    && is_alike
+                    && !previews.iter().any(|known| {
+                        known.wallpaper == &painting.choice && known.output_pixels == output_pixels
+                    });
+                if let Some(pixels) = painting.preview.as_ref().filter(|_| is_wanted) {
+                    previews.push(PaintedPreview {
+                        wallpaper: &painting.choice,
+                        output_pixels,
+                        pixels,
+                    });
+                }
+            }
+        }
+        previews
     }
 
     /// Returns the elements that draw the wallpaper on each output.
