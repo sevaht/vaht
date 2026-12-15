@@ -567,7 +567,6 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
             "menu_palette",
             "menu_outline",
             "menu_shading",
-            "menu_body",
             "taskbar_size",
             "titlebar_size",
             "menu_size"
@@ -795,8 +794,8 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
     assert_eq!(name, "default");
     assert!(graphite.is_dark);
     assert_eq!(elements["menu.frame"]["corner_radius"], 8);
-    let (_, filled, _) = show(&["default", "--option", "menu_body=filled"]);
-    assert_ne!(filled.background, graphite.background);
+    let (_, soft, _) = show(&["default", "--option", "focused_shading=soft"]);
+    assert_ne!(soft.accent, graphite.accent);
     let readable = message(&vaht, &["style", "show"]);
     let text = String::from_utf8(readable.stdout).expect("text");
     assert!(
@@ -805,7 +804,7 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
     );
     for refused in [
         &["style", "show", "no-such-style"][..],
-        &["style", "show", "--option", "menu_body=no-such-body"],
+        &["style", "show", "--option", "menu_palette=no-such-palette"],
         &["style", "show", "--output", "no-such-output"],
     ] {
         assert!(!message(&vaht, refused).status.success(), "{refused:?}");
@@ -813,7 +812,7 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
 }
 
 #[test]
-fn a_window_is_told_the_preferred_colors_unless_the_settings_say_otherwise() {
+fn a_window_is_told_the_styles_colors_unless_the_settings_say_otherwise() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut events = Client::connect(&vaht.ipc_socket()).expect("connects");
     events
@@ -824,18 +823,18 @@ fn a_window_is_told_the_preferred_colors_unless_the_settings_say_otherwise() {
             return appearance;
         }
     };
-    assert_eq!(told(), DialogAppearance::Dark);
     let set = |key: &str, value: &str| {
         let arguments = ["config", "set", key, value];
         assert!(message(&vaht, &arguments).status.success(), "{key} {value}");
     };
-    set("session.color_scheme", "light");
-    assert_eq!(told(), DialogAppearance::Light);
-    set("dialog_colors", "dark");
-    assert_eq!(told(), DialogAppearance::Dark);
-    set("dialog_colors", "match_style");
     let DialogAppearance::Style { colors } = told() else {
         panic!("the style's");
     };
     assert!(colors.is_dark);
+    set("dialog_colors", "match_system");
+    assert_eq!(told(), DialogAppearance::Dark);
+    set("session.color_scheme", "light");
+    assert_eq!(told(), DialogAppearance::Light);
+    set("dialog_colors", "dark");
+    assert_eq!(told(), DialogAppearance::Dark);
 }

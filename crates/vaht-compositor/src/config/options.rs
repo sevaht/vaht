@@ -344,7 +344,6 @@ mod tests {
             ("unfocused_shading", "soft"),
             ("menu_shading", "soft"),
             ("taskbar_shading", "soft"),
-            ("menu_body", "filled"),
             ("outline", "off"),
             ("taskbar_outline", "off"),
             ("focused_outline", "off"),
@@ -588,35 +587,61 @@ mod tests {
             title,
             focused(&green, StyleElement::WindowListEntry).texture.fill
         );
-        // A menu's body is lighter only when asked.
-        let body = |choice| {
-            let style = load(&[("menu_body", choice)]);
-            focused(&style, StyleElement::MenuFrame).texture
-        };
-        assert_ne!(body("filled"), body("dark"));
         // The selected item has its own bright color for its text and marks,
-        // from the palette, on each body.
-        let selected = |palette, body| {
-            let style = load(&[("palette", palette), ("menu_body", body)]);
+        // from the palette.
+        let selected = |palette| {
+            let style = load(&[("palette", palette)]);
             element(&style, StyleElement::MenuItem, WidgetState::Hovered)
         };
-        for body in ["dark", "filled"] {
-            assert_ne!(
-                selected("amber", body).text.color,
-                selected("purple", body).text.color,
-                "each palette has its own on a {body} menu"
-            );
-            assert_eq!(
-                selected("amber", body).glyph_color,
-                selected("amber", body).text.color,
-                "its marks are its text's color"
-            );
-        }
         assert_ne!(
-            selected("amber", "dark").text.color,
-            selected("amber", "filled").text.color,
-            "and one for each body"
+            selected("amber").text.color,
+            selected("purple").text.color,
+            "each palette has its own"
         );
+        assert_eq!(
+            selected("amber").glyph_color,
+            selected("amber").text.color,
+            "its marks are its text's color"
+        );
+    }
+
+    /// Returns the body a menu has with `accent`: the hue of 20% of it over
+    /// #141414, at the brightness of 6% of it (Rec. 709).
+    fn tinted_body(accent: Color) -> [f64; 3] {
+        let tint = |amount: f64| {
+            [accent.red, accent.green, accent.blue]
+                .map(|channel| (f64::from(channel) - 20.0).mul_add(amount, 20.0))
+        };
+        let brightness = |[red, green, blue]: [f64; 3]| {
+            0.0722_f64.mul_add(blue, 0.2126_f64.mul_add(red, 0.7152 * green))
+        };
+        let strong = tint(0.20);
+        let shift = brightness(tint(0.06)) - brightness(strong);
+        strong.map(|channel| channel + shift)
+    }
+
+    #[test]
+    fn every_palettes_menu_body_is_its_accent_darkened() {
+        let palettes = shipped("palette")
+            .into_iter()
+            .map(|(name, _)| name)
+            .chain(["graphite".to_owned()]);
+        for palette in palettes {
+            let style = load(&[("palette", &palette)]);
+            let face =
+                |element| face_of(&style, element, WidgetState::Focused).expect("a face of colors");
+            let accent = face(StyleElement::MenuTitle)[0];
+            let body = face(StyleElement::MenuFrame)[0];
+            for (got, wanted) in [body.red, body.green, body.blue]
+                .into_iter()
+                .zip(tinted_body(accent))
+            {
+                assert!(
+                    (f64::from(got) - wanted).abs() <= 1.0,
+                    "{palette}: the body is {body:?} for the accent {accent:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -641,6 +666,15 @@ mod tests {
         }
         // Blue's soft shading is the muted blue-gray it used to be.
         assert_eq!(fade("blue", "soft"), Color::rgb(0x2e, 0x34, 0x40));
+    }
+
+    #[test]
+    fn menu_separators_are_the_borders_color() {
+        for (palette, _) in shipped("palette") {
+            let style = load(&[("palette", &palette)]);
+            let frame = style.element_style(StyleElement::MenuFrame, WidgetState::Focused);
+            assert_eq!(frame.separator(), frame.border.color, "{palette}");
+        }
     }
 
     #[test]
@@ -789,7 +823,6 @@ mod tests {
             [("focused_palette", "graphite"), ("shading", "deep")],
             [("menu_palette", "blue"), ("shading", "soft")],
         ];
-        let menus = [[("menu_body", "dark")], [("menu_body", "filled")]];
         let pairs = [
             (
                 StyleElement::Titlebar,
@@ -829,15 +862,12 @@ mod tests {
         ];
         for (palette, _) in shipped("palette") {
             for design in designs {
-                for menu in menus {
-                    let mut chosen = vec![("palette", palette.as_str())];
-                    chosen.extend(design);
-                    chosen.extend(menu);
-                    let style = load(&chosen);
-                    for (face, text, state) in pairs {
-                        if let Some(problem) = unreadable_text(&style, (face, text), state) {
-                            unreadable.push(format!("{chosen:?}: {problem}"));
-                        }
+                let mut chosen = vec![("palette", palette.as_str())];
+                chosen.extend(design);
+                let style = load(&chosen);
+                for (face, text, state) in pairs {
+                    if let Some(problem) = unreadable_text(&style, (face, text), state) {
+                        unreadable.push(format!("{chosen:?}: {problem}"));
                     }
                 }
             }

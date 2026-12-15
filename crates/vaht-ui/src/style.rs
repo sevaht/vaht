@@ -245,6 +245,9 @@ pub struct ElementStyle {
     /// How opaque the whole of it is drawn, 0 (clear) to 255 (opaque): the
     /// taskbar's, a menu's (its `menu.frame`) or a tooltip's.
     pub alpha: u8,
+    /// The color of a menu's separators, where the style gives its
+    /// `menu.frame` one; [`ElementStyle::separator`] decides.
+    pub separator_color: Option<Color>,
 }
 
 /// A menu's submenu bullet (Fluxbox's `menu.bullet`).
@@ -303,6 +306,13 @@ impl Bullet {
 }
 
 impl ElementStyle {
+    /// Returns the color of a menu's separators: the text's, as Fluxbox
+    /// draws them, unless the style says.
+    #[must_use]
+    pub fn separator(&self) -> Color {
+        self.separator_color.unwrap_or(self.text.color)
+    }
+
     /// Returns how opaque the whole of it is drawn, 0.0 to 1.0.
     #[must_use]
     pub fn opacity(&self) -> f32 {
@@ -343,6 +353,7 @@ impl ElementStyle {
             bullet_side: MarkSide::Right,
             check: CheckMark::Box,
             alpha: u8::MAX,
+            separator_color: None,
         }
     }
 }
@@ -388,6 +399,8 @@ pub struct ElementStylePatch {
     pub check: Option<CheckMark>,
     /// How opaque the whole element is, if this layer sets it.
     pub alpha: Option<u8>,
+    /// The color of a menu's separators, if this layer sets it.
+    pub separator_color: Option<Color>,
 }
 
 /// A border as a layer writes it: its width may be relative to the font.
@@ -434,6 +447,9 @@ impl ElementStylePatch {
         }
         if let Some(color) = self.glyph_color {
             style.glyph_color = color;
+        }
+        if let Some(color) = self.separator_color {
+            style.separator_color = Some(color);
         }
         if let Some(shows_restore) = self.restore_glyph {
             style.restore_glyph = shows_restore;

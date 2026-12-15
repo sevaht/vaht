@@ -19,8 +19,8 @@ const TITLE_HEIGHT: u32 = 20;
 /// An item's height.
 const ITEM_HEIGHT: u32 = 20;
 
-/// The built-in style's menu body: black.
-const MENU_BODY: [u8; 3] = [0, 0, 0];
+/// The built-in style's menu body: graphite's dark gray.
+const MENU_BODY: [u8; 3] = [0x1b, 0x1b, 0x1b];
 
 /// Starts vaht with a root menu whose one item touches `marker`.
 fn start(marker: &Path) -> (HeadlessVaht, TestClient) {

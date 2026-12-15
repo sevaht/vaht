@@ -32,13 +32,13 @@ pub struct DialogPalette {
 pub enum DialogColors {
     /// egui's own dark or light colors, as the session's preference
     /// (`[session] color_scheme`) says.
-    #[default]
     MatchSystem,
     /// egui's own dark colors, whatever the style.
     Dark,
     /// egui's own light colors, whatever the style.
     Light,
     /// The style shown where the window is.
+    #[default]
     MatchStyle,
 }
 

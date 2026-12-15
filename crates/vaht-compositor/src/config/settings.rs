@@ -56,10 +56,10 @@ pub(crate) struct Settings {
     /// option, such as `{ scheme = "blue" }`; an option left out has its
     /// default choice.
     pub(crate) style_options: BTreeMap<String, String>,
-    /// What vaht's own windows (egui's) are colored by: egui's own `dark`
-    /// or `light` as `[session] color_scheme` says (`match_system`, the
-    /// default), one of the two whatever it says, or the style shown where
-    /// the window is (`match_style`).
+    /// What vaht's own windows (egui's) are colored by: the style shown
+    /// where the window is (`match_style`, the default), egui's own `dark`
+    /// or `light` as `[session] color_scheme` says (`match_system`), or one
+    /// of the two whatever it says.
     pub(crate) dialog_colors: Option<DialogColors>,
     /// The workspaces with a style and options of their own, by number:
     /// `[workspace_styles.2]`.

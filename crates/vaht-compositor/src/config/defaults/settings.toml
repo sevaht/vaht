@@ -203,8 +203,8 @@ allow_commands = true
 # nested; "always"; or "never". Emptied again when vaht exits.
 update_activation_environment = "auto"
 # Whether programs are told you prefer "dark" or "light" colors, through the
-# desktop portal. vaht's own windows follow it too, unless dialog_colors says
-# otherwise.
+# desktop portal. vaht's own windows take the style's colors instead, unless
+# dialog_colors = "match_system".
 color_scheme = "dark"
 
 [lock]

@@ -422,6 +422,15 @@ impl ElementStylePatch {
                 ),
             ));
         }
+        if key == "separator_color" && element != Some(StyleElement::MenuFrame) {
+            return Err(refuse(
+                map,
+                format!(
+                    "`{key}` goes in [{}] alone: only menus have separators",
+                    StyleElement::MenuFrame.path()
+                ),
+            ));
+        }
         match key {
             "alpha" => self.alpha = Some(images.value(map)?),
             "texture" => self.texture = Some(images.value_with(map, TextureSeed(images))?),
@@ -430,6 +439,9 @@ impl ElementStylePatch {
             "text_effect" => self.text_effect = Some(images.value::<_, TextEffectFile>(map)?.0),
             "justify" => self.justify = Some(images.value::<_, JustifyFile>(map)?.into_justify()),
             "glyph_color" => self.glyph_color = Some(images.value::<_, ColorText>(map)?.0),
+            "separator_color" => {
+                self.separator_color = Some(images.value::<_, ColorText>(map)?.0);
+            }
             "restore_glyph" => self.restore_glyph = Some(images.value(map)?),
             "glyph_images" => {
                 self.glyph_images = images.value_with(map, GlyphImagesSeed(images))?;
@@ -1033,6 +1045,11 @@ mod tests {
     #[case::unknown_property("[window.label]\ncolour = \"red\"\n", "`colour` in [window.label]", 2)]
     #[case::planned_property("[window.label]\ninterlaced = true\n", "not available in vaht yet", 2)]
     #[case::alpha_elsewhere("[window.label]\nalpha = 4\n", "the taskbar, menus and tooltips", 2)]
+    #[case::separators_off_the_menu(
+        "[window.label]\nseparator_color = \"red\"\n",
+        "goes in [menu.frame] alone",
+        2
+    )]
     #[case::corners_off_the_frame(
         "[window.label]\ncorner_radius = 4\n",
         "goes in [window.border], [menu.frame] or [tooltip] alone",

@@ -2,8 +2,9 @@
 //!
 //! A menu is drawn as a window frame is: its panel's pixels
 //! ([`PanelTexture`]), a colored buffer per line (the outline in
-//! `menu.frame`'s border color, separators in its text color, as Fluxbox
-//! draws them) and an arc at each rounded corner ([`CornerTexture`]).
+//! `menu.frame`'s border color, separators in the color
+//! [`vaht_ui::style::ElementStyle::separator`] gives) and an arc at each
+//! rounded corner ([`CornerTexture`]).
 
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
@@ -59,7 +60,7 @@ impl MenuTexture {
         self.separators
             .resize_with(geometry.separators.len(), SolidColorBuffer::default);
         for (buffer, line) in self.separators.iter_mut().zip(&geometry.separators) {
-            buffer.update(line.size, Self::to_render_color(frame.text.color));
+            buffer.update(line.size, Self::to_render_color(frame.separator()));
         }
         for (texture, corner) in self
             .corners

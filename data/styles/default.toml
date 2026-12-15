@@ -58,11 +58,11 @@
 # Each part also has an outline (a halo that keeps light text readable on any
 # background) and a shading (how dark its gradients fade: deep, near black, or
 # soft, muted); each is `match_global`, the global one, `outline` (on) and
-# `shading` (deep, "Softer Gradient Shading" off), unless chosen. A menu's body
-# is dark or filled in, and the palette gives each its own selection. A menu's
-# marks are the modern ones (chevrons and a tick); a style may use the classic
-# ones (`bullet = "triangle"`, `check = "box"`). Windows are square and menus
-# rounded. Three sizes are the rest.
+# `shading` (deep, "Softer Gradient Shading" off), unless chosen. A menu's
+# body is dark, in the palette's hue, and the palette gives it its own
+# selection. A menu's marks are the modern ones (chevrons and a tick); a style
+# may use the classic ones (`bullet = "triangle"`, `check = "box"`). Windows
+# are square and menus rounded. Three sizes are the rest.
 
 [options.palette]
 label = "Palette"
@@ -78,17 +78,16 @@ light = "grey55"        # the usual accent
 dim = "grey55"          # unfocused text and pictures
 press_dark = "grey20"   # a pressed button
 press_light = "grey40"
-menu = "black"          # a menu's body
+# A menu's body: the hue of 20% of the accent over #141414, at the brightness of
+# 6% of it.
+menu = "#1b1b1b"
 # The colors made of those, which a palette may give whole:
-menu_filled = "#282828"    # a menu's body, when it is filled in: dark and muted
 text = "white"
 accent = "$light"       # focused: a titlebar, a taskbar entry, a menu's title,
                         # and the border of a window and a menu
 on_accent = "$text"     # text and pictures on it
 select_bg = "#ffffff40"     # behind the selected menu item,
-select_text = "white"       # its text and its marks,
-select_bg_filled = "#ffffff40"     # and on a filled-in menu
-select_text_filled = "white"
+select_text = "white"       # its text and its marks
 disabled = "$dim"       # a menu item that does nothing
 halo = "black"          # the color of the text outline
 
@@ -269,23 +268,6 @@ mn_fade = "$mn_dark"
 [options.menu_shading.soft]
 mn_fade = "$mn_dark_soft"
 
-# A menu's body: dark, or filled in a little (about halfway to a flat panel).
-# The palette gives each its own selection.
-[options.menu_body]
-label = "Background"
-order = 43
-group = "Menus"
-checkbox = "Filled-in menu background"
-default = "dark"
-[options.menu_body.dark]
-menu_body = "$mn_menu"
-menu_select_bg = "$mn_select_bg"
-menu_select_text = "$mn_select_text"
-[options.menu_body.filled]
-menu_body = "$mn_menu_filled"
-menu_select_bg = "$mn_select_bg_filled"
-menu_select_text = "$mn_select_text_filled"
-
 # The heights and font sizes of a window's titlebar, the taskbar and a menu,
 # each its own option.
 [options.titlebar_size]
@@ -445,12 +427,13 @@ text_effect = "$mn_outline"
 height = "$menu_title_height"
 
 [menu.frame]
-texture = { solid = "$menu_body" }
+texture = { solid = "$mn_menu" }
 font = { family = "DejaVu Sans", size = "$menu_font_size" }
 text_color = "$mn_text"
 text_effect = "$mn_outline"
 justify = "left"
 border = { width = 1, color = "$mn_accent" }
+separator_color = "$mn_accent"
 corner_radius = 8
 
 [menu.item]
@@ -470,11 +453,11 @@ bullet_position = "right"
 check = "tick"
 
 [menu.item.hovered]
-texture = { solid = "$menu_select_bg" }
+texture = { solid = "$mn_select_bg" }
 font = { family = "DejaVu Sans", size = "$menu_font_size", weight = "bold" }
-text_color = "$menu_select_text"
+text_color = "$mn_select_text"
 text_effect = "$mn_outline"
-glyph_color = "$menu_select_text"
+glyph_color = "$mn_select_text"
 bullet = "double-chevron"
 
 [menu.item.disabled]

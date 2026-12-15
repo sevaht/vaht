@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(look.dialog_colors_on("eDP-1", None), DialogColors::Dark);
         assert_eq!(
             Look::default().dialog_colors_on("eDP-1", None),
-            DialogColors::MatchSystem
+            DialogColors::MatchStyle
         );
     }
 }

@@ -72,6 +72,7 @@ fn values(style: &ElementStyle) -> Map<String, Value> {
         ),
         ("justify", Value::from(lowercase(&style.text.justify))),
         ("glyph_color", json!(style.glyph_color)),
+        ("separator_color", json!(style.separator_color)),
         (
             "padding",
             json!([padding.top, padding.right, padding.bottom, padding.left]),

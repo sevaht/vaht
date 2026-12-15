@@ -254,8 +254,8 @@ rest by name, so a setting never silently does nothing:
   Chromium follow it, GTK 3 programs keep their theme) and hear of when it
   changes. vaht is the portal's backend for it (`data/vaht.portal`,
   `data/vaht-portals.conf`), one answer for the whole session, so it is not
-  part of a look or a profile; vaht's own windows follow it unless
-  `dialog_colors` says otherwise.
+  part of a look or a profile; vaht's own windows follow it with
+  `dialog_colors = "match_system"`.
   `update_activation_environment` (from
   fluxland's `session.updateActivationEnvironment`): `auto` (when vaht
   runs the session from a terminal, not nested or headless), `always` or
@@ -1389,6 +1389,9 @@ exactly what each element gets.
     `unshade` and `stick` for `stuck`. `restore_glyph = false`
     keeps the maximize button as it is while the window is maximized (true,
     the default, shows restore);
+  - menu separators: `separator_color`, in `[menu.frame]` alone; without it
+    they are drawn in the menu's text color, as Fluxbox draws them (so an
+    imported style does), and vaht's own style gives them its border's;
 - **Colors are `#rrggbb`, `#rrggbbaa`, or an X11 color name** such as `grey55`
   or `SteelBlue` (decided).
   - The X11 list (`rgb.txt`) is large, about 750 names, but it has been frozen
@@ -1658,11 +1661,12 @@ identity and sizes (`OutputArea::look`, `WorkspaceAreas`), which a window
 keeps while it is there.
 
 `dialog_colors` is part of a look, beside `style` and `style_options`: what
-colors vaht's own windows (egui's). `match_system`, the default, is egui's own
-`dark` or `light` as `[session] color_scheme` says; `dark` and `light` are
-those whatever it says; `match_style` takes a few colors from the style shown
-where the window is, each made to read on what it is drawn on. A workspace's or output's look
-that says nothing of it has every output's. An open window follows changes.
+colors vaht's own windows (egui's). `match_style`, the default, takes a few
+colors from the style shown where the window is, each made to read on what it
+is drawn on; `match_system` is egui's own `dark` or `light` as `[session]
+color_scheme` says; `dark` and `light` are those whatever it says. A
+workspace's or output's look that says nothing of it has every output's. An
+open window follows changes.
 
 ### 10.5 Options: choices a style lets people make
 
@@ -1764,21 +1768,21 @@ height = "$bar"                    # `$name` inside text is the variable's text
   part's `<part>_outline` (`match_global`, `on`, `off`) and `<part>_shading`
   (`match_global`, `deep`, `soft`) defaults to the global `outline` (on) and
   `shading` (`deep`; `soft`, "Softer Gradient Shading", fades to the palette's
-  muted `dark_soft` instead of its near-black `dark`). A menu's body is the one
-  exception: `menu_body` is `dark`, or `filled` (a dark, muted body in the
-  palette's hue), and the palette gives each its own color and its own
-  selection (a tint behind the item, and a bright color for its text and
-  marks). A menu's marks are always the modern ones, chevrons (`>>` on the item
-  under the pointer) and a tick; a style may use the classic ones (`bullet =
-  "triangle"`, `check = "box"`). Windows are square and menus rounded. A palette
-  is the seven colors a tint sets (`dark`, `mid`, `light`, `dim`, `press_dark`,
-  `press_light`, `menu`) with the soft forms `dark_soft` and `mid_soft`, and the
-  colors made of them (`menu_filled`, `text`, `accent`, `on_accent`,
-  `select_bg` and `select_text` and their `_filled` forms, `halo`, the color of
-  the text outline, and the rest of the list in `data/styles/default.toml`),
-  which a palette may give whole. Then `titlebar_size`, `taskbar_size` and
-  `menu_size` (each `small`, `medium`, the default, and `large`, the taskbar
-  also `xlarge`: the heights and font sizes of that part). The font is DejaVu
+  muted `dark_soft` instead of its near-black `dark`). A menu's body is dark,
+  in the palette's hue (`menu`: that of 20% of the accent over #141414, at the
+  brightness of 6% of it), and the palette gives it its own selection (a tint
+  behind the item, and a bright color for its text and marks). A menu's marks
+  are always the modern ones, chevrons (`>>` on the item under the pointer)
+  and a tick; a style may use the classic ones (`bullet = "triangle"`, `check
+  = "box"`). Windows are square and menus rounded. A palette is the seven
+  colors a tint sets (`dark`, `mid`, `light`, `dim`, `press_dark`,
+  `press_light`, `menu`) with the soft forms `dark_soft` and `mid_soft`, and
+  the colors made of them (`text`, `accent`, `on_accent`, `select_bg` and
+  `select_text`, `halo`, the color of the text outline, and the rest of the
+  list in `data/styles/default.toml`), which a palette may give whole. Then
+  `titlebar_size`, `taskbar_size` and `menu_size` (each `small`, `medium`, the
+  default, and `large`, the taskbar also `xlarge`: the heights and font sizes
+  of that part). The font is DejaVu
   Sans; a font's size may be a number or a sum written as text, `"8 + 2"`, the
   way lengths are.
 - vaht installs the palettes in `/usr/share/vaht/options/palette/`: blue, teal,

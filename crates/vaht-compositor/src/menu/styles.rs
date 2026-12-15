@@ -482,10 +482,7 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(
-            checkboxes_in("Menus"),
-            [("Filled-in menu background".to_owned(), Some(false))]
-        );
+        assert_eq!(checkboxes_in("Menus"), []);
         let labels: Vec<String> = items
             .iter()
             .map(|item| match item {
