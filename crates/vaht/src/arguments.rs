@@ -307,6 +307,22 @@ pub enum BindingsCommand {
         /// Its name.
         mode: String,
     },
+    /// Says what a key mode's popup says, in place of what it said: `vaht
+    /// bindings popup power --title Power --show on-entry --label "L=Lock the
+    /// screen"`. What is left out is left unsaid, so none removes the popup.
+    Popup {
+        /// The key mode.
+        mode: String,
+        /// The popup's title; from the mode's keys if left out.
+        #[arg(long)]
+        title: Option<String>,
+        /// When it shows: while-on, on-entry or never.
+        #[arg(long, value_parser = parse_show)]
+        show: Option<vaht_ipc::PopupShow>,
+        /// What a key does in words, as `KEY=TEXT`; any number of them.
+        #[arg(long = "label", value_parser = parse_label)]
+        labels: Vec<(String, String)>,
+    },
     /// Puts vaht's built-in bindings in place of every one.
     RestoreBuiltIn,
     /// Renames a key mode.
@@ -344,10 +360,37 @@ impl BindingsCommand {
             Self::AddMode { mode } => BindingEdit::AddMode { mode },
             Self::RestoreBuiltIn => BindingEdit::RestoreBuiltIn {},
             Self::RemoveMode { mode } => BindingEdit::RemoveMode { mode },
+            Self::Popup {
+                mode,
+                title,
+                show,
+                labels,
+            } => BindingEdit::SetPopup {
+                mode,
+                popup: vaht_ipc::KeyModePopup {
+                    title,
+                    show,
+                    labels: labels.into_iter().collect(),
+                },
+            },
             Self::RenameMode { from, to } => BindingEdit::RenameMode { from, to },
         };
         vaht_ipc::Request::BindingsEdit { edits: vec![edit] }
     }
+}
+
+/// Reads when a popup shows: `while-on`, `on-entry` or `never`.
+fn parse_show(text: &str) -> Result<vaht_ipc::PopupShow, String> {
+    serde_json::from_value(serde_json::Value::String(text.to_owned()))
+        .map_err(|_unknown| format!("`{text}` is not while-on, on-entry or never"))
+}
+
+/// Reads a label: `KEY=TEXT`.
+fn parse_label(text: &str) -> Result<(String, String), String> {
+    text.split_once('=')
+        .map(|(key, label)| (key.trim().to_owned(), label.trim().to_owned()))
+        .filter(|(key, _)| !key.is_empty())
+        .ok_or_else(|| format!("`{text}` is not KEY=TEXT"))
 }
 
 /// What `vaht rules` does.

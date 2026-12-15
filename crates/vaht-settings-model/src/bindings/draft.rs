@@ -1,6 +1,6 @@
 //! A binding being added or changed.
 
-use vaht_ipc::{Binding, BindingEdit, BindingTable};
+use vaht_ipc::{Binding, BindingEdit, BindingTable, KeyModePopup};
 
 use super::command::CommandDraft;
 use super::mouse::MouseChord;
@@ -32,6 +32,11 @@ pub struct BindingDraft {
     pub triggers: Vec<String>,
     /// What it does.
     pub command: CommandDraft,
+    /// What the popup of its key mode said when the draft was made; the
+    /// default for a binding that is not in a key mode.
+    pub popup: KeyModePopup,
+    /// What the popup says its key does, as typed.
+    pub label: String,
 }
 
 impl BindingDraft {
@@ -52,6 +57,8 @@ impl BindingDraft {
             is_bound: false,
             triggers: vec![trigger],
             command: CommandDraft::default(),
+            popup: KeyModePopup::default(),
+            label: String::new(),
         }
     }
 
@@ -68,7 +75,30 @@ impl BindingDraft {
                 .map(|trigger| trigger.trim().to_owned())
                 .collect(),
             command: CommandDraft::of(&binding.command),
+            popup: KeyModePopup::default(),
+            label: String::new(),
         }
+    }
+
+    /// Returns the draft with `popup` as what its key mode's popup says,
+    /// and the label that has for the key being changed.
+    #[must_use]
+    pub fn with_popup(mut self, popup: KeyModePopup) -> Self {
+        self.label = self
+            .original
+            .as_ref()
+            .and_then(|trigger| popup.labels.get(trigger))
+            .cloned()
+            .unwrap_or_default();
+        self.popup = popup;
+        self
+    }
+
+    /// Returns whether the popup has a label to give the key: it is in a
+    /// key mode, and is one key.
+    #[must_use]
+    pub fn has_label(&self) -> bool {
+        matches!(self.table, BindingTable::KeyMode(_)) && self.triggers.len() == 1
     }
 
     /// Returns a draft of a new binding doing what this one does.
@@ -76,6 +106,7 @@ impl BindingDraft {
     pub fn duplicated(&self) -> Self {
         Self {
             command: self.command.clone(),
+            popup: self.popup.clone(),
             ..Self::new(self.table.clone())
         }
     }
@@ -115,12 +146,42 @@ impl BindingDraft {
                     from: from.clone(),
                     to: trigger.clone(),
                 });
+        let popup = self.popup_edit(&trigger);
         let set = BindingEdit::Set {
             table: self.table.clone(),
             trigger,
             command,
         };
-        Ok(rename.into_iter().chain([set]).collect())
+        Ok(rename.into_iter().chain([set]).chain(popup).collect())
+    }
+
+    /// Returns the edit that gives the popup the label typed for the key
+    /// `trigger`, if that changes it.
+    fn popup_edit(&self, trigger: &str) -> Option<BindingEdit> {
+        let BindingTable::KeyMode(mode) = &self.table else {
+            return None;
+        };
+        if !self.has_label() {
+            return None;
+        }
+        // The label the old key had goes with it to its new name.
+        let mut before = self.popup.clone();
+        if let Some(original) = self.original.as_deref().filter(|from| *from != trigger)
+            && let Some(label) = before.labels.remove(original)
+        {
+            before.labels.insert(trigger.to_owned(), label);
+        }
+        let mut after = before.clone();
+        let label = self.label.trim();
+        if label.is_empty() {
+            after.labels.remove(trigger);
+        } else {
+            after.labels.insert(trigger.to_owned(), label.to_owned());
+        }
+        (after != before).then(|| BindingEdit::SetPopup {
+            mode: mode.clone(),
+            popup: after,
+        })
     }
 
     /// Returns the triggers as the file writes them.
@@ -191,6 +252,46 @@ mod tests {
                 trigger: "a|b".to_owned(),
                 command: json!("close"),
             }])
+        );
+    }
+
+    #[test]
+    fn a_key_modes_binding_gives_its_key_a_label_in_the_popup() {
+        let mode = BindingTable::KeyMode("power".to_owned());
+        let popup = KeyModePopup {
+            title: Some("Power".to_owned()),
+            ..KeyModePopup::default()
+        };
+        let mut draft = BindingDraft::of(mode.clone(), &binding("L")).with_popup(popup.clone());
+        assert_eq!(
+            draft.edits(&["L"]).expect("edits").len(),
+            1,
+            "no label, no change"
+        );
+        draft.label = " Lock the screen ".to_owned();
+        let edits = draft.edits(&["L"]).expect("edits");
+        let [
+            BindingEdit::Set { .. },
+            BindingEdit::SetPopup {
+                mode: of,
+                popup: said,
+            },
+        ] = edits.as_slice()
+        else {
+            panic!("a set, then the popup: {edits:?}");
+        };
+        assert_eq!(of, "power");
+        assert_eq!(said.title, popup.title, "the rest of the popup is kept");
+        assert_eq!(said.labels["L"], "Lock the screen");
+        // A new key's label is its own.
+        let mut added = BindingDraft::new(mode);
+        added.triggers = vec!["S".to_owned()];
+        added.command = CommandDraft::of(&json!("close"));
+        added.label = "Suspend".to_owned();
+        let edits = added.edits(&["L"]).expect("edits");
+        assert!(
+            matches!(edits.last(), Some(BindingEdit::SetPopup { .. })),
+            "{edits:?}"
         );
     }
 

@@ -90,6 +90,7 @@ impl Editor {
         // Enter in a one-line field applies, as in a form.
         let mut is_entered = !self.draft.is_switch() && self.triggers(ui, link);
         is_entered |= self.command(ui, link);
+        is_entered |= self.popup_label(ui);
         let mut asked = None;
         ui.horizontal(|ui| {
             if ui.button("Apply").clicked() || is_entered {
@@ -228,6 +229,27 @@ impl Editor {
         )
         .labelled_by(label.id);
         first.unwrap_or(button)
+    }
+
+    /// Draws the field for what the popup of the key mode says this key does;
+    /// returns whether Enter was pressed in it.
+    fn popup_label(&mut self, ui: &mut Ui) -> bool {
+        if !self.draft.has_label() {
+            return false;
+        }
+        let mut is_entered = false;
+        ui.horizontal(|ui| {
+            let label = ui.label("Popup label:");
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.draft.label)
+                        .hint_text("from what it does")
+                        .desired_width(FIELD_WIDTH),
+                )
+                .labelled_by(label.id);
+            is_entered = Self::is_entered(ui, &field);
+        });
+        is_entered
     }
 
     /// Draws the fields for what the binding does; returns whether Enter was

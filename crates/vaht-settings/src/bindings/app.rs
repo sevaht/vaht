@@ -2,7 +2,7 @@
 //! changed, and Save and Revert.
 
 use eframe::egui::{self, Ui};
-use vaht_ipc::{BindingEdit, BindingTable};
+use vaht_ipc::{BindingEdit, BindingTable, KeyModePopup, PopupShow};
 use vaht_settings_model::bindings::{
     BindingDraft, BindingsModel, Group, Tab, explanation, heading,
 };
@@ -16,6 +16,19 @@ const WINDOW_SIZE: [f32; 2] = [900.0, 700.0];
 
 /// How wide the search box is, in points: room for a few words.
 const SEARCH_WIDTH: f32 = 280.0;
+
+/// How wide the field for a popup's title is, in points.
+const POPUP_TITLE_WIDTH: f32 = 200.0;
+
+/// Returns what the choice of when a popup shows is called.
+const fn show_name(show: Option<PopupShow>) -> &'static str {
+    match show {
+        None => "Automatic",
+        Some(PopupShow::WhileOn) => "While the mode is on",
+        Some(PopupShow::OnEntry) => "A few seconds on entry",
+        Some(PopupShow::Never) => "Never",
+    }
+}
 
 /// The space between a list's columns, in points.
 const COLUMN_GAP: f32 = 24.0;
@@ -106,10 +119,11 @@ impl<L: Link> BindingsApp<L> {
             match update {
                 Update::Reading {
                     tables,
+                    popups,
                     is_changed,
                     problems,
                 } => {
-                    self.model.read(tables);
+                    self.model.read(tables, popups);
                     self.is_changed = is_changed;
                     self.problems = problems;
                     if self.status == Status::Loading {
@@ -155,7 +169,7 @@ impl<L: Link> BindingsApp<L> {
     /// Opens the editor on `draft`.
     fn edit(&mut self, draft: BindingDraft) {
         self.is_applying = false;
-        self.editor = Some(Editor::new(draft));
+        self.editor = Some(Editor::new(self.model.with_popup(draft)));
     }
 
     /// Closes on Ctrl+W, and goes to another tab on Ctrl+Tab and the like.
@@ -263,6 +277,9 @@ impl<L: Link> BindingsApp<L> {
                     Self::mode_buttons(ui, mode, &mut self.renaming, &mut edits);
                 }
             });
+            if let BindingTable::KeyMode(mode) = group.table {
+                Self::popup_fields(ui, mode, &self.model.popup(mode), &mut edits);
+            }
             if let BindingTable::Mouse(context) = group.table {
                 ui.weak(explanation(*context).1);
             }
@@ -329,6 +346,65 @@ impl<L: Link> BindingsApp<L> {
                     ui.end_row();
                 }
             });
+    }
+
+    /// Draws the fields for what the popup of the key mode `mode`, which
+    /// says `popup`, shows: its title and when it shows. A change is an edit.
+    fn popup_fields(ui: &mut Ui, mode: &str, popup: &KeyModePopup, edits: &mut Vec<BindingEdit>) {
+        ui.horizontal(|ui| {
+            // What is typed is kept between frames until the field is left.
+            let id = egui::Id::NULL.with(("popup title", mode));
+            let mut title: String = ui
+                .data_mut(|data| data.get_temp(id))
+                .unwrap_or_else(|| popup.title.clone().unwrap_or_default());
+            let label = ui.label("Popup title:");
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut title)
+                        .hint_text("from the mode's keys")
+                        .desired_width(POPUP_TITLE_WIDTH),
+                )
+                .labelled_by(label.id);
+            if field.has_focus() || field.changed() {
+                ui.data_mut(|data| data.insert_temp(id, title.clone()));
+            }
+            if field.lost_focus() {
+                ui.data_mut(|data| data.remove::<String>(id));
+                let title = title.trim();
+                let title = (!title.is_empty()).then(|| title.to_owned());
+                if title != popup.title {
+                    edits.push(BindingEdit::SetPopup {
+                        mode: mode.to_owned(),
+                        popup: KeyModePopup {
+                            title,
+                            ..popup.clone()
+                        },
+                    });
+                }
+            }
+            let mut show = popup.show;
+            egui::ComboBox::from_label("Show popup")
+                .selected_text(show_name(show))
+                .show_ui(ui, |ui| {
+                    for choice in [
+                        None,
+                        Some(PopupShow::WhileOn),
+                        Some(PopupShow::OnEntry),
+                        Some(PopupShow::Never),
+                    ] {
+                        ui.selectable_value(&mut show, choice, show_name(choice));
+                    }
+                });
+            if show != popup.show {
+                edits.push(BindingEdit::SetPopup {
+                    mode: mode.to_owned(),
+                    popup: KeyModePopup {
+                        show,
+                        ..popup.clone()
+                    },
+                });
+            }
+        });
     }
 
     /// Draws the buttons that rename and remove the key mode `mode`.

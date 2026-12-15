@@ -11,7 +11,7 @@
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
 //! whole of each list it subscribed to, at once and whenever it changes.
 
-use crate::WallpaperChoice;
+use crate::{KeyModePopup, WallpaperChoice};
 use std::collections::BTreeMap;
 
 use crate::rules::RuleEdit;
@@ -591,6 +591,10 @@ pub enum Reply {
         /// Each table: `[keys]`, then the key modes by name, then every mouse
         /// context.
         tables: Vec<BindingList>,
+        /// What each key mode's popup says, for the modes the file says
+        /// anything of.
+        #[serde(default)]
+        popups: BTreeMap<String, KeyModePopup>,
         /// Whether there is a `bindings.toml`; without one the bindings are
         /// vaht's built-in ones.
         has_file: bool,

@@ -32,6 +32,8 @@ pub enum Update {
     Reading {
         /// Every table.
         tables: Vec<BindingList>,
+        /// What each key mode's popup says.
+        popups: std::collections::BTreeMap<String, vaht_ipc::KeyModePopup>,
         /// Whether there are changes not written.
         is_changed: bool,
         /// What vaht could not use of its configuration files and left out.
@@ -135,11 +137,18 @@ impl VahtLink {
         let reply = client
             .request(&Request::BindingsRead {})
             .map_err(|error| error.to_string())?;
-        let Reply::Bindings { tables, state, .. } = reply else {
+        let Reply::Bindings {
+            tables,
+            popups,
+            state,
+            ..
+        } = reply
+        else {
             return Err(refusal(&reply));
         };
         Ok(Update::Reading {
             tables,
+            popups,
             is_changed: state == ConfigState::Changed,
             problems: problems(client)?,
         })

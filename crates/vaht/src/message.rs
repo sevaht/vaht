@@ -254,7 +254,7 @@ fn readable(reply: &Reply) -> String {
             let mut path = Vec::new();
             setting_lines(&mut text, value, &mut path, changed);
         }
-        Reply::Bindings { tables, .. } => binding_lines(&mut text, tables),
+        Reply::Bindings { tables, popups, .. } => binding_lines(&mut text, tables, popups),
         Reply::Rules { rules, .. } => {
             for (number, rule) in (1..).zip(rules) {
                 writeln!(text, "{number}\t{rule}").expect("writing to a String cannot fail");
@@ -283,8 +283,17 @@ fn readable(reply: &Reply) -> String {
 }
 
 /// Appends a line to `text` for each binding of `tables`: its table, trigger
-/// and command.
-fn binding_lines(text: &mut String, tables: &[vaht_ipc::BindingList]) {
+/// and command; then one for each of `popups`: the key mode and what its
+/// popup says.
+fn binding_lines(
+    text: &mut String,
+    tables: &[vaht_ipc::BindingList],
+    popups: &std::collections::BTreeMap<String, vaht_ipc::KeyModePopup>,
+) {
+    for (mode, popup) in popups {
+        let said = serde_json::to_string(popup).unwrap_or_default();
+        writeln!(text, "key-mode-popup\t{mode}\t{said}").expect("writing to a String cannot fail");
+    }
     for list in tables {
         for binding in &list.bindings {
             let command = binding

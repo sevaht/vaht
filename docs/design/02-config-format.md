@@ -776,7 +776,9 @@ lid-close = "exec swaylock"
   binds nothing; or `never`) and `labels`, a table of a bound key to what
   it does in words (an action's own phrase, or for `exec` the program's
   name, if absent). `vaht config check` rejects a popup of a mode the
-  file does not have and a label of a key the mode does not bind.
+  file does not have and a label of a key the mode does not bind. The Bindings window edits all of
+  this: a title and a choice of when to show under each mode, and a popup
+  label in the editor of each key.
 - `focus-direction <left|right|up|down>` focuses and raises the nearest
   shown window whose middle lies that way, within 45 degrees, from the
   focused one's (Fluxbox's `FocusLeft` and its kin). `mark-window <key>`
@@ -2006,8 +2008,11 @@ ask the running vaht and the dialogs use too.
 - **`vaht bindings`** reads and changes `bindings.toml` the same way: `list`
   (each binding's table, trigger and command), `set <table> <trigger>
   <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,
-  `remove-mode`, `rename-mode` and
-  `restore-built-in`. A table is named as the file heads it:
+  `remove-mode`, `rename-mode`,
+  `popup <mode> [--title <text>] [--show while-on|on-entry|never]
+  [--label KEY=TEXT]...` (which says what the mode's popup says, in place
+  of what it said, so none of them removes it; `list` prints each as a
+  `key-mode-popup` line) and `restore-built-in`. A table is named as the file heads it:
   `keys`, `key_modes.<mode>`, `mouse.<context>` or `switches` (whose
   triggers are the four flips, so none is renamed). Each change runs at once
   if vaht can run the whole configuration with it, and is refused with the

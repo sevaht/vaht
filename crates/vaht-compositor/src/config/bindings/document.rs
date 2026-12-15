@@ -1,8 +1,10 @@
 //! `bindings.toml` as a document to change: what [`BindingsDocument`] binds
 //! can be listed, edited and read, keeping the file's comments and layout.
 
+use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, TableLike};
-use vaht_ipc::{Binding, BindingEdit, BindingList, BindingTable, MouseContext};
+
+use vaht_ipc::{Binding, BindingEdit, BindingList, BindingTable, KeyModePopup, MouseContext};
 
 use super::Bindings;
 use crate::config::Config;
@@ -63,11 +65,17 @@ impl BindingsDocument {
                 trigger,
                 command,
             } => self.set(table, trigger, command),
-            BindingEdit::Remove { table, trigger } => self
-                .table_mut(&table.path())
-                .and_then(|bindings| bindings.remove(trigger))
-                .map(drop)
-                .ok_or_else(|| Self::not_bound(table, trigger)),
+            BindingEdit::Remove { table, trigger } => {
+                let removed = self
+                    .table_mut(&table.path())
+                    .and_then(|bindings| bindings.remove(trigger))
+                    .map(drop)
+                    .ok_or_else(|| Self::not_bound(table, trigger));
+                if let BindingTable::KeyMode(mode) = table {
+                    self.move_label(mode, trigger, None);
+                }
+                removed
+            }
             BindingEdit::Rename {
                 table: BindingTable::Switches,
                 ..
@@ -79,19 +87,30 @@ impl BindingsDocument {
                 Self::rename_key(bindings, from, to).map_err(|problem| match problem {
                     RenameProblem::Missing => Self::not_bound(table, from),
                     RenameProblem::Taken => format!("`{to}` is bound already in [{table}]"),
-                })
+                })?;
+                if let BindingTable::KeyMode(mode) = table {
+                    self.move_label(mode, from, Some(to));
+                }
+                Ok(())
             }
             BindingEdit::AddMode { mode } => self.add_mode(mode),
+            BindingEdit::SetPopup { mode, popup } => self.set_popup(mode, popup),
             BindingEdit::RestoreBuiltIn {} => {
                 let [file, ..] = Config::FILES;
                 *self = Self::parse(file.defaults)?;
                 Ok(())
             }
-            BindingEdit::RemoveMode { mode } => self
-                .table_mut(&["key_modes"])
-                .and_then(|modes| modes.remove(mode))
-                .map(drop)
-                .ok_or_else(|| Self::no_mode(mode)),
+            BindingEdit::RemoveMode { mode } => {
+                let removed = self
+                    .table_mut(&["key_modes"])
+                    .and_then(|modes| modes.remove(mode))
+                    .map(drop)
+                    .ok_or_else(|| Self::no_mode(mode));
+                if let Some(popups) = self.table_mut(&["key_mode_popups"]) {
+                    popups.remove(mode);
+                }
+                removed
+            }
             BindingEdit::RenameMode { from, to } => {
                 let modes = self
                     .headed_table_mut(&["key_modes"])
@@ -99,7 +118,16 @@ impl BindingsDocument {
                 Self::rename_key(modes, from, to).map_err(|problem| match problem {
                     RenameProblem::Missing => Self::no_mode(from),
                     RenameProblem::Taken => format!("there is a key mode `{to}` already"),
-                })
+                })?;
+                if let Some(popups) = self.headed_table_mut(&["key_mode_popups"]) {
+                    // A popup of the mode goes with it; if the new name has
+                    // one already, it is replaced.
+                    popups.remove(to);
+                    if Self::rename_key(popups, from, to).is_err() {
+                        popups.remove(from);
+                    }
+                }
+                Ok(())
             }
         }
     }
@@ -213,6 +241,66 @@ impl BindingsDocument {
         Ok(())
     }
 
+    /// Makes the popup of the key mode `mode` say `popup`, or removes it if
+    /// that says nothing.
+    fn set_popup(&mut self, mode: &str, popup: &KeyModePopup) -> Result<(), String> {
+        if self.table(&["key_modes", mode]).is_none() {
+            return Err(Self::no_mode(mode));
+        }
+        if *popup == KeyModePopup::default() {
+            if let Some(popups) = self.table_mut(&["key_mode_popups"]) {
+                popups.remove(mode);
+            }
+            return Ok(());
+        }
+        let text = toml::to_string(popup).map_err(|error| error.to_string())?;
+        let written: DocumentMut = text
+            .parse()
+            .map_err(|error: toml_edit::TomlError| error.message().to_owned())?;
+        let popups = self
+            .0
+            .entry("key_mode_popups")
+            .or_insert_with(|| {
+                let mut new = toml_edit::Table::new();
+                new.set_implicit(true);
+                Item::Table(new)
+            })
+            .as_table_mut()
+            .ok_or_else(|| "key_mode_popups is not a table".to_owned())?;
+        popups.insert(mode, Item::Table(written.as_table().clone()));
+        Ok(())
+    }
+
+    /// Follows a key of `mode` that was removed (`to` is none) or renamed:
+    /// the label the popup has for it goes, or is for the new key.
+    fn move_label(&mut self, mode: &str, from: &str, to: Option<&str>) {
+        let Some(labels) = self
+            .table_mut(&["key_mode_popups", mode])
+            .and_then(|popup| popup.get_mut("labels"))
+            .and_then(Item::as_table_like_mut)
+        else {
+            return;
+        };
+        if let Some(label) = labels.remove(from)
+            && let Some(to) = to
+        {
+            labels.insert(to, label);
+        }
+    }
+
+    /// Returns what each key mode's popup says.
+    pub(super) fn popups(&self) -> Result<BTreeMap<String, KeyModePopup>, String> {
+        let values = self.values()?;
+        values
+            .get("key_mode_popups")
+            .cloned()
+            .map_or(Ok(BTreeMap::new()), |popups| {
+                popups
+                    .try_into()
+                    .map_err(|error: toml::de::Error| error.message().to_owned())
+            })
+    }
+
     /// Names the entry `from` of `table` `to`, where it is.
     fn rename_key(table: &mut toml_edit::Table, from: &str, to: &str) -> Result<(), RenameProblem> {
         if !table.contains_key(from) {
@@ -262,6 +350,8 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
+    use vaht_ipc::PopupShow;
+
     use super::*;
 
     /// A small file with comments.
@@ -290,6 +380,94 @@ mod tests {
     fn a_new_command_keeps_the_comment_beside_the_old_one() {
         let written = edited(&[set("keys", "Super+T", json!("exec foot"))]).expect("edited");
         assert_eq!(written, FILE.replace("exec kitty", "exec foot"));
+    }
+
+    /// A popup saying a title and a label.
+    fn popup() -> KeyModePopup {
+        KeyModePopup {
+            title: Some("Move".to_owned()),
+            show: Some(PopupShow::OnEntry),
+            labels: [("Left".to_owned(), "Nudge left".to_owned())].into(),
+        }
+    }
+
+    #[test]
+    fn a_popup_is_written_read_back_and_removed_with_its_mode() {
+        let set_popup = BindingEdit::SetPopup {
+            mode: "moving".to_owned(),
+            popup: popup(),
+        };
+        let written = edited(std::slice::from_ref(&set_popup)).expect("edited");
+        assert!(written.contains("[key_mode_popups.moving]"), "{written}");
+        let mut document = BindingsDocument::parse(&written).expect("TOML");
+        assert_eq!(document.popups().expect("read")["moving"], popup());
+        assert!(document.bindings().is_ok(), "the file is still valid");
+        document
+            .apply(&BindingEdit::RenameMode {
+                from: "moving".to_owned(),
+                to: "nudging".to_owned(),
+            })
+            .expect("renamed");
+        assert_eq!(document.popups().expect("read")["nudging"], popup());
+        assert!(document.bindings().is_ok(), "the popup went with its mode");
+        document
+            .apply(&BindingEdit::RemoveMode {
+                mode: "nudging".to_owned(),
+            })
+            .expect("removed");
+        assert!(document.popups().expect("read").is_empty());
+        assert!(document.bindings().is_ok());
+    }
+
+    #[test]
+    fn a_label_follows_its_key_when_renamed_and_goes_when_it_is_removed() {
+        let mut document = BindingsDocument::parse(FILE).expect("TOML");
+        document
+            .apply(&BindingEdit::SetPopup {
+                mode: "moving".to_owned(),
+                popup: popup(),
+            })
+            .expect("set");
+        document
+            .apply(&BindingEdit::Rename {
+                table: BindingTable::KeyMode("moving".to_owned()),
+                from: "Left".to_owned(),
+                to: "H".to_owned(),
+            })
+            .expect("renamed");
+        assert!(
+            document.popups().expect("read")["moving"]
+                .labels
+                .contains_key("H")
+        );
+        assert!(document.bindings().is_ok());
+        document
+            .apply(&BindingEdit::Remove {
+                table: BindingTable::KeyMode("moving".to_owned()),
+                trigger: "H".to_owned(),
+            })
+            .expect("removed");
+        assert!(document.popups().expect("read")["moving"].labels.is_empty());
+        assert!(document.bindings().is_ok());
+    }
+
+    #[test]
+    fn a_popup_that_says_nothing_is_removed_and_one_of_no_mode_is_refused() {
+        let mut document = BindingsDocument::parse(FILE).expect("TOML");
+        let say = |popup| BindingEdit::SetPopup {
+            mode: "moving".to_owned(),
+            popup,
+        };
+        document.apply(&say(popup())).expect("set");
+        document
+            .apply(&say(KeyModePopup::default()))
+            .expect("cleared");
+        assert!(document.popups().expect("read").is_empty());
+        let refused = document.apply(&BindingEdit::SetPopup {
+            mode: "nothing".to_owned(),
+            popup: popup(),
+        });
+        assert!(refused.is_err());
     }
 
     #[test]

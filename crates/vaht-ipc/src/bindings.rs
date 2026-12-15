@@ -280,6 +280,14 @@ pub enum BindingEdit {
         /// Its name.
         mode: String,
     },
+    /// Says what a key mode's popup says, in place of what it said; one
+    /// that says nothing removes it.
+    SetPopup {
+        /// The key mode.
+        mode: String,
+        /// What the popup says.
+        popup: KeyModePopup,
+    },
     /// Puts vaht's built-in bindings in place of every one.
     RestoreBuiltIn {},
     /// Renames a key mode. The commands naming it are left as they are.

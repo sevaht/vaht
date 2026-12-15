@@ -10,7 +10,9 @@ mod command;
 mod draft;
 mod mouse;
 
-use vaht_ipc::{Binding, BindingList, BindingTable, MouseContext, SwitchFlip};
+use std::collections::BTreeMap;
+
+use vaht_ipc::{Binding, BindingList, BindingTable, KeyModePopup, MouseContext, SwitchFlip};
 
 pub use command::{CommandDraft, Repeat};
 pub use draft::{BindingDraft, DraftProblem};
@@ -89,15 +91,19 @@ pub struct Group<'model> {
 pub struct BindingsModel {
     /// Every table.
     tables: Vec<BindingList>,
+    /// What each key mode's popup says, for the modes the file says anything
+    /// of.
+    popups: BTreeMap<String, KeyModePopup>,
     /// The words searched for.
     search: String,
 }
 
 impl BindingsModel {
-    /// Takes the tables vaht said. Every switch is listed, one that does
-    /// nothing with a `null` command.
-    pub fn read(&mut self, tables: Vec<BindingList>) {
+    /// Takes the tables and popups vaht said. Every switch is listed, one
+    /// that does nothing with a `null` command.
+    pub fn read(&mut self, tables: Vec<BindingList>, popups: BTreeMap<String, KeyModePopup>) {
         self.tables = tables;
+        self.popups = popups;
         for list in &mut self.tables {
             if list.table != BindingTable::Switches {
                 continue;
@@ -161,6 +167,25 @@ impl BindingsModel {
             .flat_map(|list| &list.bindings)
             .map(|binding| binding.trigger.as_str())
             .collect()
+    }
+
+    /// Returns what the popup of the key mode `mode` says.
+    #[must_use]
+    pub fn popup(&self, mode: &str) -> KeyModePopup {
+        self.popups.get(mode).cloned().unwrap_or_default()
+    }
+
+    /// Returns `draft` knowing what the popup of its key mode says, so that
+    /// it can edit the binding's label; any other draft is as it was.
+    #[must_use]
+    pub fn with_popup(&self, draft: BindingDraft) -> BindingDraft {
+        match &draft.table {
+            BindingTable::KeyMode(mode) => {
+                let popup = self.popup(mode);
+                draft.with_popup(popup)
+            }
+            BindingTable::Keys | BindingTable::Mouse(_) | BindingTable::Switches => draft,
+        }
     }
 
     /// Returns the key modes' names.
@@ -251,19 +276,22 @@ mod tests {
             command,
         };
         let mut model = BindingsModel::default();
-        model.read(vec![
-            BindingList {
-                table: BindingTable::Keys,
-                bindings: vec![
-                    binding("Super+T", json!("exec kitty")),
-                    binding("Alt+F4", json!("close")),
-                ],
-            },
-            BindingList {
-                table: BindingTable::Mouse(MouseContext::Desktop),
-                bindings: vec![binding("Right", json!("root-menu"))],
-            },
-        ]);
+        model.read(
+            vec![
+                BindingList {
+                    table: BindingTable::Keys,
+                    bindings: vec![
+                        binding("Super+T", json!("exec kitty")),
+                        binding("Alt+F4", json!("close")),
+                    ],
+                },
+                BindingList {
+                    table: BindingTable::Mouse(MouseContext::Desktop),
+                    bindings: vec![binding("Right", json!("root-menu"))],
+                },
+            ],
+            BTreeMap::default(),
+        );
         model
     }
 
@@ -287,13 +315,16 @@ mod tests {
     #[test]
     fn every_switch_is_listed_bound_or_not() {
         let mut model = BindingsModel::default();
-        model.read(vec![BindingList {
-            table: BindingTable::Switches,
-            bindings: vec![Binding {
-                trigger: "lid-open".to_owned(),
-                command: json!("reload"),
+        model.read(
+            vec![BindingList {
+                table: BindingTable::Switches,
+                bindings: vec![Binding {
+                    trigger: "lid-open".to_owned(),
+                    command: json!("reload"),
+                }],
             }],
-        }]);
+            BTreeMap::default(),
+        );
         let rows: Vec<(&str, String)> = model
             .groups(Tab::Switches)
             .into_iter()

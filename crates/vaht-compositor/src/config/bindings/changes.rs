@@ -38,6 +38,14 @@ impl BindingChanges {
         self.document(directory)?.tables()
     }
 
+    /// Returns what each key mode's popup says, with the changes made.
+    pub(crate) fn popups(
+        &self,
+        directory: &Path,
+    ) -> Result<std::collections::BTreeMap<String, vaht_ipc::KeyModePopup>, String> {
+        self.document(directory)?.popups()
+    }
+
     /// Returns no changes if these leave the file in `directory` saying what
     /// it says, else these.
     pub(crate) fn without_changes_back(self, directory: &Path) -> Self {

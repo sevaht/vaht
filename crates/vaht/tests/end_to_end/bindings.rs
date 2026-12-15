@@ -248,6 +248,7 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
         tables,
         has_file,
         state,
+        ..
     } = ask(Request::BindingsRead {})
     else {
         panic!("not the bindings");
@@ -500,4 +501,48 @@ fn a_mode_that_passes_keys_on_shows_its_popup_a_moment() {
         !later.differs_within(&before, popup_area(&later)),
         "it is gone a few seconds later"
     );
+}
+
+#[test]
+fn a_popup_set_with_the_command_line_is_listed_and_written_when_saved() {
+    let file = "[keys]\n\"Super+P\" = \"key-mode power\"\n\n[key_modes.power]\nL = \"exec true\"\n";
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("bindings.toml", file)]);
+    let logs = tempfile::tempdir().expect("a temporary directory");
+    let run = |arguments: &[&str]| {
+        let output = std::process::Command::new(EXECUTABLE)
+            .args(arguments)
+            .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
+            .env("VAHT_LOG_DIRECTORY", logs.path())
+            .env("VAHT_JOURNALD", "off")
+            .output()
+            .expect("runs");
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    run(&[
+        "bindings",
+        "popup",
+        "power",
+        "--title",
+        "Power",
+        "--show",
+        "on-entry",
+        "--label",
+        "L=Lock the screen",
+    ]);
+    let listed = run(&["bindings", "list"]);
+    assert!(
+        listed.contains("key-mode-popup\tpower\t")
+            && listed.contains("Lock the screen")
+            && listed.contains("on-entry"),
+        "{listed}"
+    );
+    run(&["config", "save"]);
+    let written =
+        std::fs::read_to_string(vaht.config_directory().join("bindings.toml")).expect("read");
+    assert!(written.contains("[key_mode_popups.power]"), "{written}");
+    assert!(written.contains("title = \"Power\""), "{written}");
+    // No flags removes it.
+    run(&["bindings", "popup", "power"]);
+    assert!(!run(&["bindings", "list"]).contains("key-mode-popup"));
 }

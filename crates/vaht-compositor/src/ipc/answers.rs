@@ -238,9 +238,13 @@ impl Compositor {
         let directory = self.config_state.source.directory();
         let changes = &self.config_state.changes.bindings;
         let [bindings_file, ..] = Config::FILES;
-        match changes.tables(directory) {
-            Ok(tables) => Reply::Bindings {
+        match changes
+            .tables(directory)
+            .and_then(|tables| Ok((tables, changes.popups(directory)?)))
+        {
+            Ok((tables, popups)) => Reply::Bindings {
                 tables,
+                popups,
                 has_file: bindings_file.path(directory).exists(),
                 state: if changes.is_empty() {
                     ConfigState::Clean

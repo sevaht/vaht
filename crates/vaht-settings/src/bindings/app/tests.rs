@@ -71,6 +71,7 @@ fn reading(is_changed: bool) -> Update {
                 bindings: Vec::new(),
             },
         ],
+        popups: std::collections::BTreeMap::default(),
         is_changed,
         problems: Vec::new(),
     }
@@ -217,6 +218,101 @@ fn a_key_mode_is_added_by_name() {
             mode: "resize".to_owned()
         }]
     );
+}
+
+/// Returns a window that has read a key mode `power` with one key, whose
+/// popup is titled "Power".
+fn window_with_a_mode() -> (BindingsApp<FakeLink>, FakeLink) {
+    let link = FakeLink::default();
+    let Update::Reading {
+        mut tables,
+        is_changed,
+        problems,
+        ..
+    } = reading(false)
+    else {
+        unreachable!("a reading");
+    };
+    tables.push(BindingList {
+        table: BindingTable::KeyMode("power".to_owned()),
+        bindings: vec![Binding {
+            trigger: "L".to_owned(),
+            command: json!("exec loginctl lock-session"),
+        }],
+    });
+    link.tell(Update::Reading {
+        tables,
+        popups: [(
+            "power".to_owned(),
+            KeyModePopup {
+                title: Some("Power".to_owned()),
+                ..KeyModePopup::default()
+            },
+        )]
+        .into(),
+        is_changed,
+        problems,
+    });
+    (BindingsApp::new(link.clone()), link)
+}
+
+#[test]
+fn a_key_modes_popup_title_is_changed_where_the_mode_is_listed() {
+    let (mut app, link) = window_with_a_mode();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Key modes");
+    retype(&mut harness, "Popup title:", "Shut down");
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(
+        link.edits(),
+        [BindingEdit::SetPopup {
+            mode: "power".to_owned(),
+            popup: KeyModePopup {
+                title: Some("Shut down".to_owned()),
+                ..KeyModePopup::default()
+            },
+        }]
+    );
+}
+
+#[test]
+fn when_a_popup_shows_is_chosen_from_a_list() {
+    let (mut app, link) = window_with_a_mode();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Key modes");
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Show popup")
+        .click();
+    harness.run();
+    click(&mut harness, "Never");
+    assert_eq!(
+        link.edits(),
+        [BindingEdit::SetPopup {
+            mode: "power".to_owned(),
+            popup: KeyModePopup {
+                title: Some("Power".to_owned()),
+                show: Some(PopupShow::Never),
+                ..KeyModePopup::default()
+            },
+        }]
+    );
+}
+
+#[test]
+fn a_keys_popup_label_is_typed_with_the_binding() {
+    let (mut app, link) = window_with_a_mode();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Key modes");
+    click(&mut harness, "L");
+    retype(&mut harness, "Popup label:", "Lock the screen");
+    click(&mut harness, "Apply");
+    let edits = link.edits();
+    let Some(BindingEdit::SetPopup { popup, .. }) = edits.last() else {
+        panic!("the popup is set last: {edits:?}");
+    };
+    assert_eq!(popup.labels["L"], "Lock the screen");
+    assert_eq!(popup.title.as_deref(), Some("Power"));
 }
 
 #[test]
