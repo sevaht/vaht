@@ -18,8 +18,7 @@ pub struct DialogPalette {
     pub text: Color,
     /// Text that matters less, such as a line of help.
     pub weak_text: Color,
-    /// Labels and what is typed in controls: a step weaker than `text`, which
-    /// headings and the control being used have.
+    /// Labels: a step weaker than `text`, which headings and controls have.
     pub body_text: Color,
     /// Behind what is selected.
     pub accent: Color,

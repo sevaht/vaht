@@ -21,7 +21,7 @@ const LESSER_CONTRAST: f32 = 4.5;
 /// made to read.
 const WEAK_TEXT: f32 = 0.45;
 /// How far from the background towards the text body text is, before it is
-/// made to read: a step weaker than the text of headings.
+/// made to read: a step weaker than the text of headings and controls.
 const BODY_TEXT: f32 = 0.6;
 /// The steps tried between a color and white or black.
 const STEPS: u8 = 20;

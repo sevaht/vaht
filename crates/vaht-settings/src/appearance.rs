@@ -129,12 +129,12 @@ fn visuals_of(palette: &DialogPalette) -> Visuals {
     visuals.selection.bg_fill = color(palette.accent);
     visuals.selection.stroke = Stroke::new(1.0, color(palette.on_accent));
     let widgets = &mut visuals.widgets;
-    // Headings (`strong`) take the active control's text, so that is the
-    // strongest; labels and what is typed take the body's.
+    // Only labels take the body's text. Headings (`strong`) take the active
+    // control's, and every control, at rest or not, has the full text.
     let body = color(palette.body_text);
     for (widget, [fill, outline], ink) in [
         (&mut widgets.noninteractive, SHADING.still, body),
-        (&mut widgets.inactive, SHADING.resting, body),
+        (&mut widgets.inactive, SHADING.resting, text),
         (&mut widgets.hovered, SHADING.hovered, text),
         (&mut widgets.active, SHADING.active, text),
         (&mut widgets.open, SHADING.open, text),
