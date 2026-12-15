@@ -19,10 +19,10 @@ const TEXT_CONTRAST: f32 = 7.0;
 const LESSER_CONTRAST: f32 = 4.5;
 /// How far from the background towards the text weaker text is, before it is
 /// made to read.
-const WEAK_TEXT: f32 = 0.7;
+const WEAK_TEXT: f32 = 0.45;
 /// How far from the background towards the text body text is, before it is
 /// made to read: a step weaker than the text of headings.
-const BODY_TEXT: f32 = 0.75;
+const BODY_TEXT: f32 = 0.6;
 /// The steps tried between a color and white or black.
 const STEPS: u8 = 20;
 
@@ -39,7 +39,11 @@ impl Style {
             is_dark: contrast(Color::WHITE, background) > contrast(Color::BLACK, background),
             background,
             text,
-            body_text: readable(mix(background, text, BODY_TEXT), background, TEXT_CONTRAST),
+            body_text: readable(
+                mix(background, text, BODY_TEXT),
+                background,
+                LESSER_CONTRAST,
+            ),
             weak_text: readable(
                 mix(background, text, WEAK_TEXT),
                 background,
