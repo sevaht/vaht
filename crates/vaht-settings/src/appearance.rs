@@ -129,17 +129,20 @@ fn visuals_of(palette: &DialogPalette) -> Visuals {
     visuals.selection.bg_fill = color(palette.accent);
     visuals.selection.stroke = Stroke::new(1.0, color(palette.on_accent));
     let widgets = &mut visuals.widgets;
-    for (widget, [fill, outline]) in [
-        (&mut widgets.noninteractive, SHADING.still),
-        (&mut widgets.inactive, SHADING.resting),
-        (&mut widgets.hovered, SHADING.hovered),
-        (&mut widgets.active, SHADING.active),
-        (&mut widgets.open, SHADING.open),
+    // Headings (`strong`) take the active control's text, so that is the
+    // strongest; labels and what is typed take the body's.
+    let body = color(palette.body_text);
+    for (widget, [fill, outline], ink) in [
+        (&mut widgets.noninteractive, SHADING.still, body),
+        (&mut widgets.inactive, SHADING.resting, body),
+        (&mut widgets.hovered, SHADING.hovered, text),
+        (&mut widgets.active, SHADING.active, text),
+        (&mut widgets.open, SHADING.open, text),
     ] {
         widget.bg_fill = shade(fill);
         widget.weak_bg_fill = shade(fill);
         widget.bg_stroke.color = shade(outline);
-        widget.fg_stroke.color = text;
+        widget.fg_stroke.color = ink;
     }
     visuals
 }
@@ -154,6 +157,7 @@ mod tests {
             is_dark: true,
             background: Color::rgb(10, 20, 30),
             text: Color::rgb(240, 240, 240),
+            body_text: Color::rgb(200, 200, 200),
             weak_text: Color::rgb(150, 150, 150),
             accent: Color::rgb(40, 80, 120),
             on_accent: Color::WHITE,

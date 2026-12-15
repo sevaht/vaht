@@ -20,6 +20,9 @@ const LESSER_CONTRAST: f32 = 4.5;
 /// How far from the background towards the text weaker text is, before it is
 /// made to read.
 const WEAK_TEXT: f32 = 0.7;
+/// How far from the background towards the text body text is, before it is
+/// made to read: a step weaker than the text of headings.
+const BODY_TEXT: f32 = 0.75;
 /// The steps tried between a color and white or black.
 const STEPS: u8 = 20;
 
@@ -36,6 +39,7 @@ impl Style {
             is_dark: contrast(Color::WHITE, background) > contrast(Color::BLACK, background),
             background,
             text,
+            body_text: readable(mix(background, text, BODY_TEXT), background, TEXT_CONTRAST),
             weak_text: readable(
                 mix(background, text, WEAK_TEXT),
                 background,
@@ -151,8 +155,21 @@ mod tests {
                 || palette.text == Color::BLACK
         );
         assert!(contrast(palette.weak_text, palette.background) >= LESSER_CONTRAST);
+        assert!(contrast(palette.body_text, palette.background) >= LESSER_CONTRAST);
+        assert!(
+            contrast(palette.body_text, palette.background)
+                <= contrast(palette.text, palette.background)
+        );
         assert!(contrast(palette.on_accent, palette.accent) >= LESSER_CONTRAST);
         assert!(contrast(palette.link, palette.background) >= LESSER_CONTRAST);
+    }
+
+    #[test]
+    fn headings_are_stronger_than_body_text_which_is_stronger_than_weak_text() {
+        let palette = palette_of("#101010", "#ffffff", "#335577");
+        let strength = |color| contrast(color, palette.background);
+        assert!(strength(palette.text) > strength(palette.body_text));
+        assert!(strength(palette.body_text) > strength(palette.weak_text));
     }
 
     #[test]

@@ -14,10 +14,13 @@ pub struct DialogPalette {
     pub is_dark: bool,
     /// Behind everything.
     pub background: Color,
-    /// Text.
+    /// The strongest text: headings, and a control being used.
     pub text: Color,
     /// Text that matters less, such as a line of help.
     pub weak_text: Color,
+    /// Labels and what is typed in controls: a step weaker than `text`, which
+    /// headings and the control being used have.
+    pub body_text: Color,
     /// Behind what is selected.
     pub accent: Color,
     /// Text on the accent.
