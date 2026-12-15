@@ -13,6 +13,7 @@ mod connected_output;
 use self::connected_output::ConnectedOutput;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use smithay::backend::allocator::format::FormatSet;
 use smithay::backend::allocator::gbm::GbmAllocator;
@@ -44,6 +45,7 @@ use crate::color::ImageDescription;
 use crate::config::{HdrRequest, OutputMode, OutputSettings};
 use crate::event_source::EventSource;
 use crate::gamma::GammaRamps;
+use crate::log_fields;
 use crate::outputs::{Outputs, OwnedIdentity};
 use crate::presentation::{self, FrameShown, PresentationTicket, PresentationTickets};
 use crate::render::{DrawnOutput, OutputKey};
@@ -709,7 +711,26 @@ impl GpuDevice {
         let is_probing = std::env::var_os("VAHT_PROBE_RESTORE_STATE").is_some();
         if !self.quirks.restores_state_at_exit && !is_probing {
             tracing::debug!(node = %self.node, "not putting the display state back: the driver refuses it");
+            self.blank_outputs();
             self.manager.pause();
+        }
+    }
+
+    /// Turns every output off, one at a time, with how long each took logged.
+    ///
+    /// Where the driver refuses the display state back, the kernel restores
+    /// the console as the last holder of the device closes it, and there that
+    /// has waited on flips the driver never finished (`upstream.md`, issue 4).
+    /// Outputs already off leave it nothing to wait on.
+    fn blank_outputs(&mut self) {
+        for connected_output in self.connected.values_mut() {
+            let started = Instant::now();
+            connected_output.set_powered(false);
+            tracing::info!(
+                output = connected_output.output.name(),
+                took_milliseconds = log_fields::milliseconds(started.elapsed()),
+                "turned the output off before letting go of the GPU"
+            );
         }
     }
 

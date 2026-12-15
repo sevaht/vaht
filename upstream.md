@@ -284,6 +284,14 @@ frame on its way to land (`Compositor::land_frames`). Whether that avoids the
 timeouts is **not yet known**: the warning above now means a flip did not
 finish within 500 ms either.
 
+Since the Dec 14 stall it also turns every output off itself first (smithay's
+`DrmCompositor::clear`, a blocking commit that sets the output inactive and
+disables its planes), logging how long each took, then pauses the device. The
+idea is that the kernel's console restore at close then has no active output to
+wait for. Whether it does is **not yet known**: the next exit log shows
+`turned the output off before letting go of the GPU` for each output with its
+time, which says whether the wait moved into those commits.
+
 **To gather next time.** Does it need a client capturing, or an output in an
 HDMI 2.0 mode? Does it still happen with vaht's wait? The exit log says
 `a frame is still on its way to an output as vaht lets go of it` if a flip
