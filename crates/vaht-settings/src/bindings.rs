@@ -9,5 +9,6 @@
 pub mod app;
 mod editor;
 pub mod link;
+mod template_window;
 
 pub use app::BindingsApp;

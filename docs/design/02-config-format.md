@@ -778,7 +778,12 @@ lid-close = "exec swaylock"
   name, if absent). `vaht config check` rejects a popup of a mode the
   file does not have and a label of a key the mode does not bind. The Bindings window edits all of
   this: a title and a choice of when to show under each mode, and a popup
-  label in the editor of each key.
+  label in the editor of each key. "Add from a
+  template…" on its Key modes tab adds a ready-made key mode in one step:
+  Move window, Resize window, Power, Launcher, Screenshot, Volume and
+  brightness, or Passthrough (every shortcut off until the same key). The
+  window shows its keys, commands and popup labels to change before adding,
+  with a key to start it; a name that is taken gets `-2`.
 - `focus-direction <left|right|up|down>` focuses and raises the nearest
   shown window whose middle lies that way, within 45 degrees, from the
   focused one's (Fluxbox's `FocusLeft` and its kin). `mark-window <key>`

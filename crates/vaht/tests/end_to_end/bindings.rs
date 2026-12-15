@@ -546,3 +546,49 @@ fn a_popup_set_with_the_command_line_is_listed_and_written_when_saved() {
     run(&["bindings", "popup", "power"]);
     assert!(!run(&["bindings", "list"]).contains("key-mode-popup"));
 }
+
+#[test]
+fn every_key_mode_template_is_added_in_one_request_and_makes_a_valid_file() {
+    use vaht_settings_model::bindings::{TEMPLATES, TemplateDraft};
+
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("bindings.toml", "[keys]\n\"Super+T\" = \"exec true\"\n")],
+    );
+    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    for template in &TEMPLATES {
+        let edits = TemplateDraft::of(template, &[])
+            .edits(&[], &["Super+T"])
+            .expect("a template makes edits");
+        let reply = client
+            .request(&Request::BindingsEdit { edits })
+            .expect("a reply");
+        assert_eq!(reply, Reply::Done {}, "{}", template.name);
+    }
+    assert_eq!(
+        client.request(&Request::ConfigSave {}).expect("a reply"),
+        Reply::Done {}
+    );
+    let logs = tempfile::tempdir().expect("a temporary directory");
+    let checked = std::process::Command::new(EXECUTABLE)
+        .args(["config", "check", "--config-directory"])
+        .arg(vaht.config_directory())
+        .env("VAHT_LOG_DIRECTORY", logs.path())
+        .env("VAHT_JOURNALD", "off")
+        .output()
+        .expect("runs");
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    let written =
+        std::fs::read_to_string(vaht.config_directory().join("bindings.toml")).expect("read");
+    for template in &TEMPLATES {
+        assert!(
+            written.contains(&format!("[key_modes.{}]", template.mode)) || template.keys.is_empty(),
+            "{}: {written}",
+            template.name
+        );
+    }
+}

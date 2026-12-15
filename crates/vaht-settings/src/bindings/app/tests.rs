@@ -316,6 +316,65 @@ fn a_keys_popup_label_is_typed_with_the_binding() {
 }
 
 #[test]
+fn a_template_is_picked_and_added_in_one_request_and_the_window_closes_when_vaht_has_it() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Key modes");
+    click(&mut harness, "Add from a template…");
+    click(&mut harness, "Power");
+    click(&mut harness, "Add");
+    let edits = link.edits();
+    assert!(
+        matches!(edits.first(), Some(BindingEdit::AddMode { mode }) if mode == "power"),
+        "{edits:?}"
+    );
+    assert!(
+        matches!(
+            edits.last(),
+            Some(BindingEdit::Set { table: BindingTable::Keys, trigger, .. }) if trigger == "Super+End"
+        ),
+        "{edits:?}"
+    );
+    link.tell(Update::Edited);
+    harness.run();
+    assert!(
+        harness.query_by_label("Add").is_none(),
+        "the window is closed"
+    );
+}
+
+#[test]
+fn a_template_whose_name_is_taken_is_suggested_another_and_a_refusal_is_shown() {
+    let (mut app, link) = window_with_a_mode();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Key modes");
+    click(&mut harness, "Add from a template…");
+    click(&mut harness, "Power");
+    click(&mut harness, "Add");
+    let edits = link.edits();
+    assert!(
+        matches!(edits.first(), Some(BindingEdit::AddMode { mode }) if mode == "power-2"),
+        "{edits:?}"
+    );
+    link.tell(Update::Refused("`Super+End` cannot be".to_owned()));
+    harness.run();
+    harness.get_by_label("`Super+End` cannot be");
+    harness.get_by_label("Add");
+}
+
+#[test]
+fn a_template_that_is_not_picked_cannot_be_added_and_cancel_closes_it() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Key modes");
+    click(&mut harness, "Add from a template…");
+    click(&mut harness, "Add");
+    assert_eq!(link.edits(), []);
+    click(&mut harness, "Cancel");
+    assert!(harness.query_by_label("Cancel").is_none());
+}
+
+#[test]
 fn a_switch_is_given_a_command_and_has_no_trigger_to_type() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);

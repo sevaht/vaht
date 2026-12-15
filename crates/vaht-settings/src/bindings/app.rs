@@ -9,6 +9,7 @@ use vaht_settings_model::bindings::{
 
 use super::editor::{Asked, Editor};
 use super::link::{Command, Link, Update, VahtLink};
+use super::template_window::{Asked as TemplateAsked, TemplateWindow};
 use crate::editing::{BarAction, Status, actions_bar, confirm_restore};
 
 /// The size the window opens at, in points: a list and the fields under it.
@@ -56,6 +57,8 @@ pub struct BindingsApp<L: Link> {
     new_mode: String,
     /// The key mode being renamed, and the name being typed.
     renaming: Option<(String, String)>,
+    /// The window that adds a key mode from a template.
+    templates: TemplateWindow,
     /// How things are with vaht.
     status: Status,
     /// What vaht could not use of its configuration files and left out.
@@ -108,6 +111,7 @@ impl<L: Link> BindingsApp<L> {
             is_restoring: false,
             new_mode: String::new(),
             renaming: None,
+            templates: TemplateWindow::default(),
             status: Status::Loading,
             problems: Vec::new(),
         }
@@ -132,12 +136,15 @@ impl<L: Link> BindingsApp<L> {
                 }
                 Update::Edited => {
                     self.status = Status::Ready;
+                    self.templates.edited();
                     if std::mem::take(&mut self.is_applying) {
                         self.editor = None;
                     }
                 }
                 Update::Refused(message) => {
-                    if std::mem::take(&mut self.is_applying)
+                    if self.templates.refused(&message) {
+                        // It says why itself.
+                    } else if std::mem::take(&mut self.is_applying)
                         && let Some(editor) = &mut self.editor
                     {
                         editor.problem = Some(message);
@@ -146,7 +153,9 @@ impl<L: Link> BindingsApp<L> {
                     }
                 }
                 Update::Recorded(name) => {
-                    if let Some(editor) = &mut self.editor {
+                    if self.templates.is_recording() {
+                        self.templates.recorded(name);
+                    } else if let Some(editor) = &mut self.editor {
                         editor.recorded(name);
                     }
                 }
@@ -460,7 +469,26 @@ impl<L: Link> BindingsApp<L> {
                 edits.push(BindingEdit::AddMode { mode });
                 self.new_mode.clear();
             }
+            ui.separator();
+            if ui.button("Add from a template…").clicked() {
+                self.templates.open();
+            }
         });
+    }
+
+    /// Draws the template window over this one, and does what it asks.
+    fn template_window(&mut self, ui: &Ui) {
+        let modes = self.model.modes();
+        let bound = self.model.triggers(&BindingTable::Keys);
+        match self.templates.show(ui, (&modes, &bound), &self.link) {
+            Some(TemplateAsked::Add(edits)) => {
+                self.templates.sent();
+                self.status = Status::Ready;
+                self.link.send(Command::Edit(edits));
+            }
+            Some(TemplateAsked::Close) => self.templates.close(),
+            None => {}
+        }
     }
 
     /// Asks, over the whole window, whether to restore the built-in
@@ -504,6 +532,7 @@ impl<L: Link> BindingsApp<L> {
                     self.list(ui);
                 });
         });
+        self.template_window(ui);
         self.ask_to_restore(ui);
     }
 }

@@ -9,6 +9,7 @@
 mod command;
 mod draft;
 mod mouse;
+mod templates;
 
 use std::collections::BTreeMap;
 
@@ -17,6 +18,9 @@ use vaht_ipc::{Binding, BindingList, BindingTable, KeyModePopup, MouseContext, S
 pub use command::{CommandDraft, Repeat};
 pub use draft::{BindingDraft, DraftProblem};
 pub use mouse::{Gesture, MouseChord};
+pub use templates::{
+    KeyDraft, KeyKind, TEMPLATES, Template, TemplateDraft, TemplateKey, TemplateProblem,
+};
 
 /// A page of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
