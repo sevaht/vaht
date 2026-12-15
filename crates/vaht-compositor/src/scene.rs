@@ -741,7 +741,7 @@ impl<'state> Scene<'state> {
                         })
                         .map(SceneItem::Blur),
                 );
-                items.extend(self.drawn.backdrop.piece_element(window.id(), scale));
+                items.extend(self.drawn.backdrop.piece_elements(window.id(), scale));
             }
             if window.has_frame() {
                 let geometry = window.frame_geometry();

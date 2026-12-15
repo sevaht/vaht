@@ -417,7 +417,8 @@ elements from top to bottom:
 5. layer-shell top layer, then the taskbar
 6. windows by `Stack`, top-down; each contributes popups, surface, frame
    strips and borders. A pseudo-transparent window also contributes a
-   wallpaper crop beneath its surface that hides the windows below it.
+   wallpaper crop for each output it is over, beneath its surface, that hides
+   the windows below it.
 7. layer-shell bottom layer
 8. wallpaper, then layer-shell background
 

@@ -72,6 +72,42 @@ fn start_with(settings: &str, outputs: &str) -> (HeadlessVaht, TestClient) {
 }
 
 #[test]
+fn a_pseudo_transparent_window_across_outputs_shows_the_wallpaper_on_each() {
+    /// How much of the window is left of the second output.
+    const ON_FIRST: u32 = 100;
+    /// Where the windows' frames begin, from the top.
+    const TOP: u32 = 100;
+    let rule = format!(
+        "[[rule]]\nmatch = {{ app_id = \"vaht.test\" }}\n\
+         position = {{ anchor = \"top-left\", offset = [{}, {TOP}] }}\n\
+         pseudo_transparent = true\n",
+        FIRST_WIDTH - ON_FIRST
+    );
+    let picture = solid_png(16, SKY);
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        OUTPUTS,
+        &[
+            (
+                "settings.toml",
+                b"[wallpaper]\nimage = \"sky.png\"\nfit = \"tile\"\n",
+            ),
+            ("rules.toml", rule.as_bytes()),
+            ("sky.png", &picture),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    // Two at the same place: the clear one has the other below it.
+    client.open_windows(2);
+    client.clear_window(1);
+    let y = TOP + 100;
+    let first = client.screenshot_of("HEADLESS-1");
+    assert_eq!(first.rgb(FIRST_WIDTH - ON_FIRST / 2, y), SKY, "the first");
+    let second = client.screenshot_of("HEADLESS-2");
+    assert_eq!(second.rgb(ON_FIRST / 2, y), SKY, "the second");
+}
+
+#[test]
 fn every_output_has_a_taskbar_unless_settings_say_otherwise() {
     let (_vaht, mut client) = start_with("", "");
     for connector in ["HEADLESS-1", "HEADLESS-2"] {

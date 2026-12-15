@@ -8,10 +8,10 @@
 //! compositor's [`Mailbox`], so a big picture never holds the compositor up,
 //! and what showed before shows until its replacement is there. Paintings are
 //! kept, so switching workspaces paints nothing again. A window a rule makes
-//! pseudo-transparent gets its own copy of the piece under its content, drawn
-//! beneath its surface and over the windows below, so where it is translucent
-//! only the wallpaper shows (fluxland's `pseudo_transparency.c`, as a render
-//! pass). Each piece is its own buffer: the renderer tracks damage by buffer,
+//! pseudo-transparent gets its own copy of the piece under its content on
+//! each output it is over, drawn beneath its surface and over the windows
+//! below, so where it is translucent only the wallpaper shows (fluxland's
+//! `pseudo_transparency.c`, as a render pass). Each piece is its own buffer: the renderer tracks damage by buffer,
 //! so one buffer drawn twice in a frame would confuse it. A piece is copied
 //! again only when its window's area or the wallpaper changes.
 
@@ -57,8 +57,9 @@ pub(crate) struct Backdrop {
     paintings: Vec<Painting>,
     /// Counts paintings, so pieces know when theirs is stale.
     generation: u64,
-    /// Each pseudo-transparent window's piece.
-    pieces: HashMap<WindowId, Piece>,
+    /// Each pseudo-transparent window's pieces, one for each output its
+    /// content is over.
+    pieces: HashMap<WindowId, Vec<Piece>>,
 }
 
 /// A wallpaper painted for one output.
@@ -113,9 +114,11 @@ pub(crate) struct Painted {
     version: u64,
 }
 
-/// The wallpaper under one pseudo-transparent window.
+/// The wallpaper under one pseudo-transparent window on one output.
 #[derive(Debug)]
 struct Piece {
+    /// The output's area, in global coordinates.
+    output: Rectangle<i32, Logical>,
     /// Where it is, in global coordinates: the window's content, within
     /// the output.
     area: Rectangle<i32, Logical>,
@@ -125,6 +128,46 @@ struct Piece {
     copies: u64,
     /// The pixels, as the renderer takes them.
     texture: PanelTexture,
+}
+
+impl Piece {
+    /// Returns a piece of `output`'s wallpaper at `area`, not copied yet.
+    fn new(output: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Self {
+        Self {
+            output,
+            area,
+            generation: 0,
+            copies: 0,
+            texture: PanelTexture::new(),
+        }
+    }
+
+    /// Copies `area` out of `painting`, unless it holds that already.
+    fn copy(&mut self, painting: &Painting, area: Rectangle<i32, Logical>) {
+        if self.area == area && self.generation == painting.generation {
+            return;
+        }
+        let within = area.loc - painting.area.loc;
+        // Each edge is scaled, so pieces meet as the pixels do.
+        let edge =
+            |logical: i32| i32::try_from(Backdrop::scaled(logical, painting.scale)).unwrap_or(0);
+        let (left, top) = (edge(within.x), edge(within.y));
+        let (right, bottom) = (edge(within.x + area.size.w), edge(within.y + area.size.h));
+        let Some(rect) = tiny_skia::IntRect::from_xywh(
+            left,
+            top,
+            u32::try_from(right - left).unwrap_or(0),
+            u32::try_from(bottom - top).unwrap_or(0),
+        ) else {
+            return;
+        };
+        if let Some(copy) = painting.pixels.clone_rect(rect) {
+            self.area = area;
+            self.generation = painting.generation;
+            self.copies += 1;
+            self.texture.upload_sized(&copy, area.size, self.copies);
+        }
+    }
 }
 
 impl Backdrop {
@@ -285,7 +328,7 @@ impl Backdrop {
             if !window.is_pseudo_transparent() || !window.shows_content() {
                 continue;
             }
-            self.cut_piece(window);
+            self.cut_pieces(window);
         }
     }
 
@@ -418,44 +461,27 @@ impl Backdrop {
         pixels
     }
 
-    /// Copies the piece of wallpaper under `window`'s content, from the
-    /// output showing most of it, unless its piece is up to date.
-    fn cut_piece(&mut self, window: &Window) {
+    /// Copies the wallpaper under `window`'s content, a piece from each
+    /// output it is over, keeping the pieces that are up to date.
+    fn cut_pieces(&mut self, window: &Window) {
         let content = window.content_area();
-        let under = Self::shown_in(&self.paintings)
-            .filter_map(|painting| Some((painting, painting.area.intersection(content)?)))
-            .max_by_key(|(_, area)| area.size.w * area.size.h);
-        let Some((painting, area)) = under else {
-            self.pieces.remove(&window.id());
-            return;
-        };
-        let piece = self.pieces.entry(window.id()).or_insert_with(|| Piece {
-            area,
-            generation: 0,
-            copies: 0,
-            texture: PanelTexture::new(),
-        });
-        if piece.area == area && piece.generation == painting.generation {
-            return;
-        }
-        let within = area.loc - painting.area.loc;
-        // Each edge is scaled, so pieces meet as the pixels do.
-        let edge = |logical: i32| i32::try_from(Self::scaled(logical, painting.scale)).unwrap_or(0);
-        let (left, top) = (edge(within.x), edge(within.y));
-        let (right, bottom) = (edge(within.x + area.size.w), edge(within.y + area.size.h));
-        let Some(rect) = tiny_skia::IntRect::from_xywh(
-            left,
-            top,
-            u32::try_from(right - left).unwrap_or(0),
-            u32::try_from(bottom - top).unwrap_or(0),
-        ) else {
-            return;
-        };
-        if let Some(copy) = painting.pixels.clone_rect(rect) {
-            piece.area = area;
-            piece.generation = painting.generation;
-            piece.copies += 1;
-            piece.texture.upload_sized(&copy, area.size, piece.copies);
+        let mut old = self.pieces.remove(&window.id()).unwrap_or_default();
+        let pieces: Vec<Piece> = Self::shown_in(&self.paintings)
+            .filter_map(|painting| {
+                let area = painting.area.intersection(content)?;
+                let mut piece = old
+                    .iter()
+                    .position(|piece| piece.output == painting.area)
+                    .map_or_else(
+                        || Piece::new(painting.area, area),
+                        |index| old.swap_remove(index),
+                    );
+                piece.copy(painting, area);
+                Some(piece)
+            })
+            .collect();
+        if !pieces.is_empty() {
+            self.pieces.insert(window.id(), pieces);
         }
     }
 
@@ -511,11 +537,18 @@ impl Backdrop {
         paintings.iter().filter(|painting| painting.is_shown)
     }
 
-    /// Returns the element that draws the wallpaper under `window`, if it
+    /// Returns the elements that draw the wallpaper under `window`, if it
     /// is pseudo-transparent and the wallpaper is painted.
-    pub(crate) fn piece_element(&self, window: WindowId, scale: Scale<f64>) -> Option<SceneItem> {
-        let piece = self.pieces.get(&window)?;
-        piece.texture.item(piece.area.loc, scale, 1.0)
+    pub(crate) fn piece_elements(
+        &self,
+        window: WindowId,
+        scale: Scale<f64>,
+    ) -> impl Iterator<Item = SceneItem> {
+        self.pieces
+            .get(&window)
+            .into_iter()
+            .flatten()
+            .filter_map(move |piece| piece.texture.item(piece.area.loc, scale, 1.0))
     }
 
     /// Reads the image at `path`; none, with a warning, if it cannot be read.
