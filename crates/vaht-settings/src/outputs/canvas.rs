@@ -14,6 +14,17 @@ const CORNER_RADIUS: f32 = 4.0;
 /// How far outside an output the ring of its focus is drawn, in points.
 const FOCUS_GAP: f32 = 3.0;
 
+/// How thick the ring of the selected output is, in points.
+const SELECTED_WIDTH: f32 = 3.0;
+
+/// How far from the accent towards the strongest text the selected output's
+/// ring is: some styles' accents are too dim to be seen as they are.
+const SELECTED_LIFT: f32 = 0.55;
+
+/// How much an output is darkened while another is selected, as the alpha of
+/// black over it.
+const PASSED_OVER_SHADE: u8 = 150;
+
 /// How tall the picture is, in points.
 const HEIGHT: f32 = 260.0;
 
@@ -113,6 +124,28 @@ pub(super) enum Gesture {
     Select(String),
     /// Dragged an output, which makes the outputs this.
     Arrange(Arrangement),
+}
+
+/// How an output is marked, given which is selected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    /// It is the one selected.
+    Selected,
+    /// Another is selected.
+    PassedOver,
+    /// None is selected.
+    Unmarked,
+}
+
+impl Mark {
+    /// Returns the mark of the output on `connector` while `selected` is.
+    fn of(connector: &str, selected: Option<&str>) -> Self {
+        match selected {
+            Some(selected) if selected == connector => Self::Selected,
+            Some(_) => Self::PassedOver,
+            None => Self::Unmarked,
+        }
+    }
 }
 
 /// How the layout's logical pixels become points on screen.
@@ -288,7 +321,7 @@ impl Canvas {
                 }
             }
             let face = faces.get(connector).copied();
-            Self::paint(ui, rect, output, face, selected == Some(connector));
+            Self::paint(ui, rect, output, face, Mark::of(connector, selected));
             if response.has_focus() {
                 let ring = ui.visuals().widgets.active.bg_stroke;
                 ui.painter().rect_stroke(
@@ -304,7 +337,7 @@ impl Canvas {
 
     /// Paints `output` over `rect`, its wallpaper as `face` says while it is
     /// on.
-    fn paint(ui: &Ui, rect: Rect, output: &ArrangedOutput, face: Option<Face>, is_selected: bool) {
+    fn paint(ui: &Ui, rect: Rect, output: &ArrangedOutput, face: Option<Face>, mark: Mark) {
         let visuals = ui.visuals();
         let painter = ui.painter();
         let is_on = output.setup.is_enabled;
@@ -329,10 +362,16 @@ impl Canvas {
             }
             None => {}
         }
-        let stroke = if is_selected {
-            Stroke::new(3.0, visuals.selection.bg_fill)
+        if mark == Mark::PassedOver && is_on {
+            let shade = Color32::from_black_alpha(PASSED_OVER_SHADE);
+            painter.rect_filled(rect, CORNER_RADIUS, shade);
+        }
+        let stroke = if mark == Mark::Selected {
+            let accent = visuals.selection.bg_fill;
+            let ring = accent.lerp_to_gamma(visuals.strong_text_color(), SELECTED_LIFT);
+            Stroke::new(SELECTED_WIDTH, ring)
         } else {
-            Stroke::new(1.0, visuals.widgets.noninteractive.fg_stroke.color)
+            Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color)
         };
         if face.is_some_and(|face| face.is_missing) {
             let corners = [
@@ -433,5 +472,17 @@ impl Canvas {
             }
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_selected_output_is_marked_and_the_others_passed_over() {
+        assert_eq!(Mark::of("DP-1", Some("DP-1")), Mark::Selected);
+        assert_eq!(Mark::of("DP-2", Some("DP-1")), Mark::PassedOver);
+        assert_eq!(Mark::of("DP-2", None), Mark::Unmarked);
     }
 }
