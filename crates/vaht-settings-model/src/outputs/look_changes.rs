@@ -45,6 +45,20 @@ fn path(scope: &Scope, rest: &[&str]) -> ConfigPath {
 #[must_use]
 pub fn edits(scope: &Scope, change: &LookChange) -> Vec<ConfigEdit> {
     match change {
+        // For every output, what is unsaid is the default style (and
+        // `dialog_colors`' default below), so choosing it takes the key out:
+        // it is then no change from a profile that never said it, rather
+        // than a saved line that repeats the default.
+        LookChange::Style(style) if scope.is_everywhere() && style == LookChoice::DEFAULT_STYLE => {
+            vec![
+                ConfigEdit::Unset {
+                    path: path(scope, &["style"]),
+                },
+                ConfigEdit::Unset {
+                    path: path(scope, &["style_options"]),
+                },
+            ]
+        }
         LookChange::Style(style) => vec![
             ConfigEdit::Set {
                 path: path(scope, &["style"]),
@@ -67,6 +81,13 @@ pub fn edits(scope: &Scope, change: &LookChange) -> Vec<ConfigEdit> {
         LookChange::ResetOptions => vec![ConfigEdit::Unset {
             path: path(scope, &["style_options"]),
         }],
+        LookChange::DialogColors(Some(colors))
+            if scope.is_everywhere() && *colors == DialogColors::default() =>
+        {
+            vec![ConfigEdit::Unset {
+                path: path(scope, &["dialog_colors"]),
+            }]
+        }
         LookChange::DialogColors(Some(colors)) => vec![ConfigEdit::Set {
             path: path(scope, &["dialog_colors"]),
             value: serde_json::to_value(colors).expect("a choice is a word"),
@@ -317,6 +338,37 @@ mod tests {
             path: ConfigPath::parse("wallpaper.image").expect("a key"),
         };
         assert!(apply(&Look::default(), &[edit]).is_err());
+    }
+
+    #[test]
+    fn choosing_the_default_style_for_every_output_leaves_the_look_as_it_was() {
+        let before = Look::default();
+        let everywhere = Scope::default();
+        let other = LookChange::Style("dark".to_owned());
+        let chosen = apply(&before, &edits(&everywhere, &other)).expect("applies");
+        assert_ne!(chosen, before);
+        let default = LookChange::Style(LookChoice::DEFAULT_STYLE.to_owned());
+        let back = apply(&chosen, &edits(&everywhere, &default)).expect("applies");
+        assert_eq!(back, before);
+    }
+
+    #[test]
+    fn choosing_the_default_dialog_colors_for_every_output_leaves_the_look_as_it_was() {
+        let before = Look::default();
+        let everywhere = Scope::default();
+        let dark = LookChange::DialogColors(Some(DialogColors::Dark));
+        let chosen = apply(&before, &edits(&everywhere, &dark)).expect("applies");
+        assert_ne!(chosen, before);
+        let default = LookChange::DialogColors(Some(DialogColors::default()));
+        let back = apply(&chosen, &edits(&everywhere, &default)).expect("applies");
+        assert_eq!(back, before);
+        // An output's own look keeps the choice, which is then its own.
+        let dp2 = Scope::output("DP-2");
+        let own = apply(&before, &edits(&dp2, &default)).expect("applies");
+        assert_eq!(
+            own.outputs["DP-2"].dialog_colors,
+            Some(DialogColors::default())
+        );
     }
 
     #[test]

@@ -76,6 +76,33 @@ fn the_colors_of_vahts_windows_are_chosen_with_the_look() {
 }
 
 #[test]
+fn choosing_the_colors_the_window_started_with_again_leaves_nothing_to_save() {
+    let mut reading = reading(&json!({}));
+    let written: Look = serde_json::from_value(json!({ "style": "dark" })).expect("a look");
+    for profile in &mut reading.profiles {
+        profile.fields.look = Some(written.clone());
+    }
+    let (mut app, _link) = window_of(reading);
+    app.tab = Tab::Style;
+    let mut harness = harness_of(&mut app);
+    choose(&mut harness, "single");
+    pick(
+        &mut harness,
+        Column::Default,
+        "Dialog colors (egui):",
+        "Dark",
+    );
+    harness.get_by_label("Not saved: style");
+    pick(
+        &mut harness,
+        Column::Default,
+        "Dialog colors (egui):",
+        "Match style",
+    );
+    assert!(harness.query_by_label("Not saved: style").is_none());
+}
+
+#[test]
 fn a_styles_options_are_asked_for_once_and_a_choice_of_one_is_sent() {
     let (mut app, link) = window_on_tab();
     let mut harness = harness_of(&mut app);
