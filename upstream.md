@@ -267,6 +267,17 @@ HDMI-A-1 newly at 4096×2160 60 Hz in HDMI 2.0 mode. An exit that morning with
 a frame on its way to DP-2 too took 445 ms, so a pending flip is not enough
 by itself.
 
+**Dec 14, 23:52:05 (driver 620.85.02, kernel 6.18.67-lts).** The same, 19.7 s:
+`let go of the outputs and the GPU took_milliseconds=19664`, with nothing
+logged between smithay's `Dropping device: /dev/dri/card1` and the end. The
+kernel log has `Flip event timeout on head 0, 1, 2, 0, 1, 2`, 3 s apart
+(23:52:09 to 23:52:25), then two `__nv_drm_handle_flip_event` warnings as the
+late events arrived. vaht logged no `a frame is still on its way` warning, so
+every frame had landed within its wait. Three outputs were driven (DP-2 and
+HDMI-A-1 at 1920x1080 60 Hz, eDP-1 at 2560x1600), no HDMI 2.0 mode, and no
+capture was running (kitty and the Output settings window were open). So an
+output in HDMI 2.0 mode and a client capturing are not needed.
+
 **What vaht does.** At exit, before letting go, it tells the render thread to
 draw nothing more, waits for it to say so, then waits up to 500 ms for every
 frame on its way to land (`Compositor::land_frames`). Whether that avoids the
