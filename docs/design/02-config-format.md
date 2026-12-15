@@ -2023,12 +2023,17 @@ ask the running vaht and the dialogs use too.
   what it does. Alt+Up and Alt+Down move a rule. "Window Rules..." in a
   window's menu (`add-window-rule`) starts a new rule for its application.
   It is a client of `vaht rules`' requests; vaht checks every change.
-- **vaht's mako appearance** (soft dark, rounded, a larger title, icons to
-  32 pixels; brightness shades the box) is installed and removed by a button
-  at the top of the Global settings window, shown where mako is installed. It
-  writes `vaht.conf` in the user's mako directory and one `include` line at
-  the top of mako's config, whose own settings, below it, win. It names no
-  icon, and does not follow vaht's style.
+- **vaht's notification appearance** (soft dark, rounded, a larger title,
+  icons to 32 pixels) is installed and removed by a button at the top of the
+  Global settings window, one for each of dunst and mako that is installed. It
+  names no icon, and does not follow vaht's style.
+  - dunst: `dunstrc.d/00-vaht.conf` in the user's dunst directory, over their
+    `dunstrc` and under their later drop-ins; with no `dunstrc` of their own,
+    one is made as a link to the system's, as dunst reads drop-ins only beside
+    the `dunstrc` it uses.
+  - mako (where brightness shades the box): `vaht.conf` in the user's mako
+    directory and one `include` line at the top of mako's config, whose own
+    settings, below it, win.
 - **`vaht-settings`** is the Global settings window (`vaht run global-settings`, the
   `global-settings` command, the root menu's *Global Settings*, or `vaht-settings` from a
   launcher). It is a separate program (egui, Wayland only) and a client of

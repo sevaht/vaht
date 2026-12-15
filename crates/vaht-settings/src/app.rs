@@ -16,8 +16,8 @@ use vaht_settings_model::{Form, Section, Setting, SettingKind, SettingsEditor};
 use crate::brightness::BrightnessControl;
 use crate::controls::{Drafts, SettingView};
 use crate::link::{Command, Link, Update, VahtLink};
-use crate::mako::MakoAppearance;
-use crate::mako_panel::MakoPanel;
+use crate::notification_appearance::NotificationDaemon;
+use crate::notification_panel::NotificationPanel;
 
 /// The size the Global settings window opens at, in points: wide enough for a page
 /// of settings.
@@ -67,8 +67,8 @@ pub struct SettingsApp<L: Link> {
     names: HashMap<String, Vec<String>>,
     /// The backlit screen's brightness.
     brightness: BrightnessControl,
-    /// vaht's appearance for mako.
-    mako: MakoPanel,
+    /// vaht's appearance for the notification daemons installed.
+    notifications: NotificationPanel,
 }
 
 impl SettingsApp<VahtLink> {
@@ -97,7 +97,8 @@ impl SettingsApp<VahtLink> {
                     .map_err(|error| format!("vaht cannot be reached: {error}"))?;
                 link.send(Command::Reload);
                 let mut window = Self::new(link);
-                window.mako = MakoPanel::new(MakoAppearance::from_environment());
+                window.notifications =
+                    NotificationPanel::new(NotificationDaemon::from_environment());
                 Ok(Box::new(window))
             }),
         )
@@ -119,7 +120,7 @@ impl<L: Link> SettingsApp<L> {
             problems: Vec::new(),
             names: HashMap::new(),
             brightness: BrightnessControl::default(),
-            mako: MakoPanel::default(),
+            notifications: NotificationPanel::default(),
         }
     }
 
@@ -463,7 +464,8 @@ impl<L: Link> SettingsApp<L> {
                     if let Some(percent) = self.brightness.show(ui, &self.search) {
                         self.link.send(Command::SetBrightness(percent));
                     }
-                    self.mako.show(ui, &self.search, MakoAppearance::reload);
+                    self.notifications
+                        .show(ui, &self.search, NotificationDaemon::reload);
                     let root = editor.form().root().clone();
                     self.section(ui, editor, &root, &mut edits);
                 });
