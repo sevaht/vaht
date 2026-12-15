@@ -33,7 +33,7 @@ pub enum Command {
     /// Go back from what was tried.
     Revert,
     /// Change the profiles.
-    Edit(ProfileEdit),
+    Edit(Box<ProfileEdit>),
     /// Make the sink of this name the one that sounds.
     UseSink(String),
     /// Change the settings in place: the look, the wallpapers or the
@@ -209,7 +209,7 @@ impl VahtLink {
             }),
             Command::Keep => Some(Request::KeepOutputs {}),
             Command::Revert => Some(Request::RevertOutputs {}),
-            Command::Edit(edit) => Some(Request::EditProfiles { edit }),
+            Command::Edit(edit) => Some(Request::EditProfiles { edit: *edit }),
             Command::UseSink(name) => {
                 return Pactl
                     .set_default_sink(&name)

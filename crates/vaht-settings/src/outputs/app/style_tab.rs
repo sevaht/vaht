@@ -63,7 +63,7 @@ impl<L: Link> OutputsApp<L> {
             ui.add_enabled_ui(state == ColumnState::Own, |ui| {
                 changes.extend(self.style_list(ui, &shown));
                 let is_every_output = *scope == Scope::default();
-                changes.extend(Self::dialog_colors_list(ui, &shown, is_every_output));
+                changes.extend(self.dialog_colors_list(ui, &shown, is_every_output));
                 changes.extend(self.options_list(ui, &shown));
             });
             for change in changes {
@@ -124,10 +124,27 @@ impl<L: Link> OutputsApp<L> {
         picked.map(LookChange::Style)
     }
 
+    /// Returns the palettes of the default style, which vaht's windows may be
+    /// colored by; none until vaht says, which it is asked to the first time.
+    fn palette_names(&mut self) -> Vec<String> {
+        let style = LookChoice::DEFAULT_STYLE;
+        let (options, is_to_ask) = self.style_options.wanted(style);
+        let names = options
+            .and_then(|known| known.as_ref().ok())
+            .and_then(|options| options.iter().find(|option| option.name == "palette"))
+            .map(|option| option.choices.clone())
+            .unwrap_or_default();
+        if is_to_ask {
+            self.link.send(Command::StyleOptions(style.to_owned()));
+        }
+        names
+    }
+
     /// Draws the list of what colors vaht's own windows, `shown` saying
     /// which is chosen, and returns the change if another is. Every output's
     /// own choice (`is_every_output`) has no other to match.
     fn dialog_colors_list(
+        &mut self,
         ui: &mut Ui,
         shown: &LookChoice,
         is_every_output: bool,
@@ -136,26 +153,35 @@ impl<L: Link> OutputsApp<L> {
         const MATCH_DEFAULT: &str = "Match default";
         // Unsaid, every output's is by the style; so that is what it shows.
         let now = if is_every_output {
-            Some(shown.dialog_colors.unwrap_or_default())
+            Some(shown.dialog_colors.clone().unwrap_or_default())
         } else {
-            shown.dialog_colors
+            shown.dialog_colors.clone()
         };
-        let title =
-            |colors: Option<DialogColors>| colors.map_or(MATCH_DEFAULT, DialogColors::title);
-        let offered = (!is_every_output)
+        let title = |colors: &Option<DialogColors>| {
+            colors
+                .as_ref()
+                .map_or_else(|| MATCH_DEFAULT.to_owned(), DialogColors::title)
+        };
+        let offered: Vec<Option<DialogColors>> = (!is_every_output)
             .then_some(None)
             .into_iter()
-            .chain(DialogColors::ALL.map(Some));
+            .chain(DialogColors::WORDS.map(Some))
+            .chain(
+                self.palette_names()
+                    .into_iter()
+                    .map(|name| Some(DialogColors::Palette(name.into()))),
+            )
+            .collect();
         let mut picked = None;
         ui.horizontal(|ui| {
             let label = ui.label("Dialog colors (egui):");
             ListItems::drop_down(
                 ui,
-                egui::ComboBox::from_id_salt("dialog-colors").selected_text(title(now)),
+                egui::ComboBox::from_id_salt("dialog-colors").selected_text(title(&now)),
                 |ui, items| {
                     for colors in offered {
-                        if items.entry(ui, colors == now, title(colors)).clicked() && colors != now
-                        {
+                        let is_now = colors == now;
+                        if items.entry(ui, is_now, title(&colors)).clicked() && !is_now {
                             picked = Some(LookChange::DialogColors(colors));
                         }
                     }

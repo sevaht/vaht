@@ -203,7 +203,10 @@ fn a_profile_not_in_use_keeps_its_interface_changes_until_it_is_saved() {
     harness.get_by_label("Save to \"single\"").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
+    let Some(Command::Edit(edit)) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let ProfileEdit::Save { fields, .. } = &**edit else {
         panic!("a save: {sent:?}");
     };
     assert_eq!(

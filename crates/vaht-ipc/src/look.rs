@@ -66,7 +66,7 @@ impl OutputLook {
         has_one.then(|| LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
-            dialog_colors: self.dialog_colors,
+            dialog_colors: self.dialog_colors.clone(),
         })
     }
 }
@@ -121,7 +121,7 @@ impl Look {
         LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
-            dialog_colors: self.dialog_colors,
+            dialog_colors: self.dialog_colors.clone(),
         }
     }
 
@@ -136,7 +136,7 @@ impl Look {
         let (_, shown) = self.shown_on(connector, workspace);
         shown
             .dialog_colors
-            .or(self.dialog_colors)
+            .or_else(|| self.dialog_colors.clone())
             .unwrap_or_default()
     }
 

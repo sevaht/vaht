@@ -172,6 +172,7 @@ impl SettingChange {
             change(
                 "dialog_colors",
                 look.dialog_colors
+                    .as_ref()
                     .and_then(|colors| table(toml::Value::try_from(colors))),
             ),
             change(

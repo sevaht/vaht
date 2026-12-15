@@ -103,6 +103,36 @@ fn choosing_the_colors_the_window_started_with_again_leaves_nothing_to_save() {
 }
 
 #[test]
+fn the_default_styles_palettes_are_offered_for_the_colors_of_vahts_windows() {
+    let (mut app, link) = window_on_tab();
+    link.to_tell.borrow_mut().push_back(Update::StyleOptions(
+        "default".to_owned(),
+        Ok(vec![StyleOptionChoice {
+            name: "palette".to_owned(),
+            label: Some("Palette".to_owned()),
+            default: "graphite".to_owned(),
+            chosen: "graphite".to_owned(),
+            choices: vec!["graphite".to_owned(), "crimson".to_owned()],
+            ..size_option()
+        }]),
+    ));
+    let mut harness = harness_of(&mut app);
+    pick(
+        &mut harness,
+        Column::Default,
+        "Dialog colors (egui):",
+        "Palette: crimson",
+    );
+    assert_eq!(
+        edits_sent(&link),
+        [ConfigEdit::Set {
+            path: key("dialog_colors"),
+            value: json!("palette:crimson"),
+        }]
+    );
+}
+
+#[test]
 fn a_styles_options_are_asked_for_once_and_a_choice_of_one_is_sent() {
     let (mut app, link) = window_on_tab();
     let mut harness = harness_of(&mut app);
@@ -192,7 +222,10 @@ fn a_profile_not_in_use_keeps_its_style_changes_until_it_is_saved() {
     harness.get_by_label("Save to \"single\"").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
+    let Some(Command::Edit(edit)) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let ProfileEdit::Save { fields, .. } = &**edit else {
         panic!("a save: {sent:?}");
     };
     let style = fields.look.as_ref().and_then(|look| look.style.as_deref());

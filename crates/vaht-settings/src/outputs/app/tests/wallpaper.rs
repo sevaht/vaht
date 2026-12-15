@@ -209,13 +209,14 @@ fn a_profile_not_in_use_keeps_its_wallpaper_changes_until_it_is_saved() {
     harness.get_by_label("Save to \"single\"").click();
     harness.run();
     let sent = link.sent.borrow();
-    let [
-        Command::Edit(ProfileEdit::Save {
-            name,
-            fields,
-            layout,
-        }),
-    ] = sent.as_slice()
+    let [Command::Edit(edit)] = sent.as_slice() else {
+        panic!("one save: {sent:?}");
+    };
+    let ProfileEdit::Save {
+        name,
+        fields,
+        layout,
+    } = &**edit
     else {
         panic!("one save: {sent:?}");
     };

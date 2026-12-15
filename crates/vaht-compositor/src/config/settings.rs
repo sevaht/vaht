@@ -58,8 +58,9 @@ pub(crate) struct Settings {
     pub(crate) style_options: BTreeMap<String, String>,
     /// What vaht's own windows (egui's) are colored by: the style shown
     /// where the window is (`match_style`, the default), egui's own `dark`
-    /// or `light` as `[session] color_scheme` says (`match_system`), or one
-    /// of the two whatever it says.
+    /// or `light` as `[session] color_scheme` says (`match_system`), one of
+    /// the two whatever it says, or a palette of the default style
+    /// (`palette:crimson`).
     pub(crate) dialog_colors: Option<DialogColors>,
     /// The workspaces with a style and options of their own, by number:
     /// `[workspace_styles.2]`.
@@ -117,7 +118,7 @@ impl Settings {
         Look {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
-            dialog_colors: self.dialog_colors,
+            dialog_colors: self.dialog_colors.clone(),
             workspace_styles: self.workspace_styles.clone(),
             outputs: self.outputs.clone(),
         }

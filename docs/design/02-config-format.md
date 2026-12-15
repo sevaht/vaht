@@ -1664,7 +1664,10 @@ keeps while it is there.
 colors vaht's own windows (egui's). `match_style`, the default, takes a few
 colors from the style shown where the window is, each made to read on what it
 is drawn on; `match_system` is egui's own `dark` or `light` as `[session]
-color_scheme` says; `dark` and `light` are those whatever it says. A
+color_scheme` says; `dark` and `light` are those whatever it says;
+`palette:<name>` (`palette:crimson`) takes the colors of that palette of the
+default style, whatever style is shown, so a window may be colored apart from
+the look. A palette with no such file is the style shown, and is logged. A
 workspace's or output's look that says nothing of it has every output's. An
 open window follows changes.
 

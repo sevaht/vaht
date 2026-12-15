@@ -838,3 +838,52 @@ fn a_window_is_told_the_styles_colors_unless_the_settings_say_otherwise() {
     set("dialog_colors", "dark");
     assert_eq!(told(), DialogAppearance::Dark);
 }
+
+#[test]
+fn a_window_may_be_colored_by_a_palette_whatever_the_style_shown() {
+    // The files are the project's own: the installed ones would be read
+    // otherwise.
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "styles/default.toml",
+                include_str!("../../../../data/styles/default.toml"),
+            ),
+            (
+                "options/palette/crimson.toml",
+                include_str!("../../../../data/options/palette/crimson.toml"),
+            ),
+        ],
+    );
+    let mut events = Client::connect(&vaht.ipc_socket()).expect("connects");
+    events
+        .subscribe(vec![EventKind::DialogAppearance])
+        .expect("subscribed");
+    let mut told = || loop {
+        if let Event::DialogAppearance { appearance } = events.next_event().expect("an event") {
+            return appearance;
+        }
+    };
+    let set = |value: &str| {
+        let arguments = ["config", "set", "dialog_colors", value];
+        assert!(message(&vaht, &arguments).status.success(), "{value}");
+    };
+    let graphite = told();
+    set("palette:crimson");
+    let (DialogAppearance::Style { colors: crimson }, DialogAppearance::Style { colors: usual }) =
+        (told(), graphite)
+    else {
+        panic!("a palette's colors");
+    };
+    assert!(crimson.is_dark);
+    assert_ne!(crimson.accent, usual.accent);
+    // A palette there is none of is the style shown, and is said so.
+    set("palette:no-such-palette");
+    assert_eq!(told(), DialogAppearance::Style { colors: usual });
+    // The written form is checked.
+    for refused in ["palette:", "palette", "blue"] {
+        let arguments = ["config", "set", "dialog_colors", refused];
+        assert!(!message(&vaht, &arguments).status.success(), "{refused}");
+    }
+}

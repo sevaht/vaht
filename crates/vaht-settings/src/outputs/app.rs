@@ -290,7 +290,7 @@ impl<L: Link> OutputsApp<L> {
     /// Sends the edit `edit`, if there is one.
     fn edit(&mut self, edit: Option<ProfileEdit>) {
         if let Some(edit) = edit {
-            self.send(Command::Edit(edit));
+            self.send(Command::Edit(Box::new(edit)));
         }
     }
 

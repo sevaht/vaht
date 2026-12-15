@@ -356,7 +356,10 @@ fn a_profile_is_given_the_wallpapers_shown_and_has_them_taken_away_again() {
     harness.get_by_label("Save to \"office\"").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
+    let Some(Command::Edit(edit)) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let ProfileEdit::Save { fields, .. } = &**edit else {
         panic!("a save: {sent:?}");
     };
     let image = fields
@@ -384,7 +387,10 @@ fn a_profile_is_given_the_style_shown_and_has_it_taken_away_again() {
     harness.get_by_label("Save to \"office\"").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { fields, .. })) = sent.last() else {
+    let Some(Command::Edit(edit)) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let ProfileEdit::Save { fields, .. } = &**edit else {
         panic!("a save: {sent:?}");
     };
     let style = fields.look.as_ref().and_then(|look| look.style.as_deref());
@@ -407,7 +413,10 @@ fn a_new_profile_starts_without_the_selected_ones_audio() {
     harness.get_by_label("Save").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { name, fields, .. })) = sent.last() else {
+    let Some(Command::Edit(edit)) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let ProfileEdit::Save { name, fields, .. } = &**edit else {
         panic!("a save: {sent:?}");
     };
     assert_eq!(name, "plain");
@@ -444,7 +453,10 @@ fn saving_as_a_new_profile_can_be_cancelled_or_named() {
     harness.get_by_label("Save").click();
     harness.run();
     let sent = link.sent.borrow();
-    let Some(Command::Edit(ProfileEdit::Save { name, fields, .. })) = sent.last() else {
+    let Some(Command::Edit(edit)) = sent.last() else {
+        panic!("a save: {sent:?}");
+    };
+    let ProfileEdit::Save { name, fields, .. } = &**edit else {
         panic!("a save: {sent:?}");
     };
     assert_eq!(name, "office 2");

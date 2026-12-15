@@ -111,6 +111,7 @@ fn look_words(choice: &LookChoice) -> String {
     let style = choice.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE);
     let colors = choice
         .dialog_colors
+        .as_ref()
         .map(|colors| format!("dialog colors {}", colors.title().to_lowercase()));
     let options: Vec<String> = choice
         .style_options
