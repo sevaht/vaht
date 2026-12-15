@@ -8,7 +8,7 @@
 use crate::geometry::{Insets, Point, Rect};
 use crate::icon::WidgetIcon;
 use crate::style::{StyleElement, WidgetState};
-use crate::widget::{Glyph, MarkSide, SizePolicy, Widget, WidgetKind};
+use crate::widget::{Glyph, MarkSide, SizePolicy, Widget, WidgetKind, WidgetLook};
 
 /// What a placed widget draws inside its rectangle.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +44,8 @@ pub struct Placed<Hit> {
     pub mark: Option<Glyph>,
     /// Which end.
     pub mark_side: MarkSide,
+    /// How it is drawn beyond its element's background and text.
+    pub look: WidgetLook,
 }
 
 /// The room a row or column keeps around and between its children, as its
@@ -181,6 +183,7 @@ impl<Hit: Copy> Placer<'_, Hit> {
             icon: widget.icon.clone(),
             mark: widget.mark,
             mark_side: widget.mark_side,
+            look: widget.look,
         });
         let (axis, children) = match &widget.kind {
             WidgetKind::Row(children) => (Axis::Horizontal, children),
@@ -347,6 +350,25 @@ mod tests {
                 Rect::new(180, 0, 20, 20)
             ]
         );
+    }
+
+    #[test]
+    fn a_keycap_is_placed_as_one() {
+        let row = Widget::row(
+            StyleElement::Titlebar,
+            vec![
+                Widget::text(StyleElement::Label, "A").with_keycap(),
+                Widget::text(StyleElement::Label, "B"),
+            ],
+        );
+        let layout = lay_out(&row);
+        let looks: Vec<WidgetLook> = layout
+            .placed()
+            .iter()
+            .skip(1)
+            .map(|placed| placed.look)
+            .collect();
+        assert_eq!(looks, [WidgetLook::Keycap, WidgetLook::Plain]);
     }
 
     #[test]

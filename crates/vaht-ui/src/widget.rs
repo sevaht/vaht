@@ -37,6 +37,21 @@ pub struct Widget<Hit> {
     pub mark: Option<Glyph>,
     /// Which end the mark is at.
     pub mark_side: MarkSide,
+    /// How it is drawn beyond its element's background and text.
+    pub look: WidgetLook,
+}
+
+/// How a widget is drawn, beyond its element's background and text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WidgetLook {
+    /// As its element says.
+    #[default]
+    Plain,
+    /// Its text is the label of a key: bold, centered on a light rounded
+    /// cap in the element's text color.
+    Keycap,
+    /// A thin line across it in the element's separator color.
+    Rule,
 }
 
 impl<Hit> Widget<Hit> {
@@ -117,6 +132,22 @@ impl<Hit> Widget<Hit> {
         self
     }
 
+    /// Returns the widget drawing its text as the label of a key.
+    #[must_use]
+    pub const fn with_keycap(mut self) -> Self {
+        self.look = WidgetLook::Keycap;
+        self
+    }
+
+    /// Returns a one pixel line across the room it is given, in the
+    /// `element`'s separator color.
+    #[must_use]
+    pub const fn rule(element: StyleElement) -> Self {
+        let mut line = Self::new(element, WidgetKind::Fill, SizePolicy::Fixed(1));
+        line.look = WidgetLook::Rule;
+        line
+    }
+
     /// Returns the widget without a background of its own: what it shows
     /// (its text, icon or children) goes on what is behind it. A container's
     /// children still paint theirs.
@@ -163,6 +194,7 @@ impl<Hit> Widget<Hit> {
             icon: None,
             mark: None,
             mark_side: MarkSide::Right,
+            look: WidgetLook::Plain,
         }
     }
 }

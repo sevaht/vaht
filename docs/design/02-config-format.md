@@ -650,6 +650,11 @@ My `keys`, converted (repetitive lines shortened):
 #   "Super+M" = "key-mode moving"
 #   [key_modes.moving]
 #   "Left" = "move -10 0"
+# A mode shows a popup of its keys while it is on. To change it:
+#   [key_mode_popups.moving]
+#   title = "Move window"
+#   show = "while-on"          # or "on-entry" (a few seconds), or "never"
+#   labels = { Left = "Nudge left" }
 
 # Mouse: [mouse.<context>]. Contexts: desktop, taskbar, window-list-entry,
 # titlebar, window (anywhere on a window, normally with a modifier), border,
@@ -757,6 +762,21 @@ lid-close = "exec swaylock"
   window. `key-mode default` goes back to `[keys]`, as does the end
   chord, and a reload that drops the mode. `vaht config check` rejects a
   `key-mode` naming a mode the file does not have.
+- A key mode shows a popup on the output with the pointer, low and
+  centered, in the style's menu look: a title bar (`menu.title`), then
+  light keycaps for each key with what it does beside them (`menu.frame`),
+  a rule, and the key that ends the mode with "to finish" ("to cancel" if the mode's keys end it themselves). The four arrow
+  keys bound to one action are an inverted T of caps; a mode of one
+  action has its title say it. A mode that binds nothing says "Keys go
+  straight to the program" and the key that turns shortcuts back on.
+  `[key_mode_popups.<mode>]` changes it: `title` (the
+  action's phrase or the mode's name if absent), `show` (`while-on`, the
+  default; `on-entry`, which shows it 3 seconds and again whenever a key
+  that only `[keys]` binds is pressed, and is the default of a mode that
+  binds nothing; or `never`) and `labels`, a table of a bound key to what
+  it does in words (an action's own phrase, or for `exec` the program's
+  name, if absent). `vaht config check` rejects a popup of a mode the
+  file does not have and a label of a key the mode does not bind.
 - `focus-direction <left|right|up|down>` focuses and raises the nearest
   shown window whose middle lies that way, within 45 degrees, from the
   focused one's (Fluxbox's `FocusLeft` and its kin). `mark-window <key>`

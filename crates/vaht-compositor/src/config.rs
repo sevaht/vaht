@@ -43,7 +43,7 @@ use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
     Ambiguity, BindingChanges, Bindings, ButtonLookup, ChordPattern, KeyChord, KeyLookup,
-    Modifiers, MouseButton, SwitchKind, contexts_under,
+    Modifiers, MouseButton, PopupView, SwitchKind, contexts_under,
 };
 pub use self::command::ACTION_NAMES;
 pub(crate) use self::command::StyleAssignment;
@@ -327,7 +327,9 @@ impl Config {
                 }
             }
         }
-        Ok(())
+        self.bindings
+            .check_popups()
+            .map_err(|message| ConfigError::BadKeyModePopup { message })
     }
 
     /// Returns the style the settings name for every output without one of
@@ -407,6 +409,13 @@ pub enum ConfigError {
         file: &'static str,
         /// The mode's name.
         name: String,
+    },
+
+    /// A key mode's popup says something that cannot be.
+    #[error("bindings.toml: {message}")]
+    BadKeyModePopup {
+        /// What is wrong.
+        message: String,
     },
 
     /// A file could not be written.

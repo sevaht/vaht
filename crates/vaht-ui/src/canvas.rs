@@ -15,10 +15,16 @@ use crate::icon::{IconPlacement, WidgetIcon};
 use crate::image::Image;
 use crate::layout::{Content, Layout, Placed};
 use crate::style::{BorderStyle, Style, WidgetState};
-use crate::text::{TextEffect, Typesetter};
+use crate::text::{Justify, TextEffect, TextStyle, Typesetter};
 use crate::texture::render::{self, GradientImage};
 use crate::texture::{Bevel, Fill, ImageFit, Texture};
-use crate::widget::{Glyph, MarkSide};
+use crate::widget::{Glyph, MarkSide, WidgetLook};
+
+/// How tall the darker edge under a key's cap is, in logical pixels.
+const KEYCAP_EDGE: f32 = 2.0;
+
+/// How round the corners of a key's box are, in logical pixels.
+const KEYCAP_RADIUS: f32 = 5.0;
 
 /// A button picture's stroke width relative to its box: thin enough to stay
 /// crisp at titlebar sizes.
@@ -161,6 +167,12 @@ impl<'pixmap> Canvas<'pixmap> {
                 }
             }
             match &placed.content {
+                Content::Background if placed.look == WidgetLook::Rule => {
+                    self.fill_rect(placed.rect, style.separator());
+                }
+                Content::Text(text) if placed.look == WidgetLook::Keycap => {
+                    self.draw_keycap_label(placed.rect, text, &style.text, typesetter);
+                }
                 Content::Text(text) => {
                     let area = self.physical(inner);
                     typesetter.draw((self.pixmap, self.scale), text, &style.text, area);
@@ -189,6 +201,126 @@ impl<'pixmap> Canvas<'pixmap> {
                 Content::Background => {}
             }
         }
+    }
+
+    /// Fills `rect` with the solid `color`.
+    fn fill_rect(&mut self, rect: Rect, color: Color) {
+        if let Some(area) = self.physical(rect).to_skia() {
+            let mut paint = Paint::default();
+            paint.set_color(color.to_skia());
+            self.pixmap
+                .fill_rect(area, &paint, Transform::identity(), None);
+        }
+    }
+
+    /// Draws `label` on a key's cap in `rect`, the cap in `text`'s color:
+    /// bold, centered, dark letters on a light cap and light on a dark one.
+    fn draw_keycap_label(
+        &mut self,
+        rect: Rect,
+        label: &str,
+        text: &TextStyle,
+        typesetter: &mut Typesetter,
+    ) {
+        let cap = text.color;
+        self.draw_keycap(rect, cap);
+        let is_light = u16::from(cap.red) + u16::from(cap.green) + u16::from(cap.blue) > 384;
+        let mut letters = text.clone();
+        letters.color = if is_light {
+            Color::rgb(16, 16, 16)
+        } else {
+            Color::rgb(245, 245, 245)
+        };
+        letters.font.weight = crate::text::FontWeight::Bold;
+        letters.justify = Justify::Center;
+        letters.effect = TextEffect::None;
+        let area = self.physical(rect);
+        typesetter.draw((self.pixmap, self.scale), label, &letters, area);
+    }
+
+    /// Draws the cap of a key in `rect`: rounded, in `color`, with a darker
+    /// edge under it as a key has.
+    fn draw_keycap(&mut self, rect: Rect, color: Color) {
+        let rect = self.physical(rect);
+        if rect.width == 0 || rect.height == 0 {
+            return;
+        }
+        let edge = self.scale * KEYCAP_EDGE;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "panel coordinates are far below 2^24"
+        )]
+        let (left, top, width, height) = (
+            rect.x as f32,
+            rect.y as f32,
+            rect.width as f32,
+            rect.height as f32 - edge,
+        );
+        let radius = (self.scale * KEYCAP_RADIUS)
+            .min(width / 2.0)
+            .min(height / 2.0);
+        let darker = |part: u8| part / 2;
+        for (shift, shade) in [(edge, true), (0.0, false)] {
+            let Some(path) = Self::rounded(left, top + shift, (width, height), radius) else {
+                continue;
+            };
+            let mut paint = Paint::default();
+            let (red, green, blue) = if shade {
+                (darker(color.red), darker(color.green), darker(color.blue))
+            } else {
+                (color.red, color.green, color.blue)
+            };
+            paint.set_color_rgba8(red, green, blue, 255);
+            paint.anti_alias = true;
+            self.pixmap.fill_path(
+                &path,
+                &paint,
+                tiny_skia::FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+        }
+    }
+
+    /// Returns the path of a rectangle with corners `radius` round, whose
+    /// top left is at (`left`, `top`).
+    fn rounded(
+        left: f32,
+        top: f32,
+        (width, height): (f32, f32),
+        radius: f32,
+    ) -> Option<tiny_skia::Path> {
+        // How far along each side a corner's curve starts, as a share of the
+        // radius, for a cubic curve to be a quarter circle.
+        const ARC: f32 = 0.552_284_8;
+        let (right, bottom) = (left + width, top + height);
+        let reach = radius * (1.0 - ARC);
+        let mut path = PathBuilder::new();
+        path.move_to(left + radius, top);
+        path.line_to(right - radius, top);
+        path.cubic_to(right - reach, top, right, top + reach, right, top + radius);
+        path.line_to(right, bottom - radius);
+        path.cubic_to(
+            right,
+            bottom - reach,
+            right - reach,
+            bottom,
+            right - radius,
+            bottom,
+        );
+        path.line_to(left + radius, bottom);
+        path.cubic_to(
+            left + reach,
+            bottom,
+            left,
+            bottom - reach,
+            left,
+            bottom - radius,
+        );
+        path.line_to(left, top + radius);
+        path.cubic_to(left, top + reach, left + reach, top, left + radius, top);
+        path.close();
+        path.finish()
     }
 
     /// Draws `icon` into `square`, resized to it beforehand

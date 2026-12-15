@@ -28,7 +28,8 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 pub use bindings::{
-    Binding, BindingEdit, BindingList, BindingTable, MouseContext, NotABindingTable, SwitchFlip,
+    Binding, BindingEdit, BindingList, BindingTable, KeyModePopup, MouseContext, NotABindingTable,
+    PopupShow, SwitchFlip,
 };
 pub use client::{Client, ClientError};
 pub use color::{Color, ParseColorError};

@@ -87,6 +87,7 @@ impl Compositor {
             }
             Some(None) | None => {}
         }
+        self.sync_key_mode_popup(false);
     }
 
     /// Decides whether a key event is vaht's: a bound press, or the release
@@ -135,6 +136,11 @@ impl Compositor {
             return FilterResult::Intercept(Some(KeyPress::Menu(MenuKey::of(
                 keysym.modified_sym(),
             ))));
+        }
+        if state == KeyState::Pressed
+            && let Some(chord) = chord
+        {
+            self.remind_of_key_mode(chord);
         }
         let press = (state, Instant::now());
         self.input.key(keycode, press, chord, &self.config.bindings)

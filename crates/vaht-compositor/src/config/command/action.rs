@@ -263,7 +263,7 @@ impl KeyModeSwitch {
     pub(crate) const DEFAULT: &str = "default";
 
     /// Reads `<name> [<end chord>]`.
-    fn parse(arguments: &str) -> Result<Self, String> {
+    pub(crate) fn parse(arguments: &str) -> Result<Self, String> {
         let mut words = arguments.split_whitespace();
         let (Some(name), end, None) = (words.next(), words.next(), words.next()) else {
             return Err(
@@ -275,6 +275,14 @@ impl KeyModeSwitch {
             name: name.to_owned(),
             end,
         })
+    }
+
+    /// Returns the switch to the mode `name`, ended by Escape.
+    pub(crate) fn named(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            end: KeyChord::escape(),
+        }
     }
 
     /// Returns whether this goes back to `[keys]`.
@@ -659,6 +667,43 @@ pub const ACTION_NAMES: [&str; 76] = [
 ];
 
 /// The string form, which is what vaht writes (02 §4).
+impl Action {
+    /// Returns what the action does, in a few words for a person: "Move
+    /// window", "Screenshot", the program an `exec` starts.
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "an action with no phrase of its own is named by its written form"
+    )]
+    pub(crate) fn phrase(&self) -> String {
+        let capitalized = |text: &str| {
+            let mut letters = text.chars();
+            letters.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(letters).collect()
+            })
+        };
+        match self {
+            Self::WindowManager(WindowManagerAction::Move(_) | WindowManagerAction::MoveTo(_)) => {
+                "Move window".to_owned()
+            }
+            Self::WindowManager(
+                WindowManagerAction::Resize(_) | WindowManagerAction::ResizeTo(_),
+            ) => "Resize window".to_owned(),
+            Self::Exec(command_line) => command_line
+                .split_whitespace()
+                .next()
+                .and_then(|program| program.rsplit('/').next())
+                .map_or_else(String::new, capitalized),
+            Self::KeyMode(switch) if switch.is_default() => "Done".to_owned(),
+            Self::KeyMode(switch) => format!("Key mode {}", switch.name),
+            other => {
+                let written = other.to_string();
+                let name = written.split_whitespace().next().unwrap_or_default();
+                capitalized(&name.replace('-', " "))
+            }
+        }
+    }
+}
+
 impl fmt::Display for Action {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

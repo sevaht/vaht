@@ -552,6 +552,7 @@ impl Compositor {
                 outline: &self.outline,
                 tooltip: &self.tooltip,
                 level_indicator: self.level_indicator.panel(),
+                key_mode_popup: &self.key_mode_popup,
                 config_banner: &self.config_state.banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),

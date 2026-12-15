@@ -73,6 +73,7 @@ use crate::color::ImageDescription;
 use crate::config::BlurSettings;
 use crate::config_banner::ConfigBanner;
 use crate::cursor::Cursor;
+use crate::key_mode_popup::ModePopup;
 use crate::layers::{ABOVE_FULLSCREEN, ABOVE_WINDOWS, ALL_LAYERS, BELOW_WINDOWS, LayerMaps};
 use crate::menu::MenuStack;
 use crate::outputs::Outputs;
@@ -309,6 +310,8 @@ pub(crate) struct Drawn<'state> {
     pub(crate) tooltip: &'state Tooltip,
     /// The panel showing a level just changed, if one shows.
     pub(crate) level_indicator: &'state Tooltip,
+    /// The popup of the key mode on, if it shows.
+    pub(crate) key_mode_popup: &'state ModePopup,
     /// The notice that the configuration has problems, if it has.
     pub(crate) config_banner: &'state ConfigBanner,
     /// X11 programs' override-redirect windows, when Xwayland runs.
@@ -511,6 +514,7 @@ impl<'state> Scene<'state> {
             .unwrap_or_default();
         items.extend(self.drawn.tooltip.render_elements(scale));
         items.extend(self.drawn.level_indicator.render_elements(scale));
+        items.extend(self.drawn.key_mode_popup.render_elements(scale));
         items.extend(self.drawn.config_banner.render_elements(scale));
         items.extend(self.drawn.menus.render_elements(scale));
         items.extend(self.drawn.outline.render_elements(scale, 1.0));

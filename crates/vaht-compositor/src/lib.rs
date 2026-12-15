@@ -47,6 +47,7 @@ mod input_emulation;
 mod input_latency;
 mod ipc;
 mod key_chain;
+mod key_mode_popup;
 mod launcher;
 mod layers;
 mod level_indicator;

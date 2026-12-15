@@ -260,6 +260,11 @@ impl Input {
         self.key_chain.switch_mode(switch, bindings);
     }
 
+    /// Returns the key mode that is on, if not `[keys]`'s.
+    pub(crate) fn key_mode(&self) -> Option<&KeyModeSwitch> {
+        self.key_chain.switch()
+    }
+
     /// Follows `bindings` read again.
     pub(crate) fn bindings_changed(&mut self, bindings: &Bindings) {
         self.key_chain.bindings_changed(bindings);

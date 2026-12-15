@@ -18,11 +18,11 @@ use super::{Ambiguity, ChordPattern, KeyChord, ModifierRule};
 
 /// Chords pressed one after another.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct KeyChain(Vec<ChordPattern>);
+pub(crate) struct KeyChain(pub(super) Vec<ChordPattern>);
 
 impl KeyChain {
     /// Parses `Super+A Super+B`.
-    fn parse(text: &str) -> Result<Self, String> {
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
         let chords = text
             .split_whitespace()
             .map(ChordPattern::parse)
@@ -109,6 +109,16 @@ impl KeyTable {
                 .get(&chain(pattern))
                 .map_or(KeyLookup::Chain(pattern), KeyLookup::Bound),
         }
+    }
+
+    /// Returns whether `chain` is bound.
+    pub(crate) fn binds(&self, chain: &KeyChain) -> bool {
+        self.bindings.contains_key(chain)
+    }
+
+    /// Returns every binding, with the chords it is pressed with.
+    pub(crate) fn bindings(&self) -> impl Iterator<Item = (&KeyChain, &Command)> {
+        self.bindings.iter()
     }
 
     /// Returns every command bound.

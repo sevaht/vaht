@@ -122,6 +122,11 @@ impl KeyChain {
         }
     }
 
+    /// Returns the key mode that is on, if not `[keys]`'s.
+    pub(crate) const fn switch(&self) -> Option<&KeyModeSwitch> {
+        self.mode.as_ref()
+    }
+
     /// Returns the key mode's name, if not `[keys]`'s.
     pub(crate) fn mode(&self) -> Option<&str> {
         self.mode.as_ref().map(|mode| mode.name.as_str())

@@ -133,6 +133,18 @@ impl Command {
         }
     }
 
+    /// Returns what the command does, in a few words: its first action's
+    /// phrase, leaving out the switch back to `[keys]` a one-shot key mode
+    /// ends with.
+    pub(crate) fn phrase(&self) -> String {
+        let actions = self.actions();
+        actions
+            .iter()
+            .find(|action| !matches!(action, Action::KeyMode(switch) if switch.is_default()))
+            .or(actions.first())
+            .map_or_else(String::new, |action| action.phrase())
+    }
+
     /// Returns the names of the menus `custom-menu` opens in this command,
     /// its parts included.
     pub(crate) fn custom_menus(&self) -> Vec<&str> {

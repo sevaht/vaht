@@ -192,6 +192,37 @@ impl TryFrom<String> for BindingTable {
     }
 }
 
+/// When a key mode's popup is on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PopupShow {
+    /// As long as the mode is on.
+    #[default]
+    WhileOn,
+    /// A few seconds after entering the mode, and again when a key that
+    /// only `[keys]` binds is pressed in it.
+    OnEntry,
+    /// Never.
+    Never,
+}
+
+/// What a key mode's popup says: `[key_mode_popups.<mode>]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KeyModePopup {
+    /// The popup's title; the mode's name if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// When it is shown; while the mode is on if absent (a mode with no
+    /// bindings, which passes every key on, shows it on entry).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<PopupShow>,
+    /// What each key does, in words, by the key as `[key_modes.<mode>]`
+    /// writes it; the action's own phrase if absent.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub labels: std::collections::BTreeMap<String, String>,
+}
+
 /// One binding, as its file writes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Binding {

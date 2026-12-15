@@ -92,6 +92,7 @@ use crate::idle::IdleInhibitors;
 use crate::input::Input;
 use crate::input_emulation::InputEmulation;
 use crate::ipc::IpcServer;
+use crate::key_mode_popup::ModePopup;
 use crate::launcher::{
     BINDINGS_PROGRAM, Launcher, OUTPUTS_PROGRAM, RULES_PROGRAM, SETTINGS_PROGRAM,
 };
@@ -158,6 +159,8 @@ mod configuration_flow;
 
 mod icon_flow;
 
+/// The popup of the key mode that is on.
+mod key_mode_flow;
 /// Telling the user something, by their notification daemon or vaht's drawing.
 mod notification_flow;
 mod panel_flow;
@@ -292,6 +295,8 @@ pub struct Compositor {
     pub(crate) tooltip: Tooltip,
     /// The panel that shows a level just changed (the brightness).
     pub(crate) level_indicator: LevelIndicator,
+    /// The popup of the key mode that is on.
+    pub(crate) key_mode_popup: ModePopup,
     /// The laptop screen's backlight.
     pub(crate) brightness: Brightness,
     /// The notifications sent to the user's notification daemon.
@@ -702,6 +707,7 @@ impl Compositor {
             snap_overlay: SnapOverlay::default(),
             tooltip: Tooltip::default(),
             level_indicator: LevelIndicator::default(),
+            key_mode_popup: ModePopup::default(),
             brightness: Brightness::find(Bus::System),
             notifications: Notifications::new(Bus::Session),
             appearance_portal: None,
@@ -839,6 +845,7 @@ impl Compositor {
                 outline: &self.outline,
                 tooltip: &self.tooltip,
                 level_indicator: self.level_indicator.panel(),
+                key_mode_popup: &self.key_mode_popup,
                 config_banner: &self.config_state.banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
@@ -1019,6 +1026,7 @@ impl Compositor {
                 outline: &self.outline,
                 tooltip: &self.tooltip,
                 level_indicator: self.level_indicator.panel(),
+                key_mode_popup: &self.key_mode_popup,
                 config_banner: &self.config_state.banner,
                 snap: &self.snap_overlay,
                 xwayland: self.xwayland.as_ref(),
@@ -2074,7 +2082,10 @@ impl Compositor {
                 self.schedule_render();
             }
             Action::Taskbar(action) => self.run_taskbar_action(action),
-            Action::KeyMode(switch) => self.input.switch_key_mode(switch, &self.config.bindings),
+            Action::KeyMode(switch) => {
+                self.input.switch_key_mode(switch, &self.config.bindings);
+                self.sync_key_mode_popup(false);
+            }
         }
     }
 

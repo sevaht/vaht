@@ -261,6 +261,7 @@ impl Compositor {
         self.apply_keyboard_settings(config.settings.keyboard);
         self.input.bindings_changed(&config.bindings);
         self.config = config;
+        self.sync_key_mode_popup(true);
         // The windows take the sizes of the styles as they are now.
         self.refresh_output_area();
         self.warm_fonts();

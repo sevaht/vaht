@@ -29,6 +29,7 @@ mod document;
 mod key_table;
 mod matching;
 mod mouse;
+mod popup;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -36,18 +37,19 @@ use std::fmt;
 use serde::de::{self, Deserializer};
 use smithay::input::keyboard::ModifiersState;
 use smithay::input::keyboard::{Keysym, xkb};
-use vaht_ipc::MouseContext;
 pub(crate) use vaht_ipc::SwitchFlip;
+use vaht_ipc::{KeyModePopup, MouseContext};
 
 use super::command::{Command, KeyModeSwitch};
 
 pub(crate) use self::changes::BindingChanges;
-pub(crate) use self::key_table::KeyLookup;
 use self::key_table::KeyTable;
+pub(crate) use self::key_table::{KeyChain, KeyLookup};
 pub(crate) use self::matching::Ambiguity;
 use self::matching::ModifierRule;
 use self::mouse::MouseTable;
 pub(crate) use self::mouse::{ButtonLookup, MouseButton, contexts_under};
+pub(crate) use self::popup::PopupView;
 use crate::scene::PointerTarget;
 
 /// Every binding.
@@ -60,6 +62,9 @@ pub(crate) struct Bindings {
     /// The keys bound in each key mode, by name, instead of `keys`.
     #[serde(default, deserialize_with = "Bindings::deserialize_key_modes")]
     key_modes: HashMap<String, KeyTable>,
+    /// What each key mode's popup says, by the mode's name.
+    #[serde(default)]
+    key_mode_popups: HashMap<String, KeyModePopup>,
     /// Mouse triggers and what they do, by where the pointer is.
     #[serde(default)]
     mouse: MouseTable,
@@ -136,6 +141,38 @@ impl Bindings {
             )));
         }
         Ok(modes)
+    }
+
+    /// Returns what the popup of the key mode `name` says, if the file says
+    /// anything of it.
+    pub(crate) fn popup(&self, name: &str) -> Option<&KeyModePopup> {
+        self.key_mode_popups.get(name)
+    }
+
+    /// Makes sure every popup is of a key mode there is, and every label
+    /// of a key the mode binds.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first that is not.
+    pub(crate) fn check_popups(&self) -> Result<(), String> {
+        for (name, popup) in &self.key_mode_popups {
+            let Some(table) = self.key_modes.get(name) else {
+                return Err(format!(
+                    "[key_mode_popups.{name}] is of a key mode that is not bound"
+                ));
+            };
+            for key in popup.labels.keys() {
+                let chain = KeyChain::parse(key)
+                    .map_err(|why| format!("[key_mode_popups.{name}] label `{key}`: {why}"))?;
+                if !table.binds(&chain) {
+                    return Err(format!(
+                        "[key_mode_popups.{name}] labels `{key}`, which `[key_modes.{name}]` does not bind"
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Returns whether the key mode `name` is bound.
@@ -294,6 +331,20 @@ impl KeyChord {
     /// Escape, without modifiers: what ends a key chain or key mode.
     pub(crate) const fn escape() -> Self {
         Self::new(Modifiers(0), Keysym::Escape)
+    }
+
+    /// Returns the caps to show for it: a cap for each modifier, then the
+    /// key.
+    pub(crate) fn caps(self) -> Vec<String> {
+        let mut caps = Vec::new();
+        for (name, _, modifier) in Modifiers::NAMES {
+            if self.modifiers.0 & modifier.0 != 0 {
+                caps.push(name.to_owned());
+                caps.push("+".to_owned());
+            }
+        }
+        caps.push(xkb::keysym_get_name(self.key));
+        caps
     }
 
     /// Returns whether the key is a modifier, as Shift or Super are.

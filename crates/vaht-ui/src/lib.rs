@@ -48,4 +48,4 @@ pub use tiny_skia::Pixmap;
 #[doc(inline)]
 pub use wallpaper::{Background, Wallpaper, WallpaperError, WallpaperFit};
 #[doc(inline)]
-pub use widget::{Glyph, MarkSide, SizePolicy, Widget};
+pub use widget::{Glyph, MarkSide, SizePolicy, Widget, WidgetLook};
