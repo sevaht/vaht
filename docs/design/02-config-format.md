@@ -1223,6 +1223,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     Style and Wallpaper tabs say the same of the profile, with **Give "name"
     its own style** (or wallpaper).
 
+  An output is named by its connector and model; the computer's own screen
+  is "Built-in display", and a model that is only a number is left out.
+
   The profile in use (or "Current outputs") is edited live: **Apply layout**
   tries an arrangement, and vaht goes back after 15 seconds unless told to
   keep it, so a mode the output cannot show undoes itself; a wallpaper change
@@ -1231,7 +1234,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   gives it), and what is changed there is kept by the window until saved,
   the outputs staying as they are. Along the bottom, what is not saved is
   listed (an arrangement tried and kept that differs from what the profile
-  in use says counts as its layout). A change to the default style,
+  in use says counts as its layout: the profile stays in use, and going
+  back from a later try keeps that arrangement). A change to the default style,
   wallpapers or interface settings shows at once, but is written into
   `settings.toml` only when saved. **Save** says what it writes: **Save to
   "name"** the profile (its layout as the outputs are if it is in use, as

@@ -8,6 +8,8 @@ use crate::config::{LiveOutput, OutputEntry, OutputSettings};
 pub(crate) struct OutputsSnapshot {
     /// The profile that was applied, if one was.
     profile: Option<String>,
+    /// Whether the outputs were arranged otherwise than that profile says.
+    is_rearranged: bool,
     /// The primary output the person had chosen, if they had.
     chosen_primary: Option<String>,
     /// Each connected output as it was.
@@ -19,6 +21,7 @@ impl Outputs {
     pub(crate) fn snapshot(&self, settings: &OutputSettings) -> OutputsSnapshot {
         OutputsSnapshot {
             profile: self.profile.clone(),
+            is_rearranged: self.is_rearranged,
             chosen_primary: self.chosen_primary.clone(),
             entries: self
                 .live(settings)
@@ -28,8 +31,9 @@ impl Outputs {
         }
     }
 
-    /// Sets the outputs up as they were in `snapshot`: its profile if that
-    /// can still be applied, else each output as it was.
+    /// Sets the outputs up as they were in `snapshot`: its profile, if they
+    /// were as it says and it can still be applied, else each output as it
+    /// was.
     pub(crate) fn restore(
         &mut self,
         snapshot: OutputsSnapshot,
@@ -38,20 +42,30 @@ impl Outputs {
     ) -> OutputChanges {
         let OutputsSnapshot {
             profile,
+            is_rearranged,
             chosen_primary,
             entries,
         } = snapshot;
         self.chosen_primary = chosen_primary;
-        if let Some(name) = profile
-            && let Ok(changes) = self.apply_profile(&name, settings, backend)
+        if !is_rearranged
+            && let Some(name) = &profile
+            && let Ok(changes) = self.apply_profile(name, settings, backend)
         {
             return changes;
         }
-        self.arrange_exactly(&settings.exactly(entries), backend)
+        let is_new = profile != self.profile;
+        let mut changes = self.arrange_exactly(&settings.exactly(entries), backend);
+        if is_rearranged {
+            self.profile = profile;
+            self.is_rearranged = true;
+            changes.applied_profile = self.profile.clone().filter(|_| is_new);
+        }
+        changes
     }
 
     /// Sets the outputs up exactly as `entries` say, their primary one
-    /// winning over one chosen before.
+    /// winning over one chosen before. The profile in use stays in use, for
+    /// the arrangement to be saved into it or gone back from.
     pub(crate) fn arrange_afresh(
         &mut self,
         entries: Vec<OutputEntry>,
@@ -59,12 +73,17 @@ impl Outputs {
         backend: &mut impl OutputControl,
     ) -> OutputChanges {
         self.chosen_primary = None;
-        self.arrange_exactly(&settings.exactly(entries), backend)
+        let profile = self.profile.clone();
+        let changes = self.arrange_exactly(&settings.exactly(entries), backend);
+        self.is_rearranged = profile.is_some();
+        self.profile = profile;
+        changes
     }
 
     /// Counts the profile `name` as the one applied, without setting anything
     /// up: the outputs are what it says, or are about to be saved as it.
     pub(crate) fn name_profile(&mut self, name: &str) {
         self.profile = Some(name.to_owned());
+        self.is_rearranged = false;
     }
 }

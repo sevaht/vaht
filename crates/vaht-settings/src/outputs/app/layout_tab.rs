@@ -30,11 +30,7 @@ impl<L: Link> OutputsApp<L> {
     /// Draws what can be set of `output`.
     fn output_settings(&mut self, ui: &mut Ui, output: &ArrangedOutput) {
         let connector = output.connector();
-        let description = &output.description;
-        ui.strong(format!(
-            "{connector} · {} {}",
-            description.make, description.model
-        ));
+        ui.strong(output.title());
         let arrangement = self.window.arrangement_mut();
         let setup = &output.setup;
         let mut is_enabled = setup.is_enabled;

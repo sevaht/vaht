@@ -896,3 +896,31 @@ fn the_outputs_a_profile_turns_on_are_the_ones_it_cannot_do_without() {
     outputs.select_live();
     assert_eq!(outputs.required_connections(), Vec::<String>::new());
 }
+
+#[test]
+fn a_built_in_screen_is_called_that_and_a_model_that_is_only_a_number_is_left_out() {
+    let described = |connector: &str, model: &str| {
+        let arrangement = Arrangement::of(&[OutputDescription {
+            make: "Maker".to_owned(),
+            model: model.to_owned(),
+            ..output(connector, 0, true)
+        }]);
+        let output = &arrangement.outputs()[0];
+        (output.known_as().to_owned(), output.title())
+    };
+    assert_eq!(
+        described("eDP-1", "0x1600"),
+        (
+            "Built-in display".to_owned(),
+            "eDP-1 · Built-in display".to_owned()
+        )
+    );
+    assert_eq!(
+        described("DP-2", "0x1600"),
+        (String::new(), "DP-2".to_owned())
+    );
+    assert_eq!(
+        described("DP-2", "E2416H"),
+        ("E2416H".to_owned(), "DP-2 · Maker E2416H".to_owned())
+    );
+}

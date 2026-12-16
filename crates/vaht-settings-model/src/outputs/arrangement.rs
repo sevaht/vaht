@@ -45,6 +45,48 @@ impl ArrangedOutput {
         &self.setup.connector
     }
 
+    /// Returns whether it is the screen built into the computer, by the kind
+    /// of its connector.
+    fn is_built_in(&self) -> bool {
+        ["eDP-", "LVDS-", "DSI-"]
+            .iter()
+            .any(|kind| self.connector().starts_with(kind))
+    }
+
+    /// Returns whether all it says of its model is a product number, which
+    /// stands where a name is missing and means nothing to a person.
+    fn has_only_a_product_number(&self) -> bool {
+        self.description.model.starts_with("0x")
+    }
+
+    /// Returns what to call it besides its connector: that it is built in,
+    /// else its model; nothing for a model that is only a number.
+    #[must_use]
+    pub fn known_as(&self) -> &str {
+        if self.is_built_in() {
+            "Built-in display"
+        } else if self.has_only_a_product_number() {
+            ""
+        } else {
+            &self.description.model
+        }
+    }
+
+    /// Returns its heading: the connector, then what it is, its maker named
+    /// only along with a model.
+    #[must_use]
+    pub fn title(&self) -> String {
+        let connector = self.connector();
+        let known_as = self.known_as();
+        if self.is_built_in() {
+            format!("{connector} · {known_as}")
+        } else if known_as.is_empty() {
+            connector.to_owned()
+        } else {
+            format!("{connector} · {} {known_as}", self.description.make)
+        }
+    }
+
     /// Returns the width and height the output says suit it best: its
     /// panel's own, which a larger mode is cut or squeezed down to.
     #[must_use]

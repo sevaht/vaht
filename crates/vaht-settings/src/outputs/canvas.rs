@@ -398,7 +398,7 @@ impl Canvas {
         };
         let lines: Vec<(&str, f32)> = [
             (output.connector(), NAME_SIZE),
-            (output.description.model.as_str(), DETAIL_SIZE),
+            (output.known_as(), DETAIL_SIZE),
             (state, DETAIL_SIZE),
         ]
         .into_iter()

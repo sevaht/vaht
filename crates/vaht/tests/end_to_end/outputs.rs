@@ -1065,6 +1065,36 @@ fn an_arrangement_not_kept_in_time_goes_back_and_a_kept_one_stays() {
 }
 
 #[test]
+fn a_profile_stays_in_use_while_its_outputs_are_arranged_otherwise() {
+    let results = tempfile::tempdir().expect("a directory for the hooks");
+    let (vaht, _client) = start_with("", &profiles(results.path()));
+    let apply = Request::ApplyProfile {
+        name: "both".to_owned(),
+        revert_after_seconds: None,
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(ask(&vaht, &turn_second_off(None)), Reply::Done {});
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
+    assert_eq!(applied_profile(&vaht).as_deref(), Some("both"));
+
+    // Going back from a later try keeps what was kept, not what the profile
+    // says.
+    let Request::ArrangeOutputs { mut outputs, .. } = turn_second_off(None) else {
+        panic!("an arrangement");
+    };
+    outputs[0].is_enabled = true;
+    outputs[0].position = [1920, 0];
+    let turn_on = Request::ArrangeOutputs {
+        outputs,
+        revert_after_seconds: Some(600),
+    };
+    assert_eq!(ask(&vaht, &turn_on), Reply::Done {});
+    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
+    assert_eq!(applied_profile(&vaht).as_deref(), Some("both"));
+}
+
+#[test]
 fn an_arrangement_that_cannot_be_made_is_refused_with_why() {
     let (vaht, _client) = start_with("", "");
     let Request::ArrangeOutputs { mut outputs, .. } = turn_second_off(None) else {

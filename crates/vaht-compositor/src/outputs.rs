@@ -71,6 +71,9 @@ pub(crate) struct Outputs {
     connected: Vec<Output>,
     /// The name of the profile applied, if one is.
     profile: Option<String>,
+    /// Whether the outputs were since arranged otherwise than that profile
+    /// says, which stays in use.
+    is_rearranged: bool,
     /// The connector `cycle-primary-output` made primary, which stays so
     /// while it is on.
     chosen_primary: Option<String>,
@@ -103,6 +106,7 @@ impl Outputs {
             others: rest,
             connected,
             profile: None,
+            is_rearranged: false,
             chosen_primary: None,
             is_lid_closed: false,
             followed: Vec::new(),
@@ -138,6 +142,7 @@ impl Outputs {
             others: Vec::new(),
             connected: Vec::new(),
             profile: None,
+            is_rearranged: false,
             chosen_primary: None,
             is_lid_closed: false,
             followed: Vec::new(),
@@ -470,6 +475,7 @@ impl Outputs {
         self.primary = primary;
         self.others = others;
         self.profile = profile.map(|profile| profile.name().to_owned());
+        self.is_rearranged = false;
         for output in self.iter() {
             tracing::info!(
                 output = output.name(),
