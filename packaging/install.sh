@@ -114,17 +114,21 @@ else
     man_dir=${destdir}${prefix}/share/man/man1
 fi
 
+# Where cargo puts the programs it builds: CARGO_TARGET_DIR, as for cargo
+# itself (the package keeps a directory of its own), else target.
+built=${CARGO_TARGET_DIR:-target}/release
+
 # Where `vaht generate` writes what it makes, before it is installed.
-generated=target/release/generated
+generated=${built}/generated
 
 # The windows of vaht-gui: each is a link to it by the window's name.
 windows=(vaht-settings vaht-outputs vaht-bindings vaht-rules vaht-dialog)
 
 # Every file this installs, as "source destination mode".
 files=(
-    "target/release/vaht ${bin_dir}/vaht 755"
-    "target/release/vaht-gui ${bin_dir}/vaht-gui 755"
-    "target/release/vaht-audio ${bin_dir}/vaht-audio 755"
+    "${built}/vaht ${bin_dir}/vaht 755"
+    "${built}/vaht-gui ${bin_dir}/vaht-gui 755"
+    "${built}/vaht-audio ${bin_dir}/vaht-audio 755"
     "data/vaht-portals.conf ${portal_dir}/vaht-portals.conf 644"
     "data/vaht.portal ${backend_dir}/vaht.portal 644"
     "data/vaht-session.target ${unit_dir}/vaht-session.target 644"
@@ -194,8 +198,8 @@ if [[ ${build} == yes ]]; then
     cargo build --release --locked -p vaht -p vaht-settings -p vaht-audio
 fi
 for program in vaht vaht-gui vaht-audio; do
-    if [[ ! -x target/release/${program} ]]; then
-        echo "install.sh: target/release/${program} is not built; run without --no-build" >&2
+    if [[ ! -x ${built}/${program} ]]; then
+        echo "install.sh: ${built}/${program} is not built; run without --no-build" >&2
         exit 1
     fi
 done
@@ -205,12 +209,12 @@ if [[ -n ${session_dir} ]]; then
     rm -rf -- "${generated}"
     mkdir -p -- "${generated}/bash" "${generated}/zsh" "${generated}/fish" "${generated}/man"
     for program in vaht vaht-audio; do
-        generate=(target/release/vaht generate completions --program "${program}")
+        generate=("${built}/vaht" generate completions --program "${program}")
         "${generate[@]}" bash >"${generated}/bash/${program}"
         "${generate[@]}" zsh >"${generated}/zsh/_${program}"
         "${generate[@]}" fish >"${generated}/fish/${program}.fish"
     done
-    target/release/vaht generate man "${generated}/man" >/dev/null
+    "${built}/vaht" generate man "${generated}/man" >/dev/null
 fi
 
 for entry in "${files[@]}"; do

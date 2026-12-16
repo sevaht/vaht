@@ -85,7 +85,9 @@ build_and_install() {
         echo "Removing the vaht installed without a package..."
         sudo packaging/install.sh --uninstall
     fi
-    (cd packaging/arch && makepkg -fi)
+    # --nocheck: the tests are ./checks's, run before each commit; run
+    # again here they took most of the time an install took.
+    (cd packaging/arch && makepkg -fi --nocheck)
 }
 
 reasons=$(uninstalled_changes)
@@ -100,7 +102,7 @@ if [[ -n ${reasons} ]]; then
     else
         echo "To build and install it (commit first, so it is named by its commit):"
         echo "  ./launch.sh --build"
-        echo "or by hand: cd $(pwd)/packaging/arch && makepkg -fi"
+        echo "or by hand: cd $(pwd)/packaging/arch && makepkg -fi --nocheck"
         echo
         if [[ -t 0 ]]; then
             read -r -p "Press Enter to start the installed vaht anyway, or Ctrl+C to stop. "
