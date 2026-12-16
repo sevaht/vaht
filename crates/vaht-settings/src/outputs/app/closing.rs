@@ -31,6 +31,8 @@ pub(super) enum Closing {
     },
     /// They are being saved: it closes once they are.
     Saving,
+    /// It is closing: the close it asked for itself is let through.
+    Leaving,
 }
 
 /// What the prompt was answered.
@@ -63,6 +65,7 @@ impl<L: Link> OutputsApp<L> {
     pub(super) fn close_with_care(&mut self, ui: &Ui) {
         let is_unsaved = !self.window.unsaved().is_empty();
         if ui.input(|input| input.viewport().close_requested())
+            && self.closing != Closing::Leaving
             && (is_unsaved || self.closing != Closing::Not)
         {
             ui.ctx().send_viewport_cmd(ViewportCommand::CancelClose);
@@ -71,7 +74,7 @@ impl<L: Link> OutputsApp<L> {
             }
         }
         match self.closing {
-            Closing::Not => {}
+            Closing::Not | Closing::Leaving => {}
             Closing::Saving if !is_unsaved => self.close(ui),
             Closing::Asking { .. } | Closing::Saving => self.closing_prompt(ui),
         }
@@ -79,7 +82,7 @@ impl<L: Link> OutputsApp<L> {
 
     /// Closes the window.
     fn close(&mut self, ui: &Ui) {
-        self.closing = Closing::Not;
+        self.closing = Closing::Leaving;
         ui.ctx().send_viewport_cmd(ViewportCommand::Close);
     }
 
@@ -113,8 +116,10 @@ impl<L: Link> OutputsApp<L> {
                     ui.label("Saving…");
                     return None;
                 }
+                // Saying what saving writes to.
+                let save = format!("{}, then close", self.save_label(&saving));
                 if ui
-                    .add_enabled(can_save, egui::Button::new("Save and close"))
+                    .add_enabled(can_save, egui::Button::new(save))
                     .on_hover_text(self.save_hover(&saving))
                     .on_disabled_hover_text("Apply the layout first")
                     .clicked()

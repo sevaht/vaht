@@ -83,7 +83,7 @@ fn save_and_close_saves_then_closes() {
     let mut harness = harness_of(&mut app);
     ask_to_close(&mut harness);
     harness.run();
-    harness.get_by_label("Save and close").click();
+    harness.get_by_label("Save defaults, then close").click();
     // Steps: the spinner shown while waiting keeps repainting.
     harness.run_steps(2);
     assert!(link.sent.borrow().contains(&Command::SaveSettings));
@@ -108,6 +108,8 @@ fn close_without_saving_closes_leaving_the_changes_in_effect() {
     harness.get_by_label("Close without saving").click();
     harness.step();
     assert!(sends(&harness, &ViewportCommand::Close));
+    // Its own close comes back to it as one asked for.
+    assert!(!ask_to_close(&mut harness), "it asks again instead");
     assert!(link.sent.borrow().is_empty(), "nothing saved or dropped");
 }
 
@@ -129,7 +131,7 @@ fn a_save_vaht_refuses_asks_again_saying_why() {
     let mut harness = harness_of(&mut app);
     ask_to_close(&mut harness);
     harness.run();
-    harness.get_by_label("Save and close").click();
+    harness.get_by_label("Save defaults, then close").click();
     harness.run_steps(2);
     link.to_tell.borrow_mut().push_back(Update::Refused(
         "settings.toml cannot be written".to_owned(),
@@ -143,7 +145,7 @@ fn a_save_vaht_refuses_asks_again_saying_why() {
         2,
         "in the prompt, and along the bottom"
     );
-    harness.get_by_label("Save and close");
+    harness.get_by_label("Save defaults, then close");
 }
 
 #[test]
@@ -152,7 +154,7 @@ fn a_sound_server_out_of_reach_does_not_keep_the_window_from_closing() {
     let mut harness = harness_of(&mut app);
     ask_to_close(&mut harness);
     harness.run();
-    harness.get_by_label("Save and close").click();
+    harness.get_by_label("Save defaults, then close").click();
     harness.run_steps(2);
     let mut saved = reading(&json!({}));
     saved.sinks = Err("pactl cannot connect".to_owned());

@@ -62,7 +62,7 @@ impl<L: Link> OutputsApp<L> {
 
     /// Returns what the Save button says it writes: the selected profile,
     /// the defaults, or both.
-    fn save_label(&self, saving: &Saving) -> String {
+    pub(super) fn save_label(&self, saving: &Saving) -> String {
         match self.window.selected_profile() {
             Some(profile) if saving.profile && saving.settings => {
                 format!("Save to \"{}\" and defaults", profile.name)

@@ -1244,8 +1244,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   to "name" and defaults** both. **Revert** drops all of it, applying the
   profile in use again if the outputs differ from it (to keep or go back
   from, as above). Both are offered only while something is not saved.
-  Closing the window with something not saved asks first: **Save and
-  close** saves it and closes once vaht has; **Close without saving**
+  Closing the window with something not saved asks first: a button
+  saying what is saved to, such as **Save to "office", then close**, saves it
+  and closes once vaht has; **Close without saving**
   closes, what vaht was changed staying in effect, unsaved, until it
   restarts, and the window opened again still offers **Save** and
   **Revert** for it (what only the window holds, a profile not in use's changes or
