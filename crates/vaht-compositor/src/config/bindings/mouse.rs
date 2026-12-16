@@ -169,7 +169,7 @@ pub(crate) const fn contexts_under(target: Option<&PointerTarget>) -> &'static [
 }
 
 /// A mouse button, or a scroll wheel direction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum MouseButton {
     /// The left button.
     Left,
@@ -231,6 +231,36 @@ impl MouseButton {
     /// Returns whether this is a wheel direction rather than a button.
     const fn is_scroll(self) -> bool {
         matches!(self, Self::ScrollUp | Self::ScrollDown)
+    }
+}
+
+impl serde::Serialize for MouseButton {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for MouseButton {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Self::named(&name).ok_or_else(|| {
+            let known: Vec<&str> = Self::NAMES.iter().map(|(name, ..)| *name).collect();
+            de::Error::custom(format!(
+                "`{name}` is no mouse button; they are {}",
+                known.join(", ")
+            ))
+        })
+    }
+}
+
+impl schemars::JsonSchema for MouseButton {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "MouseButton".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let names: Vec<&str> = Self::NAMES.iter().map(|(name, ..)| *name).collect();
+        schemars::json_schema!({ "type": "string", "enum": names })
     }
 }
 

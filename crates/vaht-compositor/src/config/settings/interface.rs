@@ -299,6 +299,20 @@ pub(crate) struct FrameShown {
 }
 
 impl ScopedInterfaces {
+    /// Returns every widget some scope's taskbar lists.
+    pub(crate) fn taskbar_widgets(&self) -> impl Iterator<Item = &TaskbarWidget> {
+        let outputs = self.outputs.values().flat_map(|output| {
+            std::iter::once(&output.taskbar)
+                .chain(output.workspaces.values().map(|part| &part.taskbar))
+        });
+        self.workspaces
+            .values()
+            .map(|part| &part.taskbar)
+            .chain(outputs)
+            .filter_map(|taskbar| taskbar.widgets.as_ref())
+            .flatten()
+    }
+
     /// Returns whether it says nothing: every output uses the settings'.
     fn is_empty(&self) -> bool {
         self.outputs.is_empty() && self.workspaces.is_empty()

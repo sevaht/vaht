@@ -434,7 +434,14 @@ rest by name, so a setting never silently does nothing:
   window arrows, Fluxbox's `prevwindow` and `nextwindow`, focus the window
   before or after in the window list's order, among the windows it shows;
   Fluxbox puts them where `toolbar.tools` lists them, and the interface menu
-  puts them either side of the window list),
+  puts them either side of the window list; and `button:<name>`, a button of
+  your own, Fluxbox's `button.<name>` tool),
+  `[taskbar.buttons.<name>]` with `label`, `icon` (as a menu item's) or both,
+  an icon before the label, and `clicks`, what each mouse button (`Left`,
+  `Middle`, `Right`, `Back`, `Forward`, `ScrollUp`, `ScrollDown`) runs: an
+  action or a list of them. A menu a click opens starts at the button, against
+  the taskbar, and a second click closes it. A listed button that is not
+  described, or shows nothing, is left out and reported,
   `[taskbar.window_list]` with `show` (a matcher),
   `entry_width` (`"fill"`, sharing the whole list, or `{ max = <length> }`, from
   `iconbar.alignment` and `iconWidth`; a length is a number of pixels, which
@@ -1354,7 +1361,8 @@ exactly what each element gets.
 - **Elements:**
   - window: `window.titlebar`, `window.label`, `window.button`,
     `window.handle`, `window.grip`, `window.border`;
-  - taskbar: `taskbar`, `taskbar.workspace`, `taskbar.clock`,
+  - taskbar: `taskbar`, `taskbar.text-button`, `taskbar.workspace`,
+    `taskbar.clock`,
     `taskbar.window-list.entry`, `taskbar.window-list.empty`, `taskbar.tray`;
   - menus: `menu.title`, `menu.frame`, `menu.item`;
   - other: `tooltip`, `snap-picker`, `wireframe`.
@@ -1442,7 +1450,8 @@ exactly what each element gets.
 - `settings.toml`'s `style = "<name>"` reads `styles/<name>.toml` from the
   configuration directory, then from `/usr/share/vaht/styles/`. The file is
   watched like the others: editing it restyles every open window.
-- Elements: the window's six, and `taskbar`, `taskbar.button`,
+- Elements: the window's six, and `taskbar`, `taskbar.button` (an arrow),
+  `taskbar.text-button` (a button of your own),
   `taskbar.workspace`, `taskbar.clock`, `taskbar.window-list.entry`,
   `taskbar.window-list.empty`, `menu.title`, `menu.frame`, `menu.item`,
   `wireframe` (a resize's outline, drawn in its

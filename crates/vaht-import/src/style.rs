@@ -313,6 +313,31 @@ impl Sources {
                 padding: Some([0, 0, 0, 0]),
                 ..Self::texture(&[])
             },
+            // Fluxbox's `button.<name>` tool: the arrows' faces, with text the
+            // clock's where the style says none for buttons.
+            StyleElement::TaskbarTextButton => Self {
+                texture: match state {
+                    Pressed => &["toolbar.button.pressed"],
+                    Focused | Unfocused | Hovered | Disabled => {
+                        &["toolbar.button", "toolbar.clock"]
+                    }
+                },
+                parent: Some(StyleElement::Taskbar),
+                font: Some(&["toolbar.button.font", "toolbar.clock.font", "toolbar.font"]),
+                text_color: Some(&[
+                    "toolbar.button.textColor",
+                    "toolbar.clock.textColor",
+                    "toolbar.textColor",
+                ]),
+                justify: Some(&[
+                    "toolbar.button.justify",
+                    "toolbar.clock.justify",
+                    "toolbar.justify",
+                ]),
+                // Fluxbox's text button: its label's width, and a little.
+                padding: Some([0, 2, 0, 2]),
+                ..Self::texture(&[])
+            },
             StyleElement::TaskbarWorkspace => Self {
                 texture: &["toolbar.workspace", "toolbar.label"],
                 parent: Some(StyleElement::Taskbar),
@@ -448,6 +473,7 @@ impl Sources {
             | StyleElement::Border
             | StyleElement::Taskbar
             | StyleElement::TaskbarButton
+            | StyleElement::TaskbarTextButton
             | StyleElement::TaskbarWorkspace
             | StyleElement::TaskbarClock
             | StyleElement::WindowListEntry
@@ -592,7 +618,11 @@ impl StyleFile {
                 if !sources.texture.is_empty() {
                     // Without its own, a pressed taskbar button is the
                     // button with its bevel the other way, as in Fluxbox.
-                    let is_unstyled_press = element == StyleElement::TaskbarButton
+                    let is_button = matches!(
+                        element,
+                        StyleElement::TaskbarButton | StyleElement::TaskbarTextButton
+                    );
+                    let is_unstyled_press = is_button
                         && state == WidgetState::Pressed
                         && self.database.first_given(sources.texture).is_none();
                     let texture = if is_unstyled_press {
@@ -895,6 +925,7 @@ impl StyleFile {
             | StyleElement::Grip
             | StyleElement::Border
             | StyleElement::TaskbarButton
+            | StyleElement::TaskbarTextButton
             | StyleElement::TaskbarWorkspace
             | StyleElement::TaskbarClock
             | StyleElement::WindowListEntry
@@ -919,6 +950,7 @@ impl StyleFile {
             | StyleElement::Grip
             | StyleElement::Taskbar
             | StyleElement::TaskbarButton
+            | StyleElement::TaskbarTextButton
             | StyleElement::TaskbarWorkspace
             | StyleElement::TaskbarClock
             | StyleElement::WindowListEntry

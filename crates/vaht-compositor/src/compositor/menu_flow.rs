@@ -17,6 +17,7 @@ use crate::menu::{
     MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuSnapshot, OutputChoices,
     PipeRead, StyleChoices, parse_printed,
 };
+use crate::taskbar::UserButton;
 use crate::tray::TrayMenu;
 use crate::window_manager::WindowId;
 
@@ -79,7 +80,11 @@ impl Compositor {
             self.schedule_render();
             return;
         }
-        let at = self.pointer_location().to_i32_round();
+        // From a button of the user's own, the menu starts at the button.
+        let at = self.clicked_button.as_ref().map_or_else(
+            || self.pointer_location().to_i32_round(),
+            UserButton::menu_corner,
+        );
         self.open_menu_at(request, window, at);
         self.schedule_render();
     }
@@ -99,7 +104,10 @@ impl Compositor {
         };
         // Off the taskbar, as fluxland keeps menus in the usable area of
         // the output the pointer is on.
-        let output = self.menu_output_at(at.to_f64());
+        let mut output = self.menu_output_at(at.to_f64());
+        if let Some(button) = &self.clicked_button {
+            output.usable = button.room_for_menu(output.usable);
+        }
         self.menus.open(
             model,
             at,

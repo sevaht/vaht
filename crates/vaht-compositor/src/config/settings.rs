@@ -14,6 +14,7 @@ mod lock;
 mod logging;
 mod notifications;
 mod taskbar;
+mod taskbar_button;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -37,6 +38,7 @@ pub(crate) use self::notifications::NotificationSettings;
 pub(crate) use self::taskbar::{
     TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WindowListScope,
 };
+pub(crate) use self::taskbar_button::{ButtonName, ClickCommand, TaskbarButton};
 use crate::input_emulation::InputEmulationSettings;
 use crate::session_environment::ActivationUpdate;
 use crate::window_manager::{

@@ -9,14 +9,15 @@ use smithay::utils::{Logical, Point};
 
 use super::Compositor;
 use crate::config::{
-    Config, CycleOrder, SettingChange, TaskbarAction, TaskbarOutput, WindowCycle,
-    WindowManagerAction,
+    Action, ButtonName, ClickCommand, Command, Config, CycleOrder, MouseButton, SettingChange,
+    TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction,
 };
 use crate::event_loop_handles::EventLoopHandles;
+use crate::execution::ExecutionContext;
 use crate::layers::OutputLayers;
 use crate::outputs::Outputs;
 use crate::scene::PointerTarget;
-use crate::taskbar::{Taskbar, TaskbarHit};
+use crate::taskbar::{Taskbar, TaskbarHit, UserButton};
 use crate::tray::TrayAction;
 use crate::window_manager::{
     Area, FrameLook, OutputArea, OutputAreas, Workspace, WorkspaceAreas, WorkspaceTarget,
@@ -212,31 +213,68 @@ impl Compositor {
     }
 
     /// Hands a wheel turn of `steps` (in 120ths of a notch, positive down)
-    /// to the tray item under the pointer; returns whether one was there.
-    pub(crate) fn scroll_tray_item(&mut self, steps: Option<f64>, notches: i32) -> bool {
+    /// to the tray item, or the button of the user's own that the wheel does
+    /// something on, under the pointer; returns whether one was there.
+    pub(crate) fn scroll_taskbar_item(&mut self, steps: Option<f64>, notches: i32) -> bool {
         let location = self.pointer_location();
-        let Some(PointerTarget::Taskbar(Some(TaskbarHit::TrayItem(item)))) =
-            self.scene().target_at(location)
-        else {
-            return false;
-        };
-        if steps.is_some() && notches != 0 {
-            self.taskbars
-                .act_on_tray(item, TrayAction::Scroll(notches), location);
+        match self.scene().target_at(location) {
+            Some(PointerTarget::Taskbar(Some(TaskbarHit::TrayItem(item)))) => {
+                if steps.is_some() && notches != 0 {
+                    self.taskbars
+                        .act_on_tray(item, TrayAction::Scroll(notches), location);
+                }
+                true
+            }
+            Some(PointerTarget::Taskbar(Some(TaskbarHit::Button(index)))) => {
+                let Some(button) = self
+                    .taskbars
+                    .at_mut(location)
+                    .and_then(|taskbar| taskbar.user_button_at(index))
+                else {
+                    return false;
+                };
+                let wheel = if steps.is_some_and(|steps| steps < 0.0) {
+                    MouseButton::ScrollUp
+                } else {
+                    MouseButton::ScrollDown
+                };
+                if self.click_command(&button.name, wheel).is_none() {
+                    return false;
+                }
+                for _ in 0..notches.unsigned_abs() {
+                    self.click_user_button(&button, wheel);
+                }
+                true
+            }
+            _ => false,
         }
-        true
     }
 
     /// Lets go of a held taskbar button with the pointer at `location`,
     /// doing what clicking it means if the pointer is still on it.
-    pub(crate) fn release_taskbar_button(&mut self, location: Point<f64, Logical>) {
-        let Some(clicked) = self
-            .taskbars
-            .iter_mut()
-            .find_map(|taskbar| taskbar.release(location))
-        else {
-            return;
-        };
+    ///
+    /// A button of the user's own is returned instead, to be
+    /// [clicked](Self::click_user_button) once the menus have had this
+    /// release.
+    pub(crate) fn release_taskbar_button(
+        &mut self,
+        location: Point<f64, Logical>,
+    ) -> Option<UserButton> {
+        let (clicked, button) = self.taskbars.iter_mut().find_map(|taskbar| {
+            let clicked = taskbar.release(location)?;
+            let button = match clicked {
+                TaskbarHit::Button(index) => taskbar.user_button_at(index),
+                TaskbarHit::WorkspacePrevious
+                | TaskbarHit::WorkspaceNext
+                | TaskbarHit::WorkspaceName
+                | TaskbarHit::WindowPrevious
+                | TaskbarHit::WindowNext
+                | TaskbarHit::Entry(_)
+                | TaskbarHit::Clock
+                | TaskbarHit::TrayItem(_) => None,
+            };
+            Some((clicked, button))
+        })?;
         tracing::debug!(?clicked, "taskbar button clicked");
         match clicked {
             TaskbarHit::WorkspacePrevious => self.window_manager.run(
@@ -261,9 +299,43 @@ impl Compositor {
             }
             TaskbarHit::Entry(window) => self.window_manager.activate_or_minimize(window),
             // Never held down: neither is a button, and tray items act as
-            // they are pressed.
-            TaskbarHit::WorkspaceName | TaskbarHit::Clock | TaskbarHit::TrayItem(_) => {}
+            // they are pressed. A button of the user's own is the caller's.
+            TaskbarHit::WorkspaceName
+            | TaskbarHit::Clock
+            | TaskbarHit::TrayItem(_)
+            | TaskbarHit::Button(_) => {}
         }
+        self.schedule_render();
+        button
+    }
+
+    /// Returns what `mouse` runs on the button of the user's own called
+    /// `name`.
+    fn click_command(&self, name: &ButtonName, mouse: MouseButton) -> Option<&Command> {
+        let button = self.config.settings.taskbar.buttons.get(name.as_str())?;
+        button.clicks.get(&mouse).map(ClickCommand::command)
+    }
+
+    /// Runs what `mouse` does on `button`; a menu it opens starts at the
+    /// button. Menus it does not open are closed, as a press elsewhere
+    /// closes them.
+    pub(crate) fn click_user_button(&mut self, button: &UserButton, mouse: MouseButton) {
+        let Some(command) = self.click_command(&button.name, mouse).cloned() else {
+            self.menus.close();
+            self.schedule_render();
+            return;
+        };
+        let opens_a_menu = command
+            .actions()
+            .iter()
+            .any(|action| matches!(action, Action::OpenMenu(_)));
+        if !opens_a_menu {
+            self.menus.close();
+        }
+        self.clicked_button = Some(button.clone());
+        let window = self.window_manager.focused();
+        self.execute(&command, &mut ExecutionContext::for_window(window));
+        self.clicked_button = None;
         self.schedule_render();
     }
 

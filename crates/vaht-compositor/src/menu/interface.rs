@@ -11,7 +11,7 @@ use vaht_ipc::interface::{self, InterfaceKey as Key};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::{
-    Action, Command, SettingChange, Settings, TaskbarEdge, TaskbarRows, TaskbarWidget,
+    Action, ButtonName, Command, SettingChange, Settings, TaskbarEdge, TaskbarRows, TaskbarWidget,
 };
 use crate::window_manager::{TitlebarArrangement, TitlebarButton, TitlebarButtons};
 
@@ -251,7 +251,13 @@ impl<'settings> InterfaceList<'settings> {
             ),
             MenuItem::Separator,
         ];
-        items.extend(Self::WIDGETS.iter().map(|&(widget, label)| {
+        let own = taskbar.buttons.iter().filter_map(|(name, button)| {
+            let widget = TaskbarWidget::Button(ButtonName::named(name)?);
+            let label = button.label.as_deref().filter(|label| !label.is_empty());
+            Some((widget, label.unwrap_or(name)))
+        });
+        let widgets = Self::WIDGETS.iter().cloned().chain(own);
+        items.extend(widgets.map(|(widget, label)| {
             let is_shown = taskbar.widgets.contains(&widget);
             let changed = if is_shown {
                 widget.removed_from(&taskbar.widgets)

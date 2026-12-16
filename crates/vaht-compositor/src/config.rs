@@ -69,11 +69,11 @@ pub(crate) use self::rules::RuleChanges;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::setting_change::{SettingChange, Unsaid};
 pub(crate) use self::settings::{
-    AccelProfile, AccelSpeed, BlurSettings, ClickMethod, ColorScheme, DeviceSettings, FileCount,
-    FocusModel, FrameShown, FramesShown, InputSettings, InterfaceId, KeyboardSettings,
-    LoggingSettings, MenuSearch, MenuSettings, ScrollMethod, SendEvents, Settings, SnapSettings,
-    TapButtonMap, TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget,
-    WidthPercent, WindowListScope, XResources,
+    AccelProfile, AccelSpeed, BlurSettings, ButtonName, ClickCommand, ClickMethod, ColorScheme,
+    DeviceSettings, FileCount, FocusModel, FrameShown, FramesShown, InputSettings, InterfaceId,
+    KeyboardSettings, LoggingSettings, MenuSearch, MenuSettings, ScrollMethod, SendEvents,
+    Settings, SnapSettings, TapButtonMap, TaskbarAlign, TaskbarButton, TaskbarEdge, TaskbarRows,
+    TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope, XResources,
 };
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;
@@ -242,6 +242,7 @@ impl Config {
         };
         config.check_custom_menus()?;
         config.check_key_modes()?;
+        config.check_taskbar_buttons()?;
         Ok(config)
     }
 
@@ -332,6 +333,61 @@ impl Config {
             .map_err(|message| ConfigError::BadKeyModePopup { message })
     }
 
+    /// Makes sure every `button:<name>` a taskbar lists is one
+    /// `[taskbar.buttons]` describes, that each has a label or an icon, and
+    /// that what a click runs names menus and key modes that exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first that does not.
+    fn check_taskbar_buttons(&self) -> Result<(), ConfigError> {
+        let buttons = &self.settings.taskbar.buttons;
+        let refused = |message| Err(ConfigError::BadTaskbarButton { message });
+        let listed = self
+            .settings
+            .taskbar
+            .widgets
+            .iter()
+            .chain(self.settings.interface.taskbar_widgets());
+        for widget in listed {
+            if let TaskbarWidget::Button(name) = widget
+                && !buttons.contains_key(name.as_str())
+            {
+                return refused(format!(
+                    "`{}` names no [taskbar.buttons.{}]",
+                    name.as_widget(),
+                    name.as_str()
+                ));
+            }
+        }
+        for (name, button) in buttons {
+            if !button.has_face() {
+                return refused(format!(
+                    "[taskbar.buttons.{name}] needs a `label`, an `icon` or both"
+                ));
+            }
+            for command in button.commands() {
+                if let Some(menu) = command
+                    .custom_menus()
+                    .into_iter()
+                    .find(|menu| self.menus.get(menu).is_none())
+                {
+                    return refused(format!(
+                        "[taskbar.buttons.{name}]: `custom-menu {menu}` names no menu in menus.toml"
+                    ));
+                }
+                if let Some(mode) = command.key_modes().into_iter().find(|&mode| {
+                    mode != KeyModeSwitch::DEFAULT && !self.bindings.has_key_mode(mode)
+                }) {
+                    return refused(format!(
+                        "[taskbar.buttons.{name}]: `key-mode {mode}` names no [key_modes.{mode}] in bindings.toml"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Returns the style the settings name for every output without one of
     /// its own.
     #[must_use]
@@ -400,6 +456,14 @@ pub enum ConfigError {
         file: &'static str,
         /// The menu's name.
         name: String,
+    },
+
+    /// A taskbar button of the user's own is listed but not described, shows
+    /// nothing, or runs something that does not exist.
+    #[error("settings.toml: {message}")]
+    BadTaskbarButton {
+        /// What is wrong.
+        message: String,
     },
 
     /// A `key-mode` names a mode `bindings.toml` does not have.
@@ -508,6 +572,36 @@ mod tests {
         )
         .expect("written");
         Config::load(directory.path()).expect("the menu is there now");
+    }
+
+    #[rstest]
+    #[case::undescribed(
+        "widgets = [\"button:menu\"]\n",
+        "`button:menu` names no [taskbar.buttons.menu]"
+    )]
+    #[case::faceless(
+        "[taskbar.buttons.menu]\n",
+        "[taskbar.buttons.menu] needs a `label`, an `icon` or both"
+    )]
+    #[case::unknown_menu(
+        "[taskbar.buttons.menu]\nlabel = \"Menu\"\nclicks = { Left = \"custom-menu games\" }\n",
+        "[taskbar.buttons.menu]: `custom-menu games` names no menu in menus.toml"
+    )]
+    fn a_taskbar_button_that_cannot_work_is_reported(#[case] taskbar: &str, #[case] wrong: &str) {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(
+            directory.path().join("settings.toml"),
+            format!("[taskbar]\n{taskbar}"),
+        )
+        .expect("written");
+        let error = Config::load(directory.path()).expect_err("refused");
+        assert_eq!(error.to_string(), format!("settings.toml: {wrong}"));
+        // A running vaht keeps the rest of the settings, and says so.
+        let problems = Config::problems(directory.path());
+        assert!(
+            problems.iter().any(|problem| problem.contains(wrong)),
+            "{problems:?}"
+        );
     }
 
     #[test]

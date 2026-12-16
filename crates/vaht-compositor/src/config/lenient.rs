@@ -202,6 +202,15 @@ impl Config {
             config.bindings = fallback.bindings.clone();
             config.menus = fallback.menus.clone();
         }
+        // The buttons of the user's own: one that cannot be drawn is not.
+        if let Err(error) = config.check_taskbar_buttons() {
+            problems.push(ConfigProblem {
+                file: "settings.toml".to_owned(),
+                key: Some("taskbar.buttons".to_owned()),
+                message: error.to_string(),
+                instead: Instead::Left,
+            });
+        }
         Loaded {
             config,
             problems,

@@ -118,6 +118,7 @@ use crate::scene::{Backdrop, Drawn, FrameTextures, Outline, Scene, SnapOverlay};
 use crate::session_lock::SessionLock;
 use crate::signals::ProcessSignals;
 use crate::tablet;
+use crate::taskbar::UserButton;
 use crate::taskbars::Taskbars;
 use crate::tooltip::Tooltip;
 use crate::toplevel_list::{ForeignToplevels, ToplevelList};
@@ -290,6 +291,9 @@ pub struct Compositor {
     /// The program of the tray item last clicked, and when: it may bring
     /// its windows forward for `activation_grace_milliseconds`.
     pub(crate) tray_grant: Option<(u32, Instant)>,
+    /// The taskbar button of the user's own whose command is running: a menu
+    /// it opens starts at it.
+    pub(crate) clicked_button: Option<UserButton>,
     /// The clicks on layer surfaces that let a window come forward.
     pub(crate) layer_clicks: LayerClicks,
     /// The tooltip for what the pointer rests on.
@@ -716,6 +720,7 @@ impl Compositor {
             locked_screens: LockedScreens::default(),
             render_retry: None,
             tray_grant: None,
+            clicked_button: None,
             layer_clicks: LayerClicks::default(),
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
             icons: Self::icons_in_background(&mailbox),
@@ -1346,7 +1351,7 @@ impl Compositor {
                 (whole, outputs.scale_over(whole))
             },
             &self.window_manager,
-            &self.config.looks,
+            (&self.config.looks, self.config_state.source.directory()),
             (&mut self.typesetter, &mut self.icons),
         );
         if has_resized {

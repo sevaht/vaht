@@ -40,6 +40,10 @@ check_code() {
     run_check "formatting code" cargo fmt --all
     run_check "linting" cargo clippy --workspace --all-targets --all-features \
         -- --deny warnings "${lint_arguments[@]}"
+    # The end-to-end tests run vaht's own windows, and nextest builds no
+    # program of a package that has no test running it.
+    run_check "building the programs" cargo build --workspace --all-features \
+        --bins
     run_check "executing tests" cargo nextest run --workspace --all-features \
         --no-tests=warn
     run_check "executing doctests" cargo test --workspace --doc

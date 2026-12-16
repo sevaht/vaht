@@ -1582,6 +1582,18 @@ impl TestClient {
         self.release(button);
     }
 
+    /// Turns the wheel `notches` notches at `x`, `y`: down, or up when
+    /// negative.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn scroll(&mut self, x: u32, y: u32, notches: i32) {
+        self.move_pointer_to(x, y);
+        self.input.wheel(notches);
+        self.roundtrip();
+    }
+
     /// Presses and holds `button` at `from`, moves to `to`, and releases.
     ///
     /// # Panics

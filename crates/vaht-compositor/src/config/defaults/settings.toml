@@ -125,9 +125,22 @@ auto_hide = false
 auto_hide_delay_milliseconds = 500
 # Left to right: workspace-previous, workspace-name, workspace-next,
 # window-previous, window-list, window-next (the two arrows focus the window
-# before or after in the window list, and sit either side of it), tray and
-# clock.
+# before or after in the window list, and sit either side of it), tray, clock,
+# and button:<name>, a button of your own, described below.
 widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-list", "tray", "clock"]
+
+# A button of your own has a label, an icon (a theme's icon name or a picture
+# file) or both, and says what each mouse button and turn of the wheel runs
+# (Left, Middle, Right, Back, Forward, ScrollUp, ScrollDown), an action or a
+# list of them. A menu it opens starts at the button. For one that opens the
+# root menu, add "button:menu" to widgets above and:
+#
+# [taskbar.buttons.menu]
+# label = "Menu"
+# icon = "start-here"
+# [taskbar.buttons.menu.clicks]
+# Left = "root-menu"
+# Right = "workspace-menu"
 
 [taskbar.window_list]
 # Which windows have an entry: a window matcher, as bindings take one.

@@ -12,7 +12,7 @@
 # overriding the one before: [default], [state.<state>], [<element>], and
 # [<element>.<state>]. Elements: window.titlebar, window.label,
 # window.button, window.handle, window.grip, window.border, taskbar,
-# taskbar.button, taskbar.workspace, taskbar.clock,
+# taskbar.button, taskbar.text-button, taskbar.workspace, taskbar.clock,
 # taskbar.window-list.entry, taskbar.window-list.empty (the tray shows on
 # the taskbar's own background), menu.title, menu.frame, menu.item,
 # wireframe (a resize's outline: its border), tooltip, warning
@@ -395,6 +395,16 @@ height = "$taskbar_height"
 padding = 0
 
 [taskbar.button.pressed]
+texture = "$tb_pressed"
+
+# A button of your own (settings.toml's taskbar.buttons): its label, icon or
+# both.
+[taskbar.text-button]
+texture = "$tb_ground"
+font = { family = "DejaVu Sans", size = "$taskbar_font_size", weight = "bold" }
+padding = [0, 6, 0, 6]
+
+[taskbar.text-button.pressed]
 texture = "$tb_pressed"
 
 [taskbar.workspace]

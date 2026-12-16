@@ -770,3 +770,107 @@ fn a_workspaces_own_interface_settings_move_the_taskbar_while_it_shows() {
         "back at the bottom"
     );
 }
+
+/// The face of a button of the user's own.
+const BUTTON_FACE: [u8; 3] = [0xff, 0xff, 0x00];
+
+/// Starts vaht with a taskbar along `edge` of one button, labeled `Menu`,
+/// whose left click opens the root menu, right click touches `marker`, and
+/// wheel turned down moves to the next workspace.
+fn start_with_button(edge: &str, marker: &Path) -> (HeadlessVaht, TestClient) {
+    let style = format!(
+        "{STYLE}[taskbar.text-button]\ntexture = {{ solid = \"#ffff00\" }}\n\
+         text_color = \"#ffff00\"\npadding = [0, 20, 0, 20]\n"
+    );
+    let settings = format!(
+        "style = \"test\"\n[taskbar]\nedge = \"{edge}\"\n\
+         widgets = [\"button:menu\", \"window-list\"]\n\
+         [taskbar.buttons.menu]\nlabel = \"Menu\"\n\
+         [taskbar.buttons.menu.clicks]\nLeft = \"root-menu\"\n\
+         Right = \"exec touch '{}'\"\nScrollDown = \"workspace next\"\n",
+        marker.display()
+    );
+    let menus = "[menu.root]\nitems = [{ label = \"Nothing\", command = \"raise\" }]\n\
+                 [menu.workspace]\nitems = []\n[menu.window]\nitems = []\n";
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            ("settings.toml", &settings),
+            ("styles/test.toml", &style),
+            ("menus.toml", menus),
+        ],
+    );
+    let client = TestClient::connect(vaht.socket());
+    (vaht, client)
+}
+
+/// Returns the pixels that differ between `before` and `after` anywhere but
+/// the taskbar's rows, `edge` of the output: what a menu covers.
+fn changed_off_the_taskbar(
+    before: &Screenshot,
+    after: &Screenshot,
+    edge: &str,
+) -> Option<(u32, u32, u32, u32)> {
+    let rows = match edge {
+        "top" => HEIGHT..before.height(),
+        _ => 0..before.height() - HEIGHT,
+    };
+    let mut bounds: Option<(u32, u32, u32, u32)> = None;
+    for y in rows {
+        for x in 0..before.width() {
+            if before.rgb(x, y) != after.rgb(x, y) {
+                let (left, top, right, bottom) = bounds.unwrap_or((x, y, x, y));
+                bounds = Some((left.min(x), top.min(y), right.max(x), bottom.max(y)));
+            }
+        }
+    }
+    bounds
+}
+
+#[rstest::rstest]
+#[case::below_a_top_taskbar("top")]
+#[case::above_a_bottom_taskbar("bottom")]
+fn a_button_opens_its_menu_against_the_taskbar_and_again_closes_it(#[case] edge: &str) {
+    let files = tempfile::tempdir().expect("a temporary directory");
+    let (_vaht, mut client) = start_with_button(edge, &files.path().join("touched"));
+    let closed = client.screenshot();
+    let row = match edge {
+        "top" => HEIGHT / 2,
+        _ => closed.height() - HEIGHT / 2,
+    };
+    assert_eq!(closed.rgb(5, row), BUTTON_FACE, "the button is at the left");
+    client.click(10, row, BUTTON_LEFT);
+    let open = client.screenshot();
+    let (left, top, _, bottom) =
+        changed_off_the_taskbar(&closed, &open, edge).expect("a menu opened");
+    assert_eq!(left, 0, "level with the button's left side");
+    match edge {
+        "top" => assert_eq!(top, HEIGHT, "against the taskbar's bottom"),
+        _ => assert_eq!(bottom, closed.height() - HEIGHT - 1, "against its top"),
+    }
+    client.click(10, row, BUTTON_LEFT);
+    let again = client.screenshot();
+    assert_eq!(
+        changed_off_the_taskbar(&closed, &again, edge),
+        None,
+        "closed"
+    );
+}
+
+#[test]
+fn a_button_runs_what_each_mouse_button_and_the_wheel_are_given() {
+    let files = tempfile::tempdir().expect("a temporary directory");
+    let marker = files.path().join("touched");
+    let (_vaht, mut client) = start_with_button("bottom", &marker);
+    client.open_windows(1);
+    let screenshot = client.screenshot();
+    let row = screenshot.height() - HEIGHT / 2;
+    client.click(10, row, BUTTON_RIGHT);
+    vaht_test_support::wait_for_file(&marker, |_| true);
+    client.scroll(10, row, 1);
+    assert_eq!(
+        client.screenshot().bounds_of(WINDOW_COLOR),
+        None,
+        "the wheel moved to the next workspace"
+    );
+}

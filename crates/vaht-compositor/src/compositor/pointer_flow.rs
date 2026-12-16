@@ -12,13 +12,14 @@ use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 
 use super::Compositor;
 use crate::button_codes;
-use crate::config::{ButtonLookup, FocusModel, MenuRequest};
+use crate::config::{ButtonLookup, FocusModel, MenuRequest, MouseButton};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::{ExecutionContext, Press};
 use crate::grab::WindowGrab;
 use crate::input::{AfterClick, ButtonPress, Claim, PressOutcome};
 use crate::protocols::NOTIFICATION_NAMESPACE;
 use crate::scene::{PointerTarget, WindowTarget};
+use crate::taskbar::TaskbarHit;
 use crate::window_manager::{FramePart, WindowId};
 use crate::{input, pointer_lock};
 
@@ -233,7 +234,7 @@ impl Compositor {
             ButtonState::Released => {
                 self.layer_clicks.release(serial);
                 let menu_of = self.window_manager.release_titlebar_button(location);
-                self.release_taskbar_button(location);
+                let own_button = self.release_taskbar_button(location);
                 if self.menus.is_open() {
                     // The middle button, or Shift, chooses without closing the
                     // menus, so a style or theme can be tried and another
@@ -247,6 +248,11 @@ impl Compositor {
                 }
                 // Opened after the menus above took this release, or it would
                 // choose the item the menu opens under.
+                if let Some(own_button) = own_button
+                    && let Some(mouse) = MouseButton::from_code(button)
+                {
+                    self.click_user_button(&own_button, mouse);
+                }
                 if let Some(window) = menu_of {
                     self.open_menu(&MenuRequest::Window, Some(window));
                 }
@@ -289,7 +295,14 @@ impl Compositor {
         serial: Serial,
     ) {
         self.window_manager.finish_cycle();
-        if self.menus.is_open() {
+        // A button of the user's own answers an open menu when it is let go
+        // of, so that a second click closes the menu it opened.
+        let is_on_own_button = !self.menus.covers(location)
+            && matches!(
+                self.scene().target_at(location),
+                Some(PointerTarget::Taskbar(Some(TaskbarHit::Button(_))))
+            );
+        if self.menus.is_open() && !is_on_own_button {
             // A press on a menu is the menu's; elsewhere it closes the
             // menus and goes on to what is there.
             let is_on_menu = self.menus.press(location);
@@ -397,7 +410,7 @@ impl Compositor {
         let notches = steps.map_or(0, |steps| {
             self.input.wheel.turn(steps, event.time().millis())
         });
-        if self.scroll_tray_item(steps, notches) || self.run_scroll_binding(steps, notches) {
+        if self.scroll_taskbar_item(steps, notches) || self.run_scroll_binding(steps, notches) {
             return;
         }
         let pointer = self

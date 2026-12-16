@@ -1,6 +1,7 @@
 //! `settings.toml`'s `[taskbar]`: whether there is a taskbar, where, and
 //! what it shows (02 §3.1).
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::num::NonZeroU32;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use serde::de::{self, Deserializer};
 
-use super::{Length, WidthPercent};
+use super::{ButtonName, Length, TaskbarButton, WidthPercent};
 use crate::config::WindowMatcher;
 
 /// The taskbar.
@@ -84,6 +85,9 @@ pub(crate) struct TaskbarSettings {
     /// What it shows, left to right.
     #[schemars(extend("x-vaht-group" = "Contents"))]
     pub(crate) widgets: Vec<TaskbarWidget>,
+    /// Buttons of your own, each named in `widgets` as `button:<name>`.
+    #[schemars(extend("x-vaht-group" = "Contents"))]
+    pub(crate) buttons: BTreeMap<String, TaskbarButton>,
     /// Which windows the list shows, how wide its entries are, and whether they have icons.
     pub(crate) window_list: WindowListSettings,
     /// Whether tooltips appear, and after what delay.
@@ -152,6 +156,7 @@ impl Default for TaskbarSettings {
                 TaskbarWidget::Tray,
                 TaskbarWidget::Clock,
             ],
+            buttons: BTreeMap::new(),
             window_list: WindowListSettings::default(),
             clock: ClockSettings::default(),
             tray: TraySettings::default(),
@@ -332,7 +337,7 @@ pub(crate) enum TaskbarEdge {
 }
 
 /// Something the taskbar shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum TaskbarWidget {
     /// A button showing the workspace before.
     WorkspacePrevious,
@@ -352,6 +357,8 @@ pub(crate) enum TaskbarWidget {
     Clock,
     /// Programs' status icons.
     Tray,
+    /// A button of the user's own.
+    Button(ButtonName),
 }
 
 impl TaskbarWidget {
@@ -368,45 +375,50 @@ impl TaskbarWidget {
     ];
 
     /// Returns where the widget comes among the others in the order they are
-    /// listed in, the one they are usually in.
-    fn rank(self) -> usize {
+    /// listed in, the one they are usually in: a button of the user's own
+    /// first, where a menu button usually is.
+    fn rank(&self) -> usize {
         Self::NAMES
             .iter()
-            .position(|(_, widget)| *widget == self)
-            .expect("every widget is in NAMES")
+            .position(|(_, widget)| widget == self)
+            .map_or(0, |index| index + 1)
     }
 
     /// Returns `widgets` with this one as well, before the first that usually
     /// comes after it; the order of the others is not touched.
-    pub(crate) fn added_to(self, widgets: &[Self]) -> Vec<Self> {
+    pub(crate) fn added_to(&self, widgets: &[Self]) -> Vec<Self> {
         let mut added = widgets.to_vec();
-        if !added.contains(&self) {
+        if !added.contains(self) {
+            let rank = self.rank();
             let index = added
                 .iter()
-                .position(|other| other.rank() > self.rank())
+                .position(|other| other.rank() > rank)
                 .unwrap_or(added.len());
-            added.insert(index, self);
+            added.insert(index, self.clone());
         }
         added
     }
 
     /// Returns `widgets` without this one.
-    pub(crate) fn removed_from(self, widgets: &[Self]) -> Vec<Self> {
+    pub(crate) fn removed_from(&self, widgets: &[Self]) -> Vec<Self> {
         widgets
             .iter()
-            .copied()
             .filter(|&widget| widget != self)
+            .cloned()
             .collect()
     }
 }
 
 impl serde::Serialize for TaskbarWidget {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Self::Button(button) = self {
+            return serializer.serialize_str(&button.as_widget());
+        }
         let name = Self::NAMES
             .iter()
             .find(|(_, widget)| widget == self)
             .map(|(name, _)| *name)
-            .expect("every widget is in NAMES");
+            .expect("every built-in widget is in NAMES");
         serializer.serialize_str(name)
     }
 }
@@ -417,8 +429,12 @@ impl schemars::JsonSchema for TaskbarWidget {
     }
 
     fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        let names: Vec<&str> = Self::NAMES.iter().map(|(name, _)| *name).collect();
-        schemars::json_schema!({ "enum": names })
+        let mut ways: Vec<serde_json::Value> = Self::NAMES
+            .iter()
+            .map(|(name, _)| serde_json::json!({ "const": name }))
+            .collect();
+        ways.push(ButtonName::widget_schema());
+        schemars::json_schema!({ "oneOf": ways })
     }
 }
 
@@ -428,12 +444,13 @@ impl<'de> serde::Deserialize<'de> for TaskbarWidget {
         Self::NAMES
             .iter()
             .find(|(known, _)| *known == name)
-            .map(|&(_, widget)| widget)
+            .map(|(_, widget)| widget.clone())
+            .or_else(|| ButtonName::in_widget(&name).map(Self::Button))
             .ok_or_else(|| {
                 de::Error::custom(format!(
                     "`{name}` is no taskbar widget; they are workspace-previous, \
                      workspace-name, workspace-next, window-previous, window-list, \
-                     window-next, tray and clock"
+                     window-next, tray, clock and button:<name>"
                 ))
             })
     }

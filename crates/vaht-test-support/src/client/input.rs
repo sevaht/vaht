@@ -169,6 +169,20 @@ impl VirtualInput {
         self.pointer.frame();
     }
 
+    /// Turns the wheel `notches` notches: down, or up when negative.
+    pub(super) fn wheel(&mut self, notches: i32) {
+        let time = self.tick();
+        self.pointer.axis_source(wl_pointer::AxisSource::Wheel);
+        // A notch scrolls 15 pixels, as libinput reports one.
+        self.pointer.axis_discrete(
+            time,
+            wl_pointer::Axis::VerticalScroll,
+            f64::from(notches) * 15.0,
+            notches,
+        );
+        self.pointer.frame();
+    }
+
     /// Presses or releases `key`.
     pub(super) fn key(&mut self, key: u32, motion: KeyMotion) {
         let time = self.tick();

@@ -8,6 +8,7 @@
 //! that find them in the compositor find one of each.
 
 use std::num::NonZeroUsize;
+use std::path::Path;
 use std::sync::Arc;
 
 use jiff::ZonedDateTime;
@@ -113,13 +114,14 @@ impl Taskbars {
 
     /// Brings each taskbar up to date with `window_manager` (the windows)
     /// and its settings, and paints it, as `style` styles it, on its output,
-    /// whose area and scale `whole_of` gives by name. Returns whether any
+    /// whose area and scale `whole_of` gives by name, its buttons' icon
+    /// files found from `directory`. Returns whether any
     /// changed height, so windows keep off it anew.
     pub(crate) fn prepare(
         &mut self,
         whole_of: impl Fn(&str) -> (Area, f64),
         window_manager: &WindowManager,
-        looks: &Looks,
+        (looks, directory): (&Looks, &Path),
         tools: (&mut Typesetter, &mut IconStore),
     ) -> bool {
         let (typesetter, icons) = tools;
@@ -135,6 +137,7 @@ impl Taskbars {
                 settings: &settings,
                 whole,
                 now: &now,
+                directory,
                 tray: tray.as_ref(),
             };
             let style = looks.on(bar.output());

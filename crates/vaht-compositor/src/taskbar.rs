@@ -25,25 +25,67 @@
 //! taskbars share one such alarm and one tray ([`crate::taskbars`]).
 
 use std::num::NonZeroUsize;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::{RoundMode, Timestamp, ToSpan, Unit, ZonedDateTime, ZonedDateTimeRound};
 use smithay::utils::{Logical, Point, Rectangle, Scale};
 use vaht_ui::{
-    Glyph, IconEmphasis, IconStore, Panel, PanelContent, SizePolicy, Style, StyleElement,
+    Glyph, Icon, IconEmphasis, IconStore, Panel, PanelContent, SizePolicy, Style, StyleElement,
     Typesetter, Widget, WidgetIcon, WidgetState,
 };
 
 use crate::Compositor;
 use crate::config::{
-    TaskbarAlign, TaskbarEdge, TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope,
+    ButtonName, Menus, TaskbarAlign, TaskbarButton, TaskbarEdge, TaskbarSettings, TaskbarWidget,
+    WidthPercent, WindowListScope,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
 use crate::scene::{PanelTexture, SceneItem};
 use crate::tray::{ItemIcon, Tray, TrayItem, TrayItemKey};
 use crate::window_manager::{Area, Exemption, Window, WindowId, WindowManager};
+
+/// A button of the user's own, as it lies on a taskbar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UserButton {
+    /// What it is called.
+    pub(crate) name: ButtonName,
+    /// Its top left corner.
+    corner: Point<i32, Logical>,
+    /// The area of its taskbar.
+    bar: Area,
+    /// The edge that taskbar runs along.
+    edge: TaskbarEdge,
+}
+
+impl UserButton {
+    /// Returns where a menu opened from the button starts: level with the
+    /// button's left side, against the taskbar's side away from its edge.
+    pub(crate) fn menu_corner(&self) -> Point<i32, Logical> {
+        let against = match self.edge {
+            TaskbarEdge::Top => self.bar.loc.y + self.bar.size.h,
+            TaskbarEdge::Bottom => self.bar.loc.y,
+        };
+        (self.corner.x, against).into()
+    }
+
+    /// Returns the part of `usable` a menu opened from the button may cover:
+    /// none of the taskbar, even one that reserves no room of its own.
+    pub(crate) fn room_for_menu(&self, usable: Area) -> Area {
+        let mut top = usable.loc.y;
+        let mut bottom = usable.loc.y + usable.size.h;
+        match self.edge {
+            TaskbarEdge::Top => top = top.max(self.bar.loc.y + self.bar.size.h),
+            TaskbarEdge::Bottom => bottom = bottom.min(self.bar.loc.y),
+        }
+        Rectangle::new(
+            (usable.loc.x, top).into(),
+            (usable.size.w, (bottom - top).max(0)).into(),
+        )
+    }
+}
 
 /// What clicking the taskbar can report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -64,6 +106,8 @@ pub(crate) enum TaskbarHit {
     Clock,
     /// A program's status icon in the tray.
     TrayItem(TrayItemKey),
+    /// A button of the user's own: its place among those the taskbar shows.
+    Button(usize),
 }
 
 impl TaskbarHit {
@@ -77,7 +121,8 @@ impl TaskbarHit {
             | Self::WindowPrevious
             | Self::WindowNext
             | Self::Clock
-            | Self::TrayItem(_) => None,
+            | Self::TrayItem(_)
+            | Self::Button(_) => None,
         }
     }
 
@@ -89,7 +134,8 @@ impl TaskbarHit {
             | Self::WorkspaceNext
             | Self::WindowPrevious
             | Self::WindowNext
-            | Self::Entry(_) => true,
+            | Self::Entry(_)
+            | Self::Button(_) => true,
             Self::WorkspaceName | Self::Clock | Self::TrayItem(_) => false,
         }
     }
@@ -149,11 +195,26 @@ impl Taskbar {
     /// Creates the taskbar `settings` describe, if they want one.
     pub(crate) fn new(settings: &TaskbarSettings, output: &str, is_main: bool) -> Option<Self> {
         // A desktop has one tray: the main taskbar's.
+        // A button that is not described, or shows nothing, is left out
+        // (the configuration says so).
         let widgets: Vec<TaskbarWidget> = settings
             .widgets
             .iter()
-            .copied()
-            .filter(|widget| is_main || *widget != TaskbarWidget::Tray)
+            .filter(|widget| match widget {
+                TaskbarWidget::Tray => is_main,
+                TaskbarWidget::Button(name) => settings
+                    .buttons
+                    .get(name.as_str())
+                    .is_some_and(TaskbarButton::has_face),
+                TaskbarWidget::WorkspacePrevious
+                | TaskbarWidget::WorkspaceName
+                | TaskbarWidget::WorkspaceNext
+                | TaskbarWidget::WindowPrevious
+                | TaskbarWidget::WindowList
+                | TaskbarWidget::WindowNext
+                | TaskbarWidget::Clock => true,
+            })
+            .cloned()
             .collect();
         settings.enabled.then(|| Self {
             panel: Panel::new(
@@ -167,6 +228,7 @@ impl Taskbar {
                     clock: String::new(),
                     tray: Vec::new(),
                     tray_slot: 0,
+                    buttons: Vec::new(),
                     rows: settings.row_range().0,
                     row_height: 0,
                 },
@@ -426,7 +488,8 @@ impl Taskbar {
             | TaskbarHit::WorkspaceNext
             | TaskbarHit::WindowPrevious
             | TaskbarHit::WindowNext
-            | TaskbarHit::Clock => None,
+            | TaskbarHit::Clock
+            | TaskbarHit::Button(_) => None,
         }
     }
 
@@ -505,6 +568,20 @@ impl Taskbar {
         self.panel.invalidate();
     }
 
+    /// Returns the button of the user's own at place `index`, where it and
+    /// the taskbar are.
+    pub(crate) fn user_button_at(&self, index: usize) -> Option<UserButton> {
+        let name = self.panel.content().buttons.get(index)?.name.clone();
+        let area = self.panel.area_of(TaskbarHit::Button(index))?;
+        let inside: Point<i32, Logical> = (area.x, area.y).into();
+        Some(UserButton {
+            name,
+            corner: self.area.loc + inside,
+            bar: self.area,
+            edge: self.edge,
+        })
+    }
+
     /// Holds down the button at global `point`, if there is one; returns
     /// whether there was.
     pub(crate) fn press(&mut self, point: Point<f64, Logical>) -> bool {
@@ -570,6 +647,9 @@ pub(crate) struct TaskbarView<'state> {
     pub(crate) whole: Area,
     /// The time.
     pub(crate) now: &'state ZonedDateTime,
+    /// Where a button's icon file is found from: the configuration's
+    /// directory.
+    pub(crate) directory: &'state Path,
     /// The tray, if it started.
     pub(crate) tray: Option<&'state Tray<Compositor>>,
 }
@@ -591,6 +671,8 @@ pub(crate) struct TaskbarContent {
     tray: Vec<TrayEntry>,
     /// How wide each tray item is: as tall as a row.
     tray_slot: u32,
+    /// The buttons of the user's own among the widgets, in their order.
+    buttons: Vec<ButtonFace>,
     /// How many rows the taskbar is.
     rows: u32,
     /// How tall each row is.
@@ -636,6 +718,24 @@ impl TaskbarContent {
             })
             .collect();
         let shows_icons = view.settings.window_list.icons && icon_size > 0;
+        let buttons = widgets
+            .iter()
+            .filter_map(|widget| {
+                let TaskbarWidget::Button(name) = widget else {
+                    return None;
+                };
+                let button = view.settings.buttons.get(name.as_str())?;
+                let icon = button.icon.as_deref().and_then(|icon| {
+                    let lookup = Menus::icon_lookup(icon, view.directory)?;
+                    store.named(&lookup, icon_size)
+                });
+                Some(ButtonFace {
+                    name: name.clone(),
+                    label: button.label.clone().unwrap_or_default(),
+                    icon,
+                })
+            })
+            .collect();
         let manager = view.window_manager;
         Self {
             widgets: widgets.to_vec(),
@@ -660,6 +760,7 @@ impl TaskbarContent {
             clock: view.settings.clock.format.format(view.now),
             tray,
             tray_slot: WidgetIcon::span(height),
+            buttons,
             rows: 1,
             row_height: height,
         }
@@ -694,7 +795,7 @@ impl TaskbarContent {
     }
 
     /// Returns the widget a taskbar widget is.
-    fn widget(&self, widget: TaskbarWidget) -> Widget<TaskbarHit> {
+    fn widget(&self, widget: &TaskbarWidget) -> Widget<TaskbarHit> {
         match widget {
             TaskbarWidget::WorkspacePrevious => {
                 self.arrow(Glyph::ArrowLeft, TaskbarHit::WorkspacePrevious)
@@ -714,6 +815,29 @@ impl TaskbarContent {
             TaskbarWidget::Clock => Widget::text(StyleElement::TaskbarClock, self.clock.clone())
                 .with_hit(TaskbarHit::Clock),
             TaskbarWidget::Tray => self.tray_widget(),
+            TaskbarWidget::Button(name) => self.user_button(name),
+        }
+    }
+
+    /// Returns the widget of the button of the user's own called `name`: its
+    /// icon, its label, or both; an icon alone in a square.
+    fn user_button(&self, name: &ButtonName) -> Widget<TaskbarHit> {
+        let (index, face) = self
+            .buttons
+            .iter()
+            .enumerate()
+            .find(|(_, face)| &face.name == name)
+            .expect("the content has a face for every button among its widgets");
+        let button = Widget::text(StyleElement::TaskbarTextButton, face.label.clone())
+            .with_button(TaskbarHit::Button(index));
+        let Some(icon) = &face.icon else {
+            return button;
+        };
+        let button = button.with_icon(WidgetIcon::new(icon.clone(), IconEmphasis::Full));
+        if face.label.is_empty() {
+            button.with_size(SizePolicy::Square)
+        } else {
+            button
         }
     }
 
@@ -862,7 +986,7 @@ impl PanelContent for TaskbarContent {
             StyleElement::Taskbar,
             self.widgets
                 .iter()
-                .map(|widget| self.widget(*widget))
+                .map(|widget| self.widget(widget))
                 .collect(),
         )
     }
@@ -880,7 +1004,18 @@ struct TrayEntry {
     /// Its tooltip: its own, else its title; none when both are empty.
     tooltip: Option<String>,
     /// Its icon, if one was found.
-    icon: Option<vaht_ui::Icon>,
+    icon: Option<Icon>,
+}
+
+/// What a button of the user's own shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ButtonFace {
+    /// What it is called.
+    name: ButtonName,
+    /// What it says; empty for an icon alone.
+    label: String,
+    /// Its icon, if it has one that was found.
+    icon: Option<Icon>,
 }
 
 /// One window's entry in the window list.
@@ -896,7 +1031,7 @@ struct WindowListEntry {
     /// Fluxbox shows it, and its icon faded.
     is_minimized: bool,
     /// Its icon, if it shows one.
-    icon: Option<vaht_ui::Icon>,
+    icon: Option<Icon>,
 }
 
 impl WindowListEntry {
@@ -1086,6 +1221,7 @@ mod tests {
                 })
                 .collect(),
             tray_slot: 20,
+            buttons: Vec::new(),
             rows,
             row_height: 20,
         }

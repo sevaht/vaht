@@ -51,6 +51,8 @@ pub enum StyleElement {
     Taskbar,
     /// A taskbar button, such as the next-workspace arrow.
     TaskbarButton,
+    /// A button of the user's own on the taskbar: text, an icon or both.
+    TaskbarTextButton,
     /// The name of the workspace shown, on the taskbar.
     TaskbarWorkspace,
     /// The clock on the taskbar.
@@ -89,6 +91,7 @@ impl StyleElement {
             Self::Border => "window.border",
             Self::Taskbar => "taskbar",
             Self::TaskbarButton => "taskbar.button",
+            Self::TaskbarTextButton => "taskbar.text-button",
             Self::TaskbarWorkspace => "taskbar.workspace",
             Self::TaskbarClock => "taskbar.clock",
             Self::WindowListEntry => "taskbar.window-list.entry",
@@ -119,6 +122,7 @@ impl StyleElement {
         matches!(
             self,
             Self::TaskbarButton
+                | Self::TaskbarTextButton
                 | Self::TaskbarWorkspace
                 | Self::TaskbarClock
                 | Self::WindowListEntry
