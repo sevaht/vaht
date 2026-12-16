@@ -735,11 +735,18 @@ impl MenuStack {
         self.menus.last().map(|menu| &menu.output)
     }
 
-    /// Paints every menu that changed, as `looks` styles menus on its output.
-    pub(crate) fn prepare(&mut self, looks: &Looks, typesetter: &mut Typesetter) {
+    /// Paints every menu that changed, as `looks` styles menus on its output
+    /// and at the scale `scale_of` gives the output by name.
+    pub(crate) fn prepare(
+        &mut self,
+        looks: &Looks,
+        typesetter: &mut Typesetter,
+        scale_of: impl Fn(&str) -> f64,
+    ) {
         for menu in &mut self.menus {
             let style = looks.on(&menu.output.connector);
             menu.panel.set_corners(menu.geometry.panel_corners());
+            typesetter.set_scale(scale_of(&menu.output.connector));
             menu.panel.paint(style, typesetter);
             menu.texture.update(&menu.panel, &menu.geometry, style);
         }
@@ -1179,7 +1186,7 @@ mod tests {
         let at = (100, 100).into();
         stack.open(model(), at, output(), (&style, &mut typesetter));
         stack.mark_opened_by(MenuRequest::Root, None);
-        stack.prepare(&style, &mut typesetter);
+        stack.prepare(&style, &mut typesetter, |_| 1.0);
         let menu = &stack.menus[0];
         let corner = menu.geometry.panel.loc.to_f64();
         let first_row: Point<f64, Logical> = (
@@ -1724,7 +1731,7 @@ mod tests {
             (&looks, &mut typesetter),
         );
         stack.drag_to((2400.0, 300.0).into(), next_output().usable);
-        stack.prepare(&looks, &mut typesetter);
+        stack.prepare(&looks, &mut typesetter, |_| 1.0);
 
         assert_eq!(item_height(&stack, 0), first_height, "left as it was");
         assert_eq!(stack.menus[0].output, output());

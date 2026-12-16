@@ -52,7 +52,7 @@ pub use output_configurator::{
 };
 pub use output_power::OutputPowerControl;
 pub use pager::{PagedWorkspace, Pager};
-pub use picture::{solid_png, solid_xcursor};
+pub use picture::{halves_png, solid_png, solid_xcursor};
 pub use sandbox::Sandbox;
 pub use screenshot::{Bounds, Screenshot};
 pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};

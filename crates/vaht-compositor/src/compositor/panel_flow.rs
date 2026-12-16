@@ -76,6 +76,7 @@ impl Compositor {
         let pointer = self.pointer_location();
         let bounds = self.outputs.geometry_at(pointer);
         let style = self.config.looks.style(self.look_at(pointer));
+        self.typesetter.set_scale(self.outputs.scale_over(bounds));
         let pointer = pointer.to_i32_round();
         self.tooltip
             .show(pointer, bounds, (style, &mut self.typesetter));

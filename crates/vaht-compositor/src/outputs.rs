@@ -676,14 +676,24 @@ impl Outputs {
             .fold(self.primary_geometry(), Rectangle::merge)
     }
 
-    /// Returns the scale vaht's own panels are painted at, at least 1.
-    ///
-    /// It is the largest scale of any output, so a panel is sharp wherever it
-    /// is shown (and shown slightly smaller, smoothly, on the others).
-    pub(crate) fn ui_scale(&self) -> f64 {
+    /// Returns the scale of the output most of `area` is on, or the one at
+    /// its top left corner, or the primary one's: what vaht paints a panel
+    /// shown at `area` at, so it is sharp there and costs no more.
+    pub(crate) fn scale_over(&self, area: Rectangle<i32, Logical>) -> f64 {
+        let covered = |output: &&Output| {
+            Self::geometry(output)
+                .intersection(area)
+                .map_or(0, |shared| {
+                    i64::from(shared.size.w) * i64::from(shared.size.h)
+                })
+        };
         self.iter()
-            .map(|output| output.current_scale().fractional_scale())
-            .fold(1.0, f64::max)
+            .filter(|output| covered(output) > 0)
+            .max_by_key(covered)
+            .or_else(|| self.at(area.loc.to_f64()))
+            .unwrap_or_else(|| self.primary())
+            .current_scale()
+            .fractional_scale()
     }
 
     /// Returns `output`'s area in global coordinates: its position, and its

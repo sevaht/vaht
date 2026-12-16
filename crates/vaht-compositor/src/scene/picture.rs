@@ -131,6 +131,7 @@ impl Picture {
                     ColorElement::new(moved(element), &conversion)
                 }
                 other @ (SceneElement::Panel(_)
+                | SceneElement::Region(_)
                 | SceneElement::Solid(_)
                 | SceneElement::Shaped(_)
                 | SceneElement::_GenericCatcher(_)) => ColorElement::new(moved(other), &from_srgb),

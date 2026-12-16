@@ -23,6 +23,7 @@ mod outline;
 mod panel_image;
 mod panel_texture;
 mod picture;
+mod region_element;
 mod render_caches;
 mod shaped_element;
 mod snap_overlay;
@@ -60,9 +61,10 @@ pub(crate) use self::corner_texture::CornerTexture;
 pub(crate) use self::frame_textures::FrameTextures;
 pub(crate) use self::menu_texture::MenuTexture;
 pub(crate) use self::outline::Outline;
-pub(crate) use self::panel_image::{PanelImage, PanelImages, PanelPlacement};
+pub(crate) use self::panel_image::{ImageBytes, PanelImage, PanelImages, PanelPlacement};
 pub(crate) use self::panel_texture::PanelTexture;
 pub(crate) use self::picture::{Picture, SceneItem};
+pub(crate) use self::region_element::RegionElement;
 pub(crate) use self::render_caches::RenderCaches;
 pub(crate) use self::shaped_element::ShapedElement;
 pub(crate) use self::snap_overlay::SnapOverlay;
@@ -104,6 +106,9 @@ smithay::backend::renderer::element::render_elements! {
     Shaped = ShapedElement<SurfaceElement<R>>,
     /// What is behind part of a surface, blurred, as its program asks.
     Blur = BlurElement,
+    /// A region of a picture drawn elsewhere in the frame, such as the
+    /// wallpaper under a pseudo-transparent window.
+    Region = RegionElement<MemoryRenderBufferRenderElement<R>>,
 }
 
 /// A renderer that draws scenes: it imports client and vaht's own

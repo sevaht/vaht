@@ -8,22 +8,28 @@
 //! compositor's [`Mailbox`], so a big picture never holds the compositor up,
 //! and what showed before shows until its replacement is there. Paintings are
 //! kept, so switching workspaces paints nothing again. A window a rule makes
-//! pseudo-transparent gets its own copy of the piece under its content on
+//! pseudo-transparent shows the piece of the wallpaper under its content on
 //! each output it is over, drawn beneath its surface and over the windows
 //! below, so where it is translucent only the wallpaper shows (fluxland's
-//! `pseudo_transparency.c`, as a render pass). Each piece is its own buffer: the renderer tracks damage by buffer,
-//! so one buffer drawn twice in a frame would confuse it. A piece is copied
-//! again only when its window's area or the wallpaper changes.
+//! `pseudo_transparency.c`, as a render pass). A piece is a region of the
+//! wallpaper's own texture under an id of its own ([`super::RegionElement`]),
+//! so moving the window copies nothing: it only draws another region.
+//!
+//! Each output's wallpaper is painted at that output's scale, so a screen
+//! of a low scale beside one of a high scale draws no more pixels than it
+//! shows, and the painting is made ready for the renderer on the thread
+//! that paints it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use smithay::utils::{Logical, Rectangle, Scale};
+use smithay::backend::renderer::element::Id;
+use smithay::utils::{Buffer, Logical, Rectangle, Scale, Size};
 use vaht_ipc::{WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber};
 use vaht_ui::{Pixmap, Wallpaper};
 
-use super::{PanelTexture, SceneItem};
+use super::{ImageBytes, PanelTexture, SceneItem};
 use crate::mailbox::Mailbox;
 use crate::window_manager::{Window, WindowId, WindowManager};
 
@@ -55,7 +61,7 @@ pub(crate) struct Backdrop {
     painting: Vec<(WallpaperChoice, Rectangle<i32, Logical>, u64)>,
     /// Each wallpaper painted for each output it showed on.
     paintings: Vec<Painting>,
-    /// Counts paintings, so pieces know when theirs is stale.
+    /// Counts paintings, so the renderer takes each new one.
     generation: u64,
     /// Each pseudo-transparent window's pieces, one for each output its
     /// content is over.
@@ -71,15 +77,13 @@ struct Painting {
     area: Rectangle<i32, Logical>,
     /// Whether it is the one its output shows.
     is_shown: bool,
-    /// The pixels, `scale` of them to a logical pixel of the area.
-    pixels: Pixmap,
+    /// How many pixels it has.
+    pixels: Size<i32, Buffer>,
     /// The pixels shrunk, for windows that picture the outputs.
     preview: Option<Pixmap>,
-    /// How many of the pixels make a logical one: the screens' scale, so the
-    /// wallpaper is shown at the resolution of the screen.
+    /// How many of the pixels make a logical one: its output's scale, so the
+    /// wallpaper is shown at the resolution of that screen.
     scale: f64,
-    /// Which painting it is, counting every one.
-    generation: u64,
     /// The backdrop's version it was made for.
     version: u64,
     /// The pixels, as the renderer takes them.
@@ -104,8 +108,8 @@ pub(crate) struct Painted {
     choice: WallpaperChoice,
     /// The output's area, in global coordinates.
     area: Rectangle<i32, Logical>,
-    /// The pixels, if there were any to make.
-    pixels: Option<Pixmap>,
+    /// The pixels, as the renderer takes them, if there were any to make.
+    pixels: Option<ImageBytes>,
     /// The pixels shrunk.
     preview: Option<Pixmap>,
     /// How many of the pixels make a logical one.
@@ -122,51 +126,27 @@ struct Piece {
     /// Where it is, in global coordinates: the window's content, within
     /// the output.
     area: Rectangle<i32, Logical>,
-    /// The painting it was copied from.
-    generation: u64,
-    /// Counts copies, so its texture uploads each new one.
-    copies: u64,
-    /// The pixels, as the renderer takes them.
-    texture: PanelTexture,
+    /// The part of the output's painting it shows, in the painting's pixels.
+    source: Rectangle<f64, Logical>,
+    /// What the renderer knows it by.
+    id: Id,
 }
 
 impl Piece {
-    /// Returns a piece of `output`'s wallpaper at `area`, not copied yet.
-    fn new(output: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Self {
+    /// Returns a piece of `output`'s wallpaper, not placed yet.
+    fn new(output: Rectangle<i32, Logical>) -> Self {
         Self {
             output,
-            area,
-            generation: 0,
-            copies: 0,
-            texture: PanelTexture::new(),
+            area: Rectangle::default(),
+            source: Rectangle::default(),
+            id: Id::new(),
         }
     }
 
-    /// Copies `area` out of `painting`, unless it holds that already.
-    fn copy(&mut self, painting: &Painting, area: Rectangle<i32, Logical>) {
-        if self.area == area && self.generation == painting.generation {
-            return;
-        }
-        let within = area.loc - painting.area.loc;
-        // Each edge is scaled, so pieces meet as the pixels do.
-        let edge =
-            |logical: i32| i32::try_from(Backdrop::scaled(logical, painting.scale)).unwrap_or(0);
-        let (left, top) = (edge(within.x), edge(within.y));
-        let (right, bottom) = (edge(within.x + area.size.w), edge(within.y + area.size.h));
-        let Some(rect) = tiny_skia::IntRect::from_xywh(
-            left,
-            top,
-            u32::try_from(right - left).unwrap_or(0),
-            u32::try_from(bottom - top).unwrap_or(0),
-        ) else {
-            return;
-        };
-        if let Some(copy) = painting.pixels.clone_rect(rect) {
-            self.area = area;
-            self.generation = painting.generation;
-            self.copies += 1;
-            self.texture.upload_sized(&copy, area.size, self.copies);
-        }
+    /// Shows `area` of `painting`.
+    fn place(&mut self, painting: &Painting, area: Rectangle<i32, Logical>) {
+        self.area = area;
+        self.source = Backdrop::source_of(painting, area);
     }
 }
 
@@ -286,7 +266,8 @@ impl Backdrop {
         self.generation += 1;
         self.is_stale = true;
         let mut texture = PanelTexture::new();
-        texture.upload_sized(&pixels, area.size, self.generation);
+        let size = pixels.size;
+        texture.upload_bytes(pixels, area.size, self.generation);
         let kept = self
             .paintings
             .iter()
@@ -295,10 +276,9 @@ impl Backdrop {
             choice,
             area,
             is_shown: kept.is_some_and(|index| self.paintings[index].is_shown),
-            pixels,
+            pixels: size,
             preview,
             scale,
-            generation: self.generation,
             version,
             texture,
         };
@@ -308,17 +288,16 @@ impl Backdrop {
         }
     }
 
-    /// Paints for each of `outputs`, by connector and area, the wallpaper it
-    /// shows now if that is not painted already, and copies the pieces the
-    /// pseudo-transparent windows `window_manager` shows need.
+    /// Paints for each of `outputs`, by connector, area and scale, the
+    /// wallpaper it shows now if that is not painted already, and places the
+    /// pieces the pseudo-transparent windows `window_manager` shows need.
     pub(crate) fn prepare(
         &mut self,
-        outputs: &[(String, Rectangle<i32, Logical>)],
+        outputs: &[(String, Rectangle<i32, Logical>, f64)],
         window_manager: &WindowManager,
-        scale: f64,
     ) {
         let workspace = WorkspaceNumber::new(window_manager.current_workspace().number());
-        self.paint(outputs, workspace, scale);
+        self.paint(outputs, workspace);
         self.pieces.retain(|window, _| {
             window_manager
                 .window(*window)
@@ -328,7 +307,7 @@ impl Backdrop {
             if !window.is_pseudo_transparent() || !window.shows_content() {
                 continue;
             }
-            self.cut_pieces(window);
+            self.place_pieces(window);
         }
     }
 
@@ -336,33 +315,34 @@ impl Backdrop {
     /// `workspace`, having threads make those missing or made before what
     /// they show changed, and drops the paintings of outputs gone or changed
     /// and of wallpapers no longer named.
-    #[expect(
-        clippy::float_cmp,
-        reason = "a scale that is what it was, exactly, paints the same"
-    )]
     fn paint(
         &mut self,
-        outputs: &[(String, Rectangle<i32, Logical>)],
+        outputs: &[(String, Rectangle<i32, Logical>, f64)],
         workspace: WorkspaceNumber,
-        scale: f64,
     ) {
-        let is_there =
-            |area: &Rectangle<i32, Logical>| outputs.iter().any(|(_, output)| output == area);
+        // The scale of the output covering `area`, if one does.
+        let scale_at = |area: &Rectangle<i32, Logical>| {
+            outputs
+                .iter()
+                .find(|(_, output, _)| output == area)
+                .map(|(_, _, scale)| *scale)
+        };
         let named: Vec<WallpaperChoice> =
             self.settings.choices().map(|(_, choice)| choice).collect();
         self.paintings.retain(|painting| {
-            is_there(&painting.area)
-                && painting.scale == scale
+            scale_at(&painting.area) == Some(painting.scale)
                 && (painting.is_shown || named.contains(&painting.choice))
         });
-        self.painting.retain(|(_, area, _)| is_there(area));
+        self.painting
+            .retain(|(_, area, _)| scale_at(area).is_some());
         self.is_stale = false;
-        for (index, (connector, area)) in outputs.iter().enumerate() {
+        for (index, (connector, area, _)) in outputs.iter().enumerate() {
             // Outputs mirroring one another share the first one's.
-            if outputs[..index].iter().any(|(_, other)| other == area) {
+            if outputs[..index].iter().any(|(_, other, _)| other == area) {
                 continue;
             }
             let (_, choice) = self.settings.shown_on(connector, Some(workspace));
+            let scale = scale_at(area).unwrap_or(1.0);
             self.show(*area, &choice);
             self.request_painting(*area, &choice, scale);
         }
@@ -423,11 +403,12 @@ impl Backdrop {
         let spawned = std::thread::Builder::new()
             .name("wallpaper".to_owned())
             .spawn(move || {
-                let pixels = match &image {
+                let painting = match &image {
                     Some(image) => image.paint(size, painted.fit, painted.background),
                     None => Wallpaper::paint_background(painted.background, size),
                 };
-                let preview = pixels.as_ref().and_then(Wallpaper::preview);
+                let preview = painting.as_ref().and_then(Wallpaper::preview);
+                let pixels = painting.as_ref().map(ImageBytes::of);
                 mailbox.post("a wallpaper painted", move |state| {
                     state.backdrop.accept_painting(Painted {
                         choice: painted,
@@ -461,9 +442,9 @@ impl Backdrop {
         pixels
     }
 
-    /// Copies the wallpaper under `window`'s content, a piece from each
-    /// output it is over, keeping the pieces that are up to date.
-    fn cut_pieces(&mut self, window: &Window) {
+    /// Places the pieces of the wallpaper under `window`'s content, one on
+    /// each output it is over.
+    fn place_pieces(&mut self, window: &Window) {
         let content = window.content_area();
         let mut old = self.pieces.remove(&window.id()).unwrap_or_default();
         let pieces: Vec<Piece> = Self::shown_in(&self.paintings)
@@ -472,17 +453,29 @@ impl Backdrop {
                 let mut piece = old
                     .iter()
                     .position(|piece| piece.output == painting.area)
-                    .map_or_else(
-                        || Piece::new(painting.area, area),
-                        |index| old.swap_remove(index),
-                    );
-                piece.copy(painting, area);
+                    .map_or_else(|| Piece::new(painting.area), |index| old.swap_remove(index));
+                piece.place(painting, area);
                 Some(piece)
             })
             .collect();
         if !pieces.is_empty() {
             self.pieces.insert(window.id(), pieces);
         }
+    }
+
+    /// Returns the part of `painting` under `area`, in its pixels: each edge
+    /// scaled on its own, so pieces meet as the pixels do.
+    fn source_of(painting: &Painting, area: Rectangle<i32, Logical>) -> Rectangle<f64, Logical> {
+        let within = area.loc - painting.area.loc;
+        let limits = [painting.pixels.w, painting.pixels.h].map(f64::from);
+        let edge =
+            |logical: i32, limit: f64| f64::from(Self::scaled(logical, painting.scale)).min(limit);
+        let (left, top) = (edge(within.x, limits[0]), edge(within.y, limits[1]));
+        let (right, bottom) = (
+            edge(within.x + area.size.w, limits[0]),
+            edge(within.y + area.size.h, limits[1]),
+        );
+        Rectangle::new((left, top).into(), (right - left, bottom - top).into())
     }
 
     /// Returns the previews of the wallpapers painted for `outputs`, by
@@ -548,7 +541,13 @@ impl Backdrop {
             .get(&window)
             .into_iter()
             .flatten()
-            .filter_map(move |piece| piece.texture.item(piece.area.loc, scale, 1.0))
+            .filter_map(move |piece| {
+                let painting = Self::shown_in(&self.paintings)
+                    .find(|painting| painting.area == piece.output)?;
+                painting
+                    .texture
+                    .region_item(piece.area, piece.source, (scale, &piece.id))
+            })
     }
 
     /// Reads the image at `path`; none, with a warning, if it cannot be read.

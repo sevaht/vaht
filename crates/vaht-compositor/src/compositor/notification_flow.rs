@@ -69,6 +69,8 @@ impl Compositor {
     fn draw_notification(&mut self, notification: &Notification) {
         let shown_for = notification.shown_for.unwrap_or(WORDS_SHOWN_FOR);
         let look = self.look_at(notification.bounds.loc.to_f64());
+        self.typesetter
+            .set_scale(self.outputs.scale_over(notification.bounds));
         self.level_indicator.announce(
             notification.line(),
             (notification.bounds, shown_for),

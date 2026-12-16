@@ -9,7 +9,7 @@ use smithay::backend::renderer::element::{Id, Kind};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size};
 use vaht_ui::{Panel, PanelContent, Pixmap};
 
-use super::{PanelImage, PanelPlacement, SceneItem};
+use super::{ImageBytes, PanelImage, PanelPlacement, SceneItem};
 
 /// A panel's pixels, owned, and where they are drawn.
 #[derive(Debug)]
@@ -71,6 +71,21 @@ impl PanelTexture {
         self.image = Some(PanelImage::from_pixmap(&self.id, generation, pixels));
     }
 
+    /// Takes `pixels`, of `generation`, to be drawn `logical` large, unless
+    /// that generation is the last one taken.
+    pub(crate) fn upload_bytes(
+        &mut self,
+        ImageBytes { size, bytes }: ImageBytes,
+        logical: Size<i32, Logical>,
+        generation: u64,
+    ) {
+        self.logical_size = logical;
+        if self.is_taken(generation) {
+            return;
+        }
+        self.image = Some(PanelImage::from_bytes(&self.id, generation, size, bytes));
+    }
+
     /// Returns whether the pixels of `generation` are the ones held.
     fn is_taken(&self, generation: u64) -> bool {
         self.image
@@ -100,7 +115,30 @@ impl PanelTexture {
             )),
             size: Some(self.logical_size),
             kind: Kind::Unspecified,
+            region: None,
         })
+    }
+
+    /// Returns the item that draws `source` of the pixels (in pixels) at
+    /// `area`, known to the renderer as `id`: a region of pixels the frame
+    /// draws elsewhere too. None before the first upload.
+    pub(crate) fn region_item(
+        &self,
+        area: Rectangle<i32, Logical>,
+        source: Rectangle<f64, Logical>,
+        (scale, id): (Scale<f64>, &Id),
+    ) -> Option<SceneItem> {
+        let image = self.image.clone()?;
+        let location: Point<i32, Physical> = area.loc.to_physical_precise_round(scale);
+        Some(SceneItem::Panel(PanelPlacement {
+            image,
+            location: location.to_f64(),
+            alpha: Some(1.0),
+            source_area: Some(source),
+            size: Some(area.size),
+            kind: Kind::Unspecified,
+            region: Some(id.clone()),
+        }))
     }
 
     /// Returns the item that draws the pixels with their top-left corner at

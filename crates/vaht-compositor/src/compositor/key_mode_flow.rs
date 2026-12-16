@@ -101,6 +101,7 @@ impl Compositor {
         let bounds = self.pointer_output_bounds();
         let look = self.look_at(bounds.loc.to_f64());
         let style = self.config.looks.style(look);
+        self.typesetter.set_scale(self.outputs.scale_over(bounds));
         self.key_mode_popup
             .draw(view, bounds, (style, &mut self.typesetter));
         self.key_mode_popup.hide_timer = None;

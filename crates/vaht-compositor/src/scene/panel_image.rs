@@ -22,7 +22,7 @@ use smithay::utils::{
 };
 use vaht_ui::Pixmap;
 
-use super::SceneElement;
+use super::{RegionElement, SceneElement};
 
 /// A picture painted on the CPU, as the renderer takes it: premultiplied
 /// ARGB8888, which is blue, green, red, alpha in memory.
@@ -45,23 +45,8 @@ impl PanelImage {
     ///
     /// Panics if the picture is wider or taller than `i32::MAX`.
     pub(crate) fn from_pixmap(id: &Id, generation: u64, pixels: &Pixmap) -> Self {
-        let size = (
-            i32::try_from(pixels.width()).expect("a picture is far narrower than i32::MAX"),
-            i32::try_from(pixels.height()).expect("a picture is far shorter than i32::MAX"),
-        );
-        // tiny-skia is premultiplied RGBA; Wayland's ARGB8888 is
-        // premultiplied BGRA in memory.
-        let bytes: Vec<u8> = pixels
-            .pixels()
-            .iter()
-            .flat_map(|source| [source.blue(), source.green(), source.red(), source.alpha()])
-            .collect();
-        Self {
-            id: id.clone(),
-            generation,
-            size: size.into(),
-            pixels: bytes.into(),
-        }
+        let ImageBytes { size, bytes } = ImageBytes::of(pixels);
+        Self::from_bytes(id, generation, size, bytes)
     }
 
     /// Takes `pixels`, already laid out as memory holds ARGB8888, of the
@@ -97,6 +82,41 @@ impl PanelImage {
     }
 }
 
+/// A picture's pixels laid out as memory holds ARGB8888, with no owner
+/// yet: any thread may make them, so a big picture's are made off the
+/// compositor's.
+#[derive(Debug, Clone)]
+pub(crate) struct ImageBytes {
+    /// The size of the picture, in pixels.
+    pub(crate) size: Size<i32, BufferCoordinates>,
+    /// The pixels, four bytes each.
+    pub(crate) bytes: Arc<[u8]>,
+}
+
+impl ImageBytes {
+    /// Returns `pixels` laid out as memory holds ARGB8888.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the picture is wider or taller than `i32::MAX`.
+    pub(crate) fn of(pixels: &Pixmap) -> Self {
+        let size = (
+            i32::try_from(pixels.width()).expect("a picture is far narrower than i32::MAX"),
+            i32::try_from(pixels.height()).expect("a picture is far shorter than i32::MAX"),
+        );
+        // tiny-skia is premultiplied RGBA; Wayland's ARGB8888 is
+        // premultiplied BGRA in memory: red and blue trade places.
+        let mut bytes = pixels.data().to_vec();
+        for pixel in bytes.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        Self {
+            size: size.into(),
+            bytes: bytes.into(),
+        }
+    }
+}
+
 /// Where and how a [`PanelImage`] is drawn.
 #[derive(Debug, Clone)]
 pub(crate) struct PanelPlacement {
@@ -112,6 +132,9 @@ pub(crate) struct PanelPlacement {
     pub(crate) size: Option<Size<i32, Logical>>,
     /// How it is drawn: on a plane or composited.
     pub(crate) kind: Kind,
+    /// What the renderer knows this drawing by, if not the picture's own
+    /// id: a region of a picture the frame draws elsewhere too.
+    pub(crate) region: Option<Id>,
 }
 
 /// The renderer's buffers for the images it shows.
@@ -191,7 +214,10 @@ impl PanelImages {
             placement.size,
             placement.kind,
         ) {
-            Ok(element) => Some(SceneElement::Panel(element)),
+            Ok(element) => Some(match &placement.region {
+                Some(id) => SceneElement::Region(RegionElement::new(element, id.clone())),
+                None => SceneElement::Panel(element),
+            }),
             Err(error) => {
                 tracing::warn!(?error, "could not draw a panel");
                 None

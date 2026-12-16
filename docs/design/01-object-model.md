@@ -418,12 +418,15 @@ elements from top to bottom:
 6. windows by `Stack`, top-down; each contributes popups, surface, frame
    strips and borders. A pseudo-transparent window also contributes a
    wallpaper crop for each output it is over, beneath its surface, that hides
-   the windows below it.
+   the windows below it: a region of the wallpaper's own texture under an id
+   of its own, so moving the window copies no pixels.
 7. layer-shell bottom layer
 8. wallpaper, then layer-shell background
 
-`SceneElement` is a `render_elements!` enum: `Surface`, `Panel`,
-`SolidColor`, `Wallpaper`, `Cursor`. The same walk (without rendering) answers
+`SceneElement` is a `render_elements!` enum: `Surface`, `Panel` (vaht's own
+pictures, the wallpaper and the pointer's included), `Solid`, `Shaped` (an X
+window cut to its shape), `Blur` and `Region` (part of a picture the frame
+draws elsewhere, as a pseudo-transparent window's wallpaper). The same walk (without rendering) answers
 `PointerTarget` queries, so what is drawn and what is clicked can never
 disagree.
 

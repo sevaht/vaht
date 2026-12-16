@@ -25,7 +25,7 @@ mod window;
 mod windows;
 mod workspaces;
 
-use smithay::utils::{Logical, Point};
+use smithay::utils::{Logical, Point, Rectangle};
 use vaht_ui::{IconStore, Typesetter, WidgetIcon};
 
 pub(crate) use self::arrange::ArrangeStyle;
@@ -682,14 +682,16 @@ impl WindowManager {
     }
 
     /// Paints every window's frame that changed, each with its style among
-    /// `looks`.
+    /// `looks`, at the scale `scale_over` gives the area it covers.
     pub(crate) fn paint_frames(
         &mut self,
         looks: &Looks,
         (typesetter, icons): (&mut Typesetter, &mut IconStore),
+        scale_over: impl Fn(Rectangle<i32, Logical>) -> f64,
     ) {
         self.adopt_looks();
         for window in self.windows.iter_mut() {
+            typesetter.set_scale(scale_over(window.frame_geometry().outer));
             let look = window.frame().look();
             let icon_size = WidgetIcon::side(look.metrics.titlebar_height);
             let shows_icons = self.frames.get(look.interface).frame.icon && icon_size > 0;
@@ -804,8 +806,6 @@ mod tests {
     use proptest::prelude::*;
     use rstest::rstest;
     use smithay::utils::Size;
-
-    use smithay::utils::Rectangle;
 
     use super::*;
     use vaht_ui::Style;
@@ -1401,7 +1401,7 @@ mod tests {
         let looks = Looks::of_one(Style::built_in());
         let mut shows_maximized = |desk: &mut Desk| {
             desk.manager
-                .paint_frames(&looks, (&mut typesetter, &mut icons));
+                .paint_frames(&looks, (&mut typesetter, &mut icons), |_| 1.0);
             desk.window(window).frame().shows_maximized()
         };
         assert!(!shows_maximized(&mut desk), "floating");

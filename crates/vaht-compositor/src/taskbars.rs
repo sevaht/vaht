@@ -113,11 +113,11 @@ impl Taskbars {
 
     /// Brings each taskbar up to date with `window_manager` (the windows)
     /// and its settings, and paints it, as `style` styles it, on its output,
-    /// whose area `whole_of` gives by name. Returns whether any changed
-    /// height, so windows keep off it anew.
+    /// whose area and scale `whole_of` gives by name. Returns whether any
+    /// changed height, so windows keep off it anew.
     pub(crate) fn prepare(
         &mut self,
-        whole_of: impl Fn(&str) -> Area,
+        whole_of: impl Fn(&str) -> (Area, f64),
         window_manager: &WindowManager,
         looks: &Looks,
         tools: (&mut Typesetter, &mut IconStore),
@@ -128,10 +128,12 @@ impl Taskbars {
         let mut has_resized = false;
         for bar in bars {
             let settings = Arc::clone(bar.settings());
+            let (whole, scale) = whole_of(bar.output());
+            typesetter.set_scale(scale);
             let view = TaskbarView {
                 window_manager,
                 settings: &settings,
-                whole: whole_of(bar.output()),
+                whole,
                 now: &now,
                 tray: tray.as_ref(),
             };

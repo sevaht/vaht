@@ -78,6 +78,7 @@ use crate::config::SwitchKind;
 use crate::config::{
     Action, Command, Config, ConfigSource, Delay, ResizeFrom, WindowManagerAction,
 };
+use crate::config_banner::BannerOutput;
 use crate::config_state::ConfigState;
 use crate::cursor::Cursor;
 use crate::debug_hooks::DebugHooks;
@@ -1328,16 +1329,22 @@ impl Compositor {
     /// screenshot shows the same as the screen would.
     pub(crate) fn prepare_frames(&mut self) {
         self.follow_shown_workspace();
-        // Panels are painted at the scale of the screen they are shown on.
-        self.typesetter.set_scale(self.outputs.ui_scale());
-        self.window_manager
-            .paint_frames(&self.config.looks, (&mut self.typesetter, &mut self.icons));
+        // Each panel is painted at the scale of the screen it is shown on.
+        let outputs = &self.outputs;
+        self.window_manager.paint_frames(
+            &self.config.looks,
+            (&mut self.typesetter, &mut self.icons),
+            |area| outputs.scale_over(area),
+        );
         self.frame_textures
             .update(&self.window_manager, &self.config.looks, &self.ledger);
         self.sync_taskbars();
         let outputs = &self.outputs;
         let has_resized = self.taskbars.prepare(
-            |name| outputs.geometry_named(name),
+            |name| {
+                let whole = outputs.geometry_named(name);
+                (whole, outputs.scale_over(whole))
+            },
             &self.window_manager,
             &self.config.looks,
             (&mut self.typesetter, &mut self.icons),
@@ -1346,27 +1353,44 @@ impl Compositor {
             // A taskbar took or gave up a row: maximized windows follow.
             self.refresh_output_area();
         }
-        self.menus.prepare(&self.config.looks, &mut self.typesetter);
-        let output_areas: Vec<_> = self.outputs.iter().map(Outputs::geometry).collect();
+        let outputs = &self.outputs;
+        self.menus
+            .prepare(&self.config.looks, &mut self.typesetter, |name| {
+                outputs.scale_over(outputs.geometry_named(name))
+            });
+        let banner_outputs: Vec<_> = self
+            .outputs
+            .iter()
+            .map(|output| BannerOutput {
+                area: Outputs::geometry(output),
+                scale: output.current_scale().fractional_scale(),
+            })
+            .collect();
         self.config_state
             .banner
-            .prepare(&output_areas, &mut self.typesetter);
+            .prepare(&banner_outputs, &mut self.typesetter);
         let wallpapered: Vec<_> = self
             .outputs
             .iter()
-            .map(|output| (output.name(), Outputs::geometry(output)))
+            .map(|output| {
+                let scale = output.current_scale().fractional_scale();
+                (output.name(), Outputs::geometry(output), scale)
+            })
             .collect();
-        self.backdrop
-            .prepare(&wallpapered, &self.window_manager, self.typesetter.scale());
+        self.backdrop.prepare(&wallpapered, &self.window_manager);
         let outline = self.window_manager.outline();
         let outline_look = outline.map(|area| self.look_at(area.loc.to_f64()));
         self.outline.update(
             outline,
             self.config.looks.style(outline_look.unwrap_or_default()),
-            self.typesetter.scale(),
+            outline.map_or(1.0, |area| self.outputs.scale_over(area)),
         );
         self.snap_overlay.update(&self.window_manager);
         self.cursor.prepare(self.start_time.elapsed());
+        // What is painted between frames (a menu opening, a tooltip) is
+        // painted where the pointer is.
+        let pointer = self.pointer_output_bounds();
+        self.typesetter.set_scale(self.outputs.scale_over(pointer));
     }
 
     /// Starts managing the window of a new xdg-shell toplevel.

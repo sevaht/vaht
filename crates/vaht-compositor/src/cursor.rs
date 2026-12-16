@@ -369,6 +369,7 @@ impl Cursor {
                     source_area: None,
                     size: None,
                     kind: Kind::Cursor,
+                    region: None,
                 })]
             }
             CursorImageStatus::Surface(surface) => {

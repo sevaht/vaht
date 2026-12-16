@@ -15,6 +15,15 @@ use crate::scene::{Outline, PanelTexture, SceneItem};
 use crate::tooltip::Lines;
 use crate::window_manager::Area;
 
+/// An output a banner shows on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BannerOutput {
+    /// Its area.
+    pub(crate) area: Area,
+    /// Its scale, which its banner is painted at.
+    pub(crate) scale: f64,
+}
+
 /// The configuration's problems and the banner that names them: what it says
 /// and where, on each output.
 #[derive(Debug)]
@@ -28,7 +37,7 @@ pub(crate) struct ConfigBanner {
     /// The built-in style, which draws it.
     style: Style,
     /// The problems and outputs the banners shown were made for.
-    built_for: Option<(Vec<ConfigProblem>, Vec<Area>)>,
+    built_for: Option<(Vec<ConfigProblem>, Vec<BannerOutput>)>,
     /// One banner on each output, while there is something to say.
     shown: Vec<Shown>,
     /// The problems the user hid the banner for.
@@ -83,8 +92,8 @@ impl ConfigBanner {
     }
 
     /// Brings the banners up to date with the problems the configuration
-    /// has and the `outputs` there are.
-    pub(crate) fn prepare(&mut self, outputs: &[Area], typesetter: &mut Typesetter) {
+    /// has and the `outputs` there are, by area and scale.
+    pub(crate) fn prepare(&mut self, outputs: &[BannerOutput], typesetter: &mut Typesetter) {
         let problems = self.problems.clone();
         let problems = problems.as_slice();
         if problems.is_empty() {
@@ -102,7 +111,10 @@ impl ConfigBanner {
         }
         self.shown = outputs
             .iter()
-            .map(|output| self.make(problems, *output, typesetter))
+            .map(|output| {
+                typesetter.set_scale(output.scale);
+                self.make(problems, output.area, typesetter)
+            })
             .collect();
         self.built_for = Some(wanted);
     }

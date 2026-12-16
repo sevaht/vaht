@@ -13,6 +13,28 @@ pub fn solid_png(size: u32, color: [u8; 3]) -> Vec<u8> {
     pixmap.encode_png().expect("a pixmap encodes as PNG")
 }
 
+/// Returns a PNG `width` by `height` pixels, its left half `left` and its
+/// right half `right`: a wallpaper whose every part shows where it is.
+///
+/// # Panics
+///
+/// Panics if either side is 0.
+#[must_use]
+pub fn halves_png(width: u32, height: u32, left: [u8; 3], right: [u8; 3]) -> Vec<u8> {
+    let mut pixmap = tiny_skia::Pixmap::new(width, height).expect("a picture has an area");
+    let columns = usize::try_from(width).expect("a picture is far narrower than usize::MAX");
+    for (index, pixel) in pixmap.pixels_mut().iter_mut().enumerate() {
+        let [red, green, blue] = if index % columns < columns / 2 {
+            left
+        } else {
+            right
+        };
+        *pixel = tiny_skia::PremultipliedColorU8::from_rgba(red, green, blue, 255)
+            .expect("an opaque color is premultiplied as it is");
+    }
+    pixmap.encode_png().expect("a pixmap encodes as PNG")
+}
+
 /// Returns an xcursor file holding one picture `size` pixels square, all
 /// `color`, whose hotspot is its middle.
 #[must_use]

@@ -5,7 +5,9 @@ use std::path::Path;
 
 use crate::common::{EXECUTABLE, run};
 use vaht_ipc::{Client, Reply, Request};
-use vaht_test_support::{HeadlessVaht, TestClient, WINDOW_COLOR, keys, solid_png};
+use vaht_test_support::{
+    HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, halves_png, keys, solid_png,
+};
 
 /// The wallpaper's color.
 const SKY: [u8; 3] = [0x30, 0xa0, 0x50];
@@ -70,6 +72,51 @@ fn a_pseudo_transparent_window_shows_only_the_wallpaper() {
     drop(client);
     vaht.wait_for_disconnections(1);
     vaht.stop().assert_nothing_left_behind();
+}
+
+#[test]
+fn a_moved_pseudo_transparent_window_shows_the_wallpaper_under_where_it_is_now() {
+    /// The wallpaper's right half.
+    const BEACH: [u8; 3] = [0xe0, 0xc0, 0x80];
+    /// Where the windows' frames begin.
+    const CORNER: (u32, u32) = (100, 100);
+    // Beside an output of a higher scale, which the first's wallpaper is not
+    // painted at.
+    let outputs = "[[output]]\nmatch = { connector = \"HEADLESS-2\" }\nscale = 2\n";
+    let rules = format!(
+        "[[rule]]\nmatch = {{ app_id = \"vaht.test\" }}\n\
+         position = {{ anchor = \"top-left\", offset = [{}, {}] }}\n\
+         pseudo_transparent = true\n",
+        CORNER.0, CORNER.1
+    );
+    let picture = halves_png(1920, 1080, SKY, BEACH);
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "1920x1080,1920x1080",
+        &[
+            (
+                "settings.toml",
+                b"[wallpaper]\nimage = \"halves.png\"\nfit = \"fill\"\n",
+            ),
+            ("outputs.toml", outputs.as_bytes()),
+            ("rules.toml", rules.as_bytes()),
+            ("halves.png", &picture),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    // Two at the same place: the clear one has the other below it.
+    client.open_windows(2);
+    client.clear_window(1);
+    let middle = (CORNER.0 + WINDOW_SIZE.0 / 2, CORNER.1 + WINDOW_SIZE.1);
+    let shown = client.screenshot_of("HEADLESS-1");
+    assert_eq!(shown.rgb(middle.0, middle.1), SKY, "over the left half");
+    run(&vaht, &["move", "960", "0"]);
+    let shown = client.screenshot_of("HEADLESS-1");
+    assert_eq!(
+        shown.rgb(middle.0 + 960, middle.1),
+        BEACH,
+        "over the right half"
+    );
 }
 
 #[test]
