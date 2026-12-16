@@ -6,6 +6,8 @@
 //! resource is reported: dropped (tabs, the slit, X11 tuning) or not in vaht
 //! yet.
 
+mod toolbar_button;
+
 use toml_edit::{Array, DocumentMut, Item, Table, Value};
 use vaht_compositor::Config;
 
@@ -761,9 +763,10 @@ impl InitFile {
                     "clock" => Some("clock"),
                     _ => None,
                 };
-                match widget {
-                    Some(widget) => widgets.push(widget),
-                    None => self.note(report, tools.line, format!("the toolbar tool {tool}")),
+                if let Some(widget) = widget {
+                    widgets.push(widget);
+                } else if !self.convert_toolbar_button((tool, tools.line), &mut widgets, report) {
+                    self.note(report, tools.line, format!("the toolbar tool {tool}"));
                 }
             }
             self.set(&["taskbar", "widgets"], Value::Array(widgets));
@@ -1391,6 +1394,48 @@ session.screen0.toolbar.widthPercent:\t80
         );
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].contains("Right"), "{notes:?}");
+    }
+
+    #[test]
+    fn a_toolbar_button_keeps_its_label_and_each_mouse_buttons_command() {
+        let (settings, notes) = converted_iconbar(
+            "session.screen0.toolbar.tools:\tbutton.menu, iconbar\n\
+             session.screen0.toolbar.button.menu.label:\tMenu\n\
+             session.screen0.toolbar.button.menu.commands:\t\
+             RootMenu::WorkspaceMenu: :NextWorkspace\n",
+        );
+        assert_eq!(
+            settings,
+            "[taskbar]\nwidgets = [\"button:menu\", \"window-list\"]\n\n\
+             [taskbar.buttons.menu]\nlabel = \"Menu\"\n\n\
+             [taskbar.buttons.menu.clicks]\nLeft = \"root-menu\"\n\
+             Middle = \"workspace-menu\"\nScrollUp = \"workspace next\"\n",
+            "two colons together skip no mouse button; a space between does"
+        );
+        assert_eq!(notes, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_toolbar_button_fluxbox_leaves_off_is_left_off_and_reported() {
+        let (settings, notes) = converted_iconbar(
+            "session.screen0.toolbar.tools:\tbutton.menu, iconbar\n\
+             session.screen0.toolbar.button.menu.commands:\tRootMenu\n",
+        );
+        assert_eq!(settings, "[taskbar]\nwidgets = [\"window-list\"]\n");
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("has no label"), "{notes:?}");
+    }
+
+    #[test]
+    fn a_toolbar_button_command_a_click_cannot_run_is_reported() {
+        let (settings, notes) = converted_iconbar(
+            "session.screen0.toolbar.tools:\tbutton.go\n\
+             session.screen0.toolbar.button.go.label:\tGo\n\
+             session.screen0.toolbar.button.go.commands:\t\
+             ToggleCmd {Raise} {Lower} : RelabelButton button.go Stop\n",
+        );
+        assert!(!settings.contains("clicks"), "{settings}");
+        assert_eq!(notes.len(), 2, "{notes:?}");
     }
 
     #[test]

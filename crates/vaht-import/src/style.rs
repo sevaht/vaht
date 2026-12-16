@@ -1537,6 +1537,26 @@ menu.bullet:\tsquare
     }
 
     #[test]
+    fn a_button_of_ones_own_writes_in_the_buttons_color_or_else_the_clocks() {
+        let color = |style: &str| {
+            let (cells, _, _) = convert(style);
+            cells
+                .iter()
+                .find(|(element, state, _)| {
+                    *element == StyleElement::TaskbarTextButton && *state == WidgetState::Focused
+                })
+                .and_then(|(.., cell)| cell.get(&Property::TextColor))
+                .map(Written::text)
+                .unwrap_or_default()
+        };
+        assert_eq!(color("toolbar.clock.textColor: grey10\n"), r#""grey10""#);
+        assert_eq!(
+            color("toolbar.clock.textColor: grey10\ntoolbar.button.textColor: grey20\n"),
+            r#""grey20""#
+        );
+    }
+
+    #[test]
     fn a_pressed_taskbar_button_without_a_texture_reverses_the_buttons_bevel() {
         let (cells, _, _) = convert("toolbar.button: raised gradient vertical\n");
         let texture = |state| {

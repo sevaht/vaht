@@ -1900,6 +1900,12 @@ vaht import fluxbox-style <path>... [--to ~/.config/vaht/styles] [--force] [--no
   or a directory with `theme.cfg`) to `styles/<name>.toml`. What `init` sets
   that is presentation (the toolbar, the window buttons, ...) goes to
   `settings.toml` with the rest, which also names the converted `style`.
+  A `button.<name>` in `toolbar.tools` becomes the taskbar button of that
+  name (§3.2): its `label`, and its `commands`, split at colons as Fluxbox
+  splits them (two together are one, so only a space between them leaves a
+  mouse button blank), for the left, middle and right buttons and the wheel
+  up and down. A button with no label is left off, as Fluxbox leaves it, and
+  a command that is more than actions (a toggle, a repeat) is reported.
   Every setting, binding or pattern vaht lacks is reported as "not in vaht
   yet", so importing again as features arrive picks them up. The first
   wallpaper `startup` sets with `swaybg`, `feh --bg-*` or `fbsetbg` becomes
