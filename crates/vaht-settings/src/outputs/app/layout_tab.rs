@@ -11,7 +11,7 @@ use crate::outputs::link::Link;
 use crate::spinner::Spinner;
 
 /// The scales offered, besides the one an output has.
-const SCALES: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
+const SCALES: [f64; 11] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.5, 4.0];
 
 impl<L: Link> OutputsApp<L> {
     /// Draws the Layout tab: the selected output's settings.
