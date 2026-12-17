@@ -857,6 +857,65 @@ fn a_button_opens_its_menu_against_the_taskbar_and_again_closes_it(#[case] edge:
     );
 }
 
+/// A button made as the Output Settings window makes one, by the edits it
+/// sends, shows on the taskbar and opens its menu.
+#[test]
+fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
+    let style = format!(
+        "{STYLE}[taskbar.text-button]\ntexture = {{ solid = \"#ffff00\" }}\n\
+         text_color = \"#ffff00\"\npadding = [0, 20, 0, 20]\n"
+    );
+    let menus = "[menu.root]\nitems = [{ label = \"Nothing\", command = \"raise\" }]\n\
+                 [menu.workspace]\nitems = []\n[menu.window]\nitems = []\n";
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "settings.toml",
+                "style = \"test\"\n[taskbar]\nedge = \"top\"\n",
+            ),
+            ("styles/test.toml", &style),
+            ("menus.toml", menus),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    let row = HEIGHT / 2;
+    assert_ne!(
+        client.screenshot().rgb(5, row),
+        BUTTON_FACE,
+        "no button yet"
+    );
+    let edit = |key: &str, value: serde_json::Value| vaht_ipc::ConfigEdit::Set {
+        path: vaht_ipc::ConfigPath::parse(key).expect("a key"),
+        value,
+    };
+    let reply = vaht_ipc::Client::connect(&vaht.ipc_socket())
+        .expect("connects")
+        .request(&vaht_ipc::Request::ConfigEdit {
+            file: vaht_ipc::ConfigFile::Settings,
+            edits: vec![
+                edit(
+                    "taskbar.buttons.menu",
+                    serde_json::json!({ "label": "Menu", "clicks": { "Left": "root-menu" } }),
+                ),
+                edit(
+                    "taskbar.widgets",
+                    serde_json::json!(["button:menu", "window-list"]),
+                ),
+            ],
+        })
+        .expect("answered");
+    assert_eq!(reply, vaht_ipc::Reply::Done {});
+    let closed = client.screenshot();
+    assert_eq!(closed.rgb(5, row), BUTTON_FACE, "the button is at the left");
+    client.click(10, row, BUTTON_LEFT);
+    let open = client.screenshot();
+    assert!(
+        changed_off_the_taskbar(&closed, &open, "top").is_some(),
+        "its menu opened"
+    );
+}
+
 #[test]
 fn a_button_runs_what_each_mouse_button_and_the_wheel_are_given() {
     let files = tempfile::tempdir().expect("a temporary directory");

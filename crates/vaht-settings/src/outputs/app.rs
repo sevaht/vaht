@@ -3,7 +3,7 @@
 //! of the output selected, of the style, of the wallpapers, of the
 //! interface settings and of the profile; along the bottom, the buttons that apply, save and revert.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -21,6 +21,7 @@ use super::link::{Command, Link, Update, VahtLink};
 use super::thumbnails::Thumbnails;
 use crate::controls::Drafts;
 use closing::Closing;
+use taskbar_buttons::ButtonEditing;
 use wallpaper_tab::WallpaperChoosing;
 
 mod actions;
@@ -30,6 +31,7 @@ mod layout_tab;
 mod profile_tab;
 mod scoped;
 mod style_tab;
+mod taskbar_buttons;
 mod top_bar;
 mod wallpaper_tab;
 
@@ -138,6 +140,12 @@ pub struct OutputsApp<L: Link> {
     form: Option<Form>,
     /// The Interface tab's values being typed.
     drafts: Drafts,
+    /// The taskbar buttons of the user's own, as the settings say them.
+    buttons: BTreeMap<String, serde_json::Value>,
+    /// The names of the menus there are.
+    menu_names: Vec<String>,
+    /// The taskbar button being added or changed.
+    button: Option<ButtonEditing>,
     /// What went wrong last, if anything did.
     problem: Option<String>,
 }
@@ -214,6 +222,9 @@ impl<L: Link> OutputsApp<L> {
             closing: Closing::Not,
             form: None,
             drafts: Drafts::default(),
+            buttons: BTreeMap::new(),
+            menu_names: Vec::new(),
+            button: None,
             problem: None,
         }
     }
@@ -245,6 +256,7 @@ impl<L: Link> OutputsApp<L> {
                 self.styles = reading.styles;
                 self.workspaces = reading.workspaces;
                 self.directory = reading.directory;
+                self.read_buttons(reading.buttons, reading.menus);
                 self.window.read_settings(reading.settings);
                 self.read_style_options_again();
                 self.window.read_outputs(&reading.outputs);
@@ -256,10 +268,28 @@ impl<L: Link> OutputsApp<L> {
             }
             Update::Tried => self.window.tried(Instant::now()),
             Update::StyleOptions(style, options) => self.style_options.read(style, options),
+            Update::Completions { line, names } => {
+                if let Some(button) = &mut self.button {
+                    button.completions(&line, &names);
+                }
+            }
             Update::Refused(why) | Update::Disconnected(why) => {
                 self.closing.refused(&why);
-                self.problem = Some(why);
+                match &mut self.button {
+                    Some(button) if button.is_sent() => button.refused(why),
+                    _ => self.problem = Some(why),
+                }
             }
+        }
+    }
+
+    /// Takes the buttons and menus vaht said; a button edit that was sent
+    /// and not refused is done.
+    fn read_buttons(&mut self, buttons: BTreeMap<String, serde_json::Value>, menus: Vec<String>) {
+        self.buttons = buttons;
+        self.menu_names = menus;
+        if self.button.as_ref().is_some_and(ButtonEditing::is_sent) {
+            self.button = None;
         }
     }
 

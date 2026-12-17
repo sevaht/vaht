@@ -41,6 +41,8 @@ pub enum Command {
     EditSettings(Vec<ConfigEdit>),
     /// Find out the options of the style of this name.
     StyleOptions(String),
+    /// Say what could finish the last word of this command line.
+    Complete(String),
     /// Write the settings changed in place into `settings.toml`.
     SaveSettings,
     /// Drop the settings changed in place.
@@ -64,6 +66,10 @@ pub struct Reading {
     pub directory: PathBuf,
     /// The audio sinks, or why they cannot be listed.
     pub sinks: Result<Vec<Sink>, String>,
+    /// The taskbar buttons of the user's own, each as the settings say it.
+    pub buttons: BTreeMap<String, Value>,
+    /// The names of the menus there are.
+    pub menus: Vec<String>,
 }
 
 impl Default for Reading {
@@ -76,6 +82,8 @@ impl Default for Reading {
             workspaces: Vec::new(),
             directory: PathBuf::new(),
             sinks: Ok(Vec::new()),
+            buttons: BTreeMap::new(),
+            menus: Vec::new(),
         }
     }
 }
@@ -106,6 +114,13 @@ pub enum Update {
     /// The options of the style of this name, each with its default chosen,
     /// or why the style cannot be read.
     StyleOptions(String, Result<Vec<StyleOptionChoice>, String>),
+    /// What could finish a command line.
+    Completions {
+        /// The line asked about.
+        line: String,
+        /// The words.
+        names: Vec<String>,
+    },
     /// Something was refused, for this reason.
     Refused(String),
     /// vaht cannot be reached.
@@ -221,6 +236,7 @@ impl VahtLink {
             Command::EditSettings(edits) => {
                 return Self::serve_settings(client, &link::Command::Edit(edits));
             }
+            Command::Complete(line) => return Self::completions(client, line),
             Command::SaveSettings => return Self::serve_settings(client, &link::Command::Save),
             Command::StyleOptions(style) => return vec![Self::style_options(client, style)],
             Command::RevertSettings => {
@@ -239,6 +255,15 @@ impl VahtLink {
         }
         updates.push(Self::read(client).unwrap_or_else(Update::Disconnected));
         updates
+    }
+
+    /// Asks what could finish the last word of `line`; without an answer the
+    /// field is still typed in.
+    fn completions(client: &mut Client, line: String) -> Vec<Update> {
+        match client.request(&Request::Complete { line: line.clone() }) {
+            Ok(Reply::Completions { names }) => vec![Update::Completions { line, names }],
+            Ok(_) | Err(_) => Vec::new(),
+        }
     }
 
     /// Asks for the wallpapers vaht has painted; without them the window
@@ -334,9 +359,33 @@ impl VahtLink {
         let reply = ask(Request::ConfigRead {
             file: ConfigFile::Settings,
         })?;
-        let Reply::ConfigRead { changed, .. } = reply else {
+        let Reply::ConfigRead { changed, value, .. } = reply else {
             return Err(unexpected(&reply));
         };
+        let buttons = value
+            .pointer("/taskbar/buttons")
+            .and_then(Value::as_object)
+            .map(|buttons| {
+                buttons
+                    .iter()
+                    .map(|(name, button)| (name.clone(), button.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let reply = ask(Request::MenusRead {})?;
+        let Reply::Menus {
+            menus, built_in, ..
+        } = reply
+        else {
+            return Err(unexpected(&reply));
+        };
+        // A menu in the file replaces vaht's of its name.
+        let mut menus: Vec<String> = menus.iter().map(|menu| menu.menu.clone()).collect();
+        for menu in &built_in {
+            if !menus.contains(&menu.menu) {
+                menus.push(menu.menu.clone());
+            }
+        }
         let reply = ask(Request::ConfigFiles {})?;
         let Reply::ConfigFiles {
             directory, styles, ..
@@ -371,6 +420,8 @@ impl VahtLink {
             workspaces,
             directory: PathBuf::from(directory),
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
+            buttons,
+            menus,
         })))
     }
 }

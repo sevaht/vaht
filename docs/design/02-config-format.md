@@ -441,7 +441,14 @@ rest by name, so a setting never silently does nothing:
   `Middle`, `Right`, `Back`, `Forward`, `ScrollUp`, `ScrollDown`) runs: an
   action or a list of them. A menu a click opens starts at the button, against
   the taskbar, and a second click closes it. A listed button that is not
-  described, or shows nothing, is left out and reported,
+  described, or shows nothing, is left out and reported. The Output Settings
+  window's Interface tab has a Taskbar buttons block under the taskbar's
+  settings that adds, changes and removes them: a name, label, icon, a command
+  for each click (a menu picked from those vaht has, or any other command, as
+  the Bindings window takes it) and whether the default widgets list it; one
+  edit makes them all or none, and removing a button takes it out of that
+  list too. A button is the same on every output, as `taskbar.buttons` is not
+  an interface setting,
   `[taskbar.window_list]` with `show` (a matcher),
   `entry_width` (`"fill"`, sharing the whole list, or `{ max = <length> }`, from
   `iconbar.alignment` and `iconWidth`; a length is a number of pixels, which

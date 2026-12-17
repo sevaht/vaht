@@ -10,6 +10,7 @@ mod profile_layout;
 pub mod scoped;
 pub mod style_option_lists;
 pub mod summary;
+pub mod taskbar_buttons;
 pub mod wallpaper_changes;
 
 #[cfg(test)]

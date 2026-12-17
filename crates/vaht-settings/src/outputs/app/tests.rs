@@ -16,6 +16,7 @@ use vaht_settings_model::outputs::SettingsNow;
 
 use crate::outputs::link::Reading;
 
+mod buttons;
 mod closing;
 mod interface;
 mod keyboard;
@@ -36,6 +37,7 @@ fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
             | Command::Revert
             | Command::Edit(_)
             | Command::UseSink(_)
+            | Command::Complete(_)
             | Command::SaveSettings
             | Command::RevertSettings
             | Command::StyleOptions(_) => None,
@@ -227,6 +229,8 @@ fn reading(wallpaper: &serde_json::Value) -> Reading {
             name: "alsa_output.pci-0.analog-stereo".to_owned(),
             description: "Built-in Speakers".to_owned(),
         }]),
+        buttons: BTreeMap::new(),
+        menus: Vec::new(),
     }
 }
 

@@ -37,6 +37,9 @@ struct InterfaceCell<'cell> {
     title: Id,
 }
 
+/// The heading of the taskbar's settings.
+const TASKBAR_HEADING: &str = "Taskbar";
+
 /// One interface setting's row: its key, and the settings of the form
 /// inside it (one, or a table's).
 struct InterfaceRow<'form> {
@@ -91,6 +94,10 @@ impl<L: Link> OutputsApp<L> {
                 continue;
             };
             if table.as_ref() != Some(heading) {
+                // The taskbar's buttons close the Taskbar's settings.
+                if table.as_deref() == Some(TASKBAR_HEADING) {
+                    self.taskbar_buttons(ui, &form);
+                }
                 ui.add_space(HEADING_SPACE);
                 ui.strong(heading);
                 ui.separator();
@@ -121,6 +128,9 @@ impl<L: Link> OutputsApp<L> {
                 });
             });
             ui.add_space(SETTING_SPACE);
+        }
+        if table.as_deref() == Some(TASKBAR_HEADING) {
+            self.taskbar_buttons(ui, &form);
         }
         self.form = Some(form);
         self.also_set_row(ui, &columns.others(shown.scopes()));

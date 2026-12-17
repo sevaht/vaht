@@ -96,6 +96,10 @@ fn the_defaults_settings_are_shown_under_their_table_and_changed_at_once() {
     assert_eq!(edits_sent(&link), [set("taskbar.edge", json!("top"))]);
     harness
         .get_by_label("Reset all to vaht's built-in values")
+        .scroll_to_me();
+    harness.run();
+    harness
+        .get_by_label("Reset all to vaht's built-in values")
         .click();
     harness.run();
     assert_eq!(

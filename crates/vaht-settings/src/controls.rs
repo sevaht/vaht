@@ -17,6 +17,15 @@ use vaht_settings_model::{Alternative, Choice, Setting, SettingKind, Shape};
 use crate::keyboard::ListItems;
 use crate::spinner::Spinner;
 
+/// The most a line of text is wide, in points.
+const MAX_TEXT_WIDTH: f32 = 280.0;
+
+/// The least a line of text is wide, in points.
+const MIN_TEXT_WIDTH: f32 = 80.0;
+
+/// The room a line of text leaves after it, for a list's buttons.
+const AFTER_TEXT_WIDTH: f32 = 200.0;
+
 /// What a control keeps while it is being edited.
 #[derive(Debug, Clone, PartialEq)]
 enum Draft {
@@ -419,7 +428,12 @@ impl<'control> Control<'control> {
             Some(Draft::Text(text)) => text,
             Some(Draft::Json { .. }) | None => current.as_str().unwrap_or_default().to_owned(),
         };
-        let response = ui.text_edit_singleline(&mut text).labelled_by(self.label);
+        // Leaves room for the buttons a list puts after it, so a narrow
+        // column is not made wider than it is.
+        let width = (ui.available_width() - AFTER_TEXT_WIDTH).clamp(MIN_TEXT_WIDTH, MAX_TEXT_WIDTH);
+        let response = ui
+            .add(egui::TextEdit::singleline(&mut text).desired_width(width))
+            .labelled_by(self.label);
         if response.lost_focus() {
             return Some(Value::String(text));
         }
