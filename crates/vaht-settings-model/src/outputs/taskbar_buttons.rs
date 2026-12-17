@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use vaht_ipc::{ConfigEdit, ConfigPath};
 
 use crate::bindings::CommandDraft;
@@ -282,6 +282,47 @@ impl ButtonDraft {
     }
 }
 
+/// The title the settings' schema gives the widget that names a button.
+const BUTTON_WIDGET_TITLE: &str = "A button of your own";
+
+/// Replaces, wherever `schema` offers a widget naming a button of the
+/// user's own, that one way with a way for each of `names`, or with none.
+///
+/// A widget naming a button that is not described is refused, so only the
+/// buttons there are are offered.
+pub fn offer_buttons(schema: &mut Value, names: &[&str]) {
+    match schema {
+        Value::Object(members) => {
+            if let Some(Value::Array(ways)) = members.get_mut("oneOf")
+                && let Some(at) = ways.iter().position(|way| {
+                    way.get("title").and_then(Value::as_str) == Some(BUTTON_WIDGET_TITLE)
+                })
+            {
+                ways.remove(at);
+                for (offset, name) in names.iter().enumerate() {
+                    ways.insert(
+                        at + offset,
+                        json!({
+                            "const": ButtonDraft::widget_of(name),
+                            "title": format!("button {name}"),
+                            "description": format!("The button `{name}` of your own."),
+                        }),
+                    );
+                }
+            }
+            for member in members.values_mut() {
+                offer_buttons(member, names);
+            }
+        }
+        Value::Array(members) => {
+            for member in members {
+                offer_buttons(member, names);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
 /// The edits that change a button.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ButtonEdits {
@@ -296,6 +337,31 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn only_the_buttons_there_are_are_offered_as_widgets() {
+        let schema = json!({ "type": "object", "properties": { "widgets": {
+            "type": "array", "items": { "$ref": "#/$defs/TaskbarWidget" } } },
+            "$defs": { "TaskbarWidget": { "oneOf": [
+            { "const": "clock" },
+            { "type": "string", "title": "A button of your own", "default": "button:menu" },
+        ] } } });
+        let mut none = schema.clone();
+        offer_buttons(&mut none, &[]);
+        assert_eq!(
+            none["$defs"]["TaskbarWidget"]["oneOf"],
+            json!([{ "const": "clock" }])
+        );
+        let mut two = schema;
+        offer_buttons(&mut two, &["menu", "start"]);
+        let ways = two["$defs"]["TaskbarWidget"]["oneOf"]
+            .as_array()
+            .expect("ways");
+        assert_eq!(ways.len(), 3);
+        assert_eq!(ways[1]["const"], "button:menu");
+        assert_eq!(ways[2]["const"], "button:start");
+        assert!(crate::Form::from_schema(&two).is_ok());
+    }
 
     fn menu_button() -> Value {
         json!({ "label": "Menu", "clicks": { "Left": "root-menu", "Right": ["raise", "focus"] } })

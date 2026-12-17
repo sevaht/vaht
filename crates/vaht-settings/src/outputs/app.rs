@@ -138,6 +138,8 @@ pub struct OutputsApp<L: Link> {
     /// The settings as vaht describes them, which the Interface tab draws
     /// its controls from; none until vaht has said.
     form: Option<Form>,
+    /// The settings' schema, as vaht said it.
+    schema: Option<serde_json::Value>,
     /// The Interface tab's values being typed.
     drafts: Drafts,
     /// The taskbar buttons of the user's own, as the settings say them.
@@ -221,6 +223,7 @@ impl<L: Link> OutputsApp<L> {
             is_deleting: false,
             closing: Closing::Not,
             form: None,
+            schema: None,
             drafts: Drafts::default(),
             buttons: BTreeMap::new(),
             menu_names: Vec::new(),
@@ -245,12 +248,10 @@ impl<L: Link> OutputsApp<L> {
                         .offer(preview.wallpaper, preview.output_pixels, preview.image);
                 }
             }
-            Update::Schema(schema) => match Form::from_schema(&schema) {
-                Ok(form) => self.form = Some(form),
-                Err(error) => {
-                    self.problem = Some(format!("the settings cannot be shown: {error}"));
-                }
-            },
+            Update::Schema(schema) => {
+                self.schema = Some(schema);
+                self.build_form();
+            }
             Update::Reading(reading) => {
                 let reading = *reading;
                 self.styles = reading.styles;
@@ -283,11 +284,30 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
+    /// Builds the settings form from the schema, offering as widgets only the
+    /// taskbar buttons there are.
+    fn build_form(&mut self) {
+        let Some(schema) = &self.schema else {
+            return;
+        };
+        let mut schema = schema.clone();
+        let names: Vec<&str> = self.buttons.keys().map(String::as_str).collect();
+        vaht_settings_model::outputs::taskbar_buttons::offer_buttons(&mut schema, &names);
+        match Form::from_schema(&schema) {
+            Ok(form) => self.form = Some(form),
+            Err(error) => self.problem = Some(format!("the settings cannot be shown: {error}")),
+        }
+    }
+
     /// Takes the buttons and menus vaht said; a button edit that was sent
     /// and not refused is done.
     fn read_buttons(&mut self, buttons: BTreeMap<String, serde_json::Value>, menus: Vec<String>) {
+        let is_new_list = self.buttons.keys().ne(buttons.keys());
         self.buttons = buttons;
         self.menu_names = menus;
+        if is_new_list {
+            self.build_form();
+        }
         if self.button.as_ref().is_some_and(ButtonEditing::is_sent) {
             self.button = None;
         }
