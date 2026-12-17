@@ -39,7 +39,7 @@ pub use dialog::{DialogAppearance, DialogColors, DialogPalette};
 pub use interface::InterfaceSettings;
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};
-pub use menus::{MenuChoice, MenuEdit, MenuListing};
+pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuListing, MenuOpening};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
     OutputDescription, Reply, Request, StyleOptionChoice, WallpaperPreview, WindowDescription,

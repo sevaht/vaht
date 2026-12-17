@@ -667,6 +667,7 @@ fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
         built_in,
         generators,
         toggles,
+        opens,
         has_file,
         state,
     } = ask(Request::MenusRead {})
@@ -682,12 +683,80 @@ fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
     assert!(built_in.iter().any(|menu| menu.menu == "root"));
     assert!(generators.iter().any(|choice| choice.name == "window-list"));
     assert!(toggles.iter().any(|choice| choice.name == "shade"));
+    assert!(
+        opens.iter().all(|opening| !opening.is_set),
+        "no action opens another menu yet"
+    );
     assert_eq!(std::fs::read_to_string(&path).expect("read"), "# Mine.\n");
     assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
     assert_eq!(
         std::fs::read_to_string(&path).expect("read"),
         "# Mine.\n\n[menu.games]\ntitle = \"Games\"\nitems = [\n    \
          { label = \"steam\", command = \"exec steam\" },\n]\n"
+    );
+}
+
+#[test]
+fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
+    use vaht_ipc::{Client, MenuAction, MenuEdit, Reply, Request};
+
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[(
+            "menus.toml",
+            "[menu.root]\ntitle = \"test\"\nitems = [\n{ label = \"One\", command = \"raise\" },\n\
+             { label = \"Two\", command = \"raise\" },\n]\n\
+             [menu.short]\ntitle = \"test\"\nitems = [{ label = \"Only\", command = \"raise\" }]\n",
+        )],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut opens = |menu: Option<&str>| {
+        ipc.request(&Request::MenusEdit {
+            edits: vec![MenuEdit::Opens {
+                action: MenuAction::Root,
+                menu: menu.map(str::to_owned),
+            }],
+        })
+        .expect("a reply")
+    };
+    let ipc_save = || {
+        Client::connect(&vaht.ipc_socket())
+            .expect("connects")
+            .request(&Request::ConfigSave {})
+            .expect("a reply")
+    };
+    let second = item_point(1);
+    client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
+    assert_eq!(
+        at(&client.screenshot(), second),
+        MENU_BODY,
+        "root has two items"
+    );
+    client.click(1000, 800, BUTTON_LEFT);
+    assert_eq!(opens(Some("short")), Reply::Done {});
+    client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
+    assert_ne!(
+        at(&client.screenshot(), second),
+        MENU_BODY,
+        "root-menu opens the short menu, of one item"
+    );
+    client.click(1000, 800, BUTTON_LEFT);
+    let Reply::Error { message } = opens(Some("nope")) else {
+        panic!("a menu that is not there is refused");
+    };
+    assert!(message.contains("root-menu opens `nope`"), "{message}");
+    assert_eq!(opens(None), Reply::Done {});
+    client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
+    assert_eq!(at(&client.screenshot(), second), MENU_BODY, "root again");
+    // Saving is last: the file written is read again, which closes menus.
+    assert_eq!(opens(Some("short")), Reply::Done {});
+    assert_eq!(ipc_save(), Reply::Done {});
+    let written =
+        std::fs::read_to_string(vaht.config_directory().join("menus.toml")).expect("read");
+    assert!(
+        written.ends_with("\n[opens]\nroot = \"short\"\n"),
+        "{written}"
     );
 }
 

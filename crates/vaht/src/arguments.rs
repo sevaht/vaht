@@ -600,7 +600,8 @@ fn parse_config_path(text: &str) -> Result<vaht_ipc::ConfigPath, String> {
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum MenusCommand {
     /// Lists every menu: its name, then its title and items as JSON, tabs
-    /// between; a built-in menu the file does not change says so last.
+    /// between; a built-in menu the file does not change says so last. Then
+    /// a line `opens`, the action and the menu it opens for each action.
     List,
     /// Adds a menu, or puts one in place of the file's of that name.
     Set {
@@ -625,8 +626,39 @@ pub enum MenusCommand {
         /// The name it is to have.
         to: String,
     },
+    /// Makes an action open another menu: `vaht menus opens root games` has
+    /// `root-menu` open `games`; with no menu, the action opens the menu of
+    /// its own name again.
+    Opens {
+        /// The action.
+        action: MenuActionArgument,
+        /// The menu it is to open.
+        menu: Option<String>,
+    },
     /// Takes away every menu of the file: vaht's built-in ones remain.
     RestoreBuiltIn,
+}
+
+/// An action that opens a menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum MenuActionArgument {
+    /// `root-menu`.
+    Root,
+    /// `window-menu`.
+    Window,
+    /// `workspace-menu`.
+    Workspace,
+}
+
+impl MenuActionArgument {
+    /// Returns the action as the protocol writes it.
+    const fn to_action(self) -> vaht_ipc::MenuAction {
+        match self {
+            Self::Root => vaht_ipc::MenuAction::Root,
+            Self::Window => vaht_ipc::MenuAction::Window,
+            Self::Workspace => vaht_ipc::MenuAction::Workspace,
+        }
+    }
 }
 
 impl MenusCommand {
@@ -639,6 +671,10 @@ impl MenusCommand {
             Self::Set { menu, items, title } => MenuEdit::Set { menu, title, items },
             Self::Remove { menu } => MenuEdit::Remove { menu },
             Self::Rename { from, to } => MenuEdit::Rename { from, to },
+            Self::Opens { action, menu } => MenuEdit::Opens {
+                action: action.to_action(),
+                menu,
+            },
             Self::RestoreBuiltIn => MenuEdit::RestoreBuiltIn {},
         };
         vaht_ipc::Request::MenusEdit { edits: vec![edit] }

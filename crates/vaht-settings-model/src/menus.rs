@@ -8,13 +8,10 @@
 mod draft;
 mod item;
 
-use vaht_ipc::{MenuChoice, MenuListing};
+use vaht_ipc::{MenuAction, MenuChoice, MenuListing, MenuOpening};
 
 pub use draft::{MenuDraft, MenuProblem};
 pub use item::{ItemDraft, ItemForm};
-
-/// The menus vaht's actions open, which come first in a list.
-const OPENED_BY_ACTIONS: [&str; 3] = ["root", "window", "workspace"];
 
 /// Where a menu is from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +43,9 @@ pub struct MenuRow {
     pub name: String,
     /// Where it is from.
     pub origin: Origin,
+    /// The actions the file has open it, in place of the menus of their own
+    /// names, which a list says.
+    pub opened_by: Vec<MenuAction>,
 }
 
 /// The menus as vaht says they are.
@@ -59,31 +59,72 @@ pub struct MenusModel {
     generators: Vec<MenuChoice>,
     /// The window states an item may toggle.
     toggles: Vec<MenuChoice>,
+    /// The menu each action opens.
+    opens: Vec<MenuOpening>,
+}
+
+/// What vaht said of the menus.
+#[derive(Debug, Clone, Default)]
+pub struct MenusSaid {
+    /// The menus the file defines.
+    pub menus: Vec<MenuListing>,
+    /// vaht's own menus.
+    pub built_in: Vec<MenuListing>,
+    /// The lists an item may generate.
+    pub generators: Vec<MenuChoice>,
+    /// The window states an item may toggle.
+    pub toggles: Vec<MenuChoice>,
+    /// The menu each action opens.
+    pub opens: Vec<MenuOpening>,
 }
 
 impl MenusModel {
     /// Takes the menus vaht said.
-    pub fn read(
-        &mut self,
-        menus: Vec<MenuListing>,
-        built_in: Vec<MenuListing>,
-        generators: Vec<MenuChoice>,
-        toggles: Vec<MenuChoice>,
-    ) {
-        self.menus = menus;
-        self.built_in = built_in;
-        self.generators = generators;
-        self.toggles = toggles;
+    pub fn read(&mut self, said: MenusSaid) {
+        self.menus = said.menus;
+        self.built_in = said.built_in;
+        self.generators = said.generators;
+        self.toggles = said.toggles;
+        self.opens = said.opens;
+    }
+
+    /// Returns the name of the menu `action` opens.
+    #[must_use]
+    pub fn opened_by(&self, action: MenuAction) -> &str {
+        self.opens
+            .iter()
+            .find(|opening| opening.action == action)
+            .map_or(action.name(), |opening| opening.menu.as_str())
+    }
+
+    /// Returns whether the file says what `action` opens.
+    #[must_use]
+    pub fn is_opening_set(&self, action: MenuAction) -> bool {
+        self.opens
+            .iter()
+            .any(|opening| opening.action == action && opening.is_set)
+    }
+
+    /// Returns the actions that open the menu `name`.
+    #[must_use]
+    pub fn actions_opening(&self, name: &str) -> Vec<MenuAction> {
+        MenuAction::ALL
+            .into_iter()
+            .filter(|action| self.opened_by(*action) == name)
+            .collect()
     }
 
     /// Returns every menu there is, the ones vaht's actions open first, then
     /// the file's, then the other built-in ones.
     #[must_use]
     pub fn rows(&self) -> Vec<MenuRow> {
-        let mut names: Vec<&str> = OPENED_BY_ACTIONS
-            .into_iter()
-            .filter(|name| self.origin(name).is_some())
-            .collect();
+        let mut names: Vec<&str> = Vec::new();
+        for action in MenuAction::ALL {
+            let name = self.opened_by(action);
+            if self.origin(name).is_some() && !names.contains(&name) {
+                names.push(name);
+            }
+        }
         let others = self
             .menus
             .iter()
@@ -100,6 +141,11 @@ impl MenusModel {
                 Some(MenuRow {
                     name: name.to_owned(),
                     origin: self.origin(name)?,
+                    opened_by: self
+                        .actions_opening(name)
+                        .into_iter()
+                        .filter(|action| self.is_opening_set(*action))
+                        .collect(),
                 })
             })
             .collect()
@@ -194,12 +240,11 @@ mod tests {
 
     fn model() -> MenusModel {
         let mut model = MenusModel::default();
-        model.read(
-            vec![listing("games"), listing("window")],
-            vec![listing("root"), listing("window"), listing("workspace")],
-            Vec::new(),
-            Vec::new(),
-        );
+        model.read(MenusSaid {
+            menus: vec![listing("games"), listing("window")],
+            built_in: vec![listing("root"), listing("window"), listing("workspace")],
+            ..MenusSaid::default()
+        });
         model
     }
 
@@ -218,6 +263,32 @@ mod tests {
                 ("workspace".to_owned(), Origin::BuiltIn),
                 ("games".to_owned(), Origin::Own),
             ]
+        );
+    }
+
+    #[test]
+    fn a_menu_an_action_is_given_comes_first_and_is_said_to_open() {
+        let mut model = model();
+        model.opens = MenuAction::ALL
+            .map(|action| MenuOpening {
+                action,
+                menu: if action == MenuAction::Root {
+                    "games".to_owned()
+                } else {
+                    action.name().to_owned()
+                },
+                is_set: action == MenuAction::Root,
+            })
+            .to_vec();
+        let rows = model.rows();
+        assert_eq!(rows[0].name, "games");
+        assert_eq!(rows[0].opened_by, [MenuAction::Root]);
+        assert_eq!(model.opened_by(MenuAction::Root), "games");
+        assert!(model.is_opening_set(MenuAction::Root));
+        assert!(!model.is_opening_set(MenuAction::Window));
+        assert!(
+            model.actions_opening("root").is_empty(),
+            "root is no longer opened"
         );
     }
 

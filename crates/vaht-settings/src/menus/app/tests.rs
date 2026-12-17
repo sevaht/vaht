@@ -5,7 +5,7 @@ use std::rc::Rc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::json;
-use vaht_ipc::{MenuChoice, MenuListing};
+use vaht_ipc::{MenuChoice, MenuListing, MenuOpening};
 
 use super::*;
 
@@ -78,6 +78,7 @@ fn reading(is_changed: bool) -> Update {
             name: "shade".to_owned(),
             label: "Shade".to_owned(),
         }],
+        opens: Vec::new(),
         is_changed,
         problems: Vec::new(),
     }))
@@ -242,4 +243,67 @@ fn save_waits_for_a_change_and_putting_back_the_built_in_menus_asks() {
     harness.run();
     click(&mut harness, "Save");
     assert!(link.sent.borrow().contains(&Command::Save));
+}
+
+/// Returns a reading in which `root-menu` opens `games`, as the file says.
+fn reading_with_root_opening_games() -> Update {
+    let Update::Reading(mut reading) = reading(false) else {
+        unreachable!("a reading")
+    };
+    reading.opens = vec![
+        MenuOpening {
+            action: MenuAction::Root,
+            menu: "games".to_owned(),
+            is_set: true,
+        },
+        MenuOpening {
+            action: MenuAction::Window,
+            menu: "window".to_owned(),
+            is_set: false,
+        },
+    ];
+    Update::Reading(reading)
+}
+
+#[test]
+fn an_action_is_given_another_menu_only_once_it_is_meant() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "games");
+    harness.get_by_label("No menu action opens this menu.");
+    click(&mut harness, "Open it with:");
+    click(&mut harness, "root-menu");
+    harness.get_by_label("Have root-menu open `games`?");
+    harness.get_by_label_contains("root-menu will open `games` instead of `root`");
+    assert_eq!(link.edits().len(), 0, "nothing is sent until it is meant");
+    click(&mut harness, "Keep `root`");
+    assert_eq!(link.edits().len(), 0);
+    click(&mut harness, "Open it with:");
+    click(&mut harness, "root-menu");
+    click(&mut harness, "Open `games`");
+    assert_eq!(
+        link.edits(),
+        [MenuEdit::Opens {
+            action: MenuAction::Root,
+            menu: Some("games".to_owned()),
+        }]
+    );
+}
+
+#[test]
+fn what_an_action_opens_is_said_and_put_back() {
+    let (mut app, link) = window();
+    link.tell(reading_with_root_opening_games());
+    let mut harness = harness_of(&mut app);
+    harness.get_by_label("games\nopened by root-menu");
+    click(&mut harness, "games\nopened by root-menu");
+    harness.get_by_label("Opened by root-menu.");
+    click(&mut harness, "Put root-menu back to `root`");
+    assert_eq!(
+        link.edits(),
+        [MenuEdit::Opens {
+            action: MenuAction::Root,
+            menu: None,
+        }]
+    );
 }

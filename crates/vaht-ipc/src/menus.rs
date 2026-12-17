@@ -36,8 +36,63 @@ pub enum MenuEdit {
         /// The name it is to have.
         to: String,
     },
+    /// Makes an action open the menu `menu` (`[opens]` in the file), or, with
+    /// no menu, the menu of the action's own name again.
+    Opens {
+        /// The action.
+        action: MenuAction,
+        /// The menu it is to open; none for its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        menu: Option<String>,
+    },
     /// Takes away every menu of the file, leaving vaht's built-in ones.
     RestoreBuiltIn {},
+}
+
+/// An action that opens a menu, which `[opens]` may give another menu to
+/// open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum MenuAction {
+    /// `root-menu`.
+    Root,
+    /// `window-menu`.
+    Window,
+    /// `workspace-menu`.
+    Workspace,
+}
+
+impl MenuAction {
+    /// Every action.
+    pub const ALL: [Self; 3] = [Self::Root, Self::Window, Self::Workspace];
+
+    /// Returns the name the file and the menu of that name use: `root`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Root => "root",
+            Self::Window => "window",
+            Self::Workspace => "workspace",
+        }
+    }
+
+    /// Returns the action as commands name it: `root-menu`.
+    #[must_use]
+    pub fn command(self) -> String {
+        format!("{}-menu", self.name())
+    }
+}
+
+/// The menu an action opens.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MenuOpening {
+    /// The action.
+    pub action: MenuAction,
+    /// The menu it opens.
+    pub menu: String,
+    /// Whether the file says so, rather than it being the menu of the
+    /// action's own name.
+    pub is_set: bool,
 }
 
 /// One menu as the file writes it.

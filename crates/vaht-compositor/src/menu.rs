@@ -913,8 +913,9 @@ mod tests {
     use super::*;
 
     use crate::config::options::ListedOption;
-    use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, Menus};
+    use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
+    use vaht_ipc::MenuAction;
     use vaht_ipc::{Look, LookChoice};
     use vaht_ui::Style;
     use vaht_ui::style::StyleLayers;
@@ -1238,7 +1239,7 @@ mod tests {
         };
         let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let root = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
-            .build(Menus::ROOT)
+            .build_opened_by(MenuAction::Root)
             .expect("built in");
         let titled: Vec<(&str, Option<&str>)> = root
             .items
@@ -1266,7 +1267,9 @@ mod tests {
         };
         let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None);
-        let workspace = builder.build(Menus::WORKSPACE).expect("built in");
+        let workspace = builder
+            .build_opened_by(MenuAction::Workspace)
+            .expect("built in");
         let marks: Vec<Option<bool>> = workspace
             .items
             .iter()
@@ -1282,10 +1285,12 @@ mod tests {
             "the four workspaces in place, the first shown"
         );
         assert!(
-            builder.build(Menus::WINDOW).is_some_and(|menu| menu
-                .items
-                .iter()
-                .all(|item| !matches!(item, MenuItem::Choice { mark: Some(_), .. }))),
+            builder
+                .build_opened_by(MenuAction::Window)
+                .is_some_and(|menu| menu
+                    .items
+                    .iter()
+                    .all(|item| !matches!(item, MenuItem::Choice { mark: Some(_), .. }))),
             "without a window, the window menu has no toggles"
         );
     }
@@ -1317,7 +1322,7 @@ mod tests {
         let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder =
             MenuBuilder::new(&config.menus, &config.settings, &manager, None).with_outputs(choices);
-        let root = builder.build(Menus::ROOT).expect("built in");
+        let root = builder.build_opened_by(MenuAction::Root).expect("built in");
         let Some(MenuItem::Submenu { label, menu, .. }) = root.items.last() else {
             panic!("the last item opens vaht's menu");
         };
@@ -1341,7 +1346,7 @@ mod tests {
             .collect();
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
             .with_named_icons(icons);
-        let root = builder.build(Menus::ROOT).expect("built in");
+        let root = builder.build_opened_by(MenuAction::Root).expect("built in");
         let Some(MenuItem::Submenu { menu, .. }) = root.items.last() else {
             panic!("the last item opens vaht's menu");
         };

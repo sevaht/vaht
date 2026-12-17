@@ -68,17 +68,45 @@ pub(crate) fn actions_bar(
 /// Asks, over the whole window, `question`, which `consequence` explains;
 /// returns whether to restore, once answered. Escape keeps.
 pub(crate) fn confirm_restore(ui: &Ui, question: &str, consequence: &str) -> Option<bool> {
-    let modal = egui::Modal::new(egui::Id::unique("restore built-ins")).show(ui.ctx(), |ui| {
-        ui.heading(question);
-        ui.label(consequence);
+    confirm(
+        ui,
+        &Question {
+            headline: question,
+            consequence,
+            yes: "Restore",
+            no: "Keep mine",
+        },
+    )
+}
+
+/// What a confirmation says.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Question<'text> {
+    /// What is asked.
+    pub headline: &'text str,
+    /// What doing it does.
+    pub consequence: &'text str,
+    /// What the button that does it says.
+    pub yes: &'text str,
+    /// What the button that leaves things as they are says; it has the
+    /// focus, so Enter keeps.
+    pub no: &'text str,
+}
+
+/// Asks, over the whole window, `asked`; returns whether to go ahead, once
+/// answered. Escape does not.
+pub(crate) fn confirm(ui: &Ui, asked: &Question<'_>) -> Option<bool> {
+    let modal = egui::Modal::new(egui::Id::unique("confirm")).show(ui.ctx(), |ui| {
+        ui.heading(asked.headline);
+        ui.label(asked.consequence);
         ui.horizontal(|ui| {
-            let restore = ui.button("Restore");
-            let keep = ui.button("Keep mine");
-            crate::keyboard::start_at(ui, &keep, "restore built-ins");
-            if restore.clicked() {
+            let yes = ui.button(asked.yes);
+            let no = ui.button(asked.no);
+            crate::keyboard::start_at(ui, &no, "confirm");
+            if yes.clicked() {
                 Some(true)
             } else {
-                keep.clicked().then_some(false)
+                no.clicked().then_some(false)
             }
         })
         .inner

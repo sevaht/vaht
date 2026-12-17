@@ -16,7 +16,7 @@ use std::fmt;
 use std::path::Path;
 
 use serde::de::{self, Deserializer};
-use vaht_ipc::MenuChoice;
+use vaht_ipc::{MenuAction, MenuChoice, MenuOpening};
 
 pub(crate) use self::changes::MenuChanges;
 
@@ -32,15 +32,53 @@ use crate::window_manager::Axes;
 pub(crate) struct Menus {
     /// The menus.
     by_name: HashMap<String, MenuDefinition>,
+    /// The menus the file gives to the actions that open menus.
+    opens: Opens,
+}
+
+/// `[opens]`: the menu each action opens, where it is not the menu of the
+/// action's own name.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Opens {
+    /// What `root-menu` opens.
+    root: Option<String>,
+    /// What `window-menu` opens.
+    window: Option<String>,
+    /// What `workspace-menu` opens.
+    workspace: Option<String>,
+}
+
+impl Opens {
+    /// Returns what the file says `action` opens.
+    const fn said(&self, action: MenuAction) -> Option<&String> {
+        match action {
+            MenuAction::Root => self.root.as_ref(),
+            MenuAction::Window => self.window.as_ref(),
+            MenuAction::Workspace => self.workspace.as_ref(),
+        }
+    }
 }
 
 impl Menus {
-    /// The menu `root-menu` opens.
-    pub(crate) const ROOT: &str = "root";
-    /// The menu `window-menu` opens.
-    pub(crate) const WINDOW: &str = "window";
-    /// The menu `workspace-menu` opens.
-    pub(crate) const WORKSPACE: &str = "workspace";
+    /// Returns the name of the menu `action` opens.
+    pub(crate) fn opened_by(&self, action: MenuAction) -> &str {
+        self.opens
+            .said(action)
+            .map_or(action.name(), String::as_str)
+    }
+
+    /// Returns the menu each action opens.
+    pub(crate) fn openings(&self) -> Vec<MenuOpening> {
+        MenuAction::ALL
+            .into_iter()
+            .map(|action| MenuOpening {
+                action,
+                menu: self.opened_by(action).to_owned(),
+                is_set: self.opens.said(action).is_some(),
+            })
+            .collect()
+    }
 
     /// Returns the menus' names.
     pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
@@ -139,7 +177,10 @@ impl Menus {
     /// Each `builtin` item is replaced by the items of the built-in menu it
     /// names, and the built-in menus the file does not define are added, so a
     /// file need only say what it changes.
-    fn with_built_in(mut menus: HashMap<String, MenuDefinition>) -> Result<Self, String> {
+    fn with_built_in(
+        mut menus: HashMap<String, MenuDefinition>,
+        opens: Opens,
+    ) -> Result<Self, String> {
         let built_in = Self::built_in();
         for (name, menu) in &mut menus {
             let mut items = Vec::new();
@@ -167,7 +208,10 @@ impl Menus {
         for (name, menu) in built_in {
             menus.entry(name).or_insert(menu);
         }
-        Ok(Self { by_name: menus })
+        Ok(Self {
+            by_name: menus,
+            opens,
+        })
     }
 }
 
@@ -178,12 +222,24 @@ struct MenusFile {
     /// The menus.
     #[serde(default)]
     menu: HashMap<String, MenuDefinition>,
+    /// The menus the menu actions open.
+    #[serde(default)]
+    opens: Opens,
 }
 
 impl<'de> serde::Deserialize<'de> for Menus {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let file = MenusFile::deserialize(deserializer)?;
-        let menus = Self::with_built_in(file.menu).map_err(de::Error::custom)?;
+        let menus = Self::with_built_in(file.menu, file.opens).map_err(de::Error::custom)?;
+        for action in MenuAction::ALL {
+            let opened = menus.opened_by(action);
+            if menus.get(opened).is_none() {
+                return Err(de::Error::custom(format!(
+                    "[opens] says {} opens `{opened}`, which no [menu.{opened}] is",
+                    action.command()
+                )));
+            }
+        }
         if let Some((menu, submenu)) = menus.missing_submenu() {
             return Err(de::Error::custom(format!(
                 "[menu.{menu}] has a submenu `{submenu}`, which no [menu.{submenu}] is"
@@ -772,9 +828,42 @@ mod tests {
     #[test]
     fn the_built_in_menus_read() {
         let menus = read(include_str!("defaults/menus.toml")).expect("valid");
-        for name in [Menus::ROOT, Menus::WINDOW, Menus::WORKSPACE] {
-            assert!(menus.get(name).is_some(), "{name}");
+        for action in MenuAction::ALL {
+            assert!(menus.get(action.name()).is_some(), "{}", action.name());
         }
+    }
+
+    #[test]
+    fn an_action_opens_the_menu_opens_gives_it_or_its_own() {
+        let menus = read(
+            "[opens]\nroot = \"mine\"\n[menu.mine]\nitems = [{ label = \"a\", command = \"raise\" }]\n",
+        )
+        .expect("valid");
+        assert_eq!(menus.opened_by(MenuAction::Root), "mine");
+        assert_eq!(menus.opened_by(MenuAction::Window), "window");
+        let opens: Vec<(MenuAction, bool)> = menus
+            .openings()
+            .into_iter()
+            .map(|opening| (opening.action, opening.is_set))
+            .collect();
+        assert_eq!(
+            opens,
+            [
+                (MenuAction::Root, true),
+                (MenuAction::Window, false),
+                (MenuAction::Workspace, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_menu_opens_names_that_is_missing_is_refused() {
+        let error = read("[opens]\nroot = \"nope\"\n").expect_err("no such menu");
+        assert!(
+            error.message().contains("root-menu opens `nope`"),
+            "{}",
+            error.message()
+        );
     }
 
     #[rstest]
@@ -852,12 +941,16 @@ mod tests {
                 .expect("valid");
         assert_eq!(menus.get("root").map(|menu| menu.items.len()), Some(1));
         let built_in = read(include_str!("defaults/menus.toml")).expect("valid");
-        for name in [Menus::WINDOW, Menus::WORKSPACE] {
+        for name in [MenuAction::Window.name(), MenuAction::Workspace.name()] {
             assert_eq!(menus.get(name), built_in.get(name), "{name}");
         }
         // One the file defines is its own, even empty.
         let own = read("[menu.window]\nitems = []\n").expect("valid");
-        assert_eq!(own.get(Menus::WINDOW).map(|menu| menu.items.len()), Some(0));
+        assert_eq!(
+            own.get(MenuAction::Window.name())
+                .map(|menu| menu.items.len()),
+            Some(0)
+        );
     }
 
     #[test]
@@ -868,8 +961,11 @@ mod tests {
         )
         .expect("valid");
         let built_in = read(include_str!("defaults/menus.toml")).expect("valid");
-        let built_in = &built_in.get(Menus::WINDOW).expect("built in").items;
-        let items = &menus.get(Menus::WINDOW).expect("read").items;
+        let built_in = &built_in
+            .get(MenuAction::Window.name())
+            .expect("built in")
+            .items;
+        let items = &menus.get(MenuAction::Window.name()).expect("read").items;
         assert_eq!(items.len(), built_in.len() + 2);
         assert_eq!(&items[2..], built_in.as_slice());
     }

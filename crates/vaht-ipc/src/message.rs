@@ -14,7 +14,7 @@
 use crate::{KeyModePopup, WallpaperChoice};
 use std::collections::BTreeMap;
 
-use crate::menus::{MenuChoice, MenuEdit, MenuListing};
+use crate::menus::{MenuChoice, MenuEdit, MenuListing, MenuOpening};
 use crate::rules::RuleEdit;
 use crate::{
     BindingEdit, BindingList, InterfaceSettings, Look, OutputArrangement, OutputTransform,
@@ -630,6 +630,8 @@ pub enum Reply {
         generators: Vec<MenuChoice>,
         /// The window states an item may toggle (`toggle = "<name>"`).
         toggles: Vec<MenuChoice>,
+        /// The menu each menu action opens.
+        opens: Vec<MenuOpening>,
         /// Whether there is a `menus.toml`.
         has_file: bool,
         /// Whether there are changes not written.

@@ -292,13 +292,18 @@ impl Compositor {
         let directory = self.config_state.source.directory();
         let changes = &self.config_state.changes.menus;
         let [_, _, _, menus_file, _] = Config::FILES;
-        let listings = changes
-            .listings(directory)
-            .and_then(|menus| Ok((menus, MenuChanges::built_in_listings()?)));
+        let listings = changes.listings(directory).and_then(|menus| {
+            Ok((
+                menus,
+                MenuChanges::built_in_listings()?,
+                changes.read(directory)?.openings(),
+            ))
+        });
         match listings {
-            Ok((menus, built_in)) => Reply::Menus {
+            Ok((menus, built_in, opens)) => Reply::Menus {
                 menus,
                 built_in,
+                opens,
                 generators: MenuGenerator::choices(),
                 toggles: WindowToggle::choices(),
                 has_file: menus_file.path(directory).exists(),

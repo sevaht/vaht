@@ -1,14 +1,16 @@
 //! The window: the menus on the left, the menu picked on the right with its
 //! items and the fields of the item picked, and Save and Revert.
 
+use std::fmt::Write as _;
+
 use eframe::egui::{self, Ui};
-use vaht_ipc::MenuEdit;
-use vaht_settings_model::menus::{ItemDraft, ItemForm, MenuDraft, MenusModel, Origin};
+use vaht_ipc::{MenuAction, MenuEdit};
+use vaht_settings_model::menus::{ItemDraft, ItemForm, MenuDraft, MenusModel, MenusSaid, Origin};
 
 use super::editor::{self, Choices, Typing};
 use super::link::{Command, Link, Reading, Update, VahtLink};
 use crate::editing::command_field::CommandField;
-use crate::editing::{BarAction, Status, actions_bar, confirm_restore};
+use crate::editing::{BarAction, Question, Status, actions_bar, confirm, confirm_restore};
 
 /// The size the window opens at, in points: the list beside the fields.
 const WINDOW_SIZE: [f32; 2] = [1100.0, 760.0];
@@ -48,6 +50,24 @@ enum Pending {
     Editing(String),
     /// The menu is gone.
     Closed,
+}
+
+/// What was asked of what an action opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OfOpening {
+    /// Have the action open this menu, once that is meant.
+    Open(MenuAction),
+    /// Have the action open its own menu again.
+    PutBack(MenuAction),
+}
+
+/// An action to be given another menu to open, which waits to be meant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Reopening {
+    /// The action.
+    action: MenuAction,
+    /// The menu it is to open.
+    menu: String,
 }
 
 /// What the buttons under the fields ask.
@@ -104,6 +124,8 @@ pub struct MenusApp<L: Link> {
     is_changed: bool,
     /// Whether it is being asked whether to put back every built-in menu.
     is_restoring: bool,
+    /// The action being asked about giving another menu to open.
+    reopening: Option<Reopening>,
     /// How things are with vaht.
     status: Status,
     /// What vaht could not use of its configuration files.
@@ -154,6 +176,7 @@ impl<L: Link> MenusApp<L> {
             command_field: CommandField::default(),
             is_changed: false,
             is_restoring: false,
+            reopening: None,
             status: Status::Loading,
             problems: Vec::new(),
         }
@@ -187,12 +210,13 @@ impl<L: Link> MenusApp<L> {
 
     /// Takes the menus vaht said.
     fn read(&mut self, reading: Reading) {
-        self.model.read(
-            reading.menus,
-            reading.built_in,
-            reading.generators,
-            reading.toggles,
-        );
+        self.model.read(MenusSaid {
+            menus: reading.menus,
+            built_in: reading.built_in,
+            generators: reading.generators,
+            toggles: reading.toggles,
+            opens: reading.opens,
+        });
         self.is_changed = reading.is_changed;
         self.problems = reading.problems;
         if self.status == Status::Loading {
@@ -245,6 +269,7 @@ impl<L: Link> MenusApp<L> {
                         MenuEdit::Set { menu, .. } => Some(menu.clone()),
                         MenuEdit::Remove { .. }
                         | MenuEdit::Rename { .. }
+                        | MenuEdit::Opens { .. }
                         | MenuEdit::RestoreBuiltIn {} => None,
                     });
                     self.send(edits, Pending::Editing(name.unwrap_or_default()));
@@ -301,10 +326,14 @@ impl<L: Link> MenusApp<L> {
             .as_ref()
             .and_then(|editing| editing.draft.original.clone());
         for row in self.model.rows() {
-            let words = match row.origin.note() {
+            let mut words = match row.origin.note() {
                 "" => row.name.clone(),
                 note => format!("{} ({note})", row.name),
             };
+            for action in &row.opened_by {
+                // Writing to a String cannot fail.
+                let _is_written = write!(words, "\nopened by {}", action.command());
+            }
             let is_chosen = chosen.as_deref() == Some(row.name.as_str());
             let button = egui::Button::new(words)
                 .selected(is_chosen)
@@ -385,6 +414,10 @@ impl<L: Link> MenusApp<L> {
                  menus.toml.",
             );
         }
+        let of_opening = draft
+            .original
+            .as_deref()
+            .and_then(|name| Self::opens_row(ui, &self.model, name));
         let mut is_entered = false;
         ui.horizontal(|ui| {
             let label = ui.label("Name:");
@@ -415,6 +448,111 @@ impl<L: Link> MenusApp<L> {
         self.items(ui);
         if is_entered {
             self.act(Asked::Apply);
+        }
+        if let Some(of_opening) = of_opening {
+            self.act_on_opening(of_opening);
+        }
+    }
+
+    /// Draws which actions open the menu `name`, with a way to put each
+    /// back and to have another open it; returns what was asked.
+    fn opens_row(ui: &mut Ui, model: &MenusModel, name: &str) -> Option<OfOpening> {
+        let mut asked = None;
+        ui.horizontal_wrapped(|ui| {
+            let opening = model.actions_opening(name);
+            if opening.is_empty() {
+                ui.weak("No menu action opens this menu.");
+            }
+            for action in opening {
+                ui.label(format!("Opened by {}.", action.command()));
+                if action.name() != name
+                    && ui
+                        .small_button(format!(
+                            "Put {} back to `{}`",
+                            action.command(),
+                            action.name()
+                        ))
+                        .clicked()
+                {
+                    asked = Some(OfOpening::PutBack(action));
+                }
+            }
+            let label = ui.label("Open it with:");
+            let mut action = None;
+            crate::keyboard::ListItems::drop_down(
+                ui,
+                egui::ComboBox::from_id_salt("open with").selected_text("choose an action"),
+                |ui, items| {
+                    for choice in MenuAction::ALL {
+                        if model.opened_by(choice) != name {
+                            items.value(ui, &mut action, Some(choice), choice.command());
+                        }
+                    }
+                },
+            )
+            .labelled_by(label.id);
+            if let Some(action) = action {
+                asked = Some(OfOpening::Open(action));
+            }
+        });
+        asked
+    }
+
+    /// Does what `asked` asks of what an action opens: a put back is made
+    /// at once, a change waits to be meant.
+    fn act_on_opening(&mut self, asked: OfOpening) {
+        let Some(name) = self
+            .editing
+            .as_ref()
+            .and_then(|editing| editing.draft.original.clone())
+        else {
+            return;
+        };
+        match asked {
+            OfOpening::Open(action) => {
+                self.reopening = Some(Reopening { action, menu: name });
+            }
+            OfOpening::PutBack(action) => self.send(
+                vec![MenuEdit::Opens { action, menu: None }],
+                Pending::Editing(name),
+            ),
+        }
+    }
+
+    /// Asks, over the whole window, whether to have an action open another
+    /// menu.
+    fn ask_to_reopen(&mut self, ui: &Ui) {
+        let Some(reopening) = &self.reopening else {
+            return;
+        };
+        let instead = self.model.opened_by(reopening.action).to_owned();
+        let command = reopening.action.command();
+        let consequence = format!(
+            "{command} will open `{}` instead of `{instead}`. Nothing is written until you save, \
+             and Put back undoes it.",
+            reopening.menu
+        );
+        let answer = confirm(
+            ui,
+            &Question {
+                headline: &format!("Have {command} open `{}`?", reopening.menu),
+                consequence: &consequence,
+                yes: &format!("Open `{}`", reopening.menu),
+                no: &format!("Keep `{instead}`"),
+            },
+        );
+        if let Some(opens) = answer
+            && let Some(reopening) = self.reopening.take()
+            && opens
+        {
+            let menu = reopening.menu.clone();
+            self.send(
+                vec![MenuEdit::Opens {
+                    action: reopening.action,
+                    menu: Some(reopening.menu),
+                }],
+                Pending::Editing(menu),
+            );
         }
     }
 
@@ -610,6 +748,7 @@ impl<L: Link> MenusApp<L> {
                 });
         });
         self.ask_to_restore(ui);
+        self.ask_to_reopen(ui);
     }
 }
 

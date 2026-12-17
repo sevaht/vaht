@@ -9,6 +9,8 @@
 
 use std::collections::HashMap;
 
+use vaht_ipc::MenuAction;
+
 use super::interface::InterfaceList;
 use super::styles::StyleChoices;
 use crate::backlight::BrightnessChange;
@@ -307,6 +309,12 @@ impl<'state> MenuBuilder<'state> {
         self.menus
             .get(name)
             .map(|definition| self.build_definition(definition, 0))
+    }
+
+    /// Returns the menu `action` opens: its own, unless `menus.toml` says
+    /// another.
+    pub(crate) fn build_opened_by(&self, action: MenuAction) -> Option<MenuModel> {
+        self.build(self.menus.opened_by(action))
     }
 
     /// Returns the list `generator` makes, titled `title`.

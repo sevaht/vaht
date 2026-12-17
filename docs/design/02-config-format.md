@@ -1069,8 +1069,10 @@ items = [
   and changes them: `set` (a menu's name, its items and a `--title`; the
   items, each as JSON with the file's keys, replace the menu's, and an item
   left as it was keeps what is written beside it), `remove`, `rename` (every
-  `submenu` item naming it follows) and `restore-built-in`. The list shows the
-  file's menus, then the built-in ones the file leaves as they are. Setting a
+  `submenu` item naming it follows), `opens` and `restore-built-in`. The list
+  shows the file's menus, then the built-in ones the file leaves as they are,
+  then a line for each of `root-menu`, `window-menu` and `workspace-menu` with
+  the menu it opens. Setting a
   built-in menu's name changes it, and removing the file's menu of that name
   brings the built-in one back. A change applies at once, and is refused,
   changing nothing, if an item then opens a menu that is not there or a
@@ -1079,6 +1081,14 @@ items = [
   is not there is made with the menus changed alone, so the built-in ones
   stay vaht's), and `vaht config revert menus` drops it. Changes not saved are
   dropped if the file is changed on disk meanwhile.
+- **`[opens]`** says which menu each of `root-menu`, `window-menu` and
+  `workspace-menu` opens: `root = "fluxbox"`. A key left out has the action
+  open the menu of its own name, and a menu it names that is not there is an
+  error. `vaht menus opens root fluxbox` writes it (`vaht menus opens root`
+  puts it back), renaming the menu changes it with the menu, and removing a
+  menu it names is refused. The Menus window says which actions open each
+  menu, and "Open it with:" on a menu asks, naming the menu being replaced,
+  before changing one.
 - **Dropped:**
   - Fluxbox's `[config]` editor menu: settings are reached through
     `set-setting`.

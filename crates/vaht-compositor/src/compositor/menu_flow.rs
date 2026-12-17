@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
-use vaht_ipc::WorkspaceNumber;
+use vaht_ipc::{MenuAction, WorkspaceNumber};
 use vaht_ui::style::MenuMetrics;
 
 use super::Compositor;
@@ -127,9 +127,9 @@ impl Compositor {
         at: Point<f64, Logical>,
     ) -> Option<MenuModel> {
         self.with_menu_builder((window, at), (&[], &[]), |builder| match request {
-            MenuRequest::Root => builder.build(Menus::ROOT),
-            MenuRequest::Window => window.and_then(|_| builder.build(Menus::WINDOW)),
-            MenuRequest::Workspace => builder.build(Menus::WORKSPACE),
+            MenuRequest::Root => builder.build_opened_by(MenuAction::Root),
+            MenuRequest::Window => window.and_then(|_| builder.build_opened_by(MenuAction::Window)),
+            MenuRequest::Workspace => builder.build_opened_by(MenuAction::Workspace),
             MenuRequest::WindowList => Some(builder.generated(MenuGenerator::WindowList, None)),
             MenuRequest::Custom(name) => builder.build(name),
         })

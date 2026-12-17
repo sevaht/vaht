@@ -137,6 +137,7 @@ mod tests {
 
     use super::*;
     use crate::menus::ItemForm;
+    use crate::menus::MenusSaid;
 
     fn listing(name: &str) -> MenuListing {
         MenuListing {
@@ -148,12 +149,11 @@ mod tests {
 
     fn model() -> MenusModel {
         let mut model = MenusModel::default();
-        model.read(
-            vec![listing("games")],
-            vec![listing("root")],
-            Vec::new(),
-            Vec::new(),
-        );
+        model.read(MenusSaid {
+            menus: vec![listing("games")],
+            built_in: vec![listing("root")],
+            ..MenusSaid::default()
+        });
         model
     }
 

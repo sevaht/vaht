@@ -3,7 +3,7 @@
 
 use vaht_ipc::{
     Client, ClientError, ConfigFile, ConfigState, EventKind, MenuChoice, MenuEdit, MenuListing,
-    Reply, Request,
+    MenuOpening, Reply, Request,
 };
 
 use crate::editing::link::{Threads, change, problems, refusal};
@@ -34,6 +34,8 @@ pub struct Reading {
     pub generators: Vec<MenuChoice>,
     /// The window states an item may toggle.
     pub toggles: Vec<MenuChoice>,
+    /// The menu each menu action opens.
+    pub opens: Vec<MenuOpening>,
     /// Whether there are changes not written.
     pub is_changed: bool,
     /// What vaht could not use of its configuration files and left out.
@@ -137,6 +139,7 @@ impl VahtLink {
             built_in,
             generators,
             toggles,
+            opens,
             state,
             ..
         } = reply
@@ -148,6 +151,7 @@ impl VahtLink {
             built_in,
             generators,
             toggles,
+            opens,
             is_changed: state == ConfigState::Changed,
             problems: problems(client)?,
         })))

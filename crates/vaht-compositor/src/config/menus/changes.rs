@@ -74,7 +74,10 @@ impl MenuChanges {
         let Some(changed) = &self.0 else {
             return self;
         };
-        let says = |text: &str| MenusDocument::parse(text)?.listings();
+        let says = |text: &str| {
+            let document = MenusDocument::parse(text)?;
+            Ok::<_, String>((document.listings()?, document.menus()?.openings()))
+        };
         let file = Self::file_text(directory).and_then(|text| says(&text));
         match (says(&changed.text), file) {
             (Ok(changed), Ok(file)) if changed == file => Self::default(),
@@ -123,6 +126,7 @@ impl MenuChanges {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use vaht_ipc::MenuAction;
 
     use super::*;
 
@@ -158,6 +162,42 @@ mod tests {
             .with(directory.path(), &edit)
             .expect_err("refused");
         assert!(error.contains("nope"), "{error}");
+    }
+
+    #[test]
+    fn a_menu_an_action_opens_cannot_be_removed_but_goes_back_to_its_own() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let opens = [
+            add()[0].clone(),
+            MenuEdit::Opens {
+                action: MenuAction::Root,
+                menu: Some("games".to_owned()),
+            },
+        ];
+        let changes = MenuChanges::default()
+            .with(directory.path(), &opens)
+            .expect("made");
+        let menus = changes.read(directory.path()).expect("read");
+        assert_eq!(menus.opened_by(MenuAction::Root), "games");
+        let remove = [MenuEdit::Remove {
+            menu: "games".to_owned(),
+        }];
+        let error = changes
+            .with(directory.path(), &remove)
+            .expect_err("still opened");
+        assert!(error.contains("root-menu opens `games`"), "{error}");
+        let back = changes
+            .with(
+                directory.path(),
+                &[MenuEdit::Opens {
+                    action: MenuAction::Root,
+                    menu: None,
+                }],
+            )
+            .and_then(|changes| changes.with(directory.path(), &remove))
+            .expect("opens its own again, and then can go");
+        let menus = back.read(directory.path()).expect("read");
+        assert_eq!(menus.opened_by(MenuAction::Root), "root");
     }
 
     #[test]

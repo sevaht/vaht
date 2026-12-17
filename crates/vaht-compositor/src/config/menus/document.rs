@@ -11,6 +11,9 @@ use super::Menus;
 /// The key the menus are under: `[menu.<name>]`.
 const MENUS: &str = "menu";
 
+/// The key the menus the actions open are under: `[opens]`.
+const OPENS: &str = "opens";
+
 /// The keys of an item, in the order they are written.
 const ITEM_KEYS: [&str; 10] = [
     "label",
@@ -112,6 +115,7 @@ impl MenusDocument {
             MenuEdit::Set { menu, title, items } => self.set(menu, title.as_deref(), items),
             MenuEdit::Remove { menu } => self.remove(menu),
             MenuEdit::Rename { from, to } => self.rename(from, to),
+            MenuEdit::Opens { action, menu } => self.opens(action.name(), menu.as_deref()),
             MenuEdit::RestoreBuiltIn {} => {
                 *self = Self::parse("")?;
                 Ok(())
@@ -158,23 +162,11 @@ impl MenusDocument {
                 toml::Value::try_from(item).map_err(|error| format!("not an item: {error}"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        // A file of comments alone: they stay above the first menu.
-        let header = if self.0.as_table().is_empty() {
-            let comments = self.0.trailing().as_str().unwrap_or_default().to_owned();
-            self.0.set_trailing("");
-            comments
-        } else {
-            "\n".to_owned()
-        };
+        let header = self.take_header();
         let menus = self.menus_table()?;
         if !menus.contains_key(name) {
             let mut table = Table::new();
-            let prefix = if header.is_empty() || header.ends_with("\n\n") {
-                header
-            } else {
-                format!("{header}\n")
-            };
-            table.decor_mut().set_prefix(prefix);
+            table.decor_mut().set_prefix(Self::prefix_after(header));
             menus.insert(name, Item::Table(table));
         }
         let table = menus
@@ -212,6 +204,67 @@ impl MenusDocument {
                 };
             }
         }
+        Ok(())
+    }
+
+    /// Returns what goes above a table added: a file of comments alone has
+    /// them stay above it, and they are taken from the end of the file;
+    /// otherwise a blank line.
+    fn take_header(&mut self) -> String {
+        if self.0.as_table().is_empty() {
+            let comments = self.0.trailing().as_str().unwrap_or_default().to_owned();
+            self.0.set_trailing("");
+            comments
+        } else {
+            "\n".to_owned()
+        }
+    }
+
+    /// Returns what goes before a table added, given `header`, which
+    /// [`Self::take_header`] returned: a blank line between it and what is
+    /// above.
+    fn prefix_after(header: String) -> String {
+        if header.is_empty() || header.ends_with("\n\n") || header == "\n" {
+            header
+        } else {
+            format!("{header}\n")
+        }
+    }
+
+    /// Makes the action `action` open `menu`, or its own menu if none.
+    fn opens(&mut self, action: &str, menu: Option<&str>) -> Result<(), String> {
+        let Some(menu) = menu else {
+            if let Some(opens) = self.0.get_mut(OPENS).and_then(Item::as_table_mut) {
+                opens.remove(action);
+                if opens.is_empty() {
+                    self.0.remove(OPENS);
+                }
+            }
+            return Ok(());
+        };
+        if menu.trim().is_empty() {
+            return Err("name the menu it is to open".to_owned());
+        }
+        let header = if self.0.contains_key(OPENS) {
+            String::new()
+        } else {
+            self.take_header()
+        };
+        let opens = self
+            .0
+            .entry(OPENS)
+            .or_insert_with(|| {
+                let mut table = Table::new();
+                table.decor_mut().set_prefix(Self::prefix_after(header));
+                Item::Table(table)
+            })
+            .as_table_mut()
+            .ok_or_else(|| "write [opens] as a table".to_owned())?;
+        let mut written = Value::from(menu);
+        if let Some(old) = opens.get(action).and_then(Item::as_value) {
+            *written.decor_mut() = old.decor().clone();
+        }
+        opens.insert(action, Item::Value(written));
         Ok(())
     }
 
@@ -349,6 +402,11 @@ impl MenusDocument {
         if self.defines(to) || Menus::built_in().contains_key(to) {
             return Err(format!("there is a menu `{to}` already"));
         }
+        if let Some(opens) = self.0.get_mut(OPENS).and_then(Item::as_table_mut) {
+            for (_, opened) in opens.iter_mut() {
+                Self::retarget(opened.as_value_mut(), from, to);
+            }
+        }
         let menus = self.menus_table()?;
         if let Some(menu) = menus.remove(from) {
             menus.insert(to, menu);
@@ -482,6 +540,50 @@ mod tests {
         )
         .expect("edited");
         assert_eq!(written, FILE.replace("more", "extras"));
+        assert!(
+            MenusDocument::parse(&written)
+                .expect("TOML")
+                .menus()
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn what_an_action_opens_is_written_changed_and_taken_away_keeping_the_comments() {
+        let opens = |menu: Option<&str>| MenuEdit::Opens {
+            action: vaht_ipc::MenuAction::Root,
+            menu: menu.map(str::to_owned),
+        };
+        let written = edited(FILE, &[opens(Some("more"))]).expect("edited");
+        assert_eq!(written, format!("{FILE}\n[opens]\nroot = \"more\"\n"));
+        let changed = edited(&written, &[opens(Some("root"))]).expect("edited");
+        assert_eq!(
+            changed,
+            written.replace("root = \"more\"", "root = \"root\"")
+        );
+        let gone = edited(&written, &[opens(None)]).expect("edited");
+        assert_eq!(gone, FILE);
+        let alone = edited("# None yet.\n", &[opens(Some("more"))]).expect("edited");
+        assert_eq!(alone, "# None yet.\n\n[opens]\nroot = \"more\"\n");
+    }
+
+    #[test]
+    fn renaming_a_menu_an_action_opens_follows_it() {
+        let written = edited(
+            FILE,
+            &[
+                MenuEdit::Opens {
+                    action: vaht_ipc::MenuAction::Window,
+                    menu: Some("more".to_owned()),
+                },
+                MenuEdit::Rename {
+                    from: "more".to_owned(),
+                    to: "extras".to_owned(),
+                },
+            ],
+        )
+        .expect("edited");
+        assert!(written.contains("window = \"extras\""), "{written}");
         assert!(
             MenusDocument::parse(&written)
                 .expect("TOML")
