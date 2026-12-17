@@ -67,6 +67,29 @@ pub(crate) struct TaskbarButton {
 }
 
 impl TaskbarButton {
+    /// The name of vaht's own button, the one that opens the root menu.
+    pub(crate) const ROOT_MENU: &'static str = "root-menu";
+
+    /// Returns vaht's own button for the root menu: the text `vaht`, and a
+    /// left click that opens the menu.
+    pub(crate) fn root_menu() -> Self {
+        toml::from_str("label = \"vaht\"\n[clicks]\nLeft = \"root-menu\"\n")
+            .expect("the root menu button is valid")
+    }
+
+    /// Reads the buttons a file describes, and adds vaht's own `root-menu`
+    /// unless the file describes one of that name.
+    pub(crate) fn deserialize_with_root_menu<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<String, Self>, D::Error> {
+        let mut buttons =
+            <BTreeMap<String, Self> as serde::Deserialize>::deserialize(deserializer)?;
+        buttons
+            .entry(Self::ROOT_MENU.to_owned())
+            .or_insert_with(Self::root_menu);
+        Ok(buttons)
+    }
+
     /// Returns whether there is anything to see: a label or an icon.
     pub(crate) fn has_face(&self) -> bool {
         self.label.as_ref().is_some_and(|label| !label.is_empty()) || self.icon.is_some()
@@ -180,6 +203,29 @@ mod tests {
                 .map(Vec::len),
             Some(2)
         );
+    }
+
+    #[test]
+    fn vahts_root_menu_button_is_there_unless_the_file_describes_one() {
+        let has_root_menu = |read: &Settings| read.taskbar.buttons.get("root-menu").cloned();
+        let none = settings("").expect("valid");
+        assert_eq!(has_root_menu(&none), Some(TaskbarButton::root_menu()));
+        assert_eq!(
+            none.taskbar.buttons["root-menu"].label.as_deref(),
+            Some("vaht")
+        );
+        let beside =
+            settings("[taskbar.buttons.games]\nlabel = \"G\"\nclicks = { Left = \"raise\" }\n")
+                .expect("valid");
+        assert_eq!(has_root_menu(&beside), Some(TaskbarButton::root_menu()));
+        assert_eq!(beside.taskbar.buttons.len(), 2);
+        let own = settings(
+            "[taskbar.buttons.root-menu]\nicon = \"start-here\"\nclicks = { Left = \"root-menu\" }\n",
+        )
+        .expect("valid");
+        let own = has_root_menu(&own).expect("there");
+        assert_eq!(own.label, None, "the file's replaces vaht's whole");
+        assert_eq!(own.icon.as_deref(), Some("start-here"));
     }
 
     #[test]

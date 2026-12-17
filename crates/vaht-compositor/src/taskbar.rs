@@ -582,6 +582,18 @@ impl Taskbar {
         })
     }
 
+    /// Returns the button of the user's own called `name`, where it and the
+    /// taskbar are, if this taskbar shows it.
+    pub(crate) fn user_button_named(&self, name: &ButtonName) -> Option<UserButton> {
+        let index = self
+            .panel
+            .content()
+            .buttons
+            .iter()
+            .position(|face| &face.name == name)?;
+        self.user_button_at(index)
+    }
+
     /// Draws `button`, if it is one of this taskbar's, pressed until another
     /// (or none) is given; returns whether that changed what is drawn.
     pub(crate) fn hold_button(&mut self, button: Option<&UserButton>) -> bool {

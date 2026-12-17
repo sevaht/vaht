@@ -152,17 +152,24 @@ impl<L: Link> OutputsApp<L> {
             .as_ref()
             .and_then(|editing| editing.draft.original.clone());
         for (name, value) in &self.buttons {
-            let words = value
+            let mut words = value
                 .get("label")
                 .and_then(Value::as_str)
                 .map_or_else(|| name.clone(), |label| format!("{name}: {label}"));
+            match self.built_in_buttons.get(name) {
+                Some(built_in) if built_in == value => words.push_str(" (built in)"),
+                Some(_) => words.push_str(" (changed)"),
+                None => {}
+            }
             let is_chosen = chosen.as_deref() == Some(name.as_str());
             let row = egui::Button::new(words)
                 .selected(is_chosen)
                 .frame_when_inactive(true);
             if ui.add(row).clicked() {
                 let is_shown = widgets.contains(&ButtonDraft::widget_of(name));
-                opened = Some(ButtonDraft::of(name, value, is_shown));
+                let mut draft = ButtonDraft::of(name, value, is_shown);
+                draft.is_built_in = self.built_in_buttons.contains_key(name);
+                opened = Some(draft);
             }
         }
         if self.buttons.is_empty() {
@@ -192,7 +199,10 @@ impl<L: Link> OutputsApp<L> {
         ui.horizontal(|ui| {
             let named = ui.label("Name:");
             let field = ui
-                .add(egui::TextEdit::singleline(&mut draft.name).desired_width(FIELD_WIDTH))
+                .add_enabled(
+                    !draft.is_built_in,
+                    egui::TextEdit::singleline(&mut draft.name).desired_width(FIELD_WIDTH),
+                )
                 .labelled_by(named.id);
             is_entered |= is_entered_in(ui, &field);
             let named = ui.label("Label:");
@@ -237,7 +247,11 @@ impl<L: Link> OutputsApp<L> {
                     Self::menu_picker(ui, click.key, &mut click.command, &menus);
                 });
         }
-        let asked = Self::button_buttons(ui, editing);
+        let is_changed = draft
+            .original
+            .as_ref()
+            .is_some_and(|name| self.built_in_buttons.get(name) != self.buttons.get(name));
+        let asked = Self::button_buttons(ui, editing, is_changed);
         if let Some(problem) = &editing.problem {
             ui.colored_label(ui.visuals().error_fg_color, problem);
         }
@@ -290,7 +304,7 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Draws Apply, Cancel and, for a button there is, Remove.
-    fn button_buttons(ui: &mut Ui, editing: &ButtonEditing) -> Option<Asked> {
+    fn button_buttons(ui: &mut Ui, editing: &ButtonEditing, is_changed: bool) -> Option<Asked> {
         let mut asked = None;
         ui.horizontal(|ui| {
             if ui
@@ -302,7 +316,16 @@ impl<L: Link> OutputsApp<L> {
             if ui.button("Cancel").clicked() {
                 asked = Some(Asked::Cancel);
             }
-            if editing.draft.original.is_some() && ui.button("Remove button").clicked() {
+            // One vaht describes is put back, and only once it is changed;
+            // any other is removed.
+            let label = if editing.draft.is_built_in {
+                is_changed.then_some("Put back how vaht has it")
+            } else {
+                editing.draft.original.is_some().then_some("Remove button")
+            };
+            if let Some(label) = label
+                && ui.button(label).clicked()
+            {
                 asked = Some(Asked::Remove);
             }
         });
@@ -323,7 +346,13 @@ impl<L: Link> OutputsApp<L> {
             Asked::Apply => editing.draft.edits(&self.buttons, widgets),
             Asked::Remove => editing.draft.original.as_deref().map_or_else(
                 || Err("there is no button to remove".to_owned()),
-                |name| ButtonDraft::removal(name, widgets),
+                |name| {
+                    if editing.draft.is_built_in {
+                        ButtonDraft::put_back(name)
+                    } else {
+                        ButtonDraft::removal(name, widgets)
+                    }
+                },
             ),
         };
         match edits {

@@ -144,6 +144,8 @@ pub struct OutputsApp<L: Link> {
     drafts: Drafts,
     /// The taskbar buttons of the user's own, as the settings say them.
     buttons: BTreeMap<String, serde_json::Value>,
+    /// The buttons vaht describes itself, as it does.
+    built_in_buttons: BTreeMap<String, serde_json::Value>,
     /// The names of the menus there are.
     menu_names: Vec<String>,
     /// The taskbar button being added or changed.
@@ -226,6 +228,7 @@ impl<L: Link> OutputsApp<L> {
             schema: None,
             drafts: Drafts::default(),
             buttons: BTreeMap::new(),
+            built_in_buttons: BTreeMap::new(),
             menu_names: Vec::new(),
             button: None,
             problem: None,
@@ -257,6 +260,7 @@ impl<L: Link> OutputsApp<L> {
                 self.styles = reading.styles;
                 self.workspaces = reading.workspaces;
                 self.directory = reading.directory;
+                self.built_in_buttons = reading.built_in_buttons;
                 self.read_buttons(reading.buttons, reading.menus);
                 self.window.read_settings(reading.settings);
                 self.read_style_options_again();

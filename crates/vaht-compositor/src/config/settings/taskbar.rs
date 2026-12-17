@@ -85,8 +85,10 @@ pub(crate) struct TaskbarSettings {
     /// What it shows, left to right.
     #[schemars(extend("x-vaht-group" = "Contents"))]
     pub(crate) widgets: Vec<TaskbarWidget>,
-    /// Buttons of your own, each named in `widgets` as `button:<name>`.
+    /// Buttons of your own, each named in `widgets` as `button:<name>`, and
+    /// vaht's own `root-menu`, which a table of that name replaces.
     #[schemars(extend("x-vaht-group" = "Contents"))]
+    #[serde(deserialize_with = "TaskbarButton::deserialize_with_root_menu")]
     pub(crate) buttons: BTreeMap<String, TaskbarButton>,
     /// Which windows the list shows, how wide its entries are, and whether they have icons.
     pub(crate) window_list: WindowListSettings,
@@ -156,7 +158,10 @@ impl Default for TaskbarSettings {
                 TaskbarWidget::Tray,
                 TaskbarWidget::Clock,
             ],
-            buttons: BTreeMap::new(),
+            buttons: BTreeMap::from([(
+                TaskbarButton::ROOT_MENU.to_owned(),
+                TaskbarButton::root_menu(),
+            )]),
             window_list: WindowListSettings::default(),
             clock: ClockSettings::default(),
             tray: TraySettings::default(),

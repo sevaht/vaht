@@ -230,6 +230,7 @@ fn reading(wallpaper: &serde_json::Value) -> Reading {
             description: "Built-in Speakers".to_owned(),
         }]),
         buttons: BTreeMap::new(),
+        built_in_buttons: BTreeMap::new(),
         menus: Vec::new(),
     }
 }

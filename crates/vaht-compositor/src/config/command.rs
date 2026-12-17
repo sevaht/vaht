@@ -28,7 +28,7 @@ pub(crate) use self::completion::{KnownNames, complete};
 pub(crate) use self::forms::{Condition, Delay, Toggle};
 pub(crate) use self::style_assignment::StyleAssignment;
 use super::SettingChange;
-use super::bindings::KeyChord;
+use super::bindings::{KeyChord, MouseButton};
 use super::matcher::WindowMatcher;
 use crate::backlight::BrightnessChange;
 use crate::screenshot::ScreenshotTarget;
@@ -152,6 +152,21 @@ impl Command {
             .into_iter()
             .filter_map(|action| {
                 if let Action::OpenMenu(MenuRequest::Custom(name)) = action {
+                    Some(name.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// Returns the names of the buttons `click-button` clicks in this
+    /// command, its parts included.
+    pub(crate) fn click_buttons(&self) -> Vec<&str> {
+        self.actions()
+            .into_iter()
+            .filter_map(|action| {
+                if let Action::Taskbar(TaskbarAction::ClickButton { name, .. }) = action {
                     Some(name.as_str())
                 } else {
                     None
@@ -577,6 +592,8 @@ mod tests {
             Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Connector(
                 "HDMI-A-1".to_owned(),
             ))),
+            Action::parse("click-button root-menu").expect("valid"),
+            Action::parse("click-button root-menu Right").expect("valid"),
             Action::SetSetting(SettingChange::parse("focus.model sloppy").expect("valid")),
             Action::KeyMode(match Action::parse("key-mode moving Super+m") {
                 Ok(Action::KeyMode(switch)) => switch,

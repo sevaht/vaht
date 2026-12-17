@@ -809,6 +809,67 @@ fn start_with_button(edge: &str, marker: &Path) -> (HeadlessVaht, TestClient) {
     (vaht, client)
 }
 
+/// Starts vaht with F1 bound to `click-button root-menu`, and vaht's own
+/// root menu button on the taskbar along the bottom if `is_shown`.
+fn start_with_root_menu_key(is_shown: bool) -> (HeadlessVaht, TestClient) {
+    let style = format!(
+        "{STYLE}[taskbar.text-button]\ntexture = {{ solid = \"#ffff00\" }}\n\
+         text_color = \"#ffff00\"\npadding = [0, 20, 0, 20]\n\
+         [taskbar.text-button.pressed]\ntexture = {{ solid = \"#ff00ff\" }}\n\
+         text_color = \"#ff00ff\"\n"
+    );
+    let widgets = if is_shown {
+        "[\"button:root-menu\", \"window-list\"]"
+    } else {
+        "[\"window-list\"]"
+    };
+    let settings = format!("style = \"test\"\n[taskbar]\nwidgets = {widgets}\n");
+    let menus = "[menu.root]\nitems = [{ label = \"Nothing\", command = \"raise\" }]\n\
+                 [menu.workspace]\nitems = []\n[menu.window]\nitems = []\n";
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            ("settings.toml", &settings),
+            ("styles/test.toml", &style),
+            ("menus.toml", menus),
+            ("bindings.toml", "[keys]\nF1 = \"click-button root-menu\"\n"),
+        ],
+    );
+    let client = TestClient::connect(vaht.socket());
+    (vaht, client)
+}
+
+#[test]
+fn click_button_opens_the_menu_at_the_button_which_is_drawn_pressed() {
+    let (_vaht, mut client) = start_with_root_menu_key(true);
+    let closed = client.screenshot();
+    let row = closed.height() - HEIGHT / 2;
+    assert_eq!(closed.rgb(5, row), BUTTON_FACE, "the button is at the left");
+    client.press_key(vaht_test_support::keys::F1);
+    client.release_key(vaht_test_support::keys::F1);
+    let open = client.screenshot();
+    let (left, _, _, bottom) =
+        changed_off_the_taskbar(&closed, &open, "bottom").expect("a menu opened");
+    assert_eq!(left, 0, "level with the button's left side");
+    assert_eq!(bottom, closed.height() - HEIGHT - 1, "against the taskbar");
+    assert_eq!(open.rgb(5, row), BUTTON_PRESSED, "the button is pressed");
+    client.press_key(vaht_test_support::keys::ESCAPE);
+    client.release_key(vaht_test_support::keys::ESCAPE);
+    assert_eq!(client.screenshot().rgb(5, row), BUTTON_FACE, "closed again");
+}
+
+#[test]
+fn click_button_with_the_button_on_no_taskbar_opens_the_menu_at_the_pointer() {
+    let (_vaht, mut client) = start_with_root_menu_key(false);
+    client.move_pointer_to(300, 200);
+    let closed = client.screenshot();
+    client.press_key(vaht_test_support::keys::F1);
+    client.release_key(vaht_test_support::keys::F1);
+    let open = client.screenshot();
+    let (left, top, ..) = changed_off_the_taskbar(&closed, &open, "bottom").expect("a menu opened");
+    assert_eq!((left, top), (300, 200), "its corner is at the pointer");
+}
+
 /// Returns the pixels that differ between `before` and `after` anywhere but
 /// the taskbar's rows, `edge` of the output: what a menu covers.
 fn changed_off_the_taskbar(

@@ -251,6 +251,7 @@ impl Config {
         config.check_custom_menus()?;
         config.check_key_modes()?;
         config.check_taskbar_buttons()?;
+        config.check_click_buttons()?;
         Ok(config)
     }
 
@@ -303,6 +304,33 @@ impl Config {
             for name in commands.iter().flat_map(|command| command.custom_menus()) {
                 if self.menus.get(name).is_none() {
                     return Err(ConfigError::UnknownMenu {
+                        file,
+                        name: name.to_owned(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes sure every `click-button` names a button `[taskbar.buttons]`
+    /// describes.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first one that does not, and the file naming it.
+    fn check_click_buttons(&self) -> Result<(), ConfigError> {
+        let named = [
+            (
+                "bindings.toml",
+                self.bindings.commands().collect::<Vec<_>>(),
+            ),
+            ("menus.toml", self.menus.commands().collect::<Vec<_>>()),
+        ];
+        for (file, commands) in named {
+            for name in commands.iter().flat_map(|command| command.click_buttons()) {
+                if !self.settings.taskbar.buttons.contains_key(name) {
+                    return Err(ConfigError::UnknownButton {
                         file,
                         name: name.to_owned(),
                     });
@@ -375,6 +403,12 @@ impl Config {
                 ));
             }
             for command in button.commands() {
+                // A button clicking a button could click itself without end.
+                if !command.click_buttons().is_empty() {
+                    return refused(format!(
+                        "[taskbar.buttons.{name}]: a button cannot run `click-button`"
+                    ));
+                }
                 if let Some(menu) = command
                     .custom_menus()
                     .into_iter()
@@ -455,6 +489,15 @@ pub enum ConfigError {
     Changed {
         /// What is wrong.
         message: String,
+    },
+
+    /// A `click-button` names a button `settings.toml` does not describe.
+    #[error("{file}: `click-button {name}` names no [taskbar.buttons.{name}]")]
+    UnknownButton {
+        /// The file naming it.
+        file: &'static str,
+        /// The button's name.
+        name: String,
     },
 
     /// A `custom-menu` names a menu `menus.toml` does not have.
@@ -580,6 +623,46 @@ mod tests {
         )
         .expect("written");
         Config::load(directory.path()).expect("the menu is there now");
+    }
+
+    #[test]
+    fn click_button_must_name_a_button_settings_toml_describes() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let bindings = |button: &str| {
+            std::fs::write(
+                directory.path().join("bindings.toml"),
+                format!("[keys]\nF1 = \"click-button {button}\"\n"),
+            )
+            .expect("written");
+            Config::load(directory.path())
+        };
+        bindings("root-menu").expect("vaht's own button is always there");
+        assert_eq!(
+            bindings("games").expect_err("no such button").to_string(),
+            "bindings.toml: `click-button games` names no [taskbar.buttons.games]"
+        );
+        std::fs::write(
+            directory.path().join("settings.toml"),
+            "[taskbar.buttons.games]\nlabel = \"Games\"\nclicks = { Left = \"raise\" }\n",
+        )
+        .expect("written");
+        bindings("games").expect("described now");
+        bindings("root-menu").expect("and still there beside another");
+    }
+
+    #[test]
+    fn a_button_cannot_click_a_button() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(
+            directory.path().join("settings.toml"),
+            "[taskbar.buttons.root-menu]\nlabel = \"x\"\nclicks = { Left = \"click-button root-menu\" }\n",
+        )
+        .expect("written");
+        let error = Config::load(directory.path()).expect_err("it would click itself");
+        assert!(
+            error.to_string().contains("cannot run `click-button`"),
+            "{error}"
+        );
     }
 
     #[rstest]

@@ -132,15 +132,24 @@ widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-lis
 # A button of your own has a label, an icon (a theme's icon name or a picture
 # file) or both, and says what each mouse button and turn of the wheel runs
 # (Left, Middle, Right, Back, Forward, ScrollUp, ScrollDown), an action or a
-# list of them. A menu it opens starts at the button. For one that opens the
-# root menu, add "button:menu" to widgets above and:
+# list of them. A menu it opens starts at the button, which is drawn pressed
+# until the menu closes. Add "button:<name>" to widgets above to show one.
 #
-# [taskbar.buttons.menu]
-# label = "Menu"
+# root-menu is vaht's own, the one `click-button root-menu` (the default
+# binding of tapping Super) clicks: with it on a taskbar the root menu opens
+# at the button, and without, at the pointer. Add "button:root-menu" to
+# widgets to show it. To change it, describe it here as any button is, which
+# replaces vaht's whole: a label, an icon (a theme's icon name or a picture
+# file) or both, and what each click runs:
+#
+# [taskbar.buttons.root-menu]
 # icon = "start-here"
-# [taskbar.buttons.menu.clicks]
+# [taskbar.buttons.root-menu.clicks]
 # Left = "root-menu"
-# Right = "workspace-menu"
+[taskbar.buttons.root-menu]
+label = "vaht"
+[taskbar.buttons.root-menu.clicks]
+Left = "root-menu"
 
 [taskbar.window_list]
 # Which windows have an entry: a window matcher, as bindings take one.

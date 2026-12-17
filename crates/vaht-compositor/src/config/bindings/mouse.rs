@@ -221,7 +221,7 @@ impl MouseButton {
     }
 
     /// Returns the button named `name`, in any letter case.
-    fn named(name: &str) -> Option<Self> {
+    pub(crate) fn named(name: &str) -> Option<Self> {
         Self::NAMES
             .iter()
             .find(|(written, ..)| name.eq_ignore_ascii_case(written))

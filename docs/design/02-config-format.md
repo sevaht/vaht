@@ -560,7 +560,7 @@ A command is written in one of three forms:
 | Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
 | Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings`, `bindings-settings`, `menu-settings`, `rule-settings`, `add-window-rule` |
-| Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
+| Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>`, `click-button <name> [<mouse button>]` |
 | Outputs | `apply-profile <name>`, `save-profile <name>`, `output-settings` (the Output settings window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (the directory given; else `[screenshots] directory` of `settings.toml`; else `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a notification says where it went (the user's notification daemon shows it, `org.freedesktop.Notifications`, as it does vaht's brightness level; without one vaht draws it itself). Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a notification shows the result, for `[notifications] brightness_seconds` (2); the Global settings window has a slider for it, which changes it at once and is no setting, and `vaht subscribe brightness` tells of each change; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
@@ -767,7 +767,17 @@ lid-close = "exec swaylock"
   next|previous|<head>|<connector>` shows the taskbar on another output,
   heads counted as `send-to-output` counts them; it is a change of
   `taskbar.output` in place, as `set-setting` makes, which `save-settings`
-  writes.
+  writes. `click-button <name> [<mouse button>]` clicks the taskbar button
+  `[taskbar.buttons.<name>]` describes, with the left mouse button unless
+  one is given, as the pointer would: a menu it opens starts at the button,
+  which is drawn pressed while the menu is up. The button is looked for on
+  the taskbar of the output the pointer is on, then on any; where none shows
+  it the click runs all the same and a menu opens at the pointer. A button's
+  own clicks cannot run it. vaht describes one button itself,
+  `root-menu`, the text `vaht` that opens the root menu, so
+  `click-button root-menu` always works; a `[taskbar.buttons.root-menu]` in
+  `settings.toml` replaces it whole (text, an icon or both, and its clicks),
+  and it is on a taskbar only where `button:root-menu` is among the widgets.
 - A chain (`"Super+X Super+T"`) runs once its chords are pressed in turn,
   each within 5 seconds of the last, as Fluxbox waits. Escape gives up on
   a chain, as does a chord it does not go on with, which then reaches the

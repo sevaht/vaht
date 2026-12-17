@@ -320,7 +320,19 @@ impl Compositor {
     /// button. Menus it does not open are closed, as a press elsewhere
     /// closes them.
     pub(crate) fn click_user_button(&mut self, button: &UserButton, mouse: MouseButton) {
-        let Some(command) = self.click_command(&button.name, mouse).cloned() else {
+        self.click_button_named(&button.name, Some(button), mouse);
+    }
+
+    /// Clicks the button called `name` with `mouse` as `click_user_button`
+    /// does, `at` being where a taskbar shows it, if one does: with none, a
+    /// menu it opens starts at the pointer.
+    fn click_button_named(
+        &mut self,
+        name: &ButtonName,
+        at: Option<&UserButton>,
+        mouse: MouseButton,
+    ) {
+        let Some(command) = self.click_command(name, mouse).cloned() else {
             self.menus.close();
             self.schedule_render();
             return;
@@ -332,7 +344,7 @@ impl Compositor {
         if !opens_a_menu {
             self.menus.close();
         }
-        self.clicked_button = Some(button.clone());
+        self.clicked_button = at.cloned();
         let window = self.window_manager.focused();
         self.execute(&command, &mut ExecutionContext::for_window(window));
         self.clicked_button = None;
@@ -376,6 +388,23 @@ impl Compositor {
                         .tray_item_pid(item)
                         .map(|pid| (pid, Instant::now()));
                 }
+            }
+            TaskbarAction::ClickButton { name, mouse } => {
+                let Some(name) = ButtonName::named(name) else {
+                    return;
+                };
+                // On the taskbar of the output the pointer is on, if it shows
+                // the button, else on any that does.
+                let pointer_output = self.outputs.at(self.pointer_location()).map(Output::name);
+                let own = pointer_output
+                    .and_then(|output| self.taskbars.on_output(&output))
+                    .and_then(|taskbar| taskbar.user_button_named(&name));
+                let shown = own.or_else(|| {
+                    self.taskbars
+                        .iter()
+                        .find_map(|taskbar| taskbar.user_button_named(&name))
+                });
+                self.click_button_named(&name, shown.as_ref(), *mouse);
             }
             TaskbarAction::ToOutput(target) => {
                 if let Some(connector) = self.taskbar_output_named(target) {

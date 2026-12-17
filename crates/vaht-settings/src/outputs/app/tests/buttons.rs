@@ -150,3 +150,51 @@ fn what_vaht_refuses_stays_in_the_editor_with_the_reason() {
     harness.get_by_label("no such menu");
     harness.get_by_label("Button menu");
 }
+
+/// Returns a window whose vaht describes the button `root-menu` itself, as
+/// the settings say it if `changed`.
+fn window_with_the_built_in_button(changed: bool) -> (OutputsApp<FakeLink>, FakeLink) {
+    let built_in = json!({ "label": "vaht", "clicks": { "Left": "root-menu" } });
+    let mut read = reading(&json!({}));
+    let said = InterfaceSettings::of(&json!({ "taskbar": { "widgets": ["clock"] } }));
+    read.settings.current_interface = said.clone();
+    read.settings.general_interface = said;
+    let mine = json!({ "icon": "start-here", "clicks": { "Left": "root-menu" } });
+    read.buttons = BTreeMap::from([(
+        "root-menu".to_owned(),
+        if changed { mine } else { built_in.clone() },
+    )]);
+    read.built_in_buttons = BTreeMap::from([("root-menu".to_owned(), built_in)]);
+    let (mut app, link) = window_of(read);
+    link.to_tell
+        .borrow_mut()
+        .push_back(Update::Schema(schema()));
+    app.tab = Tab::Interface;
+    (app, link)
+}
+
+#[test]
+fn the_button_vaht_describes_is_marked_until_changed_and_has_nothing_to_put_back() {
+    let (mut app, _link) = window_with_the_built_in_button(false);
+    let mut harness = harness_of(&mut app);
+    control(&mut harness, "root-menu: vaht (built in)").click();
+    harness.run();
+    assert!(harness.query_by_label("Remove button").is_none());
+    assert!(harness.query_by_label("Put back how vaht has it").is_none());
+}
+
+#[test]
+fn a_changed_button_vaht_describes_is_put_back_by_leaving_the_settings_own_out() {
+    let (mut app, link) = window_with_the_built_in_button(true);
+    let mut harness = harness_of(&mut app);
+    control(&mut harness, "root-menu (changed)").click();
+    harness.run();
+    control(&mut harness, "Put back how vaht has it").click();
+    harness.run();
+    assert_eq!(
+        edits_sent(&link),
+        [ConfigEdit::Unset {
+            path: path("taskbar.buttons.root-menu"),
+        }]
+    );
+}

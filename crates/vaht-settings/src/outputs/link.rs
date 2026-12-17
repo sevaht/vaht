@@ -68,6 +68,9 @@ pub struct Reading {
     pub sinks: Result<Vec<Sink>, String>,
     /// The taskbar buttons of the user's own, each as the settings say it.
     pub buttons: BTreeMap<String, Value>,
+    /// The buttons vaht describes itself, as it describes them: one of the
+    /// same name in the settings replaces it.
+    pub built_in_buttons: BTreeMap<String, Value>,
     /// The names of the menus there are.
     pub menus: Vec<String>,
 }
@@ -83,6 +86,7 @@ impl Default for Reading {
             directory: PathBuf::new(),
             sinks: Ok(Vec::new()),
             buttons: BTreeMap::new(),
+            built_in_buttons: BTreeMap::new(),
             menus: Vec::new(),
         }
     }
@@ -359,19 +363,27 @@ impl VahtLink {
         let reply = ask(Request::ConfigRead {
             file: ConfigFile::Settings,
         })?;
-        let Reply::ConfigRead { changed, value, .. } = reply else {
+        let Reply::ConfigRead {
+            changed,
+            value,
+            defaults,
+        } = reply
+        else {
             return Err(unexpected(&reply));
         };
-        let buttons = value
-            .pointer("/taskbar/buttons")
-            .and_then(Value::as_object)
-            .map(|buttons| {
-                buttons
-                    .iter()
-                    .map(|(name, button)| (name.clone(), button.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let buttons_at = |settings: &Value| -> BTreeMap<String, Value> {
+            settings
+                .pointer("/taskbar/buttons")
+                .and_then(Value::as_object)
+                .map(|buttons| {
+                    buttons
+                        .iter()
+                        .map(|(name, button)| (name.clone(), button.clone()))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let (buttons, built_in_buttons) = (buttons_at(&value), buttons_at(&defaults));
         let reply = ask(Request::MenusRead {})?;
         let Reply::Menus {
             menus, built_in, ..
@@ -421,6 +433,7 @@ impl VahtLink {
             directory: PathBuf::from(directory),
             sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
             buttons,
+            built_in_buttons,
             menus,
         })))
     }

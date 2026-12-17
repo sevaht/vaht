@@ -5,9 +5,9 @@ use std::fmt;
 
 use super::{
     AlphaChange, ArrangeStyle, Axes, BrightnessChange, CycleOrder, Direction, HorizontalEdge,
-    KeyChord, Logical, NonZeroUsize, OutputTarget, Point, Rectangle, ResizeEdges, ScreenshotTarget,
-    SettingChange, Size, StackLayer, StyleAssignment, TileCell, TrayAction, VerticalEdge,
-    WindowCycle, WindowMatcher, WorkspaceTarget,
+    KeyChord, Logical, MouseButton, NonZeroUsize, OutputTarget, Point, Rectangle, ResizeEdges,
+    ScreenshotTarget, SettingChange, Size, StackLayer, StyleAssignment, TileCell, TrayAction,
+    VerticalEdge, WindowCycle, WindowMatcher, WorkspaceTarget,
 };
 
 /// One thing vaht can do. The table form's key and the string form's first
@@ -152,6 +152,17 @@ pub(crate) enum TaskbarAction {
     /// next|previous|<head>|<connector>`), until `save-settings` writes it
     /// as `taskbar.output`.
     ToOutput(TaskbarOutput),
+    /// Clicks a taskbar button of the user's own as the pointer would
+    /// (`click-button <name> [<mouse button>]`, the left one unless given):
+    /// a menu it opens starts at the button, which is drawn pressed while it
+    /// is up. A button no taskbar shows is clicked all the same, its menu
+    /// opening at the pointer.
+    ClickButton {
+        /// The button's name, as `[taskbar.buttons.<name>]` has it.
+        name: String,
+        /// What clicks it.
+        mouse: MouseButton,
+    },
 }
 
 impl TaskbarAction {
@@ -169,7 +180,34 @@ impl TaskbarAction {
             "activate-tray-item" => tray_item(TrayRequest::Activate),
             "tray-item-menu" => tray_item(TrayRequest::Menu),
             "taskbar-to-output" => TaskbarOutput::parse(arguments).map(Self::ToOutput),
+            "click-button" => Self::parse_click_button(arguments),
             _ => return None,
+        })
+    }
+}
+
+impl TaskbarAction {
+    /// Parses what follows `click-button`: a button's name, then optionally
+    /// the mouse button that clicks it.
+    fn parse_click_button(arguments: &str) -> Result<Self, String> {
+        let mut words = arguments.split_whitespace();
+        let Some(name) = words.next() else {
+            return Err(
+                "`click-button` needs the name of a button, as [taskbar.buttons.<name>] has it"
+                    .to_owned(),
+            );
+        };
+        let mouse = match words.next() {
+            None => MouseButton::Left,
+            Some(word) => MouseButton::named(word)
+                .ok_or_else(|| format!("`{word}` is no mouse button for `click-button`"))?,
+        };
+        if words.next().is_some() {
+            return Err("`click-button` takes a button's name and a mouse button".to_owned());
+        }
+        Ok(Self::ClickButton {
+            name: name.to_owned(),
+            mouse,
         })
     }
 }
@@ -188,6 +226,11 @@ impl fmt::Display for TaskbarAction {
                 request: TrayRequest::Menu,
             } => write!(formatter, "tray-item-menu {number}"),
             Self::ToOutput(output) => write!(formatter, "taskbar-to-output {output}"),
+            Self::ClickButton {
+                name,
+                mouse: MouseButton::Left,
+            } => write!(formatter, "click-button {name}"),
+            Self::ClickButton { name, mouse } => write!(formatter, "click-button {name} {mouse}"),
         }
     }
 }
@@ -590,7 +633,7 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 77] = [
+pub const ACTION_NAMES: [&str; 78] = [
     "activate-tray-item",
     "activate-window-list-entry",
     "add-window-rule",
@@ -600,6 +643,7 @@ pub const ACTION_NAMES: [&str; 77] = [
     "bindings-settings",
     "blur",
     "brightness",
+    "click-button",
     "close",
     "command-dialog",
     "custom-menu",

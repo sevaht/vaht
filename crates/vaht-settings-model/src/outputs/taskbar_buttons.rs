@@ -101,6 +101,10 @@ pub struct ButtonDraft {
     /// Whether it is among the taskbar's widgets, for every output that does
     /// not list its own.
     pub is_shown: bool,
+    /// Whether vaht describes a button of this name itself, which the
+    /// settings' own replaces: it keeps its name, and is put back rather
+    /// than removed.
+    pub is_built_in: bool,
 }
 
 impl Default for ButtonDraft {
@@ -118,6 +122,7 @@ impl Default for ButtonDraft {
                 })
                 .to_vec(),
             is_shown: true,
+            is_built_in: false,
         }
     }
 }
@@ -219,6 +224,9 @@ impl ButtonDraft {
             return Err("name the button with letters, digits, - and _".to_owned());
         }
         let renames = self.original.as_deref().is_some_and(|old| old != name);
+        if renames && self.is_built_in {
+            return Err("the button vaht describes keeps its name".to_owned());
+        }
         if existing.contains_key(name) && (self.original.is_none() || renames) {
             return Err(format!("there is a button called `{name}` already"));
         }
@@ -247,6 +255,21 @@ impl ButtonDraft {
         Ok(ButtonEdits {
             settings,
             widgets: (new != widgets).then_some(new),
+        })
+    }
+
+    /// Returns the edit that puts the button `name`, which vaht describes
+    /// itself, back to how vaht describes it: the settings' own is left out.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, for a person.
+    pub fn put_back(name: &str) -> Result<ButtonEdits, String> {
+        Ok(ButtonEdits {
+            settings: vec![ConfigEdit::Unset {
+                path: Self::path(name)?,
+            }],
+            widgets: None,
         })
     }
 
@@ -417,6 +440,22 @@ mod tests {
             edits.widgets,
             Some(["button:start", "clock"].map(str::to_owned).to_vec())
         );
+    }
+
+    #[test]
+    fn the_button_vaht_describes_keeps_its_name_and_is_put_back_by_one_unset() {
+        let mut draft = ButtonDraft::of("menu", &menu_button(), true);
+        draft.is_built_in = true;
+        draft.name = "start".to_owned();
+        let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
+        let error = draft.edits(&existing, &[]).expect_err("a rename");
+        assert!(error.contains("keeps its name"), "{error}");
+        let edits = ButtonDraft::put_back("menu").expect("edits");
+        assert!(matches!(
+            edits.settings.as_slice(),
+            [ConfigEdit::Unset { .. }]
+        ));
+        assert_eq!(edits.widgets, None, "it stays where the taskbar lists it");
     }
 
     #[test]
