@@ -2,7 +2,7 @@
 Name=vaht menus
 Comment=Change the menus of the running vaht and their items
 Exec=vaht-menus
-Icon=application-menu
+Icon=accessories-text-editor
 Terminal=false
 Type=Application
 Categories=Settings;DesktopSettings;
