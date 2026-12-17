@@ -1058,6 +1058,20 @@ items = [
   `title`. It shows "…" while the command runs, read as it prints so a
   slow one never stalls vaht; "(no menu)" if the output is not a menu or
   passes 256 KiB; and nothing changes if the menu closed meanwhile.
+- **`vaht menus`** (`menus-read`, `menus-edit`) lists the running vaht's menus
+  and changes them: `set` (a menu's name, its items and a `--title`; the
+  items, each as JSON with the file's keys, replace the menu's, and an item
+  left as it was keeps what is written beside it), `remove`, `rename` (every
+  `submenu` item naming it follows) and `restore-built-in`. The list shows the
+  file's menus, then the built-in ones the file leaves as they are. Setting a
+  built-in menu's name changes it, and removing the file's menu of that name
+  brings the built-in one back. A change applies at once, and is refused,
+  changing nothing, if an item then opens a menu that is not there or a
+  `custom-menu` in `bindings.toml` or `settings.toml` names a menu that is
+  not; `vaht config save` writes it, keeping the file's comments (a file that
+  is not there is made with the menus changed alone, so the built-in ones
+  stay vaht's), and `vaht config revert menus` drops it. Changes not saved are
+  dropped if the file is changed on disk meanwhile.
 - **Dropped:**
   - Fluxbox's `[config]` editor menu: settings are reached through
     `set-setting`.

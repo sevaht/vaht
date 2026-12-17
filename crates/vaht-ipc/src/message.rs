@@ -14,6 +14,7 @@
 use crate::{KeyModePopup, WallpaperChoice};
 use std::collections::BTreeMap;
 
+use crate::menus::{MenuChoice, MenuEdit, MenuListing};
 use crate::rules::RuleEdit;
 use crate::{
     BindingEdit, BindingList, InterfaceSettings, Look, OutputArrangement, OutputTransform,
@@ -187,6 +188,14 @@ pub enum Request {
     RulesEdit {
         /// What to change, in order.
         edits: Vec<RuleEdit>,
+    },
+    /// What `menus.toml` says now, with the changes made in place.
+    MenusRead {},
+    /// Makes `edits` to `menus.toml` in place, all of them or none, as
+    /// [`Request::ConfigEdit`] does for the settings.
+    MenusEdit {
+        /// What to change, in order.
+        edits: Vec<MenuEdit>,
     },
     /// Takes the application a window rule was last asked for, by the
     /// `add-window-rule` action: each asking is answered once.
@@ -606,6 +615,22 @@ pub enum Reply {
         /// Each rule as the file writes it, in order.
         rules: Vec<serde_json::Value>,
         /// Whether there is a `rules.toml`.
+        has_file: bool,
+        /// Whether there are changes not written.
+        state: ConfigState,
+    },
+    /// The menus, for [`Request::MenusRead`].
+    Menus {
+        /// The menus the file defines, each as the file writes it.
+        menus: Vec<MenuListing>,
+        /// vaht's own menus, as its built-in `menus.toml` writes them: the
+        /// ones the file does not define are the ones in use.
+        built_in: Vec<MenuListing>,
+        /// The lists an item may generate (`generate = "<name>"`).
+        generators: Vec<MenuChoice>,
+        /// The window states an item may toggle (`toggle = "<name>"`).
+        toggles: Vec<MenuChoice>,
+        /// Whether there is a `menus.toml`.
         has_file: bool,
         /// Whether there are changes not written.
         state: ConfigState,

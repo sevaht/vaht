@@ -55,6 +55,7 @@ pub(crate) use self::in_place::InPlaceChanges;
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
 pub(crate) use self::looks::{LookId, Looks};
 pub(crate) use self::matcher::WindowMatcher;
+pub(crate) use self::menus::MenuChanges;
 pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,
 };
@@ -236,7 +237,14 @@ impl Config {
                     .read(directory)
                     .map_err(|message| ConfigError::Changed { message })?
             },
-            menus: menus.read(directory)?,
+            menus: if changes.menus.is_empty() {
+                menus.read(directory)?
+            } else {
+                changes
+                    .menus
+                    .read(directory)
+                    .map_err(|message| ConfigError::Changed { message })?
+            },
             outputs: outputs.read(directory)?,
             looks,
         };

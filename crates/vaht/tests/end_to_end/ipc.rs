@@ -529,6 +529,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
             ConfigFile::Settings,
             ConfigFile::Bindings,
             ConfigFile::Rules,
+            ConfigFile::Menus,
         ]
         .map(|file| vaht_ipc::ConfigFileStatus {
             file,

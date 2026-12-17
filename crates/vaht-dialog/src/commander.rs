@@ -87,6 +87,7 @@ impl Commander for IpcCommander {
             | Reply::ConfigRead { .. }
             | Reply::Bindings { .. }
             | Reply::Rules { .. }
+            | Reply::Menus { .. }
             | Reply::RuleSubject { .. }
             | Reply::Chord { .. }) => Err(CommandError::Unreachable(format!(
                 "vaht answered something else: {other:?}"

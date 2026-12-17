@@ -1,13 +1,13 @@
 //! Reading, applying, changing and saving the configuration.
 
 use std::time::Instant;
-use vaht_ipc::{BindingEdit, RuleEdit, WorkspaceNumber};
+use vaht_ipc::{BindingEdit, ConfigFile, MenuEdit, RuleEdit, WorkspaceNumber};
 
 use super::Compositor;
 use crate::backend::Backend;
 use crate::config::{
-    BindingChanges, Config, ConfigProblem, ConfigSource, InPlaceChanges, Loaded, ProfileSettings,
-    RuleChanges, SettingChange, Settings, Unsaid,
+    BindingChanges, Config, ConfigProblem, ConfigSource, InPlaceChanges, Loaded, MenuChanges,
+    ProfileSettings, RuleChanges, SettingChange, Settings, Unsaid,
 };
 use crate::config_banner::ConfigBanner;
 use crate::config_state::ConfigState;
@@ -31,19 +31,25 @@ impl Compositor {
         self.config_state.changes.bindings = bindings.without_changes_back(directory);
         let rules = std::mem::take(&mut self.config_state.changes.rules);
         self.config_state.changes.rules = rules.without_changes_back(directory);
+        let menus = std::mem::take(&mut self.config_state.changes.menus);
+        self.config_state.changes.menus = menus.without_changes_back(directory);
         let loaded =
             Config::load_lenient(directory, &self.config_state.changes, Some(&self.config));
-        if loaded.dropped_setting_changes {
+        if loaded.dropped_changes.contains(&ConfigFile::Settings) {
             tracing::warn!("the settings changed in place no longer apply; they are dropped");
             self.config_state.changes.settings = self.config_state.changes.settings.reverted();
         }
-        if loaded.dropped_binding_changes {
+        if loaded.dropped_changes.contains(&ConfigFile::Bindings) {
             tracing::warn!("the bindings changed in place no longer apply; they are dropped");
             self.config_state.changes.bindings = BindingChanges::default();
         }
-        if loaded.dropped_rule_changes {
+        if loaded.dropped_changes.contains(&ConfigFile::Rules) {
             tracing::warn!("the rules changed in place no longer apply; they are dropped");
             self.config_state.changes.rules = RuleChanges::default();
+        }
+        if loaded.dropped_changes.contains(&ConfigFile::Menus) {
+            tracing::warn!("the menus changed in place no longer apply; they are dropped");
+            self.config_state.changes.menus = MenuChanges::default();
         }
         let problems = loaded.problems.len();
         self.apply_loaded(loaded);
@@ -138,6 +144,25 @@ impl Compositor {
         })
     }
 
+    /// Makes `edits` to the menus in place, all of them or none.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, changing nothing.
+    pub(crate) fn change_menus(&mut self, edits: &[MenuEdit]) -> Result<(), String> {
+        let directory = self.config_state.source.directory();
+        let menus = self
+            .config_state
+            .changes
+            .menus
+            .with(directory, edits)?
+            .without_changes_back(directory);
+        self.run_if_valid(InPlaceChanges {
+            menus,
+            ..self.config_state.changes.clone()
+        })
+    }
+
     /// Takes `changes` as those in place and runs them, unless they leave
     /// something out.
     ///
@@ -176,6 +201,12 @@ impl Compositor {
     /// Puts the window rules back to what `rules.toml` says.
     pub(crate) fn revert_rules(&mut self) {
         self.config_state.changes.rules = RuleChanges::default();
+        self.load_overridden();
+    }
+
+    /// Puts the menus back to what `menus.toml` says.
+    pub(crate) fn revert_menus(&mut self) {
+        self.config_state.changes.menus = MenuChanges::default();
         self.load_overridden();
     }
 
@@ -226,6 +257,8 @@ impl Compositor {
         changes.bindings = BindingChanges::default();
         changes.rules.save(source)?;
         changes.rules = RuleChanges::default();
+        changes.menus.save(source)?;
+        changes.menus = MenuChanges::default();
         Ok(())
     }
 

@@ -255,11 +255,10 @@ fn readable(reply: &Reply) -> String {
             setting_lines(&mut text, value, &mut path, changed);
         }
         Reply::Bindings { tables, popups, .. } => binding_lines(&mut text, tables, popups),
-        Reply::Rules { rules, .. } => {
-            for (number, rule) in (1..).zip(rules) {
-                writeln!(text, "{number}\t{rule}").expect("writing to a String cannot fail");
-            }
-        }
+        Reply::Rules { rules, .. } => rule_lines(&mut text, rules),
+        Reply::Menus {
+            menus, built_in, ..
+        } => menu_lines(&mut text, menus, built_in),
         Reply::RuleSubject { app_id } => {
             if let Some(app_id) = app_id {
                 writeln!(text, "{app_id}").expect("writing to a String cannot fail");
@@ -280,6 +279,36 @@ fn readable(reply: &Reply) -> String {
         }
     }
     text
+}
+
+/// Appends a line to `text` for each of `rules`: its number and the rule,
+/// a tab between.
+fn rule_lines(text: &mut String, rules: &[serde_json::Value]) {
+    for (number, rule) in (1..).zip(rules) {
+        writeln!(text, "{number}\t{rule}").expect("writing to a String cannot fail");
+    }
+}
+
+/// Appends a line to `text` for each of `menus`, the file's, then each of
+/// `built_in` that the file leaves as it is: the name, then the title and
+/// items as JSON, and for a built-in one, `built-in`.
+fn menu_lines(
+    text: &mut String,
+    menus: &[vaht_ipc::MenuListing],
+    built_in: &[vaht_ipc::MenuListing],
+) {
+    let mut line = |menu: &vaht_ipc::MenuListing, note: &str| {
+        let body = serde_json::json!({ "title": menu.title, "items": menu.items });
+        writeln!(text, "{}\t{body}{note}", menu.menu).expect("writing to a String cannot fail");
+    };
+    for menu in menus {
+        line(menu, "");
+    }
+    for menu in built_in {
+        if menus.iter().all(|own| own.menu != menu.menu) {
+            line(menu, "\tbuilt-in");
+        }
+    }
 }
 
 /// Appends a line to `text` for each binding of `tables`: its table, trigger

@@ -219,6 +219,12 @@ pub enum LiveCommand {
         #[command(subcommand)]
         command: RulesCommand,
     },
+    /// Menus, as the running vaht shows them.
+    Menus {
+        /// What to do.
+        #[command(subcommand)]
+        command: MenusCommand,
+    },
     /// Lists the windows, topmost first: id, workspace (`*` for every
     /// one), state, application id and title.
     Windows,
@@ -584,6 +590,66 @@ fn parse_config_path(text: &str) -> Result<vaht_ipc::ConfigPath, String> {
     vaht_ipc::ConfigPath::parse(text).map_err(|error| error.to_string())
 }
 
+/// What `vaht menus` does.
+///
+/// An item is JSON with the keys `menus.toml` gives one, each a word of its
+/// own: `'{"label": "kitty", "command": "exec kitty"}' '{"separator": true}'`.
+/// Setting a built-in menu's name changes it, and removing the file's menu of
+/// that name brings the built-in one back. Changes are made in place: `vaht
+/// config save` writes them, `vaht config revert menus` drops them.
+#[derive(Debug, Clone, clap::Subcommand)]
+pub enum MenusCommand {
+    /// Lists every menu: its name, then its title and items as JSON, tabs
+    /// between; a built-in menu the file does not change says so last.
+    List,
+    /// Adds a menu, or puts one in place of the file's of that name.
+    Set {
+        /// The menu's name.
+        menu: String,
+        /// The items, top to bottom.
+        #[arg(value_parser = MenusCommand::item)]
+        items: Vec<serde_json::Value>,
+        /// The title shown above them.
+        #[arg(long)]
+        title: Option<String>,
+    },
+    /// Removes the file's menu of this name.
+    Remove {
+        /// The menu's name.
+        menu: String,
+    },
+    /// Gives a menu of the file another name, in every item that opens it.
+    Rename {
+        /// The name it has.
+        from: String,
+        /// The name it is to have.
+        to: String,
+    },
+    /// Takes away every menu of the file: vaht's built-in ones remain.
+    RestoreBuiltIn,
+}
+
+impl MenusCommand {
+    /// Returns the request as the protocol writes it.
+    #[must_use]
+    pub fn to_request(&self) -> vaht_ipc::Request {
+        use vaht_ipc::MenuEdit;
+        let edit = match self.clone() {
+            Self::List => return vaht_ipc::Request::MenusRead {},
+            Self::Set { menu, items, title } => MenuEdit::Set { menu, title, items },
+            Self::Remove { menu } => MenuEdit::Remove { menu },
+            Self::Rename { from, to } => MenuEdit::Rename { from, to },
+            Self::RestoreBuiltIn => MenuEdit::RestoreBuiltIn {},
+        };
+        vaht_ipc::Request::MenusEdit { edits: vec![edit] }
+    }
+
+    /// Reads an item given on the command line.
+    fn item(text: &str) -> Result<serde_json::Value, String> {
+        serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))
+    }
+}
+
 /// A configuration file `vaht config` is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
 pub enum ConfigFileArgument {
@@ -694,6 +760,7 @@ impl LiveCommand {
             Self::Style { command } => command.to_request(),
             Self::Bindings { command } => command.to_request(),
             Self::Rules { command } => command.to_request(),
+            Self::Menus { command } => command.to_request(),
             Self::Windows => vaht_ipc::Request::Windows {},
             Self::Workspaces => vaht_ipc::Request::Workspaces {},
             Self::Outputs => vaht_ipc::Request::Outputs {},

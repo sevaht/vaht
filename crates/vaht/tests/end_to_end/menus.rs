@@ -629,3 +629,119 @@ fn menus_can_show_no_icons_at_all() {
         );
     }
 }
+
+/// Starts vaht with `menus` as its `menus.toml` and `bindings` as its
+/// `bindings.toml`.
+fn start_with_files(menus: &str, bindings: &str) -> HeadlessVaht {
+    HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("menus.toml", menus), ("bindings.toml", bindings)],
+    )
+}
+
+#[test]
+fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
+    use serde_json::json;
+    use vaht_ipc::{Client, ConfigState, MenuEdit, Reply, Request};
+
+    let vaht = start_with_files("# Mine.\n", "");
+    let path = vaht.config_directory().join("menus.toml");
+    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ask = |request: Request| ipc.request(&request).expect("a reply");
+    let set = |menu: &str, items: Vec<serde_json::Value>| Request::MenusEdit {
+        edits: vec![MenuEdit::Set {
+            menu: menu.to_owned(),
+            title: Some("Games".to_owned()),
+            items,
+        }],
+    };
+    let Reply::Error { message } = ask(set("games", vec![json!({ "label": "x", "nope": 1 })]))
+    else {
+        panic!("an unknown key is no item");
+    };
+    assert!(message.contains("nope"), "{message}");
+    let item = json!({ "label": "steam", "command": "exec steam" });
+    assert_eq!(ask(set("games", vec![item.clone()])), Reply::Done {});
+    let Reply::Menus {
+        menus,
+        built_in,
+        generators,
+        toggles,
+        has_file,
+        state,
+    } = ask(Request::MenusRead {})
+    else {
+        panic!("not the menus");
+    };
+    assert_eq!(state, ConfigState::Changed);
+    assert!(has_file);
+    assert_eq!(menus.len(), 1);
+    assert_eq!(menus[0].menu, "games");
+    assert_eq!(menus[0].title.as_deref(), Some("Games"));
+    assert_eq!(menus[0].items, [item]);
+    assert!(built_in.iter().any(|menu| menu.menu == "root"));
+    assert!(generators.iter().any(|choice| choice.name == "window-list"));
+    assert!(toggles.iter().any(|choice| choice.name == "shade"));
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), "# Mine.\n");
+    assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        "# Mine.\n\n[menu.games]\ntitle = \"Games\"\nitems = [\n    \
+         { label = \"steam\", command = \"exec steam\" },\n]\n"
+    );
+}
+
+#[test]
+fn a_menu_a_binding_opens_cannot_be_removed_or_renamed() {
+    use vaht_ipc::{Client, MenuEdit, Reply, Request};
+
+    let vaht = start_with_files(
+        "[menu.games]\nitems = [{ label = \"steam\", command = \"exec steam\" }]\n",
+        "[keys]\n\"Super+g\" = \"custom-menu games\"\n",
+    );
+    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ask = |edit: MenuEdit| ipc.request(&Request::MenusEdit { edits: vec![edit] });
+    for edit in [
+        MenuEdit::Remove {
+            menu: "games".to_owned(),
+        },
+        MenuEdit::Rename {
+            from: "games".to_owned(),
+            to: "play".to_owned(),
+        },
+    ] {
+        let Ok(Reply::Error { message }) = ask(edit) else {
+            panic!("a binding names it");
+        };
+        assert!(message.contains("games"), "{message}");
+    }
+}
+
+#[test]
+fn reverting_the_menus_drops_what_was_changed_in_place() {
+    use vaht_ipc::{Client, ConfigFile, ConfigState, MenuEdit, Reply, Request};
+
+    let vaht = start_with_files("# Mine.\n", "");
+    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ask = |request: Request| ipc.request(&request).expect("a reply");
+    let edit = MenuEdit::Set {
+        menu: "games".to_owned(),
+        title: None,
+        items: vec![],
+    };
+    assert_eq!(
+        ask(Request::MenusEdit { edits: vec![edit] }),
+        Reply::Done {}
+    );
+    assert_eq!(
+        ask(Request::ConfigRevert {
+            file: ConfigFile::Menus
+        }),
+        Reply::Done {}
+    );
+    let Reply::Menus { menus, state, .. } = ask(Request::MenusRead {}) else {
+        panic!("not the menus");
+    };
+    assert_eq!(menus, Vec::new());
+    assert_eq!(state, ConfigState::Clean);
+}

@@ -17,6 +17,7 @@ mod config_path;
 mod dialog;
 pub mod interface;
 mod look;
+mod menus;
 mod message;
 mod output_setup;
 mod rules;
@@ -38,6 +39,7 @@ pub use dialog::{DialogAppearance, DialogColors, DialogPalette};
 pub use interface::InterfaceSettings;
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};
+pub use menus::{MenuChoice, MenuEdit, MenuListing};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
     OutputDescription, Reply, Request, StyleOptionChoice, WallpaperPreview, WindowDescription,

@@ -19,8 +19,8 @@ use vaht_ipc::{LookChoice, Scope};
 use vaht_ui::Style;
 
 use super::{
-    BindingChanges, Bindings, Config, ConfigFile, InPlaceChanges, Looks, Menus, OutputSettings,
-    RuleChanges, Rules, SettingOverrides, Settings, StyleFile,
+    BindingChanges, Bindings, Config, ConfigFile, InPlaceChanges, Looks, MenuChanges, Menus,
+    OutputSettings, RuleChanges, Rules, SettingOverrides, Settings, StyleFile,
 };
 
 /// What vaht used in place of something it could not.
@@ -107,13 +107,9 @@ pub(crate) struct Loaded {
     pub(crate) config: Config,
     /// What could not, in the order found; empty if all was well.
     pub(crate) problems: Vec<ConfigProblem>,
-    /// Whether the settings changed in place no longer fit the files, and
-    /// were not applied.
-    pub(crate) dropped_setting_changes: bool,
-    /// Whether the same is so of the bindings changed in place.
-    pub(crate) dropped_binding_changes: bool,
-    /// Whether the same is so of the rules changed in place.
-    pub(crate) dropped_rule_changes: bool,
+    /// The files whose changes made in place no longer fit them, and were
+    /// not applied.
+    pub(crate) dropped_changes: Vec<vaht_ipc::ConfigFile>,
 }
 
 impl Config {
@@ -168,17 +164,19 @@ impl Config {
             (&fallback.rules, instead),
             &mut problems,
         );
+        let (menus, dropped_menu_changes) = Self::lenient_menus(
+            menus_file,
+            directory,
+            &changes.menus,
+            (&fallback.menus, instead),
+            &mut problems,
+        );
         let looks = Self::lenient_looks(directory, &settings, &mut problems);
         let mut config = Self {
             bindings,
             settings,
             rules,
-            menus: Self::lenient_file::<Menus>(
-                menus_file,
-                directory,
-                (&fallback.menus, instead),
-                &mut problems,
-            ),
+            menus,
             outputs: Self::lenient_file::<OutputSettings>(
                 outputs_file,
                 directory,
@@ -214,10 +212,40 @@ impl Config {
         Loaded {
             config,
             problems,
-            dropped_setting_changes,
-            dropped_binding_changes,
-            dropped_rule_changes,
+            dropped_changes: [
+                (vaht_ipc::ConfigFile::Settings, dropped_setting_changes),
+                (vaht_ipc::ConfigFile::Bindings, dropped_binding_changes),
+                (vaht_ipc::ConfigFile::Rules, dropped_rule_changes),
+                (vaht_ipc::ConfigFile::Menus, dropped_menu_changes),
+            ]
+            .into_iter()
+            .filter_map(|(file, is_dropped)| is_dropped.then_some(file))
+            .collect(),
         }
+    }
+
+    /// Reads `menus.toml` with `changes` made, or without them if they
+    /// cannot be; returns whether they could not.
+    fn lenient_menus(
+        file: ConfigFile,
+        directory: &Path,
+        changes: &MenuChanges,
+        fallback: (&Menus, Instead),
+        problems: &mut Vec<ConfigProblem>,
+    ) -> (Menus, bool) {
+        if !changes.is_empty() {
+            match changes.read(directory) {
+                Ok(menus) => return (menus, false),
+                Err(message) => problems.push(ConfigProblem {
+                    file: "the menus changed in place".to_owned(),
+                    key: None,
+                    message,
+                    instead: Instead::Left,
+                }),
+            }
+        }
+        let menus = Self::lenient_file::<Menus>(file, directory, fallback, problems);
+        (menus, !changes.is_empty())
     }
 
     /// Reads `rules.toml` with `changes` made, or without them if they

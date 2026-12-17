@@ -8,11 +8,17 @@
 //! label. vaht's own menus are `root`, `window` and `workspace`; the
 //! `custom-menu <name>` action opens any other.
 
+mod changes;
+mod document;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 
 use serde::de::{self, Deserializer};
+use vaht_ipc::MenuChoice;
+
+pub(crate) use self::changes::MenuChanges;
 
 use super::command::{Action, Command, WindowManagerAction};
 use crate::launcher::{
@@ -572,6 +578,29 @@ impl WindowToggle {
         }
     }
 
+    /// Returns the name the file writes: `toggle = "shade"`.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Shade => "shade",
+            Self::Stick => "stick",
+            Self::PseudoTransparent => "pseudo-transparent",
+            Self::Blur => "blur",
+            Self::Maximize => "maximize",
+            Self::Minimize => "minimize",
+            Self::Fullscreen => "fullscreen",
+        }
+    }
+
+    /// Returns every state, as the file names it and the item says it.
+    pub(crate) fn choices() -> Vec<MenuChoice> {
+        <Self as strum::IntoEnumIterator>::iter()
+            .map(|toggle| MenuChoice {
+                name: toggle.name().to_owned(),
+                label: toggle.label().to_owned(),
+            })
+            .collect()
+    }
+
     /// Returns the action that toggles the state.
     pub(crate) const fn action(self) -> WindowManagerAction {
         match self {
@@ -649,6 +678,17 @@ impl MenuGenerator {
         ("brightness", Self::Brightness),
         ("vaht", Self::Vaht),
     ];
+
+    /// Returns every list, as the file names it and the item says it.
+    pub(crate) fn choices() -> Vec<MenuChoice> {
+        Self::NAMES
+            .iter()
+            .map(|&(name, generator)| MenuChoice {
+                name: name.to_owned(),
+                label: generator.label().to_owned(),
+            })
+            .collect()
+    }
 
     /// Returns what the item says when its label is not given.
     pub(crate) const fn label(self) -> &'static str {

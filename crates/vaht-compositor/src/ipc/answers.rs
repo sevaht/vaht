@@ -19,8 +19,8 @@ use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
 use crate::config::{
-    Action, Command, Config, KnownNames, Looks, SettingChange, Settings, SmithayTransform,
-    StyleFile, complete, schema,
+    Action, Command, Config, KnownNames, Looks, MenuChanges, MenuGenerator, SettingChange,
+    Settings, SmithayTransform, StyleFile, WindowToggle, complete, schema,
 };
 use crate::execution::ExecutionContext;
 use crate::log_filter::LogFilterHandle;
@@ -141,7 +141,8 @@ impl Compositor {
             }
             ConfigFile::Bindings => Err("bindings.toml is edited with bindings-edit".to_owned()),
             ConfigFile::Rules => Err("rules.toml is edited with rules-edit".to_owned()),
-            ConfigFile::Outputs | ConfigFile::Menus => Err(format!(
+            ConfigFile::Menus => Err("menus.toml is edited with menus-edit".to_owned()),
+            ConfigFile::Outputs => Err(format!(
                 "{} cannot be edited through IPC yet",
                 file.file_name()
             )),
@@ -163,7 +164,11 @@ impl Compositor {
                 self.revert_rules();
                 Ok(())
             }
-            ConfigFile::Outputs | ConfigFile::Menus => Err(format!(
+            ConfigFile::Menus => {
+                self.revert_menus();
+                Ok(())
+            }
+            ConfigFile::Outputs => Err(format!(
                 "{} cannot be edited through IPC yet",
                 file.file_name()
             )),
@@ -178,6 +183,7 @@ impl Compositor {
             (ConfigFile::Settings, changes.settings.has_unsaved()),
             (ConfigFile::Bindings, !changes.bindings.is_empty()),
             (ConfigFile::Rules, !changes.rules.is_empty()),
+            (ConfigFile::Menus, !changes.menus.is_empty()),
         ]
         .into_iter()
         .map(|(file, is_changed)| ConfigFileStatus {
@@ -271,6 +277,31 @@ impl Compositor {
             Ok(rules) => Reply::Rules {
                 rules,
                 has_file: rules_file.path(directory).exists(),
+                state: if changes.is_empty() {
+                    ConfigState::Clean
+                } else {
+                    ConfigState::Changed
+                },
+            },
+            Err(message) => Reply::Error { message },
+        }
+    }
+
+    /// Returns what `menus.toml` says now.
+    fn read_menus(&self) -> Reply {
+        let directory = self.config_state.source.directory();
+        let changes = &self.config_state.changes.menus;
+        let [_, _, _, menus_file, _] = Config::FILES;
+        let listings = changes
+            .listings(directory)
+            .and_then(|menus| Ok((menus, MenuChanges::built_in_listings()?)));
+        match listings {
+            Ok((menus, built_in)) => Reply::Menus {
+                menus,
+                built_in,
+                generators: MenuGenerator::choices(),
+                toggles: WindowToggle::choices(),
+                has_file: menus_file.path(directory).exists(),
                 state: if changes.is_empty() {
                     ConfigState::Clean
                 } else {
@@ -469,6 +500,10 @@ impl Compositor {
             Request::ConfigRead { file } => self.read_config(file),
             Request::BindingsRead {} => self.read_bindings(),
             Request::RulesRead {} => self.read_rules(),
+            Request::MenusRead {} => self.read_menus(),
+            Request::MenusEdit { edits } => {
+                self.change_config_for(peer, |compositor| compositor.change_menus(&edits))
+            }
             Request::TakeRuleSubject {} => Reply::RuleSubject {
                 app_id: self.rule_subject.take(),
             },
