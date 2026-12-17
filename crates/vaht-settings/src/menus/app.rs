@@ -7,6 +7,7 @@ use eframe::egui::{self, Ui};
 use vaht_ipc::{MenuAction, MenuEdit};
 use vaht_settings_model::menus::{ItemDraft, ItemForm, MenuDraft, MenusModel, MenusSaid, Origin};
 
+use self::import::Importing;
 use super::editor::{self, Choices, Typing};
 use super::link::{Command, Link, Reading, Update, VahtLink};
 use crate::editing::command_field::CommandField;
@@ -20,6 +21,8 @@ const LIST_WIDTH: f32 = 240.0;
 
 /// How wide the field for a menu's name or title is, in points.
 const FIELD_WIDTH: f32 = 300.0;
+
+mod import;
 
 /// The menu being edited.
 #[derive(Debug, Clone)]
@@ -50,6 +53,13 @@ enum Pending {
     Editing(String),
     /// The menu is gone.
     Closed,
+    /// The menus of a Fluxbox menu file were added.
+    Imported {
+        /// The top menu's name.
+        top: String,
+        /// Whether `root-menu` is then to be asked to open it.
+        is_root: bool,
+    },
 }
 
 /// What was asked of what an action opens.
@@ -126,6 +136,8 @@ pub struct MenusApp<L: Link> {
     is_restoring: bool,
     /// The action being asked about giving another menu to open.
     reopening: Option<Reopening>,
+    /// The Fluxbox menu file being imported.
+    import: Option<Importing>,
     /// How things are with vaht.
     status: Status,
     /// What vaht could not use of its configuration files.
@@ -177,6 +189,7 @@ impl<L: Link> MenusApp<L> {
             is_changed: false,
             is_restoring: false,
             reopening: None,
+            import: None,
             status: Status::Loading,
             problems: Vec::new(),
         }
@@ -190,12 +203,22 @@ impl<L: Link> MenusApp<L> {
                 Update::Completions { line, names } => {
                     self.command_field.completions(line, names);
                 }
+                Update::ImportPreview(preview) => {
+                    if let Some(importing) = &mut self.import {
+                        importing.previewed(preview);
+                    }
+                }
                 Update::Edited => {
                     self.status = Status::Ready;
                     self.finish_pending();
                 }
                 Update::Refused(message) => {
-                    if self.pending.take().is_some()
+                    let pending = self.pending.take();
+                    if matches!(pending, Some(Pending::Imported { .. }))
+                        && let Some(importing) = &mut self.import
+                    {
+                        importing.previewed(Err(message));
+                    } else if pending.is_some()
                         && let Some(editing) = &mut self.editing
                     {
                         editing.problem = Some(message);
@@ -238,6 +261,7 @@ impl<L: Link> MenusApp<L> {
                 });
             }
             Some(Pending::Closed) => self.editing = None,
+            Some(Pending::Imported { top, is_root }) => self.after_import(top, is_root),
             None => {}
         }
     }
@@ -245,6 +269,7 @@ impl<L: Link> MenusApp<L> {
     /// Opens the editor on `draft`.
     fn edit(&mut self, draft: MenuDraft) {
         self.pending = None;
+        self.import = None;
         self.editings += 1;
         self.editing = Some(Editing::new(draft));
     }
@@ -303,6 +328,7 @@ impl<L: Link> MenusApp<L> {
             && ui.input(|input| input.key_pressed(egui::Key::Escape))
         {
             self.editing = None;
+            self.import = None;
         }
     }
 
@@ -345,6 +371,9 @@ impl<L: Link> MenusApp<L> {
         }
         if ui.button("Add menu").clicked() {
             opened = Some(MenuDraft::default());
+        }
+        if ui.button("Import from Fluxbox…").clicked() {
+            self.start_import();
         }
         ui.separator();
         let has_own = self
@@ -399,6 +428,10 @@ impl<L: Link> MenusApp<L> {
 
     /// Draws the fields of the menu being edited.
     fn fields(&mut self, ui: &mut Ui) {
+        if self.import.is_some() {
+            self.import_fields(ui);
+            return;
+        }
         let Some(editing) = &mut self.editing else {
             ui.weak("Pick a menu to change it, or add one.");
             return;

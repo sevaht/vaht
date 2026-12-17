@@ -2,8 +2,8 @@
 //! never waits.
 
 use vaht_ipc::{
-    Client, ClientError, ConfigFile, ConfigState, EventKind, MenuChoice, MenuEdit, MenuListing,
-    MenuOpening, Reply, Request,
+    Client, ClientError, ConfigFile, ConfigState, EventKind, MenuChoice, MenuEdit,
+    MenuImportPreview, MenuListing, MenuOpening, Reply, Request,
 };
 
 use crate::editing::link::{Threads, change, problems, refusal};
@@ -21,6 +21,13 @@ pub enum Command {
     Revert,
     /// Say what could finish the last word of this command line.
     Complete(String),
+    /// Read a Fluxbox menu file and say what importing it would add.
+    PreviewImport {
+        /// The file; the default one if empty.
+        file: String,
+        /// What the top menu is to be called.
+        name: String,
+    },
 }
 
 /// What vaht said of the menus.
@@ -58,6 +65,9 @@ pub enum Update {
         /// The words.
         names: Vec<String>,
     },
+    /// What importing a Fluxbox menu file would add, or why it cannot be
+    /// read.
+    ImportPreview(Result<MenuImportPreview, String>),
     /// vaht cannot be reached: the reason.
     Disconnected(String),
 }
@@ -110,6 +120,9 @@ impl VahtLink {
             Command::Revert => Some(Request::ConfigRevert {
                 file: ConfigFile::Menus,
             }),
+            Command::PreviewImport { file, name } => {
+                return vec![Update::ImportPreview(Self::preview_import(file, name))];
+            }
             Command::Complete(line) => {
                 return match client.request(&Request::Complete { line: line.clone() }) {
                     Ok(Reply::Completions { names }) => vec![Update::Completions {
@@ -127,6 +140,39 @@ impl VahtLink {
         });
         let reading = Self::read(client).unwrap_or_else(Update::Disconnected);
         std::iter::once(reading).chain(answer).collect()
+    }
+
+    /// Has `vaht import fluxbox-menu --preview` read the menu file `file`
+    /// (the default one if empty), as the command line would.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a tool waited for at once, not a program of the user's"
+    )]
+    fn preview_import(file: &str, name: &str) -> Result<MenuImportPreview, String> {
+        let mut command = std::process::Command::new(Self::vaht_program());
+        command.args(["import", "fluxbox-menu", "--preview", "--name", name]);
+        if !file.trim().is_empty() {
+            command.arg(file.trim());
+        }
+        let output = command
+            .output()
+            .map_err(|error| format!("vaht cannot be run: {error}"))?;
+        if !output.status.success() {
+            let said = String::from_utf8_lossy(&output.stderr);
+            return Err(said.trim().trim_start_matches("error: ").to_owned());
+        }
+        serde_json::from_slice(&output.stdout)
+            .map_err(|error| format!("vaht said something else than a preview: {error}"))
+    }
+
+    /// Returns the `vaht` program: the one beside this, else the one found
+    /// on the path.
+    fn vaht_program() -> std::path::PathBuf {
+        std::env::current_exe()
+            .ok()
+            .and_then(|own| own.parent().map(|directory| directory.join("vaht")))
+            .filter(|program| program.exists())
+            .unwrap_or_else(|| std::path::PathBuf::from("vaht"))
     }
 
     /// Reads the menus and the configuration's problems.

@@ -287,6 +287,58 @@ impl FluxboxSetup {
     }
 }
 
+/// Returns the menu file `session.menuFile` in `directory`'s `init` names,
+/// or `menu` there if it names none or there is no `init`.
+#[must_use]
+pub fn default_menu_file(directory: &Path) -> PathBuf {
+    let init = directory.join("init");
+    let named = std::fs::read_to_string(&init).ok().and_then(|text| {
+        Resources::parse(&init, &text)
+            .value("session.menuFile")
+            .map(str::to_owned)
+    });
+    named.map_or_else(
+        || directory.join("menu"),
+        |path| directory.join(FluxboxSetup::expand_home(&path)),
+    )
+}
+
+/// Converts the Fluxbox menu file at `path` into menus for a vaht that has
+/// the menus `taken`: the file's top menu is named from `name`, and no menu
+/// has a name another has.
+///
+/// # Errors
+///
+/// Returns an error if `path` cannot be read.
+pub fn convert_menu_file(
+    path: &Path,
+    name: &str,
+    taken: &[String],
+) -> Result<vaht_ipc::MenuImportPreview, ImportError> {
+    let text = std::fs::read_to_string(path).map_err(|error| ImportError::Read {
+        path: path.to_path_buf(),
+        error,
+    })?;
+    let mut report = Report::default();
+    let mut files = MenuFiles::avoiding(taken.iter().cloned());
+    let top = files.convert_named(name, path, &text, &mut report);
+    let menus = files
+        .into_menus()
+        .into_iter()
+        .map(|menu| vaht_ipc::MenuListing {
+            menu: menu.name,
+            title: menu.title,
+            items: menu.items,
+        })
+        .collect();
+    Ok(vaht_ipc::MenuImportPreview {
+        file: path.display().to_string(),
+        top,
+        menus,
+        notes: report.notes().iter().map(ToString::to_string).collect(),
+    })
+}
+
 /// Returns the name the vaht style converted from the style at `path` gets.
 ///
 /// It is the style's own (its directory's, for a `theme.cfg`, and without a
@@ -647,6 +699,65 @@ pub enum ImportError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writes `menu` as a Fluxbox menu file, and returns its directory.
+    fn menu_directory(menu: &str) -> tempfile::TempDir {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(directory.path().join("menu"), menu).expect("written");
+        directory
+    }
+
+    #[test]
+    fn a_menu_file_becomes_menus_named_to_avoid_those_there_are() {
+        let directory = menu_directory(
+            "[begin] (Top)\n[exec] (kitty) {kitty}\n[submenu] (Games)\n[exec] (steam) {steam}\n[end]\n\
+             [workspace] (Two) {2}\n[nope] (Odd) {x}\n[end]\n",
+        );
+        let taken = ["fluxbox".to_owned(), "games".to_owned()];
+        let import = convert_menu_file(&directory.path().join("menu"), "fluxbox", &taken)
+            .expect("converted");
+        assert_eq!(import.top, "fluxbox-2");
+        let names: Vec<&str> = import.menus.iter().map(|menu| menu.menu.as_str()).collect();
+        assert_eq!(
+            names,
+            ["fluxbox-2", "games-2"],
+            "the top menu, then its submenus"
+        );
+        assert_eq!(import.menus[0].title.as_deref(), Some("Top"));
+        let items = &import.menus[0].items;
+        assert_eq!(
+            items[0],
+            serde_json::json!({ "label": "kitty", "command": "exec kitty" })
+        );
+        assert_eq!(
+            items[1],
+            serde_json::json!({ "label": "Games", "submenu": "games-2" })
+        );
+        assert_eq!(
+            items[2],
+            serde_json::json!({ "label": "Two", "command": "workspace 2" })
+        );
+        assert_eq!(import.notes.len(), 1, "{:?}", import.notes);
+        assert!(import.notes[0].contains("[nope]"), "{:?}", import.notes);
+    }
+
+    #[test]
+    fn the_menu_file_is_the_one_init_names_else_menu() {
+        let directory = menu_directory("[begin]\n[end]\n");
+        assert_eq!(
+            default_menu_file(directory.path()),
+            directory.path().join("menu")
+        );
+        std::fs::write(
+            directory.path().join("init"),
+            "session.menuFile: other-menu\n",
+        )
+        .expect("written");
+        assert_eq!(
+            default_menu_file(directory.path()),
+            directory.path().join("other-menu")
+        );
+    }
 
     #[test]
     fn a_setup_converts_and_writes_a_valid_configuration() {

@@ -72,6 +72,22 @@ fn main() -> ExitCode {
         }
         Some(Subcommand::Import {
             source:
+                ImportSource::FluxboxMenu {
+                    file,
+                    from,
+                    name,
+                    preview,
+                },
+        }) => {
+            return vaht::import::fluxbox_menu(&vaht::import::MenuImportAsk {
+                file: file.as_deref(),
+                from: from.as_deref(),
+                name,
+                is_preview: *preview,
+            });
+        }
+        Some(Subcommand::Import {
+            source:
                 ImportSource::FluxboxStyle {
                     paths,
                     to,

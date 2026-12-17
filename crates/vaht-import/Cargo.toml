@@ -14,10 +14,12 @@ publish.workspace = true
 
 [dependencies]
 jiff.workspace = true
+serde_json.workspace = true
 strum.workspace = true
 thiserror.workspace = true
 toml_edit.workspace = true
 vaht-compositor.workspace = true
+vaht-ipc.workspace = true
 vaht-ui.workspace = true
 
 [dev-dependencies]

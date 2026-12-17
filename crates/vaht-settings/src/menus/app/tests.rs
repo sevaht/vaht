@@ -5,7 +5,7 @@ use std::rc::Rc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::json;
-use vaht_ipc::{MenuChoice, MenuListing, MenuOpening};
+use vaht_ipc::{MenuChoice, MenuImportPreview, MenuListing, MenuOpening};
 
 use super::*;
 
@@ -306,4 +306,115 @@ fn what_an_action_opens_is_said_and_put_back() {
             menu: None,
         }]
     );
+}
+
+/// What importing a menu file with a submenu and a line it cannot convert
+/// would add.
+fn preview() -> MenuImportPreview {
+    MenuImportPreview {
+        file: "/home/me/.fluxbox/menu".to_owned(),
+        top: "fluxbox".to_owned(),
+        menus: vec![
+            MenuListing {
+                menu: "fluxbox".to_owned(),
+                title: Some("Fluxbox".to_owned()),
+                items: vec![
+                    json!({ "label": "One", "command": "raise" }),
+                    json!({ "label": "Games", "submenu": "games-2" }),
+                ],
+            },
+            listing(
+                "games-2",
+                vec![json!({ "label": "Two", "command": "raise" })],
+            ),
+        ],
+        notes: vec!["/home/me/.fluxbox/menu:5: not in vaht yet: the menu item [nope]".to_owned()],
+    }
+}
+
+/// Opens the import, asks for a preview of `file`, and has vaht say `preview`.
+fn previewed(
+    harness: &mut Harness<'_>,
+    link: &FakeLink,
+    file: &str,
+    preview: Result<MenuImportPreview, String>,
+) {
+    click(harness, "Import from Fluxbox…");
+    click(harness, "File:");
+    harness.get_by_label("File:").type_text(file);
+    harness.run();
+    click(harness, "Preview");
+    link.tell(Update::ImportPreview(preview));
+    harness.run();
+}
+
+#[test]
+fn a_fluxbox_menu_file_is_previewed_and_its_menus_added_in_one_edit() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    previewed(&mut harness, &link, "~/menu", Ok(preview()));
+    assert!(link.sent.borrow().contains(&Command::PreviewImport {
+        file: "~/menu".to_owned(),
+        name: "fluxbox".to_owned(),
+    }));
+    harness.get_by_label("2 menus from /home/me/.fluxbox/menu");
+    harness.get_by_label("fluxbox (the top menu): 2 items");
+    harness.get_by_label("games-2: 1 item");
+    harness.get_by_label("Not converted (1):");
+    link.sent.borrow_mut().clear();
+    click(&mut harness, "Add these menus");
+    assert_eq!(
+        link.edits(),
+        [
+            MenuEdit::Set {
+                menu: "fluxbox".to_owned(),
+                title: Some("Fluxbox".to_owned()),
+                items: preview().menus[0].items.clone(),
+            },
+            MenuEdit::Set {
+                menu: "games-2".to_owned(),
+                title: None,
+                items: preview().menus[1].items.clone(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn what_cannot_be_read_is_said_and_adds_nothing() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    previewed(
+        &mut harness,
+        &link,
+        "/nope",
+        Err("could not read /nope".to_owned()),
+    );
+    harness.get_by_label("could not read /nope");
+    assert!(harness.query_by_label("Add these menus").is_none());
+    assert_eq!(link.edits().len(), 0);
+}
+
+#[test]
+fn root_menu_is_only_asked_to_open_an_import_when_that_is_ticked() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    previewed(&mut harness, &link, "~/menu", Ok(preview()));
+    click(
+        &mut harness,
+        "Then have root-menu open `fluxbox` (it asks first)",
+    );
+    click(&mut harness, "Add these menus");
+    assert_eq!(
+        link.edits().len(),
+        2,
+        "the menus are added, and nothing else"
+    );
+    link.tell(Update::Edited);
+    link.tell(reading(true));
+    harness.run();
+    harness.get_by_label("Have root-menu open `fluxbox`?");
+    harness.get_by_label_contains("root-menu will open `fluxbox` instead of `root`");
+    click(&mut harness, "Keep `root`");
+    assert_eq!(link.edits().len(), 0, "nothing more is sent");
 }

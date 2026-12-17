@@ -16,7 +16,9 @@ the graphics driver, the configuration, a screen locker, a notification
 daemon, the portal for screen sharing) and shows the log's last warnings;
 run it first, and paste it, when reporting a bug.
 `vaht import fluxbox --from ~/.fluxbox` converts a Fluxbox setup, and
-reports every line it could not convert. `vaht import fluxbox-style <path>...`
+reports every line it could not convert. `vaht import fluxbox-menu` adds a
+Fluxbox menu file to the running vaht's menus, as menus of their own, without
+replacing any (the Menus window does the same). `vaht import fluxbox-style <path>...`
 converts just styles (colors, fonts, textures), from a style, a style
 directory, or a whole directory of them such as `/usr/share/fluxbox/styles`,
 without touching the rest of your configuration. Variants of one style (a

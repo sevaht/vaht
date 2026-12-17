@@ -1089,6 +1089,20 @@ items = [
   menu it names is refused. The Menus window says which actions open each
   menu, and "Open it with:" on a menu asks, naming the menu being replaced,
   before changing one.
+- **`vaht import fluxbox-menu [FILE] [--name NAME]`** adds a Fluxbox menu file
+  to the running vaht: the file's top menu as a menu called `fluxbox` (or
+  `NAME`, made another if a menu has it) and each submenu as a menu of its
+  own. The default file is the one `session.menuFile` in `~/.fluxbox/init`
+  names, else `~/.fluxbox/menu`. It replaces nothing and leaves `[opens]`
+  alone, so making the root menu open the new menu is a step of its own
+  (`vaht menus opens root fluxbox`). The menus are changes waiting to be
+  saved, added in one edit that vaht accepts whole or not at all, and each
+  line not converted is printed with its file and line. `--preview` prints
+  what would be added, as JSON, and changes nothing. A tag that is a Fluxbox
+  command (`[workspace] (Two) {2}`) becomes an item running its vaht
+  equivalent. The Menus window's "Import from Fluxbox…" runs the preview, lists
+  the menus and the lines not converted, and adds them; a checkbox, off,
+  then asks whether `root-menu` is to open the new menu, as "Open it with:" does.
 - **Dropped:**
   - Fluxbox's `[config]` editor menu: settings are reached through
     `set-setting`.
@@ -1876,6 +1890,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
 
 ```
 vaht import fluxbox  [--from ~/.fluxbox] [--to ~/.config/vaht] [--force]
+vaht import fluxbox-menu [FILE] [--name NAME] [--preview]
 vaht import fluxbox-style <path>... [--to ~/.config/vaht/styles] [--force] [--notes]
                           [--separate] [--options base,accent]
 ```

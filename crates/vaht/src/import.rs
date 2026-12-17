@@ -46,6 +46,106 @@ pub fn fluxbox(from: Option<&Path>, to: &Path, overwrite: Overwrite) -> ExitCode
     ExitCode::SUCCESS
 }
 
+/// What `vaht import fluxbox-menu` is asked.
+#[derive(Debug, Clone, Copy)]
+pub struct MenuImportAsk<'ask> {
+    /// The menu file, if one was given.
+    pub file: Option<&'ask Path>,
+    /// The setup's directory, where the default file is.
+    pub from: Option<&'ask Path>,
+    /// What the top menu is called.
+    pub name: &'ask str,
+    /// Whether to print what would be added, and add nothing.
+    pub is_preview: bool,
+}
+
+/// Adds the Fluxbox menu file `ask` names to the running vaht's menus, or
+/// prints what would be added.
+#[must_use]
+pub fn fluxbox_menu(ask: &MenuImportAsk<'_>) -> ExitCode {
+    match add_fluxbox_menu(ask) {
+        Ok(text) => {
+            terminal::print(&text);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            terminal::report_error(&error);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Converts the menu file and, unless previewing, adds its menus in one
+/// edit; returns what to print.
+fn add_fluxbox_menu(ask: &MenuImportAsk<'_>) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+    use vaht_ipc::{Client, MenuEdit, Reply, Request};
+
+    let file = ask.file.map_or_else(
+        || {
+            vaht_import::default_menu_file(
+                &ask.from
+                    .map_or_else(default_fluxbox_directory, Path::to_path_buf),
+            )
+        },
+        Path::to_path_buf,
+    );
+    let mut client = Client::connect_from_environment().context("vaht cannot be reached")?;
+    let reply = client
+        .request(&Request::MenusRead {})
+        .context("asking for the menus")?;
+    let Reply::Menus {
+        menus, built_in, ..
+    } = reply
+    else {
+        anyhow::bail!("vaht did not say what its menus are");
+    };
+    let taken: Vec<String> = menus
+        .iter()
+        .chain(&built_in)
+        .map(|menu| menu.menu.clone())
+        .collect();
+    let import = vaht_import::convert_menu_file(&file, ask.name, &taken)?;
+    if ask.is_preview {
+        return Ok(format!("{}\n", serde_json::to_string(&import)?));
+    }
+    let edits = import
+        .menus
+        .iter()
+        .map(|menu| MenuEdit::Set {
+            menu: menu.menu.clone(),
+            title: menu.title.clone(),
+            items: menu.items.clone(),
+        })
+        .collect();
+    let reply = client
+        .request(&Request::MenusEdit { edits })
+        .context("vaht refused the menus")?;
+    let Reply::Done {} = reply else {
+        anyhow::bail!("vaht did not say the menus were added");
+    };
+    let mut output = format!(
+        "Added {} from {}; the top menu is `{}`.\nOpen it with `custom-menu {}`, or make the \
+         root menu open it: vaht menus opens root {}\nThey wait to be saved: vaht config save\n",
+        match import.menus.len() {
+            1 => "1 menu".to_owned(),
+            count => format!("{count} menus"),
+        },
+        import.file,
+        import.top,
+        import.top,
+        import.top,
+    );
+    if !import.notes.is_empty() {
+        write!(output, "\nNot converted ({}):\n", import.notes.len())
+            .expect("writing to a String cannot fail");
+        for note in &import.notes {
+            writeln!(output, "{note}").expect("writing to a String cannot fail");
+        }
+    }
+    Ok(output)
+}
+
 /// What happened to one style.
 enum Outcome {
     /// Written, with this many lines not converted.

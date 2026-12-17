@@ -4699,11 +4699,13 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "rstest",
+ "serde_json",
  "strum",
  "tempfile",
  "thiserror 2.0.21",
  "toml_edit",
  "vaht-compositor",
+ "vaht-ipc",
  "vaht-ui",
 ]
 

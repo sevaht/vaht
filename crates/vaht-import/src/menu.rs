@@ -4,15 +4,18 @@
 //! with `[submenu] (label) {title}` opening a nested menu that `[end]`
 //! closes. Each nested menu becomes a `[menu.<name>]` of its own, named
 //! from its label, so deep menus stay flat. The root menu is `[menu.root]`
-//! and the window menu `[menu.window]`; vaht's workspace menu is written
-//! too, as a `menus.toml` replaces every built-in menu. Items vaht does not
-//! have are reported, each at its line.
+//! and the window menu `[menu.window]`; a menu defined in `menus.toml`
+//! replaces only the built-in menu of its name, so the others stay vaht's.
+//! A tag that is a Fluxbox command (`[workspace] (Two) {2}`) becomes an
+//! item running it. Items vaht does not have are reported, each at its
+//! line.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
+use crate::command::FluxboxCommand;
 use crate::pattern::groups;
 use crate::report::{Reason, Report};
 
@@ -56,6 +59,35 @@ impl MenuLine {
     }
 }
 
+/// A menu converted, with its items as the protocol passes them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ConvertedMenu {
+    /// The menu's name.
+    pub(crate) name: String,
+    /// The title above its items, if it has one.
+    pub(crate) title: Option<String>,
+    /// The items, each as `menus.toml` writes it.
+    pub(crate) items: Vec<serde_json::Value>,
+}
+
+/// Returns `value`, as written in TOML, as JSON.
+fn json_of(value: &Value) -> serde_json::Value {
+    match value {
+        Value::String(text) => serde_json::Value::from(text.value().as_str()),
+        Value::Integer(number) => serde_json::Value::from(*number.value()),
+        Value::Float(number) => serde_json::Value::from(*number.value()),
+        Value::Boolean(flag) => serde_json::Value::from(*flag.value()),
+        Value::Datetime(when) => serde_json::Value::from(when.value().to_string()),
+        Value::Array(values) => serde_json::Value::Array(values.iter().map(json_of).collect()),
+        Value::InlineTable(table) => serde_json::Value::Object(
+            table
+                .iter()
+                .map(|(key, value)| (key.to_owned(), json_of(value)))
+                .collect(),
+        ),
+    }
+}
+
 /// The lines of a menu file being read, and how far.
 #[derive(Debug)]
 struct Reading<'lines> {
@@ -95,12 +127,52 @@ impl MenuFiles {
 
     /// Starts an empty conversion.
     pub(crate) fn new() -> Self {
+        Self::avoiding(std::iter::empty::<String>())
+    }
+
+    /// Starts an empty conversion whose menus are named other than `taken`.
+    pub(crate) fn avoiding(taken: impl IntoIterator<Item = impl Into<String>>) -> Self {
         let mut menus = Table::new();
         menus.set_implicit(true);
         Self {
             menus,
-            names: HashSet::new(),
+            names: taken.into_iter().map(Into::into).collect(),
         }
+    }
+
+    /// Converts the menu file `text`, read from `path`, as a menu named
+    /// `name` (made a name no other menu has), and returns the name given.
+    pub(crate) fn convert_named(
+        &mut self,
+        name: &str,
+        path: &Path,
+        text: &str,
+        report: &mut Report,
+    ) -> String {
+        let name = self.name_for(name);
+        let lines = Self::lines(path, text, report, 0);
+        self.convert_menu(&name, None, &mut Reading::new(&lines), report);
+        name
+    }
+
+    /// Returns the menus converted, in the order they were met: a menu
+    /// before its submenus.
+    pub(crate) fn into_menus(self) -> Vec<ConvertedMenu> {
+        self.menus
+            .iter()
+            .filter_map(|(name, item)| {
+                let table = item.as_table()?;
+                Some(ConvertedMenu {
+                    name: name.to_owned(),
+                    title: table.get("title").and_then(Item::as_str).map(str::to_owned),
+                    items: table
+                        .get("items")
+                        .and_then(Item::as_array)
+                        .map(|items| items.iter().map(json_of).collect())
+                        .unwrap_or_default(),
+                })
+            })
+            .collect()
     }
 
     /// Converts the root menu, `text` read from `path`.
@@ -110,30 +182,15 @@ impl MenuFiles {
     }
 
     /// Converts the window menu, `text` read from `path`. Without one, vaht's
-    /// own is written: Fluxbox's default, less what vaht lacks.
+    /// own is the one in use.
     pub(crate) fn convert_window(&mut self, path: &Path, text: &str, report: &mut Report) {
         let lines = Self::lines(path, text, report, 0);
         self.convert_menu("window", None, &mut Reading::new(&lines), report);
     }
 
-    /// Returns the `menus.toml` written: the menus converted, and vaht's
-    /// own window and workspace menus where none was converted, as a
-    /// `menus.toml` replaces every built-in menu.
-    pub(crate) fn document(mut self) -> DocumentMut {
-        let defaults: DocumentMut = vaht_compositor::Config::FILES
-            .iter()
-            .find(|file| file.name == "menus.toml")
-            .expect("menus.toml is one of vaht's files")
-            .defaults
-            .parse()
-            .expect("vaht's built-in menus are valid TOML");
-        for name in ["window", "workspace"] {
-            if !self.menus.contains_key(name)
-                && let Some(built_in) = defaults.get("menu").and_then(|menus| menus.get(name))
-            {
-                self.menus.insert(name, built_in.clone());
-            }
-        }
+    /// Returns the `menus.toml` written: the menus converted. A menu not
+    /// converted is vaht's own, which a `menus.toml` leaves in use.
+    pub(crate) fn document(self) -> DocumentMut {
         let mut document = DocumentMut::new();
         document.insert("menu", Item::Table(self.menus));
         document
@@ -340,7 +397,40 @@ impl MenuFiles {
                 Reason::Dropped,
                 "[extramenus]: nothing in vaht adds menus to it",
             ),
-            other => note(Reason::NotYetInVaht, &format!("the menu item [{other}]")),
+            other => Self::command_item(other, line, label.as_deref(), report, file),
+        }
+    }
+
+    /// Returns the item running the Fluxbox command `tag` with `line`'s
+    /// argument, labeled `label` (the command's name when there is none);
+    /// none, with a note, if vaht has no such command.
+    fn command_item(
+        tag: &str,
+        line: &MenuLine,
+        label: Option<&str>,
+        report: &mut Report,
+        file: &Path,
+    ) -> Option<Value> {
+        let text = format!("{tag} {}", line.command.as_deref().unwrap_or_default());
+        match FluxboxCommand(&text).to_vaht() {
+            Ok(translated) => {
+                for (reason, detail) in translated.losses {
+                    report.note(file, line.line, reason, detail);
+                }
+                let mut item = InlineTable::new();
+                item.insert("label", Value::from(label.unwrap_or(tag)));
+                item.insert("command", translated.value);
+                Some(Value::InlineTable(item))
+            }
+            Err(untranslated) => {
+                report.note(
+                    file,
+                    line.line,
+                    untranslated.reason,
+                    format!("the menu item [{tag}]: {}", untranslated.detail),
+                );
+                None
+            }
         }
     }
 
@@ -466,10 +556,9 @@ mod tests {
         );
         assert!(menus.contains("{ label = \"Reload config\", command = \"reload\" }"));
         assert!(menus.contains("{ separator = true }"));
-        assert!(menus.contains("[menu.workspace]"), "vaht's own: {menus}");
         assert!(
-            menus.contains("[menu.window]"),
-            "vaht's own, with no windowmenu: {menus}"
+            !menus.contains("[menu.workspace]") && !menus.contains("[menu.window]"),
+            "the menus not converted stay vaht's: {menus}"
         );
     }
 

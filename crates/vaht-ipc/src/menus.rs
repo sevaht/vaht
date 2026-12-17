@@ -116,3 +116,17 @@ pub struct MenuChoice {
     /// What the item says by default.
     pub label: String,
 }
+
+/// What importing a Fluxbox menu file would add, as `vaht import fluxbox-menu
+/// --preview` prints it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MenuImportPreview {
+    /// The file read, which may be the default one.
+    pub file: String,
+    /// The name of the menu the file's top menu becomes.
+    pub top: String,
+    /// Every menu it makes, the top menu first.
+    pub menus: Vec<MenuListing>,
+    /// What was not converted, a line each: where, and why.
+    pub notes: Vec<String>,
+}

@@ -761,6 +761,58 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
 }
 
 #[test]
+fn a_fluxbox_menu_file_is_added_to_the_running_vaht_leaving_the_root_menu_alone() {
+    use crate::common::message;
+
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let file = directory.path().join("menu");
+    std::fs::write(
+        &file,
+        "[begin] (Fluxbox)\n[exec] (One) {raise}\n[submenu] (Games)\n[exec] (Two) {raise}\n[end]\n\
+         [nope] (Odd) {x}\n[end]\n",
+    )
+    .expect("written");
+    let file_text = file.display().to_string();
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[(
+            "menus.toml",
+            "[menu.root]\ntitle = \"test\"\nitems = [{ label = \"Mine\", command = \"raise\" }]\n",
+        )],
+    );
+    let said = |output: std::process::Output| {
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).expect("UTF-8")
+    };
+    let preview = said(message(
+        &vaht,
+        &["import", "fluxbox-menu", &file_text, "--preview"],
+    ));
+    let preview: vaht_ipc::MenuImportPreview =
+        serde_json::from_str(&preview).expect("the preview is JSON");
+    assert_eq!(preview.top, "fluxbox");
+    assert_eq!(preview.menus.len(), 2);
+    assert_eq!(preview.notes.len(), 1, "{:?}", preview.notes);
+    let before = said(message(&vaht, &["menus", "list"]));
+    assert!(
+        !before.contains("games\t"),
+        "a preview adds nothing: {before}"
+    );
+    let added = said(message(&vaht, &["import", "fluxbox-menu", &file_text]));
+    assert!(added.contains("Added 2 menus"), "{added}");
+    assert!(added.contains("[nope]"), "what is not converted: {added}");
+    let menus = said(message(&vaht, &["menus", "list"]));
+    assert!(menus.contains("fluxbox\t"), "{menus}");
+    assert!(menus.contains("games\t"), "{menus}");
+    assert!(
+        menus.contains("opens\troot-menu\troot"),
+        "the root menu is left alone: {menus}"
+    );
+    let again = said(message(&vaht, &["import", "fluxbox-menu", &file_text]));
+    assert!(again.contains("the top menu is `fluxbox-2`"), "{again}");
+}
+
+#[test]
 fn a_menu_a_binding_opens_cannot_be_removed_or_renamed() {
     use vaht_ipc::{Client, MenuEdit, Reply, Request};
 

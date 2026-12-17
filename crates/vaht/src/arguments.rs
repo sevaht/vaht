@@ -838,6 +838,27 @@ pub enum ImportSource {
         #[arg(long)]
         force: bool,
     },
+    /// A Fluxbox menu file, added to the running vaht's menus: its top menu
+    /// and each submenu become menus of their own, as changes waiting to be
+    /// saved (`vaht config save`; `vaht config revert menus` drops them).
+    /// Nothing is replaced: `vaht menus opens root <name>` makes the new
+    /// menu the root menu.
+    FluxboxMenu {
+        /// The menu file [default: the one `session.menuFile` in the
+        /// setup's `init` names, else `menu` there].
+        file: Option<PathBuf>,
+        /// The setup's directory, where the default file is [default:
+        /// ~/.fluxbox].
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// What the top menu is called, made another if a menu has the name.
+        #[arg(long, default_value = "fluxbox")]
+        name: String,
+        /// Prints, as JSON, the menus that would be added and what is not
+        /// converted, and changes nothing.
+        #[arg(long)]
+        preview: bool,
+    },
     /// Fluxbox styles (colors, fonts, textures), converted to vaht styles on
     /// their own: nothing else of a setup is read or written. Each is a style
     /// file, a style directory (holding `theme.cfg`), or a directory of
