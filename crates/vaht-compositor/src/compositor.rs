@@ -295,6 +295,9 @@ pub struct Compositor {
     /// The taskbar button of the user's own whose command is running: a menu
     /// it opens starts at it.
     pub(crate) clicked_button: Option<UserButton>,
+    /// The button of the user's own whose click opened the menu that is open,
+    /// which is drawn pressed until the menu closes.
+    pub(crate) menu_button: Option<UserButton>,
     /// The clicks on layer surfaces that let a window come forward.
     pub(crate) layer_clicks: LayerClicks,
     /// The tooltip for what the pointer rests on.
@@ -461,6 +464,7 @@ impl Compositor {
         self.follow_pick();
         self.follow_chord_recording();
         self.follow_window_picking();
+        self.follow_menu_button();
         self.settle();
         let before_clients = Instant::now();
         let mut roster = std::mem::take(&mut self.clients);
@@ -728,6 +732,7 @@ impl Compositor {
             render_retry: None,
             tray_grant: None,
             clicked_button: None,
+            menu_button: None,
             layer_clicks: LayerClicks::default(),
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
             icons: Self::icons_in_background(&mailbox),

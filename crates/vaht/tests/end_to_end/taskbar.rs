@@ -774,13 +774,18 @@ fn a_workspaces_own_interface_settings_move_the_taskbar_while_it_shows() {
 /// The face of a button of the user's own.
 const BUTTON_FACE: [u8; 3] = [0xff, 0xff, 0x00];
 
+/// The color of the test button while it is pressed.
+const BUTTON_PRESSED: [u8; 3] = [0xff, 0x00, 0xff];
+
 /// Starts vaht with a taskbar along `edge` of one button, labeled `Menu`,
 /// whose left click opens the root menu, right click touches `marker`, and
 /// wheel turned down moves to the next workspace.
 fn start_with_button(edge: &str, marker: &Path) -> (HeadlessVaht, TestClient) {
     let style = format!(
         "{STYLE}[taskbar.text-button]\ntexture = {{ solid = \"#ffff00\" }}\n\
-         text_color = \"#ffff00\"\npadding = [0, 20, 0, 20]\n"
+         text_color = \"#ffff00\"\npadding = [0, 20, 0, 20]\n\
+         [taskbar.text-button.pressed]\ntexture = {{ solid = \"#ff00ff\" }}\n\
+         text_color = \"#ff00ff\"\n"
     );
     let settings = format!(
         "style = \"test\"\n[taskbar]\nedge = \"{edge}\"\n\
@@ -848,8 +853,18 @@ fn a_button_opens_its_menu_against_the_taskbar_and_again_closes_it(#[case] edge:
         "top" => assert_eq!(top, HEIGHT, "against the taskbar's bottom"),
         _ => assert_eq!(bottom, closed.height() - HEIGHT - 1, "against its top"),
     }
+    assert_eq!(
+        open.rgb(5, row),
+        BUTTON_PRESSED,
+        "the button stays pressed while its menu is up"
+    );
     client.click(10, row, BUTTON_LEFT);
     let again = client.screenshot();
+    assert_eq!(
+        again.rgb(5, row),
+        BUTTON_FACE,
+        "and lets go when the menu closes"
+    );
     assert_eq!(
         changed_off_the_taskbar(&closed, &again, edge),
         None,

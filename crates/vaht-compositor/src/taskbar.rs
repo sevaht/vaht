@@ -582,6 +582,22 @@ impl Taskbar {
         })
     }
 
+    /// Draws `button`, if it is one of this taskbar's, pressed until another
+    /// (or none) is given; returns whether that changed what is drawn.
+    pub(crate) fn hold_button(&mut self, button: Option<&UserButton>) -> bool {
+        let hit = button
+            .filter(|button| button.bar == self.area && button.edge == self.edge)
+            .and_then(|button| {
+                self.panel
+                    .content()
+                    .buttons
+                    .iter()
+                    .position(|face| face.name == button.name)
+            })
+            .map(TaskbarHit::Button);
+        self.panel.hold(hit)
+    }
+
     /// Holds down the button at global `point`, if there is one; returns
     /// whether there was.
     pub(crate) fn press(&mut self, point: Point<f64, Logical>) -> bool {

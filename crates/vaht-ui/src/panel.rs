@@ -48,6 +48,9 @@ pub struct Panel<Content: PanelContent> {
     pixels: Option<Pixmap>,
     /// The widget the pointer is holding down.
     pressed: Option<Content::Hit>,
+    /// The widget drawn pressed with no pointer holding it, as a button is
+    /// while the menu it opened is up.
+    held: Option<Content::Hit>,
     /// The button the pointer is on.
     hovered: Option<Content::Hit>,
     /// Whether the pixels are out of date.
@@ -67,6 +70,7 @@ impl<Content: PanelContent> Panel<Content> {
             layout: None,
             pixels: None,
             pressed: None,
+            held: None,
             hovered: None,
             is_dirty: true,
             generation: 0,
@@ -229,6 +233,17 @@ impl<Content: PanelContent> Panel<Content> {
             .then_some(hit)
     }
 
+    /// Draws the button `hit` pressed until it is given none, whatever the
+    /// pointer does; returns whether that changed what is drawn.
+    pub fn hold(&mut self, hit: Option<Content::Hit>) -> bool {
+        if hit == self.held {
+            return false;
+        }
+        self.held = hit;
+        self.invalidate();
+        true
+    }
+
     /// Lets go without clicking anything.
     pub fn cancel_press(&mut self) {
         self.set_pressed(None);
@@ -249,7 +264,7 @@ impl<Content: PanelContent> Panel<Content> {
         self.pixels = Pixmap::new(image.width, image.height);
         if let Some(pixels) = &mut self.pixels {
             let base = self.content.state();
-            let (pressed, hovered) = (self.pressed, self.hovered);
+            let (pressed, held, hovered) = (self.pressed, self.held, self.hovered);
             #[expect(
                 clippy::cast_possible_truncation,
                 reason = "a scale is a small number of pixels to one"
@@ -257,7 +272,7 @@ impl<Content: PanelContent> Panel<Content> {
             let scale = self.scale as f32;
             Canvas::new(pixels, scale).paint(&layout, style, typesetter, |placed| {
                 let is_button = placed.is_button && placed.hit.is_some();
-                if is_button && placed.hit == pressed {
+                if is_button && (placed.hit == pressed || placed.hit == held) {
                     (WidgetState::Pressed, false)
                 } else {
                     (
@@ -438,6 +453,31 @@ mod tests {
         panel.press(Point::new(190, 10));
         assert!(panel.paint(&style, &mut typesetter));
         assert_ne!(pixel(&panel, 181, 18), before);
+    }
+
+    #[test]
+    fn a_held_button_is_drawn_pressed_until_let_go_whatever_the_pointer_does() {
+        let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
+        let style = Style::built_in();
+        let mut panel = painted_titlebar(&mut typesetter);
+        let before = pixel(&panel, 181, 18);
+        let hit = panel.hit_at(Point::new(190, 10));
+        assert!(panel.hold(hit));
+        assert!(!panel.hold(hit), "nothing changed");
+        assert!(panel.paint(&style, &mut typesetter));
+        let held = pixel(&panel, 181, 18);
+        assert_ne!(held, before);
+        panel.press(Point::new(190, 10));
+        panel.release(Point::new(300, 10));
+        panel.paint(&style, &mut typesetter);
+        assert_eq!(
+            pixel(&panel, 181, 18),
+            held,
+            "the pointer does not let it go"
+        );
+        assert!(panel.hold(None));
+        assert!(panel.paint(&style, &mut typesetter));
+        assert_eq!(pixel(&panel, 181, 18), before);
     }
 
     #[test]

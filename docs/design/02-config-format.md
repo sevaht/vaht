@@ -440,7 +440,9 @@ rest by name, so a setting never silently does nothing:
   an icon before the label, and `clicks`, what each mouse button (`Left`,
   `Middle`, `Right`, `Back`, `Forward`, `ScrollUp`, `ScrollDown`) runs: an
   action or a list of them. A menu a click opens starts at the button, against
-  the taskbar, and a second click closes it. A listed button that is not
+  the taskbar, and a second click closes it; the button is drawn pressed
+  for as long as its menu is up (Fluxbox lets go as soon as the click ends).
+  A listed button that is not
   described, or shows nothing, is left out and reported. The Output Settings
   window's Interface tab has a Taskbar buttons block under the taskbar's
   settings that adds, changes and removes them: a name, label, icon, a command

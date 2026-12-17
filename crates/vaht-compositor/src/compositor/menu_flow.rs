@@ -89,6 +89,23 @@ impl Compositor {
         self.schedule_render();
     }
 
+    /// Draws the button whose click opened the menu now open pressed, and
+    /// lets go of it once no menu is open. Menus close in many places, so
+    /// this follows them all in one.
+    pub(crate) fn follow_menu_button(&mut self) {
+        if !self.menus.is_open() {
+            self.menu_button = None;
+        }
+        let button = self.menu_button.as_ref();
+        let mut changed = false;
+        for taskbar in self.taskbars.iter_mut() {
+            changed |= taskbar.hold_button(button);
+        }
+        if changed {
+            self.schedule_render();
+        }
+    }
+
     /// Opens the menu `request` names with its corner at `at`; returns
     /// whether there was such a menu to open.
     pub(crate) fn open_menu_at(
@@ -115,6 +132,7 @@ impl Compositor {
             (&self.config.looks, &mut self.typesetter),
         );
         self.menus.mark_opened_by(request.clone(), window);
+        self.menu_button.clone_from(&self.clicked_button);
         true
     }
 
