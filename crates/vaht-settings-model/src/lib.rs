@@ -16,6 +16,7 @@ pub mod bindings;
 mod editor;
 mod form;
 mod label;
+pub mod menus;
 pub mod outputs;
 pub mod rules;
 

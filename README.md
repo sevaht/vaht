@@ -50,7 +50,8 @@ of each output and workspace, and manages output profiles and their audio
 `vaht-bindings`, the Bindings window, which changes what the keys and mouse
 buttons do (`vaht run bindings-settings`, or *Bindings* in the root menu), `vaht-rules`,
 the Window rules window (`vaht run rule-settings`, or *Window Rules* in the
-root menu or a window's menu), and
+root menu or a window's menu), `vaht-menus`, the Menus window (`vaht run
+menu-settings`, or *Menus* in the root menu), and
 `vaht-audio`,
 which cycles the default audio sink and sets it for an output profile
 (it runs `pactl`, from `libpulse`).

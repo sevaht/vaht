@@ -21,7 +21,7 @@ use vaht_settings::entry;
 
 mod programs;
 
-use programs::{bindings, dialog, outputs, rules, settings};
+use programs::{bindings, dialog, menus, outputs, rules, settings};
 
 /// Gives the process `name` as its short name, which `ps`, `top` and `pkill`
 /// match: it is otherwise the file that was run, which may be `vaht-gui`.
@@ -52,13 +52,14 @@ fn main() -> ExitCode {
         Some("vaht-outputs") => outputs::main(),
         Some("vaht-bindings") => bindings::main(),
         Some("vaht-rules") => rules::main(),
+        Some("vaht-menus") => menus::main(),
         Some("vaht-dialog") => dialog::main(),
         other => {
             let called = other.unwrap_or("an unreadable name").to_owned();
             entry::run("vaht-gui", || {
                 anyhow::bail!(
                     "vaht-gui is run by the name of the window it shows: vaht-settings, \
-                     vaht-outputs, vaht-bindings, vaht-rules or vaht-dialog, not {called}"
+                     vaht-outputs, vaht-bindings, vaht-rules, vaht-menus or vaht-dialog, not {called}"
                 )
             })
         }

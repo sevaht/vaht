@@ -550,7 +550,7 @@ A command is written in one of three forms:
 | Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` (minimizes the windows shown; again, restores those it minimized and the focus, unless a window there has had focus since) |
 | Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
-| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings`, `bindings-settings`, `rule-settings`, `add-window-rule` |
+| Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings`, `bindings-settings`, `menu-settings`, `rule-settings`, `add-window-rule` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>` |
 | Outputs | `apply-profile <name>`, `save-profile <name>`, `output-settings` (the Output settings window), `cycle-profile`, `cycle-primary-output` |
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (the directory given; else `[screenshots] directory` of `settings.toml`; else `Screenshots` in `$XDG_PICTURES_DIR`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a notification says where it went (the user's notification daemon shows it, `org.freedesktop.Notifications`, as it does vaht's brightness level; without one vaht draws it itself). Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
@@ -2091,6 +2091,19 @@ ask the running vaht and the dialogs use too.
   what it does. Alt+Up and Alt+Down move a rule. "Window Rules..." in a
   window's menu (`add-window-rule`) starts a new rule for its application.
   It is a client of `vaht rules`' requests; vaht checks every change.
+- **The Menus window** (`vaht-menus`, the `menu-settings` action, "Menus..."
+  in vaht's menu) lists the menus: the root, window and workspace menus
+  first, then the file's others, then vaht's other built-in ones, each marked
+  *changed* (the file's, in place of a built-in menu's) or *built in*. The one
+  picked shows its name, title and items, each a line (Up, Down and Remove
+  beside it), and the fields of the item picked: its kind (a command, a
+  submenu, a window state, a list vaht makes, a pipe menu, the items of a
+  built-in menu, a line, text, or any other form as the file writes it), its
+  label and icon, and the commands with completion. Applying a built-in menu
+  makes the file's copy of it; *Put back the built-in menu* takes the copy
+  away. A menu a binding or taskbar button opens cannot be removed or
+  renamed, and vaht says so. It is a client of `vaht menus`' requests; vaht
+  checks every change.
 - **vaht's notification appearance** (soft dark, rounded, a larger title,
   icons to 32 pixels) is installed and removed by a button at the top of the
   Global settings window, one for each of dunst and mako that is installed. It

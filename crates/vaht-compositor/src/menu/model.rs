@@ -512,6 +512,7 @@ impl<'state> MenuBuilder<'state> {
             self.window_item("Output Settings...", Action::OutputSettings),
             self.window_item("Global Settings...", Action::GlobalSettings),
             self.window_item("Bindings...", Action::BindingsSettings),
+            self.window_item("Menus...", Action::MenuSettings),
             self.window_item("Window Rules...", Action::RuleSettings),
             self.window_item("Run...", Action::RunDialog),
             self.window_item("vaht Command...", Action::CommandDialog),

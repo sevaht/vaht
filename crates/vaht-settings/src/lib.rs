@@ -23,6 +23,7 @@ pub mod fonts;
 mod keyboard;
 pub mod link;
 mod mako;
+pub mod menus;
 mod notification_appearance;
 mod notification_panel;
 pub mod outputs;

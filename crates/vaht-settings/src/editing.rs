@@ -2,6 +2,7 @@
 //! line to vaht ([`link`]), how things are with it, the Save and Revert bar,
 //! and the question before built-ins are restored.
 
+pub(crate) mod command_field;
 pub(crate) mod link;
 
 use eframe::egui::{self, Ui};

@@ -9,7 +9,7 @@ pub struct Repeat {
     pub rate: String,
 }
 
-/// What a binding does, being edited.
+/// What a command does, being edited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandDraft {
     /// One command line, or several run in order.
@@ -84,7 +84,7 @@ impl CommandDraft {
                     .map(Value::from)
                     .collect();
                 let command = match steps.as_slice() {
-                    [] => return Err("say what the binding does".to_owned()),
+                    [] => return Err("say what the command does".to_owned()),
                     [one] => one.clone(),
                     _ => Value::Array(steps),
                 };
@@ -107,7 +107,7 @@ impl CommandDraft {
                     .map_err(|error: toml::de::Error| error.message().to_owned())?;
                 let value = table
                     .get(Self::KEY)
-                    .ok_or_else(|| "say what the binding does".to_owned())?;
+                    .ok_or_else(|| "say what the command does".to_owned())?;
                 serde_json::to_value(value).map_err(|error| error.to_string())
             }
         }

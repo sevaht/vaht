@@ -2,21 +2,14 @@
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::BindingEdit;
-use vaht_settings_model::bindings::{
-    BindingDraft, CommandDraft, Gesture, MouseChord, Repeat, heading, trigger_name,
-};
+use vaht_settings_model::bindings::{BindingDraft, Gesture, MouseChord, heading, trigger_name};
 
 use super::link::{Command, Link};
+use crate::editing::command_field::{CommandField, CommandFields, is_entered_in};
 use crate::keyboard::ListItems;
-
-/// The most completions offered at once: two or three rows of them.
-const MOST_COMPLETIONS: usize = 12;
 
 /// How wide a trigger or command field is, in points.
 const FIELD_WIDTH: f32 = 360.0;
-
-/// How many lines the field for another form of command shows.
-const WRITTEN_ROWS: usize = 3;
 
 /// What the user asked of the whole binding.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,25 +31,19 @@ pub(super) struct Editor {
     pub(super) draft: BindingDraft,
     /// The trigger a chord is being recorded into.
     recording: Option<usize>,
-    /// The command field last typed in, which completions are for.
-    step: usize,
-    /// The command line completions were last asked for.
-    asked: Option<String>,
-    /// What could finish a command line.
-    completions: Option<(String, Vec<String>)>,
+    /// What is known of the command line being typed.
+    command_field: CommandField,
     /// Why the fields make no edit, or vaht refused it.
     pub(super) problem: Option<String>,
 }
 
 impl Editor {
     /// Returns an editor on `draft`.
-    pub(super) const fn new(draft: BindingDraft) -> Self {
+    pub(super) fn new(draft: BindingDraft) -> Self {
         Self {
             draft,
             recording: None,
-            step: 0,
-            asked: None,
-            completions: None,
+            command_field: CommandField::default(),
             problem: None,
         }
     }
@@ -73,7 +60,7 @@ impl Editor {
 
     /// Takes the words that could finish `line`.
     pub(super) fn completions(&mut self, line: String, names: Vec<String>) {
-        self.completions = Some((line, names));
+        self.command_field.completions(line, names);
     }
 
     /// Draws the fields, and returns what the user asked of the binding, in
@@ -160,7 +147,7 @@ impl Editor {
                                 .desired_width(FIELD_WIDTH),
                         )
                         .labelled_by(label.id);
-                    is_entered |= Self::is_entered(ui, &field);
+                    is_entered |= is_entered_in(ui, &field);
                     if !is_mouse {
                         let is_recording = self.recording == Some(at);
                         let record = ui.button(if is_recording {
@@ -247,7 +234,7 @@ impl Editor {
                         .desired_width(FIELD_WIDTH),
                 )
                 .labelled_by(label.id);
-            is_entered = Self::is_entered(ui, &field);
+            is_entered = is_entered_in(ui, &field);
         });
         is_entered
     }
@@ -255,112 +242,20 @@ impl Editor {
     /// Draws the fields for what the binding does; returns whether Enter was
     /// pressed in one.
     fn command(&mut self, ui: &mut Ui, link: &impl Link) -> bool {
-        let repeats_here = !self.draft.is_mouse() && !self.draft.is_switch();
-        // Without trigger fields, the first command's starts with the focus.
+        let fields = CommandFields {
+            name: "Do",
+            can_repeat: !self.draft.is_mouse() && !self.draft.is_switch(),
+            // Without trigger fields, the first command's starts with the focus.
+            start: None,
+        };
+        // Held apart from the draft, which the field edits.
         let start = self.draft.is_switch().then(|| self.what());
-        let mut is_entered = false;
-        match &mut self.draft.command {
-            CommandDraft::Written(text) => {
-                let label = ui.label("Do (as the file writes it):");
-                let field = ui
-                    .add(
-                        egui::TextEdit::multiline(text)
-                            .desired_rows(WRITTEN_ROWS)
-                            .desired_width(f32::INFINITY),
-                    )
-                    .labelled_by(label.id);
-                crate::keyboard::keeps_arrows(ui, &field);
-            }
-            CommandDraft::Steps { steps, repeat } => {
-                let count = steps.len();
-                let mut removed = None;
-                for (at, step) in steps.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        let label = ui.label(if at == 0 { "Do:" } else { "then:" });
-                        let field = ui
-                            .add(
-                                egui::TextEdit::singleline(step)
-                                    .hint_text("close, or exec kitty")
-                                    .desired_width(FIELD_WIDTH),
-                            )
-                            .labelled_by(label.id);
-                        is_entered |= Self::is_entered(ui, &field);
-                        if let (0, Some(what)) = (at, &start) {
-                            crate::keyboard::start_at(ui, &field, what);
-                        }
-                        if field.has_focus() {
-                            self.step = at;
-                        }
-                        if count > 1 && ui.button("Remove command").clicked() {
-                            removed = Some(at);
-                        }
-                    });
-                }
-                if let Some(at) = removed {
-                    steps.remove(at);
-                }
-                if let Some(step) = steps.get_mut(self.step) {
-                    if !step.is_empty() && self.asked.as_ref() != Some(step) {
-                        self.asked = Some(step.clone());
-                        link.send(Command::Complete(step.clone()));
-                    }
-                    if let Some((line, names)) = &self.completions
-                        && line == step
-                    {
-                        Self::offer(ui, step, names);
-                    }
-                }
-                if ui.button("Add another command").clicked() {
-                    steps.push(String::new());
-                }
-                if repeats_here {
-                    Self::repeat(ui, repeat);
-                }
-            }
-        }
-        is_entered
-    }
-
-    /// Draws `names`, the words that could finish `step`, to click.
-    fn offer(ui: &mut Ui, step: &mut String, names: &[String]) {
-        // A word typed whole needs no offering.
-        let typed = step.rsplit(char::is_whitespace).next().unwrap_or_default();
-        if names.is_empty() || names.iter().any(|name| name == typed) {
-            return;
-        }
-        ui.horizontal_wrapped(|ui| {
-            for name in names.iter().take(MOST_COMPLETIONS) {
-                if ui.small_button(name).clicked() {
-                    *step = CommandDraft::completed(step, name);
-                }
-            }
-            if names.len() > MOST_COMPLETIONS {
-                ui.weak("…");
-            }
-        });
-    }
-
-    /// Draws whether the command repeats, and how fast.
-    fn repeat(ui: &mut Ui, repeat: &mut Option<Repeat>) {
-        ui.horizontal(|ui| {
-            let mut repeats = repeat.is_some();
-            if ui.checkbox(&mut repeats, "Repeat while held").changed() {
-                *repeat = repeats.then(Repeat::default);
-            }
-            if let Some(repeat) = repeat {
-                let label = ui.label("times a second:");
-                ui.add(
-                    egui::TextEdit::singleline(&mut repeat.rate)
-                        .hint_text("keyboard's")
-                        .desired_width(FIELD_WIDTH / 4.0),
-                )
-                .labelled_by(label.id);
-            }
-        });
-    }
-
-    /// Returns whether Enter was just pressed in `field`.
-    fn is_entered(ui: &Ui, field: &egui::Response) -> bool {
-        field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))
+        let fields = CommandFields {
+            start: start.as_deref(),
+            ..fields
+        };
+        let mut ask = |line: &str| link.send(Command::Complete(line.to_owned()));
+        self.command_field
+            .show(ui, &mut self.draft.command, fields, &mut ask)
     }
 }

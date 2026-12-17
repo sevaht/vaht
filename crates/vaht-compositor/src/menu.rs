@@ -1367,6 +1367,7 @@ mod tests {
                 "Output Settings...",
                 "Global Settings...",
                 "Bindings...",
+                "Menus...",
                 "Window Rules...",
                 "Run...",
                 "vaht Command..."
@@ -1438,21 +1439,22 @@ mod tests {
         // lists of its own, then the configuration, and at the end exit.
         let labels: Vec<&str> = text.iter().map(String::as_str).collect();
         assert_eq!(
-            labels[..7],
+            labels[..8],
             [
                 "Output Settings...",
                 "Global Settings...",
                 "Bindings...",
+                "Menus...",
                 "Window Rules...",
                 "Run...",
                 "vaht Command...",
                 "-"
             ]
         );
-        assert!(labels[7].starts_with("Styles["), "{labels:?}");
-        assert!(labels[8].starts_with("Interface["), "{labels:?}");
+        assert!(labels[8].starts_with("Styles["), "{labels:?}");
+        assert!(labels[9].starts_with("Interface["), "{labels:?}");
         assert_eq!(
-            labels[9..],
+            labels[10..],
             ["-", "Reload Config", "Save Config", "-", "Exit"],
             "no line for displays without profiles or a backlight"
         );
@@ -1487,7 +1489,7 @@ mod tests {
         });
         // Below the look, in a group of their own.
         assert_eq!(
-            text[9..12],
+            text[10..13],
             [
                 "-",
                 "Output Profiles[desk,*office,-,Unavailable[(tv),(lone)]]",

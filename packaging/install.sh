@@ -4,6 +4,7 @@
 # vaht-outputs, the window for outputs, their wallpapers and output profiles;
 # vaht-bindings, the window for keys and mouse buttons;
 # vaht-rules, the window for window rules;
+# vaht-menus, the window for menus;
 # and vaht-dialog, the run and command dialogs, are links to it, which is
 # how it knows which to be), and vaht-audio, which cycles the default audio sink), the
 # login-screen entry (wayland-sessions/vaht.desktop), the portal choice
@@ -22,12 +23,13 @@
 # What it installs, system-wide (PREFIX is /usr unless given):
 #   PREFIX/bin/vaht
 #   PREFIX/bin/vaht-gui
-#   PREFIX/bin/{vaht-settings,vaht-outputs,vaht-bindings,vaht-rules,vaht-dialog}   links to vaht-gui
+#   PREFIX/bin/{vaht-settings,vaht-outputs,vaht-bindings,vaht-rules,vaht-menus,vaht-dialog}   links to vaht-gui
 #   PREFIX/bin/vaht-audio
 #   PREFIX/share/applications/vaht-settings.desktop    the Global settings window, in launchers
 #   PREFIX/share/applications/vaht-outputs.desktop     the Output settings window, in launchers
 #   PREFIX/share/applications/vaht-bindings.desktop    the Bindings window, in launchers
 #   PREFIX/share/applications/vaht-rules.desktop       the Window rules window, in launchers
+#   PREFIX/share/applications/vaht-menus.desktop       the Menus window, in launchers
 #   PREFIX/share/applications/vaht-run.desktop         the run dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-command.desktop     the command dialog's icon (hidden)
 #   PREFIX/share/applications/vaht-title.desktop       the title dialog's icon (hidden)
@@ -47,7 +49,7 @@
 # and for one user (--user):
 #   ~/.local/bin/vaht
 #   ~/.local/bin/vaht-gui
-#   ~/.local/bin/{vaht-settings,vaht-outputs,vaht-bindings,vaht-rules,vaht-dialog}   links to vaht-gui
+#   ~/.local/bin/{vaht-settings,vaht-outputs,vaht-bindings,vaht-rules,vaht-menus,vaht-dialog}   links to vaht-gui
 #   ~/.local/bin/vaht-audio
 #   ~/.config/xdg-desktop-portal/vaht-portals.conf
 #   ~/.local/share/xdg-desktop-portal/portals/vaht.portal
@@ -122,7 +124,7 @@ built=${CARGO_TARGET_DIR:-target}/release
 generated=${built}/generated
 
 # The windows of vaht-gui: each is a link to it by the window's name.
-windows=(vaht-settings vaht-outputs vaht-bindings vaht-rules vaht-dialog)
+windows=(vaht-settings vaht-outputs vaht-bindings vaht-rules vaht-menus vaht-dialog)
 
 # Every file this installs, as "source destination mode".
 files=(
@@ -162,6 +164,7 @@ if [[ -n ${session_dir} ]]; then
         "data/vaht-outputs.desktop ${application_dir}/vaht-outputs.desktop 644"
         "data/vaht-bindings.desktop ${application_dir}/vaht-bindings.desktop 644"
         "data/vaht-rules.desktop ${application_dir}/vaht-rules.desktop 644"
+        "data/vaht-menus.desktop ${application_dir}/vaht-menus.desktop 644"
         "data/vaht-run.desktop ${application_dir}/vaht-run.desktop 644"
         "data/vaht-command.desktop ${application_dir}/vaht-command.desktop 644"
         "data/vaht-title.desktop ${application_dir}/vaht-title.desktop 644"

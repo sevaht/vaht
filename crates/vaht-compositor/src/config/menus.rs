@@ -22,8 +22,8 @@ pub(crate) use self::changes::MenuChanges;
 
 use super::command::{Action, Command, WindowManagerAction};
 use crate::launcher::{
-    BINDINGS_PROGRAM, COMMAND_DIALOG_APP_ID, OUTPUTS_PROGRAM, RULES_PROGRAM, RUN_DIALOG_APP_ID,
-    SETTINGS_PROGRAM, TITLE_DIALOG_APP_ID,
+    BINDINGS_PROGRAM, COMMAND_DIALOG_APP_ID, MENUS_PROGRAM, OUTPUTS_PROGRAM, RULES_PROGRAM,
+    RUN_DIALOG_APP_ID, SETTINGS_PROGRAM, TITLE_DIALOG_APP_ID,
 };
 use crate::window_manager::Axes;
 
@@ -461,6 +461,7 @@ impl InferredIcon {
             Action::GlobalSettings => vec![SETTINGS_PROGRAM.to_owned()],
             Action::OutputSettings => vec![OUTPUTS_PROGRAM.to_owned()],
             Action::BindingsSettings => vec![BINDINGS_PROGRAM.to_owned()],
+            Action::MenuSettings => vec![MENUS_PROGRAM.to_owned()],
             Action::RuleSettings | Action::AddWindowRule => vec![RULES_PROGRAM.to_owned()],
             Action::RunDialog => vec![RUN_DIALOG_APP_ID.to_owned()],
             Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
@@ -499,6 +500,7 @@ impl InferredIcon {
             Action::GlobalSettings,
             Action::OutputSettings,
             Action::BindingsSettings,
+            Action::MenuSettings,
             Action::RuleSettings,
             Action::RunDialog,
             Action::CommandDialog,

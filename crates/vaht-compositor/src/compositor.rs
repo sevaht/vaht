@@ -95,7 +95,7 @@ use crate::input_emulation::InputEmulation;
 use crate::ipc::IpcServer;
 use crate::key_mode_popup::ModePopup;
 use crate::launcher::{
-    BINDINGS_PROGRAM, Launcher, OUTPUTS_PROGRAM, RULES_PROGRAM, SETTINGS_PROGRAM,
+    BINDINGS_PROGRAM, Launcher, MENUS_PROGRAM, OUTPUTS_PROGRAM, RULES_PROGRAM, SETTINGS_PROGRAM,
 };
 use crate::layers::{LayerMaps, Layers};
 use crate::level_indicator::LevelIndicator;
@@ -2013,6 +2013,7 @@ impl Compositor {
     }
 
     /// Runs one action.
+    #[expect(clippy::too_many_lines, reason = "one arm for each action")]
     fn run_action(&mut self, action: &Action, context: &mut ExecutionContext<'_>) {
         tracing::debug!(%action, window = ?context.window, "running an action");
         match action {
@@ -2045,6 +2046,9 @@ impl Compositor {
             }
             Action::BindingsSettings => {
                 self.bring_or_show(BINDINGS_PROGRAM, Launcher::show_bindings_window);
+            }
+            Action::MenuSettings => {
+                self.bring_or_show(MENUS_PROGRAM, Launcher::show_menus_window);
             }
             Action::RuleSettings => self.show_rules_window(None),
             Action::AddWindowRule => self.show_rules_window(context.window),
