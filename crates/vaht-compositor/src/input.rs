@@ -158,6 +158,8 @@ pub(crate) enum KeyPress {
     SwitchTerminal(i32),
     /// Tells the program recording a chord that this one was pressed.
     Recorded(KeyChord),
+    /// Ends the window being picked, with none: a key was pressed.
+    EndPicking,
 }
 
 /// What a press on a window or the desktop does after focusing.

@@ -18,13 +18,30 @@ const NUMBER_WIDTH: f32 = 60.0;
 /// How many lines the field for another form of matcher shows.
 const WRITTEN_ROWS: usize = 3;
 
+/// Picking a window by a click, as the editor shows it.
+#[derive(Debug, Default)]
+pub(super) struct Picking {
+    /// Whether vaht is waiting for the click.
+    pub(super) is_waiting: bool,
+    /// The window last picked, whose title may be used too.
+    pub(super) picked: Option<OpenWindow>,
+    /// Whether the button was clicked since this was last looked at.
+    pub(super) is_asked: bool,
+}
+
 /// Draws the fields of `draft`, offering the applications of `windows`;
 /// `what` names the editing, so that the first field takes the focus once.
 /// Returns whether Enter was pressed in a one-line field.
-pub(super) fn show(ui: &mut Ui, draft: &mut RuleDraft, windows: &[OpenWindow], what: &str) -> bool {
+pub(super) fn show(
+    ui: &mut Ui,
+    draft: &mut RuleDraft,
+    windows: &[OpenWindow],
+    picking: &mut Picking,
+    what: &str,
+) -> bool {
     ui.strong("Which windows");
     let mut is_entered = match &mut draft.matcher {
-        MatcherDraft::Fields(fields) => matcher(ui, fields, windows, what),
+        MatcherDraft::Fields(fields) => matcher(ui, fields, windows, picking, what),
         MatcherDraft::Written(text) => {
             let label = ui.label("Match (as the file writes it):");
             let field = ui
@@ -81,7 +98,13 @@ fn choice(ui: &mut Ui, id: (&str, &str), label: egui::Id, current: &mut String, 
 }
 
 /// Draws the conditions on the windows.
-fn matcher(ui: &mut Ui, fields: &mut MatcherFields, windows: &[OpenWindow], what: &str) -> bool {
+fn matcher(
+    ui: &mut Ui,
+    fields: &mut MatcherFields,
+    windows: &[OpenWindow],
+    picking: &mut Picking,
+    what: &str,
+) -> bool {
     let mut is_entered = false;
     for (at, (name, text)) in [
         ("Application id:", &mut fields.app_id),
@@ -99,7 +122,8 @@ fn matcher(ui: &mut Ui, fields: &mut MatcherFields, windows: &[OpenWindow], what
             ui.checkbox(&mut text.is_regex, "Regular expression");
         });
     }
-    open_windows(ui, fields, windows);
+    open_windows(ui, fields, windows, picking);
+    picked_title(ui, fields, picking);
     ui.horizontal(|ui| {
         let (field, entered) = line(ui, "Workspace:", &mut fields.workspace, NUMBER_WIDTH * 2.0);
         field.on_hover_text("A number, or `current`; empty for any");
@@ -126,7 +150,12 @@ fn matcher(ui: &mut Ui, fields: &mut MatcherFields, windows: &[OpenWindow], what
 }
 
 /// Draws the drop-down that fills the application id from an open window.
-fn open_windows(ui: &mut Ui, fields: &mut MatcherFields, windows: &[OpenWindow]) {
+fn open_windows(
+    ui: &mut Ui,
+    fields: &mut MatcherFields,
+    windows: &[OpenWindow],
+    picking: &mut Picking,
+) {
     ui.horizontal(|ui| {
         let label = ui.label("Take from:");
         ListItems::drop_down(
@@ -147,6 +176,31 @@ fn open_windows(ui: &mut Ui, fields: &mut MatcherFields, windows: &[OpenWindow])
             },
         )
         .labelled_by(label.id);
+        if picking.is_waiting {
+            ui.label("Click the window, or press Escape");
+        } else if ui
+            .button("Pick a window")
+            .on_hover_text("Click a window to take its application id")
+            .clicked()
+        {
+            picking.is_asked = true;
+        }
+    });
+}
+
+/// Draws the title of the window picked, with the button that matches it.
+fn picked_title(ui: &mut Ui, fields: &mut MatcherFields, picking: &Picking) {
+    let Some(window) = &picking.picked else {
+        return;
+    };
+    ui.horizontal(|ui| {
+        ui.weak(format!("Picked: {}", window.title));
+        if ui.button("Use title").clicked() {
+            fields.title = TextMatch {
+                text: window.title.clone(),
+                is_regex: false,
+            };
+        }
     });
 }
 

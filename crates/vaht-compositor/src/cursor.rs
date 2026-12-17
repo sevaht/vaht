@@ -64,6 +64,9 @@ pub(crate) struct Cursor {
     /// What vaht asks for over a part of a window's frame, which no client
     /// owns; it is shown in place of `status` while there is one.
     frame_icon: Option<CursorIcon>,
+    /// Whether a window is being picked, which shows a crosshair over
+    /// everything.
+    is_picking: bool,
     /// Where named cursors come from.
     theme: CursorTheme,
     /// Each named cursor picture, as the renderer takes it.
@@ -266,6 +269,7 @@ impl Cursor {
         Self {
             status: CursorImageStatus::default_named(),
             frame_icon: None,
+            is_picking: false,
             theme: CursorTheme::from_environment(),
             images: HashMap::new(),
             showing: None,
@@ -293,8 +297,16 @@ impl Cursor {
 
     /// Returns what shows: the frame's picture, else what the client asked for.
     fn shown(&self) -> CursorImageStatus {
+        if self.is_picking {
+            return CursorImageStatus::Named(CursorIcon::Crosshair);
+        }
         self.frame_icon
             .map_or_else(|| self.status.clone(), CursorImageStatus::Named)
+    }
+
+    /// Shows a crosshair over everything while `is_picking`.
+    pub(crate) const fn set_picking(&mut self, is_picking: bool) {
+        self.is_picking = is_picking;
     }
 
     /// Shows what a client asked for from now on.

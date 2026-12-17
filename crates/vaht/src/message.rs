@@ -257,26 +257,29 @@ fn readable(reply: &Reply) -> String {
         Reply::Bindings { tables, popups, .. } => binding_lines(&mut text, tables, popups),
         Reply::Rules { rules, .. } => rule_lines(&mut text, rules),
         Reply::Menus { .. } => menu_lines(&mut text, reply),
-        Reply::RuleSubject { app_id } => {
-            if let Some(app_id) = app_id {
-                writeln!(text, "{app_id}").expect("writing to a String cannot fail");
-            }
-        }
-        Reply::Chord { name } => {
-            if let Some(name) = name {
-                writeln!(text, "{name}").expect("writing to a String cannot fail");
-            }
-        }
-        Reply::Picked { choice } => {
-            if let Some(choice) = choice {
-                writeln!(text, "{choice}").expect("writing to a String cannot fail");
-            }
-        }
+        Reply::RuleSubject { app_id } => answer_line(&mut text, app_id.as_deref()),
+        Reply::Chord { name } => answer_line(&mut text, name.as_deref()),
+        Reply::PickedWindow { window } => answer_line(
+            &mut text,
+            window
+                .as_ref()
+                .map(|window| format!("{}\t{}", window.app_id, window.title))
+                .as_deref(),
+        ),
+        Reply::Picked { choice } => answer_line(&mut text, choice.as_deref()),
         Reply::Error { message } => {
             writeln!(text, "error: {message}").expect("writing to a String cannot fail");
         }
     }
     text
+}
+
+/// Appends `answer` as a line to `text`, if there is one: an answer that
+/// waited for the user is none when the user chose nothing.
+fn answer_line(text: &mut String, answer: Option<&str>) {
+    if let Some(answer) = answer {
+        writeln!(text, "{answer}").expect("writing to a String cannot fail");
+    }
 }
 
 /// Appends a line to `text` for each of `rules`: its number and the rule,

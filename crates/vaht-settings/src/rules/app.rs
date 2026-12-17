@@ -4,8 +4,9 @@
 use eframe::egui::{self, Ui};
 use serde_json::Value;
 use vaht_ipc::RuleEdit;
-use vaht_settings_model::rules::{RuleDraft, RulesModel};
+use vaht_settings_model::rules::{MatcherDraft, RuleDraft, RulesModel, TextMatch};
 
+use super::editor::Picking;
 use super::link::{Command, Link, OpenWindow, Update, VahtLink};
 use crate::editing::{BarAction, Status, actions_bar, confirm_restore};
 
@@ -71,6 +72,8 @@ pub struct RulesApp<L: Link> {
     is_changed: bool,
     /// Whether it is being asked whether to remove every rule.
     is_restoring: bool,
+    /// A window being picked by a click, for a rule's conditions.
+    picking: Picking,
     /// How things are with vaht.
     status: Status,
     /// What vaht could not use of its configuration files.
@@ -121,6 +124,7 @@ impl<L: Link> RulesApp<L> {
             editings: 0,
             is_changed: false,
             is_restoring: false,
+            picking: Picking::default(),
             status: Status::Loading,
             problems: Vec::new(),
         }
@@ -145,6 +149,7 @@ impl<L: Link> RulesApp<L> {
                 }
                 Update::Windows(windows) => self.windows = windows,
                 Update::Asked(app_id) => self.edit(RuleDraft::new(&app_id)),
+                Update::Picked(window) => self.take_picked(window),
                 Update::Edited => {
                     self.status = Status::Ready;
                     match self.pending.take() {
@@ -159,6 +164,7 @@ impl<L: Link> RulesApp<L> {
                     }
                 }
                 Update::Refused(message) => {
+                    self.picking.is_waiting = false;
                     if self.pending.take().is_some()
                         && let Some(editing) = &mut self.editing
                     {
@@ -187,9 +193,28 @@ impl<L: Link> RulesApp<L> {
         }
     }
 
+    /// Takes the window picked, if one was: its application is what the rule
+    /// matches, exactly.
+    fn take_picked(&mut self, window: Option<OpenWindow>) {
+        self.picking.is_waiting = false;
+        let Some(window) = window else {
+            return;
+        };
+        if let Some(editing) = &mut self.editing
+            && let MatcherDraft::Fields(fields) = &mut editing.draft.matcher
+        {
+            fields.app_id = TextMatch {
+                text: window.app_id.clone(),
+                is_regex: false,
+            };
+            self.picking.picked = Some(window);
+        }
+    }
+
     /// Opens the editor on `draft`.
     fn edit(&mut self, draft: RuleDraft) {
         self.pending = None;
+        self.picking = Picking::default();
         self.editings += 1;
         self.editing = Some(Editing {
             opened: draft.at.and_then(|at| self.model.rule(at).cloned()),
@@ -357,7 +382,18 @@ impl<L: Link> RulesApp<L> {
             None => "New rule".to_owned(),
         });
         let what = format!("rule {}", self.editings);
-        if super::editor::show(ui, &mut editing.draft, &self.windows, &what) {
+        let is_entered = super::editor::show(
+            ui,
+            &mut editing.draft,
+            &self.windows,
+            &mut self.picking,
+            &what,
+        );
+        if std::mem::take(&mut self.picking.is_asked) {
+            self.picking.is_waiting = true;
+            self.link.send(Command::Pick);
+        }
+        if is_entered {
             self.act(Asked::Apply);
         }
     }

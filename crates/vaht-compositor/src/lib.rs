@@ -91,6 +91,7 @@ mod touch;
 mod tray;
 mod wall_clock;
 mod window_manager;
+mod window_picking;
 mod workspace_pager;
 mod xwayland;
 

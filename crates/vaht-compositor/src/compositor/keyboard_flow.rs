@@ -74,6 +74,7 @@ impl Compositor {
             Some(Some(KeyPress::Binding(command))) => self.run_key_binding(keycode, command),
             Some(Some(KeyPress::Ambiguous(ambiguity))) => self.report_ambiguity(&ambiguity),
             Some(Some(KeyPress::Recorded(chord))) => self.end_chord_recording(Some(chord)),
+            Some(Some(KeyPress::EndPicking)) => self.end_window_picking(None),
             Some(Some(KeyPress::Menu(key))) => {
                 let snapshot = self.menus.snapshot();
                 let style = (&self.config.looks, &mut self.typesetter);
@@ -124,6 +125,15 @@ impl Compositor {
         {
             self.input.claim_release(keycode);
             return FilterResult::Intercept(Some(KeyPress::Recorded(chord)));
+        }
+        // A window being picked ends with any key, which goes no further.
+        if self.window_picking.is_some()
+            && state == KeyState::Pressed
+            && chord.is_some_and(|chord| !chord.is_modifier())
+            && !self.session_lock.is_locked()
+        {
+            self.input.claim_release(keycode);
+            return FilterResult::Intercept(Some(KeyPress::EndPicking));
         }
         // A window taking every key gets them, bound or not; a locked
         // session's keys are its locker's.

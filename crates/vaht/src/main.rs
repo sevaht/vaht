@@ -50,6 +50,7 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Rules { .. }
         | LiveCommand::Menus { .. }
         | LiveCommand::Windows
+        | LiveCommand::PickWindow
         | LiveCommand::Workspaces
         | LiveCommand::Outputs
         | LiveCommand::LogFilter { .. }

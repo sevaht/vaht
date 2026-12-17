@@ -223,6 +223,21 @@ impl Compositor {
         if state == ButtonState::Released && self.config_state.banner.release() {
             return;
         }
+        // A window being picked takes the click, and its release.
+        if state == ButtonState::Pressed && self.window_picking.is_some() {
+            let window = (!self.menus.covers(location))
+                .then(|| self.scene().target_at(location))
+                .flatten()
+                .as_ref()
+                .and_then(PointerTarget::window);
+            self.picking_button = Some(button);
+            self.end_window_picking(window);
+            return;
+        }
+        if state == ButtonState::Released && self.picking_button == Some(button) {
+            self.picking_button = None;
+            return;
+        }
         match state {
             ButtonState::Pressed if !pointer.is_grabbed() => {
                 if self.tooltip.hide() {

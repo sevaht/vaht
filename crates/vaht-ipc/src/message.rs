@@ -206,6 +206,14 @@ pub enum Request {
     /// The reply waits for the press, as [`Request::Pick`]'s does for the
     /// user. A program that may not run commands may not record.
     RecordChord {},
+    /// Takes the next click on a window, which goes no further, and answers
+    /// with the window's application and title ([`Reply::PickedWindow`]).
+    ///
+    /// The reply waits for the click, as [`Request::Pick`]'s does for the
+    /// user. Escape, a click on no window, the session locking or the asker
+    /// going away ends it with none. A program that may not run commands may
+    /// not pick.
+    PickWindow {},
     /// Writes every change made in place into its file, keeping the file's
     /// comments and layout, and answers `Done`.
     ConfigSave {},
@@ -642,6 +650,12 @@ pub enum Reply {
         /// The application id; none if no rule was asked for since.
         app_id: Option<String>,
     },
+    /// The window clicked, for [`Request::PickWindow`]: none if the pick
+    /// ended without one.
+    PickedWindow {
+        /// The window.
+        window: Option<PickedWindow>,
+    },
     /// The chord recorded, for [`Request::RecordChord`]: none if Escape was
     /// pressed, or the keyboard's focus moved on.
     Chord {
@@ -765,4 +779,13 @@ mod tests {
         assert!(serde_json::from_str::<Request>(r#"{"request":"dance"}"#).is_err());
         assert!(serde_json::from_str::<Request>(r#"{"request":"version","extra":1}"#).is_err());
     }
+}
+
+/// A window the user clicked to choose it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PickedWindow {
+    /// Its application id (an X11 window's class), which window rules match.
+    pub app_id: String,
+    /// Its title when clicked.
+    pub title: String,
 }

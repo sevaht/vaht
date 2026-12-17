@@ -89,7 +89,8 @@ impl Commander for IpcCommander {
             | Reply::Rules { .. }
             | Reply::Menus { .. }
             | Reply::RuleSubject { .. }
-            | Reply::Chord { .. }) => Err(CommandError::Unreachable(format!(
+            | Reply::Chord { .. }
+            | Reply::PickedWindow { .. }) => Err(CommandError::Unreachable(format!(
                 "vaht answered something else: {other:?}"
             ))),
         }

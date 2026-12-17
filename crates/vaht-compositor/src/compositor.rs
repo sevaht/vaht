@@ -131,6 +131,7 @@ use crate::window_manager::{
     Axes, ClientIcon, ClientRequest, Placement, Window, WindowDrag, WindowId, WindowManager,
     WorkspaceTarget,
 };
+use crate::window_picking::WindowPicking;
 use crate::workspace_pager::{WorkspaceFacts, WorkspaceRequest};
 use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
 use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
@@ -374,6 +375,11 @@ pub struct Compositor {
     pub(crate) pick: Option<Pick>,
     /// The program waiting for the next key chord, if one is.
     pub(crate) chord_recording: Option<ChordRecording>,
+    /// The program waiting for the next click on a window, if one is.
+    pub(crate) window_picking: Option<WindowPicking>,
+    /// The button of the click that picked a window, whose release is not
+    /// passed on either.
+    pub(crate) picking_button: Option<u32>,
     /// The application a window rule was asked for, until the Window rules
     /// window takes it.
     pub(crate) rule_subject: Option<String>,
@@ -454,6 +460,7 @@ impl Compositor {
         self.follow_input_emulation_question();
         self.follow_pick();
         self.follow_chord_recording();
+        self.follow_window_picking();
         self.settle();
         let before_clients = Instant::now();
         let mut roster = std::mem::take(&mut self.clients);
@@ -751,6 +758,8 @@ impl Compositor {
             ipc,
             pick: None,
             chord_recording: None,
+            window_picking: None,
+            picking_button: None,
             rule_subject: None,
             _signals: signals,
             gpu_waits: Vec::new(),

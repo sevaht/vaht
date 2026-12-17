@@ -39,6 +39,13 @@ impl IpcResponder for Compositor {
                 None => self.start_chord_recording(client.number),
             };
         }
+        if request == (Request::PickWindow {}) {
+            // It takes a click from whoever is under the pointer.
+            return match self.refuse_commands_from(client.peer) {
+                Some(refused) => Answer::Now(refused),
+                None => self.start_window_picking(client.number),
+            };
+        }
         Answer::Now(self.answer_now(request, client.peer))
     }
 }
@@ -526,11 +533,12 @@ impl Compositor {
                 self.change_config_for(peer, |compositor| compositor.revert_config(file))
             }
             // A connection subscribes itself; a pick and a chord come later.
-            Request::Subscribe { .. } | Request::Pick { .. } | Request::RecordChord {} => {
-                Reply::Error {
-                    message: "answered by the connection, or later".to_owned(),
-                }
-            }
+            Request::Subscribe { .. }
+            | Request::Pick { .. }
+            | Request::RecordChord {}
+            | Request::PickWindow {} => Reply::Error {
+                message: "answered by the connection, or later".to_owned(),
+            },
         }
     }
 }

@@ -42,8 +42,8 @@ pub use look::{Look, LookChoice, OutputLook};
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, Reply, Request, StyleOptionChoice, WallpaperPreview, WindowDescription,
-    WorkspaceDescription,
+    OutputDescription, PickedWindow, Reply, Request, StyleOptionChoice, WallpaperPreview,
+    WindowDescription, WorkspaceDescription,
 };
 pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,

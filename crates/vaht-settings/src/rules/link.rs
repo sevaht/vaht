@@ -19,6 +19,8 @@ pub enum Command {
     Revert,
     /// Apply what rules can to the windows already open.
     ApplyToOpen,
+    /// Wait for a click on a window, and say which it was.
+    Pick,
 }
 
 /// A window open now.
@@ -46,6 +48,8 @@ pub enum Update {
     Windows(Vec<OpenWindow>),
     /// A rule was asked for the windows of this application.
     Asked(String),
+    /// The window clicked to be picked; none if the pick ended without one.
+    Picked(Option<OpenWindow>),
     /// The edits were made.
     Edited,
     /// An edit, save or revert was refused, for this reason.
@@ -101,7 +105,7 @@ impl VahtLink {
     /// Carries out `command` and returns what the window should be told.
     fn serve(client: &mut vaht_ipc::Client, command: &Command) -> Vec<Update> {
         let request = match command {
-            Command::Reload => None,
+            Command::Reload | Command::Pick => None,
             Command::Look => {
                 return Self::look(client)
                     .unwrap_or_else(|message| vec![Update::Disconnected(message)]);
@@ -153,6 +157,18 @@ impl VahtLink {
             .collect())
     }
 
+    /// Makes the update of the reply to a pick.
+    fn picked(reply: Result<Reply, String>) -> Update {
+        match reply {
+            Ok(Reply::PickedWindow { window }) => Update::Picked(window.map(|window| OpenWindow {
+                app_id: window.app_id,
+                title: window.title,
+            })),
+            Ok(reply) => Update::Refused(refusal(&reply)),
+            Err(message) => Update::Refused(message),
+        }
+    }
+
     /// Reads the rules and the configuration's problems.
     fn read(client: &mut vaht_ipc::Client) -> Result<Update, String> {
         let reply = Self::ask(client, &Request::RulesRead {})?;
@@ -169,6 +185,11 @@ impl VahtLink {
 
 impl Link for VahtLink {
     fn send(&self, command: Command) {
+        if command == Command::Pick {
+            self.0
+                .wait_for(Request::PickWindow {}, Self::picked, Update::Picked(None));
+            return;
+        }
         self.0.send(command);
     }
 

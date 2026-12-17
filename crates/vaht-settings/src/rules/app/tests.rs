@@ -174,3 +174,47 @@ fn save_waits_for_a_change_and_removing_every_rule_asks() {
     click(&mut harness, "Save");
     assert!(link.sent.borrow().contains(&Command::Save));
 }
+
+#[test]
+fn a_window_picked_by_a_click_fills_the_application_and_offers_its_title() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Add rule");
+    click(&mut harness, "Pick a window");
+    assert!(link.sent.borrow().contains(&Command::Pick));
+    harness.get_by_label("Click the window, or press Escape");
+    assert!(harness.query_by_label("Pick a window").is_none());
+    link.tell(Update::Picked(Some(OpenWindow {
+        app_id: "mpv".to_owned(),
+        title: "a film".to_owned(),
+    })));
+    harness.run();
+    harness.get_by_label("Picked: a film");
+    assert!(
+        harness
+            .query_by_label("Click the window, or press Escape")
+            .is_none()
+    );
+    click(&mut harness, "Use title");
+    click(&mut harness, "Sticky");
+    click(&mut harness, "Apply");
+    assert_eq!(
+        link.edits(),
+        [RuleEdit::Insert {
+            at: None,
+            rule: json!({ "match": { "app_id": "mpv", "title": "a film" }, "sticky": true }),
+        }]
+    );
+}
+
+#[test]
+fn a_pick_that_ends_with_no_window_changes_nothing() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Add rule");
+    click(&mut harness, "Pick a window");
+    link.tell(Update::Picked(None));
+    harness.run();
+    harness.get_by_label("Pick a window");
+    assert!(harness.query_by_label_contains("Picked:").is_none());
+}

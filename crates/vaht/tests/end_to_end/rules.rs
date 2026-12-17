@@ -4,12 +4,13 @@
 //! in the order they open.
 
 use std::path::Path;
+use std::time::Duration;
 
 use crate::common::EXECUTABLE;
 use serde_json::json;
 use vaht_ipc::{Client, ConfigState, Reply, Request, RuleEdit};
 use vaht_test_support::{
-    BUILT_IN_METRICS, HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, keys,
+    BUILT_IN_METRICS, BUTTON_LEFT, HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 
 /// Starts vaht with `rules` as its `rules.toml`, and a client.
@@ -157,4 +158,97 @@ fn reapplying_rules_gives_open_windows_the_traits_the_rules_now_say() {
         None,
         "now on every workspace"
     );
+}
+
+/// Asks vaht to pick a window, on another thread; the reply comes through
+/// the receiver.
+fn pick_window(
+    vaht: &HeadlessVaht,
+) -> (
+    std::thread::JoinHandle<()>,
+    std::sync::mpsc::Receiver<Reply>,
+) {
+    let socket = vaht.ipc_socket();
+    let (reply, replies) = std::sync::mpsc::channel();
+    let asking = std::thread::spawn(move || {
+        let picked = Client::connect(&socket)
+            .expect("connects")
+            .request(&Request::PickWindow {})
+            .expect("a reply");
+        reply.send(picked).expect("the test still waits");
+    });
+    (asking, replies)
+}
+
+#[test]
+fn a_window_is_picked_by_a_click_that_does_not_reach_it() {
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[]);
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(2);
+    let content = client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the windows are on screen");
+    let (asking, replies) = pick_window(&vaht);
+    vaht.wait_for_logged("picking a window by a click", 1);
+    // The corner only the older window shows.
+    client.click(content.left + 2, content.top + 2, BUTTON_LEFT);
+    let Ok(Reply::PickedWindow {
+        window: Some(window),
+    }) = replies.recv_timeout(Duration::from_secs(10))
+    else {
+        panic!("no window was picked");
+    };
+    assert_eq!(window.app_id, "vaht.test");
+    asking.join().expect("picked");
+    let Reply::Windows { windows } = ask_of(&vaht, &Request::Windows {}) else {
+        panic!("not the windows");
+    };
+    assert!(
+        windows[0].is_focused && !windows[1].is_focused,
+        "the click picked the window and focused nothing: {windows:?}"
+    );
+    // Not picking any more: the same click reaches the window.
+    client.click(content.left + 2, content.top + 2, BUTTON_LEFT);
+    let Reply::Windows { windows } = ask_of(&vaht, &Request::Windows {}) else {
+        panic!("not the windows");
+    };
+    assert!(
+        windows
+            .iter()
+            .any(|window| window.id == 1 && window.is_focused),
+        "{windows:?}"
+    );
+}
+
+#[test]
+fn picking_a_window_ends_with_none_on_escape_or_a_click_on_no_window() {
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[]);
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let (asking, replies) = pick_window(&vaht);
+    vaht.wait_for_logged("picking a window by a click", 1);
+    client.press_key(keys::ESCAPE);
+    assert_eq!(
+        replies.recv_timeout(Duration::from_secs(10)),
+        Ok(Reply::PickedWindow { window: None })
+    );
+    asking.join().expect("answered");
+    let (asking, replies) = pick_window(&vaht);
+    vaht.wait_for_logged("picking a window by a click", 2);
+    let screen = client.screenshot();
+    client.click(screen.width() - 5, screen.height() / 2, BUTTON_LEFT);
+    assert_eq!(
+        replies.recv_timeout(Duration::from_secs(10)),
+        Ok(Reply::PickedWindow { window: None })
+    );
+    asking.join().expect("answered");
+}
+
+/// Sends `request` to `vaht` and returns the reply.
+fn ask_of(vaht: &HeadlessVaht, request: &Request) -> Reply {
+    Client::connect(&vaht.ipc_socket())
+        .expect("connects")
+        .request(request)
+        .expect("a reply")
 }

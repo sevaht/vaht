@@ -104,7 +104,8 @@ impl Client {
             | Reply::Rules { .. }
             | Reply::Menus { .. }
             | Reply::RuleSubject { .. }
-            | Reply::Chord { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
+            | Reply::Chord { .. }
+            | Reply::PickedWindow { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
         }
     }
 

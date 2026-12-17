@@ -228,6 +228,9 @@ pub enum LiveCommand {
     /// Lists the windows, topmost first: id, workspace (`*` for every
     /// one), state, application id and title.
     Windows,
+    /// Waits for a click on a window, and prints its application id and title,
+    /// tab separated. Escape, or a click elsewhere, prints nothing.
+    PickWindow,
     /// Lists the workspaces, the shown one marked `*`.
     Workspaces,
     /// Lists the outputs, the primary one marked `*` and those off `-`,
@@ -798,6 +801,7 @@ impl LiveCommand {
             Self::Rules { command } => command.to_request(),
             Self::Menus { command } => command.to_request(),
             Self::Windows => vaht_ipc::Request::Windows {},
+            Self::PickWindow => vaht_ipc::Request::PickWindow {},
             Self::Workspaces => vaht_ipc::Request::Workspaces {},
             Self::Outputs => vaht_ipc::Request::Outputs {},
             Self::Subscribe { events } => vaht_ipc::Request::Subscribe {

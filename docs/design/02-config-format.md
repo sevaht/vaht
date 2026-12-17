@@ -2095,6 +2095,14 @@ ask the running vaht and the dialogs use too.
   `bindings-edit`. `vaht bindings record` (`record-chord`) takes the next
   chord pressed, whatever it is bound to, and prints its name. Escape alone,
   or the keyboard's focus moving on, ends it with none.
+- **`vaht pick-window`** (`pick-window`) waits for a click on a window and
+  prints its application id (an X11 window's class) and title, tab separated.
+  Until then the pointer is a crosshair; the click goes no further, nor does
+  its release. Any key, a click on no window, the session locking or the asker
+  going away ends it with none. One runs at a time, and a program that may not
+  run commands may not pick. The Window rules window's "Pick a window" button
+  uses it: the application id is filled in as an exact match, and the title is
+  offered beside it with "Use title".
 - **Two settings windows, divided by scope.** The **Global settings** window
   (`vaht-settings`) holds the settings that have one value for the whole
   session. The **Output settings** window (`vaht-outputs`) holds what can
@@ -2119,8 +2127,8 @@ ask the running vaht and the dialogs use too.
 - **The Window rules window** (`vaht-rules`, the `rule-settings` action,
   "Window Rules..." in vaht's menu) lists the rules in order, each as which
   windows and what happens to them, beside the fields of the one picked: the
-  matcher (taken from an open window if wanted) and every rule key, each with
-  what it does. Alt+Up and Alt+Down move a rule. "Window Rules..." in a
+  matcher (taken from an open window, or by "Pick a window" and a click on
+  one, if wanted) and every rule key, each with what it does. Alt+Up and Alt+Down move a rule. "Window Rules..." in a
   window's menu (`add-window-rule`) starts a new rule for its application.
   It is a client of `vaht rules`' requests; vaht checks every change.
 - **The Menus window** (`vaht-menus`, the `menu-settings` action, "Menus..."
