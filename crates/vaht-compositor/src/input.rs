@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use smithay::backend::input::{
     Axis, AxisSource, Event as _, InputBackend, KeyState, PointerAxisEvent as _,
 };
-use smithay::input::keyboard::{FilterResult, Keycode};
+use smithay::input::keyboard::{FilterResult, Keycode, Keysym};
 use smithay::input::pointer::AxisFrame;
 
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -28,6 +28,7 @@ use crate::event_source::{RepeatingTimer, Timer};
 use crate::execution::ExecutionContext;
 use crate::key_chain::{ChordOutcome, KeyChain};
 use crate::menu::MenuKey;
+use crate::modifier_tap::ModifierTap;
 use crate::scene::{PointerTarget, WindowTarget};
 use crate::taskbar::TaskbarHit;
 use crate::touch::TouchRoutes;
@@ -249,6 +250,11 @@ pub(crate) struct Input {
     auto_raise: Option<Timer<Compositor>>,
     /// The key chain pressed so far, and the key mode.
     key_chain: KeyChain,
+    /// The keys down, and the modifier among them that may yet be a tap.
+    modifier_tap: ModifierTap,
+    /// The command of the modifier tapped by the key event just handled,
+    /// for the caller to run once the keyboard is done with it.
+    tapped: Option<Command>,
     /// The touch points down, and where each goes.
     pub(crate) touch: TouchRoutes,
     /// Whether a stylus's tip is down on vaht's own parts, standing in for
@@ -270,6 +276,43 @@ impl Input {
     /// Follows `bindings` read again.
     pub(crate) fn bindings_changed(&mut self, bindings: &Bindings) {
         self.key_chain.bindings_changed(bindings);
+    }
+
+    /// Follows a key event: `keysym` is the key `keycode`, pressed or let go
+    /// as `state`. A modifier let go that was pressed on its own, while
+    /// `may_run` and in the default key mode with no chain begun, is a tap
+    /// of what `bindings` binds it to, which [`Self::take_tapped`] returns.
+    pub(crate) fn follow_modifier_tap(
+        &mut self,
+        keycode: Keycode,
+        state: KeyState,
+        keysym: Keysym,
+        (may_run, bindings): (bool, &Bindings),
+    ) {
+        match state {
+            KeyState::Pressed => self
+                .modifier_tap
+                .press(keycode, ModifierTap::modifier_of(keysym)),
+            KeyState::Released => {
+                let tapped = self.modifier_tap.release(keycode);
+                if may_run && self.key_chain.mode().is_none() && !self.key_chain.is_waiting() {
+                    self.tapped = tapped
+                        .and_then(|modifier| bindings.modifier_tap(modifier))
+                        .cloned();
+                }
+            }
+        }
+    }
+
+    /// Makes a modifier held through a mouse button, the wheel or a touch
+    /// no tap.
+    pub(crate) fn interrupt_modifier_tap(&mut self) {
+        self.modifier_tap.interrupt();
+    }
+
+    /// Takes the command of the modifier the last key event tapped.
+    pub(crate) const fn take_tapped(&mut self) -> Option<Command> {
+        self.tapped.take()
     }
 
     /// Takes the release of `keycode` from clients, as its press was vaht's

@@ -122,6 +122,12 @@ impl KeyChain {
         }
     }
 
+    /// Returns whether chords have been pressed toward a chain, which waits
+    /// for the next.
+    pub(crate) const fn is_waiting(&self) -> bool {
+        !self.pressed.is_empty()
+    }
+
     /// Returns the key mode that is on, if not `[keys]`'s.
     pub(crate) const fn switch(&self) -> Option<&KeyModeSwitch> {
         self.mode.as_ref()

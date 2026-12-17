@@ -812,6 +812,12 @@ fn start_with_button(edge: &str, marker: &Path) -> (HeadlessVaht, TestClient) {
 /// Starts vaht with F1 bound to `click-button root-menu`, and vaht's own
 /// root menu button on the taskbar along the bottom if `is_shown`.
 fn start_with_root_menu_key(is_shown: bool) -> (HeadlessVaht, TestClient) {
+    start_with_bindings(is_shown, "[keys]\nF1 = \"click-button root-menu\"\n")
+}
+
+/// Starts vaht with `bindings`, and vaht's own root menu button on the
+/// taskbar along the bottom if `is_shown`.
+fn start_with_bindings(is_shown: bool, bindings: &str) -> (HeadlessVaht, TestClient) {
     let style = format!(
         "{STYLE}[taskbar.text-button]\ntexture = {{ solid = \"#ffff00\" }}\n\
          text_color = \"#ffff00\"\npadding = [0, 20, 0, 20]\n\
@@ -832,7 +838,7 @@ fn start_with_root_menu_key(is_shown: bool) -> (HeadlessVaht, TestClient) {
             ("settings.toml", &settings),
             ("styles/test.toml", &style),
             ("menus.toml", menus),
-            ("bindings.toml", "[keys]\nF1 = \"click-button root-menu\"\n"),
+            ("bindings.toml", bindings),
         ],
     );
     let client = TestClient::connect(vaht.socket());
@@ -868,6 +874,67 @@ fn click_button_with_the_button_on_no_taskbar_opens_the_menu_at_the_pointer() {
     let open = client.screenshot();
     let (left, top, ..) = changed_off_the_taskbar(&closed, &open, "bottom").expect("a menu opened");
     assert_eq!((left, top), (300, 200), "its corner is at the pointer");
+}
+
+/// Presses `key` and lets go of it, with nothing between.
+fn tap(client: &mut TestClient, key: u32) {
+    client.press_key(key);
+    client.release_key(key);
+}
+
+#[test]
+fn tapping_super_opens_the_menu_at_the_button_and_tapping_again_closes_it() {
+    let (_vaht, mut client) =
+        start_with_bindings(true, "[modifiers]\nSuper = \"click-button root-menu\"\n");
+    let closed = client.screenshot();
+    let row = closed.height() - HEIGHT / 2;
+    tap(&mut client, vaht_test_support::keys::LEFT_SUPER);
+    let open = client.screenshot();
+    let (left, ..) = changed_off_the_taskbar(&closed, &open, "bottom").expect("a menu opened");
+    assert_eq!(left, 0, "level with the button's left side");
+    assert_eq!(open.rgb(5, row), BUTTON_PRESSED, "the button is pressed");
+    tap(&mut client, vaht_test_support::keys::LEFT_SUPER);
+    let again = client.screenshot();
+    assert_eq!(changed_off_the_taskbar(&closed, &again, "bottom"), None);
+    assert_eq!(again.rgb(5, row), BUTTON_FACE, "and let go");
+}
+
+#[test]
+fn tapping_super_with_the_root_menu_opens_it_at_the_pointer() {
+    let (_vaht, mut client) = start_with_bindings(false, "[modifiers]\nSuper = \"root-menu\"\n");
+    client.move_pointer_to(300, 200);
+    let closed = client.screenshot();
+    tap(&mut client, vaht_test_support::keys::LEFT_SUPER);
+    let open = client.screenshot();
+    let (left, top, ..) = changed_off_the_taskbar(&closed, &open, "bottom").expect("a menu opened");
+    assert_eq!((left, top), (300, 200), "its corner is at the pointer");
+}
+
+#[test]
+fn super_used_as_a_modifier_or_with_the_mouse_is_no_tap() {
+    let (_vaht, mut client) = start_with_bindings(
+        false,
+        "[keys]\n\"Super+T\" = \"exec true\"\n[modifiers]\nSuper = \"root-menu\"\n",
+    );
+    client.move_pointer_to(300, 200);
+    let closed = client.screenshot();
+    client.press_key(vaht_test_support::keys::LEFT_SUPER);
+    client.press_key(vaht_test_support::keys::LETTER_T);
+    client.release_key(vaht_test_support::keys::LETTER_T);
+    client.release_key(vaht_test_support::keys::LEFT_SUPER);
+    let after_chord = client.screenshot();
+    assert_eq!(
+        changed_off_the_taskbar(&closed, &after_chord, "bottom"),
+        None
+    );
+    client.press_key(vaht_test_support::keys::LEFT_SUPER);
+    client.scroll(300, 200, 1);
+    client.release_key(vaht_test_support::keys::LEFT_SUPER);
+    let after_wheel = client.screenshot();
+    assert_eq!(
+        changed_off_the_taskbar(&closed, &after_wheel, "bottom"),
+        None
+    );
 }
 
 /// Returns the pixels that differ between `before` and `after` anywhere but

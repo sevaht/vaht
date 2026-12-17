@@ -214,6 +214,9 @@ impl Compositor {
             .expect("the seat gets a pointer at startup");
         let serial = SERIAL_COUNTER.next_serial();
         let location = pointer.current_location();
+        if state == ButtonState::Pressed {
+            self.input.interrupt_modifier_tap();
+        }
         // The notice is vaht's own: a click on it hides it, and goes no
         // further, nor does that click's release.
         if state == ButtonState::Pressed && self.config_state.banner.press(location) {
@@ -420,6 +423,7 @@ impl Compositor {
     /// there.
     pub(crate) fn handle_pointer_axis<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
         let steps = event.amount_v120(Axis::Vertical);
+        self.input.interrupt_modifier_tap();
         // A wheel that reports part of a notch at a time makes a notch of
         // them: a binding runs once for it.
         let notches = steps.map_or(0, |steps| {

@@ -49,7 +49,10 @@ impl BindingDraft {
         // A mouse trigger starts as what its boxes show.
         let trigger = match table {
             BindingTable::Mouse(_) => MouseChord::default().to_string(),
-            BindingTable::Keys | BindingTable::KeyMode(_) | BindingTable::Switches => String::new(),
+            BindingTable::Keys
+            | BindingTable::KeyMode(_)
+            | BindingTable::Switches
+            | BindingTable::Modifiers => String::new(),
         };
         Self {
             table,
@@ -117,10 +120,10 @@ impl BindingDraft {
         matches!(self.table, BindingTable::Mouse(_))
     }
 
-    /// Returns whether it is a switch's, whose trigger is fixed.
+    /// Returns whether its trigger is fixed: a switch's or a modifier's.
     #[must_use]
-    pub const fn is_switch(&self) -> bool {
-        matches!(self.table, BindingTable::Switches)
+    pub const fn has_fixed_trigger(&self) -> bool {
+        matches!(self.table, BindingTable::Switches | BindingTable::Modifiers)
     }
 
     /// Returns the edits that make the binding so, in a table whose triggers

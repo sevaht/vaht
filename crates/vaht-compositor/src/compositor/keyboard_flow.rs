@@ -88,6 +88,9 @@ impl Compositor {
             }
             Some(None) | None => {}
         }
+        if let Some(command) = self.input.take_tapped() {
+            self.run_key_binding(keycode, command);
+        }
         self.sync_key_mode_popup(false);
     }
 
@@ -113,9 +116,19 @@ impl Compositor {
             self.input.claim_release(keycode);
             return FilterResult::Intercept(Some(KeyPress::SwitchTerminal(terminal)));
         }
-        let chord = keysym
-            .raw_latin_sym_or_raw_current_sym()
-            .map(|key| KeyChord::new(held, key));
+        let raw = keysym.raw_latin_sym_or_raw_current_sym();
+        if let Some(raw) = raw {
+            // A tap of a modifier waits for its release to run; it is
+            // followed through the keys a menu or an inhibiting window
+            // takes, so a tap that closes a menu is seen.
+            let may_run = !self.are_shortcuts_inhibited()
+                && !self.session_lock.is_locked()
+                && self.chord_recording.is_none()
+                && self.window_picking.is_none();
+            self.input
+                .follow_modifier_tap(keycode, state, raw, (may_run, &self.config.bindings));
+        }
+        let chord = raw.map(|key| KeyChord::new(held, key));
         // A chord being recorded is told, whatever it would have done. The
         // modifiers pressed for it go where they would.
         if self.chord_recording.is_some()

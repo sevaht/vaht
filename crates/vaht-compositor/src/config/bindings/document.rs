@@ -40,7 +40,7 @@ impl BindingsDocument {
     }
 
     /// Returns every table: `[keys]`, the key modes by name, each mouse
-    /// context, then `[switches]`, with its bindings in the file's order.
+    /// context, then `[switches]` and `[modifiers]`, with its bindings in the file's order.
     pub(super) fn tables(&self) -> Result<Vec<BindingList>, String> {
         let values = self.values()?;
         let mut modes: Vec<String> = self
@@ -52,7 +52,7 @@ impl BindingsDocument {
         std::iter::once(BindingTable::Keys)
             .chain(modes.into_iter().map(BindingTable::KeyMode))
             .chain(MouseContext::ALL.map(BindingTable::Mouse))
-            .chain([BindingTable::Switches])
+            .chain([BindingTable::Switches, BindingTable::Modifiers])
             .map(|table| self.list(table, &values))
             .collect()
     }
@@ -80,6 +80,10 @@ impl BindingsDocument {
                 table: BindingTable::Switches,
                 ..
             } => Err("a switch cannot be another: remove its command".to_owned()),
+            BindingEdit::Rename {
+                table: BindingTable::Modifiers,
+                ..
+            } => Err("a modifier cannot be another: remove its command".to_owned()),
             BindingEdit::Rename { table, from, to } => {
                 let bindings = self
                     .headed_table_mut(&table.path())
@@ -524,7 +528,7 @@ mod tests {
             .expect("TOML")
             .tables()
             .expect("listed");
-        assert_eq!(tables.len(), 3 + MouseContext::ALL.len());
+        assert_eq!(tables.len(), 4 + MouseContext::ALL.len());
         let triggers: Vec<&str> = tables[0]
             .bindings
             .iter()

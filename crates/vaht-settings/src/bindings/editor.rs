@@ -67,7 +67,7 @@ impl Editor {
     /// a table whose triggers are `bound`.
     pub(super) fn show(&mut self, ui: &mut Ui, bound: &[&str], link: &impl Link) -> Option<Asked> {
         let title = match &self.draft.original {
-            Some(trigger) if self.draft.is_switch() => {
+            Some(trigger) if self.draft.has_fixed_trigger() => {
                 trigger_name(&self.draft.table, trigger).to_owned()
             }
             Some(_) => format!("Change a binding: {}", heading(&self.draft.table)),
@@ -75,7 +75,7 @@ impl Editor {
         };
         ui.strong(title);
         // Enter in a one-line field applies, as in a form.
-        let mut is_entered = !self.draft.is_switch() && self.triggers(ui, link);
+        let mut is_entered = !self.draft.has_fixed_trigger() && self.triggers(ui, link);
         is_entered |= self.command(ui, link);
         is_entered |= self.popup_label(ui);
         let mut asked = None;
@@ -90,11 +90,11 @@ impl Editor {
                 asked = Some(Asked::Cancel);
             }
             if let Some(original) = &self.draft.original {
-                let is_switch = self.draft.is_switch();
-                if !is_switch && ui.button("Duplicate").clicked() {
+                let has_fixed_trigger = self.draft.has_fixed_trigger();
+                if !has_fixed_trigger && ui.button("Duplicate").clicked() {
                     asked = Some(Asked::Duplicate);
                 }
-                let remove = if is_switch {
+                let remove = if has_fixed_trigger {
                     "Do nothing"
                 } else {
                     "Remove binding"
@@ -244,12 +244,12 @@ impl Editor {
     fn command(&mut self, ui: &mut Ui, link: &impl Link) -> bool {
         let fields = CommandFields {
             name: "Do",
-            can_repeat: !self.draft.is_mouse() && !self.draft.is_switch(),
+            can_repeat: !self.draft.is_mouse() && !self.draft.has_fixed_trigger(),
             // Without trigger fields, the first command's starts with the focus.
             start: None,
         };
         // Held apart from the draft, which the field edits.
-        let start = self.draft.is_switch().then(|| self.what());
+        let start = self.draft.has_fixed_trigger().then(|| self.what());
         let fields = CommandFields {
             start: start.as_deref(),
             ..fields

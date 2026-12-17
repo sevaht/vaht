@@ -13,7 +13,9 @@ mod templates;
 
 use std::collections::BTreeMap;
 
-use vaht_ipc::{Binding, BindingList, BindingTable, KeyModePopup, MouseContext, SwitchFlip};
+use vaht_ipc::{
+    Binding, BindingList, BindingTable, KeyModePopup, ModifierKey, MouseContext, SwitchFlip,
+};
 
 pub use command::{CommandDraft, Repeat};
 pub use draft::{BindingDraft, DraftProblem};
@@ -34,11 +36,19 @@ pub enum Tab {
     Mouse,
     /// `[switches]`: the lid and tablet mode.
     Switches,
+    /// `[modifiers]`: a modifier pressed and let go on its own.
+    Modifiers,
 }
 
 impl Tab {
     /// Every tab, in the order shown.
-    pub const ALL: [Self; 4] = [Self::Keys, Self::Modes, Self::Mouse, Self::Switches];
+    pub const ALL: [Self; 5] = [
+        Self::Keys,
+        Self::Modes,
+        Self::Mouse,
+        Self::Switches,
+        Self::Modifiers,
+    ];
 
     /// Returns what the tab says.
     #[must_use]
@@ -48,6 +58,7 @@ impl Tab {
             Self::Modes => "Key modes",
             Self::Mouse => "Mouse",
             Self::Switches => "Switches",
+            Self::Modifiers => "Modifiers",
         }
     }
 
@@ -66,6 +77,7 @@ impl Tab {
                 | (Self::Modes, BindingTable::KeyMode(_))
                 | (Self::Mouse, BindingTable::Mouse(_))
                 | (Self::Switches, BindingTable::Switches)
+                | (Self::Modifiers, BindingTable::Modifiers)
         )
     }
 }
@@ -103,27 +115,30 @@ pub struct BindingsModel {
 }
 
 impl BindingsModel {
-    /// Takes the tables and popups vaht said. Every switch is listed, one
-    /// that does nothing with a `null` command.
+    /// Takes the tables and popups vaht said. Every switch and modifier is
+    /// listed, one that does nothing with a `null` command.
     pub fn read(&mut self, tables: Vec<BindingList>, popups: BTreeMap<String, KeyModePopup>) {
         self.tables = tables;
         self.popups = popups;
         for list in &mut self.tables {
-            if list.table != BindingTable::Switches {
-                continue;
-            }
-            list.bindings = SwitchFlip::ALL
-                .map(|flip| {
+            let names: Vec<&str> = match list.table {
+                BindingTable::Switches => SwitchFlip::ALL.map(SwitchFlip::name).into(),
+                BindingTable::Modifiers => ModifierKey::ALL.map(ModifierKey::name).into(),
+                BindingTable::Keys | BindingTable::KeyMode(_) | BindingTable::Mouse(_) => continue,
+            };
+            list.bindings = names
+                .into_iter()
+                .map(|name| {
                     list.bindings
                         .iter()
-                        .find(|binding| binding.trigger == flip.name())
+                        .find(|binding| binding.trigger == name)
                         .cloned()
                         .unwrap_or_else(|| Binding {
-                            trigger: flip.name().to_owned(),
+                            trigger: name.to_owned(),
                             command: serde_json::Value::Null,
                         })
                 })
-                .into();
+                .collect();
         }
     }
 
@@ -188,7 +203,10 @@ impl BindingsModel {
                 let popup = self.popup(mode);
                 draft.with_popup(popup)
             }
-            BindingTable::Keys | BindingTable::Mouse(_) | BindingTable::Switches => draft,
+            BindingTable::Keys
+            | BindingTable::Mouse(_)
+            | BindingTable::Switches
+            | BindingTable::Modifiers => draft,
         }
     }
 
@@ -199,7 +217,10 @@ impl BindingsModel {
             .iter()
             .filter_map(|list| match &list.table {
                 BindingTable::KeyMode(mode) => Some(mode.as_str()),
-                BindingTable::Keys | BindingTable::Mouse(_) | BindingTable::Switches => None,
+                BindingTable::Keys
+                | BindingTable::Mouse(_)
+                | BindingTable::Switches
+                | BindingTable::Modifiers => None,
             })
             .collect()
     }
@@ -221,16 +242,31 @@ pub fn heading(table: &BindingTable) -> String {
         BindingTable::KeyMode(mode) => format!("Key mode: {mode}"),
         BindingTable::Mouse(context) => explanation(*context).0.to_owned(),
         BindingTable::Switches => "Switches".to_owned(),
+        BindingTable::Modifiers => "Modifiers".to_owned(),
     }
 }
 
 /// Returns what a list calls `trigger`, of `table`: for a switch, what
-/// flips it.
+/// flips it, and for a modifier, that it is pressed alone.
 #[must_use]
 pub fn trigger_name<'trigger>(table: &BindingTable, trigger: &'trigger str) -> &'trigger str {
-    if *table != BindingTable::Switches {
-        return trigger;
+    match table {
+        BindingTable::Switches => switch_name(trigger),
+        BindingTable::Modifiers => ModifierKey::ALL
+            .into_iter()
+            .find(|key| key.name() == trigger)
+            .map_or(trigger, |key| match key {
+                ModifierKey::Super => "Super on its own",
+                ModifierKey::Alt => "Alt on its own",
+                ModifierKey::Ctrl => "Ctrl on its own",
+                ModifierKey::Shift => "Shift on its own",
+            }),
+        BindingTable::Keys | BindingTable::KeyMode(_) | BindingTable::Mouse(_) => trigger,
     }
+}
+
+/// Returns what a list calls the switch `trigger`: what flips it.
+fn switch_name(trigger: &str) -> &str {
     SwitchFlip::ALL
         .into_iter()
         .find(|flip| flip.name() == trigger)

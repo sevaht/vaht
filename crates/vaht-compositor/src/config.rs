@@ -43,7 +43,7 @@ use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
     Ambiguity, BindingChanges, Bindings, ButtonLookup, ChordPattern, KeyChord, KeyLookup,
-    Modifiers, MouseButton, PopupView, SwitchKind, contexts_under,
+    ModifierKey, Modifiers, MouseButton, PopupView, SwitchKind, contexts_under,
 };
 pub use self::command::ACTION_NAMES;
 pub(crate) use self::command::StyleAssignment;

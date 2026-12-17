@@ -270,7 +270,7 @@ pub enum LiveCommand {
 
 /// What `vaht bindings` does.
 ///
-/// A table is `keys`, `key_modes.<mode>`, `mouse.<context>` or `switches`. Changes are
+/// A table is `keys`, `key_modes.<mode>`, `mouse.<context>`, `switches` or `modifiers`. Changes are
 /// made in place: `vaht config save` writes them, `vaht config revert
 /// bindings` drops them.
 #[derive(Debug, Clone, clap::Subcommand)]

@@ -14,7 +14,16 @@
 //!
 //! [switches]
 //! lid-close = "exec swaylock"
+//!
+//! [modifiers]
+//! Super = "click-button root-menu"
 //! ```
+//!
+//! A modifier in `[modifiers]` (Super, Alt, Ctrl or Shift, either key of the
+//! pair) runs its command when it is pressed and let go on its own, as the
+//! Windows key opens the start menu: another key or a mouse button pressed
+//! while it is down makes it a modifier of that, and it runs nothing
+//! ([`crate::modifier_tap`]).
 //!
 //! A key chord is modifiers joined by `+`, then an xkb key name; a chain
 //! is chords separated by spaces ([`key_table`]). A mouse
@@ -37,8 +46,8 @@ use std::fmt;
 use serde::de::{self, Deserializer};
 use smithay::input::keyboard::ModifiersState;
 use smithay::input::keyboard::{Keysym, xkb};
-pub(crate) use vaht_ipc::SwitchFlip;
 use vaht_ipc::{KeyModePopup, MouseContext};
+pub(crate) use vaht_ipc::{ModifierKey, SwitchFlip};
 
 use super::command::{Command, KeyModeSwitch};
 
@@ -71,6 +80,10 @@ pub(crate) struct Bindings {
     /// What a laptop's lid or a convertible's tablet mode flipping does.
     #[serde(default)]
     switches: HashMap<SwitchFlip, Command>,
+    /// What a modifier pressed and let go on its own does, in the default
+    /// key mode.
+    #[serde(default)]
+    modifiers: HashMap<ModifierKey, Command>,
 }
 
 /// Which switch flipped.
@@ -96,13 +109,19 @@ impl SwitchKind {
 }
 
 impl Bindings {
-    /// Returns every command bound: keys', the mouse's and switches'.
+    /// Returns every command bound: keys', the mouse's, switches' and modifiers'.
     pub(crate) fn commands(&self) -> impl Iterator<Item = &Command> {
         self.keys
             .commands()
             .chain(self.key_modes.values().flat_map(KeyTable::commands))
             .chain(self.mouse.commands())
             .chain(self.switches.values())
+            .chain(self.modifiers.values())
+    }
+
+    /// Returns what `key`, pressed and let go on its own, is bound to.
+    pub(crate) fn modifier_tap(&self, key: ModifierKey) -> Option<&Command> {
+        self.modifiers.get(&key)
     }
 
     /// Returns what `flip` is bound to.
@@ -437,6 +456,24 @@ mod tests {
     use super::*;
     use crate::scene::WindowTarget;
     use crate::window_manager::FramePart;
+
+    #[test]
+    fn a_modifier_tapped_on_its_own_runs_its_binding() {
+        let bindings: Bindings =
+            toml::from_str("[modifiers]\nSuper = \"click-button root-menu\"\n").expect("valid");
+        assert!(bindings.modifier_tap(ModifierKey::Super).is_some());
+        assert!(bindings.modifier_tap(ModifierKey::Alt).is_none());
+        assert_eq!(bindings.commands().count(), 1);
+    }
+
+    #[rstest]
+    #[case::a_chord("\"Super+T\"")]
+    #[case::an_ordinary_key("T")]
+    #[case::the_sides_of_a_key("Super_L")]
+    fn only_a_bare_modifier_can_be_tapped(#[case] key: &str) {
+        let result = toml::from_str::<Bindings>(&format!("[modifiers]\n{key} = \"exit\"\n"));
+        assert!(result.is_err(), "{key}");
+    }
 
     #[test]
     fn a_switch_flipping_runs_its_binding() {

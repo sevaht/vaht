@@ -21,6 +21,13 @@
 # Middle, Right, Back, Forward, ScrollUp and ScrollDown; "Double+" binds a
 # double click, "Drag+" a drag that starts with that button.
 #
+# Modifiers: [modifiers] binds Super, Alt, Ctrl or Shift pressed and let go
+# on its own, with no other key, mouse button or wheel between, as the Windows
+# key opens the start menu. It runs when the key is let go, in the default key
+# mode only. The built-in binding opens the root menu at the "root-menu"
+# taskbar button if one is shown, else at the pointer; "root-menu" alone
+# opens it at the pointer always.
+#
 # Commands: an action ("exec kitty"), an array of commands run in order,
 # { repeat = "...", rate = 20 } for a key that repeats while held, or
 # { action = "next-window", windows = { ... } } for an action about the
@@ -88,6 +95,9 @@
 "Super+Ctrl+F11" = "take-to-workspace 11"
 "Super+Ctrl+F12" = "take-to-workspace 12"
 "Alt+space" = "window-menu"
+
+[modifiers]
+Super = "click-button root-menu"
 
 [mouse.desktop]
 "Left" = "hide-menus"

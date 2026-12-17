@@ -707,6 +707,13 @@ My `keys`, converted (repetitive lines shortened):
 # lid-close, lid-open, tablet-mode-on, tablet-mode-off.
 [switches]
 lid-close = "exec swaylock"
+
+# A modifier (Super, Alt, Ctrl or Shift, either key of the pair) pressed and
+# let go on its own, as the Windows key opens the start menu. This is vaht's
+# own binding: the root menu at the "root-menu" taskbar button if one is
+# shown, else at the pointer.
+[modifiers]
+Super = "click-button root-menu"
 ```
 
 **How bindings behave (as built).**
@@ -742,6 +749,18 @@ lid-close = "exec swaylock"
 - A `[switches]` binding runs, for the focused window, when a laptop's lid
   or a convertible's tablet mode flips (on the DRM backend, which hears
   switches from libinput).
+- A `[modifiers]` binding runs, for the focused window, when its modifier
+  is let go after being pressed on its own: a modifier cannot be told from
+  one about to be used with another key until it is let go, so it is on the
+  release. Any other key, a mouse button, the wheel or a touch while it is
+  down makes it a modifier of that, and nothing runs; holding it a long
+  time is still a tap. The key is one bare modifier, `Super`, `Alt`, `Ctrl`
+  or `Shift` (either key of the pair), never a chord, and the binding is
+  the default key mode's alone. It runs through a menu being open, so the
+  tap that opened the root menu closes it again, and not while a window
+  takes every shortcut or the session is locked. With `Super = "root-menu"`
+  the menu opens at the pointer; with `click-button root-menu` (vaht's
+  default) at the taskbar button if one is shown.
 - The titlebar is the strip from the line above it to the line under it,
   the lines at its sides between them included: a press anywhere on it is
   in the `titlebar` context, and the buttons reach its edge pixels, so a

@@ -58,6 +58,7 @@ mod log_filter;
 mod log_rotation;
 mod mailbox;
 mod menu;
+mod modifier_tap;
 mod notifications;
 mod output_management;
 mod output_memory;

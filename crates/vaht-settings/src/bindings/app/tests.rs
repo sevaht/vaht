@@ -70,6 +70,10 @@ fn reading(is_changed: bool) -> Update {
                 table: BindingTable::Switches,
                 bindings: Vec::new(),
             },
+            BindingList {
+                table: BindingTable::Modifiers,
+                bindings: Vec::new(),
+            },
         ],
         popups: std::collections::BTreeMap::default(),
         is_changed,
@@ -395,6 +399,26 @@ fn a_switch_is_given_a_command_and_has_no_trigger_to_type() {
 }
 
 #[test]
+fn a_modifier_on_its_own_is_given_a_command_and_has_no_trigger_to_type() {
+    let (mut app, link) = window();
+    let mut harness = harness_of(&mut app);
+    click(&mut harness, "Modifiers");
+    assert!(harness.query_by_label("Add to Modifiers").is_none());
+    click(&mut harness, "Super on its own");
+    assert!(harness.query_by_label("When pressed:").is_none());
+    retype(&mut harness, "Do:", "click-button root-menu");
+    click(&mut harness, "Apply");
+    assert_eq!(
+        link.edits(),
+        [BindingEdit::Set {
+            table: BindingTable::Modifiers,
+            trigger: "Super".to_owned(),
+            command: json!("click-button root-menu"),
+        }]
+    );
+}
+
+#[test]
 fn a_search_narrows_the_list() {
     let (mut app, _link) = window();
     let mut harness = harness_of(&mut app);
@@ -451,5 +475,6 @@ fn the_keyboard_opens_a_binding_and_starts_in_its_first_field() {
         egui::Key::Tab,
     );
     harness.run();
-    harness.get_by_label("The lid closes");
+    // Backwards from the first tab goes round to the last.
+    harness.get_by_label("Super on its own");
 }

@@ -112,6 +112,7 @@ pub(crate) fn handle<B: InputBackend>(
     )]
     match event {
         InputEvent::TouchDown { event } => {
+            compositor.input.interrupt_modifier_tap();
             let location = event.position_transformed(area.size) + area.loc.to_f64();
             let target = if compositor.menus.covers(location) {
                 None

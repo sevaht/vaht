@@ -109,8 +109,40 @@ impl SwitchFlip {
     }
 }
 
+/// A modifier tapped on its own, pressed and let go with nothing between;
+/// what `[modifiers]` binds. Either of a pair of keys is it.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+pub enum ModifierKey {
+    /// The Super key, the Windows key.
+    Super,
+    /// The Alt key.
+    Alt,
+    /// The Ctrl key.
+    Ctrl,
+    /// The Shift key.
+    Shift,
+}
+
+impl ModifierKey {
+    /// Every modifier, in the order to list them.
+    pub const ALL: [Self; 4] = [Self::Super, Self::Alt, Self::Ctrl, Self::Shift];
+
+    /// Returns the name `bindings.toml` gives it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Super => "Super",
+            Self::Alt => "Alt",
+            Self::Ctrl => "Ctrl",
+            Self::Shift => "Shift",
+        }
+    }
+}
+
 /// A table of bindings, written as `bindings.toml` heads it: `keys`,
-/// `key_modes.<mode>`, `mouse.<context>` or `switches`.
+/// `key_modes.<mode>`, `mouse.<context>`, `switches` or `modifiers`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub enum BindingTable {
@@ -122,6 +154,8 @@ pub enum BindingTable {
     Mouse(MouseContext),
     /// `[switches]`, whose triggers are [`SwitchFlip`]s' names.
     Switches,
+    /// `[modifiers]`, whose triggers are [`ModifierKey`]s' names.
+    Modifiers,
 }
 
 impl BindingTable {
@@ -133,6 +167,8 @@ impl BindingTable {
     const MOUSE: &str = "mouse";
     /// The name of `[switches]`.
     const SWITCHES: &str = "switches";
+    /// The name of `[modifiers]`.
+    const MODIFIERS: &str = "modifiers";
 
     /// Returns the keys that lead to the table, from the top of the file.
     #[must_use]
@@ -142,13 +178,16 @@ impl BindingTable {
             Self::KeyMode(mode) => vec![Self::KEY_MODES, mode],
             Self::Mouse(context) => vec![Self::MOUSE, context.name()],
             Self::Switches => vec![Self::SWITCHES],
+            Self::Modifiers => vec![Self::MODIFIERS],
         }
     }
 }
 
 /// Why text does not name a [`BindingTable`].
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` is not a table of bindings: keys, key_modes.<mode>, mouse.<context> or switches")]
+#[error(
+    "`{0}` is not a table of bindings: keys, key_modes.<mode>, mouse.<context>, switches or modifiers"
+)]
 pub struct NotABindingTable(pub String);
 
 impl fmt::Display for BindingTable {
@@ -168,7 +207,7 @@ impl FromStr for BindingTable {
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let table = match text.split_once('.') {
-            None => [Self::Keys, Self::Switches]
+            None => [Self::Keys, Self::Switches, Self::Modifiers]
                 .into_iter()
                 .find(|table| table.to_string() == text),
             Some((Self::KEY_MODES, mode)) => {
@@ -310,6 +349,7 @@ mod tests {
     #[case::mode("key_modes.moving", BindingTable::KeyMode("moving".to_owned()))]
     #[case::mouse("mouse.grip-left", BindingTable::Mouse(MouseContext::GripLeft))]
     #[case::switches("switches", BindingTable::Switches)]
+    #[case::modifiers("modifiers", BindingTable::Modifiers)]
     fn a_table_is_named_as_the_file_heads_it(#[case] text: &str, #[case] table: BindingTable) {
         assert_eq!(text.parse(), Ok(table.clone()));
         assert_eq!(table.to_string(), text);
@@ -329,6 +369,16 @@ mod tests {
             assert_eq!(
                 serde_json::to_value(flip).expect("a name"),
                 serde_json::Value::String(flip.name().to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn every_modifier_is_named_as_it_is_written() {
+        for key in ModifierKey::ALL {
+            assert_eq!(
+                serde_json::to_value(key).expect("a name"),
+                serde_json::Value::String(key.name().to_owned())
             );
         }
     }

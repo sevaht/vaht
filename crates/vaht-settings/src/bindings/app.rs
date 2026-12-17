@@ -295,12 +295,21 @@ impl<L: Link> BindingsApp<L> {
             if *group.table == BindingTable::Switches {
                 ui.weak("What a laptop's lid and a convertible's tablet mode do.");
             }
+            if *group.table == BindingTable::Modifiers {
+                ui.weak(
+                    "What a modifier does when it is pressed and let go on its own, with no \
+                     other key or mouse button between, as the Windows key opens its menu. It \
+                     runs when the key is let go, and only in the default key mode.",
+                );
+            }
             Self::rows(ui, group, self.editor.as_ref(), &mut opened);
-            // Switches are a fixed list: there are none to add.
-            if *group.table != BindingTable::Switches
-                && ui
-                    .button(format!("Add to {}", heading(group.table)))
-                    .clicked()
+            // Switches and modifiers are fixed lists: there are none to add.
+            if !matches!(
+                group.table,
+                BindingTable::Switches | BindingTable::Modifiers
+            ) && ui
+                .button(format!("Add to {}", heading(group.table)))
+                .clicked()
             {
                 opened = Some(BindingDraft::new(group.table.clone()));
             }
