@@ -1,117 +1,25 @@
-//! The changes made to `rules.toml` in place, until `save-settings` writes
-//! them or a revert drops them.
+//! The changes made to `rules.toml` in place ([`FileChanges`]), and what
+//! the rules window asks of them.
 
 use std::path::Path;
 
-use vaht_ipc::RuleEdit;
-
-use super::Rules;
 use super::document::RulesDocument;
-use crate::config::{Config, ConfigError, ConfigSource};
+use crate::config::file_changes::FileChanges;
 
 /// The file with the rules changed in place, if any are.
-///
-/// Edits name rules by where they are, so they are kept as the file they
-/// make, not replayed: a file changed meanwhile drops them.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct RuleChanges(Option<Changed>);
-
-/// A file's text and what it was made from.
-#[derive(Debug, Clone, PartialEq)]
-struct Changed {
-    /// The file when the first change was made.
-    base: String,
-    /// The file with the changes.
-    text: String,
-}
+pub(crate) type RuleChanges = FileChanges<RulesDocument>;
 
 impl RuleChanges {
-    /// Returns whether nothing is changed.
-    pub(crate) const fn is_empty(&self) -> bool {
-        self.0.is_none()
-    }
-
-    /// Returns these changes with `edits` after them, made to the file in
-    /// `directory`.
-    ///
-    /// # Errors
-    ///
-    /// Returns why an edit cannot be made, or what is wrong with the rules
-    /// it makes.
-    pub(crate) fn with(&self, directory: &Path, edits: &[RuleEdit]) -> Result<Self, String> {
-        let base = Self::file_text(directory)?;
-        let mut document = self.document(directory)?;
-        for edit in edits {
-            document.apply(edit)?;
-        }
-        document.rules()?;
-        Ok(Self(Some(Changed {
-            base,
-            text: document.document().to_string(),
-        })))
-    }
-
-    /// Returns the rules with the changes made to the file in `directory`.
-    pub(crate) fn read(&self, directory: &Path) -> Result<Rules, String> {
-        self.document(directory)?.rules()
-    }
-
     /// Returns each rule, with the changes made, as a table.
     pub(crate) fn values(&self, directory: &Path) -> Result<Vec<toml::Table>, String> {
         self.document(directory)?.values()
-    }
-
-    /// Returns no changes if these leave the file in `directory` saying what
-    /// it says, else these.
-    pub(crate) fn without_changes_back(self, directory: &Path) -> Self {
-        let Some(changed) = &self.0 else {
-            return self;
-        };
-        let says = |text: &str| RulesDocument::parse(text)?.values();
-        let file = Self::file_text(directory).and_then(|text| says(&text));
-        match (says(&changed.text), file) {
-            (Ok(changed), Ok(file)) if changed == file => Self::default(),
-            _ => self,
-        }
-    }
-
-    /// Writes the file with the changes made, if there are any.
-    ///
-    /// # Errors
-    ///
-    /// Returns why it cannot be.
-    pub(crate) fn save(&self, source: &ConfigSource) -> Result<(), String> {
-        if self.is_empty() {
-            return Ok(());
-        }
-        let [_, _, file, ..] = Config::FILES;
-        let document = self.document(source.directory())?;
-        ConfigSource::write_document(file.path(source.directory()), document.document())
-            .map_err(|error: ConfigError| error.to_string())
-    }
-
-    /// Returns the file in `directory`, or the built-in one.
-    fn file_text(directory: &Path) -> Result<String, String> {
-        let [_, _, file, ..] = Config::FILES;
-        let (text, _) = file.text(directory).map_err(|error| error.to_string())?;
-        Ok(text)
-    }
-
-    /// Returns the file in `directory` with the changes made.
-    fn document(&self, directory: &Path) -> Result<RulesDocument, String> {
-        let file = Self::file_text(directory)?;
-        let text = match &self.0 {
-            None => &file,
-            Some(changed) if changed.base == file => &changed.text,
-            Some(_) => return Err("rules.toml was changed on disk".to_owned()),
-        };
-        RulesDocument::parse(text)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use vaht_ipc::RuleEdit;
     use vaht_settings_model::rules::{KEYS, RuleDraft};
 
     use super::*;

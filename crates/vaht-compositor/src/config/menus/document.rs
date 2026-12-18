@@ -3,10 +3,13 @@
 //! A menu is changed by putting its `items` in place: an item the new list
 //! has as it was keeps its text, so what is written beside it stays.
 
+use std::path::Path;
+
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
-use vaht_ipc::{MenuEdit, MenuListing};
+use vaht_ipc::{MenuEdit, MenuListing, MenuOpening};
 
 use super::Menus;
+use crate::config::file_changes::EditedFile;
 
 /// The key the menus are under: `[menu.<name>]`.
 const MENUS: &str = "menu";
@@ -41,27 +44,43 @@ struct Element {
 
 /// A menus file's text, parsed to be changed.
 #[derive(Debug, Clone)]
-pub(super) struct MenusDocument(DocumentMut);
+pub(crate) struct MenusDocument(DocumentMut);
 
-impl MenusDocument {
-    /// Parses `text`.
-    pub(super) fn parse(text: &str) -> Result<Self, String> {
-        text.parse()
-            .map(Self)
-            .map_err(|error: toml_edit::TomlError| error.message().to_owned())
+impl EditedFile for MenusDocument {
+    const FILE: vaht_ipc::ConfigFile = vaht_ipc::ConfigFile::Menus;
+    type Edit = MenuEdit;
+    /// The menus the document makes, with vaht's built-in ones.
+    type Read = Menus;
+    type Said = (Vec<MenuListing>, Vec<MenuOpening>);
+
+    /// Returns the file in `directory`, empty if there is none: the menus
+    /// vaht has built in are not the file's to say.
+    fn text(directory: &Path) -> Result<String, String> {
+        match std::fs::read_to_string(Self::file().path(directory)) {
+            Ok(text) => Ok(text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(error) => Err(format!("menus.toml: {error}")),
+        }
     }
 
-    /// Returns the document, to be written out.
-    pub(super) const fn document(&self) -> &DocumentMut {
+    fn of(document: DocumentMut) -> Self {
+        Self(document)
+    }
+
+    fn document(&self) -> &DocumentMut {
         &self.0
     }
 
-    /// Returns the menus the document makes, with vaht's built-in ones, if
-    /// vaht can apply all of them.
-    pub(super) fn menus(&self) -> Result<Menus, String> {
-        toml::from_str(&self.0.to_string()).map_err(|error| error.message().to_owned())
+    fn apply(&mut self, edit: &MenuEdit) -> Result<(), String> {
+        Self::apply(self, edit)
     }
 
+    fn says(&self) -> Result<Self::Said, String> {
+        Ok((self.listings()?, self.read()?.openings()))
+    }
+}
+
+impl MenusDocument {
     /// Returns each menu the document defines, in the order it writes them.
     pub(super) fn listings(&self) -> Result<Vec<MenuListing>, String> {
         let file: toml::Table = toml::from_str(&self.0.to_string())
@@ -540,12 +559,7 @@ mod tests {
         )
         .expect("edited");
         assert_eq!(written, FILE.replace("more", "extras"));
-        assert!(
-            MenusDocument::parse(&written)
-                .expect("TOML")
-                .menus()
-                .is_ok()
-        );
+        assert!(MenusDocument::parse(&written).expect("TOML").read().is_ok());
     }
 
     #[test]
@@ -584,12 +598,7 @@ mod tests {
         )
         .expect("edited");
         assert!(written.contains("window = \"extras\""), "{written}");
-        assert!(
-            MenusDocument::parse(&written)
-                .expect("TOML")
-                .menus()
-                .is_ok()
-        );
+        assert!(MenusDocument::parse(&written).expect("TOML").read().is_ok());
     }
 
     #[test]

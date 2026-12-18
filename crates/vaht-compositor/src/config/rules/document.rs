@@ -4,11 +4,14 @@
 //! the first rule that a blank line sets apart are the file's, and stay at
 //! its top.
 
+use std::path::Path;
+
 use toml_edit::{DocumentMut, Item, Table};
 use vaht_ipc::RuleEdit;
 
 use super::Rules;
 use crate::config::Config;
+use crate::config::file_changes::EditedFile;
 
 /// The key the rules are under: `[[rule]]`.
 const RULES: &str = "rule";
@@ -18,26 +21,41 @@ const MATCHER: &str = "match";
 
 /// A rules file's text, parsed to be changed.
 #[derive(Debug, Clone)]
-pub(super) struct RulesDocument(DocumentMut);
+pub(crate) struct RulesDocument(DocumentMut);
 
-impl RulesDocument {
-    /// Parses `text`.
-    pub(super) fn parse(text: &str) -> Result<Self, String> {
-        text.parse()
-            .map(Self)
-            .map_err(|error: toml_edit::TomlError| error.message().to_owned())
+impl EditedFile for RulesDocument {
+    const FILE: vaht_ipc::ConfigFile = vaht_ipc::ConfigFile::Rules;
+    type Edit = RuleEdit;
+    /// The document's rules.
+    type Read = Rules;
+    type Said = Vec<toml::Table>;
+
+    /// Returns the file in `directory`, or the built-in one.
+    fn text(directory: &Path) -> Result<String, String> {
+        let (text, _) = Self::file()
+            .text(directory)
+            .map_err(|error| error.to_string())?;
+        Ok(text)
     }
 
-    /// Returns the document, to be written out.
-    pub(super) const fn document(&self) -> &DocumentMut {
+    fn of(document: DocumentMut) -> Self {
+        Self(document)
+    }
+
+    fn document(&self) -> &DocumentMut {
         &self.0
     }
 
-    /// Returns the document's rules, if vaht can apply all of them.
-    pub(super) fn rules(&self) -> Result<Rules, String> {
-        toml::from_str(&self.0.to_string()).map_err(|error| error.message().to_owned())
+    fn apply(&mut self, edit: &RuleEdit) -> Result<(), String> {
+        Self::apply(self, edit)
     }
 
+    fn says(&self) -> Result<Self::Said, String> {
+        self.values()
+    }
+}
+
+impl RulesDocument {
     /// Returns each rule as a table, without its comments and layout.
     pub(super) fn values(&self) -> Result<Vec<toml::Table>, String> {
         let mut file: toml::Table = self

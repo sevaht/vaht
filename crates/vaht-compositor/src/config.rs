@@ -15,6 +15,7 @@
 
 mod bindings;
 mod command;
+mod file_changes;
 mod in_place;
 mod lenient;
 mod library;
@@ -170,6 +171,19 @@ impl Config {
             defaults: include_str!("config/defaults/outputs.toml"),
         },
     ];
+
+    /// Returns the file clients call `which`.
+    ///
+    /// # Panics
+    ///
+    /// Never: every file clients name is one vaht reads, as a test checks.
+    #[must_use]
+    pub(crate) fn file(which: vaht_ipc::ConfigFile) -> ConfigFile {
+        Self::FILES
+            .into_iter()
+            .find(|file| file.name == which.file_name())
+            .expect("every file clients name is one vaht reads")
+    }
 
     /// Reads and validates the configuration in `directory`; a missing file,
     /// or a missing directory, means that file's built-in version.
@@ -602,6 +616,20 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[test]
+    fn every_file_clients_name_is_one_vaht_reads() {
+        use vaht_ipc::ConfigFile as Named;
+        for which in [
+            Named::Settings,
+            Named::Outputs,
+            Named::Bindings,
+            Named::Rules,
+            Named::Menus,
+        ] {
+            assert_eq!(Config::file(which).name, which.file_name());
+        }
+    }
 
     #[test]
     fn a_custom_menu_must_be_one_menus_toml_has() {

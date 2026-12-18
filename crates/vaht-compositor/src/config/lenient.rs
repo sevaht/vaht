@@ -18,10 +18,8 @@ use std::path::Path;
 use vaht_ipc::{LookChoice, Scope};
 use vaht_ui::Style;
 
-use super::{
-    BindingChanges, Bindings, Config, ConfigFile, InPlaceChanges, Looks, MenuChanges, Menus,
-    OutputSettings, RuleChanges, Rules, SettingOverrides, Settings, StyleFile,
-};
+use super::in_place::ChangedInPlace;
+use super::{Config, ConfigFile, InPlaceChanges, Looks, SettingOverrides, Settings, StyleFile};
 
 /// What vaht used in place of something it could not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,10 +111,6 @@ pub(crate) struct Loaded {
 }
 
 impl Config {
-    /// The most settings left out of `settings.toml` before it is given up
-    /// on, so a loop cannot run away.
-    const MOST_LEFT_OUT: usize = 200;
-
     /// Reads the configuration in `directory`, using everything in it that is valid.
     ///
     /// A file that is not is replaced by its part of `previous` (the
@@ -142,49 +136,31 @@ impl Config {
         } else {
             Instead::BuiltIn
         };
-        let mut problems = Vec::new();
-        let (settings, dropped_setting_changes) = Self::lenient_settings(
-            settings_file,
+        let mut reading = Reading {
             directory,
-            &changes.settings,
-            (fallback, instead),
-            &mut problems,
-        );
-        let (bindings, dropped_binding_changes) = Self::lenient_bindings(
-            bindings_file,
-            directory,
-            &changes.bindings,
-            (&fallback.bindings, instead),
-            &mut problems,
-        );
-        let (rules, dropped_rule_changes) = Self::lenient_rules(
-            rules_file,
-            directory,
-            &changes.rules,
-            (&fallback.rules, instead),
-            &mut problems,
-        );
-        let (menus, dropped_menu_changes) = Self::lenient_menus(
-            menus_file,
-            directory,
-            &changes.menus,
-            (&fallback.menus, instead),
-            &mut problems,
-        );
-        let looks = Self::lenient_looks(directory, &settings, &mut problems);
+            instead,
+            problems: Vec::new(),
+            dropped_changes: Vec::new(),
+        };
+        let settings = reading.settings(settings_file, &changes.settings, &fallback.settings);
+        let bindings = reading.changed_file(bindings_file, &changes.bindings, &fallback.bindings);
+        let rules = reading.changed_file(rules_file, &changes.rules, &fallback.rules);
+        let menus = reading.changed_file(menus_file, &changes.menus, &fallback.menus);
+        let outputs = reading.file(outputs_file, &fallback.outputs);
+        let looks = reading.looks(&settings);
         let mut config = Self {
             bindings,
             settings,
             rules,
             menus,
-            outputs: Self::lenient_file::<OutputSettings>(
-                outputs_file,
-                directory,
-                (&fallback.outputs, instead),
-                &mut problems,
-            ),
+            outputs,
             looks,
         };
+        let Reading {
+            mut problems,
+            dropped_changes,
+            ..
+        } = reading;
         // Bindings and menus name each other's menus and key modes, so when
         // they disagree neither can be trusted: both are replaced.
         if let Err(error) = config
@@ -215,119 +191,130 @@ impl Config {
         Loaded {
             config,
             problems,
-            dropped_changes: [
-                (vaht_ipc::ConfigFile::Settings, dropped_setting_changes),
-                (vaht_ipc::ConfigFile::Bindings, dropped_binding_changes),
-                (vaht_ipc::ConfigFile::Rules, dropped_rule_changes),
-                (vaht_ipc::ConfigFile::Menus, dropped_menu_changes),
-            ]
-            .into_iter()
-            .filter_map(|(file, is_dropped)| is_dropped.then_some(file))
-            .collect(),
+            dropped_changes,
         }
     }
+}
 
-    /// Reads `menus.toml` with `changes` made, or without them if they
-    /// cannot be; returns whether they could not.
-    fn lenient_menus(
-        file: ConfigFile,
-        directory: &Path,
-        changes: &MenuChanges,
-        fallback: (&Menus, Instead),
-        problems: &mut Vec<ConfigProblem>,
-    ) -> (Menus, bool) {
-        if !changes.is_empty() {
-            match changes.read(directory) {
-                Ok(menus) => return (menus, false),
-                Err(message) => problems.push(ConfigProblem {
-                    file: "the menus changed in place".to_owned(),
-                    key: None,
-                    message,
-                    instead: Instead::Left,
-                }),
-            }
-        }
-        let menus = Self::lenient_file::<Menus>(file, directory, fallback, problems);
-        (menus, !changes.is_empty())
-    }
+/// The files of one configuration directory being read leniently, and what
+/// could not be used of them so far.
+struct Reading<'directory> {
+    /// The configuration directory.
+    directory: &'directory Path,
+    /// What a file that cannot be used is replaced by.
+    instead: Instead,
+    /// What could not be used, in the order found.
+    problems: Vec<ConfigProblem>,
+    /// The files whose changes made in place could not be applied.
+    dropped_changes: Vec<vaht_ipc::ConfigFile>,
+}
 
-    /// Reads `rules.toml` with `changes` made, or without them if they
-    /// cannot be; returns whether they could not.
-    fn lenient_rules(
-        file: ConfigFile,
-        directory: &Path,
-        changes: &RuleChanges,
-        fallback: (&Rules, Instead),
-        problems: &mut Vec<ConfigProblem>,
-    ) -> (Rules, bool) {
-        if !changes.is_empty() {
-            match changes.read(directory) {
-                Ok(rules) => return (rules, false),
-                Err(message) => problems.push(ConfigProblem {
-                    file: "the rules changed in place".to_owned(),
-                    key: None,
-                    message,
-                    instead: Instead::Left,
-                }),
-            }
-        }
-        let rules = Self::lenient_file::<Rules>(file, directory, fallback, problems);
-        (rules, !changes.is_empty())
-    }
+impl Reading<'_> {
+    /// The most settings left out of `settings.toml` before it is given up
+    /// on, so a loop cannot run away.
+    const MOST_LEFT_OUT: usize = 200;
 
-    /// Reads `bindings.toml` with `changes` made, or without them if they
-    /// cannot be; returns whether they could not.
-    fn lenient_bindings(
-        file: ConfigFile,
-        directory: &Path,
-        changes: &BindingChanges,
-        fallback: (&Bindings, Instead),
-        problems: &mut Vec<ConfigProblem>,
-    ) -> (Bindings, bool) {
-        if !changes.is_empty() {
-            match changes.read(directory) {
-                Ok(bindings) => return (bindings, false),
-                Err(message) => problems.push(ConfigProblem {
-                    file: "the bindings changed in place".to_owned(),
-                    key: None,
-                    message,
-                    instead: Instead::Left,
-                }),
-            }
-        }
-        let bindings = Self::lenient_file::<Bindings>(file, directory, fallback, problems);
-        (bindings, !changes.is_empty())
-    }
-
-    /// Reads `file` from `directory` as a `T`, or `fallback`'s version of it,
-    /// with a problem noted, if it is not valid.
-    fn lenient_file<T>(
-        file: ConfigFile,
-        directory: &Path,
-        fallback: (&T, Instead),
-        problems: &mut Vec<ConfigProblem>,
-    ) -> T
+    /// Reads `file` as a `T`, or returns `fallback` with a problem noted if
+    /// it is not valid.
+    fn file<T>(&mut self, file: ConfigFile, fallback: &T) -> T
     where
         T: serde::de::DeserializeOwned + Clone,
     {
-        file.read::<T>(directory).unwrap_or_else(|error| {
-            problems.push(ConfigProblem {
+        file.read::<T>(self.directory).unwrap_or_else(|error| {
+            self.problems.push(ConfigProblem {
                 file: file.name.to_owned(),
                 key: None,
                 message: error.to_string(),
-                instead: fallback.1,
+                instead: self.instead,
             });
-            fallback.0.clone()
+            fallback.clone()
+        })
+    }
+
+    /// Reads `file` with `changes` made in place, or without them, noted as
+    /// dropped, if they cannot be.
+    fn changed_file<T, Changes>(&mut self, file: ConfigFile, changes: &Changes, fallback: &T) -> T
+    where
+        T: serde::de::DeserializeOwned + Clone,
+        Changes: ChangedInPlace<Read = T>,
+    {
+        if changes.is_empty() {
+            return self.file(file, fallback);
+        }
+        match changes.read(self.directory) {
+            Ok(read) => read,
+            Err(message) => {
+                self.problems.push(ConfigProblem {
+                    file: format!(
+                        "the {} changed in place",
+                        Changes::FILE.file_name().trim_end_matches(".toml")
+                    ),
+                    key: None,
+                    message,
+                    instead: Instead::Left,
+                });
+                self.dropped_changes.push(Changes::FILE);
+                self.file(file, fallback)
+            }
+        }
+    }
+
+    /// Reads `settings.toml` (with `overrides`), a setting at a time.
+    ///
+    /// One that does not deserialize is left out, so it is the default. A file
+    /// that is not even TOML is replaced by `fallback`.
+    fn settings(
+        &mut self,
+        file: ConfigFile,
+        overrides: &SettingOverrides,
+        fallback: &Settings,
+    ) -> Settings {
+        let mut user = match file.read_table(self.directory) {
+            Ok(table) => table,
+            Err(error) => {
+                self.problems.push(ConfigProblem {
+                    file: file.name.to_owned(),
+                    key: None,
+                    message: error.to_string(),
+                    instead: self.instead,
+                });
+                return fallback.clone();
+            }
+        };
+        if !overrides.is_empty() {
+            let mut changed = user.clone();
+            match overrides.apply_to(&mut changed) {
+                Ok(()) => user = changed,
+                Err(message) => {
+                    self.dropped_changes.push(vaht_ipc::ConfigFile::Settings);
+                    self.problems.push(ConfigProblem {
+                        file: "the settings changed in place".to_owned(),
+                        key: None,
+                        message,
+                        instead: Instead::Default,
+                    });
+                }
+            }
+        }
+        if !self.drop_invalid(&mut user, file.name) {
+            user = toml::Table::new();
+        }
+        Settings::from_table(user).unwrap_or_else(|message| {
+            self.problems.push(ConfigProblem {
+                file: file.name.to_owned(),
+                key: None,
+                message,
+                instead: Instead::Default,
+            });
+            Settings::default()
         })
     }
 
     /// Reads the styles `settings` name: one that cannot be read is the
     /// built-in one, and a choice of an option it has not is left out.
-    fn lenient_looks(
-        directory: &Path,
-        settings: &Settings,
-        problems: &mut Vec<ConfigProblem>,
-    ) -> Looks {
+    fn looks(&mut self, settings: &Settings) -> Looks {
+        let directory = self.directory;
+        let problems = &mut self.problems;
         let read = |scope: &Scope, choice: &LookChoice| {
             let name = Looks::style_name(choice);
             let key = |setting: &str| scope.look_key(&[setting]).join(".");
@@ -357,69 +344,10 @@ impl Config {
         }
     }
 
-    /// Reads `settings.toml` (with `overrides`), a setting at a time.
-    ///
-    /// One that does not deserialize is left out, so it is the default. A file
-    /// that is not even TOML is replaced by `fallback`'s settings. Returns the
-    /// settings, and whether `overrides` could not be applied, and were not.
-    fn lenient_settings(
-        file: ConfigFile,
-        directory: &Path,
-        overrides: &SettingOverrides,
-        fallback: (&Self, Instead),
-        problems: &mut Vec<ConfigProblem>,
-    ) -> (Settings, bool) {
-        let mut dropped_setting_changes = false;
-        let mut user = match file.read_table(directory) {
-            Ok(table) => table,
-            Err(error) => {
-                problems.push(ConfigProblem {
-                    file: file.name.to_owned(),
-                    key: None,
-                    message: error.to_string(),
-                    instead: fallback.1,
-                });
-                return (fallback.0.settings.clone(), false);
-            }
-        };
-        if !overrides.is_empty() {
-            let mut changed = user.clone();
-            match overrides.apply_to(&mut changed) {
-                Ok(()) => user = changed,
-                Err(message) => {
-                    dropped_setting_changes = true;
-                    problems.push(ConfigProblem {
-                        file: "the settings changed in place".to_owned(),
-                        key: None,
-                        message,
-                        instead: Instead::Default,
-                    });
-                }
-            }
-        }
-        if !Self::drop_invalid(&mut user, file.name, problems) {
-            user = toml::Table::new();
-        }
-        let settings = Settings::from_table(user).unwrap_or_else(|message| {
-            problems.push(ConfigProblem {
-                file: file.name.to_owned(),
-                key: None,
-                message,
-                instead: Instead::Default,
-            });
-            Settings::default()
-        });
-        (settings, dropped_setting_changes)
-    }
-
     /// Takes out of `table` each setting that does not deserialize, noting
     /// each against `file`. Returns false if the table cannot be made valid
     /// that way (the problem is noted), so it should not be used.
-    fn drop_invalid(
-        table: &mut toml::Table,
-        file: &str,
-        problems: &mut Vec<ConfigProblem>,
-    ) -> bool {
+    fn drop_invalid(&mut self, table: &mut toml::Table, file: &str) -> bool {
         for _ in 0..Self::MOST_LEFT_OUT {
             let result: Result<Settings, _> =
                 serde_path_to_error::deserialize(toml::Value::Table(table.clone()));
@@ -427,9 +355,9 @@ impl Config {
                 return true;
             };
             let message = error.inner().message().trim_end().to_owned();
-            let key = Self::key_of(error.path());
-            if key.is_empty() || !Self::leave_out(table, &key) {
-                problems.push(ConfigProblem {
+            let key = key_of(error.path());
+            if key.is_empty() || !leave_out(table, &key) {
+                self.problems.push(ConfigProblem {
                     file: file.to_owned(),
                     key: None,
                     message,
@@ -437,7 +365,7 @@ impl Config {
                 });
                 return false;
             }
-            problems.push(ConfigProblem {
+            self.problems.push(ConfigProblem {
                 file: file.to_owned(),
                 key: Some(key.join(".")),
                 message,
@@ -446,35 +374,34 @@ impl Config {
         }
         false
     }
+}
 
-    /// Returns the key `path` is in: its leading names, up to the first
-    /// place a list or a variant begins (a bad item leaves out the whole
-    /// list).
-    fn key_of(path: &serde_path_to_error::Path) -> Vec<String> {
-        path.iter()
-            .map_while(|segment| match segment {
-                serde_path_to_error::Segment::Map { key } => Some(key.clone()),
-                serde_path_to_error::Segment::Seq { .. }
-                | serde_path_to_error::Segment::Enum { .. }
-                | serde_path_to_error::Segment::Unknown => None,
-            })
-            .collect()
-    }
+/// Returns the key `path` is in: its leading names, up to the first place a
+/// list or a variant begins (a bad item leaves out the whole list).
+fn key_of(path: &serde_path_to_error::Path) -> Vec<String> {
+    path.iter()
+        .map_while(|segment| match segment {
+            serde_path_to_error::Segment::Map { key } => Some(key.clone()),
+            serde_path_to_error::Segment::Seq { .. }
+            | serde_path_to_error::Segment::Enum { .. }
+            | serde_path_to_error::Segment::Unknown => None,
+        })
+        .collect()
+}
 
-    /// Takes `key`'s setting out of `table`; returns whether it was there.
-    fn leave_out(table: &mut toml::Table, key: &[String]) -> bool {
-        let Some((last, parents)) = key.split_last() else {
+/// Takes `key`'s setting out of `table`; returns whether it was there.
+fn leave_out(table: &mut toml::Table, key: &[String]) -> bool {
+    let Some((last, parents)) = key.split_last() else {
+        return false;
+    };
+    let mut current = table;
+    for part in parents {
+        let Some(toml::Value::Table(next)) = current.get_mut(part) else {
             return false;
         };
-        let mut current = table;
-        for part in parents {
-            let Some(toml::Value::Table(next)) = current.get_mut(part) else {
-                return false;
-            };
-            current = next;
-        }
-        current.remove(last).is_some()
+        current = next;
     }
+    current.remove(last).is_some()
 }
 
 #[cfg(test)]
