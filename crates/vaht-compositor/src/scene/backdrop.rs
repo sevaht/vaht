@@ -23,6 +23,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use smithay::backend::renderer::element::Id;
 use smithay::utils::{Buffer, Logical, Rectangle, Scale, Size};
@@ -32,6 +33,37 @@ use vaht_ui::{Pixmap, Wallpaper};
 use super::{ImageBytes, PanelTexture, SceneItem};
 use crate::mailbox::Mailbox;
 use crate::window_manager::{Window, WindowId, WindowManager};
+
+/// What a file was when it was read, so it is read again only when it is
+/// not the same: its modification time and length.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FileStamp {
+    /// When it was last changed, if the system says.
+    modified: Option<SystemTime>,
+    /// How many bytes it has.
+    length: u64,
+}
+
+impl FileStamp {
+    /// Returns what the file at `path` is now; none if it cannot be looked
+    /// at.
+    fn of(path: &Path) -> Option<Self> {
+        let metadata = std::fs::metadata(path).ok()?;
+        Some(Self {
+            modified: metadata.modified().ok(),
+            length: metadata.len(),
+        })
+    }
+}
+
+/// An image file read, and what the file was then.
+#[derive(Debug)]
+struct ReadImage {
+    /// The file as it was when read; none if it could not be looked at.
+    stamp: Option<FileStamp>,
+    /// The image; none if it could not be read.
+    image: Option<Arc<Wallpaper>>,
+}
 
 /// The wallpaper, and the pieces of it under pseudo-transparent windows.
 #[derive(Debug)]
@@ -43,7 +75,7 @@ pub(crate) struct Backdrop {
     /// Where threads post what they made.
     mailbox: Mailbox,
     /// Each image read, by its path; none for one that could not be.
-    images: HashMap<PathBuf, Option<Arc<Wallpaper>>>,
+    images: HashMap<PathBuf, ReadImage>,
     /// Counts the times the settings were taken, so what a thread was
     /// decoding for earlier settings is not taken for this.
     epoch: u64,
@@ -173,18 +205,21 @@ impl Backdrop {
         backdrop
     }
 
-    /// Takes `settings`, reading the images again: a reload is how a
-    /// changed image file is seen. What showed shows until the new
-    /// paintings are made.
+    /// Takes `settings`, reading again the images that are not the files
+    /// they were: a reload is how a changed image file is seen, and one that
+    /// is the same costs nothing, nor do settings that are. What showed
+    /// shows until the new paintings are made.
     pub(crate) fn apply(&mut self, settings: &Wallpapers) {
-        self.settings = settings.clone();
-        self.version += 1;
+        if *settings != self.settings {
+            self.settings = settings.clone();
+            self.version += 1;
+        }
         self.read_images();
     }
 
-    /// Has a thread read the images the settings name, and post each as it
-    /// is decoded; one that cannot be read is posted as none, with a
-    /// warning.
+    /// Has a thread read the images the settings name that are not read
+    /// already as their files are now, and post each as it is decoded; one
+    /// that cannot be read is posted as none, with a warning.
     fn read_images(&mut self) {
         self.epoch += 1;
         let epoch = self.epoch;
@@ -196,19 +231,32 @@ impl Backdrop {
         paths.sort();
         paths.dedup();
         self.images.retain(|path, _| paths.contains(path));
-        self.loading = paths.len();
+        let stale: Vec<(PathBuf, Option<FileStamp>)> = paths
+            .into_iter()
+            .map(|path| {
+                let stamp = FileStamp::of(&path);
+                (path, stamp)
+            })
+            .filter(|(path, stamp)| {
+                self.images
+                    .get(path)
+                    .is_none_or(|read| read.stamp != *stamp)
+            })
+            .collect();
+        self.loading = stale.len();
         self.is_stale = true;
-        if paths.is_empty() {
+        if stale.is_empty() {
             return;
         }
         let mailbox = self.mailbox.clone();
         let spawned = std::thread::Builder::new()
             .name("wallpaper".to_owned())
             .spawn(move || {
-                for path in paths {
+                for (path, stamp) in stale {
                     let image = Self::load(&path).map(Arc::new);
+                    let read = ReadImage { stamp, image };
                     if !mailbox.post("a wallpaper decoded", move |state| {
-                        state.backdrop.accept_image(epoch, path, image);
+                        state.backdrop.accept_image(epoch, path, read);
                         state.schedule_render();
                     }) {
                         return;
@@ -231,14 +279,14 @@ impl Backdrop {
 
     /// Takes the image a thread decoded from `path` for the settings of
     /// `epoch`, or none where it could not.
-    fn accept_image(&mut self, epoch: u64, path: PathBuf, image: Option<Arc<Wallpaper>>) {
+    fn accept_image(&mut self, epoch: u64, path: PathBuf, read: ReadImage) {
         if epoch != self.epoch {
             return;
         }
         self.loading = self.loading.saturating_sub(1);
         self.is_stale = true;
         self.version += 1;
-        self.images.insert(path, image);
+        self.images.insert(path, read);
     }
 
     /// Returns how much is still being read or painted on threads, or
@@ -329,6 +377,7 @@ impl Backdrop {
         };
         let named: Vec<WallpaperChoice> =
             self.settings.choices().map(|(_, choice)| choice).collect();
+        self.rehome_paintings(outputs, workspace);
         self.paintings.retain(|painting| {
             scale_at(&painting.area) == Some(painting.scale)
                 && (painting.is_shown || named.contains(&painting.choice))
@@ -345,6 +394,51 @@ impl Backdrop {
             let scale = scale_at(area).unwrap_or(1.0);
             self.show(*area, &choice);
             self.request_painting(*area, &choice, scale);
+        }
+    }
+
+    /// Moves to each of `outputs` that has no painting of the wallpaper it
+    /// shows a painting of that wallpaper that is for an output no longer
+    /// where it was, if one is as big, at the same scale and not out of date:
+    /// an output that moved, as a profile makes them, shows the same pixels.
+    fn rehome_paintings(
+        &mut self,
+        outputs: &[(String, Rectangle<i32, Logical>, f64)],
+        workspace: WorkspaceNumber,
+    ) {
+        for (connector, area, scale) in outputs {
+            let (_, wanted) = self.settings.shown_on(connector, Some(workspace));
+            if self
+                .paintings
+                .iter()
+                .any(|painting| painting.area == *area && painting.choice == wanted)
+            {
+                continue;
+            }
+            let version = self.version;
+            #[expect(
+                clippy::float_cmp,
+                reason = "a scale that is the same, exactly, paints the same"
+            )]
+            let is_left_behind = |painting: &Painting| {
+                !outputs.iter().any(|(_, other, other_scale)| {
+                    *other == painting.area && *other_scale == painting.scale
+                })
+            };
+            #[expect(
+                clippy::float_cmp,
+                reason = "a scale that is the same, exactly, paints the same"
+            )]
+            let moved = self.paintings.iter_mut().find(|painting| {
+                painting.choice == wanted
+                    && painting.version == version
+                    && painting.scale == *scale
+                    && painting.area.size == area.size
+                    && is_left_behind(painting)
+            });
+            if let Some(painting) = moved {
+                painting.area = *area;
+            }
         }
     }
 
@@ -386,7 +480,7 @@ impl Backdrop {
         }
         let image = match self.image_path(choice) {
             Some(path) => match self.images.get(&path) {
-                Some(image) => image.clone(),
+                Some(read) => read.image.clone(),
                 None => return,
             },
             None => None,
@@ -563,5 +657,89 @@ impl Backdrop {
                 None
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Returns a backdrop of the default wallpaper, with no images to read.
+    fn backdrop() -> (Backdrop, impl Sized) {
+        let event_loop = calloop::EventLoop::<crate::Compositor>::try_new().expect("an event loop");
+        let (mailbox, source) = Mailbox::open(
+            &event_loop.handle(),
+            &crate::resources::ResourceLedger::default(),
+        )
+        .expect("a mailbox");
+        let backdrop = Backdrop::new(&Wallpapers::default(), Path::new("/nonexistent"), mailbox);
+        (backdrop, (event_loop, source))
+    }
+
+    /// Returns a painting of the default wallpaper, for `area`.
+    fn painting(area: Rectangle<i32, Logical>, scale: f64, version: u64) -> Painting {
+        Painting {
+            choice: Wallpapers::default().common().clone(),
+            area,
+            is_shown: true,
+            pixels: Size::new(0, 0),
+            preview: None,
+            scale,
+            version,
+            texture: PanelTexture::new(),
+        }
+    }
+
+    fn area(x: i32, width: i32) -> Rectangle<i32, Logical> {
+        Rectangle::new((x, 0).into(), (width, 1080).into())
+    }
+
+    #[test]
+    fn a_painting_follows_its_output_when_the_output_moves() {
+        let (mut backdrop, _keep) = backdrop();
+        backdrop.paintings.push(painting(area(1920, 1920), 1.0, 0));
+        let workspace = WorkspaceNumber::new(std::num::NonZeroUsize::MIN);
+        let outputs = [("DP-2".to_owned(), area(0, 1920), 1.0)];
+        backdrop.rehome_paintings(&outputs, workspace);
+        assert_eq!(backdrop.paintings[0].area, area(0, 1920));
+    }
+
+    #[test]
+    fn a_painting_of_another_size_scale_or_version_stays_to_be_made_again() {
+        let (mut backdrop, _keep) = backdrop();
+        backdrop.version = 1;
+        backdrop.paintings.push(painting(area(1920, 1920), 1.0, 1));
+        let workspace = WorkspaceNumber::new(std::num::NonZeroUsize::MIN);
+        for (output, scale) in [(area(0, 1280), 1.0), (area(0, 1920), 2.0)] {
+            backdrop.rehome_paintings(&[("DP-2".to_owned(), output, scale)], workspace);
+            assert_eq!(backdrop.paintings[0].area, area(1920, 1920));
+        }
+        backdrop.paintings[0].version = 0;
+        backdrop.rehome_paintings(&[("DP-2".to_owned(), area(0, 1920), 1.0)], workspace);
+        assert_eq!(backdrop.paintings[0].area, area(1920, 1920), "out of date");
+    }
+
+    #[test]
+    fn a_painting_an_output_still_uses_is_not_taken_by_another() {
+        let (mut backdrop, _keep) = backdrop();
+        backdrop.paintings.push(painting(area(0, 1920), 1.0, 0));
+        let outputs = [
+            ("HDMI-A-1".to_owned(), area(0, 1920), 1.0),
+            ("DP-2".to_owned(), area(1920, 1920), 1.0),
+        ];
+        backdrop.rehome_paintings(&outputs, WorkspaceNumber::new(std::num::NonZeroUsize::MIN));
+        assert_eq!(backdrop.paintings[0].area, area(0, 1920));
+    }
+
+    #[test]
+    fn an_image_file_is_read_again_only_when_it_is_not_the_file_it_was() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("picture.png");
+        std::fs::write(&path, b"one").expect("written");
+        let first = FileStamp::of(&path);
+        assert_eq!(first, FileStamp::of(&path), "the same file");
+        std::fs::write(&path, b"another").expect("written");
+        assert_ne!(first, FileStamp::of(&path), "a different length");
+        assert_eq!(FileStamp::of(&directory.path().join("missing.png")), None);
     }
 }
