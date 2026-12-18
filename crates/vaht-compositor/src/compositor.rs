@@ -22,11 +22,9 @@
 //! (R-X3). The event loop only watches a duplicate of the display's
 //! descriptor to wake up, and clients are dispatched after every wake-up.
 
-use std::cell::Cell;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -34,38 +32,28 @@ use smithay::backend::input::{
     AbsolutePositionEvent, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
     PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent as _,
 };
-use smithay::backend::renderer::sync::SyncPoint;
-use smithay::desktop::utils::OutputPresentationFeedback;
-use smithay::desktop::utils::send_frames_surface_tree;
-use smithay::desktop::{
-    PopupKind, PopupManager, find_popup_root_surface, get_popup_toplevel_coords,
-};
+use smithay::desktop::PopupManager;
 use smithay::input::keyboard::{KeyboardSource, KeymapFile, XkbConfig};
-use smithay::input::pointer::{Focus, GrabStartData, RelativeMotionEvent};
+use smithay::input::pointer::RelativeMotionEvent;
 use smithay::input::{Seat, SeatState};
-use smithay::output::Output;
 use smithay::reexports::calloop::{EventLoop, LoopHandle};
 use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
-use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource as _};
-use smithay::utils::{Logical, Point, Rectangle, Serial};
-use smithay::wayland::compositor::{get_parent, is_sync_subsurface};
+use smithay::utils::{Logical, Point, Rectangle};
+use smithay::wayland::compositor::get_parent;
 use smithay::wayland::dmabuf::DmabufGlobal;
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat as _;
-use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface};
 use vaht_ipc::WorkspaceNumber;
 use vaht_ui::Typesetter;
 
 use crate::backend::{Backend, BackendChoice, BackendError};
-use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
 use crate::protocols::LayerClicks;
 use crate::render::RenderTicket;
 use std::collections::HashMap;
 
 use crate::appearance_portal::AppearancePortal;
-use crate::backend::{FrameReport, Readiness, RenderError, RenderPass};
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
 use crate::bus::Bus;
@@ -75,10 +63,7 @@ use crate::client::{ClientListener, ListenError};
 use crate::client_cleanup::{ClientCleanup, FrameCounted};
 use crate::config::KeyboardSettings;
 use crate::config::SwitchKind;
-use crate::config::{
-    Action, Command, Config, ConfigSource, Delay, ResizeFrom, WindowManagerAction,
-};
-use crate::config_banner::BannerOutput;
+use crate::config::{Action, Command, Config, ConfigSource, Delay, WindowManagerAction};
 use crate::config_state::ConfigState;
 use crate::cursor::Cursor;
 use crate::debug_hooks::DebugHooks;
@@ -87,7 +72,6 @@ use crate::execution::ExecutionContext;
 use crate::focus_target::FocusTarget;
 use crate::frame_pacing::FramePacing;
 use crate::gestures;
-use crate::grab::{GrabKind, WindowGrab};
 use crate::icon_reader::IconReader;
 use crate::idle::IdleInhibitors;
 use crate::input::Input;
@@ -108,11 +92,9 @@ use crate::notifications::Notifications;
 use crate::output_memory::OutputMemory;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
-use crate::presentation::{PresentationQueue, PresentationTicket};
+use crate::presentation::PresentationQueue;
 use crate::protocols::{OutputControls, ProtocolStates};
-use crate::rate_limit::RateLimit;
-use crate::render::RenderEvent;
-use crate::render_failures::{FailureResponse, RenderFailures};
+use crate::render_failures::RenderFailures;
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{Backdrop, Drawn, FrameTextures, Outline, Scene, SnapOverlay};
 use crate::session_lock::SessionLock;
@@ -121,16 +103,11 @@ use crate::tablet;
 use crate::taskbar::UserButton;
 use crate::taskbars::Taskbars;
 use crate::tooltip::Tooltip;
-use crate::toplevel_list::{ForeignToplevels, ToplevelList};
-use crate::toplevel_management::{
-    Covering, HandleRequest, ToplevelManagement, ToplevelStates, WindowFacts,
-};
-use crate::toplevels::{Standing, Succession, Toplevel, Toplevels};
+use crate::toplevel_list::ToplevelList;
+use crate::toplevel_management::ToplevelManagement;
+use crate::toplevels::Toplevels;
 use crate::touch;
-use crate::window_manager::{
-    Axes, ClientIcon, ClientRequest, Placement, Window, WindowDrag, WindowId, WindowManager,
-    WorkspaceTarget,
-};
+use crate::window_manager::{Window, WindowId, WindowManager, WorkspaceTarget};
 use crate::window_picking::WindowPicking;
 use crate::workspace_pager::{WorkspaceFacts, WorkspaceRequest};
 use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
@@ -162,22 +139,19 @@ mod configuration_flow;
 
 mod icon_flow;
 
+/// Drawing frames, showing them, and telling clients when they were shown.
+mod frame_flow;
 /// The popup of the key mode that is on.
 mod key_mode_flow;
 /// Telling the user something, by their notification daemon or vaht's drawing.
 mod notification_flow;
 mod panel_flow;
+/// Windows and layer surfaces coming, committing and going, and their grabs.
+mod window_flow;
 
 /// The script in the configuration directory that vaht runs once when it
 /// starts, for the session's services and tray programs.
 const AUTOSTART_SCRIPT: &str = "autostart";
-
-thread_local! {
-    /// Lets a frame that took long to prepare be warned of once a second,
-    /// counting those left out.
-    static SLOW_FRAMES: Cell<RateLimit> =
-        const { Cell::new(RateLimit::new(Duration::from_secs(1))) };
-}
 
 /// Where the autostart programs are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -877,28 +851,6 @@ impl Compositor {
         self.is_running = false;
     }
 
-    /// Follows commits that may have asked for frames at a moment: wakes
-    /// for the earliest.
-    pub(crate) fn follow_timed_frames(&mut self) {
-        let deadline = FramePacing::next_deadline(&self.client_roots());
-        let interval = crate::presentation::frame_interval(self.outputs.primary());
-        self.frame_pacing.wake_for(
-            deadline,
-            interval,
-            EventLoopHandles::new(&self.loop_handle, &self.ledger),
-        );
-    }
-
-    /// Lets the frames `clients` held back go on: their commits waiting on
-    /// a barrier lifted are applied.
-    fn let_frames_go_on(&mut self, clients: Vec<smithay::reexports::wayland_server::Client>) {
-        let display = self.display_handle.clone();
-        for client in clients {
-            smithay::wayland::compositor::CompositorHandler::client_compositor_state(self, &client)
-                .blocker_cleared(self, &display);
-        }
-    }
-
     /// Returns the root surface of everything clients may show, shown or
     /// hidden, each with its subsurfaces beneath it: windows, X programs'
     /// menus, layer surfaces, lock surfaces, and their popups.
@@ -962,362 +914,6 @@ impl Compositor {
         self.protocols.idle_notifier.set_is_inhibited(is_inhibited);
     }
 
-    /// Asks for a frame to be drawn soon, because what shows changed.
-    pub(crate) fn schedule_render(&mut self) {
-        self.scene_changes = self.scene_changes.wrapping_add(1);
-        self.backend.schedule_render();
-    }
-
-    /// Asks for a frame to be drawn soon with nothing changed: a screen
-    /// copy waits for one.
-    pub(crate) fn schedule_capture_render(&mut self) {
-        self.backend.schedule_render();
-    }
-
-    /// Follows each output's report of the frame it drew.
-    ///
-    /// It tells clients which buffers suit the output now, and keeps the
-    /// feedback of the frame sent to it until the frame shows.
-    fn follow_frames_drawn(
-        scene: &Scene<'_>,
-        reports: Vec<FrameReport>,
-    ) -> Vec<(PresentationTicket, OutputPresentationFeedback)> {
-        let mut waiting = Vec::new();
-        for report in reports {
-            if let Some(dmabuf_feedback) = &report.dmabuf_feedback {
-                scene.send_dmabuf_feedback(&report.output, dmabuf_feedback);
-            }
-            if let Some(ticket) = report.ticket {
-                let feedback = scene.presentation_feedback(&report.output, &report.states);
-                waiting.push((ticket, feedback));
-            }
-        }
-        waiting
-    }
-
-    /// A frame showing nothing of the session went out: the locker hears
-    /// the session is locked, and its surfaces on the outputs `drawn` get
-    /// their frame callbacks.
-    fn confirm_session_lock(&mut self, drawn: &[Output], time: Duration) {
-        if !self.session_lock.is_locked() {
-            return;
-        }
-        self.session_lock.confirm();
-        for (output, surface) in self.session_lock.surfaces() {
-            if drawn.contains(output) {
-                send_frames_surface_tree(surface, output, time, Some(Duration::ZERO), |_, _| {
-                    Some(output.clone())
-                });
-            }
-        }
-    }
-
-    /// Draws a frame, then tells the windows and layer surfaces in it that
-    /// they were shown; hidden windows get no frame callbacks, so they stop
-    /// drawing.
-    pub(crate) fn render(&mut self) {
-        let started = Instant::now();
-        // Timed frames due by the time this frame shows are let in first.
-        let interval = crate::presentation::frame_interval(self.outputs.primary());
-        let released =
-            FramePacing::release_due(&self.client_roots(), crate::presentation::now() + interval);
-        self.let_frames_go_on(released);
-        self.prepare_frames();
-        self.update_vrr();
-        self.update_hdr();
-        let prepared = started.elapsed();
-        let scene = Scene::new(
-            &self.window_manager,
-            &self.toplevels,
-            Drawn {
-                frames: &self.frame_textures,
-                taskbars: &self.taskbars,
-                menus: &self.menus,
-                backdrop: &self.backdrop,
-                outline: &self.outline,
-                tooltip: &self.tooltip,
-                level_indicator: self.level_indicator.panel(),
-                key_mode_popup: &self.key_mode_popup,
-                config_banner: &self.config_state.banner,
-                snap: &self.snap_overlay,
-                xwayland: self.xwayland.as_ref(),
-                lock: &self.session_lock,
-                blur: self.config.settings.blur,
-            },
-            LayerMaps::new(&self.outputs),
-        );
-        let draws_pointer = self.backend.draws_pointer();
-        let scene = if draws_pointer {
-            scene.with_pointer(&self.cursor, self.pointer_location())
-        } else {
-            scene
-        };
-        let before_backend = Instant::now();
-        let pass = self.backend.render(&scene);
-        let backend_took = before_backend.elapsed();
-        if self.backend.draws_on_its_own() {
-            return;
-        }
-        self.debug_hooks.stall_if_asked();
-        self.complete_frame(pass, (started, prepared, backend_took));
-    }
-
-    /// Follows a frame the backend drew: tells clients, the outputs' and
-    /// the session lock's followers, and does what is due after a frame.
-    pub(crate) fn complete_frame(
-        &mut self,
-        pass: RenderPass,
-        (started, prepared, backend_took): (Instant, Duration, Duration),
-    ) {
-        let draws_pointer = self.backend.draws_pointer();
-        let time = self.start_time.elapsed();
-        let waiting = Self::follow_frames_drawn(&self.scene(), pass.reports);
-        for (ticket, feedback) in waiting {
-            self.presentation.wait(ticket, feedback);
-        }
-        for shown in pass.shown {
-            self.presentation.report(shown);
-        }
-        // A frame under way when its output was turned off is drawn, but
-        // what shows there is not told to draw again until it wakes.
-        let awake: Vec<Output> = pass
-            .drawn
-            .iter()
-            .filter(|output| self.output_controls.power.is_on(output))
-            .cloned()
-            .collect();
-        self.tell_frames_drawn(&self.scene(), &awake, time);
-        self.follow_render_result(pass.result);
-        self.note_cleanup_frame();
-        // What shows changed, and with it whether idle is inhibited.
-        self.refresh_idle_inhibition();
-        self.confirm_session_lock(&pass.drawn, time);
-        // An animated pointer moves on by itself.
-        if draws_pointer && self.cursor.is_animated() {
-            self.schedule_render();
-        }
-        // An output refreshes when its page flips; other outputs refresh as
-        // soon as they are drawn.
-        if !matches!(self.backend, Backend::Drm(_)) {
-            for output in self.outputs.iter().cloned().collect::<Vec<_>>() {
-                self.output_refreshed(&output);
-            }
-        }
-        self.follow_timed_frames();
-        // Screen copies waiting for vaht to draw.
-        let before_copies = Instant::now();
-        self.copy_waiting_screens();
-        let copying = before_copies.elapsed();
-        // Windows opened, renamed or closed are announced as they show.
-        let windows = self
-            .window_manager
-            .windows_top_down()
-            .map(|window| (window.id(), window.title(), window.app_id()));
-        self.toplevel_list.follow(
-            windows,
-            &mut ForeignToplevels {
-                state: &mut self.protocols.foreign_toplevel_list,
-            },
-        );
-        let facts = self.window_facts();
-        self.toplevel_management.follow(facts, &self.display_handle);
-        tracing::trace!("frame drawn");
-        let total = started.elapsed();
-        if total >= event_source::hold::LIMIT
-            && let Some(skipped) = RateLimit::note_in(&SLOW_FRAMES, Instant::now())
-        {
-            tracing::warn!(
-                skipped,
-                preparing_milliseconds = log_fields::milliseconds(prepared),
-                backend_milliseconds = log_fields::milliseconds(backend_took),
-                copying_milliseconds = log_fields::milliseconds(copying),
-                other_milliseconds = log_fields::milliseconds(
-                    total
-                        .saturating_sub(prepared)
-                        .saturating_sub(backend_took)
-                        .saturating_sub(copying)
-                ),
-                "a frame took long to prepare, draw and follow up"
-            );
-        }
-        // The first frame is out: now text is laid out once in each typeface.
-        if std::mem::take(&mut self.due_later.fonts_warm) {
-            self.warm_fonts();
-        }
-    }
-
-    /// Follows what the render thread says.
-    pub(crate) fn follow_render_event(&mut self, event: RenderEvent) {
-        match event {
-            RenderEvent::SnapshotWanted { frame, mut outputs } => {
-                // The render thread asked before hearing of an output turned
-                // off since: it stays dark, and its windows are not told to
-                // draw.
-                outputs.retain(|&key| {
-                    self.backend
-                        .output_for(key)
-                        .is_none_or(|output| self.output_controls.power.is_on(&output))
-                });
-                self.backend.pictures_wanted(frame, outputs);
-                self.render();
-            }
-            RenderEvent::FrameDrawn(done) => {
-                let started = Instant::now();
-                let pass = self.backend.drawn(*done);
-                self.complete_frame(pass, (started, Duration::ZERO, Duration::ZERO));
-            }
-            RenderEvent::CaptureDone { ticket, result } => {
-                self.backend.capture_done(ticket, result);
-                self.run_capture_waiter(ticket);
-            }
-            RenderEvent::CaptureIntoDone { ticket, result } => {
-                if let Backend::Drm(backend) = &mut self.backend {
-                    backend.capture_into_done(ticket, result);
-                }
-                self.run_capture_waiter(ticket);
-            }
-            RenderEvent::Outputs(events) => {
-                if let Backend::Drm(backend) = &mut self.backend {
-                    backend.note_outputs(&events);
-                }
-                self.handle_output_events(events);
-            }
-            RenderEvent::FrameShown { key, shown } => {
-                if let Some(shown) = shown {
-                    self.presentation.report(shown);
-                }
-                self.refresh_output_known_as(key);
-            }
-            RenderEvent::WaitOver(key) => self.refresh_output_known_as(key),
-            RenderEvent::ModeRefused { key, mode } => self.follow_mode_refused(key, mode),
-            RenderEvent::HdrChanged(key) => {
-                if let Some(output) = self.drm_output_known_as(key) {
-                    self.protocols.color_management.output_changed(&output);
-                }
-            }
-            RenderEvent::DmabufImported {
-                ticket,
-                is_imported,
-            } => {
-                if let Backend::Drm(backend) = &mut self.backend {
-                    backend.dmabuf_imported(ticket, is_imported);
-                }
-            }
-            RenderEvent::Headsets { node, headsets } => {
-                if let Backend::Drm(backend) = &mut self.backend {
-                    backend.headsets(node, &headsets);
-                }
-            }
-            RenderEvent::LeaseReady {
-                node,
-                connector,
-                builder,
-            } => {
-                if let Backend::Drm(backend) = &mut self.backend {
-                    backend.lease_ready(node, connector, builder);
-                }
-            }
-            RenderEvent::Stopped => {
-                if self.is_running {
-                    tracing::error!("the render thread stopped");
-                    self.is_running = false;
-                }
-            }
-        }
-    }
-
-    /// Runs what waits for capture `ticket`, if anything does.
-    fn run_capture_waiter(&mut self, ticket: RenderTicket) {
-        if let Some(then) = self.capture_waiters.remove(&ticket) {
-            then(self);
-        }
-    }
-
-    /// Runs `then` once capture `pending` is ready to be taken: once the
-    /// GPU has drawn it, or the render thread says it is.
-    pub(crate) fn when_capture_done(
-        &mut self,
-        name: &'static str,
-        readiness: Readiness,
-        then: impl FnOnce(&mut Self) + 'static,
-    ) {
-        match readiness {
-            Readiness::Remote(ticket) => {
-                self.capture_waiters.insert(ticket, Box::new(then));
-            }
-            Readiness::Gpu(point) => self.when_gpu_done(name, &point, then),
-        }
-    }
-
-    /// Returns what programs managing windows are told of each placed
-    /// window, in the order they opened.
-    fn window_facts(&self) -> Vec<(WindowId, WindowFacts<Output>)> {
-        let focused = self.window_manager.focused();
-        let mut facts: Vec<_> = self
-            .window_manager
-            .windows_top_down()
-            .filter(|window| window.is_placed())
-            .map(|window| {
-                let area = window.content_area();
-                let states = ToplevelStates {
-                    covering: match window.placement() {
-                        Placement::Maximized { .. } => Covering::Maximized,
-                        Placement::Fullscreen { .. } => Covering::Fullscreen,
-                        Placement::Floating | Placement::Tiled { .. } => Covering::Placed,
-                    },
-                    is_minimized: window.state().is_minimized,
-                    is_activated: focused == Some(window.id()),
-                };
-                let outputs = self
-                    .outputs
-                    .iter()
-                    .filter(|output| Outputs::geometry(output).overlaps(area))
-                    .cloned()
-                    .collect();
-                let facts = WindowFacts {
-                    title: window.title().to_owned(),
-                    app_id: window.app_id().to_owned(),
-                    states,
-                    outputs,
-                };
-                (window.id(), facts)
-            })
-            .collect();
-        facts.sort_by_key(|(window, _)| *window);
-        facts
-    }
-
-    /// Carries out what a program managing windows asked of `window`.
-    pub(crate) fn carry_out_toplevel_request(&mut self, window: WindowId, asked: &HandleRequest) {
-        let Some(target) = self.window_manager.window(window) else {
-            return;
-        };
-        let placement = target.placement();
-        let is_maximized = matches!(placement, Placement::Maximized { .. });
-        let is_fullscreen = matches!(placement, Placement::Fullscreen { .. });
-        let is_minimized = target.state().is_minimized;
-        let action = match asked {
-            HandleRequest::Activate | HandleRequest::Minimize(false) => {
-                self.window_manager.activate(window);
-                None
-            }
-            HandleRequest::Minimize(true) => {
-                (!is_minimized).then_some(WindowManagerAction::Minimize)
-            }
-            HandleRequest::Maximize(wants) => {
-                (*wants != is_maximized).then_some(WindowManagerAction::Maximize(Axes::Both))
-            }
-            HandleRequest::Fullscreen(wants) => {
-                (*wants != is_fullscreen).then_some(WindowManagerAction::Fullscreen)
-            }
-            HandleRequest::Close => Some(WindowManagerAction::Close),
-        };
-        if let Some(action) = action {
-            self.window_manager.run(&action, Some(window));
-        }
-        self.schedule_render();
-    }
-
     /// Styles the taskbars and menus for the workspace shown, if it is not
     /// the one they were.
     fn follow_shown_workspace(&mut self) {
@@ -1331,193 +927,6 @@ impl Compositor {
         if let Some(snapshot) = self.menus.snapshot() {
             self.reopen_menus(&snapshot);
         }
-    }
-
-    /// Brings every frame's pixels up to date with what it shows.
-    ///
-    /// Drawing a frame and taking a screenshot both start here, so a
-    /// screenshot shows the same as the screen would.
-    pub(crate) fn prepare_frames(&mut self) {
-        self.follow_shown_workspace();
-        // Each panel is painted at the scale of the screen it is shown on.
-        let outputs = &self.outputs;
-        self.window_manager.paint_frames(
-            &self.config.looks,
-            (&mut self.typesetter, &mut self.icons),
-            |area| outputs.scale_over(area),
-        );
-        self.frame_textures
-            .update(&self.window_manager, &self.config.looks, &self.ledger);
-        self.sync_taskbars();
-        let outputs = &self.outputs;
-        let has_resized = self.taskbars.prepare(
-            |name| {
-                let whole = outputs.geometry_named(name);
-                (whole, outputs.scale_over(whole))
-            },
-            &self.window_manager,
-            (&self.config.looks, self.config_state.source.directory()),
-            (&mut self.typesetter, &mut self.icons),
-        );
-        if has_resized {
-            // A taskbar took or gave up a row: maximized windows follow.
-            self.refresh_output_area();
-        }
-        let outputs = &self.outputs;
-        self.menus
-            .prepare(&self.config.looks, &mut self.typesetter, |name| {
-                outputs.scale_over(outputs.geometry_named(name))
-            });
-        let banner_outputs: Vec<_> = self
-            .outputs
-            .iter()
-            .map(|output| BannerOutput {
-                area: Outputs::geometry(output),
-                scale: output.current_scale().fractional_scale(),
-            })
-            .collect();
-        self.config_state
-            .banner
-            .prepare(&banner_outputs, &mut self.typesetter);
-        let wallpapered: Vec<_> = self
-            .outputs
-            .iter()
-            .map(|output| {
-                let scale = output.current_scale().fractional_scale();
-                (output.name(), Outputs::geometry(output), scale)
-            })
-            .collect();
-        self.backdrop.prepare(&wallpapered, &self.window_manager);
-        let outline = self.window_manager.outline();
-        let outline_look = outline.map(|area| self.look_at(area.loc.to_f64()));
-        self.outline.update(
-            outline,
-            self.config.looks.style(outline_look.unwrap_or_default()),
-            outline.map_or(1.0, |area| self.outputs.scale_over(area)),
-        );
-        self.snap_overlay.update(&self.window_manager);
-        self.cursor.prepare(self.start_time.elapsed());
-        // What is painted between frames (a menu opening, a tooltip) is
-        // painted where the pointer is.
-        let pointer = self.pointer_output_bounds();
-        self.typesetter.set_scale(self.outputs.scale_over(pointer));
-    }
-
-    /// Starts managing the window of a new xdg-shell toplevel.
-    ///
-    /// A program may give its surface a new toplevel in place of the one it
-    /// destroyed (Wine does when a window gains a caption), which is the
-    /// same window to the person using it: it takes the focus only if the
-    /// old one had it, and is placed where the old one was, below the
-    /// window that was above it.
-    pub(crate) fn add_window(&mut self, surface: ToplevelSurface) {
-        let successor = self.toplevels.take_succession_of(surface.wl_surface());
-        let window = match &successor {
-            Some(removed) => self.window_manager.add_window_on(
-                &self.ledger,
-                removed.standing.workspace,
-                removed.was_focused,
-            ),
-            None => self
-                .window_manager
-                .add_window(&self.config.settings, &self.ledger),
-        };
-        if let Some(removed) = &successor {
-            if let Some(above) = removed.standing.above {
-                self.window_manager.place_below(window, above);
-            }
-            self.window_manager
-                .give_focus_place(window, removed.standing.focus_place);
-        }
-        let mut toplevel = Toplevel::from_xdg(surface);
-        toplevel.place_near(successor.map(|removed| removed.standing.center));
-        self.toplevels.insert(window, toplevel, &self.ledger);
-    }
-
-    /// Stops managing the window whose root surface is `surface`.
-    pub(crate) fn remove_window(&mut self, surface: &WlSurface) {
-        if let Some(window) = self.toplevels.remove(surface) {
-            let succession = self.succession_of(window, surface);
-            self.toplevels.expect_successor(succession);
-            self.window_manager.remove_window(window);
-        }
-    }
-
-    /// Returns what the next toplevel of `surface` takes from `window`,
-    /// which is going: where it was and whether it had the focus. Only a
-    /// Wayland window's surface outlives it.
-    fn succession_of(&self, window: WindowId, surface: &WlSurface) -> Option<Succession> {
-        let removed = self.window_manager.window(window)?;
-        let area = removed.content_area();
-        Some(Succession::new(
-            surface.clone(),
-            self.window_manager.focused() == Some(window),
-            Standing {
-                workspace: removed.workspace(),
-                center: area.loc + Point::from((area.size.w / 2, area.size.h / 2)),
-                above: self.window_manager.window_above(window),
-                focus_place: self.window_manager.focus_place_of(window),
-            },
-        ))
-    }
-
-    /// Returns the window attached to the drag and drop in progress
-    /// (`xdg_toplevel_drag_v1`), with where the pointer holds it, if one
-    /// is.
-    pub(crate) fn dragged_window(&self) -> Option<(WindowId, Point<i32, Logical>)> {
-        let source = self.dragged_source.as_ref()?;
-        let attached = self.protocols.toplevel_drags.attached_to(source)?;
-        let window = self.toplevels.window_of(&attached.surface)?;
-        Some((window, attached.offset))
-    }
-
-    /// Moves the window attached to the drag in progress, if there is one.
-    ///
-    /// The pointer then holds it where its program said, as the pointer moves,
-    /// and as it maps.
-    pub(crate) fn follow_toplevel_drag(&mut self) {
-        let Some((window, offset)) = self.dragged_window() else {
-            return;
-        };
-        let corner = self.pointer_location().to_i32_round() - offset;
-        if self.window_manager.move_content_to(window, corner) {
-            self.settle();
-            self.schedule_render();
-        }
-    }
-
-    /// Updates what is known of a surface after its client commits it.
-    pub(crate) fn handle_commit(&mut self, surface: &WlSurface) {
-        if !is_sync_subsurface(surface) {
-            let mut root = surface.clone();
-            while let Some(parent) = get_parent(&root) {
-                root = parent;
-            }
-            self.commit_window(&root, surface == &root);
-        }
-        if self.layer_maps().commit(surface) {
-            self.refresh_layer_keyboard();
-            self.refresh_output_area();
-        }
-        self.popups.commit(surface);
-        if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface)
-            && !popup.is_initial_configure_sent()
-            && let Err(error) = popup.send_configure()
-        {
-            tracing::warn!(
-                error = &error as &dyn std::error::Error,
-                "could not configure a popup"
-            );
-        }
-        self.schedule_render();
-    }
-
-    /// Updates layer surfaces after `surface`, one of them, is gone.
-    pub(crate) fn remove_layer_surface(&mut self, surface: &WlSurface) {
-        self.layers.unmap(surface);
-        self.refresh_layer_keyboard();
-        self.refresh_output_area();
-        self.schedule_render();
     }
 
     /// Delivers one input event; absolute motion spans every output.
@@ -1746,96 +1155,6 @@ impl Compositor {
         }
     }
 
-    /// Starts `drag` on `window` with the pointer button held since `start`.
-    pub(crate) fn start_window_grab(
-        &mut self,
-        window: WindowId,
-        drag: WindowDrag,
-        start: GrabStartData<Self>,
-        serial: Serial,
-    ) {
-        if self.window_manager.window(window).is_none() {
-            return;
-        }
-        // The grab first: setting it ends any drag under way, as when a
-        // program asks twice (Steam does), which must not end this one.
-        let location = start.location;
-        self.set_grab(WindowGrab::drag(window, drag, start, serial));
-        self.window_manager.begin_drag(window, drag, location);
-    }
-
-    /// Passes a client's `request` for the window of `surface` on to the
-    /// window manager; the client hears back even when nothing changes, as
-    /// xdg-shell requires.
-    pub(crate) fn honor_client_request(
-        &mut self,
-        surface: &ToplevelSurface,
-        request: ClientRequest,
-    ) {
-        let Some(window) = self.toplevels.window_of(surface.wl_surface()) else {
-            return;
-        };
-        if !self.window_manager.honor(window, request)
-            && let Some(toplevel) = self.toplevels.get(window)
-        {
-            toplevel.acknowledge();
-        }
-    }
-
-    /// Starts `drag` on the window of `surface`, as its client asks, if the request is genuine.
-    ///
-    /// It is genuine if the pointer button behind `serial` is still held, on a
-    /// surface of the same client. Anything else is a stale or forged request,
-    /// and is ignored.
-    pub(crate) fn start_requested_drag(
-        &mut self,
-        surface: &ToplevelSurface,
-        seat: &WlSeat,
-        serial: Serial,
-        drag: WindowDrag,
-    ) {
-        let Some(pointer) = Seat::<Self>::from_resource(seat).and_then(|seat| seat.get_pointer())
-        else {
-            return;
-        };
-        let Some(start) = pointer
-            .grab_start_data()
-            .filter(|_| pointer.has_grab(serial))
-        else {
-            return;
-        };
-        let is_same_client = start
-            .focus
-            .as_ref()
-            .is_some_and(|(focus, _)| focus.id().same_client_as(&surface.wl_surface().id()));
-        if let Some(window) = self.toplevels.window_of(surface.wl_surface())
-            && is_same_client
-        {
-            self.start_window_grab(window, drag, start, serial);
-        }
-    }
-
-    /// Keeps `popup` within its window's output, flipping or sliding it as
-    /// its positioner allows.
-    pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
-        let kind = PopupKind::Xdg(popup.clone());
-        let Some(location) = find_popup_root_surface(&kind)
-            .ok()
-            .and_then(|root| self.toplevels.window_of(&root))
-            .and_then(|window| self.window_manager.window(window))
-            .map(Window::location)
-        else {
-            return;
-        };
-        // The positioner works relative to the popup's parent.
-        let mut target = self.outputs.geometry_at(location.to_f64());
-        target.loc -= get_popup_toplevel_coords(&kind);
-        target.loc -= location;
-        popup.with_pending_state(|state| {
-            state.geometry = state.positioner.get_unconstrained_geometry(target);
-        });
-    }
-
     /// Returns how much is being found or painted on threads, or waits to
     /// be, that what shows will show when it is done.
     pub(crate) fn background_work(&self) -> usize {
@@ -1884,76 +1203,6 @@ impl Compositor {
         self.sync_taskbars_quietly();
         let outputs = self.workspace_areas();
         self.window_manager.set_output_areas(outputs);
-    }
-
-    /// Updates the window whose root surface is `root` after a commit of
-    /// it (`is_root`) or of one of its subsurfaces.
-    fn commit_window(&mut self, root: &WlSurface, is_root: bool) {
-        let Some(window) = self.toplevels.window_of(root) else {
-            return;
-        };
-        let Some(toplevel) = self.toplevels.get_mut(window) else {
-            return;
-        };
-        toplevel.on_commit();
-        if is_root {
-            self.commit_toplevel(window);
-        }
-    }
-
-    /// Tells the window manager which window the window whose root
-    /// surface is `root` is a dialog of, as its client says now.
-    pub(crate) fn follow_family(&mut self, root: &WlSurface) {
-        let Some(window) = self.toplevels.window_of(root) else {
-            return;
-        };
-        let Some(toplevel) = self.toplevels.get(window) else {
-            return;
-        };
-        let (parent, is_modal) = toplevel.family();
-        let parent = parent.and_then(|link| self.toplevels.window_named(&link));
-        self.window_manager.set_family(window, parent, is_modal);
-        self.settle();
-    }
-
-    /// Tells the window manager what `window`'s client committed, and
-    /// carries out what it decides.
-    fn commit_toplevel(&mut self, window: WindowId) {
-        let Some(toplevel) = self.toplevels.get_mut(window) else {
-            return;
-        };
-        let (parent, is_modal) = toplevel.family();
-        let icons = &mut self.icon_reader;
-        let mut committed = toplevel.committed_state(|buffer| icons.read(buffer));
-        // An X program's icon is a property of its window, which vaht
-        // reads over its own connection.
-        if let Some(surface) = toplevel.x11()
-            && let Some(icon) = self
-                .xwayland
-                .as_ref()
-                .and_then(|server| server.icon_of(surface))
-        {
-            committed.icon = Some(ClientIcon::Pixels(icon.clone()));
-        }
-        // Before the commit, so a new dialog is placed over its parent.
-        let parent = parent.and_then(|link| self.toplevels.window_named(&link));
-        self.window_manager.set_family(window, parent, is_modal);
-        // A window that took another's place is placed by where that was,
-        // not by where the pointer is.
-        let pointer = self
-            .toplevels
-            .get(window)
-            .and_then(Toplevel::placement_hint)
-            .unwrap_or_else(|| self.pointer_location().to_i32_round());
-        self.window_manager
-            .commit(window, committed, &self.config, pointer);
-        // The first configure carries what the window manager asked.
-        self.settle();
-        if let Some(toplevel) = self.toplevels.get(window) {
-            toplevel.configure_if_unconfigured();
-        }
-        // A window attached to a drag maps under the pointer.
-        self.follow_toplevel_drag();
     }
 
     /// Lets go of everything still referencing what clients released, if
@@ -2127,93 +1376,6 @@ impl Compositor {
         }
     }
 
-    /// Starts moving the context's window with the pointer, or resizing it
-    /// when `resize` says from where, or turns the drag in progress into
-    /// that.
-    fn start_drag(&mut self, resize: Option<ResizeFrom>, context: &mut ExecutionContext<'_>) {
-        let (Some(window), Some(press)) = (context.window, context.press.as_ref()) else {
-            tracing::warn!(
-                "start-moving and start-resizing work only in mouse bindings on a window"
-            );
-            return;
-        };
-        let Some(target) = self.window_manager.window(window) else {
-            return;
-        };
-        let pointer = press.start.location;
-        let drag = match resize {
-            None => WindowDrag::Move,
-            Some(from) => WindowDrag::Resize {
-                edges: from.edges(target.frame_geometry().outer, pointer),
-            },
-        };
-        if let Some(grab) = context.grab.as_deref_mut() {
-            if *grab == GrabKind::Hold && self.window_manager.begin_drag(window, drag, pointer) {
-                *grab = GrabKind::Drag(drag);
-            }
-        } else {
-            // A press bound to a drag waits for the pointer to move, so
-            // one that never does leaves the window as it was.
-            let (start, serial) = (press.start.clone(), press.serial);
-            self.set_grab(WindowGrab::pending(window, drag, start, serial));
-        }
-    }
-
-    /// Gives the pointer to `grab`.
-    fn set_grab(&mut self, grab: WindowGrab) {
-        let serial = grab.serial();
-        let pointer = self
-            .seat
-            .get_pointer()
-            .expect("the seat gets a pointer at startup");
-        pointer.set_grab(self, grab, serial, Focus::Clear);
-    }
-
-    /// Tells what `scene` shows on the outputs in `drawn` (those drawn in this pass) that they may draw their next frame.
-    ///
-    /// Every shown window is told for the outputs it is on. A program told on
-    /// every pass, whatever its output, would draw as fast as vaht passes
-    /// (every commit of any program), not as fast as its output shows frames.
-    fn tell_frames_drawn(&self, scene: &Scene<'_>, drawn: &[Output], time: Duration) {
-        for (window, toplevel) in scene.windows() {
-            let area = window.content_area();
-            toplevel.enter_outputs(&self.outputs, area, window.surface_origin());
-            let shown_on = self
-                .outputs
-                .most_overlapping(area)
-                .unwrap_or_else(|| self.outputs.primary());
-            toplevel.tell_output_scale(shown_on);
-            if drawn.contains(shown_on) {
-                tracing::trace!(window = ?window.id(), "frame callbacks sent");
-                toplevel.send_frame(shown_on, time);
-            }
-        }
-        for (layer, output) in self.layers.iter() {
-            if drawn.contains(output) {
-                layer.send_frame(output, time, Some(Duration::ZERO), |_, _| {
-                    Some(output.clone())
-                });
-            }
-            crate::protocols::tell_output_scale(layer.wl_surface(), output);
-        }
-        // An X program's menus and tooltips too: Xwayland sends a window's
-        // next picture only once its last one showed.
-        for window in self.xwayland.iter().flat_map(XwaylandServer::unmanaged) {
-            let Some(surface) = window.wl_surface() else {
-                continue;
-            };
-            let shown_on = self
-                .outputs
-                .most_overlapping(window.last_configure())
-                .unwrap_or_else(|| self.outputs.primary());
-            if drawn.contains(shown_on) {
-                send_frames_surface_tree(&surface, shown_on, time, Some(Duration::ZERO), |_, _| {
-                    Some(shown_on.clone())
-                });
-            }
-        }
-    }
-
     /// Counts a frame drawn toward letting go of what a gone client held,
     /// and makes sure the next comes while any are due.
     fn note_cleanup_frame(&mut self) {
@@ -2244,94 +1406,6 @@ impl Compositor {
         if self.due_later.at_start {
             self.due_later.at_start = false;
             resources::log_process_usage("at start");
-        }
-    }
-
-    /// Follows how drawing the frame went: a failure is tried again soon,
-    /// and enough in a row take the GPU back; frames drawn again end a run.
-    fn follow_render_result(&mut self, drawn: Result<(), RenderError>) {
-        let Err(error) = drawn else {
-            if self.render_failures.succeeded() {
-                tracing::info!("frames are drawn again");
-                self.render_retry = None;
-            }
-            return;
-        };
-        match self.render_failures.failed() {
-            FailureResponse::Retry { after, is_first } => {
-                if is_first {
-                    tracing::warn!(
-                        error = &error as &dyn std::error::Error,
-                        "a frame failed; trying again"
-                    );
-                } else {
-                    tracing::debug!(
-                        error = &error as &dyn std::error::Error,
-                        "a frame failed again"
-                    );
-                }
-                match Timer::once(
-                    &self.loop_handle,
-                    &self.ledger,
-                    after,
-                    Self::schedule_render,
-                ) {
-                    Ok(timer) => self.render_retry = Some(timer),
-                    Err(error) => tracing::warn!(
-                        error = &error as &dyn std::error::Error,
-                        "a failed frame cannot be tried again"
-                    ),
-                }
-            }
-            FailureResponse::Recover => {
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "frames keep failing; taking the GPU back"
-                );
-                self.drm_session(false);
-                self.drm_session(true);
-                self.schedule_render();
-            }
-        }
-    }
-
-    /// Calls `then` once the GPU has reached `point`, without holding up
-    /// the compositor meanwhile: a capture drawn is not read, nor its
-    /// buffer given to a client, before. If the wait cannot be set up,
-    /// waits here instead: late is better than never.
-    pub(crate) fn when_gpu_done(
-        &mut self,
-        name: &'static str,
-        point: &SyncPoint,
-        then: impl FnOnce(&mut Self) + 'static,
-    ) {
-        self.gpu_waits.retain(|wait| !wait.is_done());
-        let work = Rc::new(Cell::new(Some(then)));
-        let waiting = Rc::clone(&work);
-        match GpuWait::until(
-            &self.loop_handle,
-            &self.ledger,
-            name,
-            point.clone(),
-            move |state| {
-                if let Some(then) = waiting.take() {
-                    then(state);
-                }
-            },
-        ) {
-            Ok(wait) => self.gpu_waits.push(wait),
-            Err(error) => {
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "could not wait for the GPU on the event loop; waiting here"
-                );
-                if point.wait().is_err() {
-                    tracing::warn!("the GPU did not finish");
-                }
-                if let Some(then) = work.take() {
-                    then(self);
-                }
-            }
         }
     }
 
