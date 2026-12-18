@@ -225,3 +225,16 @@ title = "NVIDIA driver: turning an output off or on holds up every output"
 workaround = "none"
 if_fixed = "nothing; note the driver version that fixed it"
 manual = "apply a profile that turns an output off while a video plays on one that stays on: the video freezing for about half a second is the problem"
+
+[[issue]]
+id = 19
+title = "smithay: trace spans record the pixels being uploaded"
+workaround = "PixelSpans in vaht/src/logging.rs refuses the spans by name"
+if_fixed = "drop PixelSpans and its test"
+manual = "the test a_picture_uploaded_is_not_written_into_the_log fails once Smithay records no pixels"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/renderer/element/memory.rs"
+  present = 'instrument\(level = "trace", skip\(renderer\)\)\]\s*(#\[[^\]]*\]\s*)*fn import_texture'

@@ -199,6 +199,11 @@ builds skip these checks.
   through `tracing-subscriber`'s reload layer. Tracking down a focus bug no
   longer needs a restart, and `vaht log-filter reset` returns to the
   startup filter.
+- **No filter records pictures.** Smithay's `trace` spans for uploading a
+  picture record every byte of it: a line of 35 megabytes for one 1920 by
+  1080 picture, built on the thread drawing the screen, which froze every
+  output for seconds. vaht refuses those spans by name whatever the filter
+  says; the events inside them are recorded (`upstream.md`, issue 19).
 - **Noisy events are off until asked for.** Logging costs, so what can come
   a thousand times a second is behind its own target:
   `vaht_compositor::event_source::removal` (`debug`) tells each event source

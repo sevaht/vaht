@@ -17,6 +17,9 @@
 //! - **standard error**, when it is a terminal, or when neither of the others
 //!   could be used, so that no error is ever lost without a trace.
 //!
+//! Whatever the filter says, a few of Smithay's trace spans are refused
+//! (`PixelSpans`): they would write whole pictures into the log.
+//!
 //! See `docs/design/03-resources-logging.md` §4. Records from libraries that
 //! use the `log` crate arrive as events too, through `tracing-subscriber`'s
 //! default `tracing-log` feature.
@@ -114,6 +117,7 @@ impl LoggingArguments {
 
         tracing_subscriber::registry()
             .with(filter_layer)
+            .with(PixelSpans::refusal())
             .with(file_layer)
             .with(journald_layer)
             .with(terminal_layer)
@@ -407,6 +411,31 @@ impl Logging {
     }
 }
 
+/// Smithay's trace spans that record the pixels they are given, as text: the
+/// picture being uploaded to the GPU, every byte of it.
+///
+/// One 1920 by 1080 picture makes a line of 35 megabytes, built on the thread
+/// that uploads it, which is the one drawing the screen: with them recorded,
+/// trace logging froze every output for seconds (`upstream.md`, issue 19).
+/// Only the spans are refused; the events inside them are recorded.
+struct PixelSpans;
+
+impl PixelSpans {
+    /// The module the spans are all in or below.
+    const TARGET: &str = "smithay::backend::renderer";
+    /// The functions whose spans record pixels.
+    const NAMES: [&str; 3] = ["import_memory", "update_memory", "import_texture"];
+
+    /// Returns a layer that records none of them, whatever the filter says.
+    fn refusal() -> filter::FilterFn {
+        filter::filter_fn(|metadata| {
+            !(metadata.is_span()
+                && metadata.target().starts_with(Self::TARGET)
+                && Self::NAMES.contains(&metadata.name()))
+        })
+    }
+}
+
 /// The filter deciding which events are recorded, replaceable at runtime.
 #[derive(Debug, Clone)]
 pub struct LogFilter {
@@ -605,6 +634,69 @@ mod tests {
             filter.reset().expect("the subscriber is alive");
             assert!(!tracing::enabled!(tracing::Level::DEBUG));
         });
+    }
+
+    /// Returns what is logged, with everything recorded, while Smithay
+    /// uploads a picture whose every byte is 7, with `PixelSpans` refused or
+    /// not.
+    fn logged_uploading_a_picture(are_refused: bool) -> String {
+        use smithay::backend::allocator::Fourcc;
+        use smithay::backend::renderer::element::Kind;
+        use smithay::backend::renderer::element::memory::{
+            MemoryRenderBuffer, MemoryRenderBufferRenderElement,
+        };
+        use smithay::backend::renderer::pixman::PixmanRenderer;
+        use smithay::utils::Transform;
+
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("log");
+        let file = File::create(&path).expect("created");
+        let subscriber = tracing_subscriber::registry()
+            .with(parse_filter("trace").expect("valid"))
+            .with(are_refused.then(PixelSpans::refusal))
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_writer(std::sync::Arc::new(file))
+                    .with_ansi(false),
+            );
+        tracing::subscriber::with_default(subscriber, || {
+            let mut renderer = PixmanRenderer::new().expect("a software renderer");
+            let buffer = MemoryRenderBuffer::from_slice(
+                &[7; 16],
+                Fourcc::Argb8888,
+                (2, 2),
+                1,
+                Transform::Normal,
+                None,
+            );
+            MemoryRenderBufferRenderElement::from_buffer(
+                &mut renderer,
+                (0.0, 0.0),
+                &buffer,
+                None,
+                None,
+                None,
+                Kind::Unspecified,
+            )
+            .expect("uploaded");
+        });
+        fs::read_to_string(path).expect("readable")
+    }
+
+    #[test]
+    fn a_picture_uploaded_is_not_written_into_the_log() {
+        let pixels = "7, 7, 7, 7";
+        let unfiltered = logged_uploading_a_picture(false);
+        assert!(
+            unfiltered.contains(pixels),
+            "Smithay no longer records pixels, so PixelSpans can go: {unfiltered}"
+        );
+        let logged = logged_uploading_a_picture(true);
+        assert!(!logged.contains(pixels), "{logged}");
+        assert!(
+            logged.contains("importing memory"),
+            "what happened is still said: {logged}"
+        );
     }
 
     #[test]

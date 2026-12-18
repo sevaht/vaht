@@ -49,6 +49,7 @@ would make unnecessary, and what to do then.
 | 12 Steam, MangoHud | | | | launch a game |
 | 17 mako replace crash | | | | read `dbus/xdg.c` on main; send an update with `notify-send -r` and the tag hint |
 | 18 output off or on holds up the others | | | | change profiles with a video playing |
+| 19 pixels in trace logs | yes | | | the test `a_picture_uploaded_is_not_written_into_the_log` |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -659,3 +660,24 @@ way, and vaht does not go around it: the user decided on 2026-12-17 that half
 a second on a profile change is not worth leaving Smithay's way of doing it.
 
 **What vaht does.** Nothing.
+
+## 19. smithay (renderer): trace spans record the pixels being uploaded
+
+- **Project:** Smithay (`backend/renderer`), at revision ae6921b.
+- **Status:** not filed
+
+**Symptom.** With `trace` on for the renderer, the log takes whole pictures
+as text: 147 MB in 84 lines over ten seconds, the largest 35 MB, one 1920x1080
+upload. Building them on the thread that draws froze every output for more
+than ten seconds (2026-12-17).
+
+**Cause.** `#[instrument(level = "trace", skip(self))]` on `import_memory` and
+`update_memory` (GLES and multi-GPU renderers) records `data`; `skip(renderer)`
+on `MemoryRenderBuffer`'s `import_texture` (`element/memory.rs`) records
+`self`, the buffer and its bytes.
+
+**Fix.** Skip `data` and `self` in those annotations (`skip_all`, naming the
+fields worth having, such as size and format).
+
+**What vaht does.** Refuses those spans by name whatever the log filter says
+(`PixelSpans` in `crates/vaht/src/logging.rs`).
