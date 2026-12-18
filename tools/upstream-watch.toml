@@ -218,3 +218,10 @@ title = "mako: replacing a notification by number and tag at once crashes it"
 workaround = "no tag hint on vaht's notifications (notifications.rs)"
 if_fixed = "nothing needed: the number does the replacing; drop the comment naming this issue"
 manual = "mako --version past 1.11.0, or dbus/xdg.c on main comparing replace_notif with notif before destroying it"
+
+[[issue]]
+id = 18
+title = "NVIDIA driver: turning an output off or on holds up every output"
+workaround = "none"
+if_fixed = "nothing; note the driver version that fixed it"
+manual = "apply a profile that turns an output off while a video plays on one that stays on: the video freezing for about half a second is the problem"

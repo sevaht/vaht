@@ -48,6 +48,7 @@ would make unnecessary, and what to do then.
 | 11 overlay planes | | | | enable them on NVIDIA and look |
 | 12 Steam, MangoHud | | | | launch a game |
 | 17 mako replace crash | | | | read `dbus/xdg.c` on main; send an update with `notify-send -r` and the tag hint |
+| 18 output off or on holds up the others | | | | change profiles with a video playing |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -633,3 +634,28 @@ notification itself (`replace_notif != notif`).
 **What vaht does.** It sends no tag hint: each notification replaces the last
 by its number (`notifications.rs`). Other programs that send both still crash
 mako.
+
+## 18. NVIDIA proprietary driver: turning an output off or on holds up every output
+
+- **Project:** NVIDIA's proprietary kernel driver (`nvidia.ko`, driver
+  620.85.02, RTX 3080 Laptop).
+- **Status:** not filed
+
+**Symptom.** When an output profile turns outputs off, outputs that stay on
+stop updating for about half a second (a video on one visibly freezes).
+Turning on a laptop panel at 2560x1600 does the same for about 0.3 s.
+
+**What is known.** `perf record` as root, sampling vaht's render thread on
+leaving a three-output profile (2026-12-17): one atomic commit, under
+Smithay's `DrmCompositor::clear`, took 454 ms, the samples in the `nvidia`
+and `nvidia_modeset` modules. The commit is a blocking one, and the render
+thread draws every output, so none gets a frame meanwhile. Which output's
+commit it was is **unverified**, as is where the time of turning the panel on
+goes (the thread sleeps in the kernel then, which sampling does not see).
+
+**Fix.** Unknown. A non-blocking commit might let the other outputs go on, if
+the driver does not hold them anyway (**unverified**). Smithay has no such
+way, and vaht does not go around it: the user decided on 2026-12-17 that half
+a second on a profile change is not worth leaving Smithay's way of doing it.
+
+**What vaht does.** Nothing.
