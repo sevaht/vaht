@@ -270,7 +270,8 @@ impl Toplevel {
         self.window.surface_under(point, WindowSurfaceType::ALL)
     }
 
-    /// Returns the shape a Wayland window shows through: its window geometry, if its surfaces draw anything outside it.
+    /// Returns the shape a Wayland window shows through: its window geometry,
+    /// if its surfaces draw anything outside it.
     ///
     /// That is a client's shadows, or a part of its interface that it laid out
     /// beyond the size it was given, as the compositors built on wlroots show
@@ -299,7 +300,8 @@ impl Toplevel {
         shape
     }
 
-    /// Returns whether `surface`, found under the pointer, is one the window shows at `point` (relative to the surface origin).
+    /// Returns whether `surface`, found under the pointer, is one the window
+    /// shows at `point` (relative to the surface origin).
     ///
     /// A popup always is, and a surface of the window's own tree is where its
     /// shape shows it.
@@ -415,7 +417,8 @@ impl Toplevel {
         }
     }
 
-    /// Tells an X11 window that its content now covers `area` (global coordinates), unless it was told so last.
+    /// Tells an X11 window that its content now covers `area` (global
+    /// coordinates), unless it was told so last.
     ///
     /// An X11 program places its menus by where it thinks its window is. A
     /// Wayland window needs no telling.

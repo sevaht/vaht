@@ -23,7 +23,8 @@ use crate::typesetting::Typesetting;
 use crate::window_manager::WindowId;
 
 impl Compositor {
-    /// Carries out what a click or key on the menus `chosen` asks, which were open as `snapshot` says.
+    /// Carries out what a click or key on the menus `chosen` asks, which were
+    /// open as `snapshot` says.
     ///
     /// The menus that stayed open (the choice keeps them so, or the click was
     /// a middle or Shift one) are opened again from the configuration as it is
@@ -364,7 +365,8 @@ impl Compositor {
             .collect()
     }
 
-    /// Returns the icons `menus.toml` names, by the name written, those found, sized for menu items.
+    /// Returns the icons `menus.toml` names, by the name written, those found,
+    /// sized for menu items.
     ///
     /// If the settings want them, it also returns the icons of the programs
     /// its items run, by [`InferredIcon::key`].

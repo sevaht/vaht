@@ -31,7 +31,8 @@ impl HdrCapability {
     /// modest HDR output's.
     const ASSUMED_PEAK: f64 = 400.0;
 
-    /// Returns what an output whose EDID says `takes_hdr10` (PQ in BT.2020 RGB) can show; none if it cannot.
+    /// Returns what an output whose EDID says `takes_hdr10` (PQ in BT.2020 RGB)
+    /// can show; none if it cannot.
     ///
     /// The desired peak, frame average and black luminances come with it (0
     /// when it gives none).

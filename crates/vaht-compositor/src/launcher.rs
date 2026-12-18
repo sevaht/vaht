@@ -189,7 +189,8 @@ impl Launcher {
         }
     }
 
-    /// Starts `command_line` with the shell, given the activation token `token` in `XDG_ACTIVATION_TOKEN`.
+    /// Starts `command_line` with the shell, given the activation token `token`
+    /// in `XDG_ACTIVATION_TOKEN`.
     ///
     /// It is what the user asked for with a key or a menu item, so a window
     /// its program asks to be brought forward is (a second instance starting

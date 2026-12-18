@@ -123,7 +123,8 @@ impl CornerRadii {
     /// Every corner square.
     pub const SQUARE: Self = Self { radii: [0; 4] };
 
-    /// How far along a quarter circle's ends its cubic Bézier's control points sit, as a fraction of the radius.
+    /// How far along a quarter circle's ends its cubic Bézier's control points
+    /// sit, as a fraction of the radius.
     ///
     /// It is 4/3 · (√2 − 1), the closest a cubic comes to a circle.
     const KAPPA: f32 = 0.552_284_8;
@@ -163,7 +164,8 @@ impl CornerRadii {
         self.radii.iter().all(|radius| *radius == 0)
     }
 
-    /// Returns whether the pixel at `point` of a rectangle of `size` lies outside its rounded corners, and so was cut away.
+    /// Returns whether the pixel at `point` of a rectangle of `size` lies
+    /// outside its rounded corners, and so was cut away.
     ///
     /// That is whether the pixel's center is further from a corner's circle
     /// than its radius.
@@ -314,7 +316,8 @@ impl CornerArc {
         self.paint_scaled(1.0)
     }
 
-    /// Paints the arc on its square, with `scale` pixels to each logical one the radius and the line are in.
+    /// Paints the arc on its square, with `scale` pixels to each logical one
+    /// the radius and the line are in.
     ///
     /// The image is that much larger, to be drawn the size of the square.
     #[must_use]

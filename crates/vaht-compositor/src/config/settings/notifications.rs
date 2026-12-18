@@ -13,7 +13,8 @@ pub(crate) struct NotificationSettings {
     /// Others stay as long as the notification daemon's own rules say.
     #[schemars(title = "Show brightness for (seconds)")]
     pub(crate) brightness_seconds: BrightnessSeconds,
-    /// How long after a click on a notification a program may bring its window forward without a token.
+    /// How long after a click on a notification a program may bring its window
+    /// forward without a token.
     ///
     /// Some notification daemons pass none. 0 for never.
     #[schemars(title = "Focus allowed after a click (milliseconds)")]

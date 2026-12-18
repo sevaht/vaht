@@ -774,7 +774,8 @@ impl Window {
         self.location += delta;
     }
 
-    /// Asks the client to make the content `size`, as a floating window, brought within the sizes it accepts.
+    /// Asks the client to make the content `size`, as a floating window,
+    /// brought within the sizes it accepts.
     ///
     /// A window asked to be smaller than its client's minimum would be drawn
     /// wrongly, as it draws more than it was given.

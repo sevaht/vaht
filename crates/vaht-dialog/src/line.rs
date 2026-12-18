@@ -26,7 +26,8 @@ impl LineEditor {
         self.cursor
     }
 
-    /// Takes the line as the user's field now has it: `text`, the cursor at the byte offset `cursor`.
+    /// Takes the line as the user's field now has it: `text`, the cursor at the
+    /// byte offset `cursor`.
     ///
     /// A cursor not on a character boundary is moved back to one, and one past
     /// the end to the end. A line longer than the limit is cut.

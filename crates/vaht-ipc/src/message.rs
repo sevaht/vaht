@@ -227,7 +227,8 @@ pub enum Request {
         /// Which file to act on.
         file: ConfigFile,
     },
-    /// Shows `items` as a vaht menu at the pointer, titled `title`, and answers with the one the user chooses.
+    /// Shows `items` as a vaht menu at the pointer, titled `title`, and answers
+    /// with the one the user chooses.
     ///
     /// The answer is none if they close the menu: a dmenu-style picker (the
     /// screen-share portal's chooser). The reply waits for the user; requests

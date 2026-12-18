@@ -435,7 +435,8 @@ impl MenuFiles {
         }
     }
 
-    /// Returns the item opening the submenu labeled `label`, titled `title` (its label when not given), whose lines `reading` is at.
+    /// Returns the item opening the submenu labeled `label`, titled `title`
+    /// (its label when not given), whose lines `reading` is at.
     ///
     /// None if nothing in it converted, as an empty submenu would only be in
     /// the way (each of its items was reported).

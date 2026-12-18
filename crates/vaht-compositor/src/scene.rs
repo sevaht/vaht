@@ -419,7 +419,8 @@ impl<'state> Scene<'state> {
             .or_else(|| layer(&BELOW_WINDOWS, true))
     }
 
-    /// Takes the presentation feedback of the client surfaces `output` shows best, after a frame was drawn on it with the elements `states`.
+    /// Takes the presentation feedback of the client surfaces `output` shows
+    /// best, after a frame was drawn on it with the elements `states`.
     ///
     /// The backend sends it when the frame shows. A surface on two outputs is
     /// told of the one showing most of it.
@@ -469,7 +470,8 @@ impl<'state> Scene<'state> {
         }
     }
 
-    /// Returns the root surfaces of the clients `output` may show, each with its subsurfaces beneath it.
+    /// Returns the root surfaces of the clients `output` may show, each with
+    /// its subsurfaces beneath it.
     ///
     /// They are the windows and X programs' menus, the output's layer
     /// surfaces, their popups, and while locked only the output's lock
@@ -621,7 +623,8 @@ impl<'state> Scene<'state> {
         described
     }
 
-    /// Returns what window `id` draws itself, at `scale`, with the corner of its content at the origin.
+    /// Returns what window `id` draws itself, at `scale`, with the corner of
+    /// its content at the origin.
     ///
     /// It has no frame, nor anything over it, as a window shared to a stream
     /// shows. Nothing for a window not there.

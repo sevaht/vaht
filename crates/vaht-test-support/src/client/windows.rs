@@ -26,7 +26,8 @@ impl TestClient {
         self.open_windows_decorated(count, WindowDecorations::RequestServer, Opening::Normal);
     }
 
-    /// Opens one window whose surface is `inset` pixels larger than its window geometry on every side.
+    /// Opens one window whose surface is `inset` pixels larger than its window
+    /// geometry on every side.
     ///
     /// The rim is drawn in [`OUTSIDE_COLOR`](super::OUTSIDE_COLOR): what a client's shadow, or an
     /// interface laid out past its size, looks like. Waits until it has been
@@ -68,7 +69,8 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Opens a window that asks to draw its own decorations and to be maximized before it first draws.
+    /// Opens a window that asks to draw its own decorations and to be maximized
+    /// before it first draws.
     ///
     /// Brave's restored window does the same. It waits until the window is
     /// shown once.
@@ -149,7 +151,8 @@ impl TestClient {
         drop((first, second));
     }
 
-    /// Returns the modes vaht told the KDE decoration object, in order, and how many times the client asked for one.
+    /// Returns the modes vaht told the KDE decoration object, in order, and how
+    /// many times the client asked for one.
     ///
     /// The client asks again when told another. This is once vaht has handled
     /// everything sent so far.
@@ -196,7 +199,8 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Has window `index` give up its toplevel and xdg surface and make new ones for the same `wl_surface`, titled "recreated".
+    /// Has window `index` give up its toplevel and xdg surface and make new
+    /// ones for the same `wl_surface`, titled "recreated".
     ///
     /// Wine does this when a window gains a caption. It waits until vaht has
     /// the new window. The window must be one without decoration negotiation
@@ -325,7 +329,8 @@ impl TestClient {
             .map(|scale| f64::from(scale) / 120.0)
     }
 
-    /// Drags window `attached` (in opening order) along with a drag and drop, as a browser drags a tab out.
+    /// Drags window `attached` (in opening order) along with a drag and drop,
+    /// as a browser drags a tab out.
     ///
     /// It presses the left button at `from` (on window `origin`), starts a
     /// drag there, attaches the window with the pointer `offset` from its

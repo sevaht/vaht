@@ -118,7 +118,8 @@ impl Compositor {
         }
     }
 
-    /// Puts a taskbar on each output that has one by the settings, for the output areas about to be worked out.
+    /// Puts a taskbar on each output that has one by the settings, for the
+    /// output areas about to be worked out.
     ///
     /// The areas then take the taskbars' room. Returns whether any came or
     /// went.

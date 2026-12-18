@@ -132,7 +132,8 @@ impl Layers {
         }
     }
 
-    /// Closes the layer surfaces on outputs no longer among `outputs` (one unplugged or turned off).
+    /// Closes the layer surfaces on outputs no longer among `outputs` (one
+    /// unplugged or turned off).
     ///
     /// Each client is told, as the protocol asks, and may open its surface
     /// again on another output.
@@ -294,7 +295,8 @@ impl<'outputs> LayerMaps<'outputs> {
             .map(|output| OutputLayers::new(output, Outputs::geometry(output)))
     }
 
-    /// Returns the surface of `layers` under `point`, topmost first, with its origin in global coordinates.
+    /// Returns the surface of `layers` under `point`, topmost first, with its
+    /// origin in global coordinates.
     ///
     /// A layer surface lies within its output, so only the output under
     /// `point` is looked at.

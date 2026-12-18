@@ -438,7 +438,8 @@ impl TestClient {
         self.state.typed_text.clone()
     }
 
-    /// Asks vaht to move the pointer to `(x, y)` on window `index` (in opening order), as an X game's warp through Xwayland does.
+    /// Asks vaht to move the pointer to `(x, y)` on window `index` (in opening
+    /// order), as an X game's warp through Xwayland does.
     ///
     /// Returns where vaht then says the pointer is on the client's surface, if
     /// on one. Only a window the pointer is over may move it.

@@ -703,7 +703,8 @@ mod tests {
         );
     }
 
-    /// Returns how many pixels of `text` show when it is drawn into an area `padding` pixels taller than its line.
+    /// Returns how many pixels of `text` show when it is drawn into an area
+    /// `padding` pixels taller than its line.
     ///
     /// The pixmap has room for all of it.
     fn inked_pixels(text: &str, padding: u32) -> usize {

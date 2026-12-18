@@ -308,7 +308,8 @@ impl Compositor {
         }
     }
 
-    /// Handles a press of `button` at `location` while nothing holds the pointer, as `Input` decides.
+    /// Handles a press of `button` at `location` while nothing holds the
+    /// pointer, as `Input` decides.
     ///
     /// It focuses and raises the window there, then holds a titlebar button,
     /// runs a binding, or resizes from a border.

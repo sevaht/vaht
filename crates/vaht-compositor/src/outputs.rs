@@ -566,7 +566,8 @@ impl Outputs {
             .collect()
     }
 
-    /// Returns the names of the profiles of `settings` that can be applied with the outputs connected now, and of those that cannot.
+    /// Returns the names of the profiles of `settings` that can be applied with
+    /// the outputs connected now, and of those that cannot.
     ///
     /// A profile cannot when an output it sets up is not connected. Each list
     /// is in the order written.

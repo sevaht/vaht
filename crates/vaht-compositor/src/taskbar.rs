@@ -494,7 +494,8 @@ impl Taskbar {
         }
     }
 
-    /// Brings what the taskbar shows up to date with `window_manager`, `settings` and the time `now`, and paints it.
+    /// Brings what the taskbar shows up to date with `window_manager`,
+    /// `settings` and the time `now`, and paints it.
     ///
     /// It fills its edge of an output covering `whole`, as `style` styles it,
     /// as many rows tall as the settings say or its window list needs. Returns

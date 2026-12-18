@@ -24,7 +24,8 @@ pub(crate) struct Pick {
 }
 
 impl Compositor {
-    /// Shows `items` as a menu titled `title` for IPC connection `connection`, answered once the user chooses.
+    /// Shows `items` as a menu titled `title` for IPC connection `connection`,
+    /// answered once the user chooses.
     ///
     /// The answer is at once, with none, if there is nothing to pick or the
     /// session is locked.

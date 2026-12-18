@@ -551,7 +551,8 @@ impl<'state> MenuBuilder<'state> {
         items
     }
 
-    /// Returns the `profiles` list: each output profile that can be applied, the one applied checked.
+    /// Returns the `profiles` list: each output profile that can be applied,
+    /// the one applied checked.
     ///
     /// Under a line comes a submenu of those that cannot (an output they set
     /// up is not connected), disabled, for reference.

@@ -270,7 +270,8 @@ impl WindowManager {
         }
     }
 
-    /// Places `window` at the edge of its output towards `direction`, as `placement` says on the output that way, if there is one.
+    /// Places `window` at the edge of its output towards `direction`, as
+    /// `placement` says on the output that way, if there is one.
     ///
     /// The area it returns to when floating again goes along, as far into the
     /// new output as it was into the old.
@@ -300,7 +301,8 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Places maximized, tiled and fullscreen windows again, each in its output's areas and with frames sized as they are now.
+    /// Places maximized, tiled and fullscreen windows again, each in its
+    /// output's areas and with frames sized as they are now.
     ///
     /// A floating window no output shows any more, its output gone, moves onto
     /// the primary one.

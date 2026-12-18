@@ -399,7 +399,8 @@ impl Compositor {
         }
     }
 
-    /// Brings the X11 window `surface` forward, as its program asks, if its focus-stealing rule allows.
+    /// Brings the X11 window `surface` forward, as its program asks, if its
+    /// focus-stealing rule allows.
     ///
     /// An X program moving between its own windows (the one active is an X11
     /// window) is asked for.
@@ -438,7 +439,8 @@ impl Compositor {
         }
     }
 
-    /// Returns the focus an X program's keyboard grab of its window's `surface` holds the keyboard on.
+    /// Returns the focus an X program's keyboard grab of its window's `surface`
+    /// holds the keyboard on.
     ///
     /// It is the window, if it has the keyboard now; a window in the
     /// background cannot take it.

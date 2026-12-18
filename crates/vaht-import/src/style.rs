@@ -430,7 +430,8 @@ impl Sources {
         }
     }
 
-    /// Returns the resources behind a menu `element` in `state`, as fluxland's `load_menu` reads them.
+    /// Returns the resources behind a menu `element` in `state`, as fluxland's
+    /// `load_menu` reads them.
     ///
     /// `menu.hilite` is for the hovered item, `menu.frame.disableColor` for a
     /// disabled one, and the frame shows behind the others.
@@ -1218,7 +1219,8 @@ impl StyleFile {
         }
     }
 
-    /// Returns the name the converted style gives the image the resource `name`'s `pixmap` names, once it is kept to be written beside the style.
+    /// Returns the name the converted style gives the image the resource
+    /// `name`'s `pixmap` names, once it is kept to be written beside the style.
     ///
     /// The image is found beside the Fluxbox style or in its `pixmaps`
     /// directory, and is an XPM vaht reads.

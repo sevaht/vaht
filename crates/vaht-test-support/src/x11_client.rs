@@ -352,7 +352,8 @@ impl X11Client {
         window
     }
 
-    /// Asks the window manager to move `window` with the pointer, which is at `pointer` on the X screen with its left button held.
+    /// Asks the window manager to move `window` with the pointer, which is at
+    /// `pointer` on the X screen with its left button held.
     ///
     /// It is what a frameless window's own title bar does
     /// (`_NET_WM_MOVERESIZE`).
@@ -822,7 +823,8 @@ impl X11Client {
             .atom
     }
 
-    /// Waits up to `timeout` for the X server to send something (or `also` to be readable), then reads every event.
+    /// Waits up to `timeout` for the X server to send something (or `also` to
+    /// be readable), then reads every event.
     ///
     /// It notes close requests, key presses and answers to pastes, and answers
     /// requests for what this program copied.

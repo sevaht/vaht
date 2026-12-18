@@ -323,7 +323,8 @@ impl GpuDevice {
             .collect()
     }
 
-    /// Sets up the output on `connector`, driven by `crtc`, in the mode nearest `wanted` (its preferred one without it).
+    /// Sets up the output on `connector`, driven by `crtc`, in the mode nearest
+    /// `wanted` (its preferred one without it).
     ///
     /// None if it is not a desktop output or cannot be driven.
     fn connect(

@@ -86,7 +86,8 @@ impl OutputResources {
         Some(document)
     }
 
-    /// Returns the connector of fluxland's head `head` (from 1): the output on that many places from the left, then top.
+    /// Returns the connector of fluxland's head `head` (from 1): the output on
+    /// that many places from the left, then top.
     ///
     /// None if some output on has no position in `init`, or there are not that
     /// many.

@@ -196,7 +196,8 @@ pub struct StyleImportOptions {
     pub notes: NoteDetail,
 }
 
-/// Converts the Fluxbox styles at `paths` (each a style, or a directory of them) into the directory `to`.
+/// Converts the Fluxbox styles at `paths` (each a style, or a directory of
+/// them) into the directory `to`.
 ///
 /// Each makes one `<name>.toml` (variants of one style folded into one, unless
 /// `folding` keeps them apart). `options` says whether styles that exist are

@@ -1335,7 +1335,8 @@ mod tests {
             .collect()
     }
 
-    /// Returns whether the three by three pixels at each of the four corners of `drawing`'s footprint have a mark.
+    /// Returns whether the three by three pixels at each of the four corners of
+    /// `drawing`'s footprint have a mark.
     ///
     /// The footprint is its marked pixels' bounds; the corners are top left,
     /// top right, bottom left, bottom right.

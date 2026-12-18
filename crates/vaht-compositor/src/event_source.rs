@@ -75,7 +75,8 @@ pub(crate) mod hold {
     }
 }
 
-/// Tells which source goes when one is removed, for finding who removes the source calloop then warns about.
+/// Tells which source goes when one is removed, for finding who removes the
+/// source calloop then warns about.
 ///
 /// The warning is "Received an event for non-existent source": an event
 /// already waiting for a source that went before it was handled; calloop names
@@ -150,7 +151,8 @@ impl<State: 'static> EventSource<State> {
         )
     }
 
-    /// Registers `source` as [`Self::insert`] does, called `name` where work that holds the loop up is logged.
+    /// Registers `source` as [`Self::insert`] does, called `name` where work
+    /// that holds the loop up is logged.
     ///
     /// With an empty `name` its callbacks are not timed, for one that times
     /// its own work.

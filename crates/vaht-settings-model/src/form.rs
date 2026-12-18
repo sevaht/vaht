@@ -227,7 +227,8 @@ pub struct Setting {
     pub kind: SettingKind,
     /// Whether it may be left unset: no value at all, not a default one.
     pub is_optional: bool,
-    /// The heading it is shown under on its page (`x-vaht-group`), if the schema groups the settings.
+    /// The heading it is shown under on its page (`x-vaht-group`), if the
+    /// schema groups the settings.
     ///
     /// Neighbors with the same group are shown together, in the order the
     /// schema declares them.

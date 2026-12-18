@@ -125,7 +125,8 @@ impl Compositor {
         }
     }
 
-    /// Notes that the program of `surface` asked for the server's frame, and tells its window, if it has one yet.
+    /// Notes that the program of `surface` asked for the server's frame, and
+    /// tells its window, if it has one yet.
     ///
     /// One made after is told as it is made (`window_made`).
     fn frame_by_vaht(&mut self, surface: &WlSurface) {

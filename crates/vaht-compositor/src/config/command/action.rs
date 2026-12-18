@@ -18,7 +18,8 @@ pub(crate) enum Action {
     WindowManager(WindowManagerAction),
     /// Runs a command line with `sh -c` (`exec <command line>`).
     Exec(String),
-    /// Brings the topmost window of an application forward, if it has one; otherwise runs the command line.
+    /// Brings the topmost window of an application forward, if it has one;
+    /// otherwise runs the command line.
     ///
     /// It is written `focus-or-exec <app id> <command line>`. Bringing forward
     /// is as the taskbar does it (restored, its workspace shown, raised,
@@ -84,7 +85,8 @@ pub(crate) enum Action {
     SaveSettings,
     /// Applies the output profile with this name (`outputs.toml`).
     ApplyProfile(String),
-    /// Writes the outputs as they are now as the output profile with this name (`save-profile <name>`).
+    /// Writes the outputs as they are now as the output profile with this name
+    /// (`save-profile <name>`).
     ///
     /// It goes in place of the one of that name in `outputs.toml`, or after
     /// the others.
@@ -95,7 +97,8 @@ pub(crate) enum Action {
     /// Makes the laptop screen brighter, dimmer or a percent bright
     /// (`brightness up 10`, `brightness down`, `brightness set 50`).
     Brightness(BrightnessChange),
-    /// Saves what every output, the output the pointer is on, or the focused window shows as a PNG file.
+    /// Saves what every output, the output the pointer is on, or the focused
+    /// window shows as a PNG file.
     ///
     /// The window is with its frame or without. The file goes in the directory
     /// given or `Screenshots` in the pictures directory.
@@ -126,7 +129,8 @@ pub(crate) enum Action {
     HideMenus,
     /// Something done with the taskbar.
     Taskbar(TaskbarAction),
-    /// Makes the keys bound in `[key_modes.<name>]` the only ones bound, until the mode's end key goes back to `[keys]`.
+    /// Makes the keys bound in `[key_modes.<name>]` the only ones bound, until
+    /// the mode's end key goes back to `[keys]`.
     ///
     /// It is written `key-mode <name> [<end chord>]`, Escape unless given;
     /// `key-mode default` goes back.

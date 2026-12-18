@@ -49,7 +49,8 @@ pub(super) struct Leasing {
     offered: Vec<Headset>,
     /// The leases given, revoked when dropped.
     active: Vec<DrmLease>,
-    /// What a lease of each headset takes, claimed ahead by the render thread, which owns the device.
+    /// What a lease of each headset takes, claimed ahead by the render thread,
+    /// which owns the device.
     ///
     /// A program's request is answered at once, with no wait on the driver.
     prepared: HashMap<connector::Handle, DrmLeaseBuilder>,

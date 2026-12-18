@@ -202,7 +202,8 @@ impl ConfigSource {
         table.insert(name, toml_edit::Item::Value(value));
     }
 
-    /// Moves the file's opening comment, which belongs to its first table, onto the top-level key `name` just added.
+    /// Moves the file's opening comment, which belongs to its first table, onto
+    /// the top-level key `name` just added.
     ///
     /// A key is written above every table, and the comment would otherwise
     /// follow it.

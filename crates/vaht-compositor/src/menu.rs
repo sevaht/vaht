@@ -404,7 +404,8 @@ impl MenuStack {
         self.choose_highlighted(style, after)
     }
 
-    /// Returns how the menus are open now, to open them again as they were (after what a choice changed).
+    /// Returns how the menus are open now, to open them again as they were
+    /// (after what a choice changed).
     ///
     /// That is what opened them, for which window, where, and the item
     /// highlighted in each menu.

@@ -418,7 +418,8 @@ impl Compositor {
         self.typesetter.set_scale(self.outputs.scale_over(pointer));
     }
 
-    /// Tells what `scene` shows on the outputs in `drawn` (those drawn in this pass) that they may draw their next frame.
+    /// Tells what `scene` shows on the outputs in `drawn` (those drawn in this
+    /// pass) that they may draw their next frame.
     ///
     /// Every shown window is told for the outputs it is on. A program told on
     /// every pass, whatever its output, would draw as fast as vaht passes

@@ -121,7 +121,8 @@ impl HeadlessVaht {
         Self::launch(executable, (config, data), &[], Xwayland::Off)
     }
 
-    /// Starts `executable` headless with outputs of `sizes` and configuration `files`, and waits until it accepts clients.
+    /// Starts `executable` headless with outputs of `sizes` and configuration
+    /// `files`, and waits until it accepts clients.
     ///
     /// `sizes` are such as `1920x1080,1280x720`, laid out side by side from
     /// the left and named `HEADLESS-1` on; each file is a path in its
@@ -424,7 +425,8 @@ impl HeadlessVaht {
         });
     }
 
-    /// Returns how many frames vaht drew between the last time its log said `from` and the first time after that it said `to`.
+    /// Returns how many frames vaht drew between the last time its log said
+    /// `from` and the first time after that it said `to`.
     ///
     /// None if it has not said both.
     #[must_use]
@@ -519,7 +521,8 @@ impl HeadlessVaht {
         std::fs::read_to_string(self.logs.path().join("vaht.log")).unwrap_or_default()
     }
 
-    /// Saves vaht's whole log, complete once vaht has stopped, if the test is failing, and says where.
+    /// Saves vaht's whole log, complete once vaht has stopped, if the test is
+    /// failing, and says where.
     ///
     /// A failure is then explained whatever printed it, and after its output
     /// has scrolled away.
@@ -660,7 +663,8 @@ impl ExitReport {
             .join("\n")
     }
 
-    /// Returns what `to`'s census has open that `from`'s does not, by what each descriptor refers to.
+    /// Returns what `to`'s census has open that `from`'s does not, by what each
+    /// descriptor refers to.
     ///
     /// These are the descriptors opened between the two and still open. Inode
     /// numbers, which differ between any two sockets, are left out.
@@ -767,7 +771,8 @@ fn failure_log_directory() -> PathBuf {
     std::env::temp_dir().join("vaht-test-failures")
 }
 
-/// Saves `log`, vaht's log for the failing test on this thread, in [`failure_log_directory`]; returns where it is.
+/// Saves `log`, vaht's log for the failing test on this thread, in
+/// [`failure_log_directory`]; returns where it is.
 ///
 /// It is named for the test, under `failure` (what the test said as it failed)
 /// if it is known. A log that cannot be saved is still printed by the failure

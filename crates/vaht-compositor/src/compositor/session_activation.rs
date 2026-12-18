@@ -124,7 +124,8 @@ impl Compositor {
         }
     }
 
-    /// Returns the command line that runs the `autostart` script in the configuration directory, if there is one to run.
+    /// Returns the command line that runs the `autostart` script in the
+    /// configuration directory, if there is one to run.
     ///
     /// The script is a program that starts what the session needs, such as
     /// services and tray programs.

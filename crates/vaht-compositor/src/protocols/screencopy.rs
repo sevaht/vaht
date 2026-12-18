@@ -252,7 +252,8 @@ impl Compositor {
         })
     }
 
-    /// Draws `frame`'s output into the client's `buffer`, and tells it the image is ready or failed.
+    /// Draws `frame`'s output into the client's `buffer`, and tells it the
+    /// image is ready or failed.
     ///
     /// The damage is reported if `reports_damage`. The image is ready once the
     /// GPU is done with it, not before, and without the compositor waiting for
@@ -388,7 +389,8 @@ type FrameExtent = (
     Size<i32, Physical>,
 );
 
-/// Returns the output `output` names, the part of its image `region` covers in pixels, and the image's size.
+/// Returns the output `output` names, the part of its image `region` covers in
+/// pixels, and the image's size.
 ///
 /// The region is output-local and logical. None if the output is gone or has
 /// no mode, or the region is empty or turned (a rotated output's region is not

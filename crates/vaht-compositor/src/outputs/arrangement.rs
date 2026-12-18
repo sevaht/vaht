@@ -62,7 +62,8 @@ impl<'settings> Arrangement<'settings> {
             .collect()
     }
 
-    /// Has `backend` turn the outputs on and off and set their modes and transforms, then sets their scales and positions.
+    /// Has `backend` turn the outputs on and off and set their modes and
+    /// transforms, then sets their scales and positions.
     ///
     /// Those an entry places go first, the rest side by side to their right.
     pub(super) fn apply(&self, backend: &mut impl OutputControl) {

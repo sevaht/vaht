@@ -67,7 +67,8 @@ impl MouseTable {
         }
     }
 
-    /// Returns what pressing `button` with `modifiers` is bound to in the first of `contexts` that binds it at all.
+    /// Returns what pressing `button` with `modifiers` is bound to in the first
+    /// of `contexts` that binds it at all.
     ///
     /// `is_double` says the press completes a double click, which a `Double`
     /// binding takes over from a plain one.

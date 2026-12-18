@@ -727,7 +727,8 @@ impl IconStore {
         })
     }
 
-    /// Reads the desktop entries in `directory`, and in the directories in it, `depth` levels down, into `entries`.
+    /// Reads the desktop entries in `directory`, and in the directories in it,
+    /// `depth` levels down, into `entries`.
     ///
     /// An entry may be in a subdirectory. They are sorted by name so the
     /// result does not depend on the order the file system lists them in.

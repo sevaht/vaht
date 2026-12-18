@@ -98,7 +98,8 @@ impl Icon {
         Some(pixels)
     }
 
-    /// Returns the picture `width` by `height` whose pixels `bytes` holds, four bytes each in network byte order.
+    /// Returns the picture `width` by `height` whose pixels `bytes` holds, four
+    /// bytes each in network byte order.
     ///
     /// The order is alpha, red, green, blue, as tray items send theirs; none
     /// if the bytes are not exactly that.
@@ -115,7 +116,8 @@ impl Icon {
         Self::fitted(&pixmap, width.max(height))
     }
 
-    /// Returns the picture `width` by `height` whose pixels `bytes` holds as Wayland's ARGB8888 lays them out in memory.
+    /// Returns the picture `width` by `height` whose pixels `bytes` holds as
+    /// Wayland's ARGB8888 lays them out in memory.
     ///
     /// That is blue, green, red and alpha, premultiplied, rows packed; none if
     /// the bytes are not exactly that.
@@ -302,7 +304,8 @@ impl WidgetIcon {
     /// highlight round the item.
     pub const EDGE_GAP: u32 = 2;
 
-    /// Returns where the icon of a widget covering `rect` goes when it is in the margin of a menu item.
+    /// Returns where the icon of a widget covering `rect` goes when it is in
+    /// the margin of a menu item.
     ///
     /// It is [`Self::EDGE_GAP`] in from the left edge, a pixel in from the top
     /// and bottom.

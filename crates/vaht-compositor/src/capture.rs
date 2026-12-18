@@ -306,7 +306,8 @@ where
     })
 }
 
-/// Draws what `scene` shows on `output` with `renderer` straight into `target`, a client's GPU buffer.
+/// Draws what `scene` shows on `output` with `renderer` straight into `target`,
+/// a client's GPU buffer.
 ///
 /// It returns when the GPU will be done: the client must not read the buffer
 /// before, or it reads half a frame. Nothing is copied through the CPU: screen
@@ -583,7 +584,8 @@ impl Compositor {
         }
     }
 
-    /// Returns what a capture of `part` of the window `id` draws, at the scale of the output showing most of it.
+    /// Returns what a capture of `part` of the window `id` draws, at the scale
+    /// of the output showing most of it.
     ///
     /// None once it is gone or is not placed.
     pub(crate) fn window_capture_view(

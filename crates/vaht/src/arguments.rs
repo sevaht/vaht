@@ -258,7 +258,8 @@ pub enum LiveCommand {
         /// How long the frame stalls, in milliseconds.
         milliseconds: u32,
     },
-    /// Shows the lines read from standard input as a vaht menu at the pointer and prints the one the user chooses.
+    /// Shows the lines read from standard input as a vaht menu at the pointer
+    /// and prints the one the user chooses.
     ///
     /// It exits with 1, printing nothing, if they close the menu. A dmenu-
     /// style chooser: the screen-share portal runs `vaht pick --title Share`.

@@ -62,7 +62,8 @@ impl TestClient {
         self.capture(&output, Options::empty())
     }
 
-    /// Captures the (first) output, or the part `region` of it, as older tools do (`zwlr_screencopy_v1`).
+    /// Captures the (first) output, or the part `region` of it, as older tools
+    /// do (`zwlr_screencopy_v1`).
     ///
     /// The region is output-local `x`, `y`, width and height. It waits for
     /// vaht to draw if `waits_for_damage`; none if vaht failed the copy.

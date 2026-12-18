@@ -185,7 +185,8 @@ impl PlacementStrategy {
             .unwrap_or(usable.loc)
     }
 
-    /// Returns the positions along one axis where a window of `length` could start flush against an edge.
+    /// Returns the positions along one axis where a window of `length` could
+    /// start flush against an edge.
     ///
     /// They are the usable span's two ends (`start`, `span` long) and either
     /// side of each occupied span (`(start, length)` pairs). Sorted, without

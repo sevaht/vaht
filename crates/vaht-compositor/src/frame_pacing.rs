@@ -35,7 +35,8 @@ pub(crate) fn is_released_by<T: PartialEq>(shown_on: Option<&T>, refreshed: &T) 
     shown_on.is_none_or(|shown_on| shown_on == refreshed)
 }
 
-/// Returns how long from `now` to wake for a frame due to show at `deadline`, on an output refreshing every `interval`.
+/// Returns how long from `now` to wake for a frame due to show at `deadline`,
+/// on an output refreshing every `interval`.
 ///
 /// It wakes a refresh before the deadline, so the frame is drawn in time.
 pub(crate) fn wake_in(deadline: Duration, now: Duration, interval: Duration) -> Duration {

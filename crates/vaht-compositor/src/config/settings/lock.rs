@@ -25,7 +25,8 @@ pub(crate) struct LockSettings {
     /// Whether the key press or click that wakes sleeping screens, while
     /// locked, does only that, and does not reach the lock screen.
     pub(crate) swallow_waking_input: bool,
-    /// Whether, while locked, an output connecting or going away leaves the other outputs as they are.
+    /// Whether, while locked, an output connecting or going away leaves the
+    /// other outputs as they are.
     ///
     /// Switching one off at its button looks the same. They stay until the
     /// first input or the unlock, rather than lighting another.
