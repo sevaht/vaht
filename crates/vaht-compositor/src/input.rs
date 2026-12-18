@@ -182,9 +182,10 @@ pub(crate) enum AfterClick {
         /// Run once the press becomes a drag.
         drag: Option<Box<Command>>,
     },
-    /// An unbound press on this part of the window's frame drags the
-    /// window as the part does: a border moves it, the handle or a grip
-    /// resizes it.
+    /// An unbound press on this part of the window's frame drags the window as
+    /// the part does.
+    ///
+    /// A border moves it, the handle or a grip resizes it.
     DragFrame(WindowId, WindowDrag),
     /// Nothing of vaht's: the client under the pointer gets the press.
     PassToClient,

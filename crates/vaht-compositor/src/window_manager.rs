@@ -154,9 +154,11 @@ pub(crate) struct WindowManager {
 }
 
 impl WindowManager {
-    /// The application ids of vaht's own dialogs (`vaht-dialog`: run,
-    /// command, set title, save profile), which open in the middle of the
-    /// output the pointer is on.
+    /// The application ids of vaht's own dialogs, which open mid-output under
+    /// the pointer.
+    ///
+    /// They are `vaht-dialog`'s run, command, set title and save profile
+    /// dialogs.
     const OWN_DIALOGS: [&'static str; 3] = [
         RUN_DIALOG_APP_ID,
         COMMAND_DIALOG_APP_ID,

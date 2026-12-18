@@ -764,8 +764,10 @@ mod tests {
         )
     }
 
-    /// Text is readable on the faces it is drawn on, for every palette in
-    /// every look: at least this much contrast against every end of the face.
+    /// Text is readable on the faces it is drawn on, for every palette in every
+    /// look.
+    ///
+    /// At least this much contrast against every end of the face.
     const READABLE: f64 = 3.0;
 
     /// How much an outline must contrast with its text to carry it.

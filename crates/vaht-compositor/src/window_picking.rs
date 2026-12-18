@@ -1,6 +1,8 @@
-//! Picking a window for a program that asks ([`vaht_ipc::Request::PickWindow`]):
-//! the next click on a window is told to it instead of reaching the window,
-//! so that a window rule can be started from an application by pointing at it.
+//! Picking a window for a program that asks
+//! ([`vaht_ipc::Request::PickWindow`]).
+//!
+//! The next click on a window is told to it instead of reaching the window, so
+//! that a window rule can be started from an application by pointing at it.
 //!
 //! The IPC reply waits for the click. While it waits the pointer is a
 //! crosshair. Escape, a click on no window, the session locking or the asker

@@ -23,8 +23,10 @@ pub(super) enum Closing {
     /// It is not being closed.
     #[default]
     Not,
-    /// It was asked to close with changes not saved: the prompt asks what
-    /// to do with them, saying why vaht refused the last save, if it did.
+    /// It was asked to close with changes not saved.
+    ///
+    /// The prompt asks what to do with them, saying why vaht refused the last
+    /// save, if it did.
     Asking {
         /// Why vaht refused to save them.
         refused: Option<String>,
@@ -59,9 +61,9 @@ impl Closing {
 }
 
 impl<L: Link> OutputsApp<L> {
-    /// Keeps the window open when it is asked to close with changes not
-    /// saved, asks what to do with them, and closes once they are saved or
-    /// it is told to leave them.
+    /// Asks what to do with changes not saved before the window closes.
+    ///
+    /// The window stays open until they are saved or it is told to leave them.
     pub(super) fn close_with_care(&mut self, ui: &Ui) {
         let is_unsaved = !self.window.unsaved().is_empty();
         if ui.input(|input| input.viewport().close_requested())

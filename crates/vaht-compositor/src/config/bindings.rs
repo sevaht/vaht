@@ -134,9 +134,10 @@ impl Bindings {
         std::iter::once(KeyModeSwitch::DEFAULT).chain(self.key_modes.keys().map(String::as_str))
     }
 
-    /// Returns what `chord` is bound to after the chords of a chain that
-    /// `before` matched, in the key mode `mode` (`[keys]` if none, or if
-    /// there is no such mode).
+    /// Returns what `chord` is bound to after the chain `before` matched, in
+    /// `mode`.
+    ///
+    /// With no mode, or no such mode, `[keys]` is used.
     pub(crate) fn key(
         &self,
         mode: Option<&str>,

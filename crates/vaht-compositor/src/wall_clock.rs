@@ -215,9 +215,11 @@ impl<State: 'static> WallClock<State> {
         .union(AddWatchFlags::IN_CREATE)
         .union(AddWatchFlags::IN_DELETE);
 
-    /// Starts a clock that calls `hooks.on_change` at each moment it is
-    /// armed for, and whenever the clock is set or `zone` (normally
-    /// [`ZoneSources::system`]) shows a new time zone.
+    /// Starts a clock that calls `hooks.on_change` when the time shown should
+    /// change.
+    ///
+    /// That is at each moment it is armed for, when the clock is set, and when
+    /// `zone` (normally [`ZoneSources::system`]) shows a new time zone.
     ///
     /// # Errors
     ///
@@ -314,9 +316,10 @@ impl<State: 'static> WallClock<State> {
         }
     }
 
-    /// Starts watching the zone file, unless it is watched already; a file
-    /// that cannot be watched is logged, and zone changes then show within
-    /// minutes, when jiff looks again.
+    /// Starts watching the zone file, unless it is watched already.
+    ///
+    /// A file that cannot be watched is logged, and zone changes then show
+    /// within minutes, when jiff looks again.
     fn watch_zone_file(&mut self) {
         if self.zone_watch.is_some() {
             return;

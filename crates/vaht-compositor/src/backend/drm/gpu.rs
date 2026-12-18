@@ -1,6 +1,7 @@
-//! The GPU side of the hardware backend, which runs on the render thread:
-//! every GPU's renderer, its outputs, their frames, and what clients ask
-//! the renderer to try.
+//! The GPU side of the hardware backend, which runs on the render thread.
+//!
+//! Every GPU's renderer, its outputs, their frames, and what clients ask the
+//! renderer to try.
 //!
 //! The seat, input and Wayland's side stay with the control thread
 //! ([`super::DrmBackend`]), which hands over the GPUs the seat opened and
@@ -334,8 +335,9 @@ impl DrmGpu {
     }
 
     /// Adds `node`'s renderer, if it is a GPU that renders (it has a render
-    /// node: a display-only device such as `simpledrm` has none); returns
-    /// its render node.
+    /// node: a display-only device such as `simpledrm` has none).
+    ///
+    /// Returns its render node.
     fn add_renderer(&mut self, node: DrmNode, gbm: &GbmDevice<DrmDeviceFd>) -> Option<DrmNode> {
         let Some(render_node) = node.node_with_type(NodeType::Render).and_then(Result::ok) else {
             tracing::info!(gpu = %node, "display only: another GPU renders for it");
@@ -797,9 +799,10 @@ impl DrmGpu {
         }
     }
 
-    /// Notes that GPU `node`'s output on `crtc` showed its frame, as its
-    /// page flip's `metadata` says; tells the control thread, and draws
-    /// again if one is due.
+    /// Notes that GPU `node`'s output on `crtc` showed its frame, as its page
+    /// flip's `metadata` says.
+    ///
+    /// Tells the control thread, and draws again if one is due.
     fn frame_shown(
         &mut self,
         node: DrmNode,

@@ -198,9 +198,11 @@ fn dark() -> Look {
     }
 }
 
-/// Returns what vaht says: two outputs, three workspaces, two profiles (the
-/// first in use, neither with wallpapers of its own), one sink, and the
-/// settings' wallpapers as `wallpaper` says.
+/// Returns what vaht says.
+///
+/// Two outputs, three workspaces, two profiles (the first in use, neither with
+/// wallpapers of its own), one sink, and the settings' wallpapers as
+/// `wallpaper` says.
 fn reading(wallpaper: &serde_json::Value) -> Reading {
     let workspaces = [(1, "1", true), (2, "Games", false), (3, "3", false)];
     Reading {

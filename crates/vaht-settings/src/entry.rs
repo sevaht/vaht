@@ -1,5 +1,7 @@
-//! What each program of this crate does around their work: keep standard
-//! error writable, log to it, and turn the result into an exit code (R-A4).
+//! What each program of this crate does around their work.
+//!
+//! Keep standard error writable, log to it, and turn the result into an exit
+//! code (R-A4).
 
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -102,9 +104,10 @@ fn install_tracing() {
         .try_init();
 }
 
-/// Returns the exit code for how the program's work went, reporting a
-/// failure on standard error: the program's final report, the one place an
-/// error is interpolated (R-A4).
+/// Returns the exit code for how the program's work went, reporting a failure
+/// on standard error.
+///
+/// The program's final report, the one place an error is interpolated (R-A4).
 fn finish(program: &str, result: anyhow::Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,

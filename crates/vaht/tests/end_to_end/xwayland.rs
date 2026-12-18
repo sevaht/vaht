@@ -1,6 +1,7 @@
-//! X11 programs through Xwayland: their windows are managed like any
-//! other's, know where they are, close when vaht asks, and their menus
-//! show over every window.
+//! X11 programs through Xwayland.
+//!
+//! Their windows are managed like any other's, know where they are, close when
+//! vaht asks, and their menus show over every window.
 
 use std::path::Path;
 use std::process::Command;

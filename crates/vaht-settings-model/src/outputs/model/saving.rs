@@ -48,9 +48,11 @@ pub enum Part {
 /// What has been changed and not saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsaved {
-    /// The layout: the outputs arranged and not applied, a profile not in
-    /// use set up otherwise, or the outputs set up otherwise than the profile
-    /// in use says.
+    /// The layout of the outputs.
+    ///
+    /// That is the outputs arranged and not applied, a profile not in use set
+    /// up otherwise, or the outputs set up otherwise than the profile in use
+    /// says.
     Layout,
     /// What the selected profile says besides its layout, style and
     /// wallpapers.
@@ -198,8 +200,9 @@ impl OutputsWindow {
         !self.edits_live() && self.change_target(part) == ChangeTarget::Profile
     }
 
-    /// Makes `edits` to the look shown, and returns those for vaht to make:
-    /// none when they are the profile not in use's, which the window keeps
+    /// Makes `edits` to the look shown, and returns those for vaht to make.
+    ///
+    /// None when they are the profile not in use's, which the window keeps
     /// until it is saved.
     ///
     /// # Errors
@@ -250,8 +253,9 @@ impl OutputsWindow {
         Ok(Vec::new())
     }
 
-    /// Returns the selected profile's settings as they are to be written:
-    /// without a blank audio line, which would find any device, and with the
+    /// Returns the selected profile's settings as they are to be written.
+    ///
+    /// Without a blank audio line, which would find any device, and with the
     /// look and wallpapers it shows now if it is in use and has its own.
     pub(super) fn fields_to_save(&self) -> ProfileFields {
         let mut fields = self.fields();
@@ -309,9 +313,11 @@ impl OutputsWindow {
         unsaved
     }
 
-    /// Returns what saving writes: the selected profile, with its layout as
-    /// the outputs are if it is in use, as arranged if it is not and that
-    /// changed; and the settings, if they changed.
+    /// Returns what saving writes.
+    ///
+    /// The selected profile, with its layout as the outputs are if it is in
+    /// use, as arranged if it is not and that changed; and the settings, if
+    /// they changed.
     #[must_use]
     pub fn save(&self) -> Saving {
         let edit = self.selected_profile().map(|profile| {

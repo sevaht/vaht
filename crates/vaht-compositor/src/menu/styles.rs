@@ -24,8 +24,10 @@ pub(crate) struct StyleChoices {
     pub(crate) options: Vec<ListedOption>,
     /// What a choice changes.
     pub(crate) scope: Scope,
-    /// The connector of the output the menu is on, if it is offered a look
-    /// of its own: with several outputs, or one that has it already.
+    /// The connector of the output the menu is on, if it is offered a look of
+    /// its own.
+    ///
+    /// With several outputs, or one that has it already.
     pub(crate) output: Option<String>,
     /// The workspace shown, if it is offered one likewise.
     pub(crate) workspace: Option<WorkspaceNumber>,
@@ -35,9 +37,10 @@ pub(crate) struct StyleChoices {
 }
 
 impl StyleChoices {
-    /// Returns the `styles` list: an item choosing each style, the one in use
-    /// checked, or, if it has options, opening a submenu of them in place of
-    /// the check.
+    /// Returns the `styles` list.
+    ///
+    /// An item choosing each style, the one in use checked, or, if it has
+    /// options, opening a submenu of them in place of the check.
     pub(super) fn styles(&self) -> Vec<MenuItem> {
         let scope = &self.scope;
         let mut items =
@@ -129,8 +132,10 @@ impl StyleChoices {
         }
     }
 
-    /// Returns `option` as a checkbox, if it says what to call one and has
-    /// two choices: checked when the one that is not the default is chosen.
+    /// Returns `option` as a checkbox, if it says what to call one and has two
+    /// choices.
+    ///
+    /// Checked when the one that is not the default is chosen.
     fn option_checkbox(&self, option: &ListedOption) -> Option<MenuItem> {
         let label = option.checkbox.clone()?;
         let [first, second] = option.choices.as_slice() else {

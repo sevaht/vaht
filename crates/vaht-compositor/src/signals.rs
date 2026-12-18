@@ -79,8 +79,10 @@ impl ProcessSignals {
         set
     }
 
-    /// Runs `start` with the signals unblocked in the calling thread, so a
-    /// program it spawns inherits an empty mask, and blocks them again
+    /// Runs `start` with the signals unblocked, so a program it spawns inherits
+    /// an empty mask.
+    ///
+    /// They are unblocked in the calling thread only, and blocked again
     /// afterwards, even if `start` panics.
     ///
     /// Only the calling thread is unblocked, so the signals can arrive only

@@ -79,9 +79,10 @@ pub(crate) struct Outputs {
     chosen_primary: Option<String>,
     /// Whether the laptop's lid is closed.
     is_lid_closed: bool,
-    /// The entry each output on was last set up by, where one was for it:
-    /// what it asks of the output besides the layout (VRR, HDR) holds for
-    /// an arrangement made by hand too, which no file says.
+    /// The entry each output that is on was last set up by, if one was.
+    ///
+    /// What it asks of the output besides the layout (VRR, HDR) holds for an
+    /// arrangement made by hand too, which no file says.
     followed: Vec<(Output, OutputEntry)>,
 }
 
@@ -676,9 +677,11 @@ impl Outputs {
             .fold(self.primary_geometry(), Rectangle::merge)
     }
 
-    /// Returns the scale of the output most of `area` is on, or the one at
-    /// its top left corner, or the primary one's: what vaht paints a panel
-    /// shown at `area` at, so it is sharp there and costs no more.
+    /// Returns the scale of the output most of `area` is on, or the one at its
+    /// top left corner, or the primary one's.
+    ///
+    /// What vaht paints a panel shown at `area` at, so it is sharp there and
+    /// costs no more.
     pub(crate) fn scale_over(&self, area: Rectangle<i32, Logical>) -> f64 {
         let covered = |output: &&Output| {
             Self::geometry(output)

@@ -45,8 +45,9 @@ enum Draft {
 pub struct Drafts {
     /// Each by the setting it is for.
     by_setting: HashMap<ConfigPath, Draft>,
-    /// What each way of writing a value said when the user last chose
-    /// another, by where the value is (as text) and which way it is: so
+    /// What each way of writing a value said when the user last chose another.
+    ///
+    /// It is kept by where the value is (as text) and which way it is, so
     /// choosing it again brings that back.
     remembered: HashMap<(String, usize), Value>,
 }
@@ -64,9 +65,10 @@ pub struct SettingView<'setting> {
     pub is_changed: bool,
     /// The names there are, for a setting that names a file (a style).
     pub names: &'setting [String],
-    /// The label already drawn that names the setting, if one is: then the
-    /// view draws only its control, labeled by it, and leaves the name and
-    /// description to whoever drew it.
+    /// The label already drawn that names the setting, if one is.
+    ///
+    /// Then the view draws only its control, labeled by it, and leaves the name
+    /// and description to whoever drew it.
     pub named_by: Option<Id>,
 }
 

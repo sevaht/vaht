@@ -82,9 +82,10 @@ impl Compositor {
         }
     }
 
-    /// Lets `surface`'s pointer constraint hold the pointer, if `surface`
-    /// is under the pointer and has the keyboard: a game in the
-    /// background never takes the pointer.
+    /// Lets `surface`'s pointer constraint hold the pointer, if `surface` is
+    /// under the pointer and has the keyboard.
+    ///
+    /// A game in the background never takes the pointer.
     pub(crate) fn activate_pointer_constraint(&mut self, surface: &WlSurface) {
         let has_keyboard = self
             .keyboard_focus

@@ -40,8 +40,10 @@ pub(super) struct Connection {
 
 impl Connection {
     /// The most replies a client may leave unread, in bytes, before it is
-    /// dropped: a client that never reads would otherwise grow this
-    /// without bound (03 §1).
+    /// dropped.
+    ///
+    /// A client that never reads would otherwise grow this without bound (03
+    /// §1).
     const MAX_UNSENT_BYTES: usize = 16 * MAX_MESSAGE_BYTES;
 
     /// Creates empty connection `number` to the process `peer`, counted in
@@ -72,9 +74,10 @@ impl Connection {
         self.subscriptions.keys().copied()
     }
 
-    /// Sends `line`, the list `kind` as it is now, unless the client did
-    /// not subscribe to it or was last sent the same; writes what `stream`
-    /// takes.
+    /// Sends `line`, the list `kind` as it is now, unless the client did not
+    /// subscribe to it or was last sent the same.
+    ///
+    /// Writes what `stream` takes.
     pub(super) fn push(&mut self, kind: EventKind, line: &[u8], stream: &UnixStream) -> Progress {
         let Some(last) = self.subscriptions.get_mut(&kind) else {
             return Progress::Open;

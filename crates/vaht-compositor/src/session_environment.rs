@@ -108,8 +108,9 @@ impl ActivationUpdate {
     }
 }
 
-/// Returns the command line that updates the activation environment: each
-/// exported variable `is_set` says is set exported at its value, or every
+/// Returns the command line that updates the activation environment.
+///
+/// Each exported variable `is_set` says is set exported at its value, or every
 /// one emptied if `is_clearing`.
 pub(crate) fn update_command(is_clearing: bool, is_set: impl Fn(&str) -> bool) -> String {
     let mut words = vec![

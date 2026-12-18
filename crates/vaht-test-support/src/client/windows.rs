@@ -80,9 +80,11 @@ impl TestClient {
         self.open_windows_decorated(1, WindowDecorations::RequestClient, Opening::Maximized);
     }
 
-    /// Opens `count` windows that never speak of decorations (no
-    /// xdg-decoration object), as Wine's frameless windows and GTK's do,
-    /// and waits until each has been shown once.
+    /// Opens `count` windows that never speak of decorations, and waits until
+    /// each is shown.
+    ///
+    /// They make no xdg-decoration object, as Wine's frameless windows and
+    /// GTK's do.
     ///
     /// # Panics
     ///
@@ -91,7 +93,10 @@ impl TestClient {
         self.open_windows_decorated(count, WindowDecorations::ClientOnly, Opening::Normal);
     }
 
-    /// Opens a window that makes no xdg-decoration object but asks, KDE's way (as GTK 3 does), for the server's frame, and waits until it is shown.
+    /// Opens a window that asks KDE's way for the server's frame, and waits
+    /// until it is shown.
+    ///
+    /// It makes no xdg-decoration object, as GTK 3 does.
     ///
     /// The request is made when `asking` says.
     ///
@@ -102,9 +107,11 @@ impl TestClient {
         self.open_window_asking_kde_for_a_mode(2, asking);
     }
 
-    /// Like [`Self::open_window_asking_kde_for_the_servers_frame`], asking
-    /// for the mode with KDE's number `mode` (0 none, 1 the client's frame, 2
-    /// the server's), and asking again as GTK 3 does when told another.
+    /// Like [`Self::open_window_asking_kde_for_the_servers_frame`], asking for
+    /// the mode `mode`.
+    ///
+    /// KDE numbers the modes 0 none, 1 the client's frame, 2 the server's. The
+    /// window asks again when told another, as GTK 3 does.
     ///
     /// # Panics
     ///

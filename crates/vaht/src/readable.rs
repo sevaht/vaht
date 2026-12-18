@@ -172,9 +172,11 @@ impl Readable {
         }
     }
 
-    /// Appends a line for each of the file's `menus`, then each built-in one
-    /// the file leaves as it is, then one for each action that `opens` a
-    /// menu: its command and the menu.
+    /// Appends a line for each menu, then one for each action that `opens` a
+    /// menu.
+    ///
+    /// The file's `menus` come first, then each built-in one the file leaves as
+    /// it is. An action's line has its command and the menu.
     fn menus(&mut self, menus: &[MenuListing], built_in: &[MenuListing], opens: &[MenuOpening]) {
         for menu in menus {
             self.menu(menu, "");

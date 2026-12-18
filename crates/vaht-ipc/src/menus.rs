@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "edit", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum MenuEdit {
-    /// Adds a menu, or puts a menu in place of the file's own of that name:
-    /// of a built-in menu, it is how one is changed.
+    /// Adds a menu, or puts a menu in place of the file's own of that name.
+    ///
+    /// Of a built-in menu, it is how one is changed.
     Set {
         /// The menu's name.
         menu: String,

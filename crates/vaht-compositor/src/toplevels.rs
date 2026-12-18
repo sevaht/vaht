@@ -27,12 +27,15 @@ pub(crate) struct Standing {
     pub(crate) workspace: Workspace,
     /// The middle of its content.
     pub(crate) center: Point<i32, Logical>,
-    /// The window that was directly above it, which the new window goes
-    /// below if that is still there: leaving a game does not put it back on
-    /// top.
+    /// The window that was directly above it, which the new window goes below
+    /// if that is still there.
+    ///
+    /// Leaving a game does not put it back on top.
     pub(crate) above: Option<WindowId>,
-    /// Where it stood in the order windows had focus in: Alt+Tab goes back
-    /// to a game that was just left, not on to the next window.
+    /// Where it stood in the order windows had focus in.
+    ///
+    /// Alt+Tab goes back to a game that was just left, not on to the next
+    /// window.
     pub(crate) focus_place: FocusPlace,
 }
 

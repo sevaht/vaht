@@ -131,8 +131,9 @@ pub struct ProfileOutput {
     /// Its mode, if the profile says one; the output's preferred one without.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ProfileMode>,
-    /// Where its top left corner goes, in logical pixels, if the profile says;
-    /// without, it goes in a row to the right of those it places.
+    /// Where its top left corner goes, in logical pixels, if the profile says.
+    ///
+    /// Without, it goes in a row to the right of those it places.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<[i32; 2]>,
     /// How much larger everything is drawn on it.
@@ -150,8 +151,10 @@ pub struct ProfileOutput {
 pub enum ProfileLayout {
     /// The outputs as they are now; a profile saved so counts as applied.
     AsTheOutputsAre,
-    /// These outputs, as the profile is to set them up: the outputs on are its
-    /// entries from now on, each keeping what else its entry said.
+    /// These outputs, as the profile is to set them up.
+    ///
+    /// The outputs on are its entries from now on, each keeping what else its
+    /// entry said.
     Given(Vec<ProfileOutput>),
     /// The layout the profile has; it must exist.
     Unchanged,
@@ -182,8 +185,9 @@ pub struct ProfileFields {
     /// Whether `cycle-profile` stops at it.
     pub is_cycled: bool,
     /// The outputs whose being connected applies it by itself, each named as
-    /// its match is (a connector, else the display's make, model and serial);
-    /// none for a profile that is only applied when asked. Of the profiles
+    /// its match is (a connector, else the display's make, model and serial).
+    ///
+    /// None for a profile that is only applied when asked. Of the profiles
     /// whose outputs are all connected, the one listing most applies.
     pub when_connected: Vec<String>,
     /// The audio sinks it prefers, as patterns on their names, best first.

@@ -126,9 +126,11 @@ impl KeyTable {
         self.bindings.values()
     }
 
-    /// Builds the table of `bindings`, refusing a chain whose beginning is
-    /// bound too, a chain that repeats, or a chord bound both with
-    /// `AnyModifiers` and without.
+    /// Builds the table of `bindings`, refusing bindings that cannot all be
+    /// meant.
+    ///
+    /// That is a chain whose beginning is bound too, a chain that repeats, or a
+    /// chord bound both with `AnyModifiers` and without.
     fn new(bindings: HashMap<KeyChain, Command>) -> Result<Self, String> {
         let mut followers = HashMap::<Vec<ChordPattern>, Vec<ChordPattern>>::new();
         for (chain, command) in &bindings {

@@ -223,9 +223,10 @@ impl Compositor {
         }
     }
 
-    /// Runs `build` with a builder of menus about `window`, shown at `at`, as
-    /// the configuration and vaht's state make them, with the icons
-    /// `menus.toml` and `extra_icons` name found.
+    /// Runs `build` with a builder of menus about `window`, shown at `at`.
+    ///
+    /// The menus are as the configuration and vaht's state make them, with the
+    /// icons `menus.toml` and `extra_icons` name found.
     pub(crate) fn with_menu_builder<T>(
         &mut self,
         (window, at): (Option<WindowId>, Point<f64, Logical>),

@@ -50,9 +50,10 @@ impl AlphaChange {
         }
     }
 
-    /// Parses `set-alpha`'s arguments: none, one for both, or the focused
-    /// then the unfocused; each a number to 255, or a change by one with
-    /// `+` or `-`.
+    /// Parses `set-alpha`'s arguments.
+    ///
+    /// There are none, one for both, or the focused then the unfocused. Each is
+    /// a number to 255, or a change by one with `+` or `-`.
     pub(crate) fn parse(arguments: &str) -> Result<Self, String> {
         let values: Vec<&str> = arguments.split_whitespace().collect();
         let value = |text: &str| {

@@ -62,7 +62,9 @@ pub(crate) struct Cursor {
     /// What the client under the pointer asked for.
     status: CursorImageStatus,
     /// What vaht asks for over a part of a window's frame, which no client
-    /// owns; it is shown in place of `status` while there is one.
+    /// owns.
+    ///
+    /// It is shown in place of `status` while there is one.
     frame_icon: Option<CursorIcon>,
     /// Whether a window is being picked, which shows a crosshair over
     /// everything.

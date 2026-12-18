@@ -446,8 +446,10 @@ impl Compositor {
         pointer.frame(self);
     }
 
-    /// Runs what a wheel turn of `steps` (in 120ths of a notch, positive
-    /// down) is bound to where the pointer is; returns whether it was bound.
+    /// Runs what a wheel turn of `steps` (in 120ths of a notch, positive down)
+    /// is bound to where the pointer is.
+    ///
+    /// Returns whether it was bound.
     pub(crate) fn run_scroll_binding(&mut self, steps: Option<f64>, notches: i32) -> bool {
         let pointer = self
             .seat
@@ -516,9 +518,10 @@ impl Compositor {
         }
     }
 
-    /// Puts the pointer in the middle of the primary output, where it
-    /// starts: not in the corner of the layout, which is where it would be
-    /// left otherwise.
+    /// Puts the pointer in the middle of the primary output, where it starts.
+    ///
+    /// Not in the corner of the layout, which is where it would be left
+    /// otherwise.
     pub(crate) fn center_pointer(&self) {
         let area = self.outputs.primary_geometry();
         let middle = Point::<f64, Logical>::from((

@@ -60,8 +60,9 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) queued_at: Option<Instant>,
     /// Whether it is awake (`zwlr_output_power_v1`).
     pub(in crate::backend::drm) is_powered: bool,
-    /// How many values each of its gamma ramps has, if it has any: a fact
-    /// of the CRTC, read once so asking never reaches the kernel.
+    /// How many values each of its gamma ramps has, if it has any.
+    ///
+    /// A fact of the CRTC, read once so asking never reaches the kernel.
     pub(in crate::backend::drm) gamma_size: Option<u32>,
     /// The colors a night-light tool set, if one did.
     pub(in crate::backend::drm) gamma: Option<GammaRamps>,
@@ -318,9 +319,10 @@ impl ConnectedOutput {
         }
     }
 
-    /// Logs a frame that was queued after the output's next refresh would
-    /// have shown it, saying where the time went; `started` is when its
-    /// drawing began.
+    /// Logs a frame that was queued after the output's next refresh would have
+    /// shown it, saying where the time went.
+    ///
+    /// `started` is when its drawing began.
     pub(in crate::backend::drm) fn note_lateness(&mut self, lateness: Lateness, started: Instant) {
         let interval = self.frame_interval();
         if !lateness.is_late(interval) {
@@ -353,9 +355,9 @@ impl ConnectedOutput {
     const FRAME_FLAGS: FrameFlags =
         FrameFlags::DEFAULT.union(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
 
-    /// Draws `scene` and sends the frame to the output if it changed
-    /// anything; returns what it says of the frame, with a ticket if it
-    /// was sent.
+    /// Draws `scene` and sends the frame to the output if it changed anything.
+    ///
+    /// Returns what it says of the frame, with a ticket if it was sent.
     pub(in crate::backend::drm) fn render(
         &mut self,
         renderer: &mut DrmRenderer<'_>,

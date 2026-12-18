@@ -1,6 +1,8 @@
-//! `settings.toml`'s `[taskbar.buttons.<name>]`: buttons of the user's own on
-//! the taskbar (Fluxbox's `button.<name>` tool), each with a label, an icon
-//! or both, and a command for each mouse button.
+//! `settings.toml`'s `[taskbar.buttons.<name>]`, the user's own taskbar
+//! buttons.
+//!
+//! They are Fluxbox's `button.<name>` tool: each has a label, an icon or both,
+//! and a command for each mouse button.
 
 use schemars::JsonSchema;
 use std::collections::BTreeMap;

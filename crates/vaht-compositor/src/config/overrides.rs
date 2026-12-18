@@ -37,9 +37,10 @@ pub(crate) struct ProfileSettings<'profile> {
     pub(crate) interface: Option<&'profile InterfaceSettings>,
 }
 
-/// What the profile in use lays over the settings: its look, wallpapers and
-/// interface settings, whichever it carries, and the changes of them made while it is in use,
-/// which leaving it drops.
+/// What the profile in use lays over the settings.
+///
+/// Its look, wallpapers and interface settings, whichever it carries, and the
+/// changes of them made while it is in use, which leaving it drops.
 #[derive(Debug, Clone, PartialEq)]
 struct ProfileLayer {
     /// The profile's name.
@@ -72,9 +73,10 @@ impl ProfileLayer {
         self.carried_changes().chain(self.changes.iter().cloned())
     }
 
-    /// Returns this layer without the changes made since that put a key
-    /// back to what the profile says, `file` being `settings.toml`'s: a key
-    /// the profile leaves out is as `unsaid` has it.
+    /// Returns this layer without the changes made since that put a key back to
+    /// what the profile says, `file` being `settings.toml`'s.
+    ///
+    /// A key the profile leaves out is as `unsaid` has it.
     fn without_changes_back(&self, file: &toml::Table, unsaid: Unsaid<'_>) -> Self {
         let mut carried = file.clone();
         for change in self.carried_changes() {
@@ -158,10 +160,11 @@ impl SettingOverrides {
         Self { changes, layer }
     }
 
-    /// Returns these without the changes that put a key back to what it
-    /// was: what `settings.toml` (`file`) says, or the profile in use, and
-    /// for a key either leaves out what `unsaid` has for it. Moving a
-    /// titlebar button down and up again is no change.
+    /// Returns these without the changes that put a key back to what it was.
+    ///
+    /// What `settings.toml` (`file`) says, or the profile in use, and for a key
+    /// either leaves out what `unsaid` has for it. Moving a titlebar button
+    /// down and up again is no change.
     #[must_use]
     pub(crate) fn without_changes_back(&self, file: &toml::Table, unsaid: Unsaid<'_>) -> Self {
         let mut changes = self.changes.clone();

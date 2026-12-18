@@ -1,6 +1,8 @@
 //! The live layout of the outputs, written as a `[[profile]]` of
-//! `outputs.toml`, so what was arranged with a tool (wdisplays, wlr-randr)
-//! is kept and can be cycled to.
+//! `outputs.toml`.
+//!
+//! So what was arranged with a tool (wdisplays, wlr-randr) is kept and can be
+//! cycled to.
 //!
 //! [`profile_table`] is pure: it takes what the outputs are now and returns
 //! the table; `ConfigSource::write_profile` puts it in the file.
@@ -136,9 +138,10 @@ pub(crate) struct WrittenLayout<'profile> {
 }
 
 impl WrittenLayout<'_> {
-    /// Returns what sets the outputs up as `layout` says, over these: an
-    /// output that is one of the profile's entries keeps what else it says (its
-    /// match, VRR, HDR); one it turned off is given an entry matching its
+    /// Returns what sets the outputs up as `layout` says, over these.
+    ///
+    /// An output that is one of the profile's entries keeps what else it says
+    /// (its match, VRR, HDR); one it turned off is given an entry matching its
     /// connector; the primary output goes first among the candidates.
     ///
     /// # Errors

@@ -133,9 +133,10 @@ impl Command {
         }
     }
 
-    /// Returns what the command does, in a few words: its first action's
-    /// phrase, leaving out the switch back to `[keys]` a one-shot key mode
-    /// ends with.
+    /// Returns what the command does, in a few words.
+    ///
+    /// Its first action's phrase, leaving out the switch back to `[keys]` a
+    /// one-shot key mode ends with.
     pub(crate) fn phrase(&self) -> String {
         let actions = self.actions();
         actions

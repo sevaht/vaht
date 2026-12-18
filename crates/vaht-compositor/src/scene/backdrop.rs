@@ -84,9 +84,10 @@ pub(crate) struct Backdrop {
     version: u64,
     /// How many images the thread reading them has not posted yet.
     loading: usize,
-    /// Whether what shows should be looked at again before it is right: the
-    /// settings were taken, or an image or painting arrived, and no painting
-    /// pass since.
+    /// Whether what shows should be looked at again before it is right.
+    ///
+    /// The settings were taken, or an image or painting arrived, and no
+    /// painting pass since.
     is_stale: bool,
     /// The paintings being made, by wallpaper and area, and the version each
     /// is made for.
@@ -205,10 +206,12 @@ impl Backdrop {
         backdrop
     }
 
-    /// Takes `settings`, reading again the images that are not the files
-    /// they were: a reload is how a changed image file is seen, and one that
-    /// is the same costs nothing, nor do settings that are. What showed
-    /// shows until the new paintings are made.
+    /// Takes `settings`, reading again the images that are not the files they
+    /// were.
+    ///
+    /// A reload is how a changed image file is seen, and one that is the same
+    /// costs nothing, nor do settings that are. What showed shows until the new
+    /// paintings are made.
     pub(crate) fn apply(&mut self, settings: &Wallpapers) {
         if *settings != self.settings {
             self.settings = settings.clone();
@@ -217,9 +220,11 @@ impl Backdrop {
         self.read_images();
     }
 
-    /// Has a thread read the images the settings name that are not read
-    /// already as their files are now, and post each as it is decoded; one
-    /// that cannot be read is posted as none, with a warning.
+    /// Has a thread read the images the settings name that are not read yet.
+    ///
+    /// An image read before its file changed is read again. Each is posted as
+    /// it is decoded; one that cannot be read is posted as none, with a
+    /// warning.
     fn read_images(&mut self) {
         self.epoch += 1;
         let epoch = self.epoch;
@@ -290,8 +295,10 @@ impl Backdrop {
         self.images.insert(path, read);
     }
 
-    /// Returns how much is still being read or painted on threads, or
-    /// waits to be: what the screen shows is not what it will until then.
+    /// Returns how much is still being read or painted on threads, or waits to
+    /// be.
+    ///
+    /// What the screen shows is not what it will until then.
     pub(crate) fn pending(&self) -> usize {
         self.loading + self.painting.len() + usize::from(self.is_stale)
     }
@@ -337,9 +344,11 @@ impl Backdrop {
         }
     }
 
-    /// Paints for each of `outputs`, by connector, area and scale, the
-    /// wallpaper it shows now if that is not painted already, and places the
-    /// pieces the pseudo-transparent windows `window_manager` shows need.
+    /// Paints each output's wallpaper if it is not painted already, and places
+    /// the pieces windows need.
+    ///
+    /// `outputs` gives each by connector, area and scale. The pieces are for
+    /// the pseudo-transparent windows `window_manager` shows.
     pub(crate) fn prepare(
         &mut self,
         outputs: &[(String, Rectangle<i32, Logical>, f64)],
@@ -360,10 +369,11 @@ impl Backdrop {
         }
     }
 
-    /// Shows on each of `outputs` the painting of its wallpaper on
-    /// `workspace`, having threads make those missing or made before what
-    /// they show changed, and drops the paintings of outputs gone or changed
-    /// and of wallpapers no longer named.
+    /// Shows on each of `outputs` the painting of its wallpaper on `workspace`.
+    ///
+    /// Threads make those missing or made before what they show changed.
+    /// Paintings of outputs gone or changed, and of wallpapers no longer named,
+    /// are dropped.
     fn paint(
         &mut self,
         outputs: &[(String, Rectangle<i32, Logical>, f64)],
@@ -402,10 +412,12 @@ impl Backdrop {
         }
     }
 
-    /// Moves to each of `outputs` that has no painting of the wallpaper it
-    /// shows a painting of that wallpaper that is for an output no longer
-    /// where it was, if one is as big, at the same scale and not out of date:
-    /// an output that moved, as a profile makes them, shows the same pixels.
+    /// Gives an output that moved the painting it had, so it shows the same
+    /// pixels.
+    ///
+    /// Each of `outputs` with no painting of its wallpaper takes one made for
+    /// an output no longer where it was, if it is as big, at the same scale and
+    /// not out of date. Profiles move outputs so.
     fn rehome_paintings(
         &mut self,
         outputs: &[(String, Rectangle<i32, Logical>, f64)],

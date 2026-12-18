@@ -438,8 +438,10 @@ impl Conversion {
 }
 
 /// Maps `nits`, above `knee`, from up to `source_peak` into up to
-/// `target_peak`: an extended Reinhard curve, smooth at the knee and
-/// reaching the target's peak at the source's.
+/// `target_peak`.
+///
+/// An extended Reinhard curve, smooth at the knee and reaching the target's
+/// peak at the source's.
 pub(crate) fn roll_off(nits: f64, knee: f64, source_peak: f64, target_peak: f64) -> f64 {
     let room = target_peak - knee;
     let over = (nits - knee) / room;

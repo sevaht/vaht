@@ -24,7 +24,9 @@ pub fn list(backend: &dyn Backend) -> Result<String> {
 }
 
 /// Makes the default sink the next of those `rules` pick (every sink, with no
-/// rules or none matching); returns its name, or none if there is no sink.
+/// rules or none matching).
+///
+/// Returns its name, or none if there is no sink.
 ///
 /// # Errors
 ///
@@ -39,8 +41,9 @@ pub fn cycle(backend: &dyn Backend, rules: &[Regex]) -> Result<Option<String>> {
     Ok(Some(next.name.clone()))
 }
 
-/// Makes the default sink the first the first of `rules` to find one finds;
-/// returns its name, and the patterns before that one that found none.
+/// Makes the default sink the first the first of `rules` to find one finds.
+///
+/// Returns its name, and the patterns before that one that found none.
 ///
 /// # Errors
 ///

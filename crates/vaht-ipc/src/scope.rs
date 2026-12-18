@@ -53,9 +53,10 @@ impl Scope {
         self.key(&["wallpaper"], "workspaces", rest)
     }
 
-    /// Returns the key of the interface setting `rest` for the scope: as it
-    /// is for every output on every workspace (`taskbar.edge`), else within
-    /// the `interface` table (`interface.outputs.DP-2.taskbar.edge`).
+    /// Returns the key of the interface setting `rest` for the scope.
+    ///
+    /// As it is for every output on every workspace (`taskbar.edge`), else
+    /// within the `interface` table (`interface.outputs.DP-2.taskbar.edge`).
     #[must_use]
     pub fn interface_key<Part: AsRef<str>>(&self, rest: &[Part]) -> Vec<String> {
         let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
@@ -66,17 +67,20 @@ impl Scope {
     }
 
     /// Returns the parts that lead to the scope's own table of interface
-    /// settings, within that `interface` table or a profile's: none for
-    /// every output on every workspace, `outputs.DP-2`, `workspaces.2`,
-    /// `outputs.DP-2.workspaces.2`.
+    /// settings, within that `interface` table or a profile's.
+    ///
+    /// None for every output on every workspace, `outputs.DP-2`,
+    /// `workspaces.2`, `outputs.DP-2.workspaces.2`.
     #[must_use]
     pub fn interface_table(&self) -> Vec<String> {
         self.key(&[], "workspaces", &[])
     }
 
-    /// Returns it and each wider scope an output takes a setting from where
-    /// it says none, narrowest first: an output on a workspace, the output,
-    /// the workspace, then every output on every workspace.
+    /// Returns it and each wider scope an output takes a setting from where it
+    /// says none, narrowest first.
+    ///
+    /// An output on a workspace, the output, the workspace, then every output
+    /// on every workspace.
     #[must_use]
     pub fn widening(&self) -> Vec<Self> {
         let mut scopes = vec![self.clone()];
@@ -266,8 +270,9 @@ pub trait Scoped {
     }
 
     /// Returns whether the choice of `scope` shares its output's table with
-    /// choices for workspaces, so that it is written a key at a time rather
-    /// than as the whole table.
+    /// workspaces' choices.
+    ///
+    /// Such a choice is written a key at a time rather than as the whole table.
     fn shares_table_with_workspaces(&self, scope: &Scope) -> bool {
         scope.workspace.is_none()
             && scope

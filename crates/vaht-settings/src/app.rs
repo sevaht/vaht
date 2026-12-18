@@ -365,7 +365,9 @@ impl<L: Link> SettingsApp<L> {
     }
 
     /// Draws the tables of one shape `setting` holds by name (a device's
-    /// settings): a section for each, to remove, and a name to add one by.
+    /// settings).
+    ///
+    /// A section for each, to remove, and a name to add one by.
     fn scopes(
         &mut self,
         ui: &mut Ui,

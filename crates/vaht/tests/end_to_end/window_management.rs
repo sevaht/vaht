@@ -617,8 +617,10 @@ fn alt_tab_goes_back_to_a_window_that_was_remade_after_being_left() {
 }
 
 /// Starts vaht with `settings`, opens a window and drags it by its titlebar to
-/// the top of the screen, where it snaps: its frame's top line is the
-/// screen's top row. Returns the desktop and the window's content.
+/// the top of the screen, where it snaps.
+///
+/// Its frame's top line is the screen's top row. Returns the desktop and the
+/// window's content.
 fn desktop_with_a_window_at_the_top(settings: &str) -> (Desktop, Bounds) {
     let mut desktop = Desktop::with_settings(1, settings);
     let placed = desktop.content().expect("the window is shown");

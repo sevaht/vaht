@@ -1,6 +1,8 @@
-//! The interface settings of outputs, workspaces, and outputs on
-//! workspaces (02 §10.3): `settings.toml`'s `interface` table, each scope
-//! saying only those that differ from the wider ones.
+//! The interface settings of outputs, workspaces, and outputs on workspaces (02
+//! §10.3).
+//!
+//! `settings.toml`'s `interface` table, each scope saying only those that
+//! differ from the wider ones.
 //!
 //! The settings' own keys (`taskbar.edge`) say them for every output on
 //! every workspace. An output shows, for each, what the narrowest scope that
@@ -278,8 +280,9 @@ pub(crate) struct ScopedInterfaces {
     workspaces: BTreeMap<WorkspaceNumber, InterfacePart>,
 }
 
-/// Which interface settings an output uses on a workspace: 0 for every
-/// output's on every workspace, else 1 and up for each scope of
+/// Which interface settings an output uses on a workspace.
+///
+/// 0 for every output's on every workspace, else 1 and up for each scope of
 /// [`ScopedInterfaces`], in the order it lists them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) struct InterfaceId(usize);
@@ -340,9 +343,11 @@ impl ScopedInterfaces {
         parts
     }
 
-    /// Returns the scope whose choices the output `connector` on
-    /// `workspace` uses, narrowed to what any scope names: an output or
-    /// workspace with none of its own is every output or every workspace.
+    /// Returns the scope whose choices the output `connector` on `workspace`
+    /// uses, narrowed to what any scope names.
+    ///
+    /// An output or workspace with none of its own is every output or every
+    /// workspace.
     fn scope_of(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> Scope {
         let named = workspace.filter(|number| {
             self.workspaces.contains_key(number)
@@ -398,9 +403,10 @@ impl ScopedInterfaces {
 }
 
 impl Settings {
-    /// Returns what windows' frames show, how opaque windows are, and
-    /// whether they are blurred, on the output `connector` (none: one
-    /// without settings of its own) on `workspace`.
+    /// Returns how windows look on the output `connector` on `workspace`.
+    ///
+    /// That is what their frames show, how opaque they are, and whether they
+    /// are blurred. No connector means an output without settings of its own.
     fn frame_of(&self, connector: Option<&str>, workspace: Option<WorkspaceNumber>) -> FrameShown {
         let mut choice = FrameShown {
             frame: self.windows.frame.clone(),
@@ -539,9 +545,10 @@ mod tests {
         number.to_string().parse().ok()
     }
 
-    /// The settings of the tests: the taskbar at the bottom, on top on
-    /// DP-2, hiding on workspace 2, and on DP-2 on workspace 2 back at the
-    /// bottom.
+    /// The settings of the tests.
+    ///
+    /// The taskbar at the bottom, on top on DP-2, hiding on workspace 2, and on
+    /// DP-2 on workspace 2 back at the bottom.
     const SCOPED: &str = r#"
         [taskbar]
         edge = "bottom"

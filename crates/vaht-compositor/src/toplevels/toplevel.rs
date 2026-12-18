@@ -318,9 +318,11 @@ impl Toplevel {
         is_popup || shape.contains(point)
     }
 
-    /// Takes the window's popups and, apart, its own surfaces, with the
-    /// surface origin at `origin`, as `look` says: the popups may lie
-    /// anywhere, the rest only show inside [`Toplevel::geometry_shape`].
+    /// Takes the window's popups and, apart, its own surfaces, with the surface
+    /// origin at `origin`, as `look` says.
+    ///
+    /// The popups may lie anywhere, the rest only show inside
+    /// [`Toplevel::geometry_shape`].
     pub(crate) fn surface_snapshots(
         &self,
         origin: Point<i32, Physical>,

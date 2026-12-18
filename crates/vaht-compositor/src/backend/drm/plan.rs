@@ -169,9 +169,10 @@ pub(crate) fn choose_mode(
     Some((nearest, fit))
 }
 
-/// Returns whether an output's refresh rate should follow what is shown,
-/// by the `vrr` setting, when it `is_supported`, with `top` the window on
-/// top of it.
+/// Returns whether an output's refresh rate should follow what is shown.
+///
+/// The `vrr` setting decides, when the output `is_supported`, with `top` the
+/// window on top of it.
 pub(crate) const fn wants_vrr(vrr: Vrr, is_supported: bool, top: TopWindow) -> bool {
     is_supported
         && match vrr {
@@ -231,8 +232,9 @@ impl FrameState {
     }
 
     /// Notes that the frame on its way was shown (a vertical blank), or the
-    /// wait after one that changed nothing is over; returns whether a
-    /// frame is due again.
+    /// wait after one that changed nothing is over.
+    ///
+    /// Returns whether a frame is due again.
     pub(crate) const fn finished(&mut self) -> bool {
         let is_due = matches!(
             self,

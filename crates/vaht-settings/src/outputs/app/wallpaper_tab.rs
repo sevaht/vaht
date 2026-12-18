@@ -1,6 +1,8 @@
-//! The Wallpaper tab: where a change goes, the workspace chosen, and side by
-//! side the Default wallpaper and the selected output's, each with what can be
-//! set of it, or what it shows without its own.
+//! The Wallpaper tab.
+//!
+//! It has where a change goes, the workspace chosen, and side by side the
+//! Default wallpaper and the selected output's. Each shows what can be set of
+//! it, or what it shows without its own.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -48,9 +50,9 @@ pub(super) struct WallpaperChoosing {
     path_draft: Option<PathDraft>,
     /// The file dialog open, if one is.
     browsing: Option<Browsing>,
-    /// The scope Browse was clicked for, while the file dialog is yet to
-    /// open: it opens as a dialog of this window, which only the frame can
-    /// say.
+    /// The scope Browse was clicked for, while the file dialog is yet to open.
+    ///
+    /// It opens as a dialog of this window, which only the frame can say.
     pub(super) wants_to_browse: Option<Scope>,
 }
 
@@ -276,9 +278,10 @@ impl<L: Link> OutputsApp<L> {
         changed.map(Change::Background)
     }
 
-    /// Draws a button choosing a color, `color` being the one now, and a
-    /// field to type it in, the button's picker taking a pointer; returns the
-    /// one chosen.
+    /// Draws a button choosing a color, `color` being the one now, and a field
+    /// to type it in, the button's picker taking a pointer.
+    ///
+    /// Returns the one chosen.
     fn color_button(ui: &mut Ui, label: &str, color: Color) -> Option<Color> {
         let text = ui.label(label);
         let mut rgb = [color.red, color.green, color.blue];

@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use crate::Color;
 
 /// A handful of colors a window of controls is painted with, derived from a
-/// style: its menus' ground and text and its focused titlebar, each pushed
-/// lighter or darker until it reads on what it is drawn on.
+/// style.
+///
+/// Its menus' ground and text and its focused titlebar, each pushed lighter or
+/// darker until it reads on what it is drawn on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DialogPalette {
     /// Whether the background is dark.

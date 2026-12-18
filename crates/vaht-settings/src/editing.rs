@@ -1,6 +1,7 @@
-//! What the windows that edit a list share (Bindings, Window rules): the
-//! line to vaht ([`link`]), how things are with it, the Save and Revert bar,
-//! and the question before built-ins are restored.
+//! What the windows that edit a list share (Bindings, Window rules).
+//!
+//! The line to vaht ([`link`]), how things are with it, the Save and Revert
+//! bar, and the question before built-ins are restored.
 
 pub(crate) mod command_field;
 pub(crate) mod link;

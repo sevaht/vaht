@@ -90,8 +90,10 @@ impl StyleLayers {
     }
 
     /// Reads a style file's text, with the choices of its options that
-    /// `selection` makes (02 §10.5); images and choice files it names are
-    /// beside it, in `selection.directory`.
+    /// `selection` makes (02 §10.5).
+    ///
+    /// Images and choice files it names are beside it, in
+    /// `selection.directory`.
     ///
     /// # Errors
     ///
@@ -385,9 +387,10 @@ impl<'de> DeserializeSeed<'de> for Refusal {
 }
 
 impl ElementStylePatch {
-    /// Reads the property `key` from `map` into this patch, for `element`
-    /// alone (none: for several, as the default and states are); returns
-    /// whether `key` is a property at all.
+    /// Reads the property `key` from `map` into this patch, for `element` alone
+    /// (none: for several, as the default and states are).
+    ///
+    /// Returns whether `key` is a property at all.
     fn read_property<'de, A: MapAccess<'de>>(
         &mut self,
         key: &str,
@@ -662,8 +665,10 @@ impl<'de> DeserializeSeed<'de> for TextureSeed<'_> {
     }
 }
 
-/// A texture as written: `{ solid = color }`, `{ gradient = direction, from,
-/// to }` (either with a `bevel`), or `{ image = "file.xpm" }`.
+/// A texture as written.
+///
+/// `{ solid = color }`, `{ gradient = direction, from, to }` (either with a
+/// `bevel`), or `{ image = "file.xpm" }`.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TextureFile {

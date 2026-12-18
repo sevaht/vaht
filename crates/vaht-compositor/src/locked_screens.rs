@@ -1,6 +1,7 @@
-//! The screens of a locked session (`[lock]`): asleep once nobody uses
-//! them, the input that wakes them swallowed, and the outputs left as they
-//! are when an output comes or goes.
+//! The screens of a locked session (`[lock]`).
+//!
+//! Asleep once nobody uses them, the input that wakes them swallowed, and the
+//! outputs left as they are when an output comes or goes.
 //!
 //! Screens go to sleep as `wlopm --off` puts them, through the same power
 //! control: the outputs stay connected, so no profile changes, and any
@@ -166,9 +167,10 @@ impl Compositor {
         self.locked_screens.is_layout_pending = true;
     }
 
-    /// Sets the outputs up as usual, if one came or went while the layout
-    /// was held: at least one comes on, and windows go back to outputs that
-    /// came.
+    /// Sets the outputs up as usual, if one came or went while the layout was
+    /// held.
+    ///
+    /// At least one comes on, and windows go back to outputs that came.
     fn set_up_held_outputs(&mut self) {
         if !std::mem::take(&mut self.locked_screens.is_layout_pending) {
             return;

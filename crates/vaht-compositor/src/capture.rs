@@ -353,9 +353,10 @@ where
 }
 
 impl ScreenCapture {
-    /// Fills `frame`, a shared-memory buffer's, with `image`, of an output
-    /// turned as `transform`, made `time` after vaht started, or fails it
-    /// for why the image could not be made.
+    /// Fills the shared-memory `frame` with `image`, or fails it.
+    ///
+    /// The image is of an output turned as `transform`, made `time` after vaht
+    /// started; a failure says why it could not be made.
     fn fill(
         frame: Frame,
         image: Result<CapturedImage, CaptureError>,

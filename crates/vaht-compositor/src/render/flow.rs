@@ -100,8 +100,9 @@ impl FrameFlow {
     }
 
     /// Returns whether the scene changed since the pictures in flight were
-    /// asked for: they do not show it, and what they are drawn on must be
-    /// drawn again.
+    /// asked for.
+    ///
+    /// They do not show it, and what they are drawn on must be drawn again.
     pub(crate) const fn has_change_since(&self) -> bool {
         self.is_dirty
     }

@@ -614,10 +614,12 @@ fn a_title_too_long_for_its_entry_shows_in_a_tooltip_until_a_click() {
     );
 }
 
-/// Starts vaht on two outputs (800 × 600, then 640 × 480) with the test
-/// style, a window list taskbar on every output listing `windows`, and one
-/// window open on the first output; returns the first entry's color on
-/// each output's taskbar.
+/// Returns the first window-list entry's color on each of two outputs'
+/// taskbars.
+///
+/// vaht starts on two outputs (800 × 600, then 640 × 480) with the test style,
+/// a window list taskbar on every output listing `windows`, and one window open
+/// on the first output.
 fn every_output_with(windows: &str) -> ([u8; 3], [u8; 3]) {
     let settings = format!(
         "style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\non_every_output = true\n\
@@ -713,8 +715,9 @@ fn every_output_can_have_a_taskbar_listing_all_windows_or_its_own() {
 }
 
 /// Starts vaht with the test style, a taskbar of the window list, and
-/// `interface`, a table of interface settings of outputs and workspaces;
-/// and a client with a window open.
+/// `interface`, a table of interface settings of outputs and workspaces.
+///
+/// And a client with a window open.
 fn start_with_interface(interface: &str) -> (HeadlessVaht, TestClient) {
     let settings = format!("style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\n{interface}");
     let vaht = HeadlessVaht::start_with_config(
@@ -778,9 +781,10 @@ const BUTTON_FACE: [u8; 3] = [0xff, 0xff, 0x00];
 /// The color of the test button while it is pressed.
 const BUTTON_PRESSED: [u8; 3] = [0xff, 0x00, 0xff];
 
-/// Starts vaht with a taskbar along `edge` of one button, labeled `Menu`,
-/// whose left click opens the root menu, right click touches `marker`, and
-/// wheel turned down moves to the next workspace.
+/// Starts vaht with a taskbar along `edge` of one button, labeled `Menu`.
+///
+/// Its left click opens the root menu, its right click touches `marker`, and
+/// its wheel turned down moves to the next workspace.
 fn start_with_button(edge: &str, marker: &Path) -> (HeadlessVaht, TestClient) {
     let style = format!(
         "{STYLE}[taskbar.text-button]\ntexture = {{ solid = \"#ffff00\" }}\n\

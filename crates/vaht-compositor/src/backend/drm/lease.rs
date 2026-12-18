@@ -1,6 +1,7 @@
-//! Leasing headsets to the programs that drive them (`wp_drm_lease_device_v1`):
-//! `SteamVR` and Monado take a VR headset's connector, a CRTC and its
-//! planes, and show frames on it themselves, without vaht in between.
+//! Leasing headsets to the programs that drive them (`wp_drm_lease_device_v1`).
+//!
+//! `SteamVR` and Monado take a VR headset's connector, a CRTC and its planes,
+//! and show frames on it themselves, without vaht in between.
 //!
 //! vaht leaves non-desktop outputs (headsets) dark ([`super::device`]);
 //! each GPU offers the ones on its connectors here. A lease ends when its
@@ -172,9 +173,10 @@ impl Leasing {
         }
     }
 
-    /// Returns what to lease for `request`: the claim made ahead for the
-    /// headset it names; rejected if it names anything else, or the claim is
-    /// not ready.
+    /// Returns what to lease for `request`.
+    ///
+    /// The claim made ahead for the headset it names; rejected if it names
+    /// anything else, or the claim is not ready.
     fn lease_for(&mut self, request: &DrmLeaseRequest) -> Result<DrmLeaseBuilder, LeaseRejected> {
         let [wanted] = request.connectors.as_slice() else {
             tracing::warn!(

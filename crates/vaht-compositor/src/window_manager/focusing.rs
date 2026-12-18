@@ -58,9 +58,10 @@ impl WindowManager {
         self.focus(Some(window));
     }
 
-    /// Minimizes `window` if it has focus and is shown, as clicking the
-    /// focused window's taskbar entry does; otherwise brings it into view
-    /// and gives it focus.
+    /// Minimizes `window` if it has focus and is shown, as clicking the focused
+    /// window's taskbar entry does.
+    ///
+    /// Otherwise brings it into view and gives it focus.
     pub(crate) fn activate_or_minimize(&mut self, window: WindowId) {
         let current = self.workspaces.current();
         let is_in_front = self.focused() == Some(window)
@@ -179,9 +180,10 @@ impl WindowManager {
         self.focus(most_recent);
     }
 
-    /// Gives focus to the window that had it most recently among those
-    /// shown, if the focused one is not shown: it was minimized, closed,
-    /// or left on another workspace.
+    /// Gives focus to the window that had it most recently among those shown,
+    /// if the focused one is not shown.
+    ///
+    /// It was minimized, closed, or left on another workspace.
     pub(crate) fn focus_most_recent(&mut self) {
         let current = self.workspaces.current();
         let is_shown = |id| {

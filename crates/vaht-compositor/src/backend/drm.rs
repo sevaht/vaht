@@ -225,9 +225,11 @@ impl DrmBackend {
         Ok(backend)
     }
 
-    /// Returns explicit sync's state for clients on `display`, if the GPU
-    /// `fd` opens can wait on its timelines (NVIDIA's driver needs it;
-    /// others gain from it).
+    /// Returns explicit sync's state for clients on `display`, if the GPU can
+    /// wait on timelines.
+    ///
+    /// The GPU is the one `fd` opens. NVIDIA's driver needs explicit sync;
+    /// others gain from it.
     fn explicit_sync(display: &DisplayHandle, fd: &DrmDeviceFd) -> Option<DrmSyncobjState> {
         let is_supported = supports_syncobj_eventfd(fd);
         tracing::info!(is_supported, "explicit sync");
@@ -490,8 +492,10 @@ impl DrmBackend {
         self.thread.send(RenderRequest::PrepareToLetGo);
     }
 
-    /// Returns the names of the outputs whose last frame was sent to the
-    /// output and not yet shown: a flip the driver still has to finish.
+    /// Returns the names of the outputs whose last frame was sent to the output
+    /// and not yet shown.
+    ///
+    /// A flip the driver still has to finish.
     pub(crate) fn outputs_with_frame_on_its_way(&self) -> Vec<String> {
         self.outputs
             .iter()
@@ -545,9 +549,10 @@ impl DrmBackend {
         }
     }
 
-    /// Follows libinput's news of an input device: keyboards are kept, so
-    /// their lights can show Caps Lock and Num Lock, and pointing devices
-    /// are set up as `[input]` says.
+    /// Follows libinput's news of an input device.
+    ///
+    /// Keyboards are kept, so their lights can show Caps Lock and Num Lock, and
+    /// pointing devices are set up as `[input]` says.
     pub(crate) fn input_device_event(&mut self, event: &InputEvent<LibinputInputBackend>) {
         #[expect(
             clippy::wildcard_enum_match_arm,
@@ -656,8 +661,9 @@ impl DrmBackend {
             .unwrap_or_default()
     }
 
-    /// Returns what GPU buffers a capture may be drawn into: allocated on
-    /// the primary GPU's render node, in a format and modifier its
+    /// Returns what GPU buffers a capture may be drawn into.
+    ///
+    /// Allocated on the primary GPU's render node, in a format and modifier its
     /// renderer can draw into.
     pub(crate) fn capture_dmabuf_constraints(&self) -> Option<DmabufConstraints> {
         self.capabilities

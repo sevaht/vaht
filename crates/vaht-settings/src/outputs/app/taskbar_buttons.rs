@@ -1,6 +1,7 @@
-//! The taskbar buttons of the Interface tab: those of the user's own, each
-//! a label, an icon or both, and a command for every mouse button and the
-//! wheel, which can open a menu.
+//! The taskbar buttons of the Interface tab.
+//!
+//! Those of the user's own, each a label, an icon or both, and a command for
+//! every mouse button and the wheel, which can open a menu.
 
 use eframe::egui::{self, Ui};
 use serde_json::{Value, json};

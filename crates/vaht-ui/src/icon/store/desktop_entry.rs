@@ -62,9 +62,10 @@ impl DesktopEntryIconKeys {
             && words.all(|word| word.starts_with('%'))
     }
 
-    /// Returns the name of the program the `Exec` line `exec` runs: the first
-    /// word that is not an environment assignment or the `env` command,
-    /// without its directory.
+    /// Returns the name of the program the `Exec` line `exec` runs.
+    ///
+    /// The first word that is not an environment assignment or the `env`
+    /// command, without its directory.
     pub(super) fn program_of(exec: &str) -> Option<String> {
         exec.split_whitespace()
             .find(|word| *word != "env" && !word.contains('=') && !word.starts_with('%'))

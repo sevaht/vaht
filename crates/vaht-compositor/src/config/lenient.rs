@@ -310,8 +310,10 @@ impl Reading<'_> {
         })
     }
 
-    /// Reads the styles `settings` name: one that cannot be read is the
-    /// built-in one, and a choice of an option it has not is left out.
+    /// Reads the styles `settings` name.
+    ///
+    /// One that cannot be read is the built-in one, and a choice of an option
+    /// it has not is left out.
     fn looks(&mut self, settings: &Settings) -> Looks {
         let directory = self.directory;
         let problems = &mut self.problems;
@@ -376,8 +378,10 @@ impl Reading<'_> {
     }
 }
 
-/// Returns the key `path` is in: its leading names, up to the first place a
-/// list or a variant begins (a bad item leaves out the whole list).
+/// Returns the key `path` is in.
+///
+/// Its leading names, up to the first place a list or a variant begins (a bad
+/// item leaves out the whole list).
 fn key_of(path: &serde_path_to_error::Path) -> Vec<String> {
     path.iter()
         .map_while(|segment| match segment {

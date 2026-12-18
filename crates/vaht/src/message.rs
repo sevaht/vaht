@@ -62,11 +62,12 @@ pub fn send(request: &Request, format: OutputFormat) -> ExitCode {
     }
 }
 
-/// Reads lines from standard input and asks vaht to show them as a menu
-/// titled `title`, printing the line the user chooses (as JSON when
-/// `format`): a dmenu-style chooser. Empty lines are left out. Fails,
-/// printing nothing, if the user closed the menu, or there was nothing to
-/// pick.
+/// A dmenu-style chooser: shows the lines of standard input as a menu, printing
+/// the choice.
+///
+/// The menu is titled `title`, and the line the user chooses is printed as JSON
+/// when `format` asks. Empty lines are left out. Fails, printing nothing, if
+/// the user closed the menu, or there was nothing to pick.
 #[must_use]
 pub fn pick(title: Option<String>, format: OutputFormat) -> ExitCode {
     let items: Vec<String> = match std::io::read_to_string(std::io::stdin()) {

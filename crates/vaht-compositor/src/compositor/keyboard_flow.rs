@@ -29,9 +29,10 @@ use crate::toplevels::Toplevel;
 use crate::typesetting::Typesetting;
 
 impl Compositor {
-    /// Makes `keymap` the seat's keymap, or vaht's own for `None`, if it is
-    /// not already: a virtual keyboard's keycodes mean something only in its
-    /// own keymap.
+    /// Makes `keymap` the seat's keymap, or vaht's own for `None`, if it is not
+    /// already.
+    ///
+    /// A virtual keyboard's keycodes mean something only in its own keymap.
     pub(crate) fn activate_keymap(&mut self, keymap: Option<KeymapFile>) {
         let wanted = keymap.unwrap_or_else(|| self.physical_keymap.clone());
         let keyboard = self
@@ -220,9 +221,10 @@ impl Compositor {
         keyboard.release_source(self, source);
     }
 
-    /// Sets the modifier state a virtual keyboard asks for: `masks` are its
-    /// depressed, latched and locked modifiers and its layout group, relative
-    /// to its `keymap` (or the seat's).
+    /// Sets the modifier state a virtual keyboard asks for.
+    ///
+    /// `masks` are its depressed, latched and locked modifiers and its layout
+    /// group, relative to its `keymap` (or the seat's).
     pub(crate) fn set_virtual_modifiers(&mut self, keymap: Option<KeymapFile>, masks: [u32; 4]) {
         self.activate_keymap(keymap);
         let [depressed, latched, locked, group] = masks;

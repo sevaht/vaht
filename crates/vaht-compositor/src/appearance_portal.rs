@@ -71,9 +71,10 @@ impl PortalSettings {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Settings")]
 impl PortalSettings {
-    /// Returns the settings in `namespaces`, each a name, a name ending in
-    /// `*` for those it starts, or empty for all; none given also asks for
-    /// all.
+    /// Returns the settings in `namespaces`, each a name, a name ending in `*`
+    /// for those it starts, or empty for all.
+    ///
+    /// None given also asks for all.
     #[expect(
         clippy::needless_pass_by_value,
         reason = "zbus hands a method's arguments over owned"

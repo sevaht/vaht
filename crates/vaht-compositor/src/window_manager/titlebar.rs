@@ -33,8 +33,9 @@ impl WindowManager {
     }
 
     /// Notes the pointer is on a window's titlebar at `at` (a window and the
-    /// pointer's place), or on none; the button it is on shows it. Returns
-    /// whether anything shown changed.
+    /// pointer's place), or on none.
+    ///
+    /// The button it is on shows it. Returns whether anything shown changed.
     pub(crate) fn hover_titlebar(&mut self, at: Option<(WindowId, Point<f64, Logical>)>) -> bool {
         let mut changed = false;
         if let Some(previous) = self.hovered_titlebar

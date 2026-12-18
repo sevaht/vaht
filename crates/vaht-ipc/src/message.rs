@@ -157,9 +157,10 @@ pub enum Request {
         /// Which file to act on.
         file: ConfigFile,
     },
-    /// What `file` says now: its effective value (the file with the
-    /// changes made in place on top), what vaht defaults to, and which
-    /// keys are changed.
+    /// What `file` says now.
+    ///
+    /// Its effective value (the file with the changes made in place on top),
+    /// what vaht defaults to, and which keys are changed.
     ConfigRead {
         /// Which file to act on.
         file: ConfigFile,
@@ -491,8 +492,9 @@ pub enum Reply {
         /// The X11 display Xwayland serves, such as `:0`, if it runs.
         xwayland_display: Option<String>,
         /// How much is being found or painted on threads, or waits to be
-        /// (icons, wallpaper): what the screen shows is not yet what it
-        /// will once this is zero.
+        /// (icons, wallpaper).
+        ///
+        /// What the screen shows is not yet what it will once this is zero.
         #[serde(default)]
         background_work: u32,
     },
@@ -584,8 +586,9 @@ pub enum Reply {
         style: String,
         /// The colors vaht's windows take from it.
         colors: crate::DialogPalette,
-        /// How each element looks, keyed as a style file writes it: what it
-        /// is when focused, and under the name of each other state what
+        /// How each element looks, keyed as a style file writes it.
+        ///
+        /// What it is when focused, and under the name of each other state what
         /// differs then.
         elements: serde_json::Value,
     },

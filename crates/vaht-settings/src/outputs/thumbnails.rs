@@ -70,9 +70,11 @@ impl Thumbnails {
         }
     }
 
-    /// Returns the texture of `choice` painted for an output of `pixels`, if
-    /// it is ready, having a thread paint it if it was not asked for before;
-    /// a relative image path is from `directory`.
+    /// Returns the texture of `choice` painted for an output of `pixels`, if it
+    /// is ready.
+    ///
+    /// A thread paints it the first time it is asked for. A relative image path
+    /// is from `directory`.
     pub(super) fn get(
         &mut self,
         choice: &WallpaperChoice,

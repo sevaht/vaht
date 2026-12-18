@@ -125,9 +125,11 @@ fn a_panel_clicked_for_the_keyboard_keeps_it_when_it_redraws() {
     );
 }
 
-/// Starts vaht with `[notifications]` as `settings` say, a window of a program
-/// in the background (the first client), one of another with focus, and a
-/// notification daemon whose notification was just clicked (the second).
+/// Starts vaht with a background window, a focused one, and a notification just
+/// clicked.
+///
+/// `[notifications]` is as `settings` say. The background window's program is
+/// the first client returned, and the notification daemon the second.
 fn clicked_notification(settings: &str) -> (HeadlessVaht, TestClient, TestClient, TestClient) {
     let settings = format!("[notifications]\n{settings}\n");
     let (vaht, mut background) = start(&[("settings.toml", &settings)]);

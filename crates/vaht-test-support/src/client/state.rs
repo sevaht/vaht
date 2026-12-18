@@ -1,6 +1,8 @@
-//! What a test client knows and has, and the event handling that keeps it
-//! up to date: the toolkit's handlers, and the protocol objects whose events
-//! the client records or ignores.
+//! What a test client knows and has, and the event handling that keeps it up to
+//! date.
+//!
+//! The toolkit's handlers, and the protocol objects whose events the client
+//! records or ignores.
 
 use smithay_client_toolkit::reexports::protocols::xdg::activation::v1::client::{
     xdg_activation_token_v1::{self, XdgActivationTokenV1},
@@ -488,8 +490,9 @@ impl ClientState {
 pub(super) struct NoEvents;
 
 /// The events of an xdg surface and toplevel a test made by hand, to give a
-/// surface a new role: the surface is configured, and the configure is
-/// acknowledged.
+/// surface a new role.
+///
+/// The surface is configured, and the configure is acknowledged.
 #[derive(Debug)]
 pub(super) struct HandMadeRole;
 
@@ -927,9 +930,10 @@ impl Dispatch2<WpPresentationFeedback, ClientState> for FeedbackEvents {
     }
 }
 
-/// User data of the client's text field: it takes text whenever one of
-/// the client's windows has keyboard focus, and records what an input
-/// method types.
+/// User data of the client's text field.
+///
+/// It takes text whenever one of the client's windows has keyboard focus, and
+/// records what an input method types.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct TextFieldEvents;
 

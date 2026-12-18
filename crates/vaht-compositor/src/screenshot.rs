@@ -165,9 +165,11 @@ impl Screenshot {
         })
     }
 
-    /// Returns the screenshot of the outputs `shots`: each turned upright
-    /// and placed where its output is, at the largest of their scales, what
-    /// no output covers left transparent. One output is its image as it is.
+    /// Returns the screenshot of the outputs `shots`.
+    ///
+    /// Each turned upright and placed where its output is, at the largest of
+    /// their scales, what no output covers left transparent. One output is its
+    /// image as it is.
     ///
     /// # Errors
     ///
@@ -267,8 +269,9 @@ impl Screenshot {
         }
     }
 
-    /// Returns `image`, an output's turned as `transform` says, upright:
-    /// turned a quarter clockwise for each quarter of the transform, then
+    /// Returns `image`, an output's turned as `transform` says, upright.
+    ///
+    /// Turned a quarter clockwise for each quarter of the transform, then
     /// mirrored if it is flipped, as grim undoes it.
     fn upright(image: &Pixmap, transform: Transform) -> Pixmap {
         let (quarter_turns, is_flipped) = match transform {
@@ -323,7 +326,8 @@ impl Screenshot {
         time.strftime("vaht-%Y-%m-%d-%H%M%S.png").to_string()
     }
 
-    /// Returns the directory screenshots go in unless one is asked for:
+    /// Returns the directory screenshots go in unless one is asked for.
+    ///
     /// `Screenshots` in the pictures directory, which `pictures` says (the
     /// user's `XDG_PICTURES_DIR`), else `Pictures` in `home`.
     pub(crate) fn default_directory(pictures: Option<PathBuf>, home: &Path) -> PathBuf {
@@ -332,9 +336,11 @@ impl Screenshot {
             .join(SCREENSHOT_SUBDIRECTORY)
     }
 
-    /// Returns where a screenshot goes: the directory its `screenshot`
-    /// action `asked` for, else the one `set` in the settings, else the
-    /// default in `pictures` or `home`. An empty name says nothing.
+    /// Returns where a screenshot goes.
+    ///
+    /// The directory its `screenshot` action `asked` for, else the one `set` in
+    /// the settings, else the default in `pictures` or `home`. An empty name
+    /// says nothing.
     pub(crate) fn directory(
         asked: Option<&str>,
         set: Option<&str>,

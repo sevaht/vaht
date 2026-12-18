@@ -138,9 +138,10 @@ impl GradientImage {
         }
     }
 
-    /// Lightens the top and left edges and darkens the bottom and right,
-    /// as Fluxbox's `bevel1` does, the bottom right corner and the pixel
-    /// above it darkened twice.
+    /// Bevels the texture as Fluxbox's `bevel1` does.
+    ///
+    /// The top and left edges are lightened and the bottom and right darkened,
+    /// the bottom right corner and the pixel above it twice.
     fn bevel_raised(&mut self) {
         let (width, height) = (self.width, self.height);
         if width <= 2 || height <= 2 {

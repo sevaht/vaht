@@ -26,10 +26,11 @@ use super::window::Area;
 )]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum PlacementStrategy {
-    /// The first place, row by row, where it overlaps nothing; failing
-    /// that, where it overlaps least (Fluxbox's `RowSmartPlacement` and
-    /// `RowMinOverlapPlacement`, which only candidates between edges would
-    /// tell apart).
+    /// The first place, row by row, where it overlaps nothing.
+    ///
+    /// Failing that, where it overlaps least (Fluxbox's `RowSmartPlacement` and
+    /// `RowMinOverlapPlacement`, which only candidates between edges would tell
+    /// apart).
     #[default]
     Row,
     /// The same, column by column (`ColSmartPlacement` and
@@ -129,9 +130,10 @@ impl PlacementStrategy {
         Self::within(corner, size, usable)
     }
 
-    /// Scans the candidate corners in this strategy's order and returns the
-    /// one that overlaps least, the earliest of equals: the first free one,
-    /// when there is one.
+    /// Scans the candidate corners in this strategy's order and returns the one
+    /// that overlaps least, the earliest of equals.
+    ///
+    /// The first free one, when there is one.
     fn least_overlap(
         self,
         size: Size<i32, Logical>,

@@ -45,8 +45,9 @@ impl Length {
         }
     }
 
-    /// Returns whether the length depends on the height of a line of the
-    /// font, which is measured, so it is not worked out unless it must be.
+    /// Returns whether the length depends on the height of a line of the font.
+    ///
+    /// That height is measured, so it is not worked out unless it must be.
     #[must_use]
     pub const fn uses_line(self) -> bool {
         self.line != 0

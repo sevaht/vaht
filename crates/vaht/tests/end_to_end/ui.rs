@@ -177,9 +177,10 @@ fn a_window_that_never_negotiates_decorations_gets_no_frame() {
     );
 }
 
-/// Shows that a window asking the server's frame KDE's way (GTK 3 makes no
-/// xdg-decoration object, and draws no frame of its own when it is told,
-/// through KDE's protocol, that the server draws it) gets vaht's.
+/// Shows that a window asking KDE's way for the server's frame gets vaht's.
+///
+/// GTK 3 makes no xdg-decoration object, and draws no frame of its own when
+/// told, through KDE's protocol, that the server draws it.
 fn a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(asking: KdeAsking) {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
@@ -209,9 +210,11 @@ fn a_window_asking_for_the_servers_frame_after_it_is_made_gets_vahts_frame() {
     a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(KdeAsking::AfterTheRole);
 }
 
-/// Shows that a window asking to draw its own frame KDE's way (GTK 3's
-/// own titlebar) is told it may, once: answering with the server's mode makes
-/// such a program ask again at once, and vaht answer, without end.
+/// Shows that a window asking to draw its own frame KDE's way (GTK 3's own
+/// titlebar) is told it may, once.
+///
+/// Answering with the server's mode makes such a program ask again at once, and
+/// vaht answer, without end.
 fn a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(asking: KdeAsking) {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),

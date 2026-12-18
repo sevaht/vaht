@@ -45,7 +45,9 @@ impl ClientCleanup {
     }
 
     /// Returns whether a cleanup is due now that `connected` clients are
-    /// connected (something was released, or a client left), and if so
+    /// connected.
+    ///
+    /// One is due when something was released or a client left; if so, this
     /// starts the frames it owes.
     pub(crate) const fn begin_if_due(&mut self, connected: usize) -> bool {
         let has_client_left = connected < self.connected;

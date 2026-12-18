@@ -1,6 +1,8 @@
-//! Running without a display: frames are drawn in memory by the software
-//! renderer on the render thread, paced like a 60 Hz display, on one output
-//! or as many as [`HeadlessBackend::OUTPUTS_VARIABLE`] asks for.
+//! Running without a display.
+//!
+//! Frames are drawn in memory by the software renderer on the render thread,
+//! paced like a 60 Hz display, on one output or as many as
+//! [`HeadlessBackend::OUTPUTS_VARIABLE`] asks for.
 //!
 //! Clients see an ordinary output and receive frame callbacks, so they behave
 //! as on a real display. Tests use this to run vaht anywhere, with no GPU and

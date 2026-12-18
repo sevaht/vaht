@@ -1,6 +1,7 @@
-//! Drawing tablets (`zwp_tablet_manager_v2`): a stylus's position,
-//! pressure, tilt and buttons go to the client under it, as Krita and
-//! GIMP read them; fluxland did the same through wlroots.
+//! Drawing tablets (`zwp_tablet_manager_v2`).
+//!
+//! A stylus's position, pressure, tilt and buttons go to the client under it,
+//! as Krita and GIMP read them; fluxland did the same through wlroots.
 //!
 //! The stylus moves the pointer too, so vaht's own parts follow it as they
 //! follow a mouse; and its tip pressed on them (the taskbar, a menu, a

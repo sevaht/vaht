@@ -440,8 +440,9 @@ impl GpuDevice {
     }
 
     /// Returns whether the DRM node `display` (a device number) is a node of
-    /// the GPU `node` is one of: its primary, control and render nodes are
-    /// the one GPU.
+    /// the GPU `node` is one of.
+    ///
+    /// Its primary, control and render nodes are the one GPU.
     fn is_same_gpu(display: u64, node: DrmNode) -> bool {
         let primary_of = |node: DrmNode| {
             node.node_with_type(NodeType::Primary)
@@ -601,8 +602,10 @@ impl GpuDevice {
         Self::apply_gamma(&self.manager, *crtc, &ramps);
     }
 
-    /// Puts the outputs that are meant to be dark out again: after another
-    /// program had the GPU they may be lit, as the console left them.
+    /// Puts the outputs that are meant to be dark out again.
+    ///
+    /// After another program had the GPU they may be lit, as the console left
+    /// them.
     pub(super) fn keep_dark_screens(&mut self) {
         for connected_output in self.connected.values_mut() {
             if !connected_output.is_drawn()

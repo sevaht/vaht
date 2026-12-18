@@ -1,6 +1,7 @@
-//! Tab in a dialog: the word before the cursor finished as far as every
-//! name that could finish it agrees, then, with nothing more to add, the
-//! names one per press.
+//! Tab in a dialog.
+//!
+//! The word before the cursor finished as far as every name that could finish
+//! it agrees, then, with nothing more to add, the names one per press.
 
 use crate::line::LineEditor;
 

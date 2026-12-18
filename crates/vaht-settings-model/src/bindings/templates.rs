@@ -271,8 +271,10 @@ impl TemplateDraft {
     }
 
     /// Returns the edits that add the mode with its keys and popup, and bind
-    /// the hotkey, given the key modes there are (`modes`) and the keys
-    /// `[keys]` binds (`bound`). They are meant to be made all or none.
+    /// the hotkey.
+    ///
+    /// `modes` are the key modes there are, and `bound` the keys `[keys]`
+    /// binds. They are meant to be made all or none.
     ///
     /// # Errors
     ///

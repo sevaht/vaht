@@ -1,5 +1,7 @@
-//! Making edits of `settings.toml` to a part of it held as a value, as the
-//! window does to the wallpapers or look a profile not in use is to carry.
+//! Edits of `settings.toml` made to a part of it held as a value.
+//!
+//! The window makes them to the wallpapers or look a profile not in use is to
+//! carry.
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;

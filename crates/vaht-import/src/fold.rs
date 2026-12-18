@@ -34,8 +34,9 @@ struct Entry {
     document: Option<DocumentMut>,
 }
 
-/// The values of a document that are not tables, with where they are; none
-/// if it holds something that cannot be folded (an array of tables).
+/// The values of a document that are not tables, with where they are.
+///
+/// None if it holds something that cannot be folded (an array of tables).
 fn values_of(document: &DocumentMut) -> Option<BTreeMap<ValuePath, String>> {
     let mut found = BTreeMap::new();
     collect(document.as_table(), &mut Vec::new(), &mut found)?;

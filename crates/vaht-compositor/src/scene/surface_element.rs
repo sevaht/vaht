@@ -88,9 +88,10 @@ pub(crate) struct TreeLook {
 }
 
 impl SurfaceSnapshot {
-    /// Takes `root`'s tree: the surfaces with a buffer, from the root up
-    /// through its subsurfaces in drawing order (what Smithay's
-    /// `render_elements_from_surface_tree` gives), with the root's corner at
+    /// Takes the surfaces with a buffer in `root`'s tree, in drawing order.
+    ///
+    /// It goes from the root up through its subsurfaces, as Smithay's
+    /// `render_elements_from_surface_tree` does, with the root's corner at
     /// `location`.
     pub(crate) fn tree(
         root: &WlSurface,

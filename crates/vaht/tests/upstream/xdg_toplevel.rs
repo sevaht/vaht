@@ -1,7 +1,8 @@
-//! Issue 13: Smithay logs "surface missing from known toplevels" at error
-//! level, instead of telling the client, when a client destroys its
-//! `xdg_toplevel` and then attaches a buffer before acknowledging a
-//! configure.
+//! Issue 13: Smithay logs an error instead of telling the client of a protocol
+//! error.
+//!
+//! It logs "surface missing from known toplevels" when a client destroys its
+//! `xdg_toplevel` and then attaches a buffer before acknowledging a configure.
 
 use std::path::Path;
 

@@ -16,8 +16,10 @@ use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
 
-/// What a thread posts: what it is, for the log if running it holds the
-/// compositor up, and a function to run on the compositor's thread.
+/// What a thread posts.
+///
+/// What it is, for the log if running it holds the compositor up, and a
+/// function to run on the compositor's thread.
 type Delivery = (&'static str, Box<dyn FnOnce(&mut Compositor) + Send>);
 
 /// Where threads post what they made; cloned to as many as need it.

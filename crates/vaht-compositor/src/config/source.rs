@@ -50,8 +50,9 @@ impl ConfigSource {
     }
 
     /// Writes each of `settings`, a key's parts and a TOML value, into
-    /// `settings.toml`, keeping the rest of the file as it is; the watch
-    /// then reloads the configuration.
+    /// `settings.toml`, keeping the rest of the file as it is.
+    ///
+    /// The watch then reloads the configuration.
     ///
     /// # Errors
     ///
@@ -77,8 +78,9 @@ impl ConfigSource {
     }
 
     /// Changes the profiles in `outputs.toml` as `change` does, keeping the
-    /// rest of the file (comments and all) as it is; the watch then reloads
-    /// the configuration.
+    /// rest of the file (comments and all) as it is.
+    ///
+    /// The watch then reloads the configuration.
     ///
     /// # Errors
     ///
@@ -275,9 +277,11 @@ impl ConfigSource {
         }
     }
 
-    /// Notes that a configuration or style file changed, and with
-    /// `needs_new_watch` that the directory or its styles directory came or
-    /// went, and schedules a reload once things settle.
+    /// Notes that a configuration or style file changed, and schedules a reload
+    /// once things settle.
+    ///
+    /// With `needs_new_watch`, the directory or its styles directory came or
+    /// went too.
     pub(crate) fn note_change(
         &mut self,
         needs_new_watch: bool,

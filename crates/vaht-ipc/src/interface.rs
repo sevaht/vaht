@@ -98,12 +98,13 @@ fn is_within<Part: AsRef<str>>(interface: InterfaceKey, key: &[Part]) -> bool {
             .all(|(wanted, part)| *wanted == part.as_ref())
 }
 
-/// Interface settings of every scope, as a profile carries them: some of
-/// the interface keys, nested as `settings.toml` nests them, for every
+/// Interface settings of every scope, as a profile carries them.
+///
+/// Some of the interface keys, nested as `settings.toml` nests them, for every
 /// output on every workspace (`{ taskbar = { edge = "top" } }`), and beside
-/// them the tables of narrower scopes, as `settings.toml`'s `interface`
-/// table has them (`outputs = { DP-2 = { taskbar = { edge = "bottom" } } }`).
-/// While the profile is in use, a key no scope says is at its default.
+/// them the tables of narrower scopes, as `settings.toml`'s `interface` table
+/// has them (`outputs = { DP-2 = { taskbar = { edge = "bottom" } } }`). While
+/// the profile is in use, a key no scope says is at its default.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct InterfaceSettings {
@@ -221,11 +222,12 @@ impl InterfaceSettings {
         own
     }
 
-    /// Returns what the output `connector` uses on `workspace` (none: on a
-    /// workspace without settings of its own), each key from the narrowest
-    /// scope that says it: the output on the workspace, the output, the
-    /// workspace, then every output on every workspace. Interface keys
-    /// alone; one no scope says is at its default.
+    /// Returns what the output `connector` uses on `workspace`.
+    ///
+    /// No workspace means one without settings of its own. Each key comes from
+    /// the narrowest scope that says it: the output on the workspace, the
+    /// output, the workspace, then every output on every workspace. Interface
+    /// keys alone; one no scope says is at its default.
     #[must_use]
     pub fn resolved(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> Self {
         let scope = Scope {
@@ -241,10 +243,12 @@ impl InterfaceSettings {
         resolved
     }
 
-    /// Returns what `scope` uses at `key` (an interface key, or inside
-    /// one), and the scope that says it: `scope` itself or the narrowest
-    /// wider one ([`Scope::widening`]); none if none does, and it is at its
-    /// default. A scope saying the interface key says all of it.
+    /// Returns what `scope` uses at `key` (an interface key, or inside one),
+    /// and the scope that says it.
+    ///
+    /// `scope` itself or the narrowest wider one ([`Scope::widening`]); none if
+    /// none does, and it is at its default. A scope saying the interface key
+    /// says all of it.
     #[must_use]
     pub fn said_for<Part: AsRef<str>>(
         &self,
@@ -335,8 +339,9 @@ impl InterfaceSettings {
     }
 
     /// Returns its narrower scopes' tables as `settings.toml`'s `interface`
-    /// table has them (`{ outputs = { ... }, workspaces = { ... } }`); none if
-    /// it has none.
+    /// table has them (`{ outputs = { ... }, workspaces = { ... } }`).
+    ///
+    /// None if it has none.
     #[must_use]
     pub fn scoped_table(&self) -> Option<Value> {
         let scoped: Map<String, Value> = [OUTPUTS, WORKSPACES]
@@ -358,11 +363,13 @@ impl InterfaceSettings {
     }
 }
 
-/// Returns the first key `table` says that is neither an interface
-/// setting's nor, at its top, a table of narrower scopes (`outputs`,
-/// `workspaces`) holding the same, written with dots, if there is one.
-/// `table` is a profile's `interface` table, or `settings.toml`'s scoped
-/// one (which then has no interface keys at its top).
+/// Returns the first key in `table` that is no interface setting's, written
+/// with dots.
+///
+/// At its top, the tables of narrower scopes (`outputs`, `workspaces`) holding
+/// the same are allowed too. None if every key is one. `table` is a profile's
+/// `interface` table, or `settings.toml`'s scoped one (which then has no
+/// interface keys at its top).
 #[must_use]
 pub fn stray_key(table: &Value) -> Option<String> {
     let Value::Object(top) = table else {
@@ -438,8 +445,9 @@ impl ScopeTable {
 }
 
 /// Returns the first stray key at `path`, whose scope's table starts after
-/// `start` parts, and whose value is `value`: one neither an interface
-/// key nor a table on the way to one.
+/// `start` parts, and whose value is `value`.
+///
+/// One neither an interface key nor a table on the way to one.
 fn stray_setting(start: usize, path: &mut Vec<String>, value: &Value) -> Option<String> {
     let key = &path[start..];
     if is_every_outputs(key) {

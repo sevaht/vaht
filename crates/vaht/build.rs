@@ -1,5 +1,6 @@
-//! Records which commit vaht is built from, for `vaht --version`: the
-//! installed vaht can then be told apart from the checkout (`launch.sh`
+//! Records which commit vaht is built from, for `vaht --version`.
+//!
+//! The installed vaht can then be told apart from the checkout (`launch.sh`
 //! warns when they differ) and named in a bug report.
 //!
 //! `VAHT_COMMIT` is the commit's short hash, with `-modified` when tracked

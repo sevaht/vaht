@@ -383,9 +383,11 @@ impl Config {
             .map_err(|message| ConfigError::BadKeyModePopup { message })
     }
 
-    /// Makes sure every `button:<name>` a taskbar lists is one
-    /// `[taskbar.buttons]` describes, that each has a label or an icon, and
-    /// that what a click runs names menus and key modes that exist.
+    /// Checks the taskbar buttons the taskbars list.
+    ///
+    /// Every `button:<name>` must be one `[taskbar.buttons]` describes, each
+    /// must have a label or an icon, and what a click runs must name menus and
+    /// key modes that exist.
     ///
     /// # Errors
     ///

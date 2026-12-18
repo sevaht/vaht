@@ -1,6 +1,7 @@
-//! Where a setting is in a configuration file: its parts from the top,
-//! written `focus.model`, or `input.device."My Mouse".accel_speed` when a
-//! part is not a plain word.
+//! Where a setting is in a configuration file.
+//!
+//! Its parts from the top, written `focus.model`, or
+//! `input.device."My Mouse".accel_speed` when a part is not a plain word.
 //!
 //! One grammar for everything that names a setting: the `set-setting`
 //! action, `vaht config set`, and the edits the Global settings window sends.

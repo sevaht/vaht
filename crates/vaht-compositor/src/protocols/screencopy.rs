@@ -219,9 +219,10 @@ impl Compositor {
         }
     }
 
-    /// Returns the picture of `view`, the one taken before if nothing that
-    /// shows has changed since, else a new drawing of it, whose pixels the
-    /// GPU is still delivering.
+    /// Returns the picture of `view`, reusing the last one if nothing that
+    /// shows changed.
+    ///
+    /// Otherwise it is a new drawing, whose pixels the GPU is still delivering.
     fn shared_memory_picture(
         &mut self,
         view: &CaptureView,

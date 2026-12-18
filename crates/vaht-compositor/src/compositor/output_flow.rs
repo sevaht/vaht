@@ -300,8 +300,9 @@ impl Compositor {
         }
     }
 
-    /// Follows an output that would not take the mode it was given:
-    /// the output goes back to the mode it is in, and the layout follows.
+    /// Follows an output that would not take the mode it was given.
+    ///
+    /// The output goes back to the mode it is in, and the layout follows.
     pub(crate) fn follow_mode_refused(&mut self, key: OutputKey, mode: smithay::output::Mode) {
         let Some(output) = self.drm_output_known_as(key) else {
             return;
@@ -356,9 +357,10 @@ impl Compositor {
         }
     }
 
-    /// Arranges the outputs `backend` has as `config` says, and returns
-    /// them with what that changed: at start, the primary output is news to
-    /// the hooks whatever it is.
+    /// Arranges the outputs `backend` has as `config` says, and returns them
+    /// with what that changed.
+    ///
+    /// At start, the primary output is news to the hooks whatever it is.
     pub(crate) fn first_outputs(
         backend: &mut Backend,
         config: &Config,

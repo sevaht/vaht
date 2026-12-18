@@ -1,6 +1,8 @@
-//! The taskbar buttons of the user's own (02 §3.2), as the Interface tab of
-//! the Output settings window edits them: each a label, an icon or both, and
-//! a command for each mouse button and the wheel.
+//! The taskbar buttons of the user's own (02 §3.2), as the Interface tab of the
+//! Output settings window edits them.
+//!
+//! Each a label, an icon or both, and a command for each mouse button and the
+//! wheel.
 //!
 //! A button is defined once for every output (`taskbar.buttons.<name>`); the
 //! `button:<name>` item of the taskbar's widgets says where it is shown.
@@ -205,10 +207,11 @@ impl ButtonDraft {
                 .all(|letter| letter.is_alphanumeric() || letter == '-' || letter == '_')
     }
 
-    /// Returns the edits that make the button what the fields say, among
-    /// the buttons `existing`; `widgets` is what the default widgets list
-    /// is now, and the second part of the answer the list it is to be, if
-    /// that is a change.
+    /// Returns the edits that make the button what the fields say, among the
+    /// buttons `existing`.
+    ///
+    /// `widgets` is what the default widgets list is now, and the second part
+    /// of the answer the list it is to be, if that is a change.
     ///
     /// # Errors
     ///
@@ -307,8 +310,11 @@ impl ButtonDraft {
 /// The title the settings' schema gives the widget that names a button.
 const BUTTON_WIDGET_TITLE: &str = "A button of your own";
 
-/// Replaces, wherever `schema` offers a widget naming a button of the
-/// user's own, that one way with a way for each of `names`, or with none.
+/// Offers a widget for each of `names` wherever `schema` offers one naming the
+/// user's button.
+///
+/// The one way of writing such a widget is replaced with a way for each name,
+/// or with none.
 ///
 /// A widget naming a button that is not described is refused, so only the
 /// buttons there are are offered.

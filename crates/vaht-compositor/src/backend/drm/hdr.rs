@@ -1,7 +1,8 @@
-//! Driving an output in HDR10: telling it the signal is BT.2020 color
-//! with PQ encoding (the connector's `Colorspace` and
-//! `HDR_OUTPUT_METADATA`), so it shows the PQ values vaht draws
-//! ([`crate::color`]) as the light they encode.
+//! Driving an output in HDR10.
+//!
+//! Telling it the signal is BT.2020 color with PQ encoding (the connector's
+//! `Colorspace` and `HDR_OUTPUT_METADATA`), so it shows the PQ values vaht
+//! draws ([`crate::color`]) as the light they encode.
 //!
 //! An output can if its EDID says it takes PQ and BT.2020 RGB; how bright
 //! it gets comes from the EDID too. Smithay sets neither property

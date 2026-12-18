@@ -1,5 +1,7 @@
-//! The Style tab: where a change goes, the workspace chosen, and side by side
-//! the Default style and the selected output's, each with its style and the
+//! The Style tab.
+//!
+//! It has where a change goes, the workspace chosen, and side by side the
+//! Default style and the selected output's. Each shows its style and the
 //! options that style offers, or which it shows without its own.
 
 use std::collections::BTreeMap;
@@ -74,9 +76,11 @@ impl<L: Link> OutputsApp<L> {
         });
     }
 
-    /// Returns `change` of `scope`'s look with an option's default written
-    /// out where the selected profile saves it written out, so that choosing
-    /// what is saved again leaves nothing to save.
+    /// Returns `change` of `scope`'s look, writing defaults out as the selected
+    /// profile does.
+    ///
+    /// An option's default is written out where the profile saves it written
+    /// out, so choosing what is saved again leaves nothing to save.
     fn written_as_saved(
         &mut self,
         scope: &Scope,
@@ -126,7 +130,9 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Returns the palettes of the default style, which vaht's windows may be
-    /// colored by; none until vaht says, which it is asked to the first time.
+    /// colored by.
+    ///
+    /// None until vaht says, which it is asked to the first time.
     fn palette_names(&mut self) -> Vec<String> {
         let style = LookChoice::DEFAULT_STYLE;
         let wanted = self.style_options.wanted(style);
@@ -229,8 +235,10 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Says so if the file of the style `shown` names changed since its
-    /// options were read, with the button that shows them as they are now.
+    /// Says so if the style file `shown` names changed since its options were
+    /// read.
+    ///
+    /// A button shows them as they are now.
     fn newer_options_note(&mut self, ui: &mut Ui, shown: &LookChoice) {
         let style = Self::style_name(shown);
         if !self.style_options.has_newer(&style) {
@@ -252,8 +260,9 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Draws a list for each option of the style `shown` names, under its
-    /// group's heading, and the button that puts them all back; returns the
-    /// change made, if one is.
+    /// group's heading, and the button that puts them all back.
+    ///
+    /// Returns the change made, if one is.
     fn options_list(&mut self, ui: &mut Ui, shown: &LookChoice) -> Option<LookChange> {
         self.newer_options_note(ui, shown);
         let options = match self.options_of(shown) {

@@ -148,8 +148,9 @@ impl RuleAlpha {
 }
 
 /// Whether a window may come forward, with focus, when its program asks
-/// (xdg-activation), not only when the user does; and whether it takes
-/// focus when it opens.
+/// (xdg-activation), not only when the user does.
+///
+/// And whether it takes focus when it opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum FocusStealing {
@@ -349,8 +350,10 @@ impl<'de> serde::Deserialize<'de> for RulePlacement {
 pub(crate) struct Position {
     /// The point of the area the frame is put against.
     anchor: Anchor,
-    /// How far in from the anchor, in pixels: right and down from a left or
-    /// top anchor, left and up from a right or bottom one.
+    /// How far in from the anchor, in pixels.
+    ///
+    /// Right and down from a left or top anchor, left and up from a right or
+    /// bottom one.
     #[serde(default)]
     offset: [i32; 2],
 }

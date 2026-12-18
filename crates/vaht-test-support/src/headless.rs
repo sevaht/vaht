@@ -100,10 +100,12 @@ impl HeadlessVaht {
         Self::start_with_files(executable, &files, &[])
     }
 
-    /// Starts `executable` headless with configuration files `config` and
-    /// data files `data` (such as `icons/hicolor/32x32/apps/x.png`), each a
-    /// path in its directory and its contents, and waits until it accepts
-    /// clients. The data directory is vaht's only one: it sees none of the
+    /// Starts `executable` headless with its own files, and waits until it
+    /// accepts clients.
+    ///
+    /// `config` holds configuration files and `data` data files (such as
+    /// `icons/hicolor/32x32/apps/x.png`), each a path in its directory and its
+    /// contents. The data directory is vaht's only one: it sees none of the
     /// machine's icons or desktop entries.
     ///
     /// # Panics

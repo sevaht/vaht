@@ -48,9 +48,10 @@ impl Client {
             .map_err(ClientError::Io)
     }
 
-    /// Connects to the vaht this program runs under: the one
-    /// [`SOCKET_VARIABLE`] names (vaht sets it for the programs it starts),
-    /// or else the one serving `WAYLAND_DISPLAY`.
+    /// Connects to the vaht this program runs under.
+    ///
+    /// The one [`SOCKET_VARIABLE`] names (vaht sets it for the programs it
+    /// starts), or else the one serving `WAYLAND_DISPLAY`.
     ///
     /// # Errors
     ///

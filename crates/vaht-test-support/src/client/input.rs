@@ -60,9 +60,10 @@ pub mod keys {
     /// The space bar.
     pub const SPACE: u32 = 57;
 
-    /// Returns the key that types `character` on a US keyboard, and
-    /// whether Shift must be held: a letter, a digit, a space, `-`, `.` or
-    /// `/`.
+    /// Returns the key that types `character` on a US keyboard, and whether
+    /// Shift must be held.
+    ///
+    /// A letter, a digit, a space, `-`, `.` or `/`.
     #[must_use]
     pub fn typing(character: char) -> Option<(u32, bool)> {
         let key = unshifted(character.to_ascii_lowercase())?;

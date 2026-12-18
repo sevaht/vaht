@@ -1,6 +1,7 @@
-//! What the running configuration is made of besides the settings
-//! themselves: where it is read from, what was changed in place, the notice
-//! that it has problems, and how many were run.
+//! What the running configuration is made of besides the settings themselves.
+//!
+//! Where it is read from, what was changed in place, the notice that it has
+//! problems, and how many were run.
 
 use crate::config::{ConfigSource, InPlaceChanges};
 use crate::config_banner::ConfigBanner;

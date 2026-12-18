@@ -1,5 +1,7 @@
-//! Pointer tests: vaht draws the pointer where no host does, and in
-//! screenshots that ask for it, from the cursor theme or as its own arrow.
+//! Pointer tests.
+//!
+//! vaht draws the pointer where no host does, and in screenshots that ask for
+//! it, from the cursor theme or as its own arrow.
 
 use std::path::Path;
 

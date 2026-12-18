@@ -71,8 +71,10 @@ pub enum SettingKind {
 }
 
 impl SettingKind {
-    /// Returns a value of this kind to start from when a setting that was
-    /// unset is first set: the least it may be, the first word, or empty.
+    /// Returns a value of this kind to start from when a setting that was unset
+    /// is first set.
+    ///
+    /// The least it may be, the first word, or empty.
     #[must_use]
     pub fn starting_value(&self) -> Value {
         match self {
@@ -359,9 +361,10 @@ impl Form {
             .collect()
     }
 
-    /// Returns the default of what is at `key`: the setting's there, or for
-    /// a table, a table of the defaults of the settings inside it; none if
-    /// nothing there has one.
+    /// Returns the default of what is at `key`.
+    ///
+    /// The setting's there, or for a table, a table of the defaults of the
+    /// settings inside it; none if nothing there has one.
     #[must_use]
     pub fn default_at<Part: AsRef<str>>(&self, key: &[Part]) -> Option<Value> {
         let mut found: Option<Value> = None;
@@ -678,7 +681,9 @@ impl<'schema> SchemaReader<'schema> {
     }
 
     /// Returns `wrap` of the kind `items` describes, or raw if it is not a
-    /// plain kind: a list or mapping of tables is for a dedicated editor.
+    /// plain kind.
+    ///
+    /// A list or mapping of tables is for a dedicated editor.
     fn container(
         &self,
         items: Option<&'schema Value>,

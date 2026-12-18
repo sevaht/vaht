@@ -1,6 +1,8 @@
 //! What the control thread may read of an output without asking the render
-//! thread: facts kept with the output's [`Output`](smithay::output::Output)
-//! when the render thread makes it.
+//! thread.
+//!
+//! Facts kept with the output's [`Output`](smithay::output::Output) when the
+//! render thread makes it.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -26,8 +26,9 @@ impl Compositor {
         }
     }
 
-    /// Returns what a window of the process `peer` is to be colored by: as
-    /// the output its topmost window is on has it, or where the pointer is
+    /// Returns what a window of the process `peer` is to be colored by.
+    ///
+    /// As the output its topmost window is on has it, or where the pointer is
     /// while it has none.
     pub(super) fn dialog_appearance(&self, peer: Option<nix::unistd::Pid>) -> DialogAppearance {
         let window = peer.and_then(|peer| {
@@ -62,8 +63,9 @@ impl Compositor {
     }
 
     /// Returns the colors of the palette `name` of the default style, as that
-    /// style has them whatever the style shown on `connector` is; where there
-    /// is no such palette, those of the style shown.
+    /// style has them whatever the style shown on `connector` is.
+    ///
+    /// Where there is no such palette, those of the style shown.
     fn palette_appearance(&self, name: &str, connector: &str) -> DialogAppearance {
         let chosen = BTreeMap::from([("palette".to_owned(), name.to_owned())]);
         let directory = self.config_state.source.directory();

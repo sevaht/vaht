@@ -1,5 +1,7 @@
-//! The fields for what a command does: command lines with the words that
-//! could finish the one being typed, or the command as the file writes it.
+//! The fields for what a command does.
+//!
+//! Command lines with the words that could finish the one being typed, or the
+//! command as the file writes it.
 //!
 //! The Bindings window, the Menus window and the taskbar buttons of the
 //! Output Settings window all take a command this way.

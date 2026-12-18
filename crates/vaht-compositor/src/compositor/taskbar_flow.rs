@@ -26,8 +26,9 @@ use vaht_ipc::WorkspaceNumber;
 
 impl Compositor {
     /// Returns the parts of each output windows can be placed in on the
-    /// workspace shown: all of it, and what panels, the taskbar among them,
-    /// leave free.
+    /// workspace shown.
+    ///
+    /// All of it, and what panels, the taskbar among them, leave free.
     pub(crate) fn output_areas(&self) -> OutputAreas {
         let shown = WorkspaceNumber::new(self.window_manager.current_workspace().number());
         self.output_areas_on(Some(shown))
@@ -75,8 +76,10 @@ impl Compositor {
     }
 
     /// Returns what of `area`'s usable part, `output`'s before the taskbar
-    /// takes any, the taskbar on `output` leaves on `workspace`: the one
-    /// shown, if it has the same settings there, else one as it would be.
+    /// takes any, the taskbar on `output` leaves on `workspace`.
+    ///
+    /// The one shown, if it has the same settings there, else one as it would
+    /// be.
     fn taskbar_reserve(
         &self,
         output: &Output,
@@ -210,9 +213,11 @@ impl Compositor {
         );
     }
 
-    /// Hands a wheel turn of `steps` (in 120ths of a notch, positive down)
-    /// to the tray item, or the button of the user's own that the wheel does
-    /// something on, under the pointer; returns whether one was there.
+    /// Hands a wheel turn to the tray item or taskbar button under the pointer.
+    ///
+    /// `steps` is in 120ths of a notch, positive down. A button of the user's
+    /// own takes it only if the wheel does something on it. Returns whether one
+    /// was there.
     pub(crate) fn scroll_taskbar_item(&mut self, steps: Option<f64>, notches: i32) -> bool {
         let location = self.pointer_location();
         match self.scene().target_at(location) {
@@ -322,8 +327,9 @@ impl Compositor {
     }
 
     /// Clicks the button called `name` with `mouse` as `click_user_button`
-    /// does, `at` being where a taskbar shows it, if one does: with none, a
-    /// menu it opens starts at the pointer.
+    /// does, `at` being where a taskbar shows it, if one does.
+    ///
+    /// With none, a menu it opens starts at the pointer.
     fn click_button_named(
         &mut self,
         name: &ButtonName,

@@ -352,9 +352,10 @@ impl InputEmulation {
 }
 
 impl EmulatingClient {
-    /// Follows the handshake's end on `connection`: the program is let in,
-    /// refused or asked about, as `admit` says for its name, if it came
-    /// through vaht's Xwayland on `display`.
+    /// Follows the handshake's end on `connection`.
+    ///
+    /// The program is let in, refused or asked about, as `admit` says for its
+    /// name, if it came through vaht's Xwayland on `display`.
     fn connected(
         &mut self,
         connection: &Connection,
@@ -495,9 +496,10 @@ impl EmulatingClient {
         (PostAction::Continue, emulated)
     }
 
-    /// Makes the devices the program bound `seat` for: a keyboard with the
-    /// seat's keymap, a pointer, and an absolute pointer over the outputs,
-    /// as `capabilities` ask, with `setup`.
+    /// Makes the devices the program bound `seat` for.
+    ///
+    /// A keyboard with the seat's keymap, a pointer, and an absolute pointer
+    /// over the outputs, as `capabilities` ask, with `setup`.
     fn bind(
         &mut self,
         seat: &Seat,

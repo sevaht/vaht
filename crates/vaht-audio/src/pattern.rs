@@ -44,8 +44,9 @@ impl<'name> NameParts<'name> {
     }
 
     /// Returns the output without the number that tells apart several of the
-    /// same on one card (`hdmi-stereo-extra2` is `hdmi-stereo`): patterns
-    /// match the start of a name, so this finds every one of them.
+    /// same on one card (`hdmi-stereo-extra2` is `hdmi-stereo`).
+    ///
+    /// Patterns match the start of a name, so this finds every one of them.
     fn output_kind(self) -> &'name str {
         self.output
             .rsplit_once("-extra")
@@ -88,8 +89,10 @@ impl<'name> NameParts<'name> {
 }
 
 /// Names like those of the common sorts of device, which the choices for
-/// devices not connected are made from: the analog, HDMI and digital outputs
-/// of an internal card, a USB device and a Bluetooth one.
+/// devices not connected are made from.
+///
+/// The analog, HDMI and digital outputs of an internal card, a USB device and a
+/// Bluetooth one.
 const TYPICAL_NAMES: [&str; 5] = [
     "alsa_output.usb-0.analog-stereo",
     "bluez_output.0.1",
@@ -98,10 +101,12 @@ const TYPICAL_NAMES: [&str; 5] = [
     "alsa_output.pci-0.iec958-stereo",
 ];
 
-/// Returns the patterns for the common sorts of device, to offer whether or
-/// not one is connected: any USB device, any Bluetooth one, an internal
-/// card's analog output, and so on. They are those [`Sink::pattern_choices`]
-/// offers for such a device, so the same choice reads the same either way.
+/// Returns the patterns for the common sorts of device, to offer whether or not
+/// one is connected.
+///
+/// Any USB device, any Bluetooth one, an internal card's analog output, and so
+/// on. They are those [`Sink::pattern_choices`] offers for such a device, so
+/// the same choice reads the same either way.
 #[must_use]
 pub fn general_choices() -> Vec<PatternChoice> {
     let mut choices: Vec<PatternChoice> = Vec::new();
@@ -121,8 +126,10 @@ pub fn general_choices() -> Vec<PatternChoice> {
 
 impl Sink {
     /// Returns the patterns offered for this sink, those finding the fewest
-    /// devices first: this device alone, then the same output of any device
-    /// like it, then for a USB or Bluetooth device any such device at all.
+    /// devices first.
+    ///
+    /// This device alone, then the same output of any device like it, then for
+    /// a USB or Bluetooth device any such device at all.
     #[must_use]
     pub fn pattern_choices(&self) -> Vec<PatternChoice> {
         let mut choices = vec![PatternChoice {
@@ -133,9 +140,10 @@ impl Sink {
         choices
     }
 
-    /// Returns the patterns offered for any device like this sink: the same
-    /// output of any such device, then for a USB or Bluetooth device any
-    /// such device at all.
+    /// Returns the patterns offered for any device like this sink.
+    ///
+    /// The same output of any such device, then for a USB or Bluetooth device
+    /// any such device at all.
     #[must_use]
     pub fn kind_choices(&self) -> Vec<PatternChoice> {
         let mut choices = Vec::new();

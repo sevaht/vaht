@@ -193,9 +193,10 @@ pub enum LiveCommand {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         arguments: Vec<String>,
     },
-    /// Prints what could finish the last word of a command being typed, a
-    /// word a line, as the command dialog's Tab completes it: `vaht
-    /// complete "apply-profile o"`.
+    /// Prints what could finish the last word of a command being typed, a word
+    /// a line, as the command dialog's Tab completes it.
+    ///
+    /// `vaht complete "apply-profile o"`.
     Complete {
         /// The command as typed so far; a space at the end completes the
         /// next word.
@@ -482,8 +483,10 @@ impl RulesCommand {
 #[derive(Debug, clap::Subcommand)]
 pub enum StyleCommand {
     /// Prints a style with every option applied, a `key = value` line each
-    /// (`--json` for one JSON reply): the colors vaht's windows take from it,
-    /// and how each element looks. Without a name, the style in use.
+    /// (`--json` for one JSON reply).
+    ///
+    /// The colors vaht's windows take from it, and how each element looks.
+    /// Without a name, the style in use.
     Show {
         /// The style, which need not be in use.
         name: Option<String>,
@@ -629,9 +632,10 @@ pub enum MenusCommand {
         /// The name it is to have.
         to: String,
     },
-    /// Makes an action open another menu: `vaht menus opens root games` has
-    /// `root-menu` open `games`; with no menu, the action opens the menu of
-    /// its own name again.
+    /// Makes an action open another menu.
+    ///
+    /// `vaht menus opens root games` has `root-menu` open `games`; with no
+    /// menu, the action opens the menu of its own name again.
     Opens {
         /// The action.
         action: MenuActionArgument,
@@ -845,11 +849,12 @@ pub enum ImportSource {
         #[arg(long)]
         force: bool,
     },
-    /// A Fluxbox menu file, added to the running vaht's menus: its top menu
-    /// and each submenu become menus of their own, as changes waiting to be
-    /// saved (`vaht config save`; `vaht config revert menus` drops them).
-    /// Nothing is replaced: `vaht menus opens root <name>` makes the new
-    /// menu the root menu.
+    /// A Fluxbox menu file, added to the running vaht's menus.
+    ///
+    /// Its top menu and each submenu become menus of their own, as changes
+    /// waiting to be saved (`vaht config save`; `vaht config revert menus`
+    /// drops them). Nothing is replaced: `vaht menus opens root <name>` makes
+    /// the new menu the root menu.
     FluxboxMenu {
         /// The menu file [default: the one `session.menuFile` in the
         /// setup's `init` names, else `menu` there].

@@ -99,8 +99,10 @@ pub(crate) struct Picture {
 
 impl Picture {
     /// Returns the elements that draw it, moved by its offset and in its
-    /// target's colors: each surface's from what it said its pixels mean,
-    /// everything else from sRGB.
+    /// target's colors.
+    ///
+    /// Each surface's from what it said its pixels mean, everything else from
+    /// sRGB.
     pub(crate) fn realize<R>(self, realizer: &mut Realizer<'_, R>) -> Vec<OutputElement<R>>
     where
         R: SceneRenderer,

@@ -1,7 +1,8 @@
-//! How big vaht's log file may grow and how many are kept: limits shared
-//! between the log writer, which reads them as it writes, and the
-//! compositor, which sets them from the settings (`[logging]`) whenever
-//! those change.
+//! How big vaht's log file may grow and how many are kept.
+//!
+//! Limits shared between the log writer, which reads them as it writes, and the
+//! compositor, which sets them from the settings (`[logging]`) whenever those
+//! change.
 
 use std::path::Path;
 use std::sync::Arc;

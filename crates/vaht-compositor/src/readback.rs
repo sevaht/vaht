@@ -102,9 +102,9 @@ pub(crate) struct PixelBuffer {
 }
 
 impl PixelBuffer {
-    /// Starts the copy of the texture `texture`, `width` by `height`,
-    /// into a new buffer, as blue, green, red and alpha bytes, rows from
-    /// the texture's first.
+    /// Starts the copy of `texture`, `width` by `height`, into a new buffer.
+    ///
+    /// The bytes are blue, green, red and alpha, rows from the texture's first.
     ///
     /// # Errors
     ///

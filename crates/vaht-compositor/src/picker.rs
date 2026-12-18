@@ -1,7 +1,8 @@
-//! Picking one of a list a program sends (`vaht pick`): a dmenu-style
-//! chooser drawn as one of vaht's own menus, in the user's style, at the
-//! pointer. The screen-share portal (xdg-desktop-portal-wlr) uses it to ask
-//! which output or window to share (`data/xdg-desktop-portal-wlr-vaht`).
+//! Picking one of a list a program sends (`vaht pick`).
+//!
+//! A dmenu-style chooser drawn as one of vaht's own menus, in the user's style,
+//! at the pointer. The screen-share portal (xdg-desktop-portal-wlr) uses it to
+//! ask which output or window to share (`data/xdg-desktop-portal-wlr-vaht`).
 //!
 //! The IPC reply waits for the user: choosing an item answers with it,
 //! closing the menu any other way answers with none. One pick shows at a

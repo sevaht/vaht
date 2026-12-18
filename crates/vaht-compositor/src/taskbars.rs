@@ -57,11 +57,12 @@ impl Taskbars {
         }
     }
 
-    /// Follows the outputs on: `main` has the main taskbar, and with
-    /// `on_every_output` each of `others` one too, each as `settings_on`
-    /// gives its output's settings (on the workspace shown). Taskbars on
-    /// outputs still there, with the same settings, are kept; returns
-    /// whether any came, went or changed.
+    /// Follows the outputs that are on.
+    ///
+    /// `main` has the main taskbar, and with `on_every_output` each of `others`
+    /// one too, each as `settings_on` gives its output's settings (on the
+    /// workspace shown). Taskbars on outputs still there, with the same
+    /// settings, are kept; returns whether any came, went or changed.
     pub(crate) fn follow_outputs<'name>(
         &mut self,
         main: &'name str,
@@ -112,11 +113,13 @@ impl Taskbars {
         true
     }
 
-    /// Brings each taskbar up to date with `window_manager` (the windows)
-    /// and its settings, and paints it, as `style` styles it, on its output,
-    /// whose area and scale `whole_of` gives by name, its buttons' icon
-    /// files found from `directory`. Returns whether any
-    /// changed height, so windows keep off it anew.
+    /// Brings each taskbar up to date with the windows and its settings, and
+    /// paints it.
+    ///
+    /// `window_manager` has the windows, `style` styles it, and `whole_of`
+    /// gives its output's area and scale by name. Its buttons' icon files are
+    /// found from `directory`. Returns whether any changed height, so windows
+    /// keep off it anew.
     pub(crate) fn prepare(
         &mut self,
         whole_of: impl Fn(&str) -> (Area, f64),
@@ -237,9 +240,11 @@ impl Taskbars {
         }
     }
 
-    /// Returns the `number`th tray item, from 1 at the left, in the order
-    /// the settings pin, and the global point at its middle on the main
+    /// Returns the `number`th tray item and the point at its middle on the main
     /// taskbar.
+    ///
+    /// Items count from 1 at the left, in the order the settings pin; the point
+    /// is global.
     pub(crate) fn tray_item(
         &self,
         number: NonZeroUsize,

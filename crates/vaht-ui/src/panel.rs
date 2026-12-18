@@ -37,8 +37,9 @@ pub struct Panel<Content: PanelContent> {
     content: Content,
     /// Its size in logical pixels, which its widgets are laid out in.
     size: Size,
-    /// How many of its own pixels (what it paints) make a logical one: a
-    /// panel on a screen of a larger scale is painted larger, so it is sharp.
+    /// How many of its own pixels (what it paints) make a logical one.
+    ///
+    /// A panel on a screen of a larger scale is painted larger, so it is sharp.
     scale: f64,
     /// How round its corners are.
     corners: CornerRadii,
@@ -209,9 +210,9 @@ impl<Content: PanelContent> Panel<Content> {
         pressed.filter(|held| self.hit_at(point) == Some(*held))
     }
 
-    /// Notes where the pointer is, at `point` in the panel (none: not on it);
-    /// returns whether the button it is on changed, which needs painting
-    /// again.
+    /// Notes where the pointer is, at `point` in the panel (none: not on it).
+    ///
+    /// Returns whether the button it is on changed, which needs painting again.
     pub fn hover(&mut self, point: Option<Point>) -> bool {
         let hit = point.and_then(|point| self.button_hit_at(point));
         if hit == self.hovered {
@@ -911,8 +912,11 @@ mod tests {
         }
     }
 
-    /// Returns which pixels of the mark's square (the right 20 of a 100 by 20
-    /// panel) are lit, painting `glyph` as `style` has it in `state`.
+    /// Returns which pixels of the mark's square are lit, painting `glyph` as
+    /// `style` has it.
+    ///
+    /// The square is the right 20 of a 100 by 20 panel, and the glyph is
+    /// painted in `state`.
     fn lit_mark(style: &str, glyph: Glyph, state: WidgetState) -> Vec<bool> {
         let layers = crate::style::StyleLayers::from_toml(style).expect("a valid style");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);

@@ -341,8 +341,9 @@ impl OutputSettings {
         self.profiles.iter().find(|profile| profile.name() == name)
     }
 
-    /// Returns the profile that applies by itself with `connected`: of
-    /// those whose `when_connected` outputs are all there, the one listing
+    /// Returns the profile that applies by itself with `connected`.
+    ///
+    /// Of those whose `when_connected` outputs are all there, the one listing
     /// the most, the first written on a tie.
     pub(crate) fn automatic_profile(
         &self,
@@ -361,10 +362,11 @@ impl OutputSettings {
             .map(|(profile, _)| profile)
     }
 
-    /// Returns the profile `cycle-profile` goes to from `current`: the next
-    /// written after it, round to the start, that is cycled (`cycle` is not
-    /// `false`) and whose outputs are all among `connected`; from none, the
-    /// first such.
+    /// Returns the profile `cycle-profile` goes to from `current`.
+    ///
+    /// The next written after it, round to the start, that is cycled (`cycle`
+    /// is not `false`) and whose outputs are all among `connected`; from none,
+    /// the first such.
     pub(crate) fn profile_after(
         &self,
         current: Option<&str>,

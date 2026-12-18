@@ -72,12 +72,13 @@ impl KdeDecorationHandler for Compositor {
         self.frame_by_vaht(surface);
     }
 
-    /// The server's frame is given to a program that asks for it (and the
-    /// asking is not answered again, so a client acknowledging it starts no
-    /// loop). A program that asks to draw its own frame (GTK 3's own
-    /// titlebar) is told it may, as `KWin` tells it: answering it with the
-    /// server's mode instead has such a program ask again at once, and vaht
-    /// answer again, tens of thousands of times a second.
+    /// The server's frame is given to a program that asks for it.
+    ///
+    /// The asking is not answered again, so a client acknowledging it starts no
+    /// loop. A program that asks to draw its own frame (GTK 3's own titlebar)
+    /// is told it may, as `KWin` tells it: answering it with the server's mode
+    /// instead has such a program ask again at once, and vaht answer again,
+    /// tens of thousands of times a second.
     fn request_mode(
         &mut self,
         surface: &WlSurface,
@@ -106,9 +107,10 @@ impl KdeDecorationHandler for Compositor {
 }
 
 impl Compositor {
-    /// Notes that the program of `surface` no longer wants the server's frame:
-    /// with no say from it, it draws its own, as after an xdg-decoration
-    /// object is destroyed.
+    /// Notes that the program of `surface` no longer wants the server's frame.
+    ///
+    /// With no say from it, it draws its own, as after an xdg-decoration object
+    /// is destroyed.
     fn leave_frame_to_program(&mut self, surface: &WlSurface) {
         self.protocols
             .kde_decorated

@@ -1,6 +1,7 @@
-//! What changing a look writes: the edits of `settings.toml` for each change
-//! the Style tab offers, which are also made to the look a profile not in use
-//! is to carry ([`apply`]).
+//! What changing a look writes.
+//!
+//! The edits of `settings.toml` for each change the Style tab offers, which are
+//! also made to the look a profile not in use is to carry ([`apply`]).
 //!
 //! The look of a [`Scope`] is at [`Scope::look_key`]: every output's is the
 //! file's own `style` and `style_options`. Giving a scope one of its own
@@ -117,8 +118,9 @@ pub fn apply(look: &Look, edits: &[ConfigEdit]) -> Result<Look, String> {
 }
 
 /// Returns the options of a style, `options`, each with the choice `choice`
-/// makes of it: its default where it makes none, or one the option does not
-/// offer.
+/// makes of it.
+///
+/// Its default where it makes none, or one the option does not offer.
 #[must_use]
 pub fn as_chosen(options: &[StyleOptionChoice], choice: &LookChoice) -> Vec<StyleOptionChoice> {
     options

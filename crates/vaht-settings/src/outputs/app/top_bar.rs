@@ -1,6 +1,8 @@
-//! The bar along the top: the profile being edited, chosen from a list,
-//! the button that applies it (Apply profile), and the menu that makes, renames, deletes and
-//! moves profiles; and the box a profile's name is typed into.
+//! The bar along the top.
+//!
+//! The profile being edited, chosen from a list, the button that applies it
+//! (Apply profile), and the menu that makes, renames, deletes and moves
+//! profiles; and the box a profile's name is typed into.
 
 use eframe::egui::{self, Ui};
 use vaht_settings_model::outputs::{CycleStep, NewSettings};

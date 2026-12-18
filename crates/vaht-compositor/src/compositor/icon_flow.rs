@@ -52,9 +52,11 @@ impl Compositor {
         })
     }
 
-    /// Takes in the icons the store's thread found, and has what shows
-    /// them (taskbars; window frames, which look their icons up as they
-    /// are painted) show them.
+    /// Takes in the icons the store's thread found, and has what shows them
+    /// show them.
+    ///
+    /// That is the taskbars, and window frames, which look their icons up as
+    /// they are painted.
     pub(crate) fn icons_arrived(&mut self) {
         if self.icons.receive() {
             for taskbar in self.taskbars.iter_mut() {
@@ -72,17 +74,19 @@ impl Compositor {
         }
     }
 
-    /// Has the typesetter lay text out once in each typeface the styles
-    /// use, so the first of each is not paid for by a frame or a tooltip.
+    /// Lays text out once in each typeface the styles use.
+    ///
+    /// So the first use of each is not paid for by a frame or a tooltip.
     pub(crate) fn warm_fonts(&mut self) {
         for style in self.config.looks.styles() {
             self.typesetter.warm(&style.fonts());
         }
     }
 
-    /// Has the store start finding the icons the menus show, so they are
-    /// there when a menu opens: a menu is made with the icons found by
-    /// then.
+    /// Has the store start finding the icons the menus show, so they are there
+    /// when a menu opens.
+    ///
+    /// A menu is made with the icons found by then.
     pub(crate) fn warm_menu_icons(&mut self) {
         self.named_icons_for_menus((&[], &[]), self.pointer_location());
     }

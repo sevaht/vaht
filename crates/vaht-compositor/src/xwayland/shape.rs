@@ -91,9 +91,10 @@ impl WindowShape {
             .collect()
     }
 
-    /// Returns what the renderer knows the surface element `unshaped` by
-    /// under this shape: an id of its own, the same for as long as the
-    /// shape lasts.
+    /// Returns what the renderer knows the surface element `unshaped` by under
+    /// this shape.
+    ///
+    /// An id of its own, the same for as long as the shape lasts.
     pub(crate) fn element_id(&self, unshaped: &Id) -> Id {
         self.ids
             .borrow_mut()

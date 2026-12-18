@@ -81,8 +81,10 @@ pub struct StyleOption {
     pub name: String,
     /// What to call it for people, if the style says.
     pub label: Option<String>,
-    /// What to call it as a checkbox, if the style says and the option has
-    /// two choices: checked, the one that is not the default is chosen.
+    /// What to call it as a checkbox, if the style says and the option has two
+    /// choices.
+    ///
+    /// Checked, the one that is not the default is chosen.
     pub checkbox: Option<String>,
     /// The choice that shows the checkbox checked, if the style says; else
     /// the one that is not the default.

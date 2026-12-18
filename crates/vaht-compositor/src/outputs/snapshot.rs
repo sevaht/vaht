@@ -31,9 +31,10 @@ impl Outputs {
         }
     }
 
-    /// Sets the outputs up as they were in `snapshot`: its profile, if they
-    /// were as it says and it can still be applied, else each output as it
-    /// was.
+    /// Sets the outputs up as they were in `snapshot`.
+    ///
+    /// Its profile, if they were as it says and it can still be applied, else
+    /// each output as it was.
     pub(crate) fn restore(
         &mut self,
         snapshot: OutputsSnapshot,
@@ -81,7 +82,9 @@ impl Outputs {
     }
 
     /// Counts the profile `name` as the one applied, without setting anything
-    /// up: the outputs are what it says, or are about to be saved as it.
+    /// up.
+    ///
+    /// The outputs are what it says, or are about to be saved as it.
     pub(crate) fn name_profile(&mut self, name: &str) {
         self.profile = Some(name.to_owned());
         self.is_rearranged = false;

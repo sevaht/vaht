@@ -116,9 +116,11 @@ impl SettingsEditor {
         self.query = text.trim().to_lowercase();
     }
 
-    /// Returns whether `setting` is chosen in the Output settings window, not among
-    /// the settings: the style (for each output and workspace), the
-    /// wallpapers, and the interface settings.
+    /// Returns whether `setting` is chosen in the Output settings window, not
+    /// among the settings.
+    ///
+    /// The style (for each output and workspace), the wallpapers, and the
+    /// interface settings.
     #[must_use]
     pub fn is_chosen_elsewhere(setting: &Setting) -> bool {
         let parts = setting.path.parts();

@@ -402,8 +402,9 @@ impl MenuFiles {
     }
 
     /// Returns the item running the Fluxbox command `tag` with `line`'s
-    /// argument, labeled `label` (the command's name when there is none);
-    /// none, with a note, if vaht has no such command.
+    /// argument, labeled `label` (the command's name when there is none).
+    ///
+    /// None, with a note, if vaht has no such command.
     fn command_item(
         tag: &str,
         line: &MenuLine,

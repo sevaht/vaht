@@ -82,9 +82,9 @@ impl PanelImage {
     }
 }
 
-/// A picture's pixels laid out as memory holds ARGB8888, with no owner
-/// yet: any thread may make them, so a big picture's are made off the
-/// compositor's.
+/// A picture's pixels laid out as memory holds ARGB8888, with no owner yet.
+///
+/// Any thread may make them, so a big picture's are made off the compositor's.
 #[derive(Debug, Clone)]
 pub(crate) struct ImageBytes {
     /// The size of the picture, in pixels.

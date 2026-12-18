@@ -51,9 +51,10 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Moves `window` to the output `target` names: a floating window to
-    /// the same place in proportion, a maximized or tiled one filling its
-    /// part of the new output.
+    /// Moves `window` to the output `target` names.
+    ///
+    /// A floating window to the same place in proportion, a maximized or tiled
+    /// one filling its part of the new output.
     pub(crate) fn send_to_output(&mut self, window: Option<WindowId>, target: OutputTarget) {
         let (every, current) = (self.outputs.clone(), self.workspaces.current());
         self.change_window(window, |window| {

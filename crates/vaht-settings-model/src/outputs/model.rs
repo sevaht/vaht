@@ -103,8 +103,10 @@ impl OutputsWindow {
     }
 
     /// Returns whether the outputs as they are differ from how the selected
-    /// profile, in use, sets them up: another arrangement was tried and
-    /// kept, so saving changes its layout and reverting applies it again.
+    /// profile, in use, sets them up.
+    ///
+    /// Another arrangement was tried and kept, so saving changes its layout and
+    /// reverting applies it again.
     #[must_use]
     pub fn is_live_layout_unsaved(&self) -> bool {
         self.edits_live()
@@ -284,10 +286,11 @@ impl OutputsWindow {
         self.draft = (!is_as_written).then_some(fields);
     }
 
-    /// Returns the edit that saves the outputs arranged as a new profile
-    /// `name` whose settings start as `settings` says, which is then
-    /// selected; none if the name is empty or taken. The outputs are as they
-    /// are, or as the profile not in use shown sets them up.
+    /// Returns the edit that saves the outputs arranged as a new profile `name`
+    /// whose settings start as `settings` says, which is then selected.
+    ///
+    /// None if the name is empty or taken. The outputs are as they are, or as
+    /// the profile not in use shown sets them up.
     pub fn save_new(&mut self, name: &str, settings: NewSettings) -> Option<ProfileEdit> {
         let name = name.trim();
         if !self.is_free_name(name) {

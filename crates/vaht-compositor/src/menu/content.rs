@@ -62,8 +62,9 @@ impl MenuContent {
         self.hovered
     }
 
-    /// Returns how wide and tall the panel is with `style`'s fonts: as wide
-    /// as its widest text needs, and as tall as its title and rows.
+    /// Returns how wide and tall the panel is with `style`'s fonts.
+    ///
+    /// As wide as its widest text needs, and as tall as its title and rows.
     pub(crate) fn size(&self, style: &Style, typesetter: &mut Typesetter) -> vaht_ui::Size {
         let mut fit = |element, state, text: &str| {
             let style = style.element_style(element, state);

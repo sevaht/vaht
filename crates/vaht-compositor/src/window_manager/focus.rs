@@ -123,8 +123,10 @@ impl Focus {
         }
     }
 
-    /// Puts `window` where `place` was: as recently as the window it takes
-    /// the place of had focus, and in its place in the cycle in progress.
+    /// Puts `window` where `place` was.
+    ///
+    /// As recently as the window it takes the place of had focus, and in its
+    /// place in the cycle in progress.
     pub(crate) fn give_place(&mut self, window: WindowId, place: FocusPlace) {
         if let Some(recency) = place.recency {
             self.history.retain(|known| *known != window);

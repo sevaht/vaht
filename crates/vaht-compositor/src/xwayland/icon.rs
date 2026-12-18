@@ -287,8 +287,10 @@ impl Bitmap {
         byte >> shift & 1 == 1
     }
 
-    /// Returns the red, green and blue of the pixel at (`x`, `y`) of a
-    /// picture of 32 bits to a pixel (24 bits of color), if it is one.
+    /// Returns the red, green and blue of the pixel at (`x`, `y`), if there is
+    /// one.
+    ///
+    /// The picture has 32 bits to a pixel, 24 of them color.
     fn rgb(&self, x: u32, y: u32) -> Option<[u8; 3]> {
         if self.bits_per_pixel != 32 {
             return None;
@@ -306,10 +308,11 @@ impl Bitmap {
     }
 }
 
-/// Returns the icon of `picture`, the icon pixmap of a window's `WM_HINTS`,
-/// shaped by `mask` where the program gave one (a set bit is a pixel that
-/// shows). A bitmap is black where it is set and white where it is not, so
-/// it is seen against any taskbar; a picture keeps its colors.
+/// Returns the icon of `picture`, the icon pixmap of a window's `WM_HINTS`.
+///
+/// It is shaped by `mask` where the program gave one: a set bit is a pixel that
+/// shows. A bitmap is black where it is set and white where it is not, so it is
+/// seen against any taskbar; a picture keeps its colors.
 fn hinted_pixels(picture: &Bitmap, mask: Option<&Bitmap>) -> Option<vaht_ui::Icon> {
     let mut bytes = Vec::with_capacity((picture.width * picture.height * 4) as usize);
     for y in 0..picture.height {
@@ -329,11 +332,11 @@ fn hinted_pixels(picture: &Bitmap, mask: Option<&Bitmap>) -> Option<vaht_ui::Ico
     vaht_ui::Icon::from_argb_bytes(picture.width, picture.height, &bytes)
 }
 
-/// Returns the largest picture in a `_NET_WM_ICON` property's `values`:
-/// pictures one after another, each its width, its height, then its pixels
-/// row by row, each `0xAARRGGBB` (not premultiplied). Truncated pictures,
-/// and those empty or wider or taller than [`IconTracker::MAX_SIDE`], are
-/// skipped.
+/// Returns the largest picture in a `_NET_WM_ICON` property's `values`.
+///
+/// Pictures one after another, each its width, its height, then its pixels row
+/// by row, each `0xAARRGGBB` (not premultiplied). Truncated pictures, and those
+/// empty or wider or taller than [`IconTracker::MAX_SIDE`], are skipped.
 fn decode(values: &[u32]) -> Option<vaht_ui::Icon> {
     let mut largest: Option<(u32, u32, &[u32])> = None;
     let mut rest = values;

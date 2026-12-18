@@ -304,9 +304,11 @@ pub fn default_menu_file(directory: &Path) -> PathBuf {
     )
 }
 
-/// Converts the Fluxbox menu file at `path` into menus for a vaht that has
-/// the menus `taken`: the file's top menu is named from `name`, and no menu
-/// has a name another has.
+/// Converts the Fluxbox menu file at `path` into menus for a vaht that has the
+/// menus `taken`.
+///
+/// The file's top menu is named from `name`, and no menu has a name another
+/// has.
 ///
 /// # Errors
 ///
@@ -533,8 +535,10 @@ impl ConvertedStyle {
 }
 
 /// Converts the Fluxbox style at `path` (a file, or a directory holding
-/// `theme.cfg`) to a vaht style, and nothing else of a setup: its colors,
-/// fonts, textures and sizes. Every line not converted is in the report.
+/// `theme.cfg`) to a vaht style, and nothing else of a setup.
+///
+/// Its colors, fonts, textures and sizes. Every line not converted is in the
+/// report.
 ///
 /// # Errors
 ///

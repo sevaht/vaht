@@ -143,9 +143,10 @@ pub(crate) fn surface_description(states: &SurfaceData) -> ImageDescription {
         .unwrap_or(ImageDescription::SRGB)
 }
 
-/// Tells the feedback objects of the surface whose `states` these are, if
-/// it has any, that it shows on `output`: whose description it should
-/// draw in, if that changed.
+/// Tells the feedback objects of the surface whose `states` these are, if it
+/// has any, that it shows on `output`.
+///
+/// Whose description it should draw in, if that changed.
 pub(crate) fn tell_preferred(states: &SurfaceData, output: &Output) {
     let Some(colors) = states.data_map.get::<SurfaceColorObjects>() else {
         return;

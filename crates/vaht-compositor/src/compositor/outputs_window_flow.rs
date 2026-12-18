@@ -317,8 +317,9 @@ impl Compositor {
     }
 
     /// Returns the settings' own `keys`, beneath what the profile in use lays
-    /// over them, as a table; none, said in the log as `what`, when the file
-    /// cannot be read.
+    /// over them, as a table.
+    ///
+    /// None, said in the log as `what`, when the file cannot be read.
     fn general_part(&self, keys: &[&str], what: &str) -> Option<toml::Table> {
         let mut table = self.config_state.source.settings_table().ok()?;
         if let Err(message) = self

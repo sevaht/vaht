@@ -131,9 +131,10 @@ struct Background {
 }
 
 impl Background {
-    /// Returns what to give for `key`, an icon by name, while it is looked
-    /// up: what was found for it before everything was forgotten, else the
-    /// same icon at another size, among `found` and the forgotten.
+    /// Returns what to give for `key`, an icon by name, while it is looked up.
+    ///
+    /// What was found for it before everything was forgotten, else the same
+    /// icon at another size, among `found` and the forgotten.
     fn named_meanwhile(
         &self,
         key: &NamedKey,
@@ -321,8 +322,10 @@ impl IconStore {
     }
 
     /// Returns the icon named `name`, `size` wide, looking first in
-    /// `own_directory`, the icons an application brings along (a tray
-    /// item's `IconThemePath`): its own files, or a theme inside it.
+    /// `own_directory`, the icons an application brings along (a tray item's
+    /// `IconThemePath`).
+    ///
+    /// Its own files, or a theme inside it.
     pub fn named_in(
         &mut self,
         name: &str,
@@ -448,8 +451,9 @@ impl IconStore {
         })
     }
 
-    /// Takes in what the store's thread has found since the last call;
-    /// returns whether any icon was found, or one shown since before a
+    /// Takes in what the store's thread has found since the last call.
+    ///
+    /// Returns whether any icon was found, or one shown since before a
     /// [`Self::forget`] is gone, so what shows should be looked at again.
     pub fn receive(&mut self) -> bool {
         let Some(background) = &mut self.background else {

@@ -194,8 +194,10 @@ impl BindingsModel {
         self.popups.get(mode).cloned().unwrap_or_default()
     }
 
-    /// Returns `draft` knowing what the popup of its key mode says, so that
-    /// it can edit the binding's label; any other draft is as it was.
+    /// Returns `draft` knowing what the popup of its key mode says, so that it
+    /// can edit the binding's label.
+    ///
+    /// Any other draft is as it was.
     #[must_use]
     pub fn with_popup(&self, draft: BindingDraft) -> BindingDraft {
         match &draft.table {

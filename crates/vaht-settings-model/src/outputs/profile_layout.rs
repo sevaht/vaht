@@ -71,8 +71,10 @@ impl ProfileArrangement {
     }
 
     /// Returns `arranged`, made from this arrangement, as the layout to give
-    /// the profile whose layout is `layout`: what is as the profile said stays
-    /// said as it was (a mode or position left to vaht stays so).
+    /// the profile whose layout is `layout`.
+    ///
+    /// What is as the profile said stays said as it was (a mode or position
+    /// left to vaht stays so).
     #[must_use]
     pub fn layout_of(
         &self,
@@ -161,8 +163,9 @@ fn stand_in(output: &ProfileOutput) -> OutputDescription {
     }
 }
 
-/// Returns the mode `description` has for a profile that says `mode`: the
-/// one it offers at that size and rate, the fastest at that size without a
+/// Returns the mode `description` has for a profile that says `mode`.
+///
+/// The one it offers at that size and rate, the fastest at that size without a
 /// rate, and its preferred one without a mode.
 fn mode_of(mode: Option<ProfileMode>, description: &OutputDescription) -> ModeDescription {
     let preferred = description

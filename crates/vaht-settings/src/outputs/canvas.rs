@@ -1,6 +1,7 @@
-//! The picture of the outputs: drawn to scale, each with its wallpaper,
-//! fitted to the middle of the window, clicked to select and dragged to
-//! arrange.
+//! The picture of the outputs.
+//!
+//! Drawn to scale, each with its wallpaper, fitted to the middle of the window,
+//! clicked to select and dragged to arrange.
 
 use std::collections::HashMap;
 
@@ -18,7 +19,9 @@ const FOCUS_GAP: f32 = 3.0;
 const SELECTED_WIDTH: f32 = 3.0;
 
 /// How far from the accent towards the strongest text the selected output's
-/// ring is: some styles' accents are too dim to be seen as they are.
+/// ring is.
+///
+/// Some styles' accents are too dim to be seen as they are.
 const SELECTED_LIFT: f32 = 0.55;
 
 /// How much an output is darkened while another is selected, as the alpha of

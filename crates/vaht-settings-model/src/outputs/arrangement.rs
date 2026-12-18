@@ -201,9 +201,10 @@ impl Area {
             && other.position[axis] < self.position[axis] + self.size[axis]
     }
 
-    /// Returns where an area of `size` wanted at `wanted` goes: against one
-    /// side of one of `others`, over none of them, as near as can be, its
-    /// ends lining up with that one's when within `snap` of them.
+    /// Returns where an area of `size` wanted at `wanted` goes.
+    ///
+    /// Against one side of one of `others`, over none of them, as near as can
+    /// be, its ends lining up with that one's when within `snap` of them.
     fn beside(wanted: [i32; 2], size: [i32; 2], others: &[Self], snap: i32) -> [i32; 2] {
         others
             .iter()
@@ -348,9 +349,10 @@ impl Arrangement {
     }
 
     /// Returns the offsets the output on `connector` can slide between along
-    /// `axis` (0 across, 1 down) while still touching: none if it is the
-    /// primary one, which the offsets are from, or has no neighbor to slide
-    /// along that way.
+    /// `axis` (0 across, 1 down) while still touching.
+    ///
+    /// None if it is the primary one, which the offsets are from, or has no
+    /// neighbor to slide along that way.
     #[must_use]
     pub fn offset_range(&self, connector: &str, axis: usize) -> Option<RangeInclusive<i32>> {
         let output = self.output(connector)?;
@@ -486,9 +488,10 @@ impl Arrangement {
         self.reshape(connector, |setup| setup.transform = transform);
     }
 
-    /// Changes what `connector` covers with `change`, and closes up around it:
-    /// each output past its right or bottom edge moves with that edge, so
-    /// every one stays on the side it was on.
+    /// Changes what `connector` covers with `change`, and closes up around it.
+    ///
+    /// Each output past its right or bottom edge moves with that edge, so every
+    /// one stays on the side it was on.
     fn reshape(&mut self, connector: &str, change: impl FnOnce(&mut OutputArrangement)) {
         let Some(index) = self.index(connector) else {
             return;

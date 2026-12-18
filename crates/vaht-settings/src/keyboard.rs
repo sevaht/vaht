@@ -1,6 +1,8 @@
-//! What egui leaves out for someone using the keyboard alone: drop-down lists
-//! and menus that take the arrows and scroll with them, a window that scrolls
-//! to what has the focus, prompts that start with it, and shortcuts.
+//! What egui leaves out for someone using the keyboard alone.
+//!
+//! Drop-down lists and menus that take the arrows and scroll with them, a
+//! window that scrolls to what has the focus, prompts that start with it, and
+//! shortcuts.
 
 use eframe::egui::{
     self, Align, ComboBox, EventFilter, FocusDirection, Id, Key, Modifiers, Response, Ui,
@@ -220,9 +222,10 @@ impl ListItems {
     }
 }
 
-/// Returns whether this is the first pass or two `ui` is drawn since it
-/// opened, the first of which may only measure it; `what` tells one asking
-/// apart from another.
+/// Returns whether this is the first pass or two `ui` is drawn since it opened,
+/// the first of which may only measure it.
+///
+/// `what` tells one asking apart from another.
 pub(crate) fn is_just_opened(ui: &Ui, what: &str) -> bool {
     let key = ui.scope_id().with(what);
     let now = ui.ctx().cumulative_pass_nr();
@@ -236,7 +239,9 @@ pub(crate) fn is_just_opened(ui: &Ui, what: &str) -> bool {
 }
 
 /// Puts the focus on `response` when the prompt `ui` draws it in opens, so it
-/// is answered from the keyboard at once; `what` tells it apart.
+/// is answered from the keyboard at once.
+///
+/// `what` tells it apart.
 pub(crate) fn start_at(ui: &Ui, response: &Response, what: &str) {
     if is_just_opened(ui, what) {
         response.request_focus();
@@ -257,9 +262,10 @@ pub(crate) fn keeps_arrows(ui: &Ui, response: &Response) {
     }
 }
 
-/// Gives the keyboard's focus to what the mouse clicks or has dragged, as
-/// egui does only for text fields, so the keys go on from there. Call it
-/// before drawing anything.
+/// Gives the keyboard's focus to what the mouse clicks or drags, so the keys go
+/// on from there.
+///
+/// egui does so only for text fields. Call it before drawing anything.
 pub(crate) fn follow_clicks(ui: &Ui) {
     let used = ui
         .ctx()
@@ -279,9 +285,11 @@ fn pane_id() -> Id {
     Id::unique("the pane's controls")
 }
 
-/// Takes the keyboard into the controls drawn after this when the mouse
-/// clicks between them, where there is nothing to focus: the next key starts
-/// at the first of them. Call it first within their scroll area.
+/// Takes the keyboard into the controls drawn after this when the mouse clicks
+/// between them, where there is nothing to focus.
+///
+/// The next key starts at the first of them. Call it first within their scroll
+/// area.
 pub(crate) fn pane(ui: &mut Ui) {
     let id = pane_id();
     let is_clicked = ui.input(|input| input.pointer.primary_clicked())
@@ -367,9 +375,10 @@ pub(crate) fn is_shortcut(ui: &Ui, key: Key) -> bool {
     ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key))
 }
 
-/// Takes Ctrl+Tab or Ctrl+Page Down, which go to the next of `count` tabs,
-/// and either with Shift or Page Up, which go back; returns how many tabs on
-/// to go, going round.
+/// Takes Ctrl+Tab or Ctrl+Page Down, which go to the next of `count` tabs, and
+/// either with Shift or Page Up, which go back.
+///
+/// Returns how many tabs on to go, going round.
 pub(crate) fn tab_steps(ui: &Ui, count: usize) -> Option<usize> {
     let back = Modifiers::COMMAND | Modifiers::SHIFT;
     ui.input_mut(|input| {

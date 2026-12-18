@@ -51,9 +51,10 @@ impl<'de, Key: serde::Deserialize<'de>> serde::Deserialize<'de> for Alternatives
     }
 }
 
-/// Reads a table into a map, giving each key of an entry's alternatives its
-/// value and refusing two keys that mean the same (such as `Super+T` and
-/// `Mod4+t`).
+/// Reads a table into a map, refusing two keys that mean the same.
+///
+/// Each of an entry's alternative keys gets its value; `Super+T` and `Mod4+t`
+/// mean the same.
 pub(crate) fn deserialize<'de, D, Key, Value>(
     deserializer: D,
 ) -> Result<HashMap<Key, Value>, D::Error>

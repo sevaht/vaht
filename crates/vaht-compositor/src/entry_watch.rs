@@ -34,9 +34,10 @@ const DEPTH: u32 = 3;
 /// How long after the last change the store forgets what it knows.
 const DELAY: Duration = Duration::from_millis(500);
 
-/// What happens to a file that may be a desktop entry: written, moved into
-/// or out of the directory, created (a link a package manager makes) or
-/// deleted.
+/// What happens to a file that may be a desktop entry.
+///
+/// Written, moved into or out of the directory, created (a link a package
+/// manager makes) or deleted.
 const EVENTS: AddWatchFlags = AddWatchFlags::IN_CLOSE_WRITE
     .union(AddWatchFlags::IN_MOVED_TO)
     .union(AddWatchFlags::IN_MOVED_FROM)
@@ -197,7 +198,9 @@ impl EntryWatch {
     }
 
     /// Returns how many more levels of directories inside `directory`, a new
-    /// one in a watched one, are watched: the depth less how far down it is.
+    /// one in a watched one, are watched.
+    ///
+    /// The depth less how far down it is.
     fn depth_below(watched: &Watched, directory: &Path) -> u32 {
         let top = watched
             .values()

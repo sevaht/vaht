@@ -1,7 +1,9 @@
-//! Editing the configuration while vaht runs: changes made in place apply at
-//! once, stay out of the files until saved, and are refused whole if the
-//! configuration would not be valid. The settings' own values are checked
-//! through the workspaces' names, which `vaht workspaces` lists.
+//! Editing the configuration while vaht runs.
+//!
+//! Changes made in place apply at once, stay out of the files until saved, and
+//! are refused whole if the configuration would not be valid. The settings' own
+//! values are checked through the workspaces' names, which `vaht workspaces`
+//! lists.
 
 use std::path::Path;
 

@@ -1,5 +1,7 @@
-//! Recording a key chord for a program that asks ([`vaht_ipc::Request::RecordChord`]):
-//! the next one pressed is told to it instead of doing anything, so that a
+//! Recording a key chord for a program that asks
+//! ([`vaht_ipc::Request::RecordChord`]).
+//!
+//! The next one pressed is told to it instead of doing anything, so that a
 //! chord vaht binds can be recorded too.
 //!
 //! The IPC reply waits for the press. Escape alone, the keyboard's focus

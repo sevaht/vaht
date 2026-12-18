@@ -390,9 +390,10 @@ impl<'state> Scene<'state> {
             .filter_map(move |window| Some((window, toplevels.get(window.id())?)))
     }
 
-    /// Returns what is under `point` (global coordinates): a layer surface
-    /// above the windows, the topmost shown window's client surface or
-    /// frame, or a layer surface below the windows.
+    /// Returns what is under `point` (global coordinates).
+    ///
+    /// A layer surface above the windows, the topmost shown window's client
+    /// surface or frame, or a layer surface below the windows.
     pub(crate) fn target_at(&self, point: Point<f64, Logical>) -> Option<PointerTarget> {
         if self.drawn.lock.is_locked() {
             return self.lock_target_at(point);
@@ -652,9 +653,10 @@ impl<'state> Scene<'state> {
         self.picture(items, ImageDescription::SRGB, (Point::default(), scale))
     }
 
-    /// Returns `window` (whose surfaces `toplevel` has) as it looks on
-    /// screen, its frame included and nothing else, moved so the frame's
-    /// outer corner is at the origin; in sRGB.
+    /// Returns `window` as it looks on screen, its frame included, in sRGB.
+    ///
+    /// `toplevel` has its surfaces. Nothing else is drawn, and the frame's
+    /// outer corner is at the origin.
     fn framed_window_picture(
         &self,
         window: &Window,
@@ -688,8 +690,9 @@ impl<'state> Scene<'state> {
     }
 
     /// Returns what `output` (whose corner is at `corner`) shows while the
-    /// session is locked: the pointer and the locker's surface; black
-    /// until the locker gives one.
+    /// session is locked.
+    ///
+    /// The pointer and the locker's surface; black until the locker gives one.
     fn lock_items(
         &self,
         output: &Output,

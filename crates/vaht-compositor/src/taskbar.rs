@@ -71,8 +71,9 @@ impl UserButton {
         (self.corner.x, against).into()
     }
 
-    /// Returns the part of `usable` a menu opened from the button may cover:
-    /// none of the taskbar, even one that reserves no room of its own.
+    /// Returns the part of `usable` a menu opened from the button may cover.
+    ///
+    /// None of the taskbar, even one that reserves no room of its own.
     pub(crate) fn room_for_menu(&self, usable: Area) -> Area {
         let mut top = usable.loc.y;
         let mut bottom = usable.loc.y + usable.size.h;
@@ -920,9 +921,11 @@ impl TaskbarContent {
         Widget::column(StyleElement::WindowListEmpty, rows)
     }
 
-    /// Returns whether the window list's entries are at least
-    /// `min_entry_width` pixels wide with the taskbar as many rows as it is now,
-    /// `width` wide, as `style` styles it.
+    /// Returns whether the window list's entries are at least `min_entry_width`
+    /// pixels wide.
+    ///
+    /// That is with the taskbar as many rows as it is now, `width` wide, as
+    /// `style` styles it.
     fn entries_fit(
         &self,
         width: u32,

@@ -1,6 +1,7 @@
-//! Every window's frame, as the renderer takes it: the titlebar's and the
-//! handle's pixels ([`PanelTexture`]), one colored buffer per line, and an
-//! arc at each rounded corner.
+//! Every window's frame, as the renderer takes it.
+//!
+//! The titlebar's and the handle's pixels ([`PanelTexture`]), one colored
+//! buffer per line, and an arc at each rounded corner.
 //!
 //! The window manager paints each titlebar and handle (`Frame`); [`FrameTextures`]
 //! copies new pixels into buffers the renderer can draw and turns frames
@@ -95,9 +96,11 @@ impl FrameTexture {
         }
     }
 
-    /// Copies `window`'s titlebar and handle pixels if they are newer than
-    /// the last copy, sizes and colors the lines for `geometry`, and takes
-    /// the window's `opacity`.
+    /// Brings the textures of `window`'s frame up to date.
+    ///
+    /// It copies the titlebar and handle pixels if they are newer than the last
+    /// copy, sizes and colors the lines for `geometry`, and takes the window's
+    /// `opacity`.
     fn update(&mut self, window: &Window, geometry: &FrameGeometry, style: &Style, opacity: f32) {
         self.opacity = opacity;
         let frame = window.frame();

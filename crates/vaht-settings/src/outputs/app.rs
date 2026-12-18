@@ -1,8 +1,9 @@
-//! The window itself: along the top, the profile being edited; then the picture
-//! of the outputs with their wallpapers, and tabs of what can be set of the
-//! output selected, of the style, of the wallpapers, of the interface settings
-//! and of the profile; along the bottom, the buttons that apply, save and
-//! revert.
+//! The Output settings window itself.
+//!
+//! Along the top is the profile being edited. Then come the picture of the
+//! outputs with their wallpapers, and tabs of what can be set of the output
+//! selected, of the style, of the wallpapers, of the interface settings and of
+//! the profile. Along the bottom are the buttons that apply, save and revert.
 
 use std::collections::{BTreeMap, HashMap};
 use std::num::NonZeroUsize;
@@ -97,7 +98,9 @@ impl Tab {
 }
 
 /// How long the window waits, before its first frame, for vaht to say how
-/// things are: long enough for an answer, too short to be felt.
+/// things are.
+///
+/// Long enough for an answer, too short to be felt.
 const FIRST_READING_WAIT: Duration = Duration::from_millis(100);
 
 /// The Output settings window.
@@ -398,9 +401,10 @@ impl<L: Link> OutputsApp<L> {
         matches!(self.tab, Tab::Style | Tab::Wallpaper)
     }
 
-    /// Returns the workspace whose wallpapers the picture shows: on the
-    /// Style and Wallpaper tabs the one their columns are for (none: as on a
-    /// workspace without its own), else the one in view.
+    /// Returns the workspace whose wallpapers the picture shows.
+    ///
+    /// On the Style and Wallpaper tabs the one their columns are for (none: as
+    /// on a workspace without its own), else the one in view.
     fn pictured_workspace(&self) -> Option<WorkspaceNumber> {
         if self.is_scoped_tab() {
             return self.scoped_workspace;
@@ -412,9 +416,10 @@ impl<L: Link> OutputsApp<L> {
             .map(WorkspaceNumber::new)
     }
 
-    /// Returns how each output's face is painted: its wallpaper on the
-    /// workspace pictured, whether it is connected, and whether it has a
-    /// choice of its own of what the tab shown chooses.
+    /// Returns how each output's face is painted.
+    ///
+    /// Its wallpaper on the workspace pictured, whether it is connected, and
+    /// whether it has a choice of its own of what the tab shown chooses.
     fn faces(&mut self) -> HashMap<String, Face> {
         let workspace = self.pictured_workspace();
         let shown = self.window.shown_wallpapers();

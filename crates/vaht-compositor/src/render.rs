@@ -68,9 +68,10 @@ mod send_checks {
 
 #[cfg(test)]
 mod boundary {
-    //! The control thread's code makes no call that can wait on the GPU
-    //! driver: the types that do are named only where the render thread (or
-    //! the documented exceptions) use them.
+    //! The control thread's code makes no call that can wait on the GPU driver.
+    //!
+    //! The types that do are named only where the render thread (or the
+    //! documented exceptions) use them.
 
     use std::path::{Path, PathBuf};
 

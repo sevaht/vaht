@@ -73,11 +73,12 @@ impl<Key: Copy + PartialEq> OutputMemory<Key> {
         });
     }
 
-    /// Returns where each window of the output `name`, back with its
-    /// corner at `corner`, goes: those still where they were brought, with
-    /// their corner's place on the output. `area_of` gives each window's
-    /// area now, or none if it is gone. The output's windows are
-    /// forgotten.
+    /// Returns where each window of the output `name`, back with its corner at
+    /// `corner`, goes.
+    ///
+    /// Those still where they were brought, with their corner's place on the
+    /// output. `area_of` gives each window's area now, or none if it is gone.
+    /// The output's windows are forgotten.
     pub(crate) fn output_back(
         &mut self,
         name: &str,

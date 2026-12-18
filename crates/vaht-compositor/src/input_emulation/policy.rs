@@ -100,9 +100,10 @@ impl InputEmulationSettings {
     }
 }
 
-/// Returns whether `command_line` (a process's, as `/proc/<pid>/cmdline`
-/// has it: arguments ending in NUL) is vaht's Xwayland on `display` (such
-/// as `:1`): the program `Xwayland`, given the display first.
+/// Returns whether `command_line` (a process's, as `/proc/<pid>/cmdline` has
+/// it: arguments ending in NUL) is vaht's Xwayland on `display` (such as `:1`).
+///
+/// The program `Xwayland`, given the display first.
 pub(crate) fn is_xwayland(command_line: &[u8], display: &str) -> bool {
     let mut arguments = command_line.split(|byte| *byte == 0);
     let program = arguments.next().unwrap_or_default();

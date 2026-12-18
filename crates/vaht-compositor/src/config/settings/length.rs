@@ -1,6 +1,8 @@
-//! Lengths the settings say in more than one unit: pixels, for what other
-//! styles and desktops give, and percents of the output or of the taskbar's
-//! own size, which suit a small screen and a large one alike.
+//! Lengths the settings say in more than one unit.
+//!
+//! Pixels, for what other styles and desktops give, and percents of the output
+//! or of the taskbar's own size, which suit a small screen and a large one
+//! alike.
 
 use std::num::NonZeroU32;
 
@@ -60,10 +62,12 @@ impl<'de> serde::Deserialize<'de> for WidthPercent {
     }
 }
 
-/// How long something is: a number of pixels (`300`), a percent of the width of
-/// the output the taskbar is on (`{ percent = 20 }`), or a number of
-/// taskbar heights (`{ heights = 8 }`, as tall as the style's taskbar row, so
-/// it grows with the style).
+/// How long something is.
+///
+/// A number of pixels (`300`), a percent of the width of the output the taskbar
+/// is on (`{ percent = 20 }`), or a number of taskbar heights
+/// (`{ heights = 8 }`, as tall as the style's taskbar row, so it grows with the
+/// style).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Length {
     /// This many pixels.

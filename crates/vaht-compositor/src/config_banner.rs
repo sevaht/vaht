@@ -119,8 +119,10 @@ impl ConfigBanner {
         self.built_for = Some(wanted);
     }
 
-    /// Returns what the banner says: a line of summary, a line for each of
-    /// the first problems, the number left, and how to be rid of it.
+    /// Returns what the banner says.
+    ///
+    /// A line of summary, a line for each of the first problems, the number
+    /// left, and how to be rid of it.
     fn lines(problems: &[ConfigProblem]) -> Vec<String> {
         let count = problems.len();
         let mut lines = vec![format!(

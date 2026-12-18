@@ -90,9 +90,10 @@ impl TitlebarButton {
         }
     }
 
-    /// Returns the button's picture for a window that `look` says is
-    /// maximized, on every workspace or rolled up, or not: those buttons show
-    /// what clicking them would do.
+    /// Returns the button's picture for a window that `look` says is maximized,
+    /// on every workspace or rolled up, or not.
+    ///
+    /// Those buttons show what clicking them would do.
     const fn glyph(self, look: WindowLook) -> Glyph {
         match self {
             Self::Shade if look.is_shaded => Glyph::Unshade,
@@ -157,9 +158,11 @@ impl FramePart {
 }
 
 impl FramePart {
-    /// Returns the pointer's picture over the part: the arrow of the edges
-    /// dragging it resizes, else the ordinary one (a frame is vaht's, so
-    /// whatever a client last asked for does not show over it).
+    /// Returns the pointer's picture over the part.
+    ///
+    /// The arrow of the edges dragging it resizes, else the ordinary one (a
+    /// frame is vaht's, so whatever a client last asked for does not show over
+    /// it).
     pub(crate) fn pointer_icon(self) -> CursorIcon {
         match self.default_drag() {
             Some(WindowDrag::Resize { edges }) => edges.cursor_icon(),
@@ -230,9 +233,10 @@ pub(crate) struct FrameGeometry {
 }
 
 impl FrameGeometry {
-    /// The lines of a frame, in the order of [`Self::borders`]: top, under
-    /// the titlebar, over the handle, bottom, left, right, then between
-    /// each grip and the handle.
+    /// The lines of a frame, in the order of [`Self::borders`].
+    ///
+    /// Top, under the titlebar, over the handle, bottom, left, right, then
+    /// between each grip and the handle.
     pub(crate) const LINES: usize = 8;
 
     /// How wide a grip is, in pixels: Fluxbox's (`FbWinFrame`), so frames
@@ -240,8 +244,9 @@ impl FrameGeometry {
     const GRIP_WIDTH: u32 = 20;
 
     /// Returns the frame around `content` with the style's `metrics`, in
-    /// `shape`, with or without lines along its `outer_lines`: a shaded
-    /// frame has no content and no handle.
+    /// `shape`, with or without lines along its `outer_lines`.
+    ///
+    /// A shaded frame has no content and no handle.
     pub(crate) fn around(
         content: Rectangle<i32, Logical>,
         metrics: Metrics,
@@ -334,9 +339,11 @@ impl FrameGeometry {
         }
     }
 
-    /// Returns the content area an open frame covering `outer` surrounds,
-    /// with or without lines along its `outer_lines`, the inverse of
-    /// [`Self::around`]; at least one pixel each way.
+    /// Returns the content area an open frame covering `outer` surrounds, with
+    /// or without lines along its `outer_lines`, the inverse of
+    /// [`Self::around`].
+    ///
+    /// At least one pixel each way.
     pub(crate) fn content_within(
         outer: Rectangle<i32, Logical>,
         metrics: Metrics,

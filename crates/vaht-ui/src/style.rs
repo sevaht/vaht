@@ -105,8 +105,9 @@ impl StyleElement {
         }
     }
 
-    /// Returns whether the element is a bar that holds parts side by side:
-    /// its `padding` is the room kept around them and its `spacing` the room
+    /// Returns whether the element is a bar that holds parts side by side.
+    ///
+    /// Its `padding` is the room kept around them and its `spacing` the room
     /// between. (For any other element, `padding` is the room inside the
     /// element round its own text or picture.)
     #[must_use]

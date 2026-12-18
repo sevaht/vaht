@@ -81,8 +81,9 @@ fn a_stalled_frame_does_not_delay_input_or_round_trips() {
 /// How long a stall that outlasts vaht's patience is.
 const LONG_STALL: Duration = Duration::from_secs(10);
 
-/// The longest vaht may take to stop with a frame stuck in the driver: the
-/// render thread is waited for a few seconds, then left behind.
+/// The longest vaht may take to stop with a frame stuck in the driver.
+///
+/// The render thread is waited for a few seconds, then left behind.
 const STOP_BUDGET: Duration = Duration::from_secs(6);
 
 #[test]

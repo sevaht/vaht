@@ -51,9 +51,11 @@ impl IpcResponder for Compositor {
 }
 
 impl Compositor {
-    /// Returns the refusal of a command from the process `peer`, if
-    /// `[ipc] allow_commands` is off and it is not one of vaht's own
-    /// dialogs (the Global settings window among them).
+    /// Returns the refusal of a command from the process `peer`, if it is to be
+    /// refused.
+    ///
+    /// It is when `[ipc] allow_commands` is off and `peer` is not one of vaht's
+    /// own dialogs (the Global settings window among them).
     fn refuse_commands_from(&self, peer: Option<nix::unistd::Pid>) -> Option<Reply> {
         let is_own_dialog = peer.is_some_and(|pid| self.launcher.is_dialog(pid));
         (!self.config.settings.ipc.allow_commands && !is_own_dialog).then(|| Reply::Error {
@@ -357,8 +359,9 @@ impl Compositor {
     }
 
     /// Returns the style `name`, or else the one `output` (every output's
-    /// without one) shows, with `choices` made over those in use; or why it
-    /// cannot be had.
+    /// without one) shows, with `choices` made over those in use.
+    ///
+    /// Or why it cannot be had.
     fn style_resolved(
         &self,
         name: Option<String>,

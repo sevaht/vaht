@@ -278,9 +278,10 @@ fn changing_a_style_option_does_not_give_the_focus_to_a_window_when_none_had_it(
     );
 }
 
-/// Opens a window whose application has a solid icon, then the window-list
-/// menu at the pointer, with `settings`; returns the color where the first
-/// item's icon goes.
+/// Opens a window whose application has a solid icon, then the window-list menu
+/// at the pointer, with `settings`.
+///
+/// Returns the color where the first item's icon goes.
 fn window_list_icon_spot(settings: &str) -> [u8; 3] {
     let icon = [0x00, 0xff, 0x00];
     let png = solid_png(32, icon);
@@ -401,9 +402,11 @@ const PROGRAM_ICON: [u8; 3] = [0xe0, 0x30, 0x30];
 /// The color of the icon the test menu names.
 const NAMED_ICON: [u8; 3] = [0x30, 0x30, 0xe0];
 
-/// Starts vaht with a root menu of an item running a program with a desktop
-/// entry and icon, one saying it has no icon, and one naming its own;
-/// `settings` are added.
+/// Starts vaht with a root menu of three items with different icons, and
+/// `settings` added.
+///
+/// One runs a program with a desktop entry and icon, one says it has no icon,
+/// and one names its own.
 fn start_with_icons(settings: &str) -> (HeadlessVaht, TestClient) {
     let menus = "[menu.root]\ntitle = \"test\"\nitems = [\n\
          { label = \"Program\", command = \"exec vaht-test-program --flag\" },\n\

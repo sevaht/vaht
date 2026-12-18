@@ -1,7 +1,8 @@
-//! The Interface tab: the interface settings (02 §10.3), under the heading
-//! of each table, side by side for the Default and the selected output on
-//! the workspace chosen. A narrower scope says only the settings ticked
-//! **Own**; the rest show what a wider one says.
+//! The Interface tab, of the interface settings (02 §10.3).
+//!
+//! They are under the heading of each table, side by side for the Default and
+//! the selected output on the workspace chosen. A narrower scope says only the
+//! settings ticked **Own**; the rest show what a wider one says.
 
 use std::collections::BTreeSet;
 
@@ -50,10 +51,11 @@ struct InterfaceRow<'form> {
 }
 
 impl<L: Link> OutputsApp<L> {
-    /// Draws the Interface tab: where a change goes, the workspace chosen,
-    /// every interface setting for the two columns' scopes, the other
-    /// scopes with their own, and the button that puts them all back to
-    /// their defaults.
+    /// Draws the Interface tab.
+    ///
+    /// Where a change goes, the workspace chosen, every interface setting for
+    /// the two columns' scopes, the other scopes with their own, and the button
+    /// that puts them all back to their defaults.
     pub(super) fn interface_tab(&mut self, ui: &mut Ui) {
         self.target_note(ui, Part::Interface);
         let Some(form) = self.form.take() else {
@@ -150,10 +152,11 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws `row` in `cell`'s column: for a scope narrower than every
-    /// output's, an Own box (whether it has its own) and which it shows
-    /// otherwise, then under them each setting's control, which only its
-    /// own can change. Returns the edits made.
+    /// Draws `row` in `cell`'s column.
+    ///
+    /// For a scope narrower than every output's, an Own box (whether it has its
+    /// own) and which it shows otherwise, then under them each setting's
+    /// control, which only its own can change. Returns the edits made.
     fn interface_cell(
         &mut self,
         ui: &mut Ui,

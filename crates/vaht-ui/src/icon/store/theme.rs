@@ -16,9 +16,10 @@ pub(super) struct ThemeDirectory {
 }
 
 impl ThemeDirectory {
-    /// Returns how well the directory suits `size`, best first: a picture
-    /// exactly that size, then a scalable one, then the closest bigger
-    /// picture, then the closest smaller.
+    /// Returns how well the directory suits `size`, best first.
+    ///
+    /// A picture exactly that size, then a scalable one, then the closest
+    /// bigger picture, then the closest smaller.
     pub(super) fn rank(&self, size: u32) -> (u8, u32) {
         if self.scalable_range.is_some() {
             return (1, 0);

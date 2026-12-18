@@ -1,8 +1,9 @@
-//! Touch screens: each touch goes to the client it lands on, as
-//! `wl_touch` points; one landing on vaht's own parts (the taskbar, a
-//! menu, a frame) stands in for the pointer instead, pressing and
-//! releasing its left button, so tapping works there as clicking does.
-//! fluxland did the same.
+//! Touch screens.
+//!
+//! Each touch goes to the client it lands on, as `wl_touch` points. One landing
+//! on vaht's own parts (the taskbar, a menu, a frame) stands in for the pointer
+//! instead, pressing and releasing its left button, so tapping works there as
+//! clicking does. fluxland did the same.
 //!
 //! The seat offers touch once a touch screen is found. A touch screen
 //! covers the laptop's own panel (an `eDP` output) when there is one, else

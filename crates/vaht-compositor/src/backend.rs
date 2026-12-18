@@ -424,9 +424,10 @@ impl Backend {
         Ok((view.picture(source), shape))
     }
 
-    /// Draws `scene` as `view` shows it, for a screenshot, and asks for
-    /// its pixels without waiting for them: [`Self::finish_capture`] takes
-    /// them a frame later, when the GPU is done.
+    /// Draws `scene` as `view` shows it, for a screenshot, and asks for its
+    /// pixels without waiting for them.
+    ///
+    /// [`Self::finish_capture`] takes them a frame later, when the GPU is done.
     ///
     /// # Errors
     ///
@@ -455,8 +456,9 @@ impl Backend {
         }
     }
 
-    /// Returns the pixels of a capture begun with [`Self::begin_capture`];
-    /// waits for the GPU if it is not done, so call it a frame or so later.
+    /// Returns the pixels of a capture begun with [`Self::begin_capture`].
+    ///
+    /// Waits for the GPU if it is not done, so call it a frame or so later.
     ///
     /// # Errors
     ///
@@ -521,8 +523,10 @@ impl Backend {
     }
 
     /// Returns the `linux-dmabuf` feedback clients start from, on the DRM
-    /// backend, where surfaces are then told which buffers suit them as
-    /// they are scanned out or composited; none elsewhere.
+    /// backend.
+    ///
+    /// Surfaces are then told which buffers suit them as they are scanned out
+    /// or composited. Other backends have none.
     pub(crate) fn dmabuf_default_feedback(&self) -> Option<DmabufFeedback> {
         match self {
             Self::Drm(backend) => backend.dmabuf_default_feedback(),

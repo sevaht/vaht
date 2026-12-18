@@ -69,9 +69,10 @@ impl Library {
     /// optional: the default style.
     pub(crate) const DEFAULT_NAME: &'static str = vaht_ui::Style::DEFAULT_NAME;
 
-    /// Returns the names there are, each once: the default first (always
-    /// there, file or not), then the user's, in the configuration
-    /// `directory`, and the installed ones, sorted.
+    /// Returns the names there are, each once.
+    ///
+    /// The default first (always there, file or not), then the user's, in the
+    /// configuration `directory`, and the installed ones, sorted.
     pub(crate) fn available(self, directory: &Path) -> Vec<String> {
         let directories = [
             directory.join(self.directory),

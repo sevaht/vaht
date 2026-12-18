@@ -151,9 +151,11 @@ impl Compositor {
         self.show_input_emulation_question();
     }
 
-    /// Adds `program` to the programs that may (`is_allowed`) or may not
-    /// emulate input, as a change of the settings in place, which lasts
-    /// across reloads and which `save-settings` writes.
+    /// Adds `program` to those that may (`is_allowed`) or may not emulate
+    /// input.
+    ///
+    /// It is a change of the settings in place, which lasts across reloads and
+    /// which `save-settings` writes.
     pub(crate) fn remember_emulation_answer(&mut self, program: &str, is_allowed: bool) {
         let settings = &self.config.settings.xwayland.input_emulation;
         let (list, name) = if is_allowed {

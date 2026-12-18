@@ -1,6 +1,7 @@
-//! What a profile carries, in words and colors: one line for each choice of
-//! style or wallpaper, its scope first, and for each interface setting, as
-//! the Profile tab lists them.
+//! What a profile carries, in words and colors.
+//!
+//! One line for each choice of style or wallpaper, its scope first, and for
+//! each interface setting, as the Profile tab lists them.
 
 use serde_json::Value;
 use vaht_ipc::interface::{self, InterfaceKey};
@@ -56,10 +57,11 @@ pub fn wallpaper_lines(wallpapers: &Wallpapers) -> Vec<SummaryLine> {
         .collect()
 }
 
-/// Returns a line for each interface setting `settings` says, every
-/// output's first and then each narrower scope's, each in the order of
-/// [`interface::KEYS`], titled as `title` calls its key, after its scope's
-/// name for a narrower scope ("DP-2: Taskbar: Edge").
+/// Returns a line for each interface setting `settings` says.
+///
+/// Every output's come first, then each narrower scope's, each in the order of
+/// [`interface::KEYS`]. Each is titled as `title` calls its key, after its
+/// scope's name for a narrower scope ("DP-2: Taskbar: Edge").
 #[must_use]
 pub fn interface_lines(
     settings: &InterfaceSettings,

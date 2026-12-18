@@ -1,5 +1,7 @@
-//! What to do when frames fail to draw or show: try again soon, and if
-//! they keep failing, take the GPU back as after a terminal switch.
+//! What to do when frames fail to draw or show.
+//!
+//! Try again soon, and if they keep failing, take the GPU back as after a
+//! terminal switch.
 //!
 //! A frame can fail while the GPU resets (a driver fault, or waking from
 //! suspend), and what failed stays undrawn until something asks again.

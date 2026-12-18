@@ -290,10 +290,11 @@ impl CornerRadii {
     }
 }
 
-/// The part of a line around a rounded rectangle at one corner: an arc
-/// `line_width` thick along the corner's circle, on a square as wide as
-/// the radius. Outside the arc the square is clear, so what lies there
-/// (cut away) and inside it (the rectangle's own corner) both show.
+/// The part of a line around a rounded rectangle at one corner.
+///
+/// An arc `line_width` thick along the corner's circle, on a square as wide as
+/// the radius. Outside the arc the square is clear, so what lies there (cut
+/// away) and inside it (the rectangle's own corner) both show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CornerArc {
     /// Which corner of the square the arc curves around.

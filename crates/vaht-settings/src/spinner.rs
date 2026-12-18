@@ -129,9 +129,11 @@ impl<'value> Spinner<'value> {
         *value != before
     }
 
-    /// Draws the number to be typed, stepped by the keyboard's arrows (and
-    /// Page Up and Page Down) while it has focus; what is typed is taken on
-    /// Enter or on leaving, and Escape leaves it as it was.
+    /// Draws the number to be typed, stepped by the keyboard's arrows (and Page
+    /// Up and Page Down) while it has focus.
+    ///
+    /// What is typed is taken on Enter or on leaving, and Escape leaves it as
+    /// it was.
     fn field(ui: &mut Ui, id: egui::Id, value: &mut i32, within: &RangeInclusive<i32>) -> Response {
         let field_id = id.with("field");
         let has_focus = ui.memory(|memory| memory.has_focus(field_id));

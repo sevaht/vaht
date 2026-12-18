@@ -1,6 +1,7 @@
-//! Several outputs: each shows its own part of the layout, which runs
-//! from the left in the order the backend finds them, and windows move
-//! from one to the next.
+//! Several outputs.
+//!
+//! Each shows its own part of the layout, which runs from the left in the order
+//! the backend finds them, and windows move from one to the next.
 
 use std::path::Path;
 use std::process::Command;

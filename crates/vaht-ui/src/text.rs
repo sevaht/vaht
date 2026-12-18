@@ -17,7 +17,10 @@ use tiny_skia::{Pixmap, PixmapPaint, PremultipliedColorU8, Transform};
 use crate::color::Color;
 use crate::geometry::Rect;
 
-/// Returns the bytes of the font file the system gives for `family` at the weight asked (and not italic), and the face's index in the file.
+/// Returns the font file the system gives for `family`, and the face's index in
+/// it.
+///
+/// The face is at the weight asked, and not italic.
 ///
 /// It is what a program that draws its own text (the Global settings window) needs to
 /// use the same typeface vaht's styles name. None if no such font is
@@ -115,9 +118,10 @@ impl TextEffect {
 }
 
 impl Justify {
-    /// Returns how far from the left a line of `line_width` starts in an
-    /// area `area_width` wide; never negative, so long text stays readable
-    /// from its start.
+    /// Returns how far from the left a line of `line_width` starts in an area
+    /// `area_width` wide.
+    ///
+    /// Never negative, so long text stays readable from its start.
     fn offset(self, line_width: f32, area_width: u32) -> f32 {
         #[expect(
             clippy::cast_precision_loss,
@@ -409,9 +413,10 @@ impl Typesetter {
     }
 
     /// Returns the name the font database knows the family `requested` by,
-    /// matched in any letter case as fontconfig matches it: Fluxbox styles
-    /// write `dejavu sans` for `DejaVu Sans`. An unknown family is
-    /// returned as asked, and falls back as cosmic-text decides.
+    /// matched in any letter case as fontconfig matches it.
+    ///
+    /// Fluxbox styles write `dejavu sans` for `DejaVu Sans`. An unknown family
+    /// is returned as asked, and falls back as cosmic-text decides.
     fn installed_family(&mut self, requested: &str) -> String {
         if let Some(installed) = self.installed_families.get(requested) {
             return installed.clone();

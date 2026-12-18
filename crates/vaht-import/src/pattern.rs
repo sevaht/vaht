@@ -10,9 +10,10 @@ use toml_edit::{InlineTable, Value};
 
 use crate::report::Reason;
 
-/// The application id of vaht's run dialog, which takes the place of
-/// Fluxbox's `fbrun` and fluxland's `fluxland-run` (a test in the vaht
-/// crate keeps it the dialog's).
+/// The application id of vaht's run dialog.
+///
+/// The dialog takes the place of Fluxbox's `fbrun` and fluxland's
+/// `fluxland-run`. A test in the vaht crate keeps this the dialog's.
 pub const RUN_DIALOG_APP_ID: &str = "vaht-run";
 
 /// A client pattern: criteria, each in parentheses.
@@ -98,9 +99,10 @@ impl<'text> ClientPattern<'text> {
         Value::InlineTable(regex)
     }
 
-    /// Returns a pattern's value as a vaht text pattern: exact if it has
-    /// no regular expression syntax, otherwise `{ regex = .. }`, since
-    /// Fluxbox patterns are regular expressions.
+    /// Returns a pattern's value as a vaht text pattern.
+    ///
+    /// Exact if it has no regular expression syntax, otherwise
+    /// `{ regex = .. }`, since Fluxbox patterns are regular expressions.
     fn text_pattern(text: &str) -> Value {
         let is_plain = text
             .chars()

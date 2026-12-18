@@ -105,9 +105,10 @@ pub(crate) struct MenuStack {
     opened_by: Option<MenuRequest>,
     /// Where the first menu was asked to open, to open it again there.
     anchor: Point<i32, Logical>,
-    /// A pipe menu waiting for its command's output: its number, its
-    /// level, and its item in the menu before; and the command, until the
-    /// compositor takes it to run.
+    /// A pipe menu waiting for its command's output.
+    ///
+    /// Its number, its level, and its item in the menu before; and the command,
+    /// until the compositor takes it to run.
     pipe: Option<PipeWait>,
     /// Numbers pipe menus as they open.
     pipe_count: u64,
@@ -314,8 +315,9 @@ impl MenuStack {
     }
 
     /// Highlights the item under global `point`, closes submenus the pointer
-    /// left behind, and starts the wait before a highlighted submenu opens;
-    /// returns whether anything shown changed.
+    /// left behind, and starts the wait before a highlighted submenu opens.
+    ///
+    /// Returns whether anything shown changed.
     pub(crate) fn follow_pointer(
         &mut self,
         point: Point<f64, Logical>,
@@ -842,9 +844,10 @@ impl MenuStack {
             .map(|(level, menu)| (level, menu.panel.hit_at(menu.geometry.panel_point(point))))
     }
 
-    /// Goes on with the search with `character`, if an item of the last
-    /// menu is found by it; as in Fluxbox, a letter finding nothing is not
-    /// kept.
+    /// Goes on with the search with `character`, if an item of the last menu is
+    /// found by it.
+    ///
+    /// As in Fluxbox, a letter finding nothing is not kept.
     fn search_for(&mut self, character: char) {
         self.search.push(character);
         if !self.highlight_found() {

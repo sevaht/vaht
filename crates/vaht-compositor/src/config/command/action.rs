@@ -64,10 +64,13 @@ pub(crate) enum Action {
     AddWindowRule,
     /// Shows the title dialog for the window: its title, to change.
     SetTitleDialog,
-    /// Uses a style in place of the settings' (`set-style <name>`), or for
-    /// particular outputs and workspaces (`set-style --output <connector>
-    /// --workspace <number> <name>`, each flag once per one named), until
-    /// `save-settings` writes it to `settings.toml`.
+    /// Uses a style in place of the settings', everywhere or for some outputs
+    /// and workspaces.
+    ///
+    /// It is written `set-style <name>`, or
+    /// `set-style --output <connector> --workspace <number> <name>` with each
+    /// flag once per one named. It lasts until `save-settings` writes it to
+    /// `settings.toml`.
     SetStyle(StyleAssignment),
     /// Changes a setting of `settings.toml` in place (`set-setting <key>
     /// <value>`, the value in TOML or a bare word), until `save-settings`
@@ -153,10 +156,11 @@ pub(crate) enum TaskbarAction {
     /// as `taskbar.output`.
     ToOutput(TaskbarOutput),
     /// Clicks a taskbar button of the user's own as the pointer would
-    /// (`click-button <name> [<mouse button>]`, the left one unless given):
-    /// a menu it opens starts at the button, which is drawn pressed while it
-    /// is up. A button no taskbar shows is clicked all the same, its menu
-    /// opening at the pointer.
+    /// (`click-button <name> [<mouse button>]`, the left one unless given).
+    ///
+    /// A menu it opens starts at the button, which is drawn pressed while it is
+    /// up. A button no taskbar shows is clicked all the same, its menu opening
+    /// at the pointer.
     ClickButton {
         /// The button's name, as `[taskbar.buttons.<name>]` has it.
         name: String,

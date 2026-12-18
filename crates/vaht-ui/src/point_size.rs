@@ -1,5 +1,6 @@
-//! A font's size in points, written as a number or as a sum of them: the
-//! rule a font choice of a style uses to add to the size the style's other
+//! A font's size in points, written as a number or as a sum of them.
+//!
+//! The rule a font choice of a style uses to add to the size the style's other
 //! choices give (`"$title_font_size + $font_bump"`).
 
 use std::fmt;

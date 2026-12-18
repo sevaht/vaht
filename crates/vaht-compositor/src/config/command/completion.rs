@@ -1,5 +1,6 @@
-//! Completing a command as it is typed (the command dialog's Tab): the
-//! action's name, then its first argument, from the words its parser takes
+//! Completing a command as it is typed (the command dialog's Tab).
+//!
+//! The action's name, then its first argument, from the words its parser takes
 //! and the names vaht knows now.
 
 use strum::VariantNames as _;
@@ -28,9 +29,11 @@ pub(crate) struct KnownNames {
     pub(crate) workspace_count: usize,
 }
 
-/// Returns the words that could finish the last word of `line`, sorted and
-/// each once: an action's name for the first word, else the action's first
-/// argument. A later argument is completed only for `set-style`.
+/// Returns the words that could finish the last word of `line`, sorted and each
+/// once.
+///
+/// An action's name for the first word, else the action's first argument. A
+/// later argument is completed only for `set-style`.
 pub(crate) fn complete(line: &str, known: &KnownNames) -> Vec<String> {
     let (before, word) = line
         .rfind(char::is_whitespace)
@@ -48,9 +51,10 @@ pub(crate) fn complete(line: &str, known: &KnownNames) -> Vec<String> {
     names
 }
 
-/// Returns what can follow `set-style`'s `given` arguments, `word` being
-/// typed: a connector or a workspace's number after its flag, else a style,
-/// or the flags once a dash is typed.
+/// Returns what can follow `set-style`'s `given` arguments, `word` being typed.
+///
+/// A connector or a workspace's number after its flag, else a style, or the
+/// flags once a dash is typed.
 fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String> {
     let flags = [
         StyleAssignment::OUTPUT_FLAG,

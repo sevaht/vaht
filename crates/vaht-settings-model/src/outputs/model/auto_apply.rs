@@ -1,6 +1,7 @@
-//! Whether a profile applies by itself: vaht applies, of the profiles whose
-//! `when_connected` outputs are all connected, the one listing most, the
-//! first written on a tie.
+//! Whether a profile applies by itself.
+//!
+//! Vaht applies, of the profiles whose `when_connected` outputs are all
+//! connected, the one listing most, the first written on a tie.
 
 use vaht_ipc::ProfileDescription;
 
@@ -36,9 +37,10 @@ pub enum Outranking {
 }
 
 impl OutputsWindow {
-    /// Returns the outputs the selected profile can be applied by: those it
-    /// sets up (connected or not, and the connected ones it turns off), then
-    /// any other it lists; each as its match names it.
+    /// Returns the outputs the selected profile can be applied by.
+    ///
+    /// Those it sets up (connected or not, and the connected ones it turns
+    /// off), then any other it lists; each as its match names it.
     #[must_use]
     pub fn connection_choices(&self) -> Vec<String> {
         let Some(profile) = self.selected_profile() else {
@@ -57,9 +59,11 @@ impl OutputsWindow {
         names
     }
 
-    /// Returns the outputs the selected profile, as arranged, turns on, each
-    /// as its match names it: it cannot be applied without them, so they are
-    /// always among those it applies by itself for.
+    /// Returns the outputs the selected profile, as arranged, turns on, each as
+    /// its match names it.
+    ///
+    /// It cannot be applied without them, so they are always among those it
+    /// applies by itself for.
     #[must_use]
     pub fn required_connections(&self) -> Vec<String> {
         let Some(profile) = self.selected_profile() else {
@@ -123,8 +127,10 @@ impl OutputsWindow {
     }
 
     /// Returns whether the output `name` names, as `profile` lists it, is
-    /// connected: one of its layout's that matched a connected output, or a
-    /// connected output's connector.
+    /// connected.
+    ///
+    /// One of its layout's that matched a connected output, or a connected
+    /// output's connector.
     fn is_connected(&self, profile: &ProfileDescription, name: &str) -> bool {
         profile
             .layout

@@ -52,9 +52,11 @@ pub(crate) mod hold {
         static WARNINGS: Cell<RateLimit> = const { Cell::new(RateLimit::new(EVERY)) };
     }
 
-    /// Logs that `what` (registered at `at`, if known) held the loop up for
-    /// `took`, if that is long
-    /// enough to remark on and one was not logged just now.
+    /// Logs that `what` held the loop up for `took`, if that is long enough to
+    /// remark on.
+    ///
+    /// `at` is where it was registered, if known. Nothing is logged if one was
+    /// just now.
     pub(crate) fn note(what: &str, at: Option<&Location<'_>>, took: Duration) {
         if took < LIMIT {
             return;
@@ -426,9 +428,9 @@ impl<State: 'static> RepeatingTimer<State> {
     }
 }
 
-/// A source that may end on its own, as a listener whose peer hung up
-/// does: its owner sees that it ended, and drops it (outside its
-/// callback).
+/// A source that may end on its own, as a listener whose peer hung up does.
+///
+/// Its owner sees that it ended, and drops it (outside its callback).
 #[derive(Debug)]
 pub struct EndingSource<State: 'static> {
     /// The registered source.

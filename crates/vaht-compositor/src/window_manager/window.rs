@@ -114,8 +114,10 @@ pub(crate) enum FrameChoice {
     Frameless,
 }
 
-/// How far the pointer must move, in pixels, before a drag of a window that
-/// is not floating (maximized, tiled) begins: a click on its edge is no drag.
+/// How far the pointer must move, in pixels, before a drag of a window that is
+/// not floating (maximized, tiled) begins.
+///
+/// A click on its edge is no drag.
 const DRAG_THRESHOLD: i32 = 4;
 
 /// A drag of the window in progress.
@@ -458,9 +460,10 @@ impl Window {
         }
     }
 
-    /// Hides the borders of the window while it is maximized along both
-    /// axes, or shows them; the window is placed again for it to take
-    /// effect.
+    /// Hides the borders of the window while it is maximized along both axes,
+    /// or shows them.
+    ///
+    /// The window is placed again for it to take effect.
     pub(crate) const fn set_maximized_borders(&mut self, borders: MaximizedBorders) {
         self.maximized_borders = borders;
     }

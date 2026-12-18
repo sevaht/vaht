@@ -13,9 +13,11 @@ pub trait Commander {
     /// Returns whether vaht refused the command, or could not be asked.
     fn run(&mut self, command: &str, window: Option<u64>) -> Result<(), CommandError>;
 
-    /// Returns the words that could finish the last word of `_line`, a
-    /// command being typed; none if vaht cannot be asked, and none from a
-    /// commander that does not complete.
+    /// Returns the words that could finish the last word of `_line`, a command
+    /// being typed.
+    ///
+    /// None if vaht cannot be asked, and none from a commander that does not
+    /// complete.
     fn complete(&mut self, _line: &str) -> Vec<String> {
         Vec::new()
     }

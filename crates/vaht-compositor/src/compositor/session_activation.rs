@@ -76,9 +76,10 @@ impl Compositor {
         }
     }
 
-    /// Returns `command`, updating the activation environment, with the
-    /// session target started after it the first time (the session
-    /// starting), or stopped before it when `is_clearing` (ending).
+    /// Returns `command`, updating the activation environment.
+    ///
+    /// The session target is started after it the first time (the session
+    /// starting), or stopped before it when `is_clearing` (the session ending).
     pub(crate) fn with_session_target(&mut self, command: String, is_clearing: bool) -> String {
         match (self.activation, is_clearing) {
             (Activation::SessionStarted, true) => {

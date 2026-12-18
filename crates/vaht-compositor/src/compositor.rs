@@ -302,9 +302,10 @@ pub struct Compositor {
     /// The pause before the icons are forgotten after a desktop entry
     /// changed; another change replaces it.
     pub(crate) entry_refresh: Option<Timer<Self>>,
-    /// How many times something that shows changed (a render was asked
-    /// for), so a picture of the screen taken before is the same while this
-    /// is.
+    /// How many times something that shows changed: a render was asked for.
+    ///
+    /// A picture of the screen taken before is still right while this is the
+    /// same.
     pub(crate) scene_changes: u64,
     /// The pointer's place and [`Self::scene_changes`] when the surface
     /// under the pointer was last found to be the one with its focus.
@@ -777,9 +778,10 @@ impl Compositor {
         self.follow_output_changes(output_changes);
     }
 
-    /// Offers `linux-dmabuf` with what `backend` reads: with feedback on
-    /// the hardware, where surfaces are told which buffers suit them; none
-    /// where the backend takes no GPU buffers.
+    /// Offers `linux-dmabuf` with what `backend` reads.
+    ///
+    /// With feedback on the hardware, where surfaces are told which buffers
+    /// suit them; none where the backend takes no GPU buffers.
     fn dmabuf_global(
         protocols: &mut ProtocolStates,
         backend: &mut Backend,
@@ -856,8 +858,10 @@ impl Compositor {
     }
 
     /// Returns the root surface of everything clients may show, shown or
-    /// hidden, each with its subsurfaces beneath it: windows, X programs'
-    /// menus, layer surfaces, lock surfaces, and their popups.
+    /// hidden, each with its subsurfaces beneath it.
+    ///
+    /// Windows, X programs' menus, layer surfaces, lock surfaces, and their
+    /// popups.
     fn client_roots(&self) -> Vec<WlSurface> {
         let mut roots: Vec<WlSurface> = self.toplevels.surfaces().collect();
         if let Some(xwayland) = &self.xwayland {
@@ -1473,8 +1477,10 @@ struct DueLater {
     /// The same count after the clients that left were let go of, for the
     /// tests that wait for it.
     after_clients_left: bool,
-    /// Laying text out once in each typeface the style uses: it waits for
-    /// the first frame, so that frame, and the outputs showing it, do not.
+    /// Laying text out once in each typeface the style uses.
+    ///
+    /// It waits for the first frame, so that frame, and the outputs showing it,
+    /// do not.
     fonts_warm: bool,
 }
 

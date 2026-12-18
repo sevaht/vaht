@@ -1,5 +1,7 @@
-//! The window: the menus on the left, the menu picked on the right with its
-//! items and the fields of the item picked, and Save and Revert.
+//! The Menus window.
+//!
+//! It has the menus on the left, the menu picked on the right with its items
+//! and the fields of the item picked, and Save and Revert.
 
 use std::fmt::Write as _;
 

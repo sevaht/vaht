@@ -1,6 +1,7 @@
-//! Sandboxed programs (`wp_security_context_v1`): a sandbox engine, such as
-//! Flatpak, asks for a socket of its own for the programs it runs, and
-//! vaht accepts them there as restricted clients
+//! Sandboxed programs (`wp_security_context_v1`).
+//!
+//! A sandbox engine, such as Flatpak, asks for a socket of its own for the
+//! programs it runs, and vaht accepts them there as restricted clients
 //! ([`crate::client::ClientState::is_unrestricted`]).
 //!
 //! The socket's listener ends when the sandbox engine closes its end; vaht

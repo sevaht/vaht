@@ -1,5 +1,7 @@
-//! How a frame reached an output: composed by the GPU into one buffer, or a
-//! client's own buffer put on a plane with no copy ("direct scanout").
+//! How a frame reached an output.
+//!
+//! Composed by the GPU into one buffer, or a client's own buffer put on a plane
+//! with no copy ("direct scanout").
 //!
 //! Direct scanout is what spares a fullscreen game one full-screen draw
 //! and its latency each frame, so vaht reports which it got ([`Scanout`])

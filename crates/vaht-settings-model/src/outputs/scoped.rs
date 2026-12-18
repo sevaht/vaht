@@ -1,5 +1,6 @@
-//! The two sets of choices the Wallpaper tab shows side by side: the
-//! Default, which every output without its own shows, and the selected
+//! The two sets of choices the Wallpaper tab shows side by side.
+//!
+//! The Default, which every output without its own shows, and the selected
 //! output's; each on every workspace, or on the one chosen.
 
 use vaht_ipc::{Scope, Scoped, WorkspaceNumber};

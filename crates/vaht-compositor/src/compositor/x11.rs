@@ -78,8 +78,10 @@ impl Compositor {
     }
 
     /// Becomes the window manager of Xwayland, ready on `socket` for
-    /// `display_number`, whose Wayland client is `client`; programs started
-    /// from now on, the autostart programs first, find it in `DISPLAY`.
+    /// `display_number`, whose Wayland client is `client`.
+    ///
+    /// Programs started from now on, the autostart programs first, find it in
+    /// `DISPLAY`.
     pub(crate) fn xwayland_ready(
         &mut self,
         socket: std::os::unix::net::UnixStream,

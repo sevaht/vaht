@@ -54,9 +54,10 @@ impl RenderCapabilities {
         self.dmabuf_default_feedback.clone()
     }
 
-    /// Returns what GPU buffers a capture may be drawn into: allocated on
-    /// the GPU's render node, in a format and modifier its renderer can
-    /// draw into.
+    /// Returns what GPU buffers a capture may be drawn into.
+    ///
+    /// Allocated on the GPU's render node, in a format and modifier its
+    /// renderer can draw into.
     pub(crate) fn capture_constraints(&self) -> Option<DmabufConstraints> {
         self.capture_constraints.clone()
     }

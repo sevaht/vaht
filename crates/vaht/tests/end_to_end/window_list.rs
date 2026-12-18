@@ -1,7 +1,9 @@
-//! The windows as docks and window switchers see them listed
-//! (`ext_foreign_toplevel_list_v1`), and as taskbars outside vaht see and
-//! work them (`zwlr_foreign_toplevel_manager_v1`), and one window shared
-//! alone (`ext_foreign_toplevel_image_capture_source_manager_v1`).
+//! The windows as programs outside vaht see them, list them and work them.
+//!
+//! Docks and window switchers see them listed (`ext_foreign_toplevel_list_v1`),
+//! taskbars outside vaht see and work them
+//! (`zwlr_foreign_toplevel_manager_v1`), and one window can be shared alone
+//! (`ext_foreign_toplevel_image_capture_source_manager_v1`).
 
 use std::path::Path;
 

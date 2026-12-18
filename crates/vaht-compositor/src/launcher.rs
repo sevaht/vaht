@@ -205,9 +205,10 @@ impl Launcher {
         }
     }
 
-    /// Starts `first` with the shell, and each of `then` once it is done,
-    /// as the autostart programs follow the activation environment's
-    /// update: services they start must find the session.
+    /// Starts `first` with the shell, and each of `then` once it is done, as
+    /// the autostart programs follow the activation environment's update.
+    ///
+    /// Services they start must find the session.
     pub(crate) fn run_in_order(&mut self, first: &str, then: &[String]) {
         let script = format!("{first}\nfor line do sh -c \"$line\" & done");
         let arguments: Vec<&OsStr> = ["sh", "-c", &script, "sh"]
@@ -304,10 +305,11 @@ impl Launcher {
         self.start_helper(&executable, &arguments, name);
     }
 
-    /// Returns what to run to show the window `program`, beside `vaht`: its
-    /// link to `vaht-gui` when installed, which gives the process the
-    /// window's name; else `vaht-gui` itself (a build that has no links),
-    /// which names its process the same once it runs.
+    /// Returns what to run to show the window `program`, beside `vaht`.
+    ///
+    /// Its link to `vaht-gui` when installed, which gives the process the
+    /// window's name; else `vaht-gui` itself (a build that has no links), which
+    /// names its process the same once it runs.
     fn window_executable(vaht: &Path, program: &str) -> PathBuf {
         let link = vaht.with_file_name(program);
         if link.exists() {
@@ -317,9 +319,11 @@ impl Launcher {
         }
     }
 
-    /// Shows the Global settings window: the `vaht-settings` program installed
-    /// beside vaht, which edits the configuration through vaht's IPC (and is
-    /// trusted to, as the dialogs are).
+    /// Shows the Global settings window.
+    ///
+    /// The `vaht-settings` program installed beside vaht, which edits the
+    /// configuration through vaht's IPC (and is trusted to, as the dialogs
+    /// are).
     ///
     /// Nothing starts while the last one still runs: its window is brought
     /// forward by whoever asks, once it has one.
@@ -526,9 +530,10 @@ impl Launcher {
             });
     }
 
-    /// Starts `program` with `arguments` (its own name first), its errors
-    /// going to `errors` if given, keeping it until it is reaped; `what`
-    /// names it in the log.
+    /// Starts `program` with `arguments` (its own name first), its errors going
+    /// to `errors` if given, keeping it until it is reaped.
+    ///
+    /// `what` names it in the log.
     fn start(
         &mut self,
         program: &Path,

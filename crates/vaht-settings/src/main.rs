@@ -24,8 +24,10 @@ mod programs;
 use programs::{bindings, dialog, menus, outputs, rules, settings};
 
 /// Gives the process `name` as its short name, which `ps`, `top` and `pkill`
-/// match: it is otherwise the file that was run, which may be `vaht-gui`.
-/// Only a label: a name that cannot be set leaves the process as it was.
+/// match.
+///
+/// It is otherwise the file that was run, which may be `vaht-gui`. Only a
+/// label: a name that cannot be set leaves the process as it was.
 fn name_process(name: &str) {
     if let Ok(name) = CString::new(name)
         && let Err(error) = nix::sys::prctl::set_name(&name)

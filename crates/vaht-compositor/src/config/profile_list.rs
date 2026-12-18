@@ -114,10 +114,11 @@ impl<'document> ProfileList<'document> {
         Ok(())
     }
 
-    /// Makes `table`'s `when_connected` list the outputs `names` names, each
-    /// as its match names itself, written as the list or the profile's
-    /// `outputs` already write it, else by connector; the list is left as it
-    /// is if it names them already, and taken away for none.
+    /// Makes `table`'s `when_connected` list the outputs `names` names.
+    ///
+    /// Each is written as the list or the profile's `outputs` already write its
+    /// match, else by connector. A list that names them already is left as it
+    /// is, and one for no outputs is taken away.
     fn set_connections(table: &mut Table, names: &[String]) {
         if names.is_empty() {
             table.remove("when_connected");
@@ -171,8 +172,9 @@ impl<'document> ProfileList<'document> {
     }
 
     /// Makes the profile `name` set the outputs up as `layout` says, keeping
-    /// what else it and each of its outputs say; the primary output goes
-    /// first among the candidates for primary.
+    /// what else it and each of its outputs say.
+    ///
+    /// The primary output goes first among the candidates for primary.
     ///
     /// # Errors
     ///

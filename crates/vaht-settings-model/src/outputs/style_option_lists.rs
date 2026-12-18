@@ -1,6 +1,8 @@
-//! The options of each style the window has asked vaht about, and those it
-//! has read again since: a style's file can change while the window is open,
-//! and the newer options wait until the person reloads them.
+//! The options of each style the window has asked vaht about, and those it has
+//! read again since.
+//!
+//! A style's file can change while the window is open, and the newer options
+//! wait until the person reloads them.
 
 use std::collections::HashMap;
 

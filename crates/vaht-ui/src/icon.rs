@@ -75,9 +75,10 @@ impl Icon {
         })
     }
 
-    /// Returns the picture `side` pixels square: its own pixels at its own
-    /// size, else resized with a Lanczos filter widened by the scale, once
-    /// per size; none for 0.
+    /// Returns the picture `side` pixels square.
+    ///
+    /// Its own pixels at its own size, else resized with a Lanczos filter
+    /// widened by the scale, once per size; none for 0.
     #[must_use]
     pub fn pixels_at(&self, side: u32) -> Option<Arc<Pixmap>> {
         /// How many sizes are kept: icons are drawn at a few at most.
@@ -289,9 +290,10 @@ impl WidgetIcon {
         }
     }
 
-    /// How far in from a widget's top, bottom and left edges its icon is
-    /// drawn, and the gap after it: Fluxbox's iconbar draws its icon one
-    /// pixel in.
+    /// How far in from a widget's top, bottom and left edges its icon is drawn,
+    /// and the gap after it.
+    ///
+    /// Fluxbox's iconbar draws its icon one pixel in.
     const MARGIN: u32 = 1;
 
     /// How far in from the edge of a menu item its icon, or a mark at the same end, is drawn.

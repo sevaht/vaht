@@ -1,6 +1,8 @@
-//! What the settings say of wallpapers: `[wallpaper]`, a choice for every
-//! output and those particular workspaces, outputs and workspaces of an
-//! output have in its place, each of them a [`Scope`](crate::Scope).
+//! What the settings say of wallpapers.
+//!
+//! `[wallpaper]`, a choice for every output and those particular workspaces,
+//! outputs and workspaces of an output have in its place, each of them a
+//! [`Scope`](crate::Scope).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -43,9 +45,10 @@ pub enum GradientDirection {
     CrossDiagonal,
 }
 
-/// What lies behind a wallpaper's image, and shows without one: `{ solid =
-/// color }` or `{ gradient = direction, from = color, to = color }`, written
-/// as a style's textures are.
+/// What lies behind a wallpaper's image, and shows without one.
+///
+/// `{ solid = color }` or `{ gradient = direction, from = color, to = color }`,
+/// written as a style's textures are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "BackgroundTable", into = "BackgroundTable")]
 pub enum Background {
@@ -140,9 +143,10 @@ pub struct WallpaperChoice {
 }
 
 impl WallpaperChoice {
-    /// Returns the image's file: `~/` read as the home directory and a
-    /// relative path taken from `config_directory`; none without an image, or
-    /// with `~/` and no home.
+    /// Returns the image's file.
+    ///
+    /// `~/` read as the home directory and a relative path taken from
+    /// `config_directory`; none without an image, or with `~/` and no home.
     #[must_use]
     pub fn image_path(&self, config_directory: &Path) -> Option<PathBuf> {
         let image = self.image.as_deref()?;

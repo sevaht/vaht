@@ -24,9 +24,11 @@ fn style(color: &str, height: u32, border: u32) -> String {
     )
 }
 
-/// Returns the color of the titlebar just above the window's content, at
-/// its left end where no title is, and its height: the rows between the
-/// border line under it and the one over it, both of `border_color`.
+/// Returns the color of the titlebar just above the window's content, at its
+/// left end where no title is, and its height.
+///
+/// The rows between the border line under it and the one over it, both of
+/// `border_color`.
 fn titlebar_above_content(screenshot: &Screenshot, border_color: [u8; 3]) -> ([u8; 3], u32) {
     let content = screenshot
         .bounds_of(WINDOW_COLOR)

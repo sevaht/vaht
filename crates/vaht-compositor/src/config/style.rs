@@ -64,8 +64,9 @@ impl StyleFile {
         }
     }
 
-    /// Returns the names of the styles there are, sorted, each once: the
-    /// user's, in the configuration `directory`, and the system's, and the
+    /// Returns the names of the styles there are, sorted, each once.
+    ///
+    /// The user's, in the configuration `directory`, and the system's, and the
     /// default style, which is always there.
     pub(crate) fn available(directory: &Path) -> Vec<String> {
         Library::STYLES.available(directory)

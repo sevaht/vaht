@@ -193,9 +193,10 @@ pub(crate) struct Tray<State: 'static> {
 }
 
 impl<State: 'static> Tray<State> {
-    /// Starts a tray on `bus` (normally [`Bus::Session`]); it shows nothing
-    /// until it is there, and nothing at all if it cannot get there, which
-    /// is logged.
+    /// Starts a tray on `bus` (normally [`Bus::Session`]).
+    ///
+    /// It shows nothing until it is there, and nothing at all if it cannot get
+    /// there, which is logged.
     ///
     /// # Errors
     ///
@@ -580,10 +581,12 @@ impl<State: 'static> Tray<State> {
         })
     }
 
-    /// Returns what the tray hears on `connection`: items announcing
-    /// changes, connections leaving and, hosting for another watcher, the
-    /// items it lists and then its items coming and going. The list is
-    /// read after subscribing, so no item registering in between is missed.
+    /// Returns what the tray hears on `connection`.
+    ///
+    /// Items announcing changes, connections leaving and, hosting for another
+    /// watcher, the items it lists and then its items coming and going. The
+    /// list is read after subscribing, so no item registering in between is
+    /// missed.
     async fn news(
         connection: &Connection,
         role: TrayRole,

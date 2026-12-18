@@ -84,8 +84,11 @@ impl Notification {
         }
     }
 
-    /// Sends the notification to the daemon on `bus`, in place of the one it
-    /// numbered `replaces` (0 for none), and returns its number for this one.
+    /// Sends the notification to the daemon on `bus`, and returns its number
+    /// for it.
+    ///
+    /// It takes the place of the one the daemon numbered `replaces`, 0 for
+    /// none.
     async fn deliver(&self, bus: &Bus, replaces: u32) -> zbus::Result<u32> {
         let connection = bus.builder().method_timeout(ANSWER_WAIT).build().await?;
         let server = zbus::Proxy::new(&connection, SERVER, SERVER_PATH, SERVER).await?;

@@ -26,9 +26,10 @@ pub struct Widget<Hit> {
     /// The state it is drawn in, when not its panel's: a focused window's
     /// entry among unfocused ones.
     pub state: Option<WidgetState>,
-    /// Whether it paints its element's background: not when it sits on its
-    /// parent's, so a gradient runs unbroken behind several widgets rather
-    /// than starting again in each.
+    /// Whether it paints its element's background.
+    ///
+    /// Not when it sits on its parent's, so a gradient runs unbroken behind
+    /// several widgets rather than starting again in each.
     pub has_background: bool,
     /// The icon shown left of its text, if any.
     pub icon: Option<WidgetIcon>,
@@ -223,9 +224,10 @@ pub enum SizePolicy {
     Fit,
     /// As long as the parent's cross axis: a square in a row.
     Square,
-    /// An equal share, with the other sharing siblings, of the room the
-    /// fixed, fitted and square ones leave, but no more than `max` pixels:
-    /// a window list's entries.
+    /// An equal share, with the other sharing siblings, of the room the fixed,
+    /// fitted and square ones leave, but no more than `max` pixels.
+    ///
+    /// A window list's entries.
     Share {
         /// The most room it takes.
         max: u32,

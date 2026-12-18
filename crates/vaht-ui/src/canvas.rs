@@ -213,8 +213,9 @@ impl<'pixmap> Canvas<'pixmap> {
         }
     }
 
-    /// Draws `label` on a key's cap in `rect`, the cap in `text`'s color:
-    /// bold, centered, dark letters on a light cap and light on a dark one.
+    /// Draws `label` on a key's cap in `rect`, the cap in `text`'s color.
+    ///
+    /// Bold, centered, dark letters on a light cap and light on a dark one.
     fn draw_keycap_label(
         &mut self,
         rect: Rect,
@@ -776,8 +777,9 @@ impl<'pixmap> Canvas<'pixmap> {
     }
 
     /// Draws `glyph` in `color`, centered in the largest square inside `rect`,
-    /// with the text `effect` of the style behind it: an outline round it, or
-    /// a shadow beside it.
+    /// with the text `effect` of the style behind it.
+    ///
+    /// An outline round it, or a shadow beside it.
     fn draw_glyph(&mut self, glyph: Glyph, color: Color, rect: Rect, effect: TextEffect) {
         let rect = self.physical(rect);
         let side = rect.width.min(rect.height);

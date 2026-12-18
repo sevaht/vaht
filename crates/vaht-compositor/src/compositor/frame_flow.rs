@@ -92,9 +92,10 @@ impl Compositor {
         waiting
     }
 
-    /// A frame showing nothing of the session went out: the locker hears
-    /// the session is locked, and its surfaces on the outputs `drawn` get
-    /// their frame callbacks.
+    /// A frame showing nothing of the session went out.
+    ///
+    /// The locker hears the session is locked, and its surfaces on the outputs
+    /// `drawn` get their frame callbacks.
     pub(super) fn confirm_session_lock(&mut self, drawn: &[Output], time: Duration) {
         if !self.session_lock.is_locked() {
             return;
@@ -109,9 +110,10 @@ impl Compositor {
         }
     }
 
-    /// Draws a frame, then tells the windows and layer surfaces in it that
-    /// they were shown; hidden windows get no frame callbacks, so they stop
-    /// drawing.
+    /// Draws a frame, then tells the windows and layer surfaces in it that they
+    /// were shown.
+    ///
+    /// Hidden windows get no frame callbacks, so they stop drawing.
     pub(crate) fn render(&mut self) {
         let started = Instant::now();
         // Timed frames due by the time this frame shows are let in first.
@@ -461,8 +463,10 @@ impl Compositor {
         }
     }
 
-    /// Follows how drawing the frame went: a failure is tried again soon,
-    /// and enough in a row take the GPU back; frames drawn again end a run.
+    /// Follows how drawing the frame went.
+    ///
+    /// A failure is tried again soon, and enough in a row take the GPU back;
+    /// frames drawn again end a run.
     pub(super) fn follow_render_result(&mut self, drawn: Result<(), RenderError>) {
         let Err(error) = drawn else {
             if self.render_failures.succeeded() {
@@ -509,10 +513,12 @@ impl Compositor {
         }
     }
 
-    /// Calls `then` once the GPU has reached `point`, without holding up
-    /// the compositor meanwhile: a capture drawn is not read, nor its
-    /// buffer given to a client, before. If the wait cannot be set up,
-    /// waits here instead: late is better than never.
+    /// Calls `then` once the GPU has reached `point`, without holding up the
+    /// compositor meanwhile.
+    ///
+    /// A capture drawn is not read, nor its buffer given to a client, before.
+    /// If the wait cannot be set up, waits here instead: late is better than
+    /// never.
     pub(crate) fn when_gpu_done(
         &mut self,
         name: &'static str,

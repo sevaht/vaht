@@ -17,8 +17,9 @@ const MOUSE_BUTTONS: [&str; 5] = ["Left", "Middle", "Right", "ScrollUp", "Scroll
 
 impl InitFile {
     /// Converts the toolbar tool `tool`, on line `line`, if it is a button,
-    /// adding its widget to `widgets` if it has one to show; returns false
-    /// for another tool, having done nothing.
+    /// adding its widget to `widgets` if it has one to show.
+    ///
+    /// Returns false for another tool, having done nothing.
     pub(super) fn convert_toolbar_button(
         &mut self,
         (tool, line): (&str, usize),
@@ -81,8 +82,9 @@ impl InitFile {
         true
     }
 
-    /// Returns `command`, on line `line`, as a button's click takes it: an
-    /// action, or a list of them; none, noted in `report`, if it cannot be.
+    /// Returns `command`, on line `line`, as a button's click takes it.
+    ///
+    /// An action, or a list of them; none, noted in `report`, if it cannot be.
     fn click_command(&self, command: &str, line: usize, report: &mut Report) -> Option<Value> {
         /// Returns whether `value` is actions alone.
         fn is_actions(value: &Value) -> bool {

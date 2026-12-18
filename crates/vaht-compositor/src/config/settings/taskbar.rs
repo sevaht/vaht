@@ -382,8 +382,9 @@ impl TaskbarWidget {
     ];
 
     /// Returns where the widget comes among the others in the order they are
-    /// listed in, the one they are usually in: a button of the user's own
-    /// first, where a menu button usually is.
+    /// listed in, the one they are usually in.
+    ///
+    /// A button of the user's own first, where a menu button usually is.
     fn rank(&self) -> usize {
         Self::NAMES
             .iter()
@@ -508,10 +509,11 @@ pub(crate) enum WindowListScope {
     OwnOutput,
 }
 
-/// How wide a window list's entries are: equal parts of the whole list
-/// (`"fill"`, Fluxbox's `Relative` alignment), or of it up to a length
-/// (`{ max = <length> }`: pixels, a percent of the output's width, or taskbar
-/// heights).
+/// How wide a window list's entries are.
+///
+/// Equal parts of the whole list (`"fill"`, Fluxbox's `Relative` alignment), or
+/// of it up to a length (`{ max = <length> }`: pixels, a percent of the
+/// output's width, or taskbar heights).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum EntryWidth {
     /// Equal parts of the whole list.
@@ -523,8 +525,9 @@ pub(crate) enum EntryWidth {
 
 impl EntryWidth {
     /// Returns the most an entry is wide, in pixels, on an output
-    /// `output_width` wide with taskbar rows `row_height` tall: no limit when
-    /// the entries fill the list.
+    /// `output_width` wide with taskbar rows `row_height` tall.
+    ///
+    /// No limit when the entries fill the list.
     pub(crate) fn max(self, output_width: i32, row_height: u32) -> u32 {
         match self {
             Self::Fill => u32::MAX,
@@ -633,8 +636,9 @@ impl RowLimit {
     const SUGGESTED_HEIGHTS: u32 = 6;
 
     /// Returns the narrowest an entry may be, in pixels, on an output
-    /// `output_width` wide with taskbar rows `row_height` tall; none when
-    /// the limit is a number of windows.
+    /// `output_width` wide with taskbar rows `row_height` tall.
+    ///
+    /// None when the limit is a number of windows.
     pub(crate) fn narrowest_entry(self, output_width: i32, row_height: u32) -> Option<u32> {
         match self {
             Self::Narrower(length) => Some(length.in_pixels(output_width, row_height)),

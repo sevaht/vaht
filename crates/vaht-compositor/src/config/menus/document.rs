@@ -226,9 +226,10 @@ impl MenusDocument {
         Ok(())
     }
 
-    /// Returns what goes above a table added: a file of comments alone has
-    /// them stay above it, and they are taken from the end of the file;
-    /// otherwise a blank line.
+    /// Returns what goes above a table added.
+    ///
+    /// A file of comments alone has them stay above it, and they are taken from
+    /// the end of the file; otherwise a blank line.
     fn take_header(&mut self) -> String {
         if self.0.as_table().is_empty() {
             let comments = self.0.trailing().as_str().unwrap_or_default().to_owned();

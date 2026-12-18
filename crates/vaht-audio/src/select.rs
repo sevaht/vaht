@@ -5,9 +5,11 @@ use regex::Regex;
 
 use crate::backend::Sink;
 
-/// Returns the rule `pattern` as a regular expression that must match at the
-/// start of a sink's name, as Python's `re.match` does and
-/// `av-output-switcher`'s profiles were written for.
+/// Returns the rule `pattern` as a regular expression anchored at a sink name's
+/// start.
+///
+/// It matches as Python's `re.match` does, which `av-output-switcher`'s
+/// profiles were written for.
 ///
 /// # Errors
 ///
@@ -54,9 +56,10 @@ pub fn candidates<'sinks>(sinks: &'sinks [Sink], rules: &[Regex]) -> Vec<&'sinks
     }
 }
 
-/// Returns the sink after the one called `current` among `candidates`,
-/// wrapping round; the first if `current` is not one of them; none if there
-/// are none.
+/// Returns the sink after the one called `current` among `candidates`, wrapping
+/// round.
+///
+/// The first if `current` is not one of them; none if there are none.
 #[must_use]
 pub fn next_after<'sinks>(candidates: &[&'sinks Sink], current: &str) -> Option<&'sinks Sink> {
     let after = candidates

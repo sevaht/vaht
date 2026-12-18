@@ -1,5 +1,7 @@
-//! The typefaces of vaht's own windows (the Global settings window and the dialogs):
-//! the ones its default style names, so every window vaht shows looks of a
+//! The typefaces of vaht's own windows (the Global settings window and the
+//! dialogs).
+//!
+//! The ones its default style names, so every window vaht shows looks of a
 //! piece. egui's own fonts stay behind them for any character they lack.
 
 use eframe::egui::{self, FontData, FontFamily, FontInsert, FontPriority, InsertFontFamily};

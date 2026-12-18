@@ -30,9 +30,10 @@ pub(crate) struct PopupView {
     pub(crate) rows: Vec<PopupRow>,
     /// The key that ends the mode.
     pub(crate) end_keys: Vec<String>,
-    /// What the end key does: "to finish", "to cancel" for a mode whose keys
-    /// end it themselves, or "turns them back on" for a mode that passes
-    /// every key on.
+    /// What the end key does.
+    ///
+    /// "to finish", "to cancel" for a mode whose keys end it themselves, or
+    /// "turns them back on" for a mode that passes every key on.
     pub(crate) end_phrase: String,
     /// A line under the rows, if the popup has one.
     pub(crate) note: Option<String>,

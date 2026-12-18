@@ -118,10 +118,11 @@ impl Layers {
         }
     }
 
-    /// Follows the outputs being set up again: lays out the layer surfaces
-    /// of each output on anew, for its size may have changed, which also
-    /// works out again the area they leave free; and closes those on outputs
-    /// no longer among `outputs`.
+    /// Follows the outputs being set up again.
+    ///
+    /// Lays out the layer surfaces of each output on anew, for its size may
+    /// have changed, which also works out again the area they leave free; and
+    /// closes those on outputs no longer among `outputs`.
     pub(crate) fn follow_outputs(&mut self, outputs: &Outputs) {
         self.close_off(outputs);
         for output in outputs.iter() {

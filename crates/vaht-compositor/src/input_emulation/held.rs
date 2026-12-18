@@ -1,6 +1,7 @@
-//! The keys and buttons an emulating program holds down, so they are let
-//! go when it stops: a program that quits with a key held must not leave
-//! it held.
+//! The keys and buttons an emulating program holds down, so they are let go
+//! when it stops.
+//!
+//! A program that quits with a key held must not leave it held.
 
 /// The keys and buttons held down, as evdev codes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -18,8 +18,10 @@ pub(crate) struct PanelTexture {
     id: Id,
     /// The pixels, once the panel has painted.
     image: Option<PanelImage>,
-    /// The size the pixels are drawn at, in logical pixels: a panel painted
-    /// at a larger scale has more pixels than that, and is drawn at its size.
+    /// The size the pixels are drawn at, in logical pixels.
+    ///
+    /// A panel painted at a larger scale has more pixels than that, and is
+    /// drawn at its size.
     logical_size: Size<i32, Logical>,
 }
 
@@ -120,8 +122,10 @@ impl PanelTexture {
     }
 
     /// Returns the item that draws `source` of the pixels (in pixels) at
-    /// `area`, known to the renderer as `id`: a region of pixels the frame
-    /// draws elsewhere too. None before the first upload.
+    /// `area`, known to the renderer as `id`.
+    ///
+    /// A region of pixels the frame draws elsewhere too. None before the first
+    /// upload.
     pub(crate) fn region_item(
         &self,
         area: Rectangle<i32, Logical>,

@@ -275,8 +275,9 @@ impl BindingsDocument {
         Ok(())
     }
 
-    /// Follows a key of `mode` that was removed (`to` is none) or renamed:
-    /// the label the popup has for it goes, or is for the new key.
+    /// Follows a key of `mode` that was removed (`to` is none) or renamed.
+    ///
+    /// The label the popup has for it goes, or is for the new key.
     fn move_label(&mut self, mode: &str, from: &str, to: Option<&str>) {
         let Some(labels) = self
             .table_mut(&["key_mode_popups", mode])

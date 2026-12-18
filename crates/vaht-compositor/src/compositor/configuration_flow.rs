@@ -79,8 +79,9 @@ impl Compositor {
         }
     }
 
-    /// Makes `changes` to the settings in place, all of them or none: they
-    /// are made, and run, only if the whole configuration stays valid with
+    /// Makes `changes` to the settings in place, all of them or none.
+    ///
+    /// They are made, and run, only if the whole configuration stays valid with
     /// them.
     ///
     /// # Errors
@@ -210,9 +211,10 @@ impl Compositor {
         self.load_overridden();
     }
 
-    /// Takes the look, wallpapers and interface settings of the output
-    /// profile in use, if it carries them, in place of the settings'; leaving
-    /// such a profile takes them away.
+    /// Takes the look, wallpapers and interface settings of the output profile
+    /// in use, if it carries them, in place of the settings'.
+    ///
+    /// Leaving such a profile takes them away.
     pub(crate) fn follow_profile_settings(&mut self) {
         let in_use = self.outputs.profile().and_then(|name| {
             let profile = self.config.outputs.profile(name)?;
@@ -315,9 +317,10 @@ impl Compositor {
         }
     }
 
-    /// Returns the configuration in `source`: all of it that is valid, the
-    /// built-in version of each file that is not; and the banner naming what
-    /// was left out.
+    /// Returns the configuration in `source`.
+    ///
+    /// All of it that is valid, the built-in version of each file that is not;
+    /// and the banner naming what was left out.
     pub(crate) fn first_config(source: &ConfigSource) -> (Config, ConfigBanner) {
         let started = Instant::now();
         let loaded = Config::load_lenient(source.directory(), &InPlaceChanges::default(), None);

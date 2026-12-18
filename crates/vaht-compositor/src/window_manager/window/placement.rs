@@ -132,9 +132,10 @@ impl Placement {
         }
     }
 
-    /// Returns the area the window covers when placed so, given its
-    /// `current` area, the output's `usable` area and its `whole` area; a
-    /// floating window keeps `current`.
+    /// Returns the area the window covers when placed so, given its `current`
+    /// area, the output's `usable` area and its `whole` area.
+    ///
+    /// A floating window keeps `current`.
     pub(crate) fn area(&self, current: Area, usable: Area, whole: Area) -> Area {
         match self {
             Self::Floating => current,
@@ -319,8 +320,10 @@ impl Placement {
 pub(crate) enum SnapStep {
     /// Places the window so.
     Place(Placement),
-    /// Places the window so on the next output the arrow points to, if
-    /// there is one: it was already at the edge of its output that way.
+    /// Places the window so on the next output the arrow points to, if there is
+    /// one.
+    ///
+    /// It was already at the edge of its output that way.
     Onward(Placement),
     /// Minimizes it.
     Minimize,

@@ -1,6 +1,7 @@
-//! Issues 1 and 6, through vaht running Xwayland: what calloop and Smithay's
-//! window manager log when Xwayland is torn down, and when windows come and go
-//! quickly.
+//! Issues 1 and 6, through vaht running Xwayland.
+//!
+//! What calloop and Smithay's window manager log when Xwayland is torn down,
+//! and when windows come and go quickly.
 
 use std::path::Path;
 

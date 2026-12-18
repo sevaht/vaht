@@ -491,15 +491,17 @@ impl<'de> serde::Deserialize<'de> for MenuEntry {
     }
 }
 
-/// What an item that runs a program is looked up by when it names no icon:
-/// the names to try, best first, for the program's icon.
+/// What an item that runs a program is looked up by when it names no icon.
+///
+/// The names to try, best first, for the program's icon.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct InferredIcon(Vec<String>);
 
 impl InferredIcon {
-    /// Returns what `command` is looked up by, if it runs a program: `exec`
-    /// the program of its command line, `focus-or-exec` the application id,
-    /// then that program, and what opens one of vaht's own windows that
+    /// Returns what `command` is looked up by, if it runs a program.
+    ///
+    /// `exec` the program of its command line, `focus-or-exec` the application
+    /// id, then that program, and what opens one of vaht's own windows that
     /// window's app id (`settings`, `output-settings` and the run, command and
     /// title dialogs).
     pub(crate) fn of(command: &Command) -> Option<Self> {
@@ -697,13 +699,15 @@ pub(crate) enum MenuGenerator {
     /// the style.
     Styles,
     /// The options the style in use declares, a submenu of each listing its
-    /// choices with the one in effect checked: choosing one makes it the
-    /// choice.
+    /// choices with the one in effect checked.
+    ///
+    /// Choosing one makes it the choice.
     StyleOptions,
-    /// The settings a person sets once to suit themselves, whatever the
-    /// style: the titlebar's buttons, the handle, opacity, what the taskbar
-    /// shows and where, menu icons, the snap picker and blur. Each is a
-    /// checkbox or a choice, and choosing one leaves the menus open.
+    /// The settings a person sets once to suit themselves, whatever the style.
+    ///
+    /// The titlebar's buttons, the handle, opacity, what the taskbar shows and
+    /// where, menu icons, the snap picker and blur. Each is a checkbox or a
+    /// choice, and choosing one leaves the menus open.
     Interface,
     /// The output profiles, the one applied checked: choosing one
     /// applies it.

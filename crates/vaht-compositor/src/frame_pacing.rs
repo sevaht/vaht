@@ -53,9 +53,10 @@ pub(crate) struct FramePacing {
 }
 
 impl FramePacing {
-    /// Arranges for [`Compositor::follow_timed_frames`] to look again for
-    /// timed frames, once what is being dispatched is done: a commit of a
-    /// surface with a commit timer may have added one.
+    /// Arranges for [`Compositor::follow_timed_frames`] to look again for timed
+    /// frames, once what is being dispatched is done.
+    ///
+    /// A commit of a surface with a commit timer may have added one.
     pub(crate) fn check_soon(
         &mut self,
         handle: &LoopHandle<'static, Compositor>,
@@ -92,9 +93,10 @@ impl FramePacing {
         });
     }
 
-    /// Lifts the fifo barrier of each surface in the trees of `roots` that
-    /// a refresh of `output` releases; returns the clients whose frames
-    /// may now go on, once each.
+    /// Lifts the fifo barrier of each surface in the trees of `roots` that a
+    /// refresh of `output` releases.
+    ///
+    /// Returns the clients whose frames may now go on, once each.
     pub(crate) fn output_refreshed(roots: &[WlSurface], output: &Output) -> Vec<Client> {
         let mut released = Vec::new();
         for root in roots {
@@ -118,9 +120,10 @@ impl FramePacing {
         released
     }
 
-    /// Lets through each frame in the trees of `roots` due to show by
-    /// `target` (monotonic time); returns the clients whose frames may
-    /// now go on, once each.
+    /// Lets through each frame in the trees of `roots` due to show by `target`
+    /// (monotonic time).
+    ///
+    /// Returns the clients whose frames may now go on, once each.
     pub(crate) fn release_due(roots: &[WlSurface], target: Duration) -> Vec<Client> {
         let mut released = Vec::new();
         for root in roots {

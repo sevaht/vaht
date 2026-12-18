@@ -96,8 +96,9 @@ pub(crate) struct BlurElement {
 
 impl BlurElement {
     /// Returns the blur beneath `surface`, whose top left corner is at
-    /// `origin`, drawn at `scale`, if its program asks for one, as `blur`
-    /// says; none when blur is off.
+    /// `origin`, drawn at `scale`, if its program asks for one, as `blur` says.
+    ///
+    /// None when blur is off.
     pub(crate) fn beneath(
         surface: &WlSurface,
         origin: Point<i32, Physical>,

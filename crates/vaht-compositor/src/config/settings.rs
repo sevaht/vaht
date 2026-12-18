@@ -55,14 +55,16 @@ pub(crate) struct Settings {
     /// The style: `styles/<name>.toml`; `default` when absent.
     #[schemars(extend("x-vaht-names" = "styles"))]
     pub(crate) style: Option<String>,
-    /// The choice made of each option the style declares (02 §10.5), by
-    /// option, such as `{ scheme = "blue" }`; an option left out has its
-    /// default choice.
+    /// The choice made of each option the style declares (02 §10.5), by option,
+    /// such as `{ scheme = "blue" }`.
+    ///
+    /// An option left out has its default choice.
     pub(crate) style_options: BTreeMap<String, String>,
-    /// What vaht's own windows (egui's) are colored by: the style shown
-    /// where the window is (`match_style`, the default), egui's own `dark`
-    /// or `light` as `[session] color_scheme` says (`match_system`), one of
-    /// the two whatever it says, or a palette of the default style
+    /// What vaht's own windows (egui's) are colored by.
+    ///
+    /// The style shown where the window is (`match_style`, the default), egui's
+    /// own `dark` or `light` as `[session] color_scheme` says (`match_system`),
+    /// one of the two whatever it says, or a palette of the default style
     /// (`palette:crimson`).
     pub(crate) dialog_colors: Option<DialogColors>,
     /// The workspaces with a style and options of their own, by number:
@@ -267,9 +269,10 @@ pub(crate) struct WindowSettings {
     focused_alpha: u8,
     /// How opaque an unfocused window is, 0 to 255.
     unfocused_alpha: u8,
-    /// Whether a window resized by hand takes each size as the pointer
-    /// moves; otherwise an outline shows the size, which the window takes
-    /// when the drag ends.
+    /// Whether a window resized by hand takes each size as the pointer moves.
+    ///
+    /// Otherwise an outline shows the size, which the window takes when the
+    /// drag ends.
     pub(crate) opaque_resize: bool,
     /// What the frame shows.
     pub(crate) frame: FrameSettings,
@@ -643,9 +646,10 @@ pub(crate) struct ScreenshotSettings {
 pub(crate) struct XwaylandSettings {
     /// Whether vaht starts Xwayland, so X11 programs run; read at start.
     pub(crate) enabled: bool,
-    /// The X resources file loaded into Xwayland when it starts, as xrdb
-    /// does in an X session: `~/.Xresources` unless this names another, or
-    /// is `false` for none.
+    /// The X resources file loaded into Xwayland when it starts, as xrdb does
+    /// in an X session.
+    ///
+    /// `~/.Xresources` unless this names another, or is `false` for none.
     pub(crate) resources: XResources,
     /// Which X programs may move the pointer and press keys through XTest.
     pub(crate) input_emulation: InputEmulationSettings,
@@ -755,9 +759,10 @@ impl JsonSchema for XResources {
     }
 }
 
-/// Returns the file `path` a setting names: `~/` read as the home
-/// directory, and a relative path taken from `config_directory`; none for
-/// `~/` with no home.
+/// Returns the file `path` a setting names.
+///
+/// `~/` read as the home directory, and a relative path taken from
+/// `config_directory`; none for `~/` with no home.
 pub(super) fn file_path(path: &str, config_directory: &Path) -> Option<PathBuf> {
     match path.strip_prefix("~/") {
         Some(rest) => Some(PathBuf::from(std::env::var_os("HOME")?).join(rest)),

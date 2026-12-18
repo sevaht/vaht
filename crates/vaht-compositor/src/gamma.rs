@@ -32,9 +32,10 @@ pub(crate) struct GammaRamps {
 }
 
 impl GammaRamps {
-    /// Reads three ramps of `size` values each from `source`: red, green,
-    /// then blue, each value 16 bits in native byte order, as the protocol
-    /// lays them out.
+    /// Reads three ramps of `size` values each from `source`.
+    ///
+    /// Red, green, then blue, each value 16 bits in native byte order, as the
+    /// protocol lays them out.
     ///
     /// # Errors
     ///
@@ -100,8 +101,9 @@ impl GammaControls {
     }
 
     /// Follows `control`, just made for `output`, whose ramps have `size`
-    /// values (none where the gamma cannot change): it controls the output
-    /// unless another does, and fails otherwise.
+    /// values (none where the gamma cannot change).
+    ///
+    /// It controls the output unless another does, and fails otherwise.
     pub(crate) fn add(&mut self, control: ZwlrGammaControlV1, output: Output, size: Option<u32>) {
         let is_taken = self.controls.iter().any(|(_, of, _)| *of == output);
         match size {

@@ -1,6 +1,7 @@
-//! What changing a wallpaper writes: the edits of `settings.toml` for each
-//! change the window offers, which are also made to wallpapers a profile not
-//! in use is to carry ([`apply`]).
+//! What changing a wallpaper writes.
+//!
+//! The edits of `settings.toml` for each change the window offers, which are
+//! also made to wallpapers a profile not in use is to carry ([`apply`]).
 //!
 //! A wallpaper of a [`Scope`] is the table at [`Scope::wallpaper_key`]: every
 //! output's is `[wallpaper]` itself. Each is complete, so giving one of its own

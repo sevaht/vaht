@@ -1,5 +1,7 @@
-//! One setting changed, by its key and value: how it is written in a command,
-//! which file's table it is made in, and what it changes.
+//! One setting changed, by its key and value.
+//!
+//! How it is written in a command, which file's table it is made in, and what
+//! it changes.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -33,8 +35,10 @@ impl<'config> Unsaid<'config> {
     }
 
     /// Returns whether `said`, at `key` of `table`, is what the style named
-    /// there has for it unsaid: a choice of a style option that is its
-    /// default, or a table of such choices.
+    /// there has for it unsaid.
+    ///
+    /// A choice of a style option that is its default, or a table of such
+    /// choices.
     fn is_style_default(&self, key: &[String], table: &toml::Table, said: &toml::Value) -> bool {
         const OPTIONS: &str = "style_options";
         let (look, option) = match key {
@@ -121,10 +125,11 @@ impl SettingChange {
         vaht_ipc::interface::is_interface(&self.key)
     }
 
-    /// Returns the changes that make the settings say `interface` and
-    /// nothing else of the interface settings: each it says set, every other
-    /// put back to its default, and the `interface` table its narrower
-    /// scopes', or none.
+    /// Returns the changes that make the settings say `interface` and nothing
+    /// else of the interface settings.
+    ///
+    /// Each it says set, every other put back to its default, and the
+    /// `interface` table its narrower scopes', or none.
     pub(crate) fn of_whole_interface(interface: &InterfaceSettings) -> Vec<Self> {
         /// The table of the narrower scopes' interface settings.
         const SCOPED: InterfaceKey = &[vaht_ipc::interface::SCOPED_TABLE];
@@ -311,10 +316,11 @@ impl SettingChange {
         )
     }
 
-    /// Returns whether the change puts its key back to what `table` says
-    /// there, or, where `table` says nothing, leaves it unsaid or puts it
-    /// to what `unsaid` has for it. Taking out a style option that says the
-    /// style's own default changes nothing either.
+    /// Returns whether the change puts its key back to what the file says.
+    ///
+    /// That is what `table` says there; where it says nothing, leaving the key
+    /// unsaid or setting it to what `unsaid` has for it. Taking out a style
+    /// option that says the style's own default changes nothing either.
     pub(super) fn is_back_to(&self, table: &toml::Table, unsaid: Unsaid<'_>) -> bool {
         let value = self.value();
         match self.read_from(table) {

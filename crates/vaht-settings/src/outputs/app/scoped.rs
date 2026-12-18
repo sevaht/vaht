@@ -1,6 +1,7 @@
-//! What the Style, Wallpaper and Interface tabs show around their two
-//! columns: where a change goes, the workspace they are for, and every
-//! other scope with a choice of its own, to go to.
+//! What the Style, Wallpaper and Interface tabs show around their two columns.
+//!
+//! Where a change goes, the workspace they are for, and every other scope with
+//! a choice of its own, to go to.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
@@ -189,11 +190,12 @@ impl<L: Link> OutputsApp<L> {
         });
     }
 
-    /// Draws the head of the column for `scope`, whose state is `state`: its
-    /// name, the "Own" check box labeled `own_label` (or what the Default is
-    /// for), and which it shows without its own. Every column's head has the
-    /// same rows, of the same height, so the columns' controls line up.
-    /// Returns whether it is to have its own, when that is changed.
+    /// Draws the head of the column for `scope`, whose state is `state`.
+    ///
+    /// Its name, the "Own" check box labeled `own_label` (or what the Default
+    /// is for), and which it shows without its own. Every column's head has the
+    /// same rows, of the same height, so the columns' controls line up. Returns
+    /// whether it is to have its own, when that is changed.
     pub(super) fn column_head(
         ui: &mut Ui,
         scope: &Scope,

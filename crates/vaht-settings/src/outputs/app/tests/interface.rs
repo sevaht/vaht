@@ -1,6 +1,8 @@
-//! The Interface tab: each interface setting's control for the Default and
-//! the selected output, where a change goes, and what the Profile tab says
-//! a profile carries.
+//! Tests of the Interface tab.
+//!
+//! They cover each interface setting's control for the Default and the selected
+//! output, where a change goes, and what the Profile tab says a profile
+//! carries.
 
 use egui::accesskit::Role;
 use vaht_ipc::InterfaceSettings;

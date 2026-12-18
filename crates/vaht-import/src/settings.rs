@@ -641,9 +641,11 @@ impl InitFile {
         );
     }
 
-    /// Whether titlebars show the window's icon: Fluxbox shows it when
-    /// tabs are in the titlebar (`tabs.intitlebar`) and tabs show icons
-    /// (`tabs.usePixmap`), as both are by default. Tabs themselves are gone.
+    /// Whether titlebars show the window's icon.
+    ///
+    /// Fluxbox shows it when tabs are in the titlebar (`tabs.intitlebar`) and
+    /// tabs show icons (`tabs.usePixmap`), as both are by default. Tabs
+    /// themselves are gone.
     fn convert_titlebar_icon(&mut self) {
         let is_on =
             |value: Option<&str>| value.is_none_or(|value| value.eq_ignore_ascii_case("true"));

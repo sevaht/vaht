@@ -62,9 +62,10 @@ impl<'text> AppsFile<'text> {
         ("ignoresizehints", "ignore_size_hints"),
     ];
 
-    /// Fluxbox's settings (lowercase) whose value is a name vaht writes in
-    /// its own words: the rule key, and how the value translates (none for
-    /// one vaht lacks).
+    /// Fluxbox's settings (lowercase) whose value is a name vaht writes in its
+    /// own words.
+    ///
+    /// The rule key, and how the value translates (none for one vaht lacks).
     #[expect(
         clippy::type_complexity,
         reason = "a table of names, keys and translations reads best inline"

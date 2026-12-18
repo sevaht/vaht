@@ -1,6 +1,7 @@
-//! Which events vaht records, changed while it runs (`vaht
-//! log-filter`): the filter lives with the logging, which the compositor
-//! reaches through [`LogFilterControl`], since logging is set up first.
+//! Which events vaht records, changed while it runs (`vaht log-filter`).
+//!
+//! The filter lives with the logging, which the compositor reaches through
+//! [`LogFilterControl`], since logging is set up first.
 
 use std::fmt;
 use std::sync::Arc;

@@ -98,7 +98,9 @@ impl KeyChain {
     }
 
     /// Switches to the key mode `switch`, or back to `[keys]` if it is the
-    /// default or `bindings` have no such mode; any chain is given up.
+    /// default or `bindings` have no such mode.
+    ///
+    /// Any chain is given up.
     pub(crate) fn switch_mode(&mut self, switch: &KeyModeSwitch, bindings: &Bindings) {
         self.give_up();
         if switch.is_default() || !bindings.has_key_mode(&switch.name) {

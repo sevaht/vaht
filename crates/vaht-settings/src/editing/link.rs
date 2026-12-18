@@ -1,5 +1,6 @@
-//! The threads behind a window's line to vaht, so that it never waits: one
-//! makes the requests in order, one hears the events, and a request whose
+//! The threads behind a window's line to vaht, so that it never waits.
+//!
+//! One makes the requests in order, one hears the events, and a request whose
 //! reply waits for the user has a thread of its own.
 
 use std::sync::{Arc, mpsc};
@@ -94,8 +95,9 @@ impl<C: Send + 'static, U: Send + 'static> Threads<C, U> {
     }
 
     /// Makes `request`, whose reply waits for the user, on a connection and
-    /// thread of its own, and has `told` make an update of it; `unstarted`
-    /// is sent if there is no thread to be had.
+    /// thread of its own, and has `told` make an update of it.
+    ///
+    /// `unstarted` is sent if there is no thread to be had.
     pub(crate) fn wait_for(
         &self,
         request: Request,

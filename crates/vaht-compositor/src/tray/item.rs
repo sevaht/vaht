@@ -185,8 +185,9 @@ fn largest_picture(pictures: Pictures) -> Option<Icon> {
 }
 
 /// Returns a tooltip's text, as an item sends the tooltip (an icon name,
-/// pictures, a title and a description): its title, and its description
-/// below, if it has either.
+/// pictures, a title and a description).
+///
+/// Its title, and its description below, if it has either.
 fn tooltip_text(tooltip: (String, Pictures, String, String)) -> Option<String> {
     let (_, _, title, description) = tooltip;
     let text = [title, description]

@@ -270,9 +270,11 @@ impl XwaylandServer {
             .map_or_else(Vec::new, IconTracker::follow_changes)
     }
 
-    /// Loads the X resources `resources` (an `.Xresources` file's text)
-    /// into the server on `display`: the root window's `RESOURCE_MANAGER`,
-    /// which X programs read their settings from, as xrdb sets it.
+    /// Loads the X resources `resources` (an `.Xresources` file's text) into
+    /// the server on `display`.
+    ///
+    /// The root window's `RESOURCE_MANAGER`, which X programs read their
+    /// settings from, as xrdb sets it.
     ///
     /// # Errors
     ///
@@ -419,10 +421,11 @@ impl XWaylandShellHandler for Compositor {
     }
 }
 
-/// An X program grabbing the keyboard (`XGrabKeyboard`, as games and
-/// virtual machines do), which Xwayland passes on: honored for the window
-/// with the keyboard, until vaht moves focus. vaht's bindings still see
-/// each key first.
+/// An X program grabbing the keyboard (`XGrabKeyboard`, as games and virtual
+/// machines do), which Xwayland passes on.
+///
+/// Honored for the window with the keyboard, until vaht moves focus. vaht's
+/// bindings still see each key first.
 impl XWaylandKeyboardGrabHandler for Compositor {
     fn keyboard_focus_for_xsurface(&self, surface: &WlSurface) -> Option<FocusTarget> {
         self.x11_keyboard_grab_target(surface)
