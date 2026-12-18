@@ -57,8 +57,8 @@ enum Pending {
     Imported {
         /// The top menu's name.
         top: String,
-        /// Whether `root-menu` is then to be asked to open it.
-        is_root: bool,
+        /// What `root-menu` is then asked to open, if anything.
+        reopening: Option<Reopening>,
     },
 }
 
@@ -261,7 +261,7 @@ impl<L: Link> MenusApp<L> {
                 });
             }
             Some(Pending::Closed) => self.editing = None,
-            Some(Pending::Imported { top, is_root }) => self.after_import(top, is_root),
+            Some(Pending::Imported { top, reopening }) => self.after_import(&top, reopening),
             None => {}
         }
     }

@@ -24,6 +24,28 @@ enum Known {
     },
 }
 
+/// What is known of a style's options when they are wanted.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Wanted<'lists> {
+    /// Nothing yet, and vaht is to be asked now: the first time.
+    ToAsk,
+    /// Nothing yet: vaht was asked.
+    Asked,
+    /// The options shown.
+    Shown(&'lists OptionList),
+}
+
+impl<'lists> Wanted<'lists> {
+    /// Returns the options shown, if vaht has said.
+    #[must_use]
+    pub const fn options(self) -> Option<&'lists OptionList> {
+        match self {
+            Self::ToAsk | Self::Asked => None,
+            Self::Shown(options) => Some(options),
+        }
+    }
+}
+
 /// The options of each style asked about, by the style's name.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StyleOptionLists {
@@ -32,17 +54,18 @@ pub struct StyleOptionLists {
 }
 
 impl StyleOptionLists {
-    /// Returns the options shown for `style`; none until vaht says. Returns
-    /// whether vaht is to be asked: the first time `style` is wanted.
-    pub fn wanted(&mut self, style: &str) -> (Option<&OptionList>, bool) {
+    /// Returns what is known of `style`'s options, noting it as asked about
+    /// the first time.
+    pub fn wanted(&mut self, style: &str) -> Wanted<'_> {
         let is_new = !self.by_style.contains_key(style);
         let known = self
             .by_style
             .entry(style.to_owned())
             .or_insert(Known::Asked);
         match known {
-            Known::Asked => (None, is_new),
-            Known::Read { shown, .. } => (Some(shown), false),
+            Known::Asked if is_new => Wanted::ToAsk,
+            Known::Asked => Wanted::Asked,
+            Known::Read { shown, .. } => Wanted::Shown(shown),
         }
     }
 
@@ -117,13 +140,13 @@ mod tests {
     #[test]
     fn a_style_is_asked_about_once_and_its_first_options_are_shown() {
         let mut lists = StyleOptionLists::default();
-        assert_eq!(lists.wanted("dark"), (None, true));
-        assert_eq!(lists.wanted("dark"), (None, false), "asked already");
+        assert_eq!(lists.wanted("dark"), Wanted::ToAsk);
+        assert_eq!(lists.wanted("dark"), Wanted::Asked, "asked already");
         assert_eq!(lists.to_read_again(), Vec::<String>::new(), "not yet read");
         lists.read("dark".to_owned(), Ok(vec![option("size")]));
         assert_eq!(
             lists.wanted("dark"),
-            (Some(&Ok(vec![option("size")])), false)
+            Wanted::Shown(&Ok(vec![option("size")]))
         );
         assert_eq!(lists.to_read_again(), ["dark"]);
     }
@@ -137,14 +160,14 @@ mod tests {
         lists.read("dark".to_owned(), Ok(vec![option("size"), option("gap")]));
         assert!(lists.has_newer("dark"));
         assert_eq!(
-            lists.wanted("dark").0,
+            lists.wanted("dark").options(),
             Some(&Ok(vec![option("size")])),
             "still"
         );
         lists.show_newer("dark");
         assert!(!lists.has_newer("dark"));
         assert_eq!(
-            lists.wanted("dark").0,
+            lists.wanted("dark").options(),
             Some(&Ok(vec![option("size"), option("gap")]))
         );
         lists.read("dark".to_owned(), Err("gone".to_owned()));

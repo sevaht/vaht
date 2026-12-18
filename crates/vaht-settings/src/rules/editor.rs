@@ -72,22 +72,32 @@ fn is_entered(ui: &Ui, field: &Response) -> bool {
     field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))
 }
 
-/// Draws a one-line field on `text`, `width` wide, named `label`; returns
-/// its response and whether Enter was pressed in it.
-fn line(ui: &mut Ui, label: &str, text: &mut String, width: f32) -> (Response, bool) {
+/// Draws a one-line field on `text`, `width` wide, named `label`.
+fn line(ui: &mut Ui, label: &str, text: &mut String, width: f32) -> Response {
     let label = ui.label(label);
-    let field = ui
-        .add(egui::TextEdit::singleline(text).desired_width(width))
-        .labelled_by(label.id);
-    let entered = is_entered(ui, &field);
-    (field, entered)
+    ui.add(egui::TextEdit::singleline(text).desired_width(width))
+        .labelled_by(label.id)
 }
 
-/// Draws a drop-down named `label` of `words`, choosing into `current`.
-fn choice(ui: &mut Ui, id: (&str, &str), label: egui::Id, current: &mut String, words: &[&str]) {
+/// Draws a one-line field as [`line()`] does; returns whether Enter was
+/// pressed in it.
+fn entered_line(ui: &mut Ui, label: &str, text: &mut String, width: f32) -> bool {
+    let field = line(ui, label, text, width);
+    is_entered(ui, &field)
+}
+
+/// Draws a drop-down named `label` of `words`, choosing into `current`;
+/// `salt` tells its state apart from another's.
+fn choice(
+    ui: &mut Ui,
+    salt: impl egui::AsIdSalt,
+    label: egui::Id,
+    current: &mut String,
+    words: &[&str],
+) {
     ListItems::drop_down(
         ui,
-        egui::ComboBox::from_id_salt(id).selected_text(current.as_str()),
+        egui::ComboBox::from_id_salt(salt).selected_text(current.as_str()),
         |ui, items| {
             for word in words {
                 items.value(ui, current, (*word).to_owned(), *word);
@@ -114,8 +124,8 @@ fn matcher(
     .enumerate()
     {
         ui.horizontal(|ui| {
-            let (field, entered) = line(ui, name, &mut text.text, TEXT_WIDTH);
-            is_entered |= entered;
+            let field = line(ui, name, &mut text.text, TEXT_WIDTH);
+            is_entered |= self::is_entered(ui, &field);
             if at == 0 {
                 crate::keyboard::start_at(ui, &field, what);
             }
@@ -125,9 +135,9 @@ fn matcher(
     open_windows(ui, fields, windows, picking);
     picked_title(ui, fields, picking);
     ui.horizontal(|ui| {
-        let (field, entered) = line(ui, "Workspace:", &mut fields.workspace, NUMBER_WIDTH * 2.0);
+        let field = line(ui, "Workspace:", &mut fields.workspace, NUMBER_WIDTH * 2.0);
+        is_entered |= self::is_entered(ui, &field);
         field.on_hover_text("A number, or `current`; empty for any");
-        is_entered |= entered;
     });
     ui.horizontal_wrapped(|ui| {
         for ((key, name, _), state) in MatcherFields::STATES.iter().zip(&mut fields.states) {
@@ -254,15 +264,15 @@ fn value(ui: &mut Ui, spec: &KeySpec, field: &mut Field, named: egui::Id) -> boo
         Field::Placement { way, cell } => {
             choice(ui, ("way", spec.key), named, way, &Field::PLACEMENTS);
             if way == Field::TILE {
-                let (response, in_cell) = line(ui, "x y width height:", cell, NUMBER_WIDTH * 3.0);
+                let response = line(ui, "x y width height:", cell, NUMBER_WIDTH * 3.0);
+                entered = is_entered(ui, &response);
                 response.on_hover_text("In thousandths of the screen");
-                entered = in_cell;
             }
         }
         Field::Position { anchor, x, y } => {
             choice(ui, ("anchor", spec.key), named, anchor, &Field::ANCHORS);
-            entered = line(ui, "x:", x, NUMBER_WIDTH).1;
-            entered |= line(ui, "y:", y, NUMBER_WIDTH).1;
+            entered = entered_line(ui, "x:", x, NUMBER_WIDTH);
+            entered |= entered_line(ui, "y:", y, NUMBER_WIDTH);
         }
         Field::Pair(first, second) => {
             let (one, other) = if spec.kind == FieldKind::Alpha {
@@ -270,8 +280,8 @@ fn value(ui: &mut Ui, spec: &KeySpec, field: &mut Field, named: egui::Id) -> boo
             } else {
                 ("width:", "height:")
             };
-            entered = line(ui, one, first, NUMBER_WIDTH).1;
-            entered |= line(ui, other, second, NUMBER_WIDTH).1;
+            entered = entered_line(ui, one, first, NUMBER_WIDTH);
+            entered |= entered_line(ui, other, second, NUMBER_WIDTH);
         }
     }
     entered

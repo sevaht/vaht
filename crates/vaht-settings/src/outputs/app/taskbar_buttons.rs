@@ -55,6 +55,29 @@ pub(super) struct ButtonEditing {
 }
 
 impl ButtonEditing {
+    /// Draws Apply, Cancel and the button labeled `removal` that removes or
+    /// puts back the button, if it can be.
+    fn buttons(&self, ui: &mut Ui, removal: Option<&str>) -> Option<Asked> {
+        let mut asked = None;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(!self.is_sent, egui::Button::new("Apply"))
+                .clicked()
+            {
+                asked = Some(Asked::Apply);
+            }
+            if ui.button("Cancel").clicked() {
+                asked = Some(Asked::Cancel);
+            }
+            if let Some(label) = removal
+                && ui.button(label).clicked()
+            {
+                asked = Some(Asked::Remove);
+            }
+        });
+        asked
+    }
+
     /// Returns an editing of `draft`.
     fn new(draft: ButtonDraft) -> Self {
         let fields = draft
@@ -166,8 +189,8 @@ impl<L: Link> OutputsApp<L> {
                 .selected(is_chosen)
                 .frame_when_inactive(true);
             if ui.add(row).clicked() {
-                let is_shown = widgets.contains(&ButtonDraft::widget_of(name));
-                let mut draft = ButtonDraft::of(name, value, is_shown);
+                let mut draft = ButtonDraft::of(name, value);
+                draft.is_shown = widgets.contains(&ButtonDraft::widget_of(name));
                 draft.is_built_in = self.built_in_buttons.contains_key(name);
                 opened = Some(draft);
             }
@@ -247,11 +270,18 @@ impl<L: Link> OutputsApp<L> {
                     Self::menu_picker(ui, click.key, &mut click.command, &menus);
                 });
         }
-        let is_changed = draft
-            .original
-            .as_ref()
-            .is_some_and(|name| self.built_in_buttons.get(name) != self.buttons.get(name));
-        let asked = Self::button_buttons(ui, editing, is_changed);
+        // One vaht describes is put back, and only once it is changed; any
+        // other is removed.
+        let removal = if draft.is_built_in {
+            let is_changed = draft
+                .original
+                .as_ref()
+                .is_some_and(|name| self.built_in_buttons.get(name) != self.buttons.get(name));
+            is_changed.then_some("Put back how vaht has it")
+        } else {
+            draft.original.is_some().then_some("Remove button")
+        };
+        let asked = editing.buttons(ui, removal);
         if let Some(problem) = &editing.problem {
             ui.colored_label(ui.visuals().error_fg_color, problem);
         }
@@ -301,35 +331,6 @@ impl<L: Link> OutputsApp<L> {
                     ),
             })
             .collect()
-    }
-
-    /// Draws Apply, Cancel and, for a button there is, Remove.
-    fn button_buttons(ui: &mut Ui, editing: &ButtonEditing, is_changed: bool) -> Option<Asked> {
-        let mut asked = None;
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!editing.is_sent, egui::Button::new("Apply"))
-                .clicked()
-            {
-                asked = Some(Asked::Apply);
-            }
-            if ui.button("Cancel").clicked() {
-                asked = Some(Asked::Cancel);
-            }
-            // One vaht describes is put back, and only once it is changed;
-            // any other is removed.
-            let label = if editing.draft.is_built_in {
-                is_changed.then_some("Put back how vaht has it")
-            } else {
-                editing.draft.original.is_some().then_some("Remove button")
-            };
-            if let Some(label) = label
-                && ui.button(label).clicked()
-            {
-                asked = Some(Asked::Remove);
-            }
-        });
-        asked
     }
 
     /// Does what `asked` asks of the button being edited.

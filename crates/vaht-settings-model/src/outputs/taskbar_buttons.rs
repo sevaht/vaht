@@ -129,9 +129,9 @@ impl Default for ButtonDraft {
 
 impl ButtonDraft {
     /// Returns the draft of the button `name`, which the settings say as
-    /// `value`; `is_shown` is whether the widgets list it.
+    /// `value`, as one the widgets do not list.
     #[must_use]
-    pub fn of(name: &str, value: &Value, is_shown: bool) -> Self {
+    pub fn of(name: &str, value: &Value) -> Self {
         let text = |key: &str| {
             value
                 .get(key)
@@ -144,7 +144,6 @@ impl ButtonDraft {
             name: name.to_owned(),
             label: text("label"),
             icon: text("icon"),
-            is_shown,
             ..Self::default()
         };
         if let Some(clicks) = value.get("clicks").and_then(Value::as_object) {
@@ -396,7 +395,7 @@ mod tests {
 
     #[test]
     fn a_button_reads_into_fields_and_back() {
-        let draft = ButtonDraft::of("menu", &menu_button(), false);
+        let draft = ButtonDraft::of("menu", &menu_button());
         assert_eq!(draft.label, "Menu");
         assert_eq!(draft.value(), Ok(menu_button()));
     }
@@ -429,7 +428,8 @@ mod tests {
 
     #[test]
     fn a_renamed_button_is_unset_under_the_old_name_and_listed_under_the_new() {
-        let mut draft = ButtonDraft::of("menu", &menu_button(), true);
+        let mut draft = ButtonDraft::of("menu", &menu_button());
+        draft.is_shown = true;
         draft.name = "start".to_owned();
         let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
         let listed = ["button:menu", "clock"].map(str::to_owned).to_vec();
@@ -444,7 +444,8 @@ mod tests {
 
     #[test]
     fn the_button_vaht_describes_keeps_its_name_and_is_put_back_by_one_unset() {
-        let mut draft = ButtonDraft::of("menu", &menu_button(), true);
+        let mut draft = ButtonDraft::of("menu", &menu_button());
+        draft.is_shown = true;
         draft.is_built_in = true;
         draft.name = "start".to_owned();
         let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
@@ -460,7 +461,8 @@ mod tests {
 
     #[test]
     fn a_button_left_as_it_is_changes_no_widgets() {
-        let draft = ButtonDraft::of("menu", &menu_button(), true);
+        let mut draft = ButtonDraft::of("menu", &menu_button());
+        draft.is_shown = true;
         let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
         let listed = ["button:menu", "clock"].map(str::to_owned).to_vec();
         assert_eq!(

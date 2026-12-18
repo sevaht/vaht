@@ -18,16 +18,24 @@ const ON_ENTRY_SHOWN_FOR: Duration = Duration::from_secs(3);
 const SHORTCUTS_ON_SHOWN_FOR: Duration = Duration::from_millis(1500);
 
 impl Compositor {
-    /// Makes the popup follow the key mode that is on: shown for a mode
-    /// that has it on while it lasts, shown a moment for one that has it on
-    /// entry, and gone when none is on. `is_forced` draws it again if the
-    /// mode is the one it follows, as when the bindings were read again.
-    pub(crate) fn sync_key_mode_popup(&mut self, is_forced: bool) {
+    /// Makes the popup follow the key mode that is on, if another is on than
+    /// it follows: shown for a mode that has it on while it lasts, shown a
+    /// moment for one that has it on entry, and gone when none is on.
+    pub(crate) fn sync_key_mode_popup(&mut self) {
+        let is_same =
+            self.input.key_mode().map(|switch| &switch.name) == self.key_mode_popup.mode.as_ref();
+        if !is_same {
+            self.redraw_key_mode_popup();
+        }
+    }
+
+    /// Makes the popup follow the key mode that is on, as
+    /// [`Compositor::sync_key_mode_popup`] does, even if it is the one it
+    /// follows: what it says may have changed, as when the bindings were
+    /// read again.
+    pub(crate) fn redraw_key_mode_popup(&mut self) {
         let switch = self.input.key_mode().cloned();
         let name = switch.as_ref().map(|switch| switch.name.clone());
-        if name == self.key_mode_popup.mode && !is_forced {
-            return;
-        }
         let was_on_entry = self
             .key_mode_popup
             .mode

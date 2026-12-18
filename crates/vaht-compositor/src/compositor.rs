@@ -2122,7 +2122,7 @@ impl Compositor {
             Action::Taskbar(action) => self.run_taskbar_action(action),
             Action::KeyMode(switch) => {
                 self.input.switch_key_mode(switch, &self.config.bindings);
-                self.sync_key_mode_popup(false);
+                self.sync_key_mode_popup();
             }
         }
     }

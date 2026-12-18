@@ -23,7 +23,7 @@ use crate::config::{
     Settings, SmithayTransform, StyleFile, WindowToggle, complete, schema,
 };
 use crate::execution::ExecutionContext;
-use crate::log_filter::LogFilterHandle;
+use crate::log_filter::FilterChange;
 use crate::outputs::Outputs;
 use crate::xwayland::XwaylandServer;
 
@@ -447,13 +447,9 @@ impl Compositor {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             Request::Diagnostics {} => self.diagnostics(),
-            Request::Brightness {} => self.ipc_event(EventKind::Brightness, peer).into_reply(),
-            Request::BackgroundWork {} => {
-                self.ipc_event(EventKind::BackgroundWork, peer).into_reply()
-            }
-            Request::DialogAppearance {} => self
-                .ipc_event(EventKind::DialogAppearance, peer)
-                .into_reply(),
+            Request::Brightness {} => self.list_reply(EventKind::Brightness, peer),
+            Request::BackgroundWork {} => self.list_reply(EventKind::BackgroundWork, peer),
+            Request::DialogAppearance {} => self.list_reply(EventKind::DialogAppearance, peer),
             Request::WallpaperPreviews {} => self.wallpaper_previews(),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
@@ -491,11 +487,14 @@ impl Compositor {
             Request::Complete { line } => Reply::Completions {
                 names: complete(&line, &self.known_names()),
             },
-            Request::Windows {} => self.ipc_event(EventKind::Windows, peer).into_reply(),
-            Request::Workspaces {} => self.ipc_event(EventKind::Workspaces, peer).into_reply(),
-            Request::Outputs {} => self.ipc_event(EventKind::Outputs, peer).into_reply(),
+            Request::Windows {} => self.list_reply(EventKind::Windows, peer),
+            Request::Workspaces {} => self.list_reply(EventKind::Workspaces, peer),
+            Request::Outputs {} => self.list_reply(EventKind::Outputs, peer),
             Request::LogFilter { directives, reset } => {
-                self.change_log_filter(directives.as_deref(), reset)
+                FilterChange::asked(directives.as_deref(), reset).map_or_else(
+                    |message| Reply::Error { message },
+                    |change| self.change_log_filter(change),
+                )
             }
             Request::StallRender { milliseconds } => self.stall_render(milliseconds),
             Request::ConfigFiles {} => self.config_files(),
@@ -580,6 +579,12 @@ impl Compositor {
         }
     }
 
+    /// Returns the reply asking for the list `kind` gets now; `peer` as
+    /// [`Compositor::ipc_event`] takes it.
+    fn list_reply(&self, kind: EventKind, peer: Option<nix::unistd::Pid>) -> Reply {
+        self.ipc_event(kind, peer).into_reply()
+    }
+
     /// Sends each list some client subscribed to, to those whose copy is
     /// out of date.
     pub(crate) fn publish_ipc_events(&mut self) {
@@ -619,19 +624,17 @@ impl Compositor {
             .collect()
     }
 
-    /// Changes the log filter as `directives` and `reset` ask, and returns
-    /// the filter now in effect.
-    fn change_log_filter(&self, directives: Option<&str>, reset: bool) -> Reply {
+    /// Makes `change` to the log filter, and returns the filter now in
+    /// effect.
+    fn change_log_filter(&self, change: FilterChange<'_>) -> Reply {
         let Some(filter) = &self.log_filter else {
             return Reply::Error {
                 message: "this vaht has no log filter to change".to_owned(),
             };
         };
-        match LogFilterHandle::change_asked(directives, reset)
-            .and_then(|change| filter.change(change))
-        {
+        match filter.change(change) {
             Ok(now) => {
-                if reset || directives.is_some() {
+                if change != FilterChange::Keep {
                     tracing::info!(directives = now, "log filter changed");
                 }
                 Reply::LogFilter { directives: now }

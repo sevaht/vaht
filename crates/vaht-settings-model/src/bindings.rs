@@ -240,7 +240,7 @@ pub fn heading(table: &BindingTable) -> String {
     match table {
         BindingTable::Keys => "Keys".to_owned(),
         BindingTable::KeyMode(mode) => format!("Key mode: {mode}"),
-        BindingTable::Mouse(context) => explanation(*context).0.to_owned(),
+        BindingTable::Mouse(context) => mouse_context_title(*context).to_owned(),
         BindingTable::Switches => "Switches".to_owned(),
         BindingTable::Modifiers => "Modifiers".to_owned(),
     }
@@ -278,28 +278,37 @@ fn switch_name(trigger: &str) -> &str {
         })
 }
 
-/// Returns what a mouse context is called and where it applies.
+/// Returns what a mouse context is called.
 #[must_use]
-pub const fn explanation(context: MouseContext) -> (&'static str, &'static str) {
+pub const fn mouse_context_title(context: MouseContext) -> &'static str {
     match context {
-        MouseContext::Desktop => ("Desktop", "Where there is no window."),
-        MouseContext::Titlebar => (
-            "Titlebar",
-            "A window's titlebar, apart from its buttons, with the lines around it.",
-        ),
-        MouseContext::Window => (
-            "Window",
-            "Anywhere on a window, frame included; normally with a modifier.",
-        ),
-        MouseContext::Border => ("Border", "A window's lines below its titlebar."),
-        MouseContext::Taskbar => ("Taskbar", "The taskbar."),
-        MouseContext::WindowListEntry => (
-            "Window list entry",
-            "A window's entry in the taskbar's list.",
-        ),
-        MouseContext::Handle => ("Handle", "The strip along a window's bottom."),
-        MouseContext::GripLeft => ("Left grip", "The left end of a window's handle."),
-        MouseContext::GripRight => ("Right grip", "The right end of a window's handle."),
+        MouseContext::Desktop => "Desktop",
+        MouseContext::Titlebar => "Titlebar",
+        MouseContext::Window => "Window",
+        MouseContext::Border => "Border",
+        MouseContext::Taskbar => "Taskbar",
+        MouseContext::WindowListEntry => "Window list entry",
+        MouseContext::Handle => "Handle",
+        MouseContext::GripLeft => "Left grip",
+        MouseContext::GripRight => "Right grip",
+    }
+}
+
+/// Returns where a mouse context applies, as a sentence.
+#[must_use]
+pub const fn mouse_context_place(context: MouseContext) -> &'static str {
+    match context {
+        MouseContext::Desktop => "Where there is no window.",
+        MouseContext::Titlebar => {
+            "A window's titlebar, apart from its buttons, with the lines around it."
+        }
+        MouseContext::Window => "Anywhere on a window, frame included; normally with a modifier.",
+        MouseContext::Border => "A window's lines below its titlebar.",
+        MouseContext::Taskbar => "The taskbar.",
+        MouseContext::WindowListEntry => "A window's entry in the taskbar's list.",
+        MouseContext::Handle => "The strip along a window's bottom.",
+        MouseContext::GripLeft => "The left end of a window's handle.",
+        MouseContext::GripRight => "The right end of a window's handle.",
     }
 }
 

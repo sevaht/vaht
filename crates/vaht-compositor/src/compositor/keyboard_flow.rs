@@ -92,7 +92,7 @@ impl Compositor {
         if let Some(command) = self.input.take_tapped() {
             self.run_key_binding(keycode, command);
         }
-        self.sync_key_mode_popup(false);
+        self.sync_key_mode_popup();
     }
 
     /// Decides whether a key event is vaht's: a bound press, or the release

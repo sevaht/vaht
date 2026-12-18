@@ -40,6 +40,23 @@ pub(crate) enum FilterChange<'directives> {
     Reset,
 }
 
+impl<'directives> FilterChange<'directives> {
+    /// Makes the change a request asks for: `directives` to set, or `reset`,
+    /// or neither to only read the filter.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not: both were asked.
+    pub(crate) fn asked(directives: Option<&'directives str>, reset: bool) -> Result<Self, String> {
+        match (directives, reset) {
+            (Some(_), true) => Err("give a filter or reset, not both".to_owned()),
+            (Some(directives), false) => Ok(Self::Set(directives)),
+            (None, true) => Ok(Self::Reset),
+            (None, false) => Ok(Self::Keep),
+        }
+    }
+}
+
 impl LogFilterHandle {
     /// Returns a handle on `control`.
     pub fn new(control: impl LogFilterControl + 'static) -> Self {
@@ -58,24 +75,6 @@ impl LogFilterHandle {
             FilterChange::Reset => self.0.reset()?,
         }
         Ok(self.0.directives())
-    }
-
-    /// Makes the change a request asks for: `directives` to set, or `reset`,
-    /// or neither to only read the filter.
-    ///
-    /// # Errors
-    ///
-    /// Returns why not: both were asked.
-    pub(crate) fn change_asked(
-        directives: Option<&str>,
-        reset: bool,
-    ) -> Result<FilterChange<'_>, String> {
-        match (directives, reset) {
-            (Some(_), true) => Err("give a filter or reset, not both".to_owned()),
-            (Some(directives), false) => Ok(FilterChange::Set(directives)),
-            (None, true) => Ok(FilterChange::Reset),
-            (None, false) => Ok(FilterChange::Keep),
-        }
     }
 }
 
@@ -135,7 +134,7 @@ mod tests {
             handle.change(FilterChange::Set("bad")),
             Err("not a filter".to_owned())
         );
-        assert!(LogFilterHandle::change_asked(Some("debug"), true).is_err());
+        assert!(FilterChange::asked(Some("debug"), true).is_err());
         assert_eq!(
             handle.change(FilterChange::Keep),
             Ok("info".to_owned()),

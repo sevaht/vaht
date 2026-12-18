@@ -264,24 +264,26 @@ impl<L: Link> MenusApp<L> {
                         items: menu.items.clone(),
                     })
                     .collect();
+                let reopening = importing.is_root.then(|| super::Reopening {
+                    action: MenuAction::Root,
+                    menu: preview.top.clone(),
+                });
                 let then = Pending::Imported {
                     top: preview.top,
-                    is_root: importing.is_root,
+                    reopening,
                 };
                 self.send(edits, then);
             }
         }
     }
 
-    /// Has `root-menu` ask whether to open `top`, once the menus are added.
-    pub(super) fn after_import(&mut self, top: String, is_root: bool) {
+    /// Opens the editor on `top` once the menus are added, and asks about
+    /// `reopening` if there is one.
+    pub(super) fn after_import(&mut self, top: &str, reopening: Option<super::Reopening>) {
         self.import = None;
-        self.editing = self.model.draft(&top).map(super::Editing::new);
-        if is_root {
-            self.reopening = Some(super::Reopening {
-                action: MenuAction::Root,
-                menu: top,
-            });
+        self.editing = self.model.draft(top).map(super::Editing::new);
+        if reopening.is_some() {
+            self.reopening = reopening;
         }
     }
 }

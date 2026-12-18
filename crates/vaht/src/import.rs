@@ -59,91 +59,94 @@ pub struct MenuImportAsk<'ask> {
     pub is_preview: bool,
 }
 
-/// Adds the Fluxbox menu file `ask` names to the running vaht's menus, or
-/// prints what would be added.
-#[must_use]
-pub fn fluxbox_menu(ask: &MenuImportAsk<'_>) -> ExitCode {
-    match add_fluxbox_menu(ask) {
-        Ok(text) => {
-            terminal::print(&text);
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            terminal::report_error(&error);
-            ExitCode::FAILURE
+impl MenuImportAsk<'_> {
+    /// Adds the Fluxbox menu file this names to the running vaht's menus, or
+    /// prints what would be added.
+    #[must_use]
+    pub fn run(&self) -> ExitCode {
+        match self.add() {
+            Ok(text) => {
+                terminal::print(&text);
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                terminal::report_error(&error);
+                ExitCode::FAILURE
+            }
         }
     }
-}
 
-/// Converts the menu file and, unless previewing, adds its menus in one
-/// edit; returns what to print.
-fn add_fluxbox_menu(ask: &MenuImportAsk<'_>) -> anyhow::Result<String> {
-    use anyhow::Context as _;
-    use vaht_ipc::{Client, MenuEdit, Reply, Request};
+    /// Converts the menu file and, unless previewing, adds its menus in one
+    /// edit; returns what to print.
+    fn add(&self) -> anyhow::Result<String> {
+        use anyhow::Context as _;
+        use vaht_ipc::{Client, MenuEdit, Reply, Request};
 
-    let file = ask.file.map_or_else(
-        || {
-            vaht_import::default_menu_file(
-                &ask.from
-                    .map_or_else(default_fluxbox_directory, Path::to_path_buf),
-            )
-        },
-        Path::to_path_buf,
-    );
-    let mut client = Client::connect_from_environment().context("vaht cannot be reached")?;
-    let reply = client
-        .request(&Request::MenusRead {})
-        .context("asking for the menus")?;
-    let Reply::Menus {
-        menus, built_in, ..
-    } = reply
-    else {
-        anyhow::bail!("vaht did not say what its menus are");
-    };
-    let taken: Vec<String> = menus
-        .iter()
-        .chain(&built_in)
-        .map(|menu| menu.menu.clone())
-        .collect();
-    let import = vaht_import::convert_menu_file(&file, ask.name, &taken)?;
-    if ask.is_preview {
-        return Ok(format!("{}\n", serde_json::to_string(&import)?));
-    }
-    let edits = import
-        .menus
-        .iter()
-        .map(|menu| MenuEdit::Set {
-            menu: menu.menu.clone(),
-            title: menu.title.clone(),
-            items: menu.items.clone(),
-        })
-        .collect();
-    let reply = client
-        .request(&Request::MenusEdit { edits })
-        .context("vaht refused the menus")?;
-    let Reply::Done {} = reply else {
-        anyhow::bail!("vaht did not say the menus were added");
-    };
-    let mut output = format!(
-        "Added {} from {}; the top menu is `{}`.\nOpen it with `custom-menu {}`, or make the \
+        let file = self.file.map_or_else(
+            || {
+                vaht_import::default_menu_file(
+                    &self
+                        .from
+                        .map_or_else(default_fluxbox_directory, Path::to_path_buf),
+                )
+            },
+            Path::to_path_buf,
+        );
+        let mut client = Client::connect_from_environment().context("vaht cannot be reached")?;
+        let reply = client
+            .request(&Request::MenusRead {})
+            .context("asking for the menus")?;
+        let Reply::Menus {
+            menus, built_in, ..
+        } = reply
+        else {
+            anyhow::bail!("vaht did not say what its menus are");
+        };
+        let taken: Vec<String> = menus
+            .iter()
+            .chain(&built_in)
+            .map(|menu| menu.menu.clone())
+            .collect();
+        let import = vaht_import::convert_menu_file(&file, self.name, &taken)?;
+        if self.is_preview {
+            return Ok(format!("{}\n", serde_json::to_string(&import)?));
+        }
+        let edits = import
+            .menus
+            .iter()
+            .map(|menu| MenuEdit::Set {
+                menu: menu.menu.clone(),
+                title: menu.title.clone(),
+                items: menu.items.clone(),
+            })
+            .collect();
+        let reply = client
+            .request(&Request::MenusEdit { edits })
+            .context("vaht refused the menus")?;
+        let Reply::Done {} = reply else {
+            anyhow::bail!("vaht did not say the menus were added");
+        };
+        let mut output = format!(
+            "Added {} from {}; the top menu is `{}`.\nOpen it with `custom-menu {}`, or make the \
          root menu open it: vaht menus opens root {}\nThey wait to be saved: vaht config save\n",
-        match import.menus.len() {
-            1 => "1 menu".to_owned(),
-            count => format!("{count} menus"),
-        },
-        import.file,
-        import.top,
-        import.top,
-        import.top,
-    );
-    if !import.notes.is_empty() {
-        write!(output, "\nNot converted ({}):\n", import.notes.len())
-            .expect("writing to a String cannot fail");
-        for note in &import.notes {
-            writeln!(output, "{note}").expect("writing to a String cannot fail");
+            match import.menus.len() {
+                1 => "1 menu".to_owned(),
+                count => format!("{count} menus"),
+            },
+            import.file,
+            import.top,
+            import.top,
+            import.top,
+        );
+        if !import.notes.is_empty() {
+            write!(output, "\nNot converted ({}):\n", import.notes.len())
+                .expect("writing to a String cannot fail");
+            for note in &import.notes {
+                writeln!(output, "{note}").expect("writing to a String cannot fail");
+            }
         }
+        Ok(output)
     }
-    Ok(output)
 }
 
 /// What happened to one style.
@@ -250,9 +253,13 @@ pub fn fluxbox_styles(
     } else {
         options.notes
     };
-    let mut taken = HashSet::new();
+    let mut writer = StyleWriter {
+        to,
+        options: StyleImportOptions { notes, ..options },
+        taken: HashSet::new(),
+    };
     for style in &converted {
-        outcomes.push(write_one(style, to, (options.overwrite, notes), &mut taken));
+        outcomes.push(writer.write(style));
     }
     let written = outcomes
         .iter()
@@ -297,58 +304,66 @@ pub fn fluxbox_styles(
     }
 }
 
-/// Writes the converted `converted` style, printing what happened.
-fn write_one(
-    converted: &vaht_import::ConvertedStyle,
-    to: &Path,
-    (overwrite, notes_shown): (Overwrite, NoteDetail),
-    taken: &mut HashSet<String>,
-) -> Outcome {
-    if !taken.insert(converted.name().to_owned()) {
-        terminal::report_error(&anyhow::anyhow!(
-            "{}: its name, {}, is taken by another style of this run; convert them separately \
-             or into other directories",
-            converted.source().display(),
-            converted.name()
-        ));
-        return Outcome::Failed;
-    }
-    match converted.write(to, overwrite) {
-        Ok(written) => {
-            let notes = converted.report().notes().len();
-            let mut output = format!("Wrote {}", written.display());
-            if converted.variants() > 1 {
-                write!(
-                    output,
-                    " ({} variants folded into options)",
-                    converted.variants()
-                )
-                .expect("writing to a String cannot fail");
-            }
-            if notes > 0 {
-                write!(output, " ({notes} lines not converted)")
-                    .expect("writing to a String cannot fail");
-            }
-            output.push('\n');
-            if notes_shown == NoteDetail::All && notes > 0 {
-                write!(output, "\n{}\n", converted.report())
-                    .expect("writing to a String cannot fail");
-            }
-            terminal::print(&output);
-            Outcome::Written(notes)
-        }
-        Err(ImportError::Exists(existing)) => {
+/// Writes one run's converted styles into a directory.
+struct StyleWriter<'run> {
+    /// The directory.
+    to: &'run Path,
+    /// What is done with a style that exists, and how much is said.
+    options: StyleImportOptions,
+    /// The names written so far, which another style of the run may not
+    /// take.
+    taken: HashSet<String>,
+}
+
+impl StyleWriter<'_> {
+    /// Writes the converted `converted` style, printing what happened.
+    fn write(&mut self, converted: &vaht_import::ConvertedStyle) -> Outcome {
+        if !self.taken.insert(converted.name().to_owned()) {
             terminal::report_error(&anyhow::anyhow!(
-                "{} exists; pass --force to replace it",
-                existing.display()
+                "{}: its name, {}, is taken by another style of this run; convert them separately \
+                 or into other directories",
+                converted.source().display(),
+                converted.name()
             ));
-            Outcome::Left
+            return Outcome::Failed;
         }
-        Err(error) => {
-            terminal::report_error(
-                &anyhow::Error::new(error).context(converted.source().display().to_string()),
-            );
-            Outcome::Failed
+        match converted.write(self.to, self.options.overwrite) {
+            Ok(written) => {
+                let notes = converted.report().notes().len();
+                let mut output = format!("Wrote {}", written.display());
+                if converted.variants() > 1 {
+                    write!(
+                        output,
+                        " ({} variants folded into options)",
+                        converted.variants()
+                    )
+                    .expect("writing to a String cannot fail");
+                }
+                if notes > 0 {
+                    write!(output, " ({notes} lines not converted)")
+                        .expect("writing to a String cannot fail");
+                }
+                output.push('\n');
+                if self.options.notes == NoteDetail::All && notes > 0 {
+                    write!(output, "\n{}\n", converted.report())
+                        .expect("writing to a String cannot fail");
+                }
+                terminal::print(&output);
+                Outcome::Written(notes)
+            }
+            Err(ImportError::Exists(existing)) => {
+                terminal::report_error(&anyhow::anyhow!(
+                    "{} exists; pass --force to replace it",
+                    existing.display()
+                ));
+                Outcome::Left
+            }
+            Err(error) => {
+                terminal::report_error(
+                    &anyhow::Error::new(error).context(converted.source().display().to_string()),
+                );
+                Outcome::Failed
+            }
         }
     }
 }

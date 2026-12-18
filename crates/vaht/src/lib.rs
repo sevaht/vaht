@@ -14,6 +14,7 @@ pub mod home;
 pub mod import;
 pub mod logging;
 pub mod message;
+pub mod readable;
 pub mod terminal;
 
 pub use arguments::{

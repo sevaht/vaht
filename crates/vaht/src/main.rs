@@ -80,12 +80,13 @@ fn main() -> ExitCode {
                     preview,
                 },
         }) => {
-            return vaht::import::fluxbox_menu(&vaht::import::MenuImportAsk {
+            return vaht::import::MenuImportAsk {
                 file: file.as_deref(),
                 from: from.as_deref(),
                 name,
                 is_preview: *preview,
-            });
+            }
+            .run();
         }
         Some(Subcommand::Import {
             source:

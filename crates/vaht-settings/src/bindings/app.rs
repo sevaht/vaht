@@ -4,7 +4,7 @@
 use eframe::egui::{self, Ui};
 use vaht_ipc::{BindingEdit, BindingTable, KeyModePopup, PopupShow};
 use vaht_settings_model::bindings::{
-    BindingDraft, BindingsModel, Group, Tab, explanation, heading,
+    BindingDraft, BindingsModel, Group, Tab, heading, mouse_context_place,
 };
 
 use super::editor::{Asked, Editor};
@@ -290,7 +290,7 @@ impl<L: Link> BindingsApp<L> {
                 Self::popup_fields(ui, mode, &self.model.popup(mode), &mut edits);
             }
             if let BindingTable::Mouse(context) = group.table {
-                ui.weak(explanation(*context).1);
+                ui.weak(mouse_context_place(*context));
             }
             if *group.table == BindingTable::Switches {
                 ui.weak("What a laptop's lid and a convertible's tablet mode do.");

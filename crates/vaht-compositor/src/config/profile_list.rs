@@ -9,7 +9,7 @@
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
 use vaht_ipc::{ProfileFields, ProfileOutput};
 
-use super::{OutputMatcher, WrittenLayout, given_layout, lines, matcher};
+use super::{OutputMatcher, WrittenLayout, lines, matcher};
 
 /// The profiles of one `outputs.toml` document.
 #[derive(Debug)]
@@ -177,7 +177,7 @@ impl<'document> ProfileList<'document> {
     /// # Errors
     ///
     /// Returns an error if there is no such profile, or the layout cannot be
-    /// written ([`given_layout`]).
+    /// written ([`WrittenLayout::given`]).
     pub(crate) fn set_layout(
         &mut self,
         name: &str,
@@ -202,7 +202,7 @@ impl<'document> ProfileList<'document> {
             outputs: &outputs,
             primary: &primary,
         };
-        let given = given_layout(written, layout)?;
+        let given = written.given(layout)?;
         table.insert("outputs", toml_edit::value(given.outputs));
         if let Some(primary) = given.primary {
             table.insert("primary", toml_edit::value(primary));

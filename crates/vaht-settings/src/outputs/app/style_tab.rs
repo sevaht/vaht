@@ -9,6 +9,7 @@ use vaht_ipc::{ConfigEdit, DialogColors, Look, LookChoice, Scope, Scoped, StyleO
 use vaht_settings_model::outputs::Part;
 use vaht_settings_model::outputs::look_changes::{self, LookChange};
 use vaht_settings_model::outputs::scoped::{self, ColumnState, ScopeColumns};
+use vaht_settings_model::outputs::style_option_lists::Wanted;
 
 use super::OutputsApp;
 use super::scoped::COLUMNS_SPACE;
@@ -128,8 +129,10 @@ impl<L: Link> OutputsApp<L> {
     /// colored by; none until vaht says, which it is asked to the first time.
     fn palette_names(&mut self) -> Vec<String> {
         let style = LookChoice::DEFAULT_STYLE;
-        let (options, is_to_ask) = self.style_options.wanted(style);
-        let names = options
+        let wanted = self.style_options.wanted(style);
+        let is_to_ask = wanted == Wanted::ToAsk;
+        let names = wanted
+            .options()
             .and_then(|known| known.as_ref().ok())
             .and_then(|options| options.iter().find(|option| option.name == "palette"))
             .map(|option| option.choices.clone())
@@ -196,8 +199,9 @@ impl<L: Link> OutputsApp<L> {
     /// none until vaht says, which it is asked to the first time.
     fn options_of(&mut self, shown: &LookChoice) -> Option<Result<Vec<StyleOptionChoice>, String>> {
         let style = Self::style_name(shown);
-        let (options, is_to_ask) = self.style_options.wanted(&style);
-        let options = options.map(|known| {
+        let wanted = self.style_options.wanted(&style);
+        let is_to_ask = wanted == Wanted::ToAsk;
+        let options = wanted.options().map(|known| {
             known
                 .as_ref()
                 .map(|options| look_changes::as_chosen(options, shown))
