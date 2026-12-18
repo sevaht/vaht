@@ -17,6 +17,7 @@ use crate::Compositor;
 use crate::config::PopupView;
 use crate::event_source::Timer;
 use crate::scene::{Outline, PanelTexture, SceneItem};
+use crate::typesetting::Typesetting;
 
 /// How far above the bottom of the output the popup's bottom is.
 const RISE: i32 = 120;
@@ -412,7 +413,10 @@ impl ModePopup {
         &mut self,
         view: &PopupView,
         bounds: Rectangle<i32, Logical>,
-        (style, typesetter): (&Style, &mut Typesetter),
+        Typesetting {
+            look: style,
+            typesetter,
+        }: Typesetting<'_, Style>,
     ) {
         let item = style.element_style(StyleElement::MenuItem, WidgetState::Focused);
         let frame = style.element_style(StyleElement::MenuFrame, WidgetState::Focused);

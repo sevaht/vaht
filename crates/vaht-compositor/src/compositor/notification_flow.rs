@@ -8,6 +8,7 @@ use crate::config::Ambiguity;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::log_fields;
 use crate::notifications::{Notification, NotificationKind};
+use crate::typesetting::Typesetting;
 
 /// How long vaht's own drawing of a notification stays, when nothing says: long
 /// enough to read a path.
@@ -74,7 +75,7 @@ impl Compositor {
         self.level_indicator.announce(
             notification.line(),
             (notification.bounds, shown_for),
-            (self.config.looks.style(look), &mut self.typesetter),
+            Typesetting::new(self.config.looks.style(look), &mut self.typesetter),
             EventLoopHandles::new(&self.loop_handle, &self.ledger),
         );
         self.schedule_render();

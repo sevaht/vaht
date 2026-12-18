@@ -9,6 +9,7 @@ use crate::Compositor;
 use crate::config::{KeyChord, KeyLookup, KeyModeSwitch, PopupView};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
+use crate::typesetting::Typesetting;
 
 /// How long a popup that shows on entry stays.
 const ON_ENTRY_SHOWN_FOR: Duration = Duration::from_secs(3);
@@ -103,7 +104,7 @@ impl Compositor {
         let style = self.config.looks.style(look);
         self.typesetter.set_scale(self.outputs.scale_over(bounds));
         self.key_mode_popup
-            .draw(view, bounds, (style, &mut self.typesetter));
+            .draw(view, bounds, Typesetting::new(style, &mut self.typesetter));
         self.key_mode_popup.hide_timer = None;
         if let Some(shown_for) = shown_for {
             let handles = EventLoopHandles::new(&self.loop_handle, &self.ledger);

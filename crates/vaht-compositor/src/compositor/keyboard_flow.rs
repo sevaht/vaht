@@ -26,6 +26,7 @@ use crate::layers::LayerMaps;
 use crate::locked_screens::LockedInput;
 use crate::menu::MenuKey;
 use crate::toplevels::Toplevel;
+use crate::typesetting::Typesetting;
 
 impl Compositor {
     /// Makes `keymap` the seat's keymap, or vaht's own for `None`, if it is
@@ -77,7 +78,7 @@ impl Compositor {
             Some(Some(KeyPress::EndPicking)) => self.end_window_picking(None),
             Some(Some(KeyPress::Menu(key))) => {
                 let snapshot = self.menus.snapshot();
-                let style = (&self.config.looks, &mut self.typesetter);
+                let style = Typesetting::new(&self.config.looks, &mut self.typesetter);
                 let chosen = self.menus.key(key, style);
                 self.finish_menu_choice(chosen, snapshot);
             }

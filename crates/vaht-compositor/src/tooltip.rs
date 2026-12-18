@@ -11,14 +11,13 @@
 use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Rectangle, Scale};
-use vaht_ui::{
-    Panel, PanelContent, SizePolicy, Style, StyleElement, Typesetter, Widget, WidgetState,
-};
+use vaht_ui::{Panel, PanelContent, SizePolicy, Style, StyleElement, Widget, WidgetState};
 
 use crate::Compositor;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
 use crate::scene::{Outline, PanelTexture, SceneItem};
+use crate::typesetting::Typesetting;
 use crate::window_manager::Area;
 
 /// The tooltip: what it is to say, and whether it shows.
@@ -121,7 +120,7 @@ impl Tooltip {
         text: String,
         anchor: Point<i32, Logical>,
         bounds: Area,
-        style: (&Style, &mut Typesetter),
+        style: Typesetting<'_, Style>,
     ) {
         self.wanted = Some(text);
         self.show(anchor, bounds, style);
@@ -140,13 +139,16 @@ impl Tooltip {
         &mut self,
         pointer: Point<i32, Logical>,
         bounds: Area,
-        style: (&Style, &mut Typesetter),
+        style: Typesetting<'_, Style>,
     ) {
         self.timer = None;
         let Some(text) = &self.wanted else {
             return;
         };
-        let (style, typesetter) = style;
+        let Typesetting {
+            look: style,
+            typesetter,
+        } = style;
         let tooltip = style.element_style(StyleElement::Tooltip, WidgetState::Focused);
         let line_height = typesetter.line_height(&tooltip.text.font);
         let lines: Vec<String> = text.lines().map(str::to_owned).collect();

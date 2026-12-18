@@ -90,6 +90,7 @@ mod toplevel_management;
 mod toplevels;
 mod touch;
 mod tray;
+mod typesetting;
 mod wall_clock;
 mod window_manager;
 mod window_picking;

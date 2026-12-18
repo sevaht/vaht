@@ -17,9 +17,11 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::{ExecutionContext, Press};
 use crate::grab::WindowGrab;
 use crate::input::{AfterClick, ButtonPress, Claim, PressOutcome};
+use crate::menu::AfterChoice;
 use crate::protocols::NOTIFICATION_NAMESPACE;
 use crate::scene::{PointerTarget, WindowTarget};
 use crate::taskbar::TaskbarHit;
+use crate::typesetting::Typesetting;
 use crate::window_manager::{FramePart, WindowId};
 use crate::{input, pointer_lock};
 
@@ -257,11 +259,15 @@ impl Compositor {
                     // The middle button, or Shift, chooses without closing the
                     // menus, so a style or theme can be tried and another
                     // after it.
-                    let keep_open =
-                        button == button_codes::MIDDLE || self.held_modifiers().has_shift();
+                    let after =
+                        if button == button_codes::MIDDLE || self.held_modifiers().has_shift() {
+                            AfterChoice::StayOpen
+                        } else {
+                            AfterChoice::Close
+                        };
                     let snapshot = self.menus.snapshot();
-                    let style = (&self.config.looks, &mut self.typesetter);
-                    let chosen = self.menus.release(location, style, keep_open);
+                    let style = Typesetting::new(&self.config.looks, &mut self.typesetter);
+                    let chosen = self.menus.release(location, style, after);
                     self.finish_menu_choice(chosen, snapshot);
                 }
                 // Opened after the menus above took this release, or it would

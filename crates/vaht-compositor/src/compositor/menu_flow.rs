@@ -19,6 +19,7 @@ use crate::menu::{
 };
 use crate::taskbar::UserButton;
 use crate::tray::TrayMenu;
+use crate::typesetting::Typesetting;
 use crate::window_manager::WindowId;
 
 impl Compositor {
@@ -64,7 +65,7 @@ impl Compositor {
             self.menus.restore(
                 &levels,
                 &connector_to_first,
-                (&self.config.looks, &mut self.typesetter),
+                Typesetting::new(&self.config.looks, &mut self.typesetter),
             );
         }
         self.schedule_render();
@@ -129,7 +130,7 @@ impl Compositor {
             model,
             at,
             output,
-            (&self.config.looks, &mut self.typesetter),
+            Typesetting::new(&self.config.looks, &mut self.typesetter),
         );
         self.menus.mark_opened_by(request.clone(), window);
         self.menu_button.clone_from(&self.clicked_button);
@@ -182,8 +183,11 @@ impl Compositor {
                 .menus
                 .snapshot()
                 .and_then(|snapshot| self.menu_model(&snapshot.request, snapshot.window, point));
-            self.menus
-                .carry(output, first, (&self.config.looks, &mut self.typesetter));
+            self.menus.carry(
+                output,
+                first,
+                Typesetting::new(&self.config.looks, &mut self.typesetter),
+            );
         }
         if self.menus.drag_to(point, usable) || is_carried {
             self.schedule_render();
@@ -327,10 +331,11 @@ impl Compositor {
                 }
             }
         };
-        if self
-            .menus
-            .fill_pipe(number, model, (&self.config.looks, &mut self.typesetter))
-        {
+        if self.menus.fill_pipe(
+            number,
+            model,
+            Typesetting::new(&self.config.looks, &mut self.typesetter),
+        ) {
             tracing::debug!(number, "pipe menu filled");
             self.schedule_render();
         }
@@ -405,7 +410,7 @@ impl Compositor {
     /// pointer has rested on it.
     pub(crate) fn open_highlighted_submenu(&mut self) {
         self.menus
-            .open_highlighted_submenu((&self.config.looks, &mut self.typesetter));
+            .open_highlighted_submenu(Typesetting::new(&self.config.looks, &mut self.typesetter));
         self.start_pipe_menu();
         self.schedule_render();
     }
@@ -423,7 +428,7 @@ impl Compositor {
             model,
             menu.at,
             output,
-            (&self.config.looks, &mut self.typesetter),
+            Typesetting::new(&self.config.looks, &mut self.typesetter),
         );
         self.schedule_render();
     }
@@ -466,7 +471,7 @@ impl Compositor {
             model,
             at,
             output,
-            (&self.config.looks, &mut self.typesetter),
+            Typesetting::new(&self.config.looks, &mut self.typesetter),
         );
         self.schedule_render();
     }

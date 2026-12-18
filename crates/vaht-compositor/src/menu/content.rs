@@ -17,6 +17,7 @@ use vaht_ui::{
 
 use super::model::{MenuItem, MenuModel};
 use crate::scene::Outline;
+use crate::typesetting::Typesetting;
 
 /// What a menu's panel shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,11 +44,11 @@ impl MenuContent {
     /// its panel is.
     pub(crate) fn measured(
         model: MenuModel,
-        style: &Style,
-        typesetter: &mut Typesetter,
+        style: Typesetting<'_, Style>,
     ) -> (Self, vaht_ui::Size) {
-        let content = Self::new(model, style.metrics().menu);
-        let size = content.size(style, typesetter);
+        let Typesetting { look, typesetter } = style;
+        let content = Self::new(model, look.metrics().menu);
+        let size = content.size(look, typesetter);
         (content, size)
     }
 

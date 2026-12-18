@@ -4,12 +4,13 @@
 use std::time::Duration;
 
 use smithay::utils::{Logical, Point, Rectangle};
-use vaht_ui::{Style, Typesetter};
+use vaht_ui::Style;
 
 use crate::Compositor;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
 use crate::tooltip::Tooltip;
+use crate::typesetting::Typesetting;
 
 /// The level panel and the timer that hides it.
 #[derive(Debug, Default)]
@@ -35,7 +36,7 @@ impl LevelIndicator {
         &mut self,
         text: String,
         (bounds, shown_for): (Rectangle<i32, Logical>, Duration),
-        style: (&Style, &mut Typesetter),
+        style: Typesetting<'_, Style>,
         handles: EventLoopHandles<'_>,
     ) {
         let anchor = Point::from((

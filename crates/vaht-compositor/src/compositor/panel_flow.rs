@@ -10,6 +10,7 @@ use crate::config::{LookId, MenuSettings};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::notifications::{Notification, NotificationKind};
 use crate::outputs::Outputs;
+use crate::typesetting::Typesetting;
 
 impl Compositor {
     /// Changes the laptop screen's brightness by `change` and shows what it is now.
@@ -78,8 +79,11 @@ impl Compositor {
         let style = self.config.looks.style(self.look_at(pointer));
         self.typesetter.set_scale(self.outputs.scale_over(bounds));
         let pointer = pointer.to_i32_round();
-        self.tooltip
-            .show(pointer, bounds, (style, &mut self.typesetter));
+        self.tooltip.show(
+            pointer,
+            bounds,
+            Typesetting::new(style, &mut self.typesetter),
+        );
         tracing::debug!("tooltip shown");
         self.schedule_render();
     }
