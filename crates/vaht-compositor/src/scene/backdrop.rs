@@ -27,7 +27,7 @@ use std::time::SystemTime;
 
 use smithay::backend::renderer::element::Id;
 use smithay::utils::{Buffer, Logical, Rectangle, Scale, Size};
-use vaht_ipc::{WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber};
+use vaht_ipc::{Scoped, WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber};
 use vaht_ui::{Pixmap, Wallpaper};
 
 use super::{ImageBytes, PanelTexture, SceneItem};
@@ -226,7 +226,8 @@ impl Backdrop {
         let mut paths: Vec<PathBuf> = self
             .settings
             .choices()
-            .filter_map(|(_, choice)| self.image_path(&choice))
+            .into_iter()
+            .filter_map(|made| self.image_path(&made.choice))
             .collect();
         paths.sort();
         paths.dedup();
@@ -375,8 +376,12 @@ impl Backdrop {
                 .find(|(_, output, _)| output == area)
                 .map(|(_, _, scale)| *scale)
         };
-        let named: Vec<WallpaperChoice> =
-            self.settings.choices().map(|(_, choice)| choice).collect();
+        let named: Vec<WallpaperChoice> = self
+            .settings
+            .choices()
+            .into_iter()
+            .map(|made| made.choice)
+            .collect();
         self.rehome_paintings(outputs, workspace);
         self.paintings.retain(|painting| {
             scale_at(&painting.area) == Some(painting.scale)
@@ -390,7 +395,7 @@ impl Backdrop {
             if outputs[..index].iter().any(|(_, other, _)| other == area) {
                 continue;
             }
-            let (_, choice) = self.settings.shown_on(connector, Some(workspace));
+            let choice = self.settings.shown_on(connector, Some(workspace)).choice;
             let scale = scale_at(area).unwrap_or(1.0);
             self.show(*area, &choice);
             self.request_painting(*area, &choice, scale);
@@ -407,7 +412,7 @@ impl Backdrop {
         workspace: WorkspaceNumber,
     ) {
         for (connector, area, scale) in outputs {
-            let (_, wanted) = self.settings.shown_on(connector, Some(workspace));
+            let wanted = self.settings.shown_on(connector, Some(workspace)).choice;
             if self
                 .paintings
                 .iter()

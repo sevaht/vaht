@@ -4,14 +4,15 @@
 //! A [`LookChoice`] is one style and its options. A [`Look`] is a whole
 //! look: the choice every output has on every workspace, and those particular
 //! workspaces, outputs ([`OutputLook`]) and workspaces of an output have in
-//! its place, each of them a [`Scope`], which also says which an output shows.
+//! its place, each of them a [`Scope`](crate::Scope); [`Scoped`] says which
+//! an output shows.
 
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{DialogColors, Scope, Scoped, WorkspaceNumber};
+use crate::{CommonChoices, DialogColors, OwnChoices, Scoped, WorkspaceNumber};
 
 /// A style and the choices of its options.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -133,60 +134,32 @@ impl Look {
         connector: &str,
         workspace: Option<WorkspaceNumber>,
     ) -> DialogColors {
-        let (_, shown) = self.shown_on(connector, workspace);
-        shown
+        self.shown_on(connector, workspace)
+            .choice
             .dialog_colors
             .or_else(|| self.dialog_colors.clone())
             .unwrap_or_default()
-    }
-
-    /// Returns what the output `connector` shows on `workspace` (none: on a
-    /// workspace without choices of its own), and the scope that says so.
-    #[must_use]
-    pub fn shown_on(
-        &self,
-        connector: &str,
-        workspace: Option<WorkspaceNumber>,
-    ) -> (Scope, LookChoice) {
-        let own = self
-            .outputs
-            .get(connector)
-            .map(|own| (own.usual(), &own.workspaces));
-        Scope::shown(
-            connector,
-            workspace,
-            own,
-            (self.common(), &self.workspace_styles),
-        )
-    }
-
-    /// Returns every choice made and its scope, the common one first.
-    pub fn choices(&self) -> impl Iterator<Item = (Scope, LookChoice)> + '_ {
-        let common = Scope::choices(None, Some(self.common()), &self.workspace_styles);
-        let outputs = self.outputs.iter().flat_map(|(connector, own)| {
-            Scope::choices(Some(connector), own.usual(), &own.workspaces)
-        });
-        common.chain(outputs)
-    }
-
-    /// Returns every workspace some choice is for.
-    pub fn workspaces_named(&self) -> impl Iterator<Item = WorkspaceNumber> + '_ {
-        self.workspace_styles
-            .keys()
-            .chain(self.outputs.values().flat_map(|own| own.workspaces.keys()))
-            .copied()
     }
 }
 
 impl Scoped for Look {
     type Choice = LookChoice;
 
-    fn shown_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> (Scope, LookChoice) {
-        Self::shown_on(self, connector, workspace)
+    fn common_choices(&self) -> CommonChoices<'_, LookChoice> {
+        CommonChoices {
+            usual: self.common(),
+            workspaces: &self.workspace_styles,
+        }
     }
 
-    fn scopes(&self) -> Vec<Scope> {
-        self.choices().map(|(scope, _)| scope).collect()
+    fn own_choices(&self) -> impl Iterator<Item = (&str, OwnChoices<'_, LookChoice>)> {
+        self.outputs.iter().map(|(connector, own)| {
+            let choices = OwnChoices {
+                usual: own.usual(),
+                workspaces: &own.workspaces,
+            };
+            (connector.as_str(), choices)
+        })
     }
 }
 
@@ -235,13 +208,9 @@ mod tests {
             outputs: BTreeMap::from([("DP-2".to_owned(), dell), ("eDP-1".to_owned(), panel)]),
             ..Look::default()
         };
-        let (scope, shown) = look.shown_on(connector, Some(workspace(number)));
-        assert_eq!(shown, choice(expected));
-        assert!(
-            look.choices()
-                .any(|made| made == (scope.clone(), shown.clone())),
-            "{scope:?}"
-        );
+        let shown = look.shown_on(connector, Some(workspace(number)));
+        assert_eq!(shown.choice, choice(expected));
+        assert!(look.choices().contains(&shown), "{:?}", shown.scope);
     }
 
     #[test]

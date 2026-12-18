@@ -36,10 +36,8 @@ impl Compositor {
     /// Returns those parts on each workspace: one a style is chosen for may
     /// give its taskbar and frames other sizes.
     pub(crate) fn workspace_areas(&self) -> WorkspaceAreas {
-        let mut named: Vec<WorkspaceNumber> = self.config.looks.workspaces_named().collect();
+        let mut named = self.config.looks.workspaces_named();
         named.extend(self.config.settings.interface_workspaces());
-        named.sort_unstable();
-        named.dedup();
         let others = named.into_iter().map(|number| {
             let workspace = Workspace::numbered(number.get());
             (workspace, self.output_areas_on(Some(number)))

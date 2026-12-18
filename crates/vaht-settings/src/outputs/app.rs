@@ -10,9 +10,8 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Ui};
 use vaht_audio::Sink;
-use vaht_ipc::{ProfileEdit, WorkspaceDescription, WorkspaceNumber};
+use vaht_ipc::{ProfileEdit, Scoped, WorkspaceDescription, WorkspaceNumber};
 use vaht_settings_model::Form;
-use vaht_settings_model::outputs::scoped::is_own_on;
 use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
 use vaht_settings_model::outputs::{NewSettings, OutputsWindow};
 
@@ -421,8 +420,8 @@ impl<L: Link> OutputsApp<L> {
         let look = self.window.shown_look();
         let interface = self.window.shown_interface();
         let has_own = |tab: Tab, name: &str| match tab {
-            Tab::Style => is_own_on(&look, name, workspace),
-            Tab::Wallpaper => is_own_on(&shown, name, workspace),
+            Tab::Style => look.is_own_on(name, workspace),
+            Tab::Wallpaper => shown.is_own_on(name, workspace),
             Tab::Interface => interface.has_own_on(name, workspace),
             Tab::Layout | Tab::Profile => false,
         };
@@ -432,7 +431,7 @@ impl<L: Link> OutputsApp<L> {
             .iter()
             .map(|output| {
                 let name = output.connector();
-                let (_, choice) = shown.shown_on(name, workspace);
+                let choice = shown.shown_on(name, workspace).choice;
                 let [width, height] = output.size();
                 let pixels = |logical: i32| {
                     #[expect(

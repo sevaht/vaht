@@ -8,7 +8,7 @@
 //! scope back to what it would show without.
 
 use vaht_ipc::{
-    Background, ConfigEdit, ConfigPath, Scope, WallpaperChoice, WallpaperFit, Wallpapers,
+    Background, ConfigEdit, ConfigPath, Scope, Scoped, WallpaperChoice, WallpaperFit, Wallpapers,
 };
 
 use super::edit_value;
@@ -74,22 +74,11 @@ pub fn apply(wallpapers: &Wallpapers, edits: &[ConfigEdit]) -> Result<Wallpapers
     })
 }
 
-/// Returns whether the output `scope` names has wallpapers for workspaces,
-/// which a table of its own keeps beside its usual wallpaper.
-fn keeps_workspaces(scope: &Scope, wallpapers: &Wallpapers) -> bool {
-    scope.workspace.is_none()
-        && scope
-            .output
-            .as_ref()
-            .and_then(|connector| wallpapers.outputs.get(connector))
-            .is_some_and(|own| !own.workspaces.is_empty())
-}
-
 /// Returns the edits that give `scope` a wallpaper of its own, a copy of
 /// `shown`.
 #[must_use]
 pub fn give(scope: &Scope, shown: &WallpaperChoice, wallpapers: &Wallpapers) -> Vec<ConfigEdit> {
-    if !keeps_workspaces(scope, wallpapers) {
+    if !wallpapers.shares_table_with_workspaces(scope) {
         return vec![ConfigEdit::Set {
             path: path(scope, &[]),
             value: written(serde_json::to_value(shown)),
@@ -113,7 +102,7 @@ pub fn take_away(scope: &Scope, wallpapers: &Wallpapers) -> Vec<ConfigEdit> {
     let unset = |rest: &[&str]| ConfigEdit::Unset {
         path: path(scope, rest),
     };
-    if keeps_workspaces(scope, wallpapers) {
+    if wallpapers.shares_table_with_workspaces(scope) {
         vec![unset(&["background"]), unset(&["image"]), unset(&["fit"])]
     } else {
         vec![unset(&[])]
@@ -185,7 +174,7 @@ mod tests {
     #[test]
     fn a_scope_is_given_a_table_copying_what_it_shows_and_loses_it_whole() {
         let every = wallpapers(r#"{ "image": "sky.png", "fit": "tile" }"#);
-        let (_, shown) = every.shown_on("DP-2", Some(workspace(2)));
+        let shown = every.shown_on("DP-2", Some(workspace(2))).choice;
         let scope = Scope {
             output: None,
             workspace: Some(workspace(2)),
@@ -215,7 +204,7 @@ mod tests {
             r#"{ "outputs": { "DP-2": { "workspaces": { "2": { "image": "two.png" } } } } }"#,
         );
         let scope = Scope::output("DP-2");
-        let (_, shown) = own.shown_on("DP-2", None);
+        let shown = own.shown_on("DP-2", None).choice;
         let given = give(&scope, &shown, &own);
         assert_eq!(
             given.len(),
@@ -241,7 +230,7 @@ mod tests {
     fn edits_made_to_wallpapers_give_what_the_file_would_say() {
         let every = wallpapers(r#"{ "image": "sky.png" }"#);
         let scope = Scope::output("DP-2");
-        let (_, shown) = every.shown_on("DP-2", None);
+        let shown = every.shown_on("DP-2", None).choice;
         let mut edits = give(&scope, &shown, &every);
         edits.push(edit(&scope, &Change::Image(Some("tv.png".to_owned()))));
         let given = apply(&every, &edits).expect("applies");

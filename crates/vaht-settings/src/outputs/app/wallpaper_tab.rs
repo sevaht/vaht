@@ -7,7 +7,7 @@ use std::sync::mpsc;
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::{
-    Background, Color, ConfigEdit, GradientDirection, Scope, WallpaperChoice, WallpaperFit,
+    Background, Color, ConfigEdit, GradientDirection, Scope, Scoped, WallpaperChoice, WallpaperFit,
     Wallpapers,
 };
 use vaht_settings_model::outputs::Part;
@@ -165,7 +165,7 @@ impl<L: Link> OutputsApp<L> {
     pub(super) fn wallpaper_tab(&mut self, ui: &mut Ui) {
         self.target_note(ui, Part::Wallpaper);
         let wallpapers = self.window.shown_wallpapers();
-        self.workspace_row(ui, &scoped::workspaces_with_own(&wallpapers));
+        self.workspace_row(ui, &wallpapers.workspaces_with_own());
         let columns = ScopeColumns::of(self.output.as_deref(), self.scoped_workspace);
         ui.add_space(COLUMNS_SPACE);
         ui.columns(2, |halves| {
@@ -180,9 +180,9 @@ impl<L: Link> OutputsApp<L> {
     /// has its own or which it shows, and what can be set of it.
     fn wallpaper_column(&mut self, ui: &mut Ui, scope: &Scope, wallpapers: &Wallpapers) {
         ui.push_id(scoped::scope_name(scope), |ui| {
-            let state = scoped::column_state(wallpapers, scope);
+            let state = ColumnState::of(wallpapers, scope);
             let connector = scope.output.as_deref().unwrap_or_default();
-            let (_, shown) = wallpapers.shown_on(connector, scope.workspace);
+            let shown = wallpapers.shown_on(connector, scope.workspace).choice;
             if let Some(is_own) = Self::column_head(ui, scope, &state, "Own wallpaper") {
                 let edits = if is_own {
                     changes::give(scope, &shown, wallpapers)

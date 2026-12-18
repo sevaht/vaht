@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Ui};
-use vaht_ipc::{ConfigEdit, DialogColors, Look, LookChoice, Scope, StyleOptionChoice};
+use vaht_ipc::{ConfigEdit, DialogColors, Look, LookChoice, Scope, Scoped, StyleOptionChoice};
 use vaht_settings_model::outputs::Part;
 use vaht_settings_model::outputs::look_changes::{self, LookChange};
 use vaht_settings_model::outputs::scoped::{self, ColumnState, ScopeColumns};
@@ -23,7 +23,7 @@ impl<L: Link> OutputsApp<L> {
     pub(super) fn style_tab(&mut self, ui: &mut Ui) {
         self.target_note(ui, Part::Style);
         let look = self.window.shown_look();
-        self.workspace_row(ui, &scoped::workspaces_with_own(&look));
+        self.workspace_row(ui, &look.workspaces_with_own());
         let columns = ScopeColumns::of(self.output.as_deref(), self.scoped_workspace);
         ui.add_space(COLUMNS_SPACE);
         ui.columns(2, |halves| {
@@ -48,9 +48,9 @@ impl<L: Link> OutputsApp<L> {
     /// or which it shows, its style and that style's options.
     fn style_column(&mut self, ui: &mut Ui, scope: &Scope, look: &Look) {
         ui.push_id(scoped::scope_name(scope), |ui| {
-            let state = scoped::column_state(look, scope);
+            let state = ColumnState::of(look, scope);
             let connector = scope.output.as_deref().unwrap_or_default();
-            let (_, shown) = look.shown_on(connector, scope.workspace);
+            let shown = look.shown_on(connector, scope.workspace).choice;
             if let Some(is_own) = Self::column_head(ui, scope, &state, "Own style") {
                 let edits = if is_own {
                     look_changes::give(scope, &shown, look)

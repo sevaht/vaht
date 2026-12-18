@@ -5,9 +5,9 @@
 //! ([`Look`]). [`Looks`] holds each distinct choice's style, read once, so
 //! that asking what an output looks like is a lookup.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use vaht_ipc::{Look, LookChoice, Scope, WorkspaceNumber};
+use vaht_ipc::{Look, LookChoice, Scope, Scoped, ScopedChoice, WorkspaceNumber};
 use vaht_ui::Style;
 
 /// Which of the [`Looks`]' styles; the default is every output's.
@@ -50,7 +50,7 @@ impl Looks {
         let mut styles = Vec::new();
         let mut choices: Vec<LookChoice> = Vec::new();
         let mut scope_to_id = BTreeMap::new();
-        for (scope, choice) in look.choices() {
+        for ScopedChoice { scope, choice } in look.choices() {
             let index = if let Some(index) = choices.iter().position(|known| *known == choice) {
                 index
             } else {
@@ -85,14 +85,15 @@ impl Looks {
         before != Some(workspace)
             && self
                 .look
-                .workspaces_named()
-                .any(|named| named == workspace || Some(named) == before)
+                .workspaces_with_own()
+                .iter()
+                .any(|named| *named == workspace || Some(*named) == before)
     }
 
     /// Returns which look the output `connector` has on `workspace`; none is
     /// a workspace without choices of its own.
     pub(crate) fn id_for(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> LookId {
-        let (scope, _) = self.look.shown_on(connector, workspace);
+        let scope = self.look.shown_on(connector, workspace).scope;
         self.scope_to_id.get(&scope).copied().unwrap_or_default()
     }
 
@@ -102,8 +103,8 @@ impl Looks {
     }
 
     /// Returns every workspace some look is for.
-    pub(crate) fn workspaces_named(&self) -> impl Iterator<Item = WorkspaceNumber> + '_ {
-        self.look.workspaces_named()
+    pub(crate) fn workspaces_named(&self) -> BTreeSet<WorkspaceNumber> {
+        self.look.workspaces_with_own()
     }
 
     /// Returns the style of the look `id`; every output's for one that is

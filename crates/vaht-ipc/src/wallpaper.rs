@@ -1,6 +1,6 @@
 //! What the settings say of wallpapers: `[wallpaper]`, a choice for every
 //! output and those particular workspaces, outputs and workspaces of an
-//! output have in its place, each of them a [`Scope`].
+//! output have in its place, each of them a [`Scope`](crate::Scope).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Color, Scope, Scoped, WorkspaceNumber};
+use crate::{Color, CommonChoices, OwnChoices, Scoped, WorkspaceNumber};
 
 /// How a wallpaper's image fills an output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
@@ -216,45 +216,26 @@ impl Wallpapers {
             fit: self.fit,
         }
     }
-
-    /// Returns what the output `connector` shows on `workspace`, and the scope
-    /// that says so.
-    #[must_use]
-    pub fn shown_on(
-        &self,
-        connector: &str,
-        workspace: Option<WorkspaceNumber>,
-    ) -> (Scope, WallpaperChoice) {
-        let own = self
-            .outputs
-            .get(connector)
-            .map(|own| (own.usual(), &own.workspaces));
-        Scope::shown(connector, workspace, own, (self.common(), &self.workspaces))
-    }
-
-    /// Returns every wallpaper there is and its scope, the common one first.
-    pub fn choices(&self) -> impl Iterator<Item = (Scope, WallpaperChoice)> + '_ {
-        let common = Scope::choices(None, Some(self.common()), &self.workspaces);
-        let outputs = self.outputs.iter().flat_map(|(connector, own)| {
-            Scope::choices(Some(connector), own.usual(), &own.workspaces)
-        });
-        common.chain(outputs)
-    }
 }
 
 impl Scoped for Wallpapers {
     type Choice = WallpaperChoice;
 
-    fn shown_on(
-        &self,
-        connector: &str,
-        workspace: Option<WorkspaceNumber>,
-    ) -> (Scope, WallpaperChoice) {
-        Self::shown_on(self, connector, workspace)
+    fn common_choices(&self) -> CommonChoices<'_, WallpaperChoice> {
+        CommonChoices {
+            usual: self.common(),
+            workspaces: &self.workspaces,
+        }
     }
 
-    fn scopes(&self) -> Vec<Scope> {
-        self.choices().map(|(scope, _)| scope).collect()
+    fn own_choices(&self) -> impl Iterator<Item = (&str, OwnChoices<'_, WallpaperChoice>)> {
+        self.outputs.iter().map(|(connector, own)| {
+            let choices = OwnChoices {
+                usual: own.usual(),
+                workspaces: &own.workspaces,
+            };
+            (connector.as_str(), choices)
+        })
     }
 }
 
@@ -291,7 +272,7 @@ mod tests {
         #[case] image: &str,
     ) {
         let number = WorkspaceNumber::new(NonZeroUsize::new(workspace).expect("from 1"));
-        let (_, shown) = wallpapers().shown_on(connector, Some(number));
+        let shown = wallpapers().shown_on(connector, Some(number)).choice;
         assert_eq!(shown.image.as_deref(), Some(image));
     }
 

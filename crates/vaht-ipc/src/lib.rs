@@ -50,7 +50,7 @@ pub use output_setup::{
     ProfileLayout, ProfileMode, ProfileOutput,
 };
 pub use rules::RuleEdit;
-pub use scope::{Scope, Scoped};
+pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};
 #[doc(inline)]
 pub use wallpaper::{
     Background, GradientDirection, OutputWallpaper, WallpaperChoice, WallpaperFit, Wallpapers,

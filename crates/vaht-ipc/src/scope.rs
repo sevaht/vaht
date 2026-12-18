@@ -7,7 +7,7 @@
 //! else its usual one. Only where it has neither does it show every output's,
 //! again the workspace's first.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -37,56 +37,6 @@ impl Scope {
             output: Some(connector.to_owned()),
             workspace: None,
         }
-    }
-
-    /// Returns what the output `connector` shows on `workspace` (none: on a
-    /// workspace without choices of its own), and the scope that says so.
-    /// `own` is that output's usual choice and those for workspaces, if it has
-    /// a table; `every` is every output's.
-    #[must_use]
-    pub fn shown<C: Clone>(
-        connector: &str,
-        workspace: Option<WorkspaceNumber>,
-        own: Option<(Option<C>, &BTreeMap<WorkspaceNumber, C>)>,
-        (usual, workspaces): (C, &BTreeMap<WorkspaceNumber, C>),
-    ) -> (Self, C) {
-        if let Some((own_usual, own_workspaces)) = own {
-            let scope = Self::output(connector);
-            if let Some(choice) = workspace.and_then(|number| own_workspaces.get(&number)) {
-                return (Self { workspace, ..scope }, choice.clone());
-            }
-            if let Some(own_usual) = own_usual {
-                return (scope, own_usual);
-            }
-        }
-        match workspace.and_then(|number| workspaces.get(&number)) {
-            Some(choice) => {
-                let scope = Self {
-                    output: None,
-                    workspace,
-                };
-                (scope, choice.clone())
-            }
-            None => (Self::default(), usual),
-        }
-    }
-
-    /// Returns each choice of the output `connector` (none: of every output)
-    /// and its scope: `usual`, if there is one, then those of `workspaces`.
-    pub fn choices<'choices, C: Clone + 'choices>(
-        connector: Option<&'choices str>,
-        usual: Option<C>,
-        workspaces: &'choices BTreeMap<WorkspaceNumber, C>,
-    ) -> impl Iterator<Item = (Self, C)> + 'choices {
-        let at = move |workspace| Self {
-            output: connector.map(str::to_owned),
-            workspace,
-        };
-        usual.map(|choice| (at(None), choice)).into_iter().chain(
-            workspaces
-                .iter()
-                .map(move |(number, choice)| (at(Some(*number)), choice.clone())),
-        )
     }
 
     /// Returns the key of the setting `rest` within a style's choice
@@ -174,11 +124,58 @@ impl Scope {
     }
 }
 
-/// Choices made for scopes, as the looks and the wallpapers are: each output
-/// shows the choice of the narrowest scope that has one ([`Scope::shown`]).
+/// A choice and the scope it is made for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedChoice<C> {
+    /// Where the choice applies.
+    pub scope: Scope,
+    /// What is chosen there.
+    pub choice: C,
+}
+
+/// The choices every output shows where it has none of its own.
+#[derive(Debug)]
+pub struct CommonChoices<'table, C> {
+    /// The choice on every workspace without one of its own.
+    pub usual: C,
+    /// The choices for particular workspaces.
+    pub workspaces: &'table BTreeMap<WorkspaceNumber, C>,
+}
+
+/// The choices of one output's own table.
+#[derive(Debug)]
+pub struct OwnChoices<'table, C> {
+    /// The output's usual choice; none for a table that names only
+    /// workspaces, so that elsewhere the output shows every output's.
+    pub usual: Option<C>,
+    /// The output's choices for particular workspaces.
+    pub workspaces: &'table BTreeMap<WorkspaceNumber, C>,
+}
+
+/// Choices made for scopes, as the looks and the wallpapers are.
+///
+/// Each output shows the choice of the narrowest scope that has one: its own
+/// for the workspace shown, its own usual one, every output's for that
+/// workspace, then every output's usual one. Implementations say only where
+/// their choices are; the lookups are the trait's.
 pub trait Scoped {
     /// What is chosen for a scope.
-    type Choice;
+    type Choice: Clone;
+
+    /// Returns every output's choices.
+    fn common_choices(&self) -> CommonChoices<'_, Self::Choice>;
+
+    /// Returns the choices of each output with a table of its own, by
+    /// connector.
+    fn own_choices(&self) -> impl Iterator<Item = (&str, OwnChoices<'_, Self::Choice>)>;
+
+    /// Returns the choices of the output `connector`, if it has a table of
+    /// its own.
+    fn own_choices_of(&self, connector: &str) -> Option<OwnChoices<'_, Self::Choice>> {
+        self.own_choices()
+            .find(|(own, _)| *own == connector)
+            .map(|(_, choices)| choices)
+    }
 
     /// Returns what the output `connector` shows on `workspace` (none: on a
     /// workspace without choices of its own), and the scope that says so.
@@ -186,15 +183,98 @@ pub trait Scoped {
         &self,
         connector: &str,
         workspace: Option<WorkspaceNumber>,
-    ) -> (Scope, Self::Choice);
+    ) -> ScopedChoice<Self::Choice> {
+        if let Some(own) = self.own_choices_of(connector) {
+            let scope = Scope::output(connector);
+            if let Some(choice) = workspace.and_then(|number| own.workspaces.get(&number)) {
+                return ScopedChoice {
+                    scope: Scope { workspace, ..scope },
+                    choice: choice.clone(),
+                };
+            }
+            if let Some(choice) = own.usual {
+                return ScopedChoice { scope, choice };
+            }
+        }
+        let common = self.common_choices();
+        match workspace.and_then(|number| common.workspaces.get(&number)) {
+            Some(choice) => ScopedChoice {
+                scope: Scope {
+                    output: None,
+                    workspace,
+                },
+                choice: choice.clone(),
+            },
+            None => ScopedChoice {
+                scope: Scope::default(),
+                choice: common.usual,
+            },
+        }
+    }
+
+    /// Returns every choice made and its scope, every output's on every
+    /// workspace first.
+    fn choices(&self) -> Vec<ScopedChoice<Self::Choice>> {
+        let common = self.common_choices();
+        let mut choices = Vec::new();
+        let mut add = |output: Option<&str>,
+                       usual: Option<Self::Choice>,
+                       workspaces: &BTreeMap<WorkspaceNumber, Self::Choice>| {
+            let at = |workspace| Scope {
+                output: output.map(str::to_owned),
+                workspace,
+            };
+            choices.extend(usual.map(|choice| ScopedChoice {
+                scope: at(None),
+                choice,
+            }));
+            choices.extend(workspaces.iter().map(|(number, choice)| ScopedChoice {
+                scope: at(Some(*number)),
+                choice: choice.clone(),
+            }));
+        };
+        add(None, Some(common.usual), common.workspaces);
+        for (connector, own) in self.own_choices() {
+            add(Some(connector), own.usual, own.workspaces);
+        }
+        choices
+    }
 
     /// Returns each scope with a choice of its own, every output's on every
     /// workspace first.
-    fn scopes(&self) -> Vec<Scope>;
+    fn scopes(&self) -> Vec<Scope> {
+        self.choices().into_iter().map(|made| made.scope).collect()
+    }
 
     /// Returns whether `scope` has a choice of its own.
     fn has_own(&self, scope: &Scope) -> bool {
         self.scopes().contains(scope)
+    }
+
+    /// Returns whether the output `connector` shows a choice of its own on
+    /// `workspace`: one it does not share with every output.
+    fn is_own_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> bool {
+        self.shown_on(connector, workspace).scope.output.is_some()
+    }
+
+    /// Returns each workspace some choice is for.
+    fn workspaces_with_own(&self) -> BTreeSet<WorkspaceNumber> {
+        self.scopes()
+            .into_iter()
+            .filter_map(|scope| scope.workspace)
+            .collect()
+    }
+
+    /// Returns whether the choice of `scope` shares its output's table with
+    /// choices for workspaces, so that it is written a key at a time rather
+    /// than as the whole table.
+    fn shares_table_with_workspaces(&self, scope: &Scope) -> bool {
+        scope.workspace.is_none()
+            && scope
+                .output
+                .as_deref()
+                .and_then(|connector| self.own_choices_of(connector))
+                .is_some_and(|own| !own.workspaces.is_empty())
     }
 }
 

@@ -2,8 +2,8 @@
 
 use vaht_ipc::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, OutputTransform, Reply, Request, StyleOptionChoice, WindowDescription,
-    WorkspaceDescription, WorkspaceNumber,
+    OutputDescription, OutputTransform, Reply, Request, Scoped, StyleOptionChoice,
+    WindowDescription, WorkspaceDescription, WorkspaceNumber,
 };
 
 use std::collections::BTreeMap;
@@ -384,7 +384,7 @@ impl Compositor {
                 Some(connector) => {
                     let workspace =
                         WorkspaceNumber::new(self.window_manager.current_workspace().number());
-                    look.shown_on(connector, Some(workspace)).1
+                    look.shown_on(connector, Some(workspace)).choice
                 }
                 None => look.common(),
             };

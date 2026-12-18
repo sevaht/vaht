@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
-use vaht_ipc::{MenuAction, WorkspaceNumber};
+use vaht_ipc::{MenuAction, Scoped, ScopedChoice, WorkspaceNumber};
 use vaht_ui::style::MenuMetrics;
 
 use super::Compositor;
@@ -200,7 +200,10 @@ impl Compositor {
             .unwrap_or_else(|| self.outputs.primary())
             .name();
         let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
-        let (scope, look) = settings.whole_look().shown_on(&connector, Some(workspace));
+        let ScopedChoice {
+            scope,
+            choice: look,
+        } = settings.whole_look().shown_on(&connector, Some(workspace));
         let own = settings.outputs.get(&connector);
         let is_output_offered = own.is_some() || self.outputs.others().next().is_some();
         let is_workspace_offered =

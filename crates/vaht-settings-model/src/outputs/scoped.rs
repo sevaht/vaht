@@ -2,8 +2,6 @@
 //! Default, which every output without its own shows, and the selected
 //! output's; each on every workspace, or on the one chosen.
 
-use std::collections::BTreeSet;
-
 use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
 
 /// The scopes of the two columns.
@@ -23,6 +21,20 @@ pub enum ColumnState {
     Own,
     /// It has not, and shows the choice of this scope.
     FallsBack(Scope),
+}
+
+impl ColumnState {
+    /// Returns whether `scope` has a choice of its own in `choices`, or which
+    /// it shows; every output's on every workspace always has its own.
+    #[must_use]
+    pub fn of<S: Scoped>(choices: &S, scope: &Scope) -> Self {
+        if *scope == Scope::default() || choices.has_own(scope) {
+            return Self::Own;
+        }
+        // An empty connector is no output's: what every output shows there.
+        let connector = scope.output.as_deref().unwrap_or_default();
+        Self::FallsBack(choices.shown_on(connector, scope.workspace).scope)
+    }
 }
 
 impl ScopeColumns {
@@ -63,39 +75,6 @@ impl ScopeColumns {
             .filter(|scope| !scope.is_everywhere() && self.scopes().all(|shown| shown != scope))
             .collect()
     }
-}
-
-/// Returns whether `scope` has a choice of its own in `choices`, or which it
-/// shows; every output's on every workspace always has its own.
-#[must_use]
-pub fn column_state<S: Scoped>(choices: &S, scope: &Scope) -> ColumnState {
-    if *scope == Scope::default() || choices.has_own(scope) {
-        return ColumnState::Own;
-    }
-    // An empty connector is no output's: what every output shows there.
-    let connector = scope.output.as_deref().unwrap_or_default();
-    ColumnState::FallsBack(choices.shown_on(connector, scope.workspace).0)
-}
-
-/// Returns whether the output `connector` shows a choice of its own on
-/// `workspace` in `choices`: one it does not share with every output.
-#[must_use]
-pub fn is_own_on<S: Scoped>(
-    choices: &S,
-    connector: &str,
-    workspace: Option<WorkspaceNumber>,
-) -> bool {
-    choices.shown_on(connector, workspace).0.output.is_some()
-}
-
-/// Returns each workspace some choice in `choices` is for.
-#[must_use]
-pub fn workspaces_with_own<S: Scoped>(choices: &S) -> BTreeSet<WorkspaceNumber> {
-    choices
-        .scopes()
-        .into_iter()
-        .filter_map(|scope| scope.workspace)
-        .collect()
 }
 
 /// Returns what `scope` is called: `Default`, `Default on workspace 2`,
@@ -140,27 +119,27 @@ mod tests {
         let wallpapers = wallpapers();
         let on_first = ScopeColumns::of(Some("DP-2"), None);
         assert_eq!(
-            column_state(&wallpapers, &on_first.default),
+            ColumnState::of(&wallpapers, &on_first.default),
             ColumnState::Own
         );
         let dp2 = on_first.output.expect("DP-2 selected");
         assert_eq!(
-            column_state(&wallpapers, &dp2),
+            ColumnState::of(&wallpapers, &dp2),
             ColumnState::FallsBack(Scope::default())
         );
         let on_second = ScopeColumns::of(Some("DP-1"), Some(workspace(2)));
         assert_eq!(
-            column_state(&wallpapers, &on_second.default),
+            ColumnState::of(&wallpapers, &on_second.default),
             ColumnState::Own
         );
         assert_eq!(
-            column_state(&wallpapers, on_second.output.as_ref().expect("DP-1")),
+            ColumnState::of(&wallpapers, on_second.output.as_ref().expect("DP-1")),
             ColumnState::FallsBack(Scope::output("DP-1")),
             "an output's own before a workspace's"
         );
         let on_third = ScopeColumns::of(None, Some(workspace(3)));
         assert_eq!(
-            column_state(&wallpapers, &on_third.default),
+            ColumnState::of(&wallpapers, &on_third.default),
             ColumnState::FallsBack(Scope::default())
         );
         assert_eq!(
@@ -179,11 +158,12 @@ mod tests {
     #[test]
     fn an_output_is_marked_where_it_shows_its_own_and_workspaces_with_choices_are_listed() {
         let wallpapers = wallpapers();
-        assert!(is_own_on(&wallpapers, "DP-1", Some(workspace(2))));
-        assert!(!is_own_on(&wallpapers, "DP-2", Some(workspace(2))));
-        assert!(is_own_on(&wallpapers, "DP-2", Some(workspace(3))));
+        assert!(wallpapers.is_own_on("DP-1", Some(workspace(2))));
+        assert!(!wallpapers.is_own_on("DP-2", Some(workspace(2))));
+        assert!(wallpapers.is_own_on("DP-2", Some(workspace(3))));
         assert_eq!(
-            workspaces_with_own(&wallpapers)
+            wallpapers
+                .workspaces_with_own()
                 .into_iter()
                 .collect::<Vec<_>>(),
             [workspace(2), workspace(3)]

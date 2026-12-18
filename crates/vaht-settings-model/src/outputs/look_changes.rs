@@ -7,7 +7,9 @@
 //! copies the style and options it shows now, and taking it away puts the
 //! scope back to what it would show without.
 
-use vaht_ipc::{ConfigEdit, ConfigPath, DialogColors, Look, LookChoice, Scope, StyleOptionChoice};
+use vaht_ipc::{
+    ConfigEdit, ConfigPath, DialogColors, Look, LookChoice, Scope, Scoped, StyleOptionChoice,
+};
 
 use super::edit_value;
 
@@ -147,17 +149,6 @@ pub fn says_option(look: &Look, scope: &Scope, name: &str) -> bool {
         .is_some()
 }
 
-/// Returns whether the output `scope` names has looks for workspaces, which
-/// a table of its own keeps beside its usual look.
-fn keeps_workspaces(scope: &Scope, look: &Look) -> bool {
-    scope.workspace.is_none()
-        && scope
-            .output
-            .as_ref()
-            .and_then(|connector| look.outputs.get(connector))
-            .is_some_and(|own| !own.workspaces.is_empty())
-}
-
 /// Returns the edits that give `scope` a look of its own, a copy of `shown`.
 #[must_use]
 pub fn give(scope: &Scope, shown: &LookChoice, look: &Look) -> Vec<ConfigEdit> {
@@ -176,7 +167,7 @@ pub fn give(scope: &Scope, shown: &LookChoice, look: &Look) -> Vec<ConfigEdit> {
     };
     // The workspaces' looks are in the table: only the usual one is written,
     // a key at a time.
-    if keeps_workspaces(scope, look) {
+    if look.shares_table_with_workspaces(scope) {
         let mut edits = vec![set(&["style"], serde_json::Value::from(style))];
         if !options.is_empty() {
             edits.push(set(&["style_options"], serde_json::Value::Object(options)));
@@ -200,7 +191,7 @@ pub fn take_away(scope: &Scope, look: &Look) -> Vec<ConfigEdit> {
     let unset = |rest: &[&str]| ConfigEdit::Unset {
         path: path(scope, rest),
     };
-    if keeps_workspaces(scope, look) {
+    if look.shares_table_with_workspaces(scope) {
         vec![
             unset(&["style"]),
             unset(&["style_options"]),
@@ -216,7 +207,7 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use serde_json::json;
-    use vaht_ipc::{Scoped, WorkspaceNumber};
+    use vaht_ipc::WorkspaceNumber;
 
     use super::*;
 
@@ -234,7 +225,7 @@ mod tests {
     fn a_scope_given_its_own_look_copies_the_shown_one_and_taking_it_away_falls_back() {
         let before = look(json!({ "style": "dark", "style_options": { "accent": "blue" } }));
         let dp2 = Scope::output("DP-2");
-        let (_, shown) = before.shown_on("DP-2", None);
+        let shown = before.shown_on("DP-2", None).choice;
         let given = apply(&before, &give(&dp2, &shown, &before)).expect("applies");
         assert_eq!(
             given.outputs["DP-2"].usual(),
@@ -255,7 +246,7 @@ mod tests {
             "outputs": { "DP-2": { "workspaces": { "2": { "style": "light" } } } },
         }));
         let dp2 = Scope::output("DP-2");
-        let (_, shown) = before.shown_on("DP-2", None);
+        let shown = before.shown_on("DP-2", None).choice;
         let given = apply(&before, &give(&dp2, &shown, &before)).expect("applies");
         assert_eq!(given.outputs["DP-2"].style.as_deref(), Some("default"));
         assert_eq!(given.outputs["DP-2"].workspaces.len(), 1, "kept");
@@ -375,7 +366,7 @@ mod tests {
     fn dialog_colors_are_chosen_for_a_scope_and_start_as_every_outputs() {
         let before = look(json!({ "dialog_colors": "light" }));
         let dp2 = Scope::output("DP-2");
-        let (_, shown) = before.shown_on("DP-2", None);
+        let shown = before.shown_on("DP-2", None).choice;
         let given = apply(&before, &give(&dp2, &shown, &before)).expect("applies");
         assert_eq!(given.outputs["DP-2"].dialog_colors, None);
         let chosen = LookChange::DialogColors(Some(DialogColors::Dark));

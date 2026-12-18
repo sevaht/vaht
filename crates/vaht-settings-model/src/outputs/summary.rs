@@ -5,8 +5,8 @@
 use serde_json::Value;
 use vaht_ipc::interface::{self, InterfaceKey};
 use vaht_ipc::{
-    Background, Color, GradientDirection, InterfaceSettings, Look, LookChoice, Scope,
-    WallpaperChoice, WallpaperFit, Wallpapers,
+    Background, Color, GradientDirection, InterfaceSettings, Look, LookChoice, Scope, Scoped,
+    ScopedChoice, WallpaperChoice, WallpaperFit, Wallpapers,
 };
 
 use super::scoped::scope_name;
@@ -34,7 +34,8 @@ pub struct SummaryLine {
 #[must_use]
 pub fn look_lines(look: &Look) -> Vec<SummaryLine> {
     look.choices()
-        .map(|(scope, choice)| SummaryLine {
+        .into_iter()
+        .map(|ScopedChoice { scope, choice }| SummaryLine {
             title: scope_name(&scope),
             pieces: vec![Piece::Text(look_words(&choice))],
         })
@@ -47,7 +48,8 @@ pub fn look_lines(look: &Look) -> Vec<SummaryLine> {
 pub fn wallpaper_lines(wallpapers: &Wallpapers) -> Vec<SummaryLine> {
     wallpapers
         .choices()
-        .map(|(scope, choice)| SummaryLine {
+        .into_iter()
+        .map(|ScopedChoice { scope, choice }| SummaryLine {
             title: scope_name(&scope),
             pieces: wallpaper_pieces(&choice),
         })
