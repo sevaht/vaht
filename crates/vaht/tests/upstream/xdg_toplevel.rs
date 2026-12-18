@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use vaht_test_support::{HeadlessVaht, TestClient};
+use vaht_test_support::{HeadlessVaht, TestClient, TheToplevel};
 
 use super::{Verdict, report};
 
@@ -15,16 +15,25 @@ const LOGGED: &str = "surface missing from known toplevels";
 /// The executable cargo built for these tests.
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
-/// Runs vaht headless, has a client commit a buffer before acknowledging
-/// (with the toplevel destroyed first if `destroys_the_toplevel`), and
-/// returns whether the client's connection survived and how many times
-/// Smithay logged it.
-fn run(destroys_the_toplevel: bool) -> (bool, usize) {
+/// What one run showed.
+struct Outcome {
+    /// Whether the client's connection survived.
+    survived: bool,
+    /// How many times Smithay logged it.
+    logged: usize,
+}
+
+/// Runs vaht headless and has a client commit a buffer before
+/// acknowledging, with the toplevel as `toplevel_is` says.
+fn run(toplevel_is: TheToplevel) -> Outcome {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());
-    let survived = client.commit_a_buffer_before_acknowledging(destroys_the_toplevel);
+    let survived = client.commit_a_buffer_before_acknowledging(toplevel_is);
     drop(client);
-    (survived, vaht.stop().log_count(LOGGED))
+    Outcome {
+        survived,
+        logged: vaht.stop().log_count(LOGGED),
+    }
 }
 
 #[test]
@@ -33,7 +42,7 @@ fn a_buffer_on_a_surface_whose_toplevel_is_gone_is_logged_as_an_error() {
     // The control: with the toplevel there, Smithay ends the connection with
     // the protocol error, and logs nothing. If it did not, this machine or
     // vaht cannot show the difference, and the probe means nothing.
-    let (survived, logged) = run(false);
+    let Outcome { survived, logged } = run(TheToplevel::Kept);
     if survived || logged != 0 {
         report(
             13,
@@ -42,7 +51,7 @@ fn a_buffer_on_a_surface_whose_toplevel_is_gone_is_logged_as_an_error() {
         );
         return;
     }
-    let (survived, logged) = run(true);
+    let Outcome { survived, logged } = run(TheToplevel::Destroyed);
     if logged > 0 {
         report(
             13,

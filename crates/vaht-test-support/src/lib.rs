@@ -35,7 +35,7 @@ mod window_list;
 mod x11_client;
 
 pub use client::{
-    BUTTON_LEFT, BUTTON_RIGHT, DragEnd, KeyboardFocus, OUTSIDE_COLOR, Presentation, TestClient, TestLayer,
+    BUTTON_LEFT, BUTTON_RIGHT, DragEnd, KdeAsking, KdeExchange, KeyRepeat, KeyboardFocus, OUTSIDE_COLOR, Presentation, TestClient, TestLayer, TheToplevel,
     WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 pub use clipboard::{ClipboardManager, Selection};

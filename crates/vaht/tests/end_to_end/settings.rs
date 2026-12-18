@@ -5,8 +5,8 @@ use std::path::Path;
 
 use crate::common::EXECUTABLE;
 use vaht_test_support::{
-    BUILT_IN_METRICS, BUTTON_LEFT, Bounds, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR,
-    WINDOW_SIZE, wait_for_file,
+    BUILT_IN_METRICS, BUTTON_LEFT, Bounds, HeadlessVaht, KeyRepeat, Screenshot, TestClient,
+    WINDOW_COLOR, WINDOW_SIZE, wait_for_file,
 };
 
 /// Starts vaht with `settings` as its `settings.toml`, and a client.
@@ -262,7 +262,13 @@ fn a_held_key_waits_a_typical_moment_before_it_repeats() {
     // released, so a short delay turns a moment's hold-up into repeated keys.
     let (_vaht, mut client) = start("");
     client.open_windows(1);
-    assert_eq!(client.key_repeat_info(), Some((25, 600)));
+    assert_eq!(
+        client.key_repeat_info(),
+        Some(KeyRepeat {
+            rate: 25,
+            delay: 600
+        })
+    );
 }
 
 #[test]
@@ -270,5 +276,11 @@ fn the_keyboard_section_sets_how_a_held_key_repeats() {
     let (_vaht, mut client) =
         start("[keyboard]\nrepeat_delay_milliseconds = 450\nrepeat_rate = 30\n");
     client.open_windows(1);
-    assert_eq!(client.key_repeat_info(), Some((30, 450)));
+    assert_eq!(
+        client.key_repeat_info(),
+        Some(KeyRepeat {
+            rate: 30,
+            delay: 450
+        })
+    );
 }

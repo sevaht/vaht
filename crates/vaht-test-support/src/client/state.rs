@@ -86,7 +86,7 @@ use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::clie
 use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::wp_image_description_v1::{self, WpImageDescriptionV1};
 use smithay_client_toolkit::{delegate_registry, registry_handlers};
 
-use super::{BYTES_PER_PIXEL, OUTSIDE_COLOR, Presentation, WINDOW_COLOR, WINDOW_SIZE};
+use super::{BYTES_PER_PIXEL, KeyRepeat, OUTSIDE_COLOR, Presentation, WINDOW_COLOR, WINDOW_SIZE};
 
 /// Binds the global `name`, which vaht must offer.
 pub(super) fn bind<I>(globals: &GlobalList, handle: &QueueHandle<ClientState>, name: &str) -> I
@@ -211,7 +211,7 @@ pub(super) struct ClientState {
     pub(super) received_keys: Vec<u32>,
     /// The key repeat vaht last told the keyboard: the rate per second and
     /// the delay in milliseconds.
-    pub(super) repeat_info: Option<(i32, i32)>,
+    pub(super) repeat_info: Option<KeyRepeat>,
     /// Whether vaht says the session is idle, once it has said.
     pub(super) is_idle: Option<bool>,
     /// Whether vaht says the session is locked for the client, once it has
@@ -545,7 +545,7 @@ impl Dispatch2<wl_keyboard::WlKeyboard, ClientState> for KeyboardEvents {
             wl_keyboard::Event::Enter { surface, .. } => state.keyboard_focus = Some(surface),
             wl_keyboard::Event::Leave { .. } => state.keyboard_focus = None,
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
-                state.repeat_info = Some((rate, delay));
+                state.repeat_info = Some(KeyRepeat { rate, delay });
             }
             wl_keyboard::Event::Key {
                 key,

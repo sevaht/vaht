@@ -1,0 +1,614 @@
+//! Opening windows of every kind, changing them, and closing them.
+
+use smithay_client_toolkit::globals::ProvidesBoundGlobal;
+use smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction;
+use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::wp_color_manager_v1;
+use smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
+use smithay_client_toolkit::shell::WaylandSurface as _;
+use smithay_client_toolkit::shell::xdg::XdgSurface as _;
+use smithay_client_toolkit::shell::xdg::window::{DecorationMode, WindowDecorations};
+
+use super::state::{HandMadeRole, NoEvents};
+use super::{
+    BUTTON_LEFT, KdeAsking, KdeExchange, Opening, TestClient, TheToplevel, WINDOW_COLOR,
+    WINDOW_SIZE, state,
+};
+
+impl TestClient {
+    /// Opens `count` windows and waits until each has been shown once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_windows(&mut self, count: usize) {
+        self.open_windows_decorated(count, WindowDecorations::RequestServer, Opening::Normal);
+    }
+
+    /// Opens one window whose surface is `inset` pixels larger than its window geometry on every side.
+    ///
+    /// The rim is drawn in [`OUTSIDE_COLOR`](super::OUTSIDE_COLOR): what a client's shadow, or an
+    /// interface laid out past its size, looks like. Waits until it has been
+    /// shown once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_window_drawing_outside_its_geometry(&mut self, inset: u32) {
+        self.state.outside_geometry = Some(inset);
+        self.open_windows(1);
+    }
+
+    /// Opens `count` windows that ask to draw their own decorations
+    /// (xdg-decoration's client side), as Chromium's do, and waits until
+    /// each has been shown once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_self_decorated_windows(&mut self, count: usize) {
+        self.open_windows_decorated(count, WindowDecorations::RequestClient, Opening::Normal);
+    }
+
+    /// Has window `index`, which asked for vaht's frame, decide to draw its own.
+    ///
+    /// A program that finds out it can does this. It waits until the window
+    /// has drawn again under the size vaht then asks for.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn switch_to_own_frame(&mut self, index: usize) {
+        let window = self.state.windows[index].clone();
+        let configured = self.state.configures;
+        window.request_decoration_mode(Some(DecorationMode::Client));
+        window.commit();
+        self.dispatch_until(|state| state.configures > configured);
+        self.roundtrip();
+    }
+
+    /// Opens a window that asks to draw its own decorations and to be maximized before it first draws.
+    ///
+    /// Brave's restored window does the same. It waits until the window is
+    /// shown once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_self_decorated_window_maximized(&mut self) {
+        self.open_windows_decorated(1, WindowDecorations::RequestClient, Opening::Maximized);
+    }
+
+    /// Opens `count` windows that never speak of decorations (no
+    /// xdg-decoration object), as Wine's frameless windows and GTK's do,
+    /// and waits until each has been shown once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_windows_without_decoration_negotiation(&mut self, count: usize) {
+        self.open_windows_decorated(count, WindowDecorations::ClientOnly, Opening::Normal);
+    }
+
+    /// Opens a window that makes no xdg-decoration object but asks, KDE's way (as GTK 3 does), for the server's frame, and waits until it is shown.
+    ///
+    /// The request is made when `asking` says.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_window_asking_kde_for_the_servers_frame(&mut self, asking: KdeAsking) {
+        self.open_window_asking_kde_for_a_mode(2, asking);
+    }
+
+    /// Like [`Self::open_window_asking_kde_for_the_servers_frame`], asking
+    /// for the mode with KDE's number `mode` (0 none, 1 the client's frame, 2
+    /// the server's), and asking again as GTK 3 does when told another.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_window_asking_kde_for_a_mode(&mut self, mode: u32, asking: KdeAsking) {
+        use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::Mode;
+        let handle = self.queue.handle();
+        let surface = self.state.compositor.create_surface(&handle);
+        let wanted = Mode::try_from(mode).unwrap_or(Mode::Server);
+        let ask = |client: &mut Self| {
+            let decoration =
+                client
+                    .kde_decorations
+                    .create(&surface, &handle, state::KdeDecorationEvents(mode));
+            client.state.kde_requests += 1;
+            decoration.request_mode(wanted);
+            decoration
+        };
+        let first = (asking == KdeAsking::BeforeTheRole).then(|| ask(self));
+        let window = self.state.xdg_shell.create_window(
+            surface.clone(),
+            WindowDecorations::ClientOnly,
+            &handle,
+        );
+        let second = (asking == KdeAsking::AfterTheRole).then(|| ask(self));
+        window.set_title("test window 1");
+        window.set_app_id("vaht.test");
+        window.commit();
+        self.state.windows.push(window);
+        let expected = self.state.first_draws + 1;
+        self.dispatch_until(|state| state.first_draws >= expected);
+        self.roundtrip();
+        drop((first, second));
+    }
+
+    /// Returns the modes vaht told the KDE decoration object, in order, and how many times the client asked for one.
+    ///
+    /// The client asks again when told another. This is once vaht has handled
+    /// everything sent so far.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn kde_decoration_exchange(&mut self) -> KdeExchange {
+        self.roundtrip();
+        KdeExchange {
+            heard: self.state.kde_modes.clone(),
+            requests: self.state.kde_requests,
+        }
+    }
+
+    /// Opens `count` windows asking for `decorations`, and waits until each
+    /// has been shown once.
+    pub(super) fn open_windows_decorated(
+        &mut self,
+        count: usize,
+        decorations: WindowDecorations,
+        opening: Opening,
+    ) {
+        let handle = self.queue.handle();
+        for number in 0..count {
+            let surface = self.state.compositor.create_surface(&handle);
+            let window = self
+                .state
+                .xdg_shell
+                .create_window(surface, decorations, &handle);
+            window.set_title(format!("test window {}", number + 1));
+            window.set_app_id("vaht.test");
+            if opening == Opening::Maximized {
+                window.set_maximized();
+            }
+            window.commit();
+            self.state.windows.push(window);
+        }
+        // Each window draws when it is first configured. A window on a hidden
+        // workspace gets no frame callbacks, so waiting for those would
+        // wait forever; once vaht has the commits, screenshots show them.
+        let expected = self.state.first_draws + count;
+        self.dispatch_until(|state| state.first_draws >= expected);
+        self.roundtrip();
+    }
+
+    /// Has window `index` give up its toplevel and xdg surface and make new ones for the same `wl_surface`, titled "recreated".
+    ///
+    /// Wine does this when a window gains a caption. It waits until vaht has
+    /// the new window. The window must be one without decoration negotiation
+    /// ([`Self::open_windows_without_decoration_negotiation`]), and is no
+    /// longer one of the client's windows.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn recreate_window_role(&mut self, index: usize) {
+        self.remake_window_role(index, false);
+    }
+
+    /// Like [`Self::recreate_window_role`], but the new toplevel is made
+    /// only after vaht has handled the destruction of the old one, as
+    /// Dark Souls Remastered's is.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn replace_window_after_closing_it(&mut self, index: usize) {
+        self.remake_window_role(index, true);
+    }
+
+    /// Gives window `index`'s surface a new role, after a roundtrip if
+    /// `is_paused`.
+    pub(super) fn remake_window_role(&mut self, index: usize, is_paused: bool) {
+        let handle = self.queue.handle();
+        assert!(index < self.state.windows.len(), "a window");
+        let window = self.state.windows.remove(index);
+        let surface = window.wl_surface().clone();
+        window.xdg_toplevel().destroy();
+        window.xdg_surface().destroy();
+        surface.attach(None, 0, 0);
+        surface.commit();
+        // Dropping the window would destroy the surface, which has a new
+        // role.
+        self.state.retired_windows.push(window);
+        if is_paused {
+            self.roundtrip();
+        }
+        let wm_base: XdgWmBase =
+            ProvidesBoundGlobal::<XdgWmBase, 5>::bound_global(&self.state.xdg_shell)
+                .expect("vaht offers xdg_wm_base");
+        let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, HandMadeRole);
+        let toplevel = xdg_surface.get_toplevel(&handle, HandMadeRole);
+        toplevel.set_app_id("vaht.test".to_owned());
+        toplevel.set_title("recreated".to_owned());
+        surface.commit();
+        let expected = self.state.hand_made_configures + 1;
+        self.dispatch_until(|state| state.hand_made_configures >= expected);
+        let buffer = self.state.icon_buffer(64, WINDOW_COLOR);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        self.state.hand_made_roles.push((xdg_surface, toplevel));
+        self.roundtrip();
+    }
+
+    /// Has a new surface get an xdg surface and toplevel, then destroy the
+    /// toplevel if `toplevel_is` says.
+    ///
+    /// It then attaches a buffer and commits before acknowledging the first
+    /// configure: a protocol violation either way (`unconfigured_buffer`), for
+    /// finding out what a compositor does with it. Returns whether the
+    /// connection to vaht survived: Smithay ends it with the protocol error
+    /// when the toplevel is still there, and with the toplevel gone has no one
+    /// to tell.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht does not offer `xdg_wm_base`.
+    pub fn commit_a_buffer_before_acknowledging(&mut self, toplevel_is: TheToplevel) -> bool {
+        let handle = self.queue.handle();
+        let surface = self.state.compositor.create_surface(&handle);
+        let wm_base: XdgWmBase =
+            ProvidesBoundGlobal::<XdgWmBase, 5>::bound_global(&self.state.xdg_shell)
+                .expect("vaht offers xdg_wm_base");
+        let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, HandMadeRole);
+        let toplevel = xdg_surface.get_toplevel(&handle, HandMadeRole);
+        surface.commit();
+        if toplevel_is == TheToplevel::Destroyed {
+            toplevel.destroy();
+        }
+        let buffer = self.state.icon_buffer(64, WINDOW_COLOR);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        self.queue.roundtrip(&mut self.state).is_ok()
+    }
+
+    /// Asks vaht to make window `index` fullscreen, as a game starting up
+    /// does, without moving the pointer.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn make_window_fullscreen(&mut self, index: usize) {
+        let window = self.state.windows.get(index).expect("a window");
+        smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_toplevel::XdgToplevel::set_fullscreen(
+            window.xdg_toplevel(),
+            None,
+        );
+        self.roundtrip();
+    }
+
+    /// Asks the fractional scale of the first window opened, and waits
+    /// until vaht prefers `scale` for it; returns the scale it last
+    /// preferred.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no window is open, or the connection to vaht fails.
+    pub fn wait_for_fractional_scale(&mut self, scale: f64) -> Option<f64> {
+        let handle = self.queue.handle();
+        let surface = self.state.windows[0].wl_surface().clone();
+        let _fractional = self.fractional_scales.get_fractional_scale(
+            &surface,
+            &handle,
+            state::FractionalScaleEvents,
+        );
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a scale in 120ths, as the protocol sends it"
+        )]
+        let wanted = (scale * 120.0).round() as u32;
+        self.dispatch_until(|state| state.fractional_scale == Some(wanted));
+        self.state
+            .fractional_scale
+            .map(|scale| f64::from(scale) / 120.0)
+    }
+
+    /// Drags window `attached` (in opening order) along with a drag and drop, as a browser drags a tab out.
+    ///
+    /// It presses the left button at `from` (on window `origin`), starts a
+    /// drag there, attaches the window with the pointer `offset` from its
+    /// corner, and moves the pointer to `to`. The button stays down;
+    /// [`Self::release`] drops.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are no such windows, or the connection fails.
+    pub fn drag_window_along(
+        &mut self,
+        (origin, attached): (usize, usize),
+        offset: (i32, i32),
+        from: (u32, u32),
+        to: (u32, u32),
+    ) {
+        let handle = self.queue.handle();
+        self.state.last_button_serial = None;
+        self.move_pointer_to(from.0, from.1);
+        self.press(BUTTON_LEFT);
+        self.dispatch_until(|state| state.last_button_serial.is_some());
+        let serial = self
+            .state
+            .last_button_serial
+            .expect("the press that was waited for reports its serial");
+        let source =
+            self.data_devices
+                .create_drag_and_drop_source(&handle, ["text/plain"], DndAction::Move);
+        source.start_drag(
+            &self.data_device,
+            self.state.windows[origin].wl_surface(),
+            None,
+            serial,
+        );
+        let drag = self
+            .toplevel_drags
+            .get_xdg_toplevel_drag(source.inner(), &handle, NoEvents);
+        drag.attach(
+            self.state.windows[attached].xdg_toplevel(),
+            offset.0,
+            offset.1,
+        );
+        self.roundtrip();
+        self.move_pointer_to(to.0, to.1);
+        self.roundtrip();
+        // Kept until the drop: the drag ends with its source.
+        self.drag_source = Some((source, drag));
+    }
+
+    /// Waits until vaht prefers a buffer scale of `scale` for a surface
+    /// (`wl_surface.preferred_buffer_scale`); returns the last it preferred.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn wait_for_preferred_scale(&mut self, scale: i32) -> Option<i32> {
+        self.dispatch_until(|state| state.preferred_scale == Some(scale));
+        self.state.preferred_scale
+    }
+
+    /// Opens a dialog of window `parent` (in opening order), modal if
+    /// `is_modal`, titled `test dialog`, and waits until it has been shown
+    /// once. It counts as a window after the others.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn open_dialog(&mut self, parent: usize, is_modal: bool) {
+        let handle = self.queue.handle();
+        let surface = self.state.compositor.create_surface(&handle);
+        let window =
+            self.state
+                .xdg_shell
+                .create_window(surface, WindowDecorations::RequestServer, &handle);
+        window.set_title("test dialog");
+        window.set_app_id("vaht.test");
+        window.set_parent(Some(&self.state.windows[parent]));
+        if is_modal {
+            self.state
+                .dialogs
+                .get_xdg_dialog(window.xdg_toplevel(), &handle, NoEvents)
+                .set_modal();
+        }
+        window.commit();
+        self.state.windows.push(window);
+        let expected = self.state.first_draws + 1;
+        self.dispatch_until(|state| state.first_draws >= expected);
+        self.roundtrip();
+    }
+
+    /// Redraws window `index` (in opening order) fully transparent, and
+    /// waits until vaht has the commit: what is beneath it shows through.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn clear_window(&mut self, index: usize) {
+        let handle = self.queue.handle();
+        let surface = self.state.windows[index].wl_surface().clone();
+        self.state
+            .fill_pixels(&surface, &handle, WINDOW_SIZE, [0; 4]);
+        self.roundtrip();
+    }
+
+    /// Returns whether vaht says it blurs what is behind surfaces that ask
+    /// (`ext-background-effect-v1`).
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht never says, or the connection to vaht fails.
+    pub fn blurs(&mut self) -> bool {
+        self.roundtrip();
+        self.state
+            .blurs
+            .expect("vaht says what it can do on binding")
+    }
+
+    /// Has window `index` ask for all that is behind it to be blurred, and
+    /// waits until vaht has the commit.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn blur_behind_window(&mut self, index: usize) {
+        let handle = self.queue.handle();
+        let window = &self.state.windows[index];
+        let effect =
+            self.background_effects
+                .get_background_effect(window.wl_surface(), &handle, NoEvents);
+        let region = smithay_client_toolkit::compositor::Region::new(&self.state.compositor)
+            .expect("vaht offers wl_compositor");
+        let signed = |length: u32| i32::try_from(length).expect("a window fits in i32");
+        region.add(0, 0, signed(WINDOW_SIZE.0), signed(WINDOW_SIZE.1));
+        effect.set_blur_region(Some(region.wl_region()));
+        window.commit();
+        self.roundtrip();
+    }
+
+    /// Returns the transfer functions vaht says it converts.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht never says, or the connection to vaht fails.
+    pub fn converted_transfer_functions(&mut self) -> Vec<wp_color_manager_v1::TransferFunction> {
+        self.dispatch_until(|state| state.transfer_functions.is_some());
+        self.state.transfer_functions.clone().unwrap_or_default()
+    }
+
+    /// Returns what vaht says the (first) output shows: its transfer
+    /// function and named primaries.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht never says, or the connection to vaht fails.
+    pub fn output_colors(
+        &mut self,
+    ) -> (
+        Option<wp_color_manager_v1::TransferFunction>,
+        Option<wp_color_manager_v1::Primaries>,
+    ) {
+        let handle = self.queue.handle();
+        let output = self.output();
+        let colors = self.color_manager.get_output(&output, &handle, NoEvents);
+        let description = colors.get_image_description(&handle, state::ColorEvents);
+        self.state.description_info = None;
+        let _info = description.get_information(&handle, state::ColorEvents);
+        self.dispatch_until(|state| state.description_info.is_some());
+        self.state.description_info.take().unwrap_or_default()
+    }
+
+    /// Has window `index` say its pixels are HDR10 (BT.2100 PQ), and waits
+    /// until vaht has the commit.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, vaht never makes the
+    /// description, or the connection to vaht fails.
+    pub fn describe_window_as_hdr10(&mut self, index: usize) {
+        let handle = self.queue.handle();
+        let creator = self
+            .color_manager
+            .create_parametric_creator(&handle, NoEvents);
+        creator.set_tf_named(wp_color_manager_v1::TransferFunction::St2084Pq);
+        creator.set_primaries_named(wp_color_manager_v1::Primaries::Bt2020);
+        self.state.description_ready = None;
+        let description = creator.create(&handle, state::ColorEvents);
+        self.dispatch_until(|state| state.description_ready.is_some());
+        let window = &self.state.windows[index];
+        let colors = self
+            .color_manager
+            .get_surface(window.wl_surface(), &handle, NoEvents);
+        colors.set_image_description(&description, wp_color_manager_v1::RenderIntent::Perceptual);
+        window.commit();
+        self.roundtrip();
+    }
+
+    /// Has every window name `icon` as its icon (xdg-toplevel-icon), and
+    /// waits until vaht has the commits.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn name_window_icons(&mut self, icon: &str) {
+        let handle = self.queue.handle();
+        for window in &self.state.windows {
+            let named = self.state.toplevel_icons.create_icon(&handle, NoEvents);
+            named.set_name(icon.to_owned());
+            self.state
+                .toplevel_icons
+                .set_icon(window.xdg_toplevel(), Some(&named));
+            named.destroy();
+            window.commit();
+        }
+        self.roundtrip();
+    }
+
+    /// Has every window draw its own icon, `size` pixels square and all
+    /// `color` (xdg-toplevel-icon), and waits until vaht has the commits.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn draw_window_icons(&mut self, size: u32, color: [u8; 3]) {
+        let handle = self.queue.handle();
+        for index in 0..self.state.windows.len() {
+            let buffer = self.state.icon_buffer(size, color);
+            let drawn = self.state.toplevel_icons.create_icon(&handle, NoEvents);
+            drawn.add_buffer(&buffer, 1);
+            let window = &self.state.windows[index];
+            self.state
+                .toplevel_icons
+                .set_icon(window.xdg_toplevel(), Some(&drawn));
+            drawn.destroy();
+            window.commit();
+        }
+        self.roundtrip();
+    }
+
+    /// Has every window draw its own icon like [`Self::draw_window_icons`],
+    /// and also give it the empty name Wine's Wayland driver gives its
+    /// icons (xdg-toplevel-icon).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn draw_window_icons_with_empty_name(&mut self, size: u32, color: [u8; 3]) {
+        let handle = self.queue.handle();
+        for index in 0..self.state.windows.len() {
+            let buffer = self.state.icon_buffer(size, color);
+            let drawn = self.state.toplevel_icons.create_icon(&handle, NoEvents);
+            drawn.add_buffer(&buffer, 1);
+            drawn.set_name(String::new());
+            let window = &self.state.windows[index];
+            self.state
+                .toplevel_icons
+                .set_icon(window.xdg_toplevel(), Some(&drawn));
+            drawn.destroy();
+            window.commit();
+        }
+        self.roundtrip();
+    }
+
+    /// Closes every window and waits until vaht has processed it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn close_windows(&mut self) {
+        self.state.windows.clear();
+        self.roundtrip();
+    }
+
+    /// Waits until vaht has asked this client to close a window `count`
+    /// times in all; returns whether it has.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn wait_for_close_requests(&mut self, count: usize) -> bool {
+        self.dispatch_for(crate::wait::PATIENCE, |state| state.close_requests >= count)
+    }
+
+    /// Asks vaht to bring window `index` forward, with `token`: what a
+    /// program does when it was started with `XDG_ACTIVATION_TOKEN`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the client has no such window or the connection fails.
+    pub fn activate_window(&mut self, index: usize, token: &str) {
+        let surface = self.state.windows[index].wl_surface().clone();
+        self.activation.activate(token.to_owned(), &surface);
+        self.roundtrip();
+    }
+}

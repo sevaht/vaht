@@ -144,7 +144,7 @@ fn clicked_notification(settings: &str) -> (HeadlessVaht, TestClient, TestClient
 fn a_token_made_from_a_click_on_a_notification_brings_a_window_forward() {
     let (_vaht, mut background, _focused, mut daemon) =
         clicked_notification("activation_grace_milliseconds = 0");
-    let token = daemon.activation_token(true);
+    let token = daemon.activation_token_from_click();
     background.activate_window(0, &token);
     assert_eq!(background.keyboard_focus(), KeyboardFocus::Window(0));
 }
@@ -153,10 +153,10 @@ fn a_token_made_from_a_click_on_a_notification_brings_a_window_forward() {
 fn a_click_on_a_notification_lets_one_window_forward_without_its_token() {
     let (_vaht, mut background, mut focused, _daemon) =
         clicked_notification("activation_grace_milliseconds = 30000");
-    let token = background.activation_token(false);
+    let token = background.activation_token();
     background.activate_window(0, &token);
     assert_eq!(background.keyboard_focus(), KeyboardFocus::Window(0));
-    let token = focused.activation_token(false);
+    let token = focused.activation_token();
     focused.activate_window(0, &token);
     assert_eq!(focused.keyboard_focus(), KeyboardFocus::Nothing, "used up");
 }
@@ -165,7 +165,7 @@ fn a_click_on_a_notification_lets_one_window_forward_without_its_token() {
 fn without_a_grace_a_click_lets_no_window_forward_by_itself() {
     let (_vaht, mut background, _focused, _daemon) =
         clicked_notification("activation_grace_milliseconds = 0");
-    let token = background.activation_token(false);
+    let token = background.activation_token();
     background.activate_window(0, &token);
     assert_eq!(background.keyboard_focus(), KeyboardFocus::Nothing);
 }

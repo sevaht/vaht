@@ -9,8 +9,8 @@ use std::path::Path;
 
 use crate::common::EXECUTABLE;
 use vaht_test_support::{
-    BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, HeadlessVaht, Screenshot, TestClient,
-    WINDOW_COLOR, WINDOW_SIZE, keys,
+    BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, HeadlessVaht, KdeAsking, Screenshot,
+    TestClient, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 
 /// The built-in style's border color, the focused accent (`grey55`).
@@ -180,13 +180,13 @@ fn a_window_that_never_negotiates_decorations_gets_no_frame() {
 /// Shows that a window asking the server's frame KDE's way (GTK 3 makes no
 /// xdg-decoration object, and draws no frame of its own when it is told,
 /// through KDE's protocol, that the server draws it) gets vaht's.
-fn a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(is_asked_first: bool) {
+fn a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(asking: KdeAsking) {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[("settings.toml", "[placement]\nstrategy = \"cascade\"\n")],
     );
     let mut client = TestClient::connect(vaht.socket());
-    client.open_window_asking_kde_for_the_servers_frame(is_asked_first);
+    client.open_window_asking_kde_for_the_servers_frame(asking);
     let screenshot = client.screenshot();
     let content = screenshot
         .bounds_of(WINDOW_COLOR)
@@ -201,27 +201,31 @@ fn a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(is_asked_first: bo
 
 #[test]
 fn a_window_asking_for_the_servers_frame_before_it_is_made_gets_vahts_frame() {
-    a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(true);
+    a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(KdeAsking::BeforeTheRole);
 }
 
 #[test]
 fn a_window_asking_for_the_servers_frame_after_it_is_made_gets_vahts_frame() {
-    a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(false);
+    a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(KdeAsking::AfterTheRole);
 }
 
 /// Shows that a window asking to draw its own frame KDE's way (GTK 3's
 /// own titlebar) is told it may, once: answering with the server's mode makes
 /// such a program ask again at once, and vaht answer, without end.
-fn a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(is_asked_first: bool) {
+fn a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(asking: KdeAsking) {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[("settings.toml", "[placement]\nstrategy = \"cascade\"\n")],
     );
     let mut client = TestClient::connect(vaht.socket());
-    client.open_window_asking_kde_for_a_mode(1, is_asked_first);
-    let (heard, requests) = client.kde_decoration_exchange();
-    assert_eq!(heard, [1], "told it may draw its own, and nothing else");
-    assert_eq!(requests, 1, "it never had to ask again");
+    client.open_window_asking_kde_for_a_mode(1, asking);
+    let exchange = client.kde_decoration_exchange();
+    assert_eq!(
+        exchange.heard,
+        [1],
+        "told it may draw its own, and nothing else"
+    );
+    assert_eq!(exchange.requests, 1, "it never had to ask again");
     // vaht draws no frame round it.
     let screenshot = client.screenshot();
     let content = screenshot
@@ -236,12 +240,12 @@ fn a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(is_asked_first: boo
 
 #[test]
 fn a_window_asking_for_its_own_frame_kdes_way_before_it_is_made_is_told_it_may() {
-    a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(true);
+    a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(KdeAsking::BeforeTheRole);
 }
 
 #[test]
 fn a_window_asking_for_its_own_frame_kdes_way_after_it_is_made_is_told_it_may() {
-    a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(false);
+    a_window_asking_for_its_own_frame_kdes_way_is_told_it_may(KdeAsking::AfterTheRole);
 }
 
 #[test]

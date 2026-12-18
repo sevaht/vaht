@@ -12,7 +12,7 @@ use crate::common::EXECUTABLE;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, DragEnd, HeadlessVaht, Screenshot, TestClient,
-    WINDOW_COLOR, WINDOW_SIZE, keys,
+    TheToplevel, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 
 /// How far each new window is placed from the one before, in pixels.
@@ -715,7 +715,7 @@ fn a_client_that_commits_a_buffer_on_a_destroyed_toplevel_is_named_in_the_log() 
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());
     assert!(
-        client.commit_a_buffer_before_acknowledging(true),
+        client.commit_a_buffer_before_acknowledging(TheToplevel::Destroyed),
         "the client is not disconnected: there is no toplevel to tell"
     );
     drop(client);
@@ -725,7 +725,7 @@ fn a_client_that_commits_a_buffer_on_a_destroyed_toplevel_is_named_in_the_log() 
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());
     assert!(
-        !client.commit_a_buffer_before_acknowledging(false),
+        !client.commit_a_buffer_before_acknowledging(TheToplevel::Kept),
         "the client is disconnected with the protocol error"
     );
     drop(client);
