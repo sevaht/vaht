@@ -9,6 +9,7 @@ use crate::Compositor;
 use crate::config::{KeyChord, KeyLookup, KeyModeSwitch, PopupView};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
+use crate::key_mode_popup::{KEY_MODE_POPUP_HIDDEN, KEY_MODE_POPUP_SHOWN};
 use crate::typesetting::Typesetting;
 
 /// How long a popup that shows on entry stays.
@@ -105,6 +106,7 @@ impl Compositor {
         self.typesetter.set_scale(self.outputs.scale_over(bounds));
         self.key_mode_popup
             .draw(view, bounds, Typesetting::new(style, &mut self.typesetter));
+        tracing::debug!(mode = %view.title, "{KEY_MODE_POPUP_SHOWN}");
         self.key_mode_popup.hide_timer = None;
         if let Some(shown_for) = shown_for {
             let handles = EventLoopHandles::new(&self.loop_handle, &self.ledger);
@@ -128,7 +130,11 @@ impl Compositor {
     /// shown.
     fn hide_key_mode_popup_now(&mut self) -> bool {
         self.key_mode_popup.hide_timer = None;
-        self.key_mode_popup.shown.take().is_some()
+        let was_shown = self.key_mode_popup.shown.take().is_some();
+        if was_shown {
+            tracing::debug!("{KEY_MODE_POPUP_HIDDEN}");
+        }
+        was_shown
     }
 
     /// Hides the popup: its time ran out.

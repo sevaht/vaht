@@ -19,6 +19,11 @@ use crate::event_source::Timer;
 use crate::scene::{Outline, PanelTexture, SceneItem};
 use crate::typesetting::Typesetting;
 
+/// What vaht logs, at debug level, when the popup is shown; tests wait for it.
+pub const KEY_MODE_POPUP_SHOWN: &str = "the key mode popup is shown";
+/// What vaht logs, at debug level, when the popup is hidden.
+pub const KEY_MODE_POPUP_HIDDEN: &str = "the key mode popup is hidden";
+
 /// How far above the bottom of the output the popup's bottom is.
 const RISE: i32 = 120;
 /// What is kept free at the popup's sides.

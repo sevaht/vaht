@@ -91,6 +91,9 @@ pub enum Request {
     /// How bright the backlit screen looks, if the machine has a backlight.
     /// `brightness set <percent>`, run, changes it.
     Brightness {},
+    /// How many jobs vaht has running on threads of its own: icons being
+    /// found and wallpapers being painted.
+    BackgroundWork {},
     /// Small copies of the wallpapers vaht has painted, so a window that
     /// pictures the outputs need not read the images itself.
     WallpaperPreviews {},
@@ -257,6 +260,10 @@ pub enum EventKind {
     /// What to color a window of the subscriber's by, as
     /// [`Request::DialogAppearance`] answers: its own copy of it.
     DialogAppearance,
+    /// The jobs vaht has running on threads of its own, as
+    /// [`Request::BackgroundWork`] answers: none left means what it was asked
+    /// for is found and painted.
+    BackgroundWork,
 }
 
 /// A list a client subscribed to, sent at once and whenever it changes.
@@ -301,6 +308,11 @@ pub enum Event {
         /// The colors.
         appearance: crate::DialogAppearance,
     },
+    /// The jobs vaht has running on threads of its own.
+    BackgroundWork {
+        /// How many there are.
+        pending: usize,
+    },
 }
 
 impl Event {
@@ -313,6 +325,7 @@ impl Event {
             Self::Outputs { outputs, profile } => Reply::Outputs { outputs, profile },
             Self::Brightness { percent } => Reply::Brightness { percent },
             Self::DialogAppearance { appearance } => Reply::DialogAppearance { appearance },
+            Self::BackgroundWork { pending } => Reply::BackgroundWork { pending },
             Self::Config {
                 files, problems, ..
             } => Reply::ConfigFiles {
@@ -335,6 +348,7 @@ impl Event {
             Self::Config { .. } => EventKind::Config,
             Self::Brightness { .. } => EventKind::Brightness,
             Self::DialogAppearance { .. } => EventKind::DialogAppearance,
+            Self::BackgroundWork { .. } => EventKind::BackgroundWork,
         }
     }
 }
@@ -481,6 +495,12 @@ pub enum Reply {
         /// will once this is zero.
         #[serde(default)]
         background_work: u32,
+    },
+    /// The jobs vaht has running on threads of its own, for
+    /// [`Request::BackgroundWork`].
+    BackgroundWork {
+        /// How many there are.
+        pending: usize,
     },
     /// The backlit screen's brightness, for [`Request::Brightness`].
     Brightness {

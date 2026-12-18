@@ -102,6 +102,7 @@ pub use client::ListenError;
 pub use compositor::{Compositor, RunError, RunOptions};
 pub use config::{ACTION_NAMES, Config, ConfigError, ConfigFile};
 pub use focus_target::FocusTarget;
+pub use key_mode_popup::{KEY_MODE_POPUP_HIDDEN, KEY_MODE_POPUP_SHOWN};
 pub use log_filter::{LogFilterControl, LogFilterHandle};
 pub use log_rotation::LogRotation;
 pub use signals::ProcessSignals;

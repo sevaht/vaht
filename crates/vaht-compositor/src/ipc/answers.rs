@@ -448,6 +448,9 @@ impl Compositor {
             },
             Request::Diagnostics {} => self.diagnostics(),
             Request::Brightness {} => self.ipc_event(EventKind::Brightness, peer).into_reply(),
+            Request::BackgroundWork {} => {
+                self.ipc_event(EventKind::BackgroundWork, peer).into_reply()
+            }
             Request::DialogAppearance {} => self
                 .ipc_event(EventKind::DialogAppearance, peer)
                 .into_reply(),
@@ -562,6 +565,9 @@ impl Compositor {
             EventKind::Outputs => Event::Outputs {
                 outputs: output_infos(&self.outputs, &self.backend),
                 profile: self.outputs.profile().map(str::to_owned),
+            },
+            EventKind::BackgroundWork => Event::BackgroundWork {
+                pending: self.background_work(),
             },
             EventKind::Brightness => Event::Brightness {
                 percent: self.brightness.percent(),

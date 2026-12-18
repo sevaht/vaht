@@ -352,25 +352,28 @@ impl TestClient {
         let Some(socket) = &self.ipc_socket else {
             return;
         };
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let Ok(mut ipc) = vaht_ipc::Client::connect(socket) else {
+            return;
+        };
+        if ipc
+            .subscribe(vec![vaht_ipc::EventKind::BackgroundWork])
+            .is_err()
+        {
+            return;
+        }
+        ipc.set_read_timeout(Some(Duration::from_secs(20)))
+            .expect("a socket takes a read timeout");
+        // The count comes at once, then each time it changes.
         loop {
-            let Ok(mut ipc) = vaht_ipc::Client::connect(socket) else {
-                return;
+            let event = ipc
+                .next_event()
+                .expect("vaht says how busy it is in the background in time");
+            let vaht_ipc::Event::BackgroundWork { pending } = event else {
+                panic!("only background work was subscribed to, not {event:?}");
             };
-            let Ok(vaht_ipc::Reply::Diagnostics {
-                background_work, ..
-            }) = ipc.request(&vaht_ipc::Request::Diagnostics {})
-            else {
-                return;
-            };
-            if background_work == 0 {
+            if pending == 0 {
                 return;
             }
-            assert!(
-                Instant::now() < deadline,
-                "vaht is still busy in the background: {background_work}"
-            );
-            std::thread::sleep(Duration::from_millis(5));
         }
     }
 
@@ -380,6 +383,7 @@ impl TestClient {
     /// they are there for the next.
     fn settle(&mut self, output: &wl_output::WlOutput) {
         self.wait_for_background_work();
+        // This picture only gets vaht to fetch what the next one needs.
         let _ = self.capture_now(output, Options::empty());
         self.wait_for_background_work();
     }

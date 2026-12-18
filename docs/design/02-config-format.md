@@ -2067,6 +2067,7 @@ ask the running vaht and the dialogs use too.
 | `{"request":"wallpaper-previews"}` | | `{"reply":"wallpaper-previews","previews":[…]}`: a copy at most 480 pixels wide of each wallpaper vaht has painted for an output there is, each with `wallpaper`, `output_pixels`, `preview_pixels` and `path`: a file of premultiplied RGBA beside the socket, kept until previews are asked for again. A wallpaper not shown since vaht started is not painted and not listed, nor is a centered or tiled one painted at another scale than its output's |
 | `{"request":"style"}` | `style`, `style_options`, `output` | `{"reply":"style","style":"default","colors":{…},"elements":{…}}`: a style with every option applied. `colors` are those vaht's windows take from it (`background`, `text`, `body_text`, `weak_text`, `accent`, `on_accent`, `link`, `is_dark`); `elements` is each element's look when focused, keyed as a style file writes it, with what differs in another state under that state's name. Without `style`, the style in use: every output's, or `output`'s. `vaht style show [<name>] [--option <name>=<choice>] [--output <connector>]` |
 | `{"request":"dialog-appearance"}` | | `{"reply":"dialog-appearance","appearance":{"scheme":"style","colors":{…}}}`, or `"scheme":"dark"` or `"light"`: what a window of vaht's is to be colored by on the output where the asking program's window is (where the pointer is, while it has none), as `dialog_colors` says. Subscribed to (`dialog-appearance`), each subscriber is sent its own, whenever it changes |
+| `{"request":"background-work"}` | | `{"reply":"background-work","pending":0}`: how many jobs vaht has running on threads of its own (icons being found, wallpapers being painted). Subscribed to (`background-work`), it comes at once and whenever the count changes, so a client waits for `0` rather than asking again |
 | `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `workspaces`, `outputs` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent |
 | `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0,"is_scanned_out":false}]}`, on and off, in the order found; `mode` is `null` for an output off; `is_scanned_out` is true when its last changed frame was a program's own buffer shown with no copy |
 
@@ -2079,8 +2080,8 @@ ask the running vaht and the dialogs use too.
   `vaht windows`, `vaht workspaces`, `vaht outputs` (each
   output with the `match` lines to paste into `outputs.toml`),
   `vaht version`, `vaht subscribe windows workspaces outputs`
-  (each list as it changes, until vaht stops; `config` and `brightness`
-  can be subscribed to as well); `--json` prints the reply,
+  (each list as it changes, until vaht stops; `config`, `brightness` and
+  `background-work` can be subscribed to as well); `--json` prints the reply,
   or each event, as sent. `vaht config check` and `vaht config schema` need
   no running vaht.
 - **`vaht config`** reads the configuration as vaht has it, for the

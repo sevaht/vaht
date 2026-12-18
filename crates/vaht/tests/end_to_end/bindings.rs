@@ -9,12 +9,14 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::common::EXECUTABLE;
+use vaht_compositor::{KEY_MODE_POPUP_HIDDEN, KEY_MODE_POPUP_SHOWN};
 use vaht_ipc::{BindingEdit, BindingTable, Client, ConfigState, Reply, Request};
 use vaht_test_support::{
     BUTTON_LEFT, Bounds, HeadlessVaht, KeyboardFocus, Screenshot, TestClient, WINDOW_COLOR, keys,
     wait_for_file,
 };
+
+use crate::common::EXECUTABLE;
 
 /// Super+T, as typed.
 const SUPER_T: [u32; 2] = [keys::LEFT_SUPER, keys::LETTER_T];
@@ -330,6 +332,7 @@ fn a_toggle_runs_its_commands_in_turn() {
     ));
     for presses in 1..=3 {
         client.type_chord(&SUPER_T);
+        // Only a wait: what the file holds is checked once, after.
         let _ = wait_for_file(&log, |text| text.lines().count() == presses);
     }
     assert_eq!(files.wait_for("log"), "first\nsecond\nfirst\n");
@@ -410,6 +413,7 @@ fn a_key_chain_runs_on_its_last_chord_and_a_key_mode_until_escape() {
     client.open_windows(1);
     client.type_chord(&[keys::LEFT_SUPER, keys::F1]);
     client.type_chord(&SUPER_T);
+    // Only waits: what the file holds is checked once, at the end.
     let _ = wait_for_file(&log, |text| text == "chain\n");
 
     client.type_chord(&[keys::LEFT_SUPER, keys::F2]);
@@ -441,24 +445,6 @@ fn popup_area(shot: &Screenshot) -> Bounds {
     }
 }
 
-/// Takes screenshots until one differs from `before` within the popup's
-/// area, if `should_differ`, or until one does not, else; returns the last.
-fn screenshot_until_popup(
-    client: &mut TestClient,
-    before: &Screenshot,
-    should_differ: bool,
-) -> Screenshot {
-    let mut shot = client.screenshot();
-    for _ in 0..40 {
-        if shot.differs_within(before, popup_area(&shot)) == should_differ {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-        shot = client.screenshot();
-    }
-    shot
-}
-
 #[test]
 fn a_key_mode_shows_its_popup_until_it_ends() {
     let bindings = "[keys]\n\"Super+F2\" = \"key-mode typing\"\n\
@@ -468,13 +454,15 @@ fn a_key_mode_shows_its_popup_until_it_ends() {
     let mut client = TestClient::connect(vaht.socket());
     let before = client.screenshot();
     client.type_chord(&[keys::LEFT_SUPER, keys::F2]);
-    let shown = screenshot_until_popup(&mut client, &before, true);
+    vaht.wait_for_logged(KEY_MODE_POPUP_SHOWN, 1);
+    let shown = client.screenshot();
     assert!(
         shown.differs_within(&before, popup_area(&shown)),
         "the mode's popup is on screen"
     );
     client.type_chord(&[keys::ESCAPE]);
-    let after = screenshot_until_popup(&mut client, &before, false);
+    vaht.wait_for_logged(KEY_MODE_POPUP_HIDDEN, 1);
+    let after = client.screenshot();
     assert!(
         !after.differs_within(&before, popup_area(&after)),
         "the popup goes when the mode ends"
@@ -490,13 +478,15 @@ fn a_mode_that_passes_keys_on_shows_its_popup_a_moment() {
     let mut client = TestClient::connect(vaht.socket());
     let before = client.screenshot();
     client.type_chord(&[keys::LEFT_SUPER, keys::F2]);
-    let shown = screenshot_until_popup(&mut client, &before, true);
+    vaht.wait_for_logged(KEY_MODE_POPUP_SHOWN, 1);
+    let shown = client.screenshot();
     assert!(
         shown.differs_within(&before, popup_area(&shown)),
         "shown on entry"
     );
     // It hides itself, with the mode still on.
-    let later = screenshot_until_popup(&mut client, &before, false);
+    vaht.wait_for_logged(KEY_MODE_POPUP_HIDDEN, 1);
+    let later = client.screenshot();
     assert!(
         !later.differs_within(&before, popup_area(&later)),
         "it is gone a few seconds later"

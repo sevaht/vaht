@@ -194,6 +194,10 @@ fn readable(reply: &Reply) -> String {
             );
             writeln!(text, "{shown}").expect("writing to a String cannot fail");
         }
+        Reply::BackgroundWork { pending } => {
+            writeln!(text, "{pending} jobs running in the background")
+                .expect("writing to a String cannot fail");
+        }
         Reply::Done {} => {}
         Reply::LogFilter { directives } => {
             writeln!(text, "{directives}").expect("writing to a String cannot fail");

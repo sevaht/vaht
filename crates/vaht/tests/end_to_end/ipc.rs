@@ -359,7 +359,8 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
         | Event::Outputs { .. }
         | Event::Config { .. }
         | Event::Brightness { .. }
-        | Event::DialogAppearance { .. } => None,
+        | Event::DialogAppearance { .. }
+        | Event::BackgroundWork { .. } => None,
     };
     let first = [next(), next()];
     assert!(
@@ -387,6 +388,7 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
     };
     assert_eq!(opened[0].app_id, "vaht.test");
     follower.kill().expect("stopped");
+    // Reaps it; how a killed process exited says nothing here.
     let _ = follower.wait();
 }
 

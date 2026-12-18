@@ -3,6 +3,7 @@
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::message::{Event, EventKind, Reply, Request};
 use crate::{MAX_MESSAGE_BYTES, SOCKET_VARIABLE};
@@ -32,6 +33,19 @@ impl Client {
             reader: BufReader::new(stream),
             writer,
         })
+    }
+
+    /// Makes reading a reply or an event give up after `timeout`, with an
+    /// error; none waits for ever, as a new client does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the operating system refuses the timeout.
+    pub fn set_read_timeout(&self, timeout: Option<Duration>) -> Result<(), ClientError> {
+        self.reader
+            .get_ref()
+            .set_read_timeout(timeout)
+            .map_err(ClientError::Io)
     }
 
     /// Connects to the vaht this program runs under: the one
@@ -86,6 +100,7 @@ impl Client {
             other @ (Reply::Version { .. }
             | Reply::Diagnostics { .. }
             | Reply::Brightness { .. }
+            | Reply::BackgroundWork { .. }
             | Reply::DialogAppearance { .. }
             | Reply::Style { .. }
             | Reply::WallpaperPreviews { .. }

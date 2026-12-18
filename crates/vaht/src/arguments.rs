@@ -733,6 +733,8 @@ pub enum EventList {
     Config,
     /// The backlit screen's brightness, in percent.
     Brightness,
+    /// How many jobs vaht has running on threads of its own.
+    BackgroundWork,
 }
 
 impl EventList {
@@ -745,6 +747,7 @@ impl EventList {
             Self::Outputs => vaht_ipc::EventKind::Outputs,
             Self::Config => vaht_ipc::EventKind::Config,
             Self::Brightness => vaht_ipc::EventKind::Brightness,
+            Self::BackgroundWork => vaht_ipc::EventKind::BackgroundWork,
         }
     }
 }
