@@ -421,14 +421,16 @@ mod tests {
         assert_eq!(mark(buttons, "Buttons on the Left"), Some(false));
         assert_eq!(
             asks_for(find(buttons, "Buttons on the Left")),
-            "windows.frame.titlebar_buttons { left = [\"close\", \"minimize\", \"maximize\"], right = [] }",
+            "windows.frame.titlebar_buttons { left = [\"close\", \"minimize\", \"maximize\"], \
+             right = [] }",
             "the buttons shown, in that arrangement's order"
         );
         assert_eq!(mark(buttons, "Close"), Some(true));
         assert_eq!(mark(buttons, "Shade"), Some(false));
         assert_eq!(
             asks_for(find(buttons, "Shade")),
-            "windows.frame.titlebar_buttons { left = [], right = [\"shade\", \"minimize\", \"maximize\", \"close\"] }"
+            "windows.frame.titlebar_buttons { left = [], right = [\"shade\", \"minimize\", \
+             \"maximize\", \"close\"] }"
         );
         assert_eq!(
             asks_for(find(buttons, "Close")),
@@ -458,7 +460,8 @@ mod tests {
         assert_eq!(mark(taskbar, "Next Window"), Some(false));
         assert_eq!(
             asks_for(find(taskbar, "Next Window")),
-            "taskbar.widgets [\"workspace-previous\", \"workspace-name\", \"workspace-next\", \"window-list\", \"window-next\", \"tray\", \"clock\"]"
+            "taskbar.widgets [\"workspace-previous\", \"workspace-name\", \"workspace-next\", \
+             \"window-list\", \"window-next\", \"tray\", \"clock\"]"
         );
         assert_eq!(
             asks_for(find(submenu(taskbar, "Position"), "Top")),

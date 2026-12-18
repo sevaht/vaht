@@ -373,7 +373,11 @@ impl EmulatingClient {
             })
         });
         if !is_xwayland {
-            tracing::info!(program = self.name, pid = ?self.pid, "input emulation refused: not Xwayland");
+            tracing::info!(
+                program = self.name,
+                pid = ?self.pid,
+                "input emulation refused: not Xwayland"
+            );
             return self.end();
         }
         if connection.context_type() != eis::handshake::ContextType::Sender {
@@ -412,7 +416,8 @@ impl EmulatingClient {
                     | DeviceCapability::Button
                     | DeviceCapability::Scroll,
             ));
-            // A client that has gone fails to flush; its disconnect is seen when its socket is read.
+            // A client that has gone fails to flush; its disconnect is seen when its socket is
+            // read.
             let _ = connection.flush();
         }
     }
@@ -559,7 +564,8 @@ impl EmulatingClient {
             self.devices.push(device);
         }
         if let Some(connection) = &self.connection {
-            // A client that has gone fails to flush; its disconnect is seen when its socket is read.
+            // A client that has gone fails to flush; its disconnect is seen when its socket is
+            // read.
             let _ = connection.flush();
         }
     }
@@ -582,7 +588,8 @@ impl EmulatingClient {
         self.state = State::Ended;
         if let Some(connection) = &self.connection {
             connection.disconnected(eis::connection::DisconnectReason::Disconnected, None);
-            // A client that has gone fails to flush; its disconnect is seen when its socket is read.
+            // A client that has gone fails to flush; its disconnect is seen when its socket is
+            // read.
             let _ = connection.flush();
         }
         self.release()

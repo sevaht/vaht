@@ -4,8 +4,10 @@
 use std::fs::File;
 
 use smithay::output::Output;
-use smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_manager_v1::{self, ZwlrGammaControlManagerV1};
-use smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_v1::{self, ZwlrGammaControlV1};
+use smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::{
+    zwlr_gamma_control_manager_v1::{self, ZwlrGammaControlManagerV1},
+    zwlr_gamma_control_v1::{self, ZwlrGammaControlV1},
+};
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New,
@@ -74,7 +76,11 @@ impl Dispatch<ZwlrGammaControlV1, ()> for Compositor {
         match GammaRamps::read(File::from(fd), size) {
             Ok(ramps) => state.backend.set_gamma(&output, Some(&ramps)),
             Err(error) => {
-                tracing::warn!(%error, output = output.name(), "a program sent unusable gamma ramps");
+                tracing::warn!(
+                    %error,
+                    output = output.name(),
+                    "a program sent unusable gamma ramps"
+                );
                 if let Some(output) = state.output_controls.gamma.fail(resource) {
                     state.backend.set_gamma(&output, None);
                 }

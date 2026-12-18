@@ -291,10 +291,13 @@ mod tests {
             text,
             "[[profile]]\n\
              name = \"desk\"\n\
-             when_connected = [\n    { connector = \"HDMI-A-1\" },\n    { connector = \"DP-2\" },\n]\n\
+             when_connected = [\n    { connector = \"HDMI-A-1\" },\n    { connector = \"DP-2\" },\n\
+             ]\n\
              primary = [\n    { connector = \"HDMI-A-1\" },\n    { connector = \"DP-2\" },\n]\n\
-             outputs = [\n    { match = { connector = \"HDMI-A-1\" }, mode = \"1920x1080@60\", position = [0, 0] },\n    \
-             { match = { connector = \"DP-2\" }, mode = \"1920x1080@60\", position = [1920, 0] },\n]\n"
+             outputs = [\n    { match = { connector = \"HDMI-A-1\" }, mode = \"1920x1080@60\", \
+             position = [0, 0] },\n    \
+             { match = { connector = \"DP-2\" }, mode = \"1920x1080@60\", position = [1920, 0] },\n\
+             ]\n"
         );
         let settings: super::super::OutputSettings = toml::from_str(&text).expect("valid");
         assert_eq!(settings.profile_names().collect::<Vec<_>>(), ["desk"]);

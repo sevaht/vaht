@@ -16,6 +16,7 @@ mod notifications;
 mod taskbar;
 mod taskbar_button;
 
+use schemars::JsonSchema;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -47,7 +48,7 @@ use crate::window_manager::{
 
 /// Every setting.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Settings {
@@ -623,7 +624,7 @@ impl Default for KeyboardSettings {
 
 /// Screenshots, as the `screenshot` action takes them.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ScreenshotSettings {
@@ -728,7 +729,7 @@ impl serde::Serialize for XResources {
     }
 }
 
-impl schemars::JsonSchema for XResources {
+impl JsonSchema for XResources {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "XResources".into()
     }
@@ -739,7 +740,9 @@ impl schemars::JsonSchema for XResources {
                 {
                     "type": "string",
                     "title": "A file",
-                    "description": "The X resources file loaded into Xwayland, such as ~/.Xresources (the default); a relative path is from the configuration directory.",
+                    "description": "The X resources file loaded into Xwayland, such as \
+                                    ~/.Xresources (the default); a relative path is from the \
+                                    configuration directory.",
                     "default": Self::DEFAULT_FILE,
                 },
                 {
@@ -785,7 +788,7 @@ pub(crate) enum ColorScheme {
 
 /// Starting the session.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct SessionSettings {
@@ -821,7 +824,10 @@ mod tests {
 
     #[rstest::rstest]
     #[case::unset("", XResources::File("~/.Xresources".to_owned()))]
-    #[case::a_file("resources = \"custom/Xresources\"\n", XResources::File("custom/Xresources".to_owned()))]
+    #[case::a_file(
+        "resources = \"custom/Xresources\"\n",
+        XResources::File("custom/Xresources".to_owned())
+    )]
     #[case::none("resources = false\n", XResources::Off)]
     #[case::the_default_again("resources = true\n", XResources::File("~/.Xresources".to_owned()))]
     fn x_resources_are_the_users_file_by_default_and_can_be_changed_or_turned_off(

@@ -894,8 +894,7 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_lid_makes_the_profile_for_the_other_screens_apply_and_opening_brings_back_the_first()
-     {
+    fn a_closed_lid_applies_the_other_screens_profile_and_opening_brings_back_the_first() {
         let (mut outputs, settings, mut backend) = laptop_with_television(
             r#"
 [[profile]]

@@ -95,7 +95,8 @@ impl<L: Link> OutputsApp<L> {
                 ui.horizontal_wrapped(|ui| {
                     ui.weak(format!(
                         "Profile \"{name}\" has no {single} of its own and uses the default \
-                         {plural}: changes here change {pronoun} for every profile without its own.",
+                         {plural}: changes here change {pronoun} for every profile without its \
+                         own.",
                         single = words.single,
                         plural = words.plural,
                         pronoun = words.pronoun,

@@ -9,8 +9,10 @@
 //! it changes, and that the control failed once the output is gone.
 
 use smithay::output::Output;
-use smithay::reexports::wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1;
-use smithay::reexports::wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::{Mode, ZwlrOutputPowerV1};
+use smithay::reexports::wayland_protocols_wlr::output_power_management::v1::server::{
+    zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1,
+    zwlr_output_power_v1::{Mode, ZwlrOutputPowerV1},
+};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::GlobalId;
 

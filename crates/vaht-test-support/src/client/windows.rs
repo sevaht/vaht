@@ -2,8 +2,10 @@
 
 use smithay_client_toolkit::globals::ProvidesBoundGlobal;
 use smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction;
-use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::wp_color_manager_v1;
-use smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
+use smithay_client_toolkit::reexports::protocols::{
+    wp::color_management::v1::client::wp_color_manager_v1,
+    xdg::shell::client::xdg_wm_base::XdgWmBase,
+};
 use smithay_client_toolkit::shell::WaylandSurface as _;
 use smithay_client_toolkit::shell::xdg::XdgSurface as _;
 use smithay_client_toolkit::shell::xdg::window::{DecorationMode, WindowDecorations};
@@ -108,7 +110,9 @@ impl TestClient {
     ///
     /// Panics if the connection to vaht fails.
     pub fn open_window_asking_kde_for_a_mode(&mut self, mode: u32, asking: KdeAsking) {
-        use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::Mode;
+        use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::{
+            org_kde_kwin_server_decoration::Mode,
+        };
         let handle = self.queue.handle();
         let surface = self.state.compositor.create_surface(&handle);
         let wanted = Mode::try_from(mode).unwrap_or(Mode::Server);
@@ -283,10 +287,7 @@ impl TestClient {
     /// Panics if there is no such window, or the connection to vaht fails.
     pub fn make_window_fullscreen(&mut self, index: usize) {
         let window = self.state.windows.get(index).expect("a window");
-        smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_toplevel::XdgToplevel::set_fullscreen(
-            window.xdg_toplevel(),
-            None,
-        );
+        window.xdg_toplevel().set_fullscreen(None);
         self.roundtrip();
     }
 

@@ -1196,7 +1196,8 @@ session.screen0.toolbar.widthPercent:\t80
     fn snapping_converts_with_its_layouts_in_thousandths() {
         let init = "session.screen0.enableWindowSnapping:\ttrue\n\
                     session.screen0.snapLayoutPicker:\ttrue\n\
-                    session.screen0.snapLayouts:\t0,0,66.7,100 66.7,0,33.3,100;0,0,50,100 50,0,50,100\n";
+                    session.screen0.snapLayouts:\t0,0,66.7,100 66.7,0,33.3,100;0,0,50,100 \
+                    50,0,50,100\n";
         let mut report = Report::default();
         let document = InitFile::new(Resources::parse(Path::new("init"), init))
             .convert(&mut report)
@@ -1204,7 +1205,8 @@ session.screen0.toolbar.widthPercent:\t80
         assert_eq!(
             document.to_string(),
             "[windows.snapping]\nlayout_picker = true\n\
-             layouts = [[[0, 0, 667, 1000], [667, 0, 333, 1000]], [[0, 0, 500, 1000], [500, 0, 500, 1000]]]\n"
+             layouts = [[[0, 0, 667, 1000], [667, 0, 333, 1000]], [[0, 0, 500, 1000], [500, 0, \
+             500, 1000]]]\n"
         );
         assert!(report.notes().is_empty(), "{report}");
     }

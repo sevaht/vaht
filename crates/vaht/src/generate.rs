@@ -98,7 +98,8 @@ _vaht_run_words() {{
     fi
     _vaht "$@"
 }}
-if [[ "${{BASH_VERSINFO[0]}}" -eq 4 && "${{BASH_VERSINFO[1]}}" -ge 4 || "${{BASH_VERSINFO[0]}}" -gt 4 ]]; then
+if [[ "${{BASH_VERSINFO[0]}}" -eq 4 && "${{BASH_VERSINFO[1]}}" -ge 4 \
+    || "${{BASH_VERSINFO[0]}}" -gt 4 ]]; then
     complete -F _vaht_run_words -o nosort -o bashdefault -o default vaht
 else
     complete -F _vaht_run_words -o bashdefault -o default vaht

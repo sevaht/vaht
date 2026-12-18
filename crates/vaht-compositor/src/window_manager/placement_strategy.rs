@@ -255,12 +255,20 @@ mod tests {
     #[rstest]
     #[case::empty_row(PlacementStrategy::Row, &[], (0, 0))]
     #[case::beside_a_window(PlacementStrategy::Row, &[(0, 0, 400, 300)], (400, 0))]
-    #[case::below_when_the_row_is_full(PlacementStrategy::Row, &[(0, 0, 400, 300), (400, 0, 600, 300)], (0, 300))]
+    #[case::below_when_the_row_is_full(
+        PlacementStrategy::Row,
+        &[(0, 0, 400, 300), (400, 0, 600, 300)],
+        (0, 300)
+    )]
     #[case::column_goes_down_first(PlacementStrategy::Column, &[(0, 0, 400, 300)], (0, 300))]
     #[case::least_overlap_when_full(PlacementStrategy::Row, &[(0, 0, 1000, 500)], (0, 300))]
     #[case::center(PlacementStrategy::Center, &[], (300, 150))]
     #[case::under_the_pointer(PlacementStrategy::UnderPointer, &[], (300, 150))]
-    #[case::cascade_after_two(PlacementStrategy::Cascade, &[(0, 0, 10, 10), (5, 5, 10, 10)], (96, 96))]
+    #[case::cascade_after_two(
+        PlacementStrategy::Cascade,
+        &[(0, 0, 10, 10), (5, 5, 10, 10)],
+        (96, 96)
+    )]
     fn strategies_place(
         #[case] strategy: PlacementStrategy,
         #[case] occupied: &[(i32, i32, i32, i32)],

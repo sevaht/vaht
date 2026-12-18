@@ -185,7 +185,8 @@ mod tests {
     #[test]
     fn a_mode_of_one_action_is_titled_by_it_and_its_arrows_make_one_row() {
         let view = view(
-            "[key_modes.moving]\nLeft = \"move -10 0\"\nRight = \"move 10 0\"\nUp = \"move 0 -10\"\nDown = \"move 0 10\"\n",
+            "[key_modes.moving]\nLeft = \"move -10 0\"\nRight = \"move 10 0\"\n\
+             Up = \"move 0 -10\"\nDown = \"move 0 10\"\n",
             "moving",
         );
         assert_eq!(view.title, "Move window");
@@ -198,7 +199,9 @@ mod tests {
     #[test]
     fn labels_title_and_cancel_are_taken_from_the_file() {
         let view = view(
-            "[key_modes.power]\nL = [\"exec loginctl lock-session\", \"key-mode default\"]\nS = [\"exec systemctl suspend\", \"key-mode default\"]\n\n[key_mode_popups.power]\ntitle = \"Power\"\nlabels = { L = \"Lock the screen\" }\n",
+            "[key_modes.power]\nL = [\"exec loginctl lock-session\", \"key-mode default\"]\n\
+             S = [\"exec systemctl suspend\", \"key-mode default\"]\n\n[key_mode_popups.power]\n\
+             title = \"Power\"\nlabels = { L = \"Lock the screen\" }\n",
             "power",
         );
         assert_eq!(view.title, "Power");

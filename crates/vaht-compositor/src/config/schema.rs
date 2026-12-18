@@ -240,7 +240,10 @@ mod tests {
 
     #[rstest]
     #[case::taskbar_edge(&["taskbar", "edge"], "top".into())]
-    #[case::allow_list(&["xwayland", "input_emulation", "allow"], vec!["program".to_owned()].into())]
+    #[case::allow_list(
+        &["xwayland", "input_emulation", "allow"],
+        vec!["program".to_owned()].into()
+    )]
     #[case::deny_list(&["xwayland", "input_emulation", "deny"], vec!["program".to_owned()].into())]
     fn a_setting_vaht_writes_itself_is_one_the_settings_accept(
         #[case] path: &[&str],

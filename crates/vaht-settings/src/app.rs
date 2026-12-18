@@ -27,7 +27,9 @@ const WINDOW_SIZE: [f32; 2] = [900.0, 650.0];
 const SEARCH_WIDTH: f32 = 280.0;
 
 /// What the bar along the top says is chosen in the Output settings window, not here.
-const CHOSEN_ELSEWHERE: &str = "These settings have one value everywhere. What can differ by output, workspace and profile (layout, style, wallpaper, interface) is in the Output settings window.";
+const CHOSEN_ELSEWHERE: &str = "These settings have one value everywhere. What can differ by \
+                                output, workspace and profile (layout, style, wallpaper, \
+                                interface) is in the Output settings window.";
 
 /// What the window has to say about its connection to vaht.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -538,6 +540,18 @@ mod tests {
         })
     }
 
+    /// Returns settings whose focus follows `model`, raising on a click
+    /// after the usual delay.
+    fn focus_settings(model: &str) -> Value {
+        json!({
+            "focus": {
+                "raise_on_click": true,
+                "model": model,
+                "auto_raise_delay_milliseconds": 250,
+            },
+        })
+    }
+
     /// Returns a window told the schema and what the settings say, and the
     /// line it uses.
     fn window() -> (SettingsApp<FakeLink>, FakeLink) {
@@ -545,8 +559,8 @@ mod tests {
         link.to_tell.borrow_mut().extend([
             Update::Schema(schema()),
             Update::Reading {
-                value: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
-                defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
+                value: focus_settings("click"),
+                defaults: focus_settings("click"),
                 changed: Vec::new(),
                 styles: Vec::new(),
                 problems: Vec::new(),
@@ -663,11 +677,11 @@ mod tests {
     fn what_differs_from_its_default_can_be_put_back() {
         let (mut app, link) = window();
         link.to_tell.borrow_mut().push_back(Update::Reading {
-            value: json!({ "focus": { "raise_on_click": true, "model": "sloppy", "auto_raise_delay_milliseconds": 250 } }),
-            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
+            value: focus_settings("sloppy"),
+            defaults: focus_settings("click"),
             changed: Vec::new(),
             styles: Vec::new(),
-                problems: Vec::new(),
+            problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
         harness.run();
@@ -688,11 +702,11 @@ mod tests {
     fn changes_not_saved_are_counted_and_saved_or_reverted_on_request() {
         let (mut app, link) = window();
         link.to_tell.borrow_mut().push_back(Update::Reading {
-            value: json!({ "focus": { "raise_on_click": true, "model": "sloppy", "auto_raise_delay_milliseconds": 250 } }),
-            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
+            value: focus_settings("sloppy"),
+            defaults: focus_settings("click"),
             changed: vec![vec!["focus".to_owned(), "model".to_owned()]],
             styles: Vec::new(),
-                problems: Vec::new(),
+            problems: Vec::new(),
         });
         let mut harness = harness_of(&mut app);
         harness.run();
@@ -1156,8 +1170,8 @@ mod tests {
     fn what_vaht_left_out_of_its_files_is_shown_at_the_top() {
         let (mut app, link) = window();
         link.to_tell.borrow_mut().push_back(Update::Reading {
-            value: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
-            defaults: json!({ "focus": { "raise_on_click": true, "model": "click", "auto_raise_delay_milliseconds": 250 } }),
+            value: focus_settings("click"),
+            defaults: focus_settings("click"),
             changed: Vec::new(),
             styles: Vec::new(),
             problems: vec![

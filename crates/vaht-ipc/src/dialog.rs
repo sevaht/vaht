@@ -36,7 +36,8 @@ pub struct DialogPalette {
 #[serde(try_from = "String", into = "String")]
 #[schemars(
     with = "String",
-    description = "match_system, dark, light, match_style, or palette:<name> for a palette of the default style"
+    description = "match_system, dark, light, match_style, or palette:<name> for a palette of the \
+                   default style"
 )]
 pub enum DialogColors {
     /// egui's own dark or light colors, as the session's preference

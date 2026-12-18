@@ -5,9 +5,13 @@ use std::path::Path;
 
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_registry};
-use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
-use smithay_client_toolkit::reexports::protocols_wlr::output_power_management::v1::client::zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1;
-use smithay_client_toolkit::reexports::protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::{self, Mode, ZwlrOutputPowerV1};
+use smithay_client_toolkit::reexports::client::{
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum,
+};
+use smithay_client_toolkit::reexports::protocols_wlr::output_power_management::v1::client::{
+    zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1,
+    zwlr_output_power_v1::{self, Mode, ZwlrOutputPowerV1},
+};
 
 use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;

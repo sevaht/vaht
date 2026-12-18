@@ -64,7 +64,8 @@ fn x11_windows_destroyed_as_soon_as_they_are_mapped() {
             6,
             Verdict::Inconclusive,
             &format!(
-                "no X11 error for {} windows opened and dropped together: the race did not happen here",
+                "no X11 error for {} windows opened and dropped together: the race did not happen \
+                 here",
                 WINDOWS * CLIENTS
             ),
         );

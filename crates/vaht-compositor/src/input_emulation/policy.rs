@@ -6,6 +6,8 @@
 //! vaht exits. [`is_xwayland`] tells vaht's own Xwayland from any other
 //! program that found the socket.
 
+use schemars::JsonSchema;
+
 /// What happens to a program no list names.
 #[derive(
     Debug,
@@ -32,7 +34,7 @@ pub(crate) enum EmulationDefault {
 /// Which X programs may move the pointer and press keys through XTest
 /// (Steam Input's desktop controls, xdotool, remote desktop servers).
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct InputEmulationSettings {

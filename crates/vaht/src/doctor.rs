@@ -262,11 +262,16 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
     /// from it.
     pub fn check_session(&mut self) {
         match self.machine.variable("XDG_SESSION_TYPE").as_deref() {
-            Some("wayland") => self.note(Section::Session, Status::Ok, "XDG_SESSION_TYPE is wayland"),
+            Some("wayland") => {
+                self.note(Section::Session, Status::Ok, "XDG_SESSION_TYPE is wayland");
+            }
             Some(other) => self.note(
                 Section::Session,
                 Status::Note,
-                format!("XDG_SESSION_TYPE is {other}; run from a terminal inside vaht, or start vaht from a login console"),
+                format!(
+                    "XDG_SESSION_TYPE is {other}; run from a terminal inside vaht, or start \
+                     vaht from a login console"
+                ),
             ),
             None => self.note(
                 Section::Session,
@@ -434,7 +439,8 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
             None => self.note(
                 Section::Companions,
                 Status::Note,
-                "Xwayland is not running: X11 programs cannot start until it is (--no-xwayland turns it off)",
+                "Xwayland is not running: X11 programs cannot start until it is (--no-xwayland \
+                 turns it off)",
             ),
         }
     }

@@ -23,7 +23,9 @@ use smithay::backend::drm::output::{DrmOutput, DrmOutputManager, DrmOutputRender
 use smithay::backend::drm::{
     DrmDeviceFd, DrmEventMetadata, DrmNode, DrmSurface, NodeType, };
 use smithay::backend::renderer::ImportDma as _;
-use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
+use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::{
+    zwp_linux_dmabuf_feedback_v1::TrancheFlags,
+};
 use smithay::wayland::dmabuf::DmabufFeedbackBuilder;
 use smithay::output::{Mode as OutputModeInfo, Output};
 use smithay::reexports::drm::control::{Device as _, connector, crtc};
@@ -608,7 +610,11 @@ impl GpuDevice {
                     .drm_output
                     .with_compositor(DrmCompositor::clear)
             {
-                tracing::warn!(%error, output = connected_output.output.name(), "could not keep the output off");
+                tracing::warn!(
+                    %error,
+                    output = connected_output.output.name(),
+                    "could not keep the output off"
+                );
             }
         }
     }
@@ -710,7 +716,10 @@ impl GpuDevice {
         // still refuses the restore (upstream.md, issue 3).
         let is_probing = std::env::var_os("VAHT_PROBE_RESTORE_STATE").is_some();
         if !self.quirks.restores_state_at_exit && !is_probing {
-            tracing::debug!(node = %self.node, "not putting the display state back: the driver refuses it");
+            tracing::debug!(
+                node = %self.node,
+                "not putting the display state back: the driver refuses it"
+            );
             self.blank_outputs();
             self.manager.pause();
         }

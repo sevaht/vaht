@@ -144,7 +144,12 @@ impl DrmBackend {
             LibSeatSession::new().map_err(|error| BackendError::Seat(Box::new(error)))?;
         let seat = session.seat();
         let primary_gpu = Self::find_primary_gpu(&seat)?;
-        tracing::info!(seat, gpu = %primary_gpu, render_node = %DrmGpu::render_node_of(primary_gpu), "running on the seat");
+        tracing::info!(
+            seat,
+            gpu = %primary_gpu,
+            render_node = %DrmGpu::render_node_of(primary_gpu),
+            "running on the seat"
+        );
         let mut libinput =
             Libinput::new_with_udev(QuickClose::new(
                 LibinputSessionInterface::<LibSeatSession>::from(session.clone()),

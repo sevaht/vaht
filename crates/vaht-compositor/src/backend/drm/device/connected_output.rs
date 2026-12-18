@@ -334,8 +334,10 @@ impl ConnectedOutput {
             late_milliseconds = log_fields::milliseconds(lateness.total()),
             interval_milliseconds = log_fields::milliseconds(interval),
             before_asking_milliseconds = log_fields::milliseconds(lateness.before_asking),
-            waiting_for_pictures_milliseconds = log_fields::milliseconds(lateness.waiting_for_pictures),
-            drawing_and_queueing_milliseconds = log_fields::milliseconds(lateness.drawing_and_queueing),
+            waiting_for_pictures_milliseconds =
+                log_fields::milliseconds(lateness.waiting_for_pictures),
+            drawing_and_queueing_milliseconds =
+                log_fields::milliseconds(lateness.drawing_and_queueing),
             drawing_began_milliseconds_ago = log_fields::milliseconds(started.elapsed()),
             scanout = ?self.scanout,
             skipped,

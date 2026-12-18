@@ -8,9 +8,13 @@ use std::path::Path;
 
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_registry, wl_seat};
-use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle, event_created_child};
-use smithay_client_toolkit::reexports::protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1};
-use smithay_client_toolkit::reexports::protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::{self, ZwlrForeignToplevelManagerV1};
+use smithay_client_toolkit::reexports::client::{
+    Connection, Dispatch, EventQueue, QueueHandle, event_created_child,
+};
+use smithay_client_toolkit::reexports::protocols_wlr::foreign_toplevel::v1::client::{
+    zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1},
+    zwlr_foreign_toplevel_manager_v1::{self, ZwlrForeignToplevelManagerV1},
+};
 
 use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;

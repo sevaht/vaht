@@ -84,7 +84,8 @@ fn a_size_rule_sizes_the_frame() {
     let frame_width = 400 + 2 * BUILT_IN_METRICS.border_width;
     let frame_height = 300 + BUILT_IN_METRICS.above_content() + BUILT_IN_METRICS.below_content();
     let (_vaht, mut client) = start(&format!(
-        "[[rule]]\nmatch = {{ title = \"test window 1\" }}\nsize = [{frame_width}, {frame_height}]\n"
+        "[[rule]]\nmatch = {{ title = \"test window 1\" }}\n\
+         size = [{frame_width}, {frame_height}]\n"
     ));
     client.open_windows(1);
     let content = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");

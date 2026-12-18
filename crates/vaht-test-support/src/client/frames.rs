@@ -4,7 +4,9 @@
 use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::FrameCallbackData;
-use smithay_client_toolkit::reexports::protocols::wp::commit_timing::v1::client::wp_commit_timer_v1::WpCommitTimerV1;
+use smithay_client_toolkit::reexports::protocols::wp::commit_timing::v1::client::{
+    wp_commit_timer_v1::WpCommitTimerV1,
+};
 use smithay_client_toolkit::reexports::protocols::wp::fifo::v1::client::wp_fifo_v1::WpFifoV1;
 use smithay_client_toolkit::shell::WaylandSurface as _;
 

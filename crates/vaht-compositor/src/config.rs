@@ -1,17 +1,17 @@
 //! The configuration: TOML files parsed once into typed values (02).
 //!
 //! [`Config::load`] reads every file in the configuration directory and
-//! validates all of it, returning the first problem, for a program that needs
-//! a whole configuration or none (`vaht config check`). A running vaht uses
+//! validates all of it, returning the first problem, for a program that needs a
+//! whole configuration or none (`vaht config check`). A running vaht uses
 //! [`Config::load_lenient`] instead, which uses what is valid and returns what
 //! it left out (02 §2), and `vaht config check` lists every problem
-//! ([`Config::problems`]). A file that does not exist is replaced by vaht's built-in version of it, the one
-//! `vaht config check --print-defaults` prints: defaults are written down once,
-//! as configuration (K3).
+//! ([`Config::problems`]). A file that does not exist is replaced by vaht's
+//! built-in version of it, the one `vaht config check --print-defaults` prints:
+//! defaults are written down once, as configuration (K3).
 //!
-//! Today the directory holds `bindings.toml`, `settings.toml`,
-//! `rules.toml`, `menus.toml` and `outputs.toml`; the other files of 02 §2
-//! join them with the features they configure.
+//! Today the directory holds `bindings.toml`, `settings.toml`, `rules.toml`,
+//! `menus.toml` and `outputs.toml`; the other files of 02 §2 join them with the
+//! features they configure.
 
 mod bindings;
 mod command;
@@ -436,7 +436,8 @@ impl Config {
                     mode != KeyModeSwitch::DEFAULT && !self.bindings.has_key_mode(mode)
                 }) {
                     return refused(format!(
-                        "[taskbar.buttons.{name}]: `key-mode {mode}` names no [key_modes.{mode}] in bindings.toml"
+                        "[taskbar.buttons.{name}]: `key-mode {mode}` names no [key_modes.{mode}] \
+                         in bindings.toml"
                     ));
                 }
             }
@@ -579,7 +580,10 @@ pub enum ConfigError {
     },
 
     /// The style the settings name exists nowhere vaht looks.
-    #[error("no {kind} `{name}`: looked for {}", searched.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(" and "))]
+    #[error(
+        "no {kind} `{name}`: looked for {}",
+        searched.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(" and ")
+    )]
     MissingInLibrary {
         /// What it is: `style`.
         kind: &'static str,
@@ -683,7 +687,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         std::fs::write(
             directory.path().join("settings.toml"),
-            "[taskbar.buttons.root-menu]\nlabel = \"x\"\nclicks = { Left = \"click-button root-menu\" }\n",
+            "[taskbar.buttons.root-menu]\nlabel = \"x\"\n\
+             clicks = { Left = \"click-button root-menu\" }\n",
         )
         .expect("written");
         let error = Config::load(directory.path()).expect_err("it would click itself");

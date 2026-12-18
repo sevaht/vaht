@@ -12,8 +12,10 @@ use std::path::{Path, PathBuf};
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::wl_registry;
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle};
-use smithay_client_toolkit::reexports::protocols::wp::security_context::v1::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
-use smithay_client_toolkit::reexports::protocols::wp::security_context::v1::client::wp_security_context_v1::WpSecurityContextV1;
+use smithay_client_toolkit::reexports::protocols::wp::security_context::v1::client::{
+    wp_security_context_manager_v1::WpSecurityContextManagerV1,
+    wp_security_context_v1::WpSecurityContextV1,
+};
 
 /// A socket vaht accepts sandboxed programs on, while this lives.
 #[derive(Debug)]

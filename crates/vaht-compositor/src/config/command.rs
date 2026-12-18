@@ -439,7 +439,8 @@ mod tests {
         ));
         assert!(matches!(
             form(
-                "{ if = { any = [{ app_id = \"kitty\" }, { not = { title = \"x\" } }] }, then = \"close\" }"
+                "{ if = { any = [{ app_id = \"kitty\" }, { not = { title = \"x\" } }] }, then = \
+                 \"close\" }"
             ),
             Ok(Command::If {
                 otherwise: None,

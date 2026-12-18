@@ -8,6 +8,7 @@
 //! workspace, then every output. [`ScopedInterfaces`] holds the scopes'
 //! own; [`Settings`]' `*_on` methods give what an output uses.
 
+use schemars::JsonSchema;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -26,7 +27,7 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 /// The interface settings a scope says itself: each left out is the wider
 /// scope's.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct InterfacePart {
@@ -46,7 +47,7 @@ pub(crate) struct InterfacePart {
 
 /// What a scope says of windows: as `windows` says it.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 struct WindowsPart {
@@ -66,7 +67,7 @@ struct WindowsPart {
 
 /// What a scope says of frames: as `windows.frame` says it.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 struct FramePart {
@@ -102,7 +103,7 @@ struct SnappingPart {
 
 /// What a scope says of the taskbar: as `taskbar` says it.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 struct TaskbarPart {
@@ -125,7 +126,7 @@ struct TaskbarPart {
 
 /// What a scope says of the clock: as `taskbar.clock` says it.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 struct ClockPart {
@@ -229,7 +230,7 @@ impl InterfacePart {
 /// It repeats [`InterfacePart`]'s tables rather than flattening one in, as
 /// serde cannot both flatten and refuse unknown keys.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 struct OutputInterface {
@@ -265,7 +266,7 @@ impl OutputInterface {
 /// The `interface` table: the interface settings of outputs, workspaces,
 /// and outputs on workspaces, each only those that differ.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ScopedInterfaces {

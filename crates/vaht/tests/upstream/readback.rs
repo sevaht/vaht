@@ -203,7 +203,8 @@ fn mapping_a_frame_after_a_fence_that_follows_the_copy() {
             2,
             Verdict::Gone,
             &format!(
-                "Smithay's copy no longer waits in the map, though the driver still does for STREAM_DRAW; {numbers}"
+                "Smithay's copy no longer waits in the map, though the driver still does for \
+                 STREAM_DRAW; {numbers}"
             ),
         );
     } else if smithay < FREE && draw_hint < FREE {

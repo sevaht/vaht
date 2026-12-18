@@ -1282,7 +1282,8 @@ mod tests {
         assert_eq!(
             content,
             Rectangle::new((0, 21).into(), (200, 77).into()),
-            "a titlebar 20 high and its line above, the handle and its line below, nothing at the sides"
+            "a titlebar 20 high and its line above, the handle and its line below, nothing at the \
+             sides"
         );
         let frame = FrameGeometry::around(content, METRICS, FrameShape::Open, OuterLines::Hidden);
         assert_eq!(frame.outer, outer, "the inverse of the frame around it");

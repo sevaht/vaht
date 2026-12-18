@@ -169,7 +169,8 @@ impl schemars::JsonSchema for Length {
     fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
         Self::schema_titled(
             ["Pixels", "Percent of the output's width", "Taskbar heights"],
-            "How long, in pixels, as a percent of the width of the output the taskbar is on, or as a number of taskbar rows' heights.",
+            "How long, in pixels, as a percent of the width of the output the taskbar is on, or as \
+             a number of taskbar rows' heights.",
         )
     }
 }

@@ -262,7 +262,8 @@ impl FluxboxSetup {
                     *line,
                     Reason::NotYetInVaht,
                     format!(
-                        "a translucent {element}: with no style converted, add `alpha` to a vaht style"
+                        "a translucent {element}: with no style converted, add `alpha` to a vaht \
+                         style"
                     ),
                 );
             }
@@ -710,7 +711,8 @@ mod tests {
     #[test]
     fn a_menu_file_becomes_menus_named_to_avoid_those_there_are() {
         let directory = menu_directory(
-            "[begin] (Top)\n[exec] (kitty) {kitty}\n[submenu] (Games)\n[exec] (steam) {steam}\n[end]\n\
+            "[begin] (Top)\n[exec] (kitty) {kitty}\n[submenu] (Games)\n[exec] (steam) {steam}\n\
+             [end]\n\
              [workspace] (Two) {2}\n[nope] (Odd) {x}\n[end]\n",
         );
         let taken = ["fluxbox".to_owned(), "games".to_owned()];
@@ -774,7 +776,8 @@ mod tests {
         .expect("written");
         std::fs::write(
             source.path().join("menu"),
-            "[begin] (vaht)\n[exec] (kitty) {kitty}\n[submenu] (More)\n[exit] (Exit)\n[end]\n[end]\n",
+            "[begin] (vaht)\n[exec] (kitty) {kitty}\n[submenu] (More)\n[exit] (Exit)\n[end]\n\
+             [end]\n",
         )
         .expect("written");
         let conversion = FluxboxSetup::read(source.path())

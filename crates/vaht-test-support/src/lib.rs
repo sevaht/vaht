@@ -12,7 +12,8 @@
 
 #![expect(
     clippy::disallowed_methods,
-    reason = "the tests run the programs under test and read their output; Launcher starts a user's programs"
+    reason = "the tests run the programs under test and read their output; Launcher starts a \
+              user's programs"
 )]
 
 mod client;
@@ -35,14 +36,12 @@ mod window_list;
 mod x11_client;
 
 pub use client::{
-    BUTTON_LEFT, BUTTON_RIGHT, DragEnd, KdeAsking, KdeExchange, KeyRepeat, KeyboardFocus, OUTSIDE_COLOR, Presentation, TestClient, TestLayer, TheToplevel,
-    WINDOW_COLOR, WINDOW_SIZE, keys,
+    BUTTON_LEFT, BUTTON_RIGHT, DragEnd, KdeAsking, KdeExchange, KeyRepeat, KeyboardFocus,
+    OUTSIDE_COLOR, Presentation, TestClient, TestLayer, TheToplevel, WINDOW_COLOR, WINDOW_SIZE,
+    keys,
 };
 pub use clipboard::{ClipboardManager, Selection};
-/// What color management names transfer functions and primaries by.
-pub use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::wp_color_manager_v1::{
-    Primaries, TransferFunction,
-};
+pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};
 pub use gamma_control::GammaControl;
 pub use headless::{ExitReport, HeadlessVaht};
 pub use input_method::InputMethod;
@@ -55,7 +54,10 @@ pub use pager::{PagedWorkspace, Pager};
 pub use picture::{halves_png, solid_png, solid_xcursor};
 pub use sandbox::Sandbox;
 pub use screenshot::{Bounds, Screenshot};
-pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};
+/// What color management names transfer functions and primaries by.
+pub use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::{
+    wp_color_manager_v1::Primaries, wp_color_manager_v1::TransferFunction,
+};
 pub use wait::{monotonic_now, wait_for_file};
 pub use window_capture::WindowCapturer;
 pub use window_list::{ListedWindow, WindowList};

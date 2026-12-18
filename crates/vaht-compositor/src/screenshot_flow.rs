@@ -51,7 +51,11 @@ impl Compositor {
         let pending = match self.begin_shoot(target, window) {
             Ok(pending) => pending,
             Err(error) => {
-                tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
+                tracing::warn!(
+                    %target,
+                    error = log_fields::error_chain(&error),
+                    "screenshot not saved"
+                );
                 self.screenshot_notification("Screenshot not saved", String::new(), bounds);
                 return;
             }
@@ -90,7 +94,11 @@ impl Compositor {
         let shots = match self.finish_shoot(pending) {
             Ok(shots) => shots,
             Err(error) => {
-                tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
+                tracing::warn!(
+                    %target,
+                    error = log_fields::error_chain(&error),
+                    "screenshot not saved"
+                );
                 self.screenshot_notification("Screenshot not saved", String::new(), bounds);
                 return;
             }
@@ -155,7 +163,11 @@ impl Compositor {
                 );
             }
             Err(error) => {
-                tracing::warn!(%target, error = log_fields::error_chain(&error), "screenshot not saved");
+                tracing::warn!(
+                    %target,
+                    error = log_fields::error_chain(&error),
+                    "screenshot not saved"
+                );
                 self.screenshot_notification("Screenshot not saved", String::new(), bounds);
             }
         }

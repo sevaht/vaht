@@ -1,6 +1,6 @@
-//! A program sharing one window (`ext_foreign_toplevel_image_capture_
-//! source_manager_v1`), as tests drive it: OBS and the screen-sharing
-//! portal capture a single window this way.
+//! A program sharing one window
+//! (`ext_foreign_toplevel_image_capture_source_manager_v1`), as tests drive
+//! it: OBS and the screen-sharing portal capture a single window this way.
 //!
 //! [`WindowCapturer`] connects on its own, hears of each window through
 //! `ext_foreign_toplevel_list_v1`, and captures one, by title, into shared
@@ -9,18 +9,24 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::{wl_buffer, wl_registry};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::reexports::client::backend::ObjectData;
+use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
+use smithay_client_toolkit::reexports::client::protocol::{wl_buffer, wl_registry};
 use smithay_client_toolkit::reexports::client::{Connection, EventQueue, Proxy, QueueHandle};
-use smithay_client_toolkit::reexports::protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1};
-use smithay_client_toolkit::reexports::protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1};
-use smithay_client_toolkit::reexports::protocols::ext::image_capture_source::v1::client::ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1;
-use smithay_client_toolkit::reexports::protocols::ext::image_capture_source::v1::client::ext_image_capture_source_v1::ExtImageCaptureSourceV1;
-use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_frame_v1::{self, ExtImageCopyCaptureFrameV1};
-use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_manager_v1::{ExtImageCopyCaptureManagerV1, Options};
-use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_session_v1::{self, ExtImageCopyCaptureSessionV1};
+use smithay_client_toolkit::reexports::protocols::ext::foreign_toplevel_list::v1::client::{
+    ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
+    ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
+};
+use smithay_client_toolkit::reexports::protocols::ext::image_capture_source::v1::client::{
+    ext_foreign_toplevel_image_capture_source_manager_v1 as source_manager,
+    ext_image_capture_source_v1::ExtImageCaptureSourceV1,
+};
+use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_frame_v1::{self, ExtImageCopyCaptureFrameV1},
+    ext_image_copy_capture_manager_v1::{ExtImageCopyCaptureManagerV1, Options},
+    ext_image_copy_capture_session_v1::{self, ExtImageCopyCaptureSessionV1},
+};
 use smithay_client_toolkit::shm::raw::RawPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 
@@ -39,7 +45,7 @@ pub struct WindowCapturer {
     /// What they said.
     state: CapturerState,
     /// Turns windows into capture sources.
-    sources: ExtForeignToplevelImageCaptureSourceManagerV1,
+    sources: source_manager::ExtForeignToplevelImageCaptureSourceManagerV1,
     /// Captures them.
     capture: ExtImageCopyCaptureManagerV1,
     /// The list, held while windows are listed.
@@ -197,7 +203,7 @@ macro_rules! ignore_events {
 
 ignore_events!(
     wl_buffer::WlBuffer,
-    ExtForeignToplevelImageCaptureSourceManagerV1,
+    source_manager::ExtForeignToplevelImageCaptureSourceManagerV1,
     ExtImageCaptureSourceV1,
     ExtImageCopyCaptureManagerV1,
 );

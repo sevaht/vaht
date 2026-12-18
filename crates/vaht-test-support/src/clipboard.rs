@@ -14,13 +14,19 @@ use std::time::{Duration, Instant};
 
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::backend::ObjectId;
-use smithay_client_toolkit::reexports::client::globals::{GlobalList, GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::{wl_registry, wl_seat};
-use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, event_created_child};
-use smithay_client_toolkit::reexports::protocols::ext::data_control::v1::client::ext_data_control_device_v1::{self, ExtDataControlDeviceV1};
-use smithay_client_toolkit::reexports::protocols::ext::data_control::v1::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
-use smithay_client_toolkit::reexports::protocols::ext::data_control::v1::client::ext_data_control_offer_v1::{self, ExtDataControlOfferV1};
-use smithay_client_toolkit::reexports::protocols::ext::data_control::v1::client::ext_data_control_source_v1::{self, ExtDataControlSourceV1};
+use smithay_client_toolkit::reexports::client::{
+    Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, event_created_child,
+};
+use smithay_client_toolkit::reexports::client::{
+    globals::{GlobalList, GlobalListContents, registry_queue_init},
+    protocol::{wl_registry, wl_seat},
+};
+use smithay_client_toolkit::reexports::protocols::ext::data_control::v1::client::{
+    ext_data_control_device_v1::{self, ExtDataControlDeviceV1},
+    ext_data_control_manager_v1::ExtDataControlManagerV1,
+    ext_data_control_offer_v1::{self, ExtDataControlOfferV1},
+    ext_data_control_source_v1::{self, ExtDataControlSourceV1},
+};
 
 use crate::wait::PATIENCE;
 

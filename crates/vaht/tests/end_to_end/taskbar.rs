@@ -587,7 +587,8 @@ fn a_drawn_icon_with_an_empty_name_is_shown_as_drawn() {
 
 #[test]
 fn a_title_too_long_for_its_entry_shows_in_a_tooltip_until_a_click() {
-    let settings = "[taskbar]\nwidgets = [\"window-list\"]\n[taskbar.tooltips]\ndelay_milliseconds = 10\n\
+    let settings = "[taskbar]\nwidgets = [\"window-list\"]\n[taskbar.tooltips]\n\
+                    delay_milliseconds = 10\n\
                     [taskbar.window_list]\nentry_width = { max = 30 }\n";
     let vaht =
         HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", settings)]);

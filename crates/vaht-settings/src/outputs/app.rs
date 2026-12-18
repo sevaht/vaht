@@ -1,7 +1,8 @@
-//! The window itself: along the top, the profile being edited; then the
-//! picture of the outputs with their wallpapers, and tabs of what can be set
-//! of the output selected, of the style, of the wallpapers, of the
-//! interface settings and of the profile; along the bottom, the buttons that apply, save and revert.
+//! The window itself: along the top, the profile being edited; then the picture
+//! of the outputs with their wallpapers, and tabs of what can be set of the
+//! output selected, of the style, of the wallpapers, of the interface settings
+//! and of the profile; along the bottom, the buttons that apply, save and
+//! revert.
 
 use std::collections::{BTreeMap, HashMap};
 use std::num::NonZeroUsize;

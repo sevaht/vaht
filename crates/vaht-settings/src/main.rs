@@ -59,7 +59,8 @@ fn main() -> ExitCode {
             entry::run("vaht-gui", || {
                 anyhow::bail!(
                     "vaht-gui is run by the name of the window it shows: vaht-settings, \
-                     vaht-outputs, vaht-bindings, vaht-rules, vaht-menus or vaht-dialog, not {called}"
+                     vaht-outputs, vaht-bindings, vaht-rules, vaht-menus or vaht-dialog, not \
+                     {called}"
                 )
             })
         }

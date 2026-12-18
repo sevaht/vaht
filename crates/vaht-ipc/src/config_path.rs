@@ -126,7 +126,11 @@ mod tests {
     #[rstest]
     #[case::one_part("focus", &["focus"], "")]
     #[case::dotted("focus.model sloppy", &["focus", "model"], "sloppy")]
-    #[case::quoted(r#"input.device."My Mouse".accel_speed 0.5"#, &["input", "device", "My Mouse", "accel_speed"], "0.5")]
+    #[case::quoted(
+        r#"input.device."My Mouse".accel_speed 0.5"#,
+        &["input", "device", "My Mouse", "accel_speed"],
+        "0.5"
+    )]
     #[case::a_dot_in_quotes(r#"a."b.c""#, &["a", "b.c"], "")]
     fn a_path_is_read_up_to_whitespace(
         #[case] text: &str,

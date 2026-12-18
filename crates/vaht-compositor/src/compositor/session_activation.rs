@@ -138,7 +138,11 @@ impl Compositor {
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
             Err(error) => {
-                tracing::warn!(%error, path = %path.display(), "the autostart script is unreadable");
+                tracing::warn!(
+                    %error,
+                    path = %path.display(),
+                    "the autostart script is unreadable"
+                );
                 return None;
             }
         };

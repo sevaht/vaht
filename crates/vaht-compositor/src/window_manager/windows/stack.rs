@@ -57,7 +57,8 @@ impl FromStr for StackLayer {
             .map(|(layer, _, _)| *layer)
             .ok_or_else(|| {
                 format!(
-                    "`{text}` is no layer; they are above-dock, dock, top, normal, bottom and desktop"
+                    "`{text}` is no layer; they are above-dock, dock, top, normal, bottom and \
+                     desktop"
                 )
             })
     }

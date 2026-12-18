@@ -509,7 +509,9 @@ mod tests {
                         "workspaces": { "2": { "taskbar": { "auto_hide": true } } },
                     },
                 },
-                "workspaces": { "2": { "taskbar": { "edge": "left" }, "blur": { "enabled": false } } },
+                "workspaces": {
+                    "2": { "taskbar": { "edge": "left" }, "blur": { "enabled": false } },
+                },
             },
         });
         let all = InterfaceSettings::of(&settings);
@@ -525,11 +527,17 @@ mod tests {
         );
         assert_eq!(
             resolved("DP-2", None),
-            json!({ "taskbar": { "edge": "top", "auto_hide": false }, "blur": { "enabled": true } })
+            json!({
+                "taskbar": { "edge": "top", "auto_hide": false },
+                "blur": { "enabled": true },
+            })
         );
         assert_eq!(
             resolved("HDMI-1", two),
-            json!({ "taskbar": { "edge": "left", "auto_hide": false }, "blur": { "enabled": false } })
+            json!({
+                "taskbar": { "edge": "left", "auto_hide": false },
+                "blur": { "enabled": false },
+            })
         );
         assert_eq!(
             all.scopes(),
@@ -608,9 +616,9 @@ mod tests {
             Some("interface")
         );
         assert_eq!(
-            stray(
-                json!({ "outputs": { "DP-2": { "workspaces": { "1": { "blur": { "enabled": true } } } } } })
-            ),
+            stray(json!({
+                "outputs": { "DP-2": { "workspaces": { "1": { "blur": { "enabled": true } } } } },
+            })),
             None
         );
     }

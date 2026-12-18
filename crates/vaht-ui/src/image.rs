@@ -184,7 +184,8 @@ mod tests {
     use super::*;
 
     /// A two by two image: black and white above, clear below.
-    const SMALL: &str = "/* XPM */\nstatic char * a[] = {\n\"2 2 3 1\",\n\" \tc None\",\n\".\tc #000000\",\n\"+\tc #ffffff\",\n\".+\",\n\"  \"};";
+    const SMALL: &str = "/* XPM */\nstatic char * a[] = {\n\"2 2 3 1\",\n\" \tc None\",\n\
+                         \".\tc #000000\",\n\"+\tc #ffffff\",\n\".+\",\n\"  \"};";
 
     #[test]
     fn an_xpm_is_read_pixel_by_pixel_with_none_clear() {

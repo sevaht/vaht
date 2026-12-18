@@ -700,7 +700,8 @@ impl TextureFile {
             (None, None, None, None, Some(name)) => Ok(Texture::image(images.load(&name)?, fit)),
             _ => Err(
                 "a texture is { solid = color }, { gradient = direction, from = color, \
-                      to = color } (either with a bevel) or { image = \"file.xpm\", fit = stretch|tile }"
+                 to = color } (either with a bevel) or { image = \"file.xpm\", fit = \
+                 stretch|tile }"
                     .to_owned(),
             ),
         }
@@ -1014,7 +1015,8 @@ mod tests {
              [window.label]\njustify = \"left\"\n\
              [window.label.pressed]\ntext_color = \"#000000\"\n\
              [taskbar]\nheight = 24\n\
-             [taskbar.window-list.entry.focused]\ntexture = { solid = \"grey55\", bevel = \"raised\" }\n",
+             [taskbar.window-list.entry.focused]\n\
+             texture = { solid = \"grey55\", bevel = \"raised\" }\n",
         )
         .expect("a valid style");
         assert_eq!(layers.default.text_color, Some(Color::rgb(255, 0, 0)));

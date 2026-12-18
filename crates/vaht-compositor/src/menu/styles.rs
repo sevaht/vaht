@@ -286,7 +286,10 @@ mod tests {
         assert_eq!(reset, "Reset options to the style's own");
         assert!(
             matches!(items[2], MenuItem::Choice {
-                choice: MenuChoice::Run { command: Command::Run(Action::SetSetting(ref change)), .. },
+                choice: MenuChoice::Run {
+                    command: Command::Run(Action::SetSetting(ref change)),
+                    ..
+                },
                 ..
             } if change.is_of_look()),
             "the reset changes the options, so the menu stays open"
@@ -358,7 +361,10 @@ mod tests {
             panic!("a group");
         };
         assert!(
-            matches!(&blues.items[1], MenuItem::Choice { label, mark: Some(true), .. } if label == "teal"),
+            matches!(
+                &blues.items[1],
+                MenuItem::Choice { label, mark: Some(true), .. } if label == "teal"
+            ),
             "the chosen choice is checked inside its group: {:?}",
             blues.items
         );

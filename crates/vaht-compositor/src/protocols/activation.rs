@@ -1,14 +1,15 @@
 //! Window activation (`xdg_activation_v1`): a program asking for one of its
 //! windows to come forward, with a token proving the user asked.
 //!
-//! vaht honors a token made by the client that had keyboard focus, used
-//! within [`ACTIVATION_PATIENCE`]: the window is restored, its workspace
-//! shown, and it is raised and focused. So is a token made from a click on a
-//! layer surface by the client clicked (a notification, a panel, a launcher).
-//! Any other request is refused and logged, so a program in the background cannot take focus by itself,
-//! unless the program was started by a key or menu item a moment ago (it
-//! has the token vaht gave it in `XDG_ACTIVATION_TOKEN`), or a rule says the window may (`focus_stealing = "allow"`), or the
-//! user clicked the program's tray item a moment ago
+//! vaht honors a token made by the client that had keyboard focus, used within
+//! [`ACTIVATION_PATIENCE`]: the window is restored, its workspace shown, and it
+//! is raised and focused. So is a token made from a click on a layer surface by
+//! the client clicked (a notification, a panel, a launcher). Any other request
+//! is refused and logged, so a program in the background cannot take focus by
+//! itself, unless the program was started by a key or menu item a moment ago
+//! (it has the token vaht gave it in `XDG_ACTIVATION_TOKEN`), or a rule says
+//! the window may (`focus_stealing = "allow"`), or the user clicked the
+//! program's tray item a moment ago
 //! (`[taskbar.tray] activation_grace_milliseconds`) or a notification
 //! (`[notifications] activation_grace_milliseconds`, for one request); a rule
 //! saying `"deny"` refuses even a good token.
@@ -159,7 +160,10 @@ impl XdgActivationHandler for Compositor {
             tracing::debug!(window = %window, "activation honored");
             self.window_manager.activate(window);
         } else {
-            tracing::debug!(window = %window, "activation refused: not asked for by the focused program");
+            tracing::debug!(
+                window = %window,
+                "activation refused: not asked for by the focused program"
+            );
         }
     }
 }

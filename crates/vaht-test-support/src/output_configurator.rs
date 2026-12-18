@@ -7,12 +7,16 @@ use std::time::Instant;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::wl_registry;
-use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle, event_created_child};
-use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1;
-use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::zwlr_output_configuration_v1::{self, ZwlrOutputConfigurationV1};
-use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::zwlr_output_head_v1::{self, ZwlrOutputHeadV1};
-use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::zwlr_output_manager_v1::{self, ZwlrOutputManagerV1};
-use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::zwlr_output_mode_v1::{self, ZwlrOutputModeV1};
+use smithay_client_toolkit::reexports::client::{
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, event_created_child,
+};
+use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::{
+    zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1,
+    zwlr_output_configuration_v1::{self, ZwlrOutputConfigurationV1},
+    zwlr_output_head_v1::{self, ZwlrOutputHeadV1},
+    zwlr_output_manager_v1::{self, ZwlrOutputManagerV1},
+    zwlr_output_mode_v1::{self, ZwlrOutputModeV1},
+};
 
 use crate::wait::PATIENCE;
 
@@ -324,7 +328,7 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, ()> for ConfiguratorState {
     fn event(
         _: &mut Self,
         _: &ZwlrOutputConfigurationHeadV1,
-        _: <ZwlrOutputConfigurationHeadV1 as smithay_client_toolkit::reexports::client::Proxy>::Event,
+        _: <ZwlrOutputConfigurationHeadV1 as Proxy>::Event,
         (): &(),
         _: &Connection,
         _: &QueueHandle<Self>,

@@ -1160,7 +1160,8 @@ mod tests {
         data.picture("pixmaps/pad.png", 32, Color::rgb(0, 255, 0));
         data.file(
             "applications/screenshooter.desktop",
-            "[Desktop Entry]\nName=Screenshot Tool\nExec=env GDK_BACKEND=x11 /usr/bin/flameshot %U\nIcon=shot\n",
+            "[Desktop Entry]\nName=Screenshot Tool\n\
+             Exec=env GDK_BACKEND=x11 /usr/bin/flameshot %U\nIcon=shot\n",
         );
         data.file(
             "applications/notes.desktop",

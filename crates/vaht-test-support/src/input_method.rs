@@ -9,8 +9,10 @@ use std::path::Path;
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::{wl_registry, wl_seat};
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle};
-use smithay_client_toolkit::reexports::protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
-use smithay_client_toolkit::reexports::protocols_misc::zwp_input_method_v2::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
+use smithay_client_toolkit::reexports::protocols_misc::zwp_input_method_v2::client::{
+    zwp_input_method_manager_v2::ZwpInputMethodManagerV2,
+    zwp_input_method_v2::{self, ZwpInputMethodV2},
+};
 
 use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;

@@ -811,7 +811,11 @@ impl Compositor {
                 Some(server)
             }
             Err(error) => {
-                tracing::warn!(%error, socket = %path.display(), "no IPC: could not open its socket");
+                tracing::warn!(
+                    %error,
+                    socket = %path.display(),
+                    "no IPC: could not open its socket"
+                );
                 None
             }
         }

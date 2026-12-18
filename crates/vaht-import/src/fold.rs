@@ -461,7 +461,8 @@ fn build(
         }
     }
     let header = format!(
-        "# Converted from {} variants ({}) by vaht import fluxbox-style, folded into one style: the\n\
+        "# Converted from {} variants ({}) by vaht import fluxbox-style, folded into one style: \
+         the\n\
          # values that differ are variables, and the options below choose them.\n\n",
         variants.len(),
         folded_names.join(", ")
@@ -507,8 +508,10 @@ mod tests {
     /// A style with a base color, an accent color and a size nothing varies.
     fn colors(base: &str, accent: &str) -> String {
         format!(
-            "[default]\nfont = {{ size = 10 }}\n[window.titlebar]\ntexture = {{ solid = \"{base}\" }}\n\
-             [window.label]\ntexture = {{ solid = \"{accent}\" }}\n[taskbar]\ntexture = {{ solid = \"{base}\" }}\n"
+            "[default]\nfont = {{ size = 10 }}\n[window.titlebar]\n\
+             texture = {{ solid = \"{base}\" }}\n\
+             [window.label]\ntexture = {{ solid = \"{accent}\" }}\n[taskbar]\n\
+             texture = {{ solid = \"{base}\" }}\n"
         )
     }
 
@@ -629,7 +632,8 @@ mod tests {
                 "/themes/Pack",
                 name,
                 &format!(
-                    "[window.titlebar]\ntexture = {{ solid = \"{dark}\" }}\n[window.label]\ntexture = {{ solid = \"{light}\" }}\n"
+                    "[window.titlebar]\ntexture = {{ solid = \"{dark}\" }}\n[window.label]\n\
+                     texture = {{ solid = \"{light}\" }}\n"
                 ),
             )
         };

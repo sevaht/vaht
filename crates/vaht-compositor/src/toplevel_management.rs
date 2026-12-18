@@ -10,8 +10,10 @@
 //! manager's to do ([`HandleRequest`]).
 
 use smithay::output::Output;
-use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1};
-use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
+use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::{
+    zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1},
+    zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1,
+};
 use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 

@@ -186,7 +186,8 @@ impl BindingTable {
 /// Why text does not name a [`BindingTable`].
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "`{0}` is not a table of bindings: keys, key_modes.<mode>, mouse.<context>, switches or modifiers"
+    "`{0}` is not a table of bindings: keys, key_modes.<mode>, mouse.<context>, switches or \
+     modifiers"
 )]
 pub struct NotABindingTable(pub String);
 

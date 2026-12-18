@@ -1016,7 +1016,10 @@ mod tests {
             &json!({}),
             &json!({
                 "days": {
-                    "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 3650 }, { "type": "null" }],
+                    "anyOf": [
+                        { "type": "integer", "minimum": 1, "maximum": 3650 },
+                        { "type": "null" },
+                    ],
                     "default": null,
                 },
             }),
@@ -1174,8 +1177,10 @@ mod tests {
         ));
         assert!(matches!(
             &units[1].shape,
-            Shape::Field { kind: SettingKind::Whole { unit: Some(unit), maximum: Some(100), .. }, .. }
-                if unit == "%"
+            Shape::Field {
+                kind: SettingKind::Whole { unit: Some(unit), maximum: Some(100), .. },
+                ..
+            } if unit == "%"
         ));
         assert_eq!(units[1].starting_value(), json!({ "percent": 20 }));
     }
@@ -1292,7 +1297,10 @@ mod tests {
         let form = form_of(
             &json!({}),
             &json!({
-                "style": { "anyOf": [{ "type": "string" }, { "type": "null" }], "x-vaht-names": "styles" },
+                "style": {
+                    "anyOf": [{ "type": "string" }, { "type": "null" }],
+                    "x-vaht-names": "styles",
+                },
                 "note": { "type": "string" },
             }),
         );
@@ -1318,8 +1326,22 @@ mod tests {
         let form = form_of(
             &json!({}),
             &json!({
-                "mixed": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "object", "properties": { "x": { "type": "integer" } } } }] },
-                "cells": { "type": "array", "items": { "type": "object", "properties": { "x": { "type": "integer" } } } },
+                "mixed": {
+                    "oneOf": [
+                        { "type": "string" },
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": { "x": { "type": "integer" } },
+                            },
+                        },
+                    ],
+                },
+                "cells": {
+                    "type": "array",
+                    "items": { "type": "object", "properties": { "x": { "type": "integer" } } },
+                },
             }),
         );
         for key in ["mixed", "cells"] {

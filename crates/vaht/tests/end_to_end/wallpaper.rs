@@ -42,7 +42,8 @@ fn start_with_bindings(rules: &str, bindings: &str) -> (HeadlessVaht, TestClient
 /// `extra` keys.
 fn centered(extra: &str) -> String {
     format!(
-        "[[rule]]\nmatch = {{ app_id = \"vaht.test\" }}\nposition = {{ anchor = \"center\" }}\n{extra}"
+        "[[rule]]\nmatch = {{ app_id = \"vaht.test\" }}\nposition = {{ anchor = \"center\" }}\n\
+         {extra}"
     )
 }
 
@@ -205,7 +206,8 @@ fn a_translucent_taskbar_shows_the_wallpaper_through() {
 fn a_background_of_a_color_or_a_gradient_shows_where_there_is_no_image() {
     let settings = "[wallpaper]\nbackground = { solid = \"#102030\" }\n\
                     [wallpaper.workspaces.2]\n\
-                    background = { gradient = \"horizontal\", from = \"#000000\", to = \"#ff0000\" }\n";
+                    background = { gradient = \"horizontal\", from = \"#000000\", to = \"#ff0000\" \
+                    }\n";
     let vaht = HeadlessVaht::start_with_files(
         Path::new(EXECUTABLE),
         &[("settings.toml", settings.as_bytes())],

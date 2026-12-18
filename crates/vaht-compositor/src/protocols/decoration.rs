@@ -15,8 +15,12 @@
 //! window is one vaht frames whether or not it also made an xdg-decoration
 //! object; one for the program's own frame (GTK 3's titlebar) is told it may.
 
-use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
-use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::{Mode as KdeMode, OrgKdeKwinServerDecoration};
+use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::{
+    zxdg_toplevel_decoration_v1::Mode,
+};
+use smithay::reexports::wayland_protocols_misc::server_decoration::server::{
+    org_kde_kwin_server_decoration::{Mode as KdeMode, OrgKdeKwinServerDecoration},
+};
 use smithay::reexports::wayland_server::WEnum;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::shell::kde::decoration::{KdeDecorationHandler, KdeDecorationState};

@@ -186,7 +186,8 @@ impl Bindings {
                     .map_err(|why| format!("[key_mode_popups.{name}] label `{key}`: {why}"))?;
                 if !table.binds(&chain) {
                     return Err(format!(
-                        "[key_mode_popups.{name}] labels `{key}`, which `[key_modes.{name}]` does not bind"
+                        "[key_mode_popups.{name}] labels `{key}`, which `[key_modes.{name}]` does \
+                         not bind"
                     ));
                 }
             }

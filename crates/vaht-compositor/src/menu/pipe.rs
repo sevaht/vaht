@@ -120,7 +120,8 @@ mod tests {
     #[test]
     fn printed_items_are_read_as_a_menus_are() {
         let menu = parse_printed(
-            b"title = \"Recent\"\nitems = [{ label = \"a.txt\", command = \"exec xdg-open a.txt\" }]\n",
+            b"title = \"Recent\"\n\
+              items = [{ label = \"a.txt\", command = \"exec xdg-open a.txt\" }]\n",
         )
         .expect("a menu");
         assert_eq!(menu.title.as_deref(), Some("Recent"));

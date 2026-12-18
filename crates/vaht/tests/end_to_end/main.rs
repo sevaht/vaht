@@ -6,7 +6,8 @@
 
 #![expect(
     clippy::disallowed_methods,
-    reason = "the tests run the programs under test and read their output; Launcher starts a user's programs"
+    reason = "the tests run the programs under test and read their output; Launcher starts a \
+              user's programs"
 )]
 
 mod bindings;

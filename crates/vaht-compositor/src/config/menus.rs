@@ -776,7 +776,9 @@ impl<'de> serde::Deserialize<'de> for MenuGenerator {
             .map(|&(_, generator)| generator)
             .ok_or_else(|| {
                 de::Error::custom(format!(
-                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, alpha, layer, styles, style-options, interface, profiles, outputs, brightness and vaht"
+                    "`{name}` is no list; they are workspaces, send-to-workspace, window-list, \
+                     alpha, layer, styles, style-options, interface, profiles, outputs, brightness \
+                     and vaht"
                 ))
             })
     }
@@ -836,7 +838,8 @@ mod tests {
     #[test]
     fn an_action_opens_the_menu_opens_gives_it_or_its_own() {
         let menus = read(
-            "[opens]\nroot = \"mine\"\n[menu.mine]\nitems = [{ label = \"a\", command = \"raise\" }]\n",
+            "[opens]\nroot = \"mine\"\n[menu.mine]\n\
+             items = [{ label = \"a\", command = \"raise\" }]\n",
         )
         .expect("valid");
         assert_eq!(menus.opened_by(MenuAction::Root), "mine");

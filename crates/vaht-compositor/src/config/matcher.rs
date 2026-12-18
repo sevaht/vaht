@@ -11,6 +11,7 @@
 //! is read. Fluxbox patterns were always regular expressions, which made
 //! `firefox.desktop` match `firefox_desktop`.
 
+use schemars::JsonSchema;
 use std::fmt;
 use std::num::NonZeroUsize;
 
@@ -21,7 +22,7 @@ use crate::window_manager::{Exemption, Window, Workspace};
 
 /// Which windows something is about.
 #[derive(
-    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WindowMatcher {
@@ -149,7 +150,7 @@ impl serde::Serialize for TextPattern {
     }
 }
 
-impl schemars::JsonSchema for TextPattern {
+impl JsonSchema for TextPattern {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "TextPattern".into()
     }
@@ -237,7 +238,7 @@ impl serde::Serialize for WorkspaceSelector {
     }
 }
 
-impl schemars::JsonSchema for WorkspaceSelector {
+impl JsonSchema for WorkspaceSelector {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "WorkspaceSelector".into()
     }
@@ -320,7 +321,7 @@ impl serde::Serialize for StateSelector {
     }
 }
 
-impl schemars::JsonSchema for StateSelector {
+impl JsonSchema for StateSelector {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "StateSelector".into()
     }
@@ -409,8 +410,11 @@ mod tests {
 
     #[test]
     fn the_cycling_matcher_of_my_setup_reads() {
-        let parsed = matcher("{ workspace = \"current\", minimized = \"any\", not = { app_id = { regex = \"steam.*\" } } }")
-            .expect("valid");
+        let parsed = matcher(
+            "{ workspace = \"current\", minimized = \"any\", not = { app_id = { \
+             regex = \"steam.*\" } } }",
+        )
+        .expect("valid");
         assert!(parsed.admits_minimized());
         assert!(!WindowMatcher::default().admits_minimized());
     }

@@ -335,7 +335,11 @@ fn a_template_is_picked_and_added_in_one_request_and_the_window_closes_when_vaht
     assert!(
         matches!(
             edits.last(),
-            Some(BindingEdit::Set { table: BindingTable::Keys, trigger, .. }) if trigger == "Super+End"
+            Some(BindingEdit::Set {
+                table: BindingTable::Keys,
+                trigger,
+                ..
+            }) if trigger == "Super+End"
         ),
         "{edits:?}"
     );

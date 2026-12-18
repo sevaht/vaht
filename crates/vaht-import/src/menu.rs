@@ -614,8 +614,10 @@ mod tests {
     #[test]
     fn submenu_names_stay_unique() {
         let (menus, _) = convert(
-            "[begin]\n[submenu] (Games)\n[exit] (Exit)\n[end]\n[submenu] (Games)\n[exit] (Exit)\n[end]\n\
-             [submenu] (Window)\n[exit] (Exit)\n[end]\n[submenu] (Empty)\n[config] (Configure)\n[end]\n[end]\n",
+            "[begin]\n[submenu] (Games)\n[exit] (Exit)\n[end]\n[submenu] (Games)\n[exit] (Exit)\n\
+             [end]\n\
+             [submenu] (Window)\n[exit] (Exit)\n[end]\n[submenu] (Empty)\n[config] (Configure)\n\
+             [end]\n[end]\n",
         );
         assert!(menus.contains("submenu = \"games\""), "{menus}");
         assert!(menus.contains("submenu = \"games-2\""), "{menus}");

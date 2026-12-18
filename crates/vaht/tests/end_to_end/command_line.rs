@@ -355,7 +355,8 @@ fn a_pixmap_a_style_gives_is_its_texture_whatever_the_texture_says() {
     .expect("written");
     std::fs::write(
         source.join("pixmaps/bar.xpm"),
-        "/* XPM */\nstatic char * bar[] = {\n\"1 2 2 1\",\n\".\tc #202020\",\n\"+\tc #101010\",\n\".\",\n\"+\"};\n",
+        "/* XPM */\nstatic char * bar[] = {\n\"1 2 2 1\",\n\".\tc #202020\",\n\"+\tc #101010\",\n\
+         \".\",\n\"+\"};\n",
     )
     .expect("written");
     let styles = work.path().join("styles");
@@ -394,7 +395,8 @@ fn a_fluxbox_style_of_images_is_converted_with_its_images() {
     .expect("written");
     std::fs::write(
         source.join("pixmaps/bar.xpm"),
-        "/* XPM */\nstatic char * bar[] = {\n\"1 2 2 1\",\n\".\tc #202020\",\n\"+\tc #101010\",\n\".\",\n\"+\"};\n",
+        "/* XPM */\nstatic char * bar[] = {\n\"1 2 2 1\",\n\".\tc #202020\",\n\"+\tc #101010\",\n\
+         \".\",\n\"+\"};\n",
     )
     .expect("written");
     let configuration = work.path().join("config");

@@ -3,8 +3,12 @@
 use std::time::Duration;
 
 use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_shm};
-use smithay_client_toolkit::reexports::protocols::ext::image_capture_source::v1::client::ext_image_capture_source_v1::ExtImageCaptureSourceV1;
-use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_manager_v1::Options;
+use smithay_client_toolkit::reexports::protocols::ext::image_capture_source::v1::client::{
+    ext_image_capture_source_v1::ExtImageCaptureSourceV1,
+};
+use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_manager_v1::Options,
+};
 
 use super::state::{CaptureFrameEvents, CaptureSessionEvents, NoEvents};
 use super::{BYTES_PER_PIXEL, TestClient, state};

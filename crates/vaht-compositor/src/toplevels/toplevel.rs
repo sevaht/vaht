@@ -16,8 +16,9 @@ use nix::unistd::Pid;
 use smithay::desktop::space::SpaceElement as _;
 use smithay::desktop::{PopupManager, Window as SurfaceWindow, WindowSurface, WindowSurfaceType};
 use smithay::output::Output;
-use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1;
-use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+use smithay::reexports::wayland_protocols::xdg::{
+    decoration::zv1::server::zxdg_toplevel_decoration_v1, shell::server::xdg_toplevel,
+};
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource as _};

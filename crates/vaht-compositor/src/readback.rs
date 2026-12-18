@@ -417,7 +417,8 @@ mod tests {
                 .map_or(0.0, |time| time.as_secs_f64() * 1000.0)
         };
         println!(
-            "after the fence: smithay's buffer, mapping and copying: mean {:.2} ms, worst {:.2} ms; \
+            "after the fence: smithay's buffer, mapping and copying: mean {:.2} ms, worst {:.2} \
+             ms; \
              a buffer to read: mean {:.2} ms, worst {:.2} ms",
             mean(&old_map),
             worst(&old_map),

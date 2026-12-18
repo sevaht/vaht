@@ -7,9 +7,13 @@ use std::path::Path;
 
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_registry};
-use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
-use smithay_client_toolkit::reexports::protocols_wlr::gamma_control::v1::client::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1;
-use smithay_client_toolkit::reexports::protocols_wlr::gamma_control::v1::client::zwlr_gamma_control_v1::{self, ZwlrGammaControlV1};
+use smithay_client_toolkit::reexports::client::{
+    Connection, Dispatch, EventQueue, Proxy as _, QueueHandle,
+};
+use smithay_client_toolkit::reexports::protocols_wlr::gamma_control::v1::client::{
+    zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1,
+    zwlr_gamma_control_v1::{self, ZwlrGammaControlV1},
+};
 
 /// A connection controlling the colors of vaht's first output.
 #[derive(Debug)]

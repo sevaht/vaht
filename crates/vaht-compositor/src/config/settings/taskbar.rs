@@ -1,6 +1,7 @@
 //! `settings.toml`'s `[taskbar]`: whether there is a taskbar, where, and
 //! what it shows (02 §3.1).
 
+use schemars::JsonSchema;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::num::NonZeroU32;
@@ -200,7 +201,7 @@ impl serde::Serialize for TaskbarRows {
     }
 }
 
-impl schemars::JsonSchema for TaskbarRows {
+impl JsonSchema for TaskbarRows {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "TaskbarRows".into()
     }
@@ -215,7 +216,8 @@ impl schemars::JsonSchema for TaskbarRows {
                 },
                 {
                     "const": "auto", "title": "Automatic",
-                    "description": "One row, and another whenever the window list's entries would be narrower than its minimum entry width, up to the most rows.",
+                    "description": "One row, and another whenever the window list's entries would \
+                                    be narrower than its minimum entry width, up to the most rows.",
                 },
             ],
         })
@@ -428,7 +430,7 @@ impl serde::Serialize for TaskbarWidget {
     }
 }
 
-impl schemars::JsonSchema for TaskbarWidget {
+impl JsonSchema for TaskbarWidget {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "TaskbarWidget".into()
     }
@@ -545,7 +547,7 @@ impl serde::Serialize for EntryWidth {
     }
 }
 
-impl schemars::JsonSchema for EntryWidth {
+impl JsonSchema for EntryWidth {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "EntryWidth".into()
     }
@@ -559,7 +561,9 @@ impl schemars::JsonSchema for EntryWidth {
                 },
                 {
                     "type": "object", "title": "At most",
-                    "description": "Equal parts of the list, each at most this wide: a number of pixels, a percent of the output's width, or a number of taskbar heights.",
+                    "description": "Equal parts of the list, each at most this wide: a number of \
+                                    pixels, a percent of the output's width, or a number of \
+                                    taskbar heights.",
                     "properties": { "max": generator.subschema_for::<Length>() },
                     "required": ["max"],
                     "additionalProperties": false,
@@ -677,7 +681,7 @@ impl serde::Serialize for RowLimit {
     }
 }
 
-impl schemars::JsonSchema for RowLimit {
+impl JsonSchema for RowLimit {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "RowLimit".into()
     }
@@ -688,7 +692,9 @@ impl schemars::JsonSchema for RowLimit {
                 {
                     "type": "object",
                     "title": "Entry narrower than a percent of the output's width",
-                    "description": "Another row when an entry would be narrower than this percent of the width of the output the taskbar is on, so the setting suits a small screen and a large one alike.",
+                    "description": "Another row when an entry would be narrower than this percent \
+                                    of the width of the output the taskbar is on, so the setting \
+                                    suits a small screen and a large one alike.",
                     "properties": {
                         "percent": {
                             "type": "integer", "title": "Percent",
@@ -703,14 +709,17 @@ impl schemars::JsonSchema for RowLimit {
                 {
                     "type": "integer", "minimum": 1,
                     "title": "Entry narrower than a number of pixels",
-                    "description": "Another row when an entry would be narrower than this many pixels, whatever the output.",
+                    "description": "Another row when an entry would be narrower than this many \
+                                    pixels, whatever the output.",
                     "x-unit": "pixels",
                     "default": Self::SUGGESTED_PIXELS,
                 },
                 {
                     "type": "object",
                     "title": "Entry narrower than a number of taskbar heights",
-                    "description": "Another row when an entry would be narrower than this many times the height of a taskbar row, so it follows the style's size.",
+                    "description": "Another row when an entry would be narrower than this many \
+                                    times the height of a taskbar row, so it follows the style's \
+                                    size.",
                     "properties": {
                         "heights": {
                             "type": "integer", "title": "Heights", "minimum": 1,
@@ -772,7 +781,7 @@ impl<'de> serde::Deserialize<'de> for RowLimit {
 
 /// The taskbar's clock.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ClockSettings {
@@ -822,14 +831,17 @@ impl serde::Serialize for ClockFormat {
     }
 }
 
-impl schemars::JsonSchema for ClockFormat {
+impl JsonSchema for ClockFormat {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "ClockFormat".into()
     }
 
     fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
         // Checked as it is read, against `strftime`'s conversions.
-        schemars::json_schema!({ "type": "string", "description": "A strftime format, such as %k:%M." })
+        schemars::json_schema!({
+            "type": "string",
+            "description": "A strftime format, such as %k:%M."
+        })
     }
 }
 

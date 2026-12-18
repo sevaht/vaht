@@ -9,11 +9,12 @@
 //! fluxland's `session.input.device.<Name>` named it).
 //! A setting set in no scope keeps libinput's default.
 
+use schemars::JsonSchema;
 use std::collections::BTreeMap;
 
 /// Every scope's settings.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct InputSettings {
@@ -57,7 +58,7 @@ impl InputSettings {
 /// One scope's settings; each unset keeps the less specific scope's, or
 /// libinput's default.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct DeviceSettings {
@@ -158,7 +159,7 @@ impl serde::Serialize for AccelSpeed {
     }
 }
 
-impl schemars::JsonSchema for AccelSpeed {
+impl JsonSchema for AccelSpeed {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "AccelSpeed".into()
     }

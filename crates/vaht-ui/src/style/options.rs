@@ -1014,7 +1014,8 @@ follows = "palette"
         let missing = FOLLOWING.replace("follows = \"palette\"", "follows = \"nothing\"");
         assert!(pick(&missing, &[], &following_library()).is_err());
         let chained = format!(
-            "{FOLLOWING}\n[options.menu]\ndefault = \"matching\"\nprefix = \"mn_\"\nfollows = \"focused\"\n[options.menu.matching]\n"
+            "{FOLLOWING}\n[options.menu]\ndefault = \"matching\"\nprefix = \"mn_\"\n\
+             follows = \"focused\"\n[options.menu.matching]\n"
         );
         assert!(pick(&chained, &[], &following_library()).is_err());
     }

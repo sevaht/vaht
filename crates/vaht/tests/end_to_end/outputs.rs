@@ -1213,7 +1213,8 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
 #[test]
 fn applying_a_profile_with_audio_sets_it_and_one_without_does_not() {
     // A pattern no sink has, so nothing on this machine changes.
-    let outputs = "[[profile]]\nname = \"quiet\"\noutputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\n\
+    let outputs = "[[profile]]\nname = \"quiet\"\n\
+                   outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\n\
                    [[profile]]\nname = \"loud\"\naudio = [\"vaht-test-no-such-sink\"]\n\
                    outputs = [{ match = { connector = \"HEADLESS-2\" } }]\n";
     let (vaht, _client) = start_with("", outputs);
@@ -1224,7 +1225,8 @@ fn applying_a_profile_with_audio_sets_it_and_one_without_does_not() {
 
 #[test]
 fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_output() {
-    let outputs = "[[profile]]\nname = \"desk\"\nwhen_connected = [{ connector = \"HEADLESS-1\" }]\n\
+    let outputs = "[[profile]]\nname = \"desk\"\n\
+                   when_connected = [{ connector = \"HEADLESS-1\" }]\n\
                    outputs = [\n  { match = { connector = \"HEADLESS-1\" }, vrr = \"off\" },\n  \
                    { match = { connector = \"HEADLESS-2\" } },\n]\n";
     let (vaht, _client) = start_with("", outputs);
@@ -1562,7 +1564,8 @@ fn interface_settings_saved_into_a_profile_are_written_to_it() {
 #[test]
 fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_changing() {
     let outputs = "[[profile]]\nname = \"tv\"\ncycle = false\n\
-                   outputs = [\n  { match = { connector = \"HEADLESS-2\" }, mode = \"1280x720\", vrr = \"off\" },\n]\n";
+                   outputs = [\n  { match = { connector = \"HEADLESS-2\" }, mode = \"1280x720\", \
+                   vrr = \"off\" },\n]\n";
     let (vaht, _client) = start_with("", outputs);
     let before = outputs_on(&vaht);
     let described = described_profiles(&vaht);
@@ -1618,8 +1621,10 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
     let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
         .expect("outputs.toml is there");
     assert!(
-        text.contains("{ match = { connector = \"HEADLESS-2\" }, mode = \"1280x720\", vrr = \"off\", position = [1280, 0], transform = \"90\" }")
-            && text.contains("{ match = { connector = \"HEADLESS-1\" }, position = [0, 0] }")
+        text.contains(
+            "{ match = { connector = \"HEADLESS-2\" }, mode = \"1280x720\", vrr = \
+             \"off\", position = [1280, 0], transform = \"90\" }"
+        ) && text.contains("{ match = { connector = \"HEADLESS-1\" }, position = [0, 0] }")
             && text.contains("primary = [\n    { connector = \"HEADLESS-1\" },\n]"),
         "{text}"
     );

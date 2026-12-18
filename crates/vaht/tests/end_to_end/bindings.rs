@@ -206,7 +206,8 @@ fn a_repeating_binding_repeats_while_its_key_is_held_and_stops_on_release() {
 fn double_clicking_the_titlebar_runs_its_binding() {
     let files = WrittenFiles::new();
     let bindings = format!(
-        "[mouse.titlebar]\n\"Double+Left\" = \"exec touch '{}'\"\n\"Drag+Left\" = \"start-moving\"\n",
+        "[mouse.titlebar]\n\"Double+Left\" = \"exec touch '{}'\"\n\
+         \"Drag+Left\" = \"start-moving\"\n",
         files.path("double").display()
     );
     let vaht =

@@ -262,7 +262,10 @@ impl ConfigSource {
             Ok(watch) => {
                 self.watch = Some(watch);
                 self.is_watch_stale = false;
-                tracing::debug!(directory = %self.directory.display(), "watching the configuration");
+                tracing::debug!(
+                    directory = %self.directory.display(),
+                    "watching the configuration"
+                );
             }
             Err(error) => tracing::debug!(
                 error = &error as &dyn std::error::Error,
@@ -342,7 +345,8 @@ mod tests {
         let path = directory.path().join("settings.toml");
         std::fs::write(
             &path,
-            "# Mine.\n[focus]\nmodel = \"click\" # how\nauto_raise = true # why\n\n[blur]\npasses = 5\n",
+            "# Mine.\n[focus]\nmodel = \"click\" # how\nauto_raise = true # why\n\n[blur]\n\
+             passes = 5\n",
         )
         .expect("written");
         let source = ConfigSource::new(directory.path().to_path_buf());
@@ -438,7 +442,8 @@ mod tests {
         // A profile saved over keeps its audio sinks and `cycle`.
         std::fs::write(
             &path,
-            "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output.*\"]\ncycle = false\noutputs = []\n",
+            "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output.*\"]\ncycle = false\n\
+             outputs = []\n",
         )
         .expect("written");
         source

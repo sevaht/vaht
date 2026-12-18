@@ -400,7 +400,8 @@ mod tests {
         let document = AppsFile::new(Path::new("apps"), APPS).convert(&mut report);
         assert_eq!(
             document.to_string(),
-            "[[rule]]\nmatch = { app_id = \"kitty\", transient = false }\npseudo_transparent = true\n\n\
+            "[[rule]]\nmatch = { app_id = \"kitty\", transient = false }\n\
+             pseudo_transparent = true\n\n\
              [[rule]]\nmatch = { app_id = \"vaht-run\", transient = false }\n\
              position = { anchor = \"center\" }\n\n\
              [[rule]]\nmatch = { app_id = \"steam\", transient = false }\n\

@@ -31,7 +31,8 @@ impl VirtualKeyboardHandler for Compositor {
     fn process_virtual_keyboard_event(&mut self, event: InputEvent<VirtualKeyboardBackend>) {
         #[expect(
             clippy::wildcard_enum_match_arm,
-            reason = "a virtual keyboard sends only keys, its device's arrival and removal, and specials"
+            reason = "a virtual keyboard sends only keys, its device's arrival and removal, and \
+                      specials"
         )]
         match event {
             InputEvent::Keyboard { event } => self.handle_virtual_key(&event),

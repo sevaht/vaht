@@ -73,7 +73,8 @@ impl Compositor {
                 tracing::warn!(
                     palette = name,
                     problem = ?problem.map(|style| style.option_problems().to_vec()),
-                    "the dialog colors name a palette the default style cannot use; the style shown is used"
+                    "the dialog colors name a palette the default style cannot use; the style \
+                     shown is used"
                 );
                 self.config.looks.on(connector).dialog_palette()
             }

@@ -515,7 +515,11 @@ impl Launcher {
                     !is_gone
                 }
                 Err(error) => {
-                    tracing::warn!(%error, %pid, "could not check on a program; no longer tracking it");
+                    tracing::warn!(
+                        %error,
+                        %pid,
+                        "could not check on a program; no longer tracking it"
+                    );
                     dialogs.retain(|dialog| dialog != pid);
                     false
                 }

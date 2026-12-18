@@ -2,6 +2,7 @@
 //! the taskbar (Fluxbox's `button.<name>` tool), each with a label, an icon
 //! or both, and a command for each mouse button.
 
+use schemars::JsonSchema;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -53,7 +54,7 @@ impl ButtonName {
 
 /// One button of the user's own.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct TaskbarButton {
@@ -159,7 +160,7 @@ impl serde::Serialize for ClickCommand {
     }
 }
 
-impl schemars::JsonSchema for ClickCommand {
+impl JsonSchema for ClickCommand {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "ClickCommand".into()
     }
@@ -220,7 +221,8 @@ mod tests {
         assert_eq!(has_root_menu(&beside), Some(TaskbarButton::root_menu()));
         assert_eq!(beside.taskbar.buttons.len(), 2);
         let own = settings(
-            "[taskbar.buttons.root-menu]\nicon = \"start-here\"\nclicks = { Left = \"root-menu\" }\n",
+            "[taskbar.buttons.root-menu]\nicon = \"start-here\"\n\
+             clicks = { Left = \"root-menu\" }\n",
         )
         .expect("valid");
         let own = has_root_menu(&own).expect("there");

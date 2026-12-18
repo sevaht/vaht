@@ -437,7 +437,11 @@ impl<State: 'static> Tray<State> {
         } = match properties {
             Ok(read) => read,
             Err(error) => {
-                tracing::debug!(%error, item = %address.to_listed(), "a tray item could not be read");
+                tracing::debug!(
+                    %error,
+                    item = %address.to_listed(),
+                    "a tray item could not be read"
+                );
                 return false;
             }
         };

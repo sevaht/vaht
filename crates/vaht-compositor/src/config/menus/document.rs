@@ -525,7 +525,8 @@ mod tests {
         let written = edited("# None yet.\n", &[set("games", None, items)]).expect("edited");
         assert_eq!(
             written,
-            "# None yet.\n\n[menu.games]\nitems = [\n    { label = \"foot\", command = \"exec foot\", icon = \"foot\" },\n]\n"
+            "# None yet.\n\n[menu.games]\n\
+             items = [\n    { label = \"foot\", command = \"exec foot\", icon = \"foot\" },\n]\n"
         );
         let removed = edited(
             &written,
@@ -628,9 +629,18 @@ mod tests {
     #[rstest]
     #[case::built_in(MenuEdit::Remove { menu: "window".to_owned() }, "built-in menu")]
     #[case::no_such_menu(MenuEdit::Remove { menu: "nope".to_owned() }, "no menu `nope`")]
-    #[case::taken(MenuEdit::Rename { from: "more".to_owned(), to: "root".to_owned() }, "`root` already")]
-    #[case::built_in_taken(MenuEdit::Rename { from: "more".to_owned(), to: "window".to_owned() }, "`window` already")]
-    #[case::no_name(MenuEdit::Rename { from: "more".to_owned(), to: " ".to_owned() }, "needs a name")]
+    #[case::taken(
+        MenuEdit::Rename { from: "more".to_owned(), to: "root".to_owned() },
+        "`root` already"
+    )]
+    #[case::built_in_taken(
+        MenuEdit::Rename { from: "more".to_owned(), to: "window".to_owned() },
+        "`window` already"
+    )]
+    #[case::no_name(
+        MenuEdit::Rename { from: "more".to_owned(), to: " ".to_owned() },
+        "needs a name"
+    )]
     #[case::not_an_item(set("root", None, vec![json!(3)]), "table of keys")]
     fn an_edit_that_cannot_be_made_says_why(#[case] edit: MenuEdit, #[case] expected: &str) {
         let error = edited(FILE, &[edit]).expect_err(expected);

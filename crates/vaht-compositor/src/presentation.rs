@@ -16,7 +16,9 @@ use smithay::backend::drm::DrmEventMetadata;
 use smithay::backend::drm::DrmEventTime;
 use smithay::desktop::utils::OutputPresentationFeedback;
 use smithay::output::Output;
-use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind;
+use smithay::reexports::wayland_protocols::wp::presentation_time::server::{
+    wp_presentation_feedback::Kind,
+};
 use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::presentation::Refresh;
 

@@ -1,10 +1,11 @@
-//! Reading a TOML table into a map whose keys are parsed values, refusing
-//! two keys that parse to the same value.
+//! Reading a TOML table into a map whose keys are parsed values, refusing two
+//! keys that parse to the same value.
 //!
 //! One entry's text may name several keys, separated by `|`, which share its
 //! value (`XF86AudioPlay | Super+P`). Binding keys are written in several
-//! equivalent ways (`Super+T`, `Mod4+t`). A plain map would keep whichever came last and silently drop
-//! the other; [`deserialize`] reports the duplicate instead.
+//! equivalent ways (`Super+T`, `Mod4+t`). A plain map would keep whichever came
+//! last and silently drop the other; [`deserialize`] reports the duplicate
+//! instead.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;

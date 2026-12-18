@@ -598,7 +598,8 @@ texture = { solid = \"#00ff00\" }
         &[
             (
                 "settings.toml",
-                "style = \"test\"\n[windows.frame]\nhandle = true\n[placement]\nstrategy = \"cascade\"\n",
+                "style = \"test\"\n[windows.frame]\nhandle = true\n[placement]\n\
+                 strategy = \"cascade\"\n",
             ),
             ("styles/test.toml", style),
         ],
