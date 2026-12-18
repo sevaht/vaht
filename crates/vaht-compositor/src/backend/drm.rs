@@ -466,13 +466,17 @@ impl DrmBackend {
         }
     }
 
-    /// Has the render thread draw nothing more, and waits up to `wait` for it
-    /// to say so: from then on, no frame sets out for an output.
+    /// Has the render thread draw nothing more, and waits up to `wait` for
+    /// the frames already on their way to be shown.
+    ///
+    /// Whether some never were is for the caller to ask
+    /// ([`Self::outputs_with_frame_on_its_way`]).
     pub(crate) fn stop_drawing(&mut self, wait: Duration) {
         let (reply, answer) = mpsc::channel();
-        if self.thread.send(RenderRequest::StopDrawing(reply)) && answer.recv_timeout(wait).is_err()
-        {
-            tracing::warn!("the render thread did not say it stopped drawing");
+        if self.thread.send(RenderRequest::StopDrawing(reply)) {
+            // A frame still on its way when the wait is over is reported by
+            // the caller, by output.
+            let _ = answer.recv_timeout(wait);
         }
     }
 

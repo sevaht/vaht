@@ -503,8 +503,8 @@ impl Backend {
         }
     }
 
-    /// Draws nothing more, waiting up to `wait` for frames being drawn to be
-    /// sent: vaht is stopping.
+    /// Draws nothing more, waiting up to `wait` for frames on their way to
+    /// be shown: vaht is stopping.
     pub(crate) fn stop_drawing(&mut self, wait: Duration) {
         if let Self::Drm(backend) = self {
             backend.stop_drawing(wait);

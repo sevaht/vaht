@@ -554,8 +554,6 @@ impl Compositor {
     /// The longest vaht waits at exit for frames on their way to land: many
     /// refreshes even at 24 Hz.
     const LANDING_WAIT: Duration = Duration::from_millis(500);
-    /// How often it looks whether they have.
-    const LANDING_POLL: Duration = Duration::from_millis(2);
 
     /// How many waits vaht finishes in before it gives up and says so.
     const QUIESCE_PASSES: usize = 20;
@@ -581,18 +579,11 @@ impl Compositor {
     fn land_frames(&mut self) -> Vec<String> {
         let started = Instant::now();
         self.backend.stop_drawing(Self::LANDING_WAIT);
-        loop {
-            let on_their_way = self.backend.outputs_with_frame_on_its_way();
-            if on_their_way.is_empty() || started.elapsed() >= Self::LANDING_WAIT {
-                tracing::debug!(
-                    took_milliseconds = log_fields::milliseconds(started.elapsed()),
-                    "the frames on their way were waited for"
-                );
-                return on_their_way;
-            }
-            // The render thread finishes the flips on its own loop.
-            std::thread::sleep(Self::LANDING_POLL);
-        }
+        tracing::debug!(
+            took_milliseconds = log_fields::milliseconds(started.elapsed()),
+            "the frames on their way were waited for"
+        );
+        self.backend.outputs_with_frame_on_its_way()
     }
 
     /// Does what is still left to do before vaht stops.

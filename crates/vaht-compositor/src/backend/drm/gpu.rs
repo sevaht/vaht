@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use calloop::LoopHandle;
@@ -154,6 +155,9 @@ pub(crate) struct DrmGpu {
     watchdog: Option<Timer<Self>>,
     /// How long the next frame is to stall, when asked.
     stall: Option<Duration>,
+    /// Who is told once no frame is on its way to an output, after vaht
+    /// asked that nothing more be drawn.
+    landing: Option<mpsc::Sender<()>>,
 }
 
 impl DrmGpu {
@@ -198,6 +202,7 @@ impl DrmGpu {
             timer: None,
             asked_at: None,
             watchdog: None,
+            landing: None,
             stall: None,
         })
     }
@@ -564,7 +569,7 @@ impl DrmGpu {
     }
 
     /// Says what there is, once everything asked before has been done.
-    fn settle(&mut self, reply: &std::sync::mpsc::Sender<Settled>) {
+    fn settle(&mut self, reply: &mpsc::Sender<Settled>) {
         if self.capabilities.is_none() {
             self.read_capabilities();
         }
@@ -813,8 +818,29 @@ impl DrmGpu {
         };
         let (shown, is_due) = device.frame_shown(crtc, metadata);
         self.tell(RenderEvent::FrameShown { key, shown });
+        self.answer_once_landed();
         if is_due {
             self.want_frame();
+        }
+    }
+
+    /// Tells whoever asked that nothing more be drawn, once no frame is on
+    /// its way to an output.
+    fn answer_once_landed(&mut self) {
+        if self.landing.is_none() {
+            return;
+        }
+        let is_any_on_its_way = self
+            .devices
+            .values()
+            .flat_map(|device| device.connected.values())
+            .any(|connected_output| connected_output.facts.has_frame_on_its_way());
+        if is_any_on_its_way {
+            return;
+        }
+        if let Some(reply) = self.landing.take() {
+            // vaht waits on this only while it stops, and stops anyway.
+            let _ = reply.send(());
         }
     }
 
@@ -1041,8 +1067,8 @@ impl RenderWork for DrmGpu {
             RenderRequest::PrepareToLetGo => self.prepare_to_let_go(),
             RenderRequest::StopDrawing(reply) => {
                 self.is_active = false;
-                // vaht waits on this only while it stops, and stops anyway.
-                let _ = reply.send(());
+                self.landing = Some(reply);
+                self.answer_once_landed();
             }
             RenderRequest::Stall(duration) => self.stall = Some(duration),
             RenderRequest::AddOutput { .. }
