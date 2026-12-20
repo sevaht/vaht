@@ -9,6 +9,7 @@
 //! properties, and it is killed by the process its `_NET_WM_PID` names,
 //! never by its connection's, which is Xwayland's.
 
+use std::sync::PoisonError;
 use std::time::Duration;
 
 use nix::sys::signal::{self, Signal};
@@ -26,7 +27,9 @@ use smithay::utils::{Logical, Physical, Point, Rectangle};
 use smithay::wayland::compositor::{get_parent, with_states};
 use smithay::wayland::seat::WaylandFocus as _;
 use smithay::wayland::shell::xdg::dialog::ToplevelDialogHint;
-use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface, XdgToplevelSurfaceData};
+use smithay::wayland::shell::xdg::{
+    SurfaceCachedState, ToplevelCachedState, ToplevelSurface, XdgToplevelSurfaceData,
+};
 use smithay::wayland::xdg_toplevel_icon::ToplevelIconCachedState;
 use smithay::xwayland::X11Surface;
 
@@ -176,6 +179,7 @@ impl Toplevel {
                 geometry: self.window.geometry(),
                 size_limits: self.size_limits(),
                 is_self_decorated: surface.is_decorated(),
+                answers_asked: false,
             };
         }
         let Some(root) = self.wl_surface() else {
@@ -226,7 +230,31 @@ impl Toplevel {
                     )
                 })
             }),
+            answers_asked: self.has_answered(),
         }
+    }
+
+    /// Returns whether its last commit followed its ack of the last configure sent.
+    fn has_answered(&self) -> bool {
+        let Some(xdg) = self.xdg() else {
+            return false;
+        };
+        with_states(xdg.wl_surface(), |states| {
+            let Some(role) = states.data_map.get::<XdgToplevelSurfaceData>() else {
+                return false;
+            };
+            let role = role.lock().unwrap_or_else(PoisonError::into_inner);
+            let committed = states
+                .cached_state
+                .get::<ToplevelCachedState>()
+                .current()
+                .last_acked
+                .as_ref()
+                .map(|configure| configure.serial);
+            role.pending_configures().is_empty()
+                && committed.is_some()
+                && committed == role.last_acked.as_ref().map(|configure| configure.serial)
+        })
     }
 
     /// Returns the picture in `buffer`: the one read before, if it is the

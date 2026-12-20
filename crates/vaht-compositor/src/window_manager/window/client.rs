@@ -42,6 +42,11 @@ pub(crate) struct CommittedState {
     /// Whether the client draws its own frame and asks for none (an X11
     /// window's Motif hints say no decorations), as Fluxbox honors.
     pub(crate) is_self_decorated: bool,
+    /// Whether the commit follows the client's answer to the last it was asked.
+    ///
+    /// The size committed is then the client's choice, whatever was asked.
+    /// X11 windows never say.
+    pub(crate) answers_asked: bool,
 }
 
 /// What vaht asks a client to make of its window.

@@ -11,8 +11,8 @@ use std::process::Command;
 use crate::common::EXECUTABLE;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
-    BUILT_IN_METRICS, BUTTON_LEFT, Bounds, DragEnd, HeadlessVaht, Screenshot, TestClient,
-    TheToplevel, WINDOW_COLOR, WINDOW_SIZE, keys,
+    BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, DragEnd, HeadlessVaht, Screenshot,
+    TestClient, TheToplevel, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 
 /// How far each new window is placed from the one before, in pixels.
@@ -389,6 +389,25 @@ fn the_maximize_button_maximizes() {
         maximized.bounds_of(WINDOW_COLOR),
         Some(BUILT_IN_METRICS.content_within_borderless(usable_output(&maximized)))
     );
+}
+
+#[test]
+fn a_window_that_chose_another_size_than_asked_is_not_asked_for_the_old_one_again() {
+    let mut desktop = Desktop::with_windows(1);
+    let before = desktop.content().expect("the window is shown");
+    let from = (before.right - 20, before.bottom - 20);
+    desktop.client.hold_alt();
+    desktop
+        .client
+        .drag(from, (from.0 + 200, from.1 + 100), BUTTON_RIGHT);
+    desktop.client.release_modifiers();
+    desktop.client.draw_window_at(0, (200, 150));
+    let chosen = desktop.content().expect("the window is shown");
+    // Another workspace and back: focus is lost and regained, each told the
+    // window with a size.
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::F2]);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::F1]);
+    assert_eq!(desktop.content(), Some(chosen));
 }
 
 #[test]

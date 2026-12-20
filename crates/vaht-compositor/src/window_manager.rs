@@ -880,6 +880,7 @@ mod tests {
                 geometry: Rectangle::from_size(size.into()),
                 size_limits: SizeLimits::default(),
                 is_self_decorated: false,
+                answers_asked: false,
             };
             self.commit(window, committed);
             self.settle();
@@ -897,6 +898,7 @@ mod tests {
                 geometry: Rectangle::from_size((400, 300).into()),
                 size_limits: SizeLimits::default(),
                 is_self_decorated: true,
+                answers_asked: false,
             };
             self.commit(window, committed);
             self.settle();
@@ -922,6 +924,7 @@ mod tests {
                 geometry: Rectangle::from_size((200, 100).into()),
                 size_limits: SizeLimits::default(),
                 is_self_decorated: false,
+                answers_asked: false,
             };
             self.commit(window, committed);
             self.settle();
@@ -961,9 +964,25 @@ mod tests {
                     };
                     let mut committed = committed;
                     committed.geometry.size = size;
+                    committed.answers_asked = true;
                     self.commit(window, committed);
                 }
             }
+        }
+
+        /// Returns the size `window` is asked for once it loses and regains focus.
+        fn asked_after_refocus(&mut self, window: WindowId) -> Option<Size<i32, Logical>> {
+            let target = self.manager.window_mut(window).expect("the window exists");
+            target.set_focused(false);
+            target.set_focused(true);
+            target.take_request().and_then(|request| request.size)
+        }
+
+        /// Returns what the client of `window` would commit at `size`.
+        fn resized(&self, window: WindowId, size: (i32, i32)) -> CommittedState {
+            let mut committed = self.committed[&window].clone();
+            committed.geometry.size = size.into();
+            committed
         }
 
         /// Gives the window manager what the client of `window` committed.
@@ -1682,6 +1701,34 @@ mod tests {
         assert_eq!(desk.manager.honor(window, request), is_honored);
     }
 
+    #[rstest]
+    #[case::the_answer_is_kept(true, (640, 360))]
+    #[case::an_earlier_commit_leaves_the_ask(false, (800, 600))]
+    fn a_floating_window_is_asked_again_for_the_size_it_answered_with(
+        #[case] answers_asked: bool,
+        #[case] expected: (i32, i32),
+    ) {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        desk.run(&action("resize-to 800 600"));
+        let mut committed = desk.resized(window, (640, 360));
+        committed.answers_asked = answers_asked;
+        desk.commit(window, committed);
+        assert_eq!(desk.asked_after_refocus(window), Some(expected.into()));
+    }
+
+    #[test]
+    fn a_maximized_window_is_asked_again_for_its_area_whatever_it_answered() {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        desk.run(&action("maximize"));
+        let area = desk.window(window).content_area().size;
+        let mut committed = desk.resized(window, (640, 360));
+        committed.answers_asked = true;
+        desk.commit(window, committed);
+        assert_eq!(desk.asked_after_refocus(window), Some(area));
+    }
+
     #[test]
     fn resizing_to_less_than_the_client_accepts_asks_for_its_minimum() {
         let mut desk = Desk::new();
@@ -1694,6 +1741,7 @@ mod tests {
             geometry: Rectangle::from_size((800, 600).into()),
             size_limits: SizeLimits::from_client((500, 83).into(), (0, 0).into()),
             is_self_decorated: false,
+            answers_asked: false,
         };
         desk.commit(window, committed);
         desk.settle();
@@ -1722,6 +1770,7 @@ mod tests {
             geometry: Rectangle::from_size((1918, 1000).into()),
             size_limits: SizeLimits::default(),
             is_self_decorated: false,
+            answers_asked: false,
         };
         desk.commit(window, committed);
         desk.settle();

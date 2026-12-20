@@ -526,17 +526,41 @@ impl Window {
     /// title, its size, and its position while a resize keeps edges still.
     pub(crate) fn commit(&mut self, committed: CommittedState) {
         self.committed = committed;
+        self.take_clients_size();
         let shown = self.title().to_owned();
         self.frame.set_title(&shown);
         if let Some(DragProgress::Resize(anchor)) = self.drag {
             let size = self.committed.geometry.size;
             self.location = anchor.edges.anchored_location(anchor.initial, size);
+            // A client that answers with the size it had has nothing more to send.
             if anchor
                 .finishing_from
-                .is_some_and(|before| before != self.committed.geometry.size)
+                .is_some_and(|before| before != self.committed.geometry.size || self.is_answer())
             {
                 self.drag = None;
             }
+        }
+    }
+
+    /// Returns whether the last commit answers all that has been asked of the client.
+    const fn is_answer(&self) -> bool {
+        self.committed.answers_asked && !self.is_request_pending
+    }
+
+    /// Asks a floating window from now on for the size its client answered with.
+    ///
+    /// A client may choose another size than the one asked, as one keeping an
+    /// aspect ratio does, or change size by itself. Asking again for the old
+    /// one, as every later configure would, undoes that. A window that fills
+    /// an area goes on being asked for the area.
+    fn take_clients_size(&mut self) {
+        let size = self.committed.geometry.size;
+        if self.placement == Placement::Floating
+            && self.is_answer()
+            && self.requested.size.is_some()
+            && !size.is_empty()
+        {
+            self.requested.size = Some(size);
         }
     }
 

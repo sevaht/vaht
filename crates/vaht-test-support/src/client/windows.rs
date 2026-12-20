@@ -26,6 +26,23 @@ impl TestClient {
         self.open_windows_decorated(count, WindowDecorations::RequestServer, Opening::Normal);
     }
 
+    /// Draws window `index` at `size`, a size of its own choosing.
+    ///
+    /// It commits after having acked what vaht last asked, as a client that
+    /// keeps an aspect ratio does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn draw_window_at(&mut self, index: usize, size: (u32, u32)) {
+        // The configures sent so far are acked first.
+        self.roundtrip();
+        let handle = self.queue.handle();
+        let window = self.state.windows[index].clone();
+        self.state.draw(&window, &handle, size);
+        self.roundtrip();
+    }
+
     /// Opens one window whose surface is `inset` pixels larger than its window
     /// geometry on every side.
     ///
