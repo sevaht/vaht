@@ -31,6 +31,22 @@ pub(crate) enum Modality {
     Modeless,
 }
 
+/// Returns what `surface`'s program asks of it by the states it starts with.
+fn states_asked_at_map(surface: &X11Surface) -> Vec<ClientRequest> {
+    [
+        (surface.is_maximized(), ClientRequest::Maximize),
+        (surface.is_fullscreen(), ClientRequest::Fullscreen),
+        (surface.is_shaded(), ClientRequest::Shade),
+        (surface.is_sticky(), ClientRequest::Stick),
+        (surface.is_above(), ClientRequest::Above),
+        (surface.is_below(), ClientRequest::Below),
+        (surface.is_hidden(), ClientRequest::Minimize),
+    ]
+    .into_iter()
+    .filter_map(|(is_asked, request)| is_asked.then_some(request))
+    .collect()
+}
+
 impl Compositor {
     /// Turns Xwayland off with vaht running: the X11 windows go, as do
     /// their programs' connections, and programs started from now on find
@@ -192,6 +208,8 @@ impl Compositor {
 
     /// Starts managing the X11 window `surface`, which asked to be mapped.
     pub(crate) fn add_x11_window(&mut self, surface: X11Surface) {
+        // Read first: placing the window tells it its states, over these.
+        let asked = states_asked_at_map(&surface);
         let window = self
             .window_manager
             .add_window(&self.config.settings, &self.ledger);
@@ -200,6 +218,10 @@ impl Compositor {
         // An X11 window's size and class are known already: it is placed
         // now, as an xdg-shell window is at its first commit.
         self.commit_toplevel(window);
+        for request in asked {
+            self.window_manager.honor(window, request);
+        }
+        self.settle();
         self.schedule_render();
     }
 

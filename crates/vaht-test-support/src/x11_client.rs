@@ -109,6 +109,55 @@ impl X11Client {
         title: &str,
         class: &str,
     ) -> Window {
+        let window = self.create_window(size, color, title, class);
+        self.map(window);
+        window
+    }
+
+    /// Opens a window like [`Self::open_window`] which has the EWMH state
+    /// `state` before it is mapped, as a program starting so does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses a request.
+    pub fn open_window_in_state(
+        &mut self,
+        size: (u16, u16),
+        color: [u8; 3],
+        state: &str,
+    ) -> Window {
+        let window = self.create_window(size, color, "x", "x");
+        let property = self.atom(b"_NET_WM_STATE");
+        let state = self.atom(state.as_bytes());
+        self.connection
+            .change_property32(
+                PropMode::REPLACE,
+                window,
+                property,
+                AtomEnum::ATOM,
+                &[state],
+            )
+            .expect("the request is sent");
+        self.map(window);
+        window
+    }
+
+    /// Maps `window`: the program shows it.
+    fn map(&self, window: Window) {
+        self.connection
+            .map_window(window)
+            .expect("the request is sent");
+        self.connection.flush().expect("the requests are sent");
+    }
+
+    /// Creates a window as [`Self::open_window`] describes, not yet mapped.
+    fn create_window(
+        &mut self,
+        size: (u16, u16),
+        color: [u8; 3],
+        title: &str,
+        class: &str,
+    ) -> Window {
         let window = self.create(((0, 0), size), color, false);
         let connection = &self.connection;
         connection
@@ -150,8 +199,6 @@ impl X11Client {
                 &[std::process::id()],
             )
             .expect("the request is sent");
-        connection.map_window(window).expect("the request is sent");
-        connection.flush().expect("the requests are sent");
         window
     }
 

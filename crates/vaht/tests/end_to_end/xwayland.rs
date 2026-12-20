@@ -736,3 +736,16 @@ fn an_x_program_brings_its_minimized_window_back() {
             .wait_for_state(window, hidden, StateChange::Remove)
     );
 }
+
+#[rstest]
+#[case::fullscreen("_NET_WM_STATE_FULLSCREEN")]
+#[case::shaded("_NET_WM_STATE_SHADED")]
+#[case::on_every_workspace("_NET_WM_STATE_STICKY")]
+#[case::above("_NET_WM_STATE_ABOVE")]
+fn an_x_program_opens_in_the_state_it_starts_with(#[case] state: &str) {
+    let mut desktop = XDesktop::new();
+    let window = desktop.x11.open_window_in_state((300, 200), X_COLOR, state);
+    // Listed, so placed and told how it stands.
+    assert_eq!(desktop.windows().len(), 1);
+    assert!(desktop.x11.wait_for_state(window, state, StateChange::Add));
+}
