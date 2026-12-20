@@ -6,6 +6,7 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
 use smithay::utils::{Logical, Point, Serial};
+use smithay::wayland::shell::xdg::ShellClient;
 use smithay::wayland::shell::xdg::dialog::{ToplevelDialogHint, XdgDialogHandler};
 use smithay::wayland::shell::xdg::{
     PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
@@ -18,6 +19,12 @@ use crate::window_manager::{ClientRequest, HorizontalEdge, ResizeEdges, Vertical
 impl XdgShellHandler for Compositor {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.protocols.xdg_shell
+    }
+
+    fn client_pong(&mut self, client: ShellClient) {
+        for window in self.toplevels.windows_of(&client) {
+            self.program_answered(window);
+        }
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {

@@ -1,6 +1,7 @@
 //! Opening menus (root, window, tray, pipe and style-option menus) and carrying
 //! out what is chosen.
 
+use crate::window_manager::Ending;
 use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
@@ -444,6 +445,8 @@ impl Compositor {
                 self.execute(&command, &mut ExecutionContext::for_window(window));
             }
             MenuChoice::Activate(window) => self.window_manager.activate(window),
+            MenuChoice::Kill(window) => self.end_window(window, Ending::Kill),
+            MenuChoice::Dismiss => {}
             MenuChoice::TrayMenuEntry { item, id } => {
                 self.taskbars.choose_tray_menu_entry(item, id);
             }

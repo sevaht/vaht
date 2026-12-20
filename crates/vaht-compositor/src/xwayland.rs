@@ -469,6 +469,12 @@ impl XWaylandKeyboardGrabHandler for Compositor {
 }
 
 impl XwmHandler for Compositor {
+    fn ping_acked(&mut self, _xwm: XwmId, window: X11Surface, _timestamp: u32) {
+        if let Some(window) = self.toplevels.window_of_x11(&window) {
+            self.program_answered(window);
+        }
+    }
+
     fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
         self.xwayland
             .as_mut()

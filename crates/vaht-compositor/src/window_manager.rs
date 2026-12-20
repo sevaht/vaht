@@ -45,8 +45,8 @@ pub(crate) use self::window::{
     Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Edges, Ending, Frame,
     FrameGeometry, FrameHandle, FrameLook, FramePart, GripSide, HorizontalEdge, MaximizedBorders,
     OutputArea, Placement, PlacementKind, ProgramTraits, RequestedState, ResizeEdges, ResizeStyle,
-    SizeLimits, SnapStep, TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons,
-    VerticalEdge, Visibility, Window, WindowAlpha, WindowDrag, WindowRole,
+    Responsiveness, SizeLimits, SnapStep, TileCell, TitlebarArrangement, TitlebarButton,
+    TitlebarButtons, VerticalEdge, Visibility, Window, WindowAlpha, WindowDrag, WindowRole,
 };
 pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
@@ -287,6 +287,13 @@ impl WindowManager {
     /// Returns the name of the workspace shown.
     pub(crate) fn current_workspace_name(&self) -> &str {
         self.workspaces.name(self.workspaces.current())
+    }
+
+    /// Sets whether `window`'s program is answering.
+    pub(crate) fn set_responsiveness(&mut self, window: WindowId, responsiveness: Responsiveness) {
+        if let Some(window) = self.windows.get_mut(window) {
+            window.set_responsiveness(responsiveness);
+        }
     }
 
     /// Returns the window with `id`, if it still exists.

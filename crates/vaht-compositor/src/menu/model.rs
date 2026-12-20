@@ -183,6 +183,10 @@ pub(crate) enum MenuChoice {
         /// until vaht exits.
         from_now_on: Option<String>,
     },
+    /// Kills the program of a window that is not responding.
+    Kill(WindowId),
+    /// Does nothing but close the menu.
+    Dismiss,
 }
 
 impl MenuChoice {
@@ -639,9 +643,9 @@ impl<'state> MenuBuilder<'state> {
             .into_iter()
             .map(|window| {
                 let title = if window.state().is_minimized {
-                    format!("({})", window.title())
+                    format!("({})", window.shown_title())
                 } else {
-                    window.title().to_owned()
+                    window.shown_title().into_owned()
                 };
                 MenuItem::Choice {
                     label: title,

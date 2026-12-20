@@ -22,6 +22,8 @@
 //! (R-X3). The event loop only watches a duplicate of the display's
 //! descriptor to wake up, and clients are dispatched after every wake-up.
 
+use crate::event_source::RepeatingTimer;
+use crate::hang_watch::HangWatch;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -143,6 +145,7 @@ mod icon_flow;
 
 /// Drawing frames, showing them, and telling clients when they were shown.
 mod frame_flow;
+mod hang_flow;
 /// The popup of the key mode that is on.
 mod key_mode_flow;
 /// Telling the user something, by their notification daemon or vaht's drawing.
@@ -255,6 +258,12 @@ pub struct Compositor {
     pub(crate) popups: PopupManager,
     /// The grab a program's popup holds, if any.
     popup_grab: Option<PopupGrab<Compositor>>,
+    /// The pings programs have yet to answer.
+    hang_watch: HangWatch,
+    /// Fires when the oldest of those runs out of time.
+    hang_deadline: Option<Timer<Self>>,
+    /// Pings the focused window's program.
+    focus_pings: Option<(WindowId, RepeatingTimer<Self>)>,
     /// The mapped layer surfaces.
     pub(crate) layers: Layers,
     /// The taskbar, if the settings want one.
@@ -445,6 +454,7 @@ impl Compositor {
         self.follow_window_picking();
         self.follow_menu_button();
         self.follow_popup_grab();
+        self.follow_focus_pings();
         self.settle();
         let before_clients = Instant::now();
         let mut roster = std::mem::take(&mut self.clients);
@@ -684,6 +694,9 @@ impl Compositor {
             frame_textures: FrameTextures::default(),
             popups: PopupManager::default(),
             popup_grab: None,
+            hang_watch: HangWatch::default(),
+            hang_deadline: None,
+            focus_pings: None,
             layers: Layers::default(),
             taskbars: Taskbars::new(&config.settings.taskbar),
             menus: MenuStack::with_search(config.settings.menus.search),
@@ -1203,9 +1216,7 @@ impl Compositor {
             }
         }
         for (window, ending) in updates.endings {
-            if let Some(toplevel) = self.toplevels.get(window) {
-                toplevel.end(ending, &self.display_handle);
-            }
+            self.end_window(window, ending);
         }
         self.restack_x11_windows();
         self.sync_keyboard_focus();

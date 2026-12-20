@@ -176,6 +176,12 @@ pub enum Placement {
   always follows from the variant, which fixes fluxland's "setting the flag is
   not enough" pitfall.
 
+**A program that stops answering.** vaht pings a window's program when asking
+it to close and every 5 s while its window is focused (xdg-shell's ping,
+`_NET_WM_PING` for X11). After 3 s without an answer, the titlebar, taskbar and
+window list add "(not responding)", and closing the window again asks whether
+to kill the program. An answer clears it. vaht never kills without asking.
+
 ### 4.3 `Frame` (content for the panel system)
 
 The frame is **not** one big buffer around the window, which would cost about

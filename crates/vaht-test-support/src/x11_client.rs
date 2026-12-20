@@ -150,6 +150,33 @@ impl X11Client {
         self.open_window_hinting(size, color, "_NET_WM_WINDOW_TYPE", kind)
     }
 
+    /// Opens a window of the process `pid` that takes part in `_NET_WM_PING`
+    /// and never answers, as a hung program's does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses a request.
+    pub fn open_window_ignoring_pings(&mut self, color: [u8; 3], pid: u32) -> Window {
+        let window = self.create_window((300, 200), color, "x", "x");
+        self.set_atoms(
+            window,
+            "WM_PROTOCOLS",
+            &["WM_DELETE_WINDOW", "_NET_WM_PING"],
+        );
+        let property = self.atom(b"_NET_WM_PID");
+        self.connection
+            .change_property32(
+                PropMode::REPLACE,
+                window,
+                property,
+                AtomEnum::CARDINAL,
+                &[pid],
+            )
+            .expect("the request is sent");
+        self.map(window);
+        window
+    }
+
     /// Opens a window whose list of atoms `property` holds `value` before it is mapped.
     fn open_window_hinting(
         &mut self,

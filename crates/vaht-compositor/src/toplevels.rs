@@ -8,6 +8,7 @@
 
 mod toplevel;
 
+use smithay::wayland::shell::xdg::ShellClient;
 use std::collections::HashMap;
 
 use smithay::reexports::wayland_server::Resource as _;
@@ -139,6 +140,15 @@ impl Toplevels {
             .iter()
             .find(|(_, (toplevel, _))| toplevel.is_named_by(link))
             .map(|(window, _)| *window)
+    }
+
+    /// Returns the windows of the xdg-shell client `client`.
+    pub(crate) fn windows_of(&self, client: &ShellClient) -> Vec<WindowId> {
+        self.by_window
+            .iter()
+            .filter(|(_, (toplevel, _))| toplevel.is_of(client))
+            .map(|(window, _)| *window)
+            .collect()
     }
 
     /// Returns the window of the X11 window `surface`, if vaht manages it.

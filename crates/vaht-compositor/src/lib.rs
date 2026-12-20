@@ -40,6 +40,7 @@ mod frame_pacing;
 mod gamma;
 mod gestures;
 mod grab;
+mod hang_watch;
 mod icon_reader;
 mod idle;
 mod input;

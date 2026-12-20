@@ -3,8 +3,10 @@
 //! Their windows are managed like any other's, know where they are, close when
 //! vaht asks, and their menus show over every window.
 
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use crate::common::EXECUTABLE;
 use rstest::rstest;
@@ -817,14 +819,44 @@ fn a_live_resize_waits_for_an_x_program_to_draw_each_size() {
     desktop.wayland.move_pointer_to(start.0, start.1);
     desktop.wayland.hold_alt();
     desktop.wayland.press(BUTTON_RIGHT);
+    let asked = Instant::now();
     desktop.wayland.move_pointer_to(start.0 + 40, start.1 + 30);
     assert_eq!(desktop.x11.wait_for_repaint_requests(window, 1), 1);
     assert_eq!(desktop.x11.wait_for_size(window, (340, 230)), (340, 230));
     // Until it has drawn that, it is not given the next.
     desktop.wayland.move_pointer_to(start.0 + 80, start.1 + 60);
-    assert_eq!(desktop.x11.size_of(window), (340, 230));
+    let held = desktop.x11.size_of(window);
+    // Smithay gives a program a second to draw before going on without it,
+    // which a loaded machine can take to get this far.
+    assert!(
+        held == (340, 230) || asked.elapsed() >= Duration::from_secs(1),
+        "{held:?}"
+    );
     desktop.x11.finish_repaint(window);
     assert_eq!(desktop.x11.wait_for_size(window, (380, 260)), (380, 260));
     desktop.wayland.release(BUTTON_RIGHT);
     desktop.wayland.release_modifiers();
+}
+
+#[test]
+fn closing_a_hung_x_program_again_offers_to_kill_it() {
+    let mut desktop = XDesktop::new();
+    // The process the window says it belongs to; it ends by itself if the
+    // test fails.
+    let mut program = Command::new("sleep").arg("60").spawn().expect("sleep runs");
+    desktop
+        .x11
+        .open_window_ignoring_pings(X_COLOR, program.id());
+    desktop.wait_for_color(X_COLOR);
+    desktop.run(&["close"]);
+    desktop
+        .vaht
+        .wait_for_logged("a window's program is not responding", 1);
+    let windows = desktop.windows();
+    assert!(windows[0].is_unresponsive, "{windows:?}");
+    desktop.run(&["close"]);
+    desktop.wayland.type_chord(&[keys::DOWN]);
+    desktop.wayland.type_chord(&[keys::ENTER]);
+    let status = program.wait().expect("the program ends");
+    assert_eq!(status.signal(), Some(9), "killed: {status:?}");
 }

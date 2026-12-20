@@ -9,6 +9,10 @@
 //! properties, and it is killed by the process its `_NET_WM_PID` names,
 //! never by its connection's, which is Xwayland's.
 
+use smithay::utils::Serial;
+use smithay::wayland::shell::PingError;
+use smithay::wayland::shell::xdg::ShellClient;
+use smithay::xwayland::xwm::PingError as X11PingError;
 use std::sync::PoisonError;
 use std::time::Duration;
 
@@ -644,6 +648,27 @@ impl Toplevel {
             }
             (Ending::Kill, _) => self.kill_program(display),
         }
+    }
+
+    /// Pings the window's program; returns whether an answer is now awaited.
+    ///
+    /// Not every X11 program answers pings.
+    pub(crate) fn ping(&self, serial: Serial) -> bool {
+        match self.window.underlying_surface() {
+            WindowSurface::Wayland(xdg) => matches!(
+                xdg.client().send_ping(serial),
+                Ok(()) | Err(PingError::PingAlreadyPending(_))
+            ),
+            WindowSurface::X11(surface) => matches!(
+                surface.send_ping(serial.into()),
+                Ok(()) | Err(X11PingError::PingAlreadyPending(_))
+            ),
+        }
+    }
+
+    /// Returns whether this is a window of `client`.
+    pub(crate) fn is_of(&self, client: &ShellClient) -> bool {
+        self.xdg().is_some_and(|xdg| xdg.client() == *client)
     }
 
     /// Returns the process that owns the window.

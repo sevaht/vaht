@@ -774,7 +774,7 @@ impl TaskbarContent {
                 .into_iter()
                 .map(|window| WindowListEntry {
                     window: window.id(),
-                    title: window.title().to_owned(),
+                    title: window.shown_title().into_owned(),
                     is_focused: manager.focused() == Some(window.id()),
                     is_minimized: window.state().is_minimized,
                     icon: shows_icons

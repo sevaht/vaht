@@ -900,3 +900,22 @@ fn a_fullscreen_window_is_told_none_of_its_edges_can_be_resized() {
         "{states:?}"
     );
 }
+
+#[test]
+fn a_program_that_stops_answering_is_marked_until_it_answers_again() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let is_marked = || {
+        let output = message(&vaht, &["windows"]);
+        String::from_utf8_lossy(&output.stdout).contains("h\t")
+    };
+    // The client reads nothing until it is next called on, so it cannot
+    // answer the ping that asking it to close sends.
+    let output = message(&vaht, &["run", "close"]);
+    assert!(output.status.success(), "{output:?}");
+    vaht.wait_for_logged("a window's program is not responding", 1);
+    assert!(is_marked());
+    client.catch_up();
+    assert!(!is_marked());
+}

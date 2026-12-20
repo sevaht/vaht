@@ -247,6 +247,7 @@ impl Readable {
                 (window.is_focused, 'f'),
                 (window.is_minimized, 'm'),
                 (window.is_shaded, 's'),
+                (window.is_unresponsive, 'h'),
             ]
             .iter()
             .map(|(is_set, letter)| if *is_set { *letter } else { '-' })
@@ -449,12 +450,13 @@ mod tests {
                 is_focused: true,
                 is_minimized: false,
                 is_shaded: true,
+                is_unresponsive: true,
                 parent: None,
             }],
         };
         assert_eq!(
             Readable::of(&reply),
-            "7\t*\tf-s\tkitty (main window)\t~/scm\n"
+            "7\t*\tf-sh\tkitty (main window)\t~/scm\n"
         );
     }
 

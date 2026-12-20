@@ -622,6 +622,7 @@ impl Compositor {
                     is_focused: focused == Some(window.id()),
                     is_minimized: state.is_minimized,
                     is_shaded: state.is_shaded,
+                    is_unresponsive: window.is_unresponsive(),
                     parent: window.parent().map(WindowId::get),
                 }
             })

@@ -104,6 +104,19 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Reads what vaht has sent and answers it, pings among it.
+    ///
+    /// Between calls on the client it reads nothing, as a hung program does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn catch_up(&mut self) {
+        // The answers to the first go out before the second returns.
+        self.roundtrip();
+        self.roundtrip();
+    }
+
     /// Closes the client's popups, as choosing from a menu does.
     ///
     /// # Panics

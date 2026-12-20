@@ -22,6 +22,7 @@ mod placement;
 mod resize;
 mod titlebar_buttons;
 
+use std::borrow::Cow;
 use std::fmt;
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
@@ -166,6 +167,15 @@ pub(crate) enum ResizeStyle {
     Outline,
 }
 
+/// Whether a window's program answers when it is pinged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Responsiveness {
+    /// It has not been found to have stopped.
+    Answering,
+    /// It left a ping unanswered too long.
+    Hung,
+}
+
 /// A managed window.
 #[derive(Debug)]
 pub(crate) struct Window {
@@ -205,6 +215,8 @@ pub(crate) struct Window {
     blur: BlurPermission,
     /// Its opacity, as `set-alpha` set it; the settings' when none.
     alpha: Option<WindowAlpha>,
+    /// Whether its program answers pings.
+    responsiveness: Responsiveness,
     /// Its title, as `set-title` set it; its client's when none.
     title: Option<String>,
     /// Whether it may come forward when its program asks, as a rule says.
@@ -297,6 +309,7 @@ impl Window {
             blur: BlurPermission::Allowed,
             alpha: None,
             title: None,
+            responsiveness: Responsiveness::Answering,
             focus_stealing: FocusStealing::Default,
             dialog: None,
             exemptions: Exemptions::default(),
@@ -320,7 +333,32 @@ impl Window {
     /// client's again.
     pub(crate) fn set_title(&mut self, title: Option<String>) {
         self.title = title;
-        let shown = self.title().to_owned();
+        self.retitle_frame();
+    }
+
+    /// Returns the title as vaht shows it, which says if its program is hung.
+    pub(crate) fn shown_title(&self) -> Cow<'_, str> {
+        if self.is_unresponsive() {
+            Cow::Owned(format!("{} (not responding)", self.title()))
+        } else {
+            Cow::Borrowed(self.title())
+        }
+    }
+
+    /// Returns whether its program has stopped answering.
+    pub(crate) const fn is_unresponsive(&self) -> bool {
+        matches!(self.responsiveness, Responsiveness::Hung)
+    }
+
+    /// Sets whether its program is answering.
+    pub(crate) fn set_responsiveness(&mut self, responsiveness: Responsiveness) {
+        self.responsiveness = responsiveness;
+        self.retitle_frame();
+    }
+
+    /// Puts the title shown on the frame.
+    fn retitle_frame(&mut self) {
+        let shown = self.shown_title().into_owned();
         self.frame.set_title(&shown);
     }
 
@@ -562,8 +600,7 @@ impl Window {
     pub(crate) fn commit(&mut self, committed: CommittedState) {
         self.committed = committed;
         self.take_clients_size();
-        let shown = self.title().to_owned();
-        self.frame.set_title(&shown);
+        self.retitle_frame();
         if let Some(DragProgress::Resize(anchor)) = self.drag {
             let size = self.committed.geometry.size;
             self.location = anchor.edges.anchored_location(anchor.initial, size);

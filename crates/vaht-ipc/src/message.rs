@@ -702,6 +702,10 @@ pub enum Reply {
 /// One window, as IPC describes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the wire format: each is an independent fact about a window"
+)]
 pub struct WindowDescription {
     /// Its id, which no other window ever has while vaht runs.
     pub id: u64,
@@ -720,6 +724,9 @@ pub struct WindowDescription {
     pub is_minimized: bool,
     /// Whether it is rolled up into its titlebar.
     pub is_shaded: bool,
+    /// Whether its program has stopped answering.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unresponsive: bool,
     /// The id of the window it is a dialog of, if any.
     #[serde(default)]
     pub parent: Option<u64>,
