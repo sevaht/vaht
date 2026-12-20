@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
+use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
+use x11rb::protocol::sync::{ConnectionExt as _, Int64};
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, CreateWindowAux, EventMask,
     PropMode, SelectionNotifyEvent, SelectionRequestEvent, Window, WindowClass,
@@ -47,6 +49,12 @@ pub struct X11Client {
     wm_protocols: u32,
     /// The atom of `WM_DELETE_WINDOW`, the protocol that asks a window to close itself.
     wm_delete_window: u32,
+    /// The atom of `_NET_WM_SYNC_REQUEST`, which asks a window to count a repaint.
+    sync_request: u32,
+    /// The counter of each window that counts its repaints.
+    repaint_counters: Vec<(Window, u32)>,
+    /// The repaints vaht asked each to count, with the value to count to.
+    repaint_requests: Vec<(Window, Int64)>,
     /// The windows vaht asked to close, so far.
     close_requests: Vec<Window>,
     /// The windows that received a key press, so far, with each key's
@@ -83,11 +91,15 @@ impl X11Client {
         };
         let wm_protocols = atom(b"WM_PROTOCOLS");
         let wm_delete_window = atom(b"WM_DELETE_WINDOW");
+        let sync_request = atom(b"_NET_WM_SYNC_REQUEST");
         Self {
             connection,
             root,
             wm_protocols,
             wm_delete_window,
+            sync_request,
+            repaint_counters: Vec::new(),
+            repaint_requests: Vec::new(),
             close_requests: Vec::new(),
             key_presses: Vec::new(),
             button_presses: Vec::new(),
@@ -126,20 +138,149 @@ impl X11Client {
         color: [u8; 3],
         state: &str,
     ) -> Window {
+        self.open_window_hinting(size, color, "_NET_WM_STATE", state)
+    }
+
+    /// Opens a window of the EWMH type `kind`, such as `_NET_WM_WINDOW_TYPE_SPLASH`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses a request.
+    pub fn open_window_of_type(&mut self, size: (u16, u16), color: [u8; 3], kind: &str) -> Window {
+        self.open_window_hinting(size, color, "_NET_WM_WINDOW_TYPE", kind)
+    }
+
+    /// Opens a window whose list of atoms `property` holds `value` before it is mapped.
+    fn open_window_hinting(
+        &mut self,
+        size: (u16, u16),
+        color: [u8; 3],
+        property: &str,
+        value: &str,
+    ) -> Window {
         let window = self.create_window(size, color, "x", "x");
-        let property = self.atom(b"_NET_WM_STATE");
-        let state = self.atom(state.as_bytes());
+        self.set_atoms(window, property, &[value]);
+        self.map(window);
+        window
+    }
+
+    /// Sets `window`'s property `property` to the atoms `values`.
+    fn set_atoms(&mut self, window: Window, property: &str, values: &[&str]) {
+        let property = self.atom(property.as_bytes());
+        let values: Vec<u32> = values
+            .iter()
+            .map(|value| self.atom(value.as_bytes()))
+            .collect();
+        self.connection
+            .change_property32(PropMode::REPLACE, window, property, AtomEnum::ATOM, &values)
+            .expect("the request is sent");
+    }
+
+    /// Opens a window like [`Self::open_window`] that counts its repaints.
+    ///
+    /// Its program takes part in `_NET_WM_SYNC_REQUEST`: it is asked to say,
+    /// with [`Self::finish_repaint`], when it has drawn each new size.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses a request or has no sync extension.
+    pub fn open_window_counting_repaints(&mut self, size: (u16, u16), color: [u8; 3]) -> Window {
+        self.connection
+            .sync_initialize(3, 1)
+            .expect("the request is sent")
+            .reply()
+            .expect("the X server has the sync extension");
+        let window = self.create_window(size, color, "x", "x");
+        let counter = self.connection.generate_id().expect("a free id");
+        self.connection
+            .sync_create_counter(counter, Int64 { hi: 0, lo: 0 })
+            .expect("the request is sent");
+        let property = self.atom(b"_NET_WM_SYNC_REQUEST_COUNTER");
         self.connection
             .change_property32(
                 PropMode::REPLACE,
                 window,
                 property,
-                AtomEnum::ATOM,
-                &[state],
+                AtomEnum::CARDINAL,
+                &[counter],
             )
             .expect("the request is sent");
+        self.set_atoms(
+            window,
+            "WM_PROTOCOLS",
+            &["WM_DELETE_WINDOW", "_NET_WM_SYNC_REQUEST"],
+        );
+        self.repaint_counters.push((window, counter));
         self.map(window);
         window
+    }
+
+    /// Waits until vaht has asked `window` to count `count` repaints in all.
+    ///
+    /// Returns how many it has asked for.
+    pub fn wait_for_repaint_requests(&mut self, window: Window, count: usize) -> usize {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let asked = self
+                .repaint_requests
+                .iter()
+                .filter(|(asked, _)| *asked == window)
+                .count();
+            let left = deadline.saturating_duration_since(Instant::now());
+            if asked >= count || left.is_zero() {
+                return asked;
+            }
+            self.wait_for_events(left, None);
+        }
+    }
+
+    /// Says `window` has drawn what it was last asked to count.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht asked for no repaint of `window`.
+    pub fn finish_repaint(&mut self, window: Window) {
+        let value = self
+            .repaint_requests
+            .iter()
+            .rev()
+            .find(|(asked, _)| *asked == window)
+            .map(|(_, value)| *value)
+            .expect("vaht asked for a repaint");
+        let (_, counter) = self
+            .repaint_counters
+            .iter()
+            .find(|(counted, _)| *counted == window)
+            .expect("the window counts its repaints");
+        self.connection
+            .sync_set_counter(*counter, value)
+            .expect("the request is sent");
+        self.connection.flush().expect("the request is sent");
+    }
+
+    /// Returns the name of the output the X server calls primary, if any.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server does not answer.
+    #[must_use]
+    pub fn primary_output(&self) -> Option<String> {
+        let output = self
+            .connection
+            .randr_get_output_primary(self.root)
+            .expect("the request is sent")
+            .reply()
+            .expect("the X server answers")
+            .output;
+        (output != x11rb::NONE).then(|| {
+            let info = self
+                .connection
+                .randr_get_output_info(output, x11rb::CURRENT_TIME)
+                .expect("the request is sent")
+                .reply()
+                .expect("the X server answers");
+            String::from_utf8_lossy(&info.name).into_owned()
+        })
     }
 
     /// Maps `window`: the program shows it.
@@ -983,7 +1124,7 @@ impl X11Client {
         {
             #[expect(
                 clippy::wildcard_enum_match_arm,
-                reason = "of the X server's hundred events, a test hears five"
+                reason = "of the X server's hundred events, a test hears six"
             )]
             match event {
                 Event::ClientMessage(message)
@@ -991,6 +1132,17 @@ impl X11Client {
                         && message.data.as_data32()[0] == self.wm_delete_window =>
                 {
                     self.close_requests.push(message.window);
+                }
+                Event::ClientMessage(message)
+                    if message.type_ == self.wm_protocols
+                        && message.data.as_data32()[0] == self.sync_request =>
+                {
+                    let data = message.data.as_data32();
+                    let value = Int64 {
+                        hi: i32::from_ne_bytes(data[3].to_ne_bytes()),
+                        lo: data[2],
+                    };
+                    self.repaint_requests.push((message.window, value));
                 }
                 Event::KeyPress(press) => self.key_presses.push((press.event, press.detail)),
                 Event::ButtonPress(press) => self.button_presses.push(press.event),

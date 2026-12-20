@@ -238,3 +238,15 @@ manual = "the test a_picture_uploaded_is_not_written_into_the_log fails once Smi
   repo = "Smithay/smithay"
   file = "src/backend/renderer/element/memory.rs"
   present = 'instrument\(level = "trace", skip\(renderer\)\)\]\s*(#\[[^\]]*\]\s*)*fn import_texture'
+
+[[issue]]
+id = 20
+title = "smithay: an X event is dropped after the primary output is set"
+workaround = "tell_primary_output in vaht-compositor/src/xwayland.rs sets it twice"
+if_fixed = "set it once"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/xwayland/xwm/mod.rs"
+  present = 'randr_set_output_primary\(self\.screen\.root, output_xid\)\?;\s*self\.sequences_to_ignore'

@@ -1184,6 +1184,7 @@ impl Compositor {
         self.refresh_output_area();
         let updates = self.window_manager.take_client_updates();
         self.tell_x11_desktop_view();
+        self.tell_x11_primary_output();
         for (window, requested) in &updates.states {
             let location = self
                 .window_manager

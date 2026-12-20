@@ -1,6 +1,8 @@
 //! What clients ask of their windows, and what they are told of their surroundings.
 
-use super::{Axes, Exemption, Placement, StackLayer, Window, WindowId, WindowManager};
+use super::{
+    Axes, Exemption, Placement, ProgramTraits, StackLayer, Window, WindowId, WindowManager,
+};
 
 /// What a client asks for its window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -36,6 +38,13 @@ pub(crate) enum ClientRequest {
 }
 
 impl WindowManager {
+    /// Notes what the program of `window` says of its kind, before it is placed.
+    pub(crate) fn set_program_traits(&mut self, window: WindowId, traits: ProgramTraits) {
+        if let Some(window) = self.windows.get_mut(window) {
+            window.set_program_traits(traits);
+        }
+    }
+
     /// Honors what a client asks for `window`, if it changes anything;
     /// returns whether it did. A client asked nothing new must still hear
     /// back, so the compositor answers it when this returns false.

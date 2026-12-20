@@ -3,6 +3,7 @@
 
 use smithay::utils::{Logical, Point, Rectangle};
 
+use super::WindowRole;
 use super::{
     Area, Direction, OutputArea, OutputAreas, Placement, Room, SnapStep, Window, WindowId,
     WindowManager, Workspace,
@@ -67,10 +68,16 @@ impl WindowManager {
             (Some(position), _) => position.corner(room.usable, size),
             // vaht's own dialogs open in the middle of the output the pointer
             // is on, unless a rule says otherwise.
-            (None, _) if Self::OWN_DIALOGS.contains(&window.app_id()) => Point::from((
-                room.usable.loc.x + (room.usable.size.w - size.w) / 2,
-                room.usable.loc.y + (room.usable.size.h - size.h) / 2,
-            )),
+            // A splash screen opens there too.
+            (None, _)
+                if Self::OWN_DIALOGS.contains(&window.app_id())
+                    || window.program_traits().role == WindowRole::Splash =>
+            {
+                Point::from((
+                    room.usable.loc.x + (room.usable.size.w - size.w) / 2,
+                    room.usable.loc.y + (room.usable.size.h - size.h) / 2,
+                ))
+            }
             (None, Some(over_parent)) => over_parent.loc,
             (None, None) => config.settings.placement.place(size, &room),
         };

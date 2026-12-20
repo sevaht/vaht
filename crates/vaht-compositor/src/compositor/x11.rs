@@ -8,6 +8,7 @@ use smithay::backend::input::InputTime;
 use smithay::input::pointer::GrabStartData;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
+use smithay::xwayland::xwm::WmWindowType;
 use smithay::xwayland::{X11Surface, X11Wm};
 
 use super::{Activation, Autostart, Compositor};
@@ -17,7 +18,8 @@ use crate::focus_target::FocusTarget;
 use crate::input_emulation::InputEmulation;
 use crate::toplevels::Toplevel;
 use crate::window_manager::{
-    ClientRequest, DesktopView, PlacementKind, Window, WindowDrag, WindowId,
+    ClientRequest, DesktopView, PlacementKind, ProgramTraits, Window, WindowDrag, WindowId,
+    WindowRole,
 };
 use crate::xwayland::XwaylandServer;
 use crate::{log_fields, session_environment};
@@ -29,6 +31,23 @@ pub(crate) enum Modality {
     Modal,
     /// It does not.
     Modeless,
+}
+
+/// Returns what `surface`'s program says of the kind of window it is.
+fn program_traits(surface: &X11Surface) -> ProgramTraits {
+    let role = match surface.window_type() {
+        Some(WmWindowType::Splash) => WindowRole::Splash,
+        Some(WmWindowType::Notification) => WindowRole::Notification,
+        Some(WmWindowType::Utility | WmWindowType::Toolbar) => WindowRole::Utility,
+        Some(WmWindowType::Dock) => WindowRole::Dock,
+        Some(WmWindowType::Desktop) => WindowRole::Desktop,
+        // The other kinds are ordinary windows, menus and drag pictures.
+        _ => WindowRole::Normal,
+    };
+    ProgramTraits {
+        role,
+        is_unlisted: surface.is_skip_taskbar(),
+    }
 }
 
 /// Returns what `surface`'s program asks of it by the states it starts with.
@@ -213,8 +232,10 @@ impl Compositor {
         let window = self
             .window_manager
             .add_window(&self.config.settings, &self.ledger);
+        let traits = program_traits(&surface);
         self.toplevels
             .insert(window, Toplevel::from_x11(surface), &self.ledger);
+        self.window_manager.set_program_traits(window, traits);
         // An X11 window's size and class are known already: it is placed
         // now, as an xdg-shell window is at its first commit.
         self.commit_toplevel(window);
@@ -416,6 +437,13 @@ impl Compositor {
     pub(crate) fn set_x11_desktop_view(&mut self, view: DesktopView) {
         self.window_manager.set_desktop_view(view);
         self.settle();
+    }
+
+    /// Tells X programs which output is the primary one, where games go fullscreen.
+    pub(crate) fn tell_x11_primary_output(&mut self) {
+        if let Some(server) = &mut self.xwayland {
+            server.tell_primary_output(self.outputs.primary());
+        }
     }
 
     /// Tells X programs whether the desktop is showing, however it came to.

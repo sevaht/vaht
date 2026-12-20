@@ -17,6 +17,7 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::process::Stdio;
 
+use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -109,6 +110,8 @@ pub(crate) enum XwaylandError {
 pub(crate) struct XwaylandServer {
     /// The window manager's connection, once Xwayland is ready.
     wm: Option<X11Wm>,
+    /// The output X programs were last told is the primary one.
+    primary_told: Option<String>,
     /// The X display Xwayland serves (`:0`…), once it is ready.
     display_number: Option<u32>,
     /// The override-redirect windows mapped, bottom first.
@@ -175,6 +178,7 @@ impl XwaylandServer {
             .map_err(|error| XwaylandError::Register(error.error))?;
         Ok(Self {
             wm: None,
+            primary_told: None,
             display_number: None,
             unmanaged: Vec::new(),
             stacking: Vec::new(),
@@ -384,6 +388,31 @@ impl XwaylandServer {
     /// Returns the X window manager to change, once it runs.
     pub(crate) fn wm_mut(&mut self) -> Option<&mut X11Wm> {
         self.wm.as_mut()
+    }
+
+    /// Tells X programs, once, that `output` is the primary one.
+    pub(crate) fn tell_primary_output(&mut self, output: &Output) {
+        let name = output.name();
+        if self.primary_told.as_ref() == Some(&name) {
+            return;
+        }
+        let Some(wm) = &mut self.wm else {
+            return;
+        };
+        match wm.set_randr_primary_output(Some(output)) {
+            Ok(()) => {
+                // Smithay ignores the events numbered as its setting
+                // request, which a program's next one (its window's map
+                // request) is until another request is sent: asking again
+                // only reads (upstream.md).
+                if let Err(error) = wm.set_randr_primary_output(Some(output)) {
+                    tracing::debug!(%error, "the primary output could not be read back");
+                }
+                self.primary_told = Some(name);
+            }
+            // Xwayland may not know the output yet: a later pass says it.
+            Err(error) => tracing::debug!(%error, "X programs not told the primary output"),
+        }
     }
 
     /// Takes the window manager out of the server, which is about to go.

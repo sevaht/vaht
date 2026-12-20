@@ -44,9 +44,9 @@ pub use self::window::WindowId;
 pub(crate) use self::window::{
     Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Ending, Frame, FrameGeometry,
     FrameHandle, FrameLook, FramePart, GripSide, HorizontalEdge, MaximizedBorders, OutputArea,
-    Placement, PlacementKind, RequestedState, ResizeEdges, ResizeStyle, SizeLimits, SnapStep,
-    TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons, VerticalEdge, Visibility,
-    Window, WindowAlpha, WindowDrag,
+    Placement, PlacementKind, ProgramTraits, RequestedState, ResizeEdges, ResizeStyle, SizeLimits,
+    SnapStep, TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons, VerticalEdge,
+    Visibility, Window, WindowAlpha, WindowDrag, WindowRole,
 };
 pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;

@@ -10,8 +10,8 @@ use crate::common::EXECUTABLE;
 use rstest::rstest;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
-    BUTTON_LEFT, Bounds, ClipboardManager, HeadlessVaht, Selection, StateChange, TestClient,
-    WINDOW_COLOR, X11Client, keys,
+    BUTTON_LEFT, BUTTON_RIGHT, Bounds, ClipboardManager, HeadlessVaht, Selection, StateChange,
+    TestClient, WINDOW_COLOR, X11Client, keys,
 };
 
 /// The X window's color.
@@ -748,4 +748,83 @@ fn an_x_program_opens_in_the_state_it_starts_with(#[case] state: &str) {
     // Listed, so placed and told how it stands.
     assert_eq!(desktop.windows().len(), 1);
     assert!(desktop.x11.wait_for_state(window, state, StateChange::Add));
+}
+
+#[rstest]
+#[case::splash("_NET_WM_WINDOW_TYPE_SPLASH", true)]
+#[case::notification("_NET_WM_WINDOW_TYPE_NOTIFICATION", false)]
+#[case::dock("_NET_WM_WINDOW_TYPE_DOCK", false)]
+#[case::desktop("_NET_WM_WINDOW_TYPE_DESKTOP", false)]
+fn an_x_window_of_a_special_type_has_no_frame(#[case] kind: &str, #[case] takes_focus: bool) {
+    let mut desktop = XDesktop::new();
+    // An ordinary window, which has the focus.
+    desktop
+        .x11
+        .open_window((200, 100), [0x90, 0x30, 0x90], "first", "first");
+    assert_eq!(desktop.windows().len(), 1);
+    desktop.x11.open_window_of_type((300, 200), X_COLOR, kind);
+    let area = desktop.wait_for_color(X_COLOR);
+    let around = desktop.wayland.screenshot();
+    assert_eq!(
+        around.rgb(area.left, area.top.saturating_sub(5)),
+        around.rgb(area.left.saturating_sub(5), area.top.saturating_sub(5)),
+        "no titlebar over {area:?}"
+    );
+    let windows = desktop.windows();
+    let first = windows.iter().find(|window| window.title == "first");
+    assert_eq!(
+        first.map(|window| window.is_focused),
+        Some(!takes_focus),
+        "{windows:?}"
+    );
+}
+
+#[test]
+fn an_x_splash_screen_opens_in_the_middle_of_its_output() {
+    let mut desktop = XDesktop::new();
+    desktop
+        .x11
+        .open_window_of_type((300, 200), X_COLOR, "_NET_WM_WINDOW_TYPE_SPLASH");
+    let area = desktop.wait_for_color(X_COLOR);
+    let screen = desktop.wayland.screenshot();
+    let (width, height) = (screen.width(), screen.height());
+    assert!(
+        u32::midpoint(area.left, area.right).abs_diff(width / 2) <= 1,
+        "{area:?} in {width}x{height}"
+    );
+    // The taskbar takes a strip of the height.
+    assert!(
+        u32::midpoint(area.top, area.bottom).abs_diff(height / 2) <= 20,
+        "{area:?} in {width}x{height}"
+    );
+}
+
+#[test]
+fn x_programs_are_told_which_output_is_primary() {
+    let desktop = XDesktop::new();
+    assert_eq!(desktop.x11.primary_output().as_deref(), Some("HEADLESS-1"));
+}
+
+#[test]
+fn a_live_resize_waits_for_an_x_program_to_draw_each_size() {
+    let mut desktop =
+        XDesktop::with_files(&[("settings.toml", b"[windows]\nopaque_resize = true\n")]);
+    let window = desktop
+        .x11
+        .open_window_counting_repaints((300, 200), X_COLOR);
+    let area = desktop.wait_for_color(X_COLOR);
+    let start = (area.right - 10, area.bottom - 10);
+    desktop.wayland.move_pointer_to(start.0, start.1);
+    desktop.wayland.hold_alt();
+    desktop.wayland.press(BUTTON_RIGHT);
+    desktop.wayland.move_pointer_to(start.0 + 40, start.1 + 30);
+    assert_eq!(desktop.x11.wait_for_repaint_requests(window, 1), 1);
+    assert_eq!(desktop.x11.wait_for_size(window, (340, 230)), (340, 230));
+    // Until it has drawn that, it is not given the next.
+    desktop.wayland.move_pointer_to(start.0 + 80, start.1 + 60);
+    assert_eq!(desktop.x11.size_of(window), (340, 230));
+    desktop.x11.finish_repaint(window);
+    assert_eq!(desktop.x11.wait_for_size(window, (380, 260)), (380, 260));
+    desktop.wayland.release(BUTTON_RIGHT);
+    desktop.wayland.release_modifiers();
 }

@@ -24,7 +24,8 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 pub(crate) use self::changes::RuleChanges;
 use super::matcher::WindowMatcher;
 use crate::window_manager::{
-    Axes, Exemption, Placement, StackLayer, TileCell, Window, WindowAlpha, Workspace,
+    Axes, Exemption, Placement, ProgramTraits, StackLayer, TileCell, Window, WindowAlpha,
+    WindowRole, Workspace,
 };
 
 /// Every rule, in order.
@@ -37,15 +38,61 @@ pub(crate) struct Rules {
 }
 
 impl Rules {
-    /// Returns what the rules matching `window` say, while `current` is
-    /// shown; later rules override earlier ones key by key.
+    /// Returns what the rules matching `window` say, while `current` is shown.
+    ///
+    /// They start from what the kind of window its program says it is calls
+    /// for, and later rules override earlier ones key by key.
     pub(crate) fn for_window(&self, window: &Window, current: Workspace) -> RuleSettings {
         self.rule
             .iter()
             .filter(|rule| rule.matcher.matches(window, current))
-            .fold(RuleSettings::default(), |settings, rule| {
+            .fold(window.program_traits().defaults(), |settings, rule| {
                 settings.overridden_by(&rule.settings())
             })
+    }
+}
+
+impl ProgramTraits {
+    /// Returns what a window of this kind gets, before any rule.
+    fn defaults(self) -> RuleSettings {
+        let frameless = Some(RuleFrame::None);
+        let off_lists = vec![(Exemption::WindowList, true), (Exemption::Cycling, true)];
+        let mut settings = match self.role {
+            WindowRole::Normal => RuleSettings::default(),
+            WindowRole::Splash => RuleSettings {
+                frame: frameless,
+                layer: Some(StackLayer::Top),
+                exemptions: off_lists.clone(),
+                ..RuleSettings::default()
+            },
+            WindowRole::Notification => RuleSettings {
+                frame: frameless,
+                layer: Some(StackLayer::Top),
+                exemptions: off_lists.clone(),
+                focus_stealing: Some(FocusStealing::Deny),
+                ..RuleSettings::default()
+            },
+            WindowRole::Utility => RuleSettings {
+                exemptions: vec![(Exemption::WindowList, true)],
+                ..RuleSettings::default()
+            },
+            WindowRole::Dock | WindowRole::Desktop => RuleSettings {
+                frame: frameless,
+                sticky: Some(true),
+                layer: Some(if self.role == WindowRole::Dock {
+                    StackLayer::Dock
+                } else {
+                    StackLayer::Desktop
+                }),
+                exemptions: off_lists.clone(),
+                focus_stealing: Some(FocusStealing::Deny),
+                ..RuleSettings::default()
+            },
+        };
+        if self.is_unlisted {
+            settings.exemptions = off_lists;
+        }
+        settings
     }
 }
 
@@ -520,5 +567,32 @@ mod tests {
         let rules: Rules =
             toml::from_str("[[rule]]\nmatch = {}\nfocus_stealing = \"allow\"\n").expect("valid");
         assert_eq!(rules.rule[0].focus_stealing, Some(FocusStealing::Allow));
+    }
+}
+
+#[cfg(test)]
+mod program_traits_tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::normal(WindowRole::Normal, false, false, false)]
+    #[case::splash(WindowRole::Splash, false, true, true)]
+    #[case::notification(WindowRole::Notification, false, true, true)]
+    #[case::utility(WindowRole::Utility, false, true, false)]
+    #[case::dock(WindowRole::Dock, false, true, true)]
+    #[case::desktop(WindowRole::Desktop, false, true, true)]
+    #[case::asks_off_the_taskbar(WindowRole::Normal, true, true, true)]
+    fn a_window_is_left_off_lists_as_its_kind_calls_for(
+        #[case] role: WindowRole,
+        #[case] is_unlisted: bool,
+        #[case] is_off_the_taskbar: bool,
+        #[case] is_off_cycling: bool,
+    ) {
+        let settings = ProgramTraits { role, is_unlisted }.defaults();
+        let has = |exemption| settings.exemptions.contains(&(exemption, true));
+        assert_eq!(has(Exemption::WindowList), is_off_the_taskbar);
+        assert_eq!(has(Exemption::Cycling), is_off_cycling);
     }
 }

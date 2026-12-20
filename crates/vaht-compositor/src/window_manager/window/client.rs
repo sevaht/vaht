@@ -72,6 +72,33 @@ pub(crate) struct RequestedState {
     pub(crate) standing: WindowStanding,
 }
 
+/// What a window's program says of the kind of window it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ProgramTraits {
+    /// What the window is for.
+    pub(crate) role: WindowRole,
+    /// Whether it asks to be left off taskbars.
+    pub(crate) is_unlisted: bool,
+}
+
+/// What a window is for, as an X program says (`_NET_WM_WINDOW_TYPE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum WindowRole {
+    /// An ordinary window, or a kind treated as one.
+    #[default]
+    Normal,
+    /// Shown while a program starts.
+    Splash,
+    /// A message of the program's own.
+    Notification,
+    /// A tool palette or torn-off toolbar.
+    Utility,
+    /// A panel at a screen edge.
+    Dock,
+    /// The desktop's own window.
+    Desktop,
+}
+
 /// Whether a window is in sight, so a client out of sight can stop drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Visibility {

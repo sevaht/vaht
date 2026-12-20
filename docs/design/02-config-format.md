@@ -895,6 +895,14 @@ parsing, but `vaht` itself always writes `Super`.
 
 ## 7. `rules.toml`
 
+An X program says what kind of window it opens (`_NET_WM_WINDOW_TYPE`), and
+that gives it a start the rules change: a splash screen is frameless, on top,
+in the middle of its output and on no list; a notification is the same but
+where vaht places it, and takes no focus; a utility or toolbar window is off
+the taskbar; a dock or desktop window is frameless, on every workspace, in
+its own layer, on no list, and takes no focus. A window asking to skip the
+taskbar (`_NET_WM_STATE_SKIP_TASKBAR`) is on no list.
+
 ```toml
 # Only kitty shows the wallpaper through its translucency
 [[rule]]

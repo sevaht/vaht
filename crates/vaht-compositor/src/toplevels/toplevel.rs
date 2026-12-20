@@ -470,6 +470,24 @@ impl Toplevel {
         self.told_area = Some(area);
     }
 
+    /// [`Self::place`] for a window being resized by the pointer.
+    ///
+    /// A program that counts its repaints (`_NET_WM_SYNC_REQUEST`) is given
+    /// its next size once it has drawn the last, so its edge shows no gap.
+    fn place_paced(&mut self, area: Rectangle<i32, Logical>) {
+        let Some(surface) = self.x11() else {
+            return;
+        };
+        if self.told_area == Some(area) || area.size.w <= 0 || area.size.h <= 0 {
+            return;
+        }
+        if let Err(error) = surface.configure_with_sync(area, None) {
+            tracing::debug!(%error, "an X11 window could not be resized");
+            return;
+        }
+        self.told_area = Some(area);
+    }
+
     /// Tells an X11 window that its content is now at `location` (global coordinates).
     ///
     /// It is as big as it was last told, or as it is if it was never told: its
@@ -505,7 +523,12 @@ impl Toplevel {
         if let Some(surface) = self.x11().cloned() {
             Self::request_x11(&surface, requested);
             let size = requested.size.unwrap_or_else(|| surface.geometry().size);
-            self.place(Rectangle::new(location, size));
+            let area = Rectangle::new(location, size);
+            if requested.is_resizing {
+                self.place_paced(area);
+            } else {
+                self.place(area);
+            }
             return;
         }
         let Some(xdg) = self.xdg() else {

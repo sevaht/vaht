@@ -30,7 +30,8 @@ use vaht_ui::{CornerRadii, Style, Typesetter};
 
 pub(crate) use alpha::{AlphaChange, WindowAlpha};
 pub(crate) use client::{
-    ClientIcon, CommittedState, Ending, PlacementKind, RequestedState, Visibility, WindowStanding,
+    ClientIcon, CommittedState, Ending, PlacementKind, ProgramTraits, RequestedState, Visibility,
+    WindowRole, WindowStanding,
 };
 pub(crate) use edge_snap::EdgeSnap;
 pub(crate) use exemptions::{Exemption, Exemptions};
@@ -192,6 +193,8 @@ pub(crate) struct Window {
     workspace: Workspace,
     /// Whether it still waits for its first place, which needs its size.
     awaits_placement: bool,
+    /// What its program says of the kind of window it is.
+    program_traits: ProgramTraits,
     /// The connector of the output its client asked to open on, if any.
     asked_output: Option<String>,
     /// Whether only the wallpaper shows through it where it is
@@ -288,6 +291,7 @@ impl Window {
             frame_choice: FrameChoice::Framed,
             workspace,
             awaits_placement: true,
+            program_traits: ProgramTraits::default(),
             asked_output: None,
             is_pseudo_transparent: false,
             blur: BlurPermission::Allowed,
@@ -420,6 +424,16 @@ impl Window {
     /// a size to choose it by.
     pub(crate) fn is_ready_for_placement(&self) -> bool {
         self.awaits_placement && !self.committed.geometry.size.is_empty()
+    }
+
+    /// Notes what its program says of the kind of window it is, before it is placed.
+    pub(crate) fn set_program_traits(&mut self, traits: ProgramTraits) {
+        self.program_traits = traits;
+    }
+
+    /// Returns what its program says of the kind of window it is.
+    pub(crate) const fn program_traits(&self) -> ProgramTraits {
+        self.program_traits
     }
 
     /// Notes that its client asks to open on the output `connector`.

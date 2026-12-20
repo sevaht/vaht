@@ -681,3 +681,22 @@ fields worth having, such as size and format).
 
 **What vaht does.** Refuses those spans by name whatever the log filter says
 (`PixelSpans` in `crates/vaht/src/logging.rs`).
+
+## 20. smithay (Xwayland): an X event is dropped after the primary output is set
+
+- **Project:** Smithay (`xwayland/xwm`), at revision ae6921b.
+- **Status:** not filed
+
+**Symptom.** After `X11Wm::set_randr_primary_output`, the next program's
+window never shows: its map request is ignored.
+
+**Cause.** The call records its own sequence number in `sequences_to_ignore`,
+and every event carrying that number is dropped. An X event carries the number
+of the last request the server took from the window manager, so another
+program's events carry it too until the manager sends another request.
+
+**Fix.** Ignore only the events the request itself causes (RandR's
+notifications), or send a request after it that moves the number on.
+
+**What vaht does.** Calls it twice: the second only reads, which moves the
+number on (`tell_primary_output` in `xwayland.rs`).
