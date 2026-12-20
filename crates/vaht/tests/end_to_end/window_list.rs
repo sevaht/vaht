@@ -141,9 +141,11 @@ fn a_taskbar_is_told_which_window_a_dialog_belongs_to() {
     let has_parent = |windows: &[ManagedWindow]| {
         windows.len() == 2 && windows[0].parent.is_none() && windows[1].parent == Some(0)
     };
-    before.wait_for(has_parent);
+    let told = before.wait_for(has_parent);
+    assert!(has_parent(&told), "{told:?}");
     // A taskbar starting later is told too.
-    ForeignToplevelClient::connect(vaht.socket()).wait_for(has_parent);
+    let told = ForeignToplevelClient::connect(vaht.socket()).wait_for(has_parent);
+    assert!(has_parent(&told), "{told:?}");
 }
 
 #[test]
