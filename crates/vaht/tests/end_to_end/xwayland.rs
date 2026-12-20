@@ -7,10 +7,11 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::common::EXECUTABLE;
+use rstest::rstest;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
-    BUTTON_LEFT, Bounds, ClipboardManager, HeadlessVaht, Selection, TestClient, WINDOW_COLOR,
-    X11Client, keys,
+    BUTTON_LEFT, Bounds, ClipboardManager, HeadlessVaht, Selection, StateChange, TestClient,
+    WINDOW_COLOR, X11Client, keys,
 };
 
 /// The X window's color.
@@ -683,4 +684,55 @@ fn x_resources_load_again_when_the_setting_changes() {
     let resources = desktop.x11.resources();
     assert!(resources.contains("Program*setting: second"), "{resources}");
     assert!(!resources.contains("first"), "{resources}");
+}
+
+#[rstest]
+#[case::shaded("_NET_WM_STATE_SHADED")]
+#[case::on_every_workspace("_NET_WM_STATE_STICKY")]
+#[case::above("_NET_WM_STATE_ABOVE")]
+#[case::below("_NET_WM_STATE_BELOW")]
+#[case::modal("_NET_WM_STATE_MODAL")]
+fn an_x_program_changes_how_its_window_stands(#[case] state: &str) {
+    let mut desktop = XDesktop::new();
+    let window = desktop.x11.open_window((300, 200), X_COLOR, "x", "x");
+    assert_eq!(desktop.windows().len(), 1);
+    for change in [StateChange::Add, StateChange::Remove] {
+        desktop.x11.request_state(window, state, change);
+        assert!(
+            desktop.x11.wait_for_state(window, state, change),
+            "{change:?} {state}"
+        );
+    }
+}
+
+#[test]
+fn an_x_program_shows_the_desktop_and_its_windows_again() {
+    let mut desktop = XDesktop::new();
+    let window = desktop.x11.open_window((300, 200), X_COLOR, "x", "x");
+    for change in [StateChange::Add, StateChange::Remove] {
+        desktop.x11.request_showing_desktop(change);
+        // Minimized with the desktop shown, and no longer without it.
+        assert!(
+            desktop
+                .x11
+                .wait_for_state(window, "_NET_WM_STATE_HIDDEN", change),
+            "{change:?}"
+        );
+    }
+}
+
+#[test]
+fn an_x_program_brings_its_minimized_window_back() {
+    let mut desktop = XDesktop::new();
+    let window = desktop.x11.open_window((300, 200), X_COLOR, "x", "x");
+    assert_eq!(desktop.windows().len(), 1);
+    desktop.run(&["minimize"]);
+    let hidden = "_NET_WM_STATE_HIDDEN";
+    assert!(desktop.x11.wait_for_state(window, hidden, StateChange::Add));
+    desktop.x11.request_unminimize(window);
+    assert!(
+        desktop
+            .x11
+            .wait_for_state(window, hidden, StateChange::Remove)
+    );
 }

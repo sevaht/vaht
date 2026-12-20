@@ -13,6 +13,7 @@ use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Fra
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::reexports::client::globals::GlobalList;
+use smithay_client_toolkit::reexports::csd_frame::WindowState;
 use smithay_client_toolkit::reexports::client::{
     protocol::{wl_buffer, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
@@ -112,7 +113,9 @@ use smithay_client_toolkit::shell::wlr_layer::{
     LayerSurfaceConfigure,
 };
 use smithay_client_toolkit::shell::xdg::XdgShell;
-use smithay_client_toolkit::shell::xdg::window::{Window, WindowConfigure, WindowHandler};
+use smithay_client_toolkit::shell::xdg::window::{
+    Window, WindowConfigure, WindowHandler,
+};
 use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::data_device_manager::WritePipe;
@@ -144,7 +147,9 @@ use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::clie
 };
 use smithay_client_toolkit::{delegate_registry, registry_handlers};
 
-use super::{BYTES_PER_PIXEL, KeyRepeat, OUTSIDE_COLOR, Presentation, WINDOW_COLOR, WINDOW_SIZE};
+use super::{
+    BYTES_PER_PIXEL, KeyRepeat, OUTSIDE_COLOR, Presentation, Told, WINDOW_COLOR, WINDOW_SIZE,
+};
 
 /// Binds the global `name`, which vaht must offer.
 pub(super) fn bind<I>(globals: &GlobalList, handle: &QueueHandle<ClientState>, name: &str) -> I
@@ -288,6 +293,8 @@ pub(super) struct ClientState {
     pub(super) frame_callbacks: usize,
     /// How many times vaht has configured a window.
     pub(super) configures: usize,
+    /// What each window was last told of its surroundings.
+    pub(super) told: Vec<(wl_surface::WlSurface, Told)>,
     /// The text an input method typed into the client's text field.
     pub(super) typed_text: String,
     /// Text an input method committed, until its `done`.
@@ -363,6 +370,7 @@ impl ClientState {
             presentation: None,
             frame_callbacks: 0,
             configures: 0,
+            told: Vec::new(),
             is_session_locked: None,
             typed_text: String::new(),
             pending_text: None,
@@ -1181,6 +1189,13 @@ impl WindowHandler for ClientState {
         _: u32,
     ) {
         self.configures += 1;
+        let surface = window.wl_surface().clone();
+        let told = Told {
+            bounds: configure.suggested_bounds,
+            is_suspended: configure.state.contains(WindowState::SUSPENDED),
+        };
+        self.told.retain(|(known, _)| *known != surface);
+        self.told.push((surface, told));
         // Take the size vaht asks for, as real clients do; with none, pick.
         if !self.drawn.contains(window.wl_surface()) {
             self.drawn.push(window.wl_surface().clone());

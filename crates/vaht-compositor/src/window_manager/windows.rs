@@ -63,6 +63,17 @@ impl Windows {
         self.by_id.values_mut()
     }
 
+    /// Returns every window to change, each with the layer it is in.
+    pub(crate) fn iter_mut_with_layers(
+        &mut self,
+    ) -> impl Iterator<Item = (&mut Window, StackLayer)> + '_ {
+        let stack = &self.stack;
+        self.by_id.values_mut().map(move |window| {
+            let layer = stack.layer_of(window.id()).unwrap_or_default();
+            (window, layer)
+        })
+    }
+
     /// Adds a window with `frame` on `workspace`, on top of the others, and
     /// returns its id.
     pub(crate) fn insert(

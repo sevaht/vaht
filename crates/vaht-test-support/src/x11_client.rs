@@ -16,8 +16,8 @@ use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{
-    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, SelectionNotifyEvent,
-    SelectionRequestEvent, Window, WindowClass,
+    Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, CreateWindowAux, EventMask,
+    PropMode, SelectionNotifyEvent, SelectionRequestEvent, Window, WindowClass,
 };
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -26,6 +26,15 @@ use crate::clipboard::Selection;
 
 /// How long a test waits for the X server or vaht to answer.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// Whether an X program asks for a state, or to be rid of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateChange {
+    /// It asks for it.
+    Add,
+    /// It asks to be rid of it.
+    Remove,
+}
 
 /// A connection to Xwayland, with the windows it opened.
 #[derive(Debug)]
@@ -225,7 +234,7 @@ impl X11Client {
         self.connection
             .change_window_attributes(
                 window,
-                &x11rb::protocol::xproto::ChangeWindowAttributesAux::new().background_pixel(pixel),
+                &ChangeWindowAttributesAux::new().background_pixel(pixel),
             )
             .expect("the request is sent");
         self.connection
@@ -775,7 +784,8 @@ impl X11Client {
     }
 
     /// Creates a window covering `area`, all `color`, override-redirect or
-    /// not; it hears structure changes.
+    /// not; it hears structure and
+    /// property changes.
     fn create(
         &self,
         area: ((i16, i16), (u16, u16)),
@@ -791,6 +801,7 @@ impl X11Client {
             .override_redirect(u32::from(is_override_redirect))
             .event_mask(
                 EventMask::STRUCTURE_NOTIFY
+                    | EventMask::PROPERTY_CHANGE
                     | EventMask::KEY_PRESS
                     | EventMask::BUTTON_PRESS
                     | EventMask::POINTER_MOTION,
@@ -811,6 +822,87 @@ impl X11Client {
             )
             .expect("the request is sent");
         window
+    }
+
+    /// Asks for `window` to take or drop the EWMH state `state`, such as
+    /// `_NET_WM_STATE_SHADED`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses the request.
+    pub fn request_state(&mut self, window: Window, state: &str, change: StateChange) {
+        let action = u32::from(change == StateChange::Add);
+        let message = self.atom(b"_NET_WM_STATE");
+        let state = self.atom(state.as_bytes());
+        self.send_to_window_manager(window, message, [action, state, 0, 1, 0]);
+    }
+
+    /// Asks for the minimized `window` to be shown again (ICCCM's
+    /// `WM_CHANGE_STATE`).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses the request.
+    pub fn request_unminimize(&mut self, window: Window) {
+        /// ICCCM's `NormalState`.
+        const NORMAL: u32 = 1;
+        let message = self.atom(b"WM_CHANGE_STATE");
+        self.send_to_window_manager(window, message, [NORMAL, 0, 0, 0, 0]);
+    }
+
+    /// Asks for the desktop to be shown, or the windows again.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses the request.
+    pub fn request_showing_desktop(&mut self, change: StateChange) {
+        let message = self.atom(b"_NET_SHOWING_DESKTOP");
+        let is_shown = u32::from(change == StateChange::Add);
+        self.send_to_window_manager(self.root, message, [is_shown, 0, 0, 0, 0]);
+    }
+
+    /// Waits until `window` has the EWMH state `state`, or no longer has it,
+    /// as `change` says; returns whether it did in time.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server does not answer.
+    pub fn wait_for_state(&mut self, window: Window, state: &str, change: StateChange) -> bool {
+        let property = self.atom(b"_NET_WM_STATE");
+        let state = self.atom(state.as_bytes());
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let reply = self
+                .connection
+                .get_property(false, window, property, AtomEnum::ATOM, 0, 64)
+                .expect("the request is sent")
+                .reply()
+                .expect("the X server answers");
+            let has_state = reply
+                .value32()
+                .is_some_and(|mut atoms| atoms.any(|one| one == state));
+            if has_state == (change == StateChange::Add) {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            self.wait_for_events(deadline.saturating_duration_since(Instant::now()), None);
+        }
+    }
+
+    /// Sends the window manager the client message `message` about `window`.
+    fn send_to_window_manager(&self, window: Window, message: Atom, data: [u32; 5]) {
+        let event = x11rb::protocol::xproto::ClientMessageEvent::new(32, window, message, data);
+        self.connection
+            .send_event(
+                false,
+                self.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                event,
+            )
+            .expect("the request is sent");
+        self.connection.flush().expect("the request is sent");
     }
 
     /// Returns the atom `name`.

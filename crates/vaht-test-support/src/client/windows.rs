@@ -12,8 +12,8 @@ use smithay_client_toolkit::shell::xdg::window::{DecorationMode, WindowDecoratio
 
 use super::state::{HandMadeRole, NoEvents};
 use super::{
-    BUTTON_LEFT, KdeAsking, KdeExchange, Opening, TestClient, TheToplevel, WINDOW_COLOR,
-    WINDOW_SIZE, state,
+    BUTTON_LEFT, BUTTON_RIGHT, KdeAsking, KdeExchange, Opening, TestClient, TheToplevel, Told,
+    WINDOW_COLOR, WINDOW_SIZE, state,
 };
 
 impl TestClient {
@@ -41,6 +41,65 @@ impl TestClient {
         let window = self.state.windows[index].clone();
         self.state.draw(&window, &handle, size);
         self.roundtrip();
+    }
+
+    /// Returns what window `index` was last told of its surroundings.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn told(&mut self, index: usize) -> Told {
+        self.roundtrip();
+        let surface = self.state.windows[index].wl_surface();
+        self.state
+            .told
+            .iter()
+            .find(|(known, _)| known == surface)
+            .map(|(_, told)| *told)
+            .expect("an open window was configured")
+    }
+
+    /// Makes window `index` fullscreen on the output named `name`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window or output, or the connection fails.
+    pub fn make_window_fullscreen_on(&mut self, index: usize, name: &str) {
+        let output = self
+            .state
+            .outputs
+            .outputs()
+            .find(|output| {
+                let info = self.state.outputs.info(output);
+                info.and_then(|info| info.name).as_deref() == Some(name)
+            })
+            .expect("an output of that name");
+        let window = self.state.windows.get(index).expect("a window");
+        window.xdg_toplevel().set_fullscreen(Some(&output));
+        self.roundtrip();
+    }
+
+    /// Presses the right button at `at`, over window `index`, asks for its
+    /// window menu `within` its content, and lets the button go.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn ask_for_window_menu(&mut self, index: usize, at: (u32, u32), within: (i32, i32)) {
+        self.state.last_button_serial = None;
+        self.move_pointer_to(at.0, at.1);
+        self.press(BUTTON_RIGHT);
+        self.dispatch_until(|state| state.last_button_serial.is_some());
+        let serial = self
+            .state
+            .last_button_serial
+            .expect("the press that was waited for reports its serial");
+        let window = self.state.windows.get(index).expect("a window");
+        window
+            .xdg_toplevel()
+            .show_window_menu(&self.seat, serial, within.0, within.1);
+        self.roundtrip();
+        self.release(BUTTON_RIGHT);
     }
 
     /// Opens one window whose surface is `inset` pixels larger than its window

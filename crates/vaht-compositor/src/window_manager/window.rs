@@ -29,7 +29,9 @@ use vaht_ui::style::Metrics;
 use vaht_ui::{CornerRadii, Style, Typesetter};
 
 pub(crate) use alpha::{AlphaChange, WindowAlpha};
-pub(crate) use client::{ClientIcon, CommittedState, Ending, PlacementKind, RequestedState};
+pub(crate) use client::{
+    ClientIcon, CommittedState, Ending, PlacementKind, RequestedState, Visibility, WindowStanding,
+};
 pub(crate) use edge_snap::EdgeSnap;
 pub(crate) use exemptions::{Exemption, Exemptions};
 pub(crate) use frame::{
@@ -41,6 +43,7 @@ pub(crate) use placement::{
 pub(crate) use resize::{HorizontalEdge, ResizeAnchor, ResizeEdges, SizeLimits, VerticalEdge};
 pub(crate) use titlebar_buttons::{TitlebarArrangement, TitlebarButtons};
 
+use super::windows::StackLayer;
 use super::workspaces::Workspace;
 use crate::config::FocusStealing;
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
@@ -189,6 +192,8 @@ pub(crate) struct Window {
     workspace: Workspace,
     /// Whether it still waits for its first place, which needs its size.
     awaits_placement: bool,
+    /// The connector of the output its client asked to open on, if any.
+    asked_output: Option<String>,
     /// Whether only the wallpaper shows through it where it is
     /// translucent, as a rule says.
     is_pseudo_transparent: bool,
@@ -283,6 +288,7 @@ impl Window {
             frame_choice: FrameChoice::Framed,
             workspace,
             awaits_placement: true,
+            asked_output: None,
             is_pseudo_transparent: false,
             blur: BlurPermission::Allowed,
             alpha: None,
@@ -414,6 +420,16 @@ impl Window {
     /// a size to choose it by.
     pub(crate) fn is_ready_for_placement(&self) -> bool {
         self.awaits_placement && !self.committed.geometry.size.is_empty()
+    }
+
+    /// Notes that its client asks to open on the output `connector`.
+    pub(crate) fn ask_output(&mut self, connector: &str) {
+        self.asked_output = Some(connector.to_owned());
+    }
+
+    /// Returns the connector of the output its client asked to open on.
+    pub(crate) fn asked_output(&self) -> Option<&str> {
+        self.asked_output.as_deref()
     }
 
     /// Returns whether the window is shown while `current` is.
@@ -562,6 +578,36 @@ impl Window {
         {
             self.requested.size = Some(size);
         }
+    }
+
+    /// Tells its client the room for a window on the output whose free area is `usable`.
+    pub(crate) fn fit_within(&mut self, usable: Area) {
+        let room = self.content_within(usable, &Placement::Floating).size;
+        self.request(|requested| requested.bounds = Some(room));
+    }
+
+    /// Tells its client whether it is in sight and where it stands.
+    ///
+    /// `current` is the workspace shown, and `layer` the window's.
+    pub(crate) fn report_standing(&mut self, current: Workspace, layer: StackLayer) {
+        let visibility = if self.state.is_minimized {
+            Visibility::Minimized
+        } else if !self.is_shown_on(current) {
+            Visibility::OnAnotherWorkspace
+        } else if self.state.is_shaded {
+            Visibility::Shaded
+        } else {
+            Visibility::Shown
+        };
+        let standing = WindowStanding {
+            is_shaded: self.state.is_shaded,
+            is_sticky: self.state.is_sticky,
+            layer,
+        };
+        self.request(|requested| {
+            requested.visibility = visibility;
+            requested.standing = standing;
+        });
     }
 
     /// Shows the window as focused or not, and tells its client.

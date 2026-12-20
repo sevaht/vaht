@@ -14,6 +14,7 @@
 //! rule here is tested on its own, by unit and property tests below.
 
 mod arrange;
+mod client_requests;
 mod desktop;
 mod direction;
 mod family;
@@ -29,6 +30,8 @@ use smithay::utils::{Logical, Point, Rectangle};
 use vaht_ui::{IconStore, Typesetter, WidgetIcon};
 
 pub(crate) use self::arrange::ArrangeStyle;
+pub(crate) use self::client_requests::ClientRequest;
+pub(crate) use self::desktop::DesktopView;
 use self::desktop::ShownDesktops;
 use self::focus::Focus;
 pub(crate) use self::focus::{CycleDirection, FocusPlace};
@@ -42,8 +45,8 @@ pub(crate) use self::window::{
     Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Ending, Frame, FrameGeometry,
     FrameHandle, FrameLook, FramePart, GripSide, HorizontalEdge, MaximizedBorders, OutputArea,
     Placement, PlacementKind, RequestedState, ResizeEdges, ResizeStyle, SizeLimits, SnapStep,
-    TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons, VerticalEdge, Window,
-    WindowAlpha, WindowDrag,
+    TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons, VerticalEdge, Visibility,
+    Window, WindowAlpha, WindowDrag,
 };
 pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
@@ -89,21 +92,6 @@ pub(crate) struct ShownPicker<'manager> {
     pub(crate) layouts: &'manager [Vec<TileCell>],
     /// The layout and cell under the pointer.
     pub(crate) hovered: Option<(usize, usize)>,
-}
-
-/// What a client asks for its window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum ClientRequest {
-    /// To fill the usable area.
-    Maximize,
-    /// To stop filling it.
-    Unmaximize,
-    /// To cover the whole output.
-    Fullscreen,
-    /// To stop covering it.
-    Unfullscreen,
-    /// To be minimized.
-    Minimize,
 }
 
 /// What the compositor must tell clients: each changed [`RequestedState`],
@@ -399,6 +387,17 @@ impl WindowManager {
         };
         let was_framed = window.has_frame();
         window.commit(committed);
+        let current = self.workspaces.current();
+        if let Some(window) = self.windows.get_mut(id)
+            && !window.is_placed()
+        {
+            // Said before its first configure, so it opens no larger.
+            let areas = self.outputs.on(window.styled_workspace(current));
+            window.fit_within(areas.at(pointer).usable);
+        }
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
         if window.is_ready_for_placement() {
             self.place_new_window(id, config, pointer);
         } else if window.is_placed() && window.has_frame() != was_framed {
@@ -541,50 +540,6 @@ impl WindowManager {
         }
     }
 
-    /// Honors what a client asks for `window`, if it changes anything;
-    /// returns whether it did. A client asked nothing new must still hear
-    /// back, so the compositor answers it when this returns false.
-    pub(crate) fn honor(&mut self, window: WindowId, request: ClientRequest) -> bool {
-        let Some(placement) = self.windows.get(window).map(Window::placement) else {
-            return false;
-        };
-        let Some(target) = self.windows.get(window) else {
-            return false;
-        };
-        let is_refused = match request {
-            ClientRequest::Maximize => target.is_exempt(Exemption::ClientMaximize),
-            ClientRequest::Fullscreen => target.is_exempt(Exemption::ClientFullscreen),
-            ClientRequest::Unmaximize | ClientRequest::Unfullscreen | ClientRequest::Minimize => {
-                false
-            }
-        };
-        if is_refused {
-            return false;
-        }
-        let applies = match request {
-            ClientRequest::Maximize => !placement.is_fully_maximized(),
-            ClientRequest::Unmaximize => placement.is_fully_maximized(),
-            ClientRequest::Fullscreen => !placement.is_fullscreen(),
-            ClientRequest::Unfullscreen => placement.is_fullscreen(),
-            ClientRequest::Minimize => true,
-        };
-        if applies {
-            let window = Some(window);
-            match request {
-                ClientRequest::Maximize | ClientRequest::Unmaximize => {
-                    self.change_placement(window, |placement, current| {
-                        placement.with_maximized_toggled(Axes::Both, current)
-                    });
-                }
-                ClientRequest::Fullscreen | ClientRequest::Unfullscreen => {
-                    self.change_placement(window, Placement::with_fullscreen_toggled);
-                }
-                ClientRequest::Minimize => self.minimize(window),
-            }
-        }
-        applies
-    }
-
     /// Brings what follows the settings up to date with them: the
     /// workspaces' names and number, and what frames show.
     pub(crate) fn apply_settings(&mut self, settings: &Settings) {
@@ -704,6 +659,7 @@ impl WindowManager {
 
     /// Returns what clients must be told since the last call.
     pub(crate) fn take_client_updates(&mut self) -> ClientUpdates {
+        self.follow_surroundings();
         ClientUpdates {
             states: self
                 .windows

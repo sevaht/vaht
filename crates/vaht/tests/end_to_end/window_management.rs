@@ -411,6 +411,60 @@ fn a_window_that_chose_another_size_than_asked_is_not_asked_for_the_old_one_agai
 }
 
 #[test]
+fn a_window_is_told_how_large_it_can_be_on_its_output() {
+    let mut desktop = Desktop::with_windows(1);
+    let usable = usable_output(&desktop.screenshot());
+    let metrics = BUILT_IN_METRICS;
+    let room = (
+        usable.right + 1 - 2 * metrics.border_width,
+        usable.bottom + 1 - metrics.above_content() - metrics.below_content(),
+    );
+    assert_eq!(desktop.client.told(0).bounds, Some(room));
+}
+
+#[test]
+fn a_window_is_told_when_it_is_out_of_sight() {
+    let mut desktop = Desktop::with_windows(1);
+    assert!(!desktop.client.told(0).is_suspended);
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::F2]);
+    assert!(desktop.client.told(0).is_suspended, "on another workspace");
+    desktop.type_chord(&[keys::LEFT_SUPER, keys::F1]);
+    assert!(!desktop.client.told(0).is_suspended, "shown again");
+}
+
+#[test]
+fn a_window_that_asks_for_its_window_menu_gets_it() {
+    let mut desktop = Desktop::with_windows(1);
+    let content = desktop.content().expect("the window is shown");
+    let at = (content.left + 40, content.top + 40);
+    desktop.client.ask_for_window_menu(0, at, (40, 40));
+    let [red, green, blue] = WINDOW_COLOR;
+    assert_ne!(
+        desktop.screenshot().rgb(at.0 + 10, at.1 + 30),
+        [red, green, blue],
+        "the menu covers the window from where it asked"
+    );
+}
+
+#[test]
+fn a_window_goes_fullscreen_on_the_output_it_names() {
+    let vaht = HeadlessVaht::start_with_outputs(Path::new(EXECUTABLE), "800x600,640x480", &[]);
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    client.make_window_fullscreen_on(0, "HEADLESS-2");
+    let shown = client.screenshot_of("HEADLESS-2").bounds_of(WINDOW_COLOR);
+    assert_eq!(
+        shown,
+        Some(Bounds {
+            left: 0,
+            top: 0,
+            right: 639,
+            bottom: 479,
+        })
+    );
+}
+
+#[test]
 fn a_window_sent_to_another_workspace_shows_only_there() {
     let mut desktop = Desktop::with_windows(1);
     let content = desktop.content().expect("the window is shown");

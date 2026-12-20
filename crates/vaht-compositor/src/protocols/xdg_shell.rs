@@ -1,10 +1,11 @@
 //! Application windows and their popups: `xdg_wm_base`.
 
 use smithay::desktop::PopupKind;
+use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
-use smithay::utils::Serial;
+use smithay::utils::{Logical, Point, Serial};
 use smithay::wayland::shell::xdg::dialog::{ToplevelDialogHint, XdgDialogHandler};
 use smithay::wayland::shell::xdg::{
     PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
@@ -64,8 +65,11 @@ impl XdgShellHandler for Compositor {
         self.honor_client_request(&surface, ClientRequest::Unmaximize);
     }
 
-    fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {
-        self.honor_client_request(&surface, ClientRequest::Fullscreen);
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, output: Option<WlOutput>) {
+        match output.as_ref().and_then(Output::from_resource) {
+            Some(output) => self.honor_fullscreen_on(&surface, &output),
+            None => self.honor_client_request(&surface, ClientRequest::Fullscreen),
+        }
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
@@ -82,6 +86,16 @@ impl XdgShellHandler for Compositor {
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
         self.start_requested_drag(&surface, &seat, serial, WindowDrag::Move);
+    }
+
+    fn show_window_menu(
+        &mut self,
+        surface: ToplevelSurface,
+        seat: WlSeat,
+        serial: Serial,
+        location: Point<i32, Logical>,
+    ) {
+        self.open_requested_window_menu(&surface, &seat, serial, location);
     }
 
     fn resize_request(

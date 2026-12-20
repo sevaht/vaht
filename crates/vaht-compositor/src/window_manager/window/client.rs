@@ -10,6 +10,7 @@ use smithay::utils::{Logical, Rectangle, Size};
 
 use super::placement::Axes;
 use super::resize::SizeLimits;
+use crate::window_manager::StackLayer;
 
 /// The icon a client chose for its window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +62,39 @@ pub(crate) struct RequestedState {
     pub(crate) is_activated: bool,
     /// Whether the user is resizing it, so the client can redraw cheaply.
     pub(crate) is_resizing: bool,
+    /// The largest content size that fits its output, if known.
+    ///
+    /// A client that reads it need not open larger than the screen.
+    pub(crate) bounds: Option<Size<i32, Logical>>,
+    /// Whether the window is in sight.
+    pub(crate) visibility: Visibility,
+    /// What an X11 window is also told of where it stands.
+    pub(crate) standing: WindowStanding,
+}
+
+/// Whether a window is in sight, so a client out of sight can stop drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Visibility {
+    /// Shown, on the workspace shown.
+    #[default]
+    Shown,
+    /// Rolled up into its titlebar.
+    Shaded,
+    /// Minimized.
+    Minimized,
+    /// On a workspace not shown.
+    OnAnotherWorkspace,
+}
+
+/// Where a window stands among the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct WindowStanding {
+    /// Whether it is rolled up into its titlebar.
+    pub(crate) is_shaded: bool,
+    /// Whether it shows on every workspace.
+    pub(crate) is_sticky: bool,
+    /// The stacking layer it is in.
+    pub(crate) layer: StackLayer,
 }
 
 /// How a window is placed, without the areas it returns to.

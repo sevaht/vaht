@@ -38,6 +38,7 @@ use crate::outputs::Outputs;
 use crate::scene::{SurfaceSnapshot, TreeLook};
 use crate::window_manager::{
     Axes, ClientIcon, CommittedState, Ending, PlacementKind, RequestedState, SizeLimits,
+    StackLayer, Visibility,
 };
 use crate::xwayland::WindowShape;
 
@@ -545,7 +546,12 @@ impl Toplevel {
             }
             set(xdg_toplevel::State::Activated, requested.is_activated);
             set(xdg_toplevel::State::Resizing, requested.is_resizing);
+            set(
+                xdg_toplevel::State::Suspended,
+                requested.visibility != Visibility::Shown,
+            );
             state.size = requested.size;
+            state.bounds = requested.bounds;
         });
         self.send_configure_if_ready();
     }
@@ -558,10 +564,17 @@ impl Toplevel {
             PlacementKind::Fullscreen => (false, true),
             PlacementKind::Floating | PlacementKind::Tiled => (false, false),
         };
+        let standing = requested.standing;
         let results = [
             surface.set_maximized(maximized),
             surface.set_fullscreen(fullscreen),
             surface.set_activated(requested.is_activated),
+            // EWMH's hidden is minimized, not merely out of sight.
+            surface.set_hidden(requested.visibility == Visibility::Minimized),
+            surface.set_shaded(standing.is_shaded),
+            surface.set_sticky(standing.is_sticky),
+            surface.set_above(standing.layer > StackLayer::Normal),
+            surface.set_below(standing.layer < StackLayer::Normal),
         ];
         if let Some(Err(error)) = results.into_iter().find(Result::is_err) {
             tracing::debug!(%error, "an X11 window could not be told its state");

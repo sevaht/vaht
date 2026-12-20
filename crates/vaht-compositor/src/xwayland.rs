@@ -42,12 +42,14 @@ use self::icon::IconTracker;
 use self::shape::ShapeTracker;
 pub(crate) use self::shape::WindowShape;
 use crate::Compositor;
+use crate::compositor::Modality;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::EventSource;
 use crate::focus_target::FocusTarget;
 use crate::log_fields;
 use crate::resources::ResourceLedger;
 use crate::signals::ProcessSignals;
+use crate::window_manager::DesktopView;
 use crate::window_manager::{ClientRequest, HorizontalEdge, ResizeEdges, VerticalEdge, WindowDrag};
 
 /// Whether Xwayland may run, and what one turned off leaves behind.
@@ -379,6 +381,11 @@ impl XwaylandServer {
         self.display_number
     }
 
+    /// Returns the X window manager to change, once it runs.
+    pub(crate) fn wm_mut(&mut self) -> Option<&mut X11Wm> {
+        self.wm.as_mut()
+    }
+
     /// Takes the window manager out of the server, which is about to go.
     pub(crate) fn take_wm(&mut self) -> Option<X11Wm> {
         self.wm.take()
@@ -550,6 +557,58 @@ impl XwmHandler for Compositor {
 
     fn minimize_request(&mut self, _xwm: XwmId, window: X11Surface) {
         self.honor_x11_request(&window, ClientRequest::Minimize);
+    }
+
+    fn unminimize_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Unminimize);
+    }
+
+    fn shade_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Shade);
+    }
+
+    fn unshade_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Unshade);
+    }
+
+    fn stick_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Stick);
+    }
+
+    fn unstick_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Unstick);
+    }
+
+    fn above_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Above);
+    }
+
+    fn unabove_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Unabove);
+    }
+
+    fn below_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Below);
+    }
+
+    fn unbelow_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::Unbelow);
+    }
+
+    fn modal_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.set_x11_modal(&window, Modality::Modal);
+    }
+
+    fn unmodal_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.set_x11_modal(&window, Modality::Modeless);
+    }
+
+    fn show_desktop_request(&mut self, _xwm: XwmId) {
+        self.set_x11_desktop_view(DesktopView::Desktop);
+    }
+
+    fn unshow_desktop_request(&mut self, _xwm: XwmId) {
+        self.set_x11_desktop_view(DesktopView::Windows);
     }
 
     fn resize_request(

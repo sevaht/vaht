@@ -133,6 +133,15 @@ pub enum TheToplevel {
     Destroyed,
 }
 
+/// What vaht last told a window of its surroundings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Told {
+    /// The largest content that fits its output, if said.
+    pub bounds: Option<(u32, u32)>,
+    /// Whether it is out of sight (`suspended`).
+    pub is_suspended: bool,
+}
+
 /// The key repeat vaht tells a keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyRepeat {

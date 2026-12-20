@@ -37,8 +37,8 @@ mod x11_client;
 
 pub use client::{
     BUTTON_LEFT, BUTTON_RIGHT, DragEnd, KdeAsking, KdeExchange, KeyRepeat, KeyboardFocus,
-    OUTSIDE_COLOR, Presentation, TestClient, TestLayer, TheToplevel, WINDOW_COLOR, WINDOW_SIZE,
-    keys,
+    OUTSIDE_COLOR, Presentation, TestClient, TestLayer, TheToplevel, Told, WINDOW_COLOR,
+    WINDOW_SIZE, keys,
 };
 pub use clipboard::{ClipboardManager, Selection};
 pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};
@@ -61,4 +61,4 @@ pub use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::
 pub use wait::{monotonic_now, wait_for_file};
 pub use window_capture::WindowCapturer;
 pub use window_list::{ListedWindow, WindowList};
-pub use x11_client::X11Client;
+pub use x11_client::{StateChange, X11Client};

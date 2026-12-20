@@ -34,7 +34,10 @@ impl WindowManager {
             RuleOutput::Number(number) => areas.numbered(*number),
             RuleOutput::Named(name) => areas.by_name(name),
         });
-        let output = ruled_output.unwrap_or_else(|| areas.at(pointer));
+        // A rule outranks what the client asks, and that the pointer.
+        let output = ruled_output
+            .or_else(|| window.asked_output().and_then(|name| areas.by_name(name)))
+            .unwrap_or_else(|| areas.at(pointer));
         // Before its size is read: the frame is part of it.
         if let Some(frame) = rule.frame
             && let Some(window) = self.window_mut(id)

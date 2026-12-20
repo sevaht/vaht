@@ -34,6 +34,15 @@ impl ShownDesktops {
     }
 }
 
+/// What a program asks to be shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DesktopView {
+    /// The desktop, its windows minimized.
+    Desktop,
+    /// The windows again.
+    Windows,
+}
+
 impl WindowManager {
     /// Minimizes every window shown, or, when none is because this did,
     /// restores those it minimized.
@@ -61,6 +70,28 @@ impl WindowManager {
             },
         ));
         self.focus_most_recent();
+    }
+
+    /// Returns whether the desktop or its windows are showing.
+    pub(crate) fn desktop_view(&self) -> DesktopView {
+        let current = self.workspaces.current();
+        let is_hidden_by_showing = self.desktops.0.iter().any(|(shown, _)| *shown == current);
+        if is_hidden_by_showing && self.windows.shown_top_down(current).next().is_none() {
+            DesktopView::Desktop
+        } else {
+            DesktopView::Windows
+        }
+    }
+
+    /// Shows the desktop, or the windows showing it hid, as a program asks.
+    pub(crate) fn set_desktop_view(&mut self, view: DesktopView) {
+        let current = self.workspaces.current();
+        let has_windows_shown = self.windows.shown_top_down(current).next().is_some();
+        match view {
+            DesktopView::Desktop if has_windows_shown => self.show_desktop(),
+            DesktopView::Windows if !has_windows_shown => self.put_windows_back(current),
+            DesktopView::Desktop | DesktopView::Windows => {}
+        }
     }
 
     /// Restores the windows showing the desktop of `workspace` hid, those

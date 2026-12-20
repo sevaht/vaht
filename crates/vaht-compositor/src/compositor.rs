@@ -117,6 +117,7 @@ use smithay::xwayland::X11Surface;
 mod pointer_constraints;
 
 mod x11;
+pub(crate) use x11::Modality;
 
 mod session_activation;
 
@@ -1176,6 +1177,7 @@ impl Compositor {
     pub(crate) fn settle(&mut self) {
         self.refresh_output_area();
         let updates = self.window_manager.take_client_updates();
+        self.tell_x11_desktop_view();
         for (window, requested) in &updates.states {
             let location = self
                 .window_manager

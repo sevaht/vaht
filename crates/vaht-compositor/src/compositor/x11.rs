@@ -16,9 +16,20 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::focus_target::FocusTarget;
 use crate::input_emulation::InputEmulation;
 use crate::toplevels::Toplevel;
-use crate::window_manager::{ClientRequest, PlacementKind, Window, WindowDrag, WindowId};
+use crate::window_manager::{
+    ClientRequest, DesktopView, PlacementKind, Window, WindowDrag, WindowId,
+};
 use crate::xwayland::XwaylandServer;
 use crate::{log_fields, session_environment};
+
+/// Whether a dialog keeps the focus from its parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Modality {
+    /// It does.
+    Modal,
+    /// It does not.
+    Modeless,
+}
 
 impl Compositor {
     /// Turns Xwayland off with vaht running: the X11 windows go, as do
@@ -365,6 +376,33 @@ impl Compositor {
         if let Some(window) = self.toplevels.window_of_x11(surface) {
             self.window_manager.honor(window, request);
             self.settle();
+        }
+    }
+
+    /// Makes the X11 window `surface` modal, or not, as its program asks.
+    pub(crate) fn set_x11_modal(&mut self, surface: &X11Surface, modality: Modality) {
+        if let Err(error) = surface.set_modal(modality == Modality::Modal) {
+            tracing::debug!(%error, "an X11 window could not be told it is modal");
+            return;
+        }
+        if let Some(root) = surface.wl_surface() {
+            self.follow_family(&root);
+        }
+    }
+
+    /// Shows the desktop, or its windows again, as an X program asks.
+    pub(crate) fn set_x11_desktop_view(&mut self, view: DesktopView) {
+        self.window_manager.set_desktop_view(view);
+        self.settle();
+    }
+
+    /// Tells X programs whether the desktop is showing, however it came to.
+    pub(crate) fn tell_x11_desktop_view(&mut self) {
+        let is_shown = self.window_manager.desktop_view() == DesktopView::Desktop;
+        if let Some(wm) = self.xwayland.as_mut().and_then(XwaylandServer::wm_mut)
+            && let Err(error) = wm.set_showing_desktop(is_shown)
+        {
+            tracing::debug!(%error, "X programs could not be told of the desktop");
         }
     }
 

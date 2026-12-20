@@ -13,7 +13,7 @@ use smithay::wayland::compositor::{get_parent, is_sync_subsurface};
 use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface};
 
 use super::Compositor;
-use crate::config::{ResizeFrom, WindowManagerAction};
+use crate::config::{MenuRequest, ResizeFrom, WindowManagerAction};
 use crate::execution::ExecutionContext;
 use crate::grab::{GrabKind, WindowGrab};
 use crate::outputs::Outputs;
@@ -250,11 +250,29 @@ impl Compositor {
         }
     }
 
-    /// Starts `drag` on the window of `surface`, as its client asks, if the request is genuine.
+    /// Returns the window of `surface` and the press behind `serial`, if a request is genuine.
     ///
     /// It is genuine if the pointer button behind `serial` is still held, on a
-    /// surface of the same client. Anything else is a stale or forged request,
-    /// and is ignored.
+    /// surface of the same client. Anything else is a stale or forged request.
+    fn requested_by_press(
+        &self,
+        surface: &ToplevelSurface,
+        seat: &WlSeat,
+        serial: Serial,
+    ) -> Option<(WindowId, GrabStartData<Self>)> {
+        let pointer = Seat::<Self>::from_resource(seat)?.get_pointer()?;
+        let start = pointer
+            .grab_start_data()
+            .filter(|_| pointer.has_grab(serial))?;
+        let is_same_client = start
+            .focus
+            .as_ref()
+            .is_some_and(|(focus, _)| focus.id().same_client_as(&surface.wl_surface().id()));
+        let window = self.toplevels.window_of(surface.wl_surface())?;
+        is_same_client.then_some((window, start))
+    }
+
+    /// Starts `drag` on the window of `surface`, as its client asks, if the request is genuine.
     pub(crate) fn start_requested_drag(
         &mut self,
         surface: &ToplevelSurface,
@@ -262,24 +280,40 @@ impl Compositor {
         serial: Serial,
         drag: WindowDrag,
     ) {
-        let Some(pointer) = Seat::<Self>::from_resource(seat).and_then(|seat| seat.get_pointer())
-        else {
-            return;
-        };
-        let Some(start) = pointer
-            .grab_start_data()
-            .filter(|_| pointer.has_grab(serial))
-        else {
-            return;
-        };
-        let is_same_client = start
-            .focus
-            .as_ref()
-            .is_some_and(|(focus, _)| focus.id().same_client_as(&surface.wl_surface().id()));
-        if let Some(window) = self.toplevels.window_of(surface.wl_surface())
-            && is_same_client
-        {
+        if let Some((window, start)) = self.requested_by_press(surface, seat, serial) {
             self.start_window_grab(window, drag, start, serial);
+        }
+    }
+
+    /// Opens the window menu of `surface`, as its client asks, if the request is genuine.
+    ///
+    /// `location` is where, from the corner of the window's content.
+    pub(crate) fn open_requested_window_menu(
+        &mut self,
+        surface: &ToplevelSurface,
+        seat: &WlSeat,
+        serial: Serial,
+        location: Point<i32, Logical>,
+    ) {
+        let Some((window, _)) = self.requested_by_press(surface, seat, serial) else {
+            return;
+        };
+        let Some(content) = self.window_manager.window(window).map(Window::content_area) else {
+            return;
+        };
+        self.open_menu_at(&MenuRequest::Window, Some(window), content.loc + location);
+        self.schedule_render();
+    }
+
+    /// Makes the window of `surface` fullscreen on `output`, as its client asks.
+    pub(crate) fn honor_fullscreen_on(&mut self, surface: &ToplevelSurface, output: &Output) {
+        let Some(window) = self.toplevels.window_of(surface.wl_surface()) else {
+            return;
+        };
+        if !self.window_manager.fullscreen_on(window, &output.name())
+            && let Some(toplevel) = self.toplevels.get(window)
+        {
+            toplevel.acknowledge();
         }
     }
 
