@@ -251,9 +251,13 @@ impl Readable {
             .iter()
             .map(|(is_set, letter)| if *is_set { *letter } else { '-' })
             .collect::<String>();
+            let program = window.tag.as_ref().map_or_else(
+                || window.app_id.clone(),
+                |tag| format!("{} ({tag})", window.app_id),
+            );
             self.line(format_args!(
-                "{}\t{workspace}\t{state}\t{}\t{}",
-                window.id, window.app_id, window.title
+                "{}\t{workspace}\t{state}\t{program}\t{}",
+                window.id, window.title
             ));
         }
     }
@@ -440,6 +444,7 @@ mod tests {
                 id: 7,
                 title: "~/scm".to_owned(),
                 app_id: "kitty".to_owned(),
+                tag: Some("main window".to_owned()),
                 workspace: None,
                 is_focused: true,
                 is_minimized: false,
@@ -447,7 +452,10 @@ mod tests {
                 parent: None,
             }],
         };
-        assert_eq!(Readable::of(&reply), "7\t*\tf-s\tkitty\t~/scm\n");
+        assert_eq!(
+            Readable::of(&reply),
+            "7\t*\tf-s\tkitty (main window)\t~/scm\n"
+        );
     }
 
     #[test]

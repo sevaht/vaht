@@ -119,6 +119,7 @@ fn matcher(
     for (at, (name, text)) in [
         ("Application id:", &mut fields.app_id),
         ("Title:", &mut fields.title),
+        ("Window tag:", &mut fields.tag),
     ]
     .into_iter()
     .enumerate()

@@ -31,6 +31,7 @@ use smithay::wayland::shell::xdg::{
     SurfaceCachedState, ToplevelCachedState, ToplevelSurface, XdgToplevelSurfaceData,
 };
 use smithay::wayland::xdg_toplevel_icon::ToplevelIconCachedState;
+use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagSurfaceData;
 use smithay::xwayland::X11Surface;
 
 use crate::focus_target::FocusTarget;
@@ -176,6 +177,7 @@ impl Toplevel {
                 title: surface.title(),
                 app_id: surface.class(),
                 app_id_alternate: surface.instance(),
+                tag: String::new(),
                 icon: None,
                 geometry: self.window.geometry(),
                 size_limits: self.size_limits(),
@@ -194,6 +196,13 @@ impl Toplevel {
                 )
             })
             .unwrap_or_default();
+        let tag = with_states(&root, |states| {
+            states
+                .data_map
+                .get::<XdgToplevelTagSurfaceData>()
+                .and_then(XdgToplevelTagSurfaceData::tag)
+                .map_or_else(String::new, |tag| tag.to_string())
+        });
         let (icon_name, icon_buffer) = with_states(&root, |states| {
             let mut cached = states.cached_state.get::<ToplevelIconCachedState>();
             let icon = cached.current();
@@ -216,6 +225,7 @@ impl Toplevel {
             title,
             app_id,
             app_id_alternate: String::new(),
+            tag,
             icon,
             geometry: self.window.geometry(),
             size_limits: self.size_limits(),

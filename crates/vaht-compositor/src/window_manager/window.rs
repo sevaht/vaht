@@ -431,6 +431,11 @@ impl Window {
         self.program_traits = traits;
     }
 
+    /// Returns its program's name for which of its windows it is; empty for none.
+    pub(crate) fn tag(&self) -> &str {
+        &self.committed.tag
+    }
+
     /// Returns what its program says of the kind of window it is.
     pub(crate) const fn program_traits(&self) -> ProgramTraits {
         self.program_traits

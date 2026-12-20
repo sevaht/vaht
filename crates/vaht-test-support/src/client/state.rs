@@ -67,8 +67,9 @@ use smithay_client_toolkit::reexports::protocols_misc::zwp_virtual_keyboard_v1::
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, QueueHandle, WEnum};
-use smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
-use smithay_client_toolkit::reexports::protocols::xdg::shell::client::{xdg_surface, xdg_toplevel};
+use smithay_client_toolkit::reexports::protocols::xdg::shell::client::{
+    xdg_surface, xdg_toplevel, xdg_wm_base::{self, XdgWmBase},
+};
 use smithay_client_toolkit::reexports::protocols::wp::presentation_time::client::{
     wp_presentation::{self, WpPresentation},
 };
@@ -99,6 +100,7 @@ use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::c
     ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1,
     ext_image_copy_capture_session_v1::{self, ExtImageCopyCaptureSessionV1},
 };
+use smithay_client_toolkit::reexports::protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use smithay_client_toolkit::reexports::protocols::xdg::toplevel_icon::v1::client::{
     xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     xdg_toplevel_icon_v1::XdgToplevelIconV1,
@@ -184,6 +186,8 @@ pub(super) struct ClientState {
     pub(super) toplevel_icons: XdgToplevelIconManagerV1,
     /// Makes dialogs modal.
     pub(super) dialogs: XdgWmDialogV1,
+    /// Says which of a program's windows a window is.
+    pub(super) tags: XdgToplevelTagManagerV1,
     /// The buffers of icons the client drew, kept while vaht may read them.
     pub(super) icon_buffers: Vec<smithay_client_toolkit::shm::slot::Buffer>,
     /// The windows whose roles were given up, kept so that dropping them
@@ -336,6 +340,7 @@ impl ClientState {
             capture: bind(globals, handle, "ext_image_copy_capture_manager_v1"),
             toplevel_icons: bind(globals, handle, "xdg_toplevel_icon_manager_v1"),
             dialogs: bind(globals, handle, "xdg_wm_dialog_v1"),
+            tags: bind(globals, handle, "xdg_toplevel_tag_manager_v1"),
             icon_buffers: Vec::new(),
             retired_windows: Vec::new(),
             hand_made_roles: Vec::new(),
@@ -622,6 +627,7 @@ ignore_events!(
     XdgToplevelIconV1,
     XdgWmDialogV1,
     XdgDialogV1,
+    XdgToplevelTagManagerV1,
     OrgKdeKwinServerDecorationManager,
     OrgKdeKwinServerDecoration,
 );

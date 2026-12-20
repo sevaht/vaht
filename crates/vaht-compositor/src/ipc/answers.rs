@@ -617,6 +617,7 @@ impl Compositor {
                     id: window.id().get(),
                     title: window.title().to_owned(),
                     app_id: window.app_id().to_owned(),
+                    tag: Some(window.tag().to_owned()).filter(|tag| !tag.is_empty()),
                     workspace: (!state.is_sticky).then(|| window.workspace().number().get()),
                     is_focused: focused == Some(window.id()),
                     is_minimized: state.is_minimized,

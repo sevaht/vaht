@@ -96,6 +96,8 @@ fn a_rule_picked_is_changed_and_applied() {
     let (mut app, link) = window();
     let mut harness = harness_of(&mut app);
     click(&mut harness, SECOND);
+    // A rule can match the tag a program gives its window.
+    harness.get_by_label("Window tag:");
     click(&mut harness, "Skipped when cycling");
     click(&mut harness, "Apply");
     assert_eq!(

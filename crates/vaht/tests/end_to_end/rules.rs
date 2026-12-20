@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, message};
 use serde_json::json;
 use vaht_ipc::{Client, ConfigState, Reply, Request, RuleEdit};
 use vaht_test_support::{
@@ -252,4 +252,23 @@ fn ask_of(vaht: &HeadlessVaht, request: &Request) -> Reply {
         .expect("connects")
         .request(request)
         .expect("a reply")
+}
+
+#[test]
+fn a_rule_matches_the_tag_a_program_gives_its_window() {
+    let rules = "[[rule]]\nmatch = { tag = \"main window\" }\nworkspace = 2\n";
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("rules.toml", rules)]);
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_tagged_window("main window");
+    client.open_tagged_window("settings");
+    let output = message(&vaht, &["windows"]);
+    let listed = String::from_utf8_lossy(&output.stdout);
+    let line_of = |tag: &str| {
+        listed
+            .lines()
+            .find(|line| line.contains(&format!("({tag})")))
+            .unwrap_or_else(|| panic!("no window tagged {tag} in {listed}"))
+    };
+    assert!(line_of("main window").contains("\t2\t"), "{listed}");
+    assert!(line_of("settings").contains("\t1\t"), "{listed}");
 }

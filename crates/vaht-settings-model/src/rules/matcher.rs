@@ -94,6 +94,8 @@ pub struct MatcherFields {
     pub app_id: TextMatch,
     /// On the title.
     pub title: TextMatch,
+    /// On the program's name for the window.
+    pub tag: TextMatch,
     /// The workspace: empty for any, `current` or a number.
     pub workspace: String,
     /// On each of [`MatcherFields::STATES`].
@@ -124,6 +126,7 @@ impl MatcherFields {
             match key.as_str() {
                 "app_id" => fields.app_id = TextMatch::of(value)?,
                 "title" => fields.title = TextMatch::of(value)?,
+                "tag" => fields.tag = TextMatch::of(value)?,
                 "workspace" => {
                     fields.workspace = value
                         .as_str()
@@ -149,7 +152,12 @@ impl MatcherFields {
     /// Returns the table the file writes for them.
     fn value(&self) -> Result<Value, String> {
         let mut table = Map::new();
-        for (key, text) in [("app_id", &self.app_id), ("title", &self.title)] {
+        let texts = [
+            ("app_id", &self.app_id),
+            ("title", &self.title),
+            ("tag", &self.tag),
+        ];
+        for (key, text) in texts {
             if let Some(value) = text.value() {
                 table.insert(key.to_owned(), value);
             }
@@ -182,6 +190,7 @@ impl MatcherFields {
         let mut words: Vec<String> = [
             self.app_id.summary("app id"),
             self.title.summary("title"),
+            self.tag.summary("tag"),
             (!self.workspace.is_empty()).then(|| format!("on workspace {}", self.workspace)),
         ]
         .into_iter()

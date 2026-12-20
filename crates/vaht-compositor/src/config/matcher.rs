@@ -30,6 +30,8 @@ pub(crate) struct WindowMatcher {
     app_id: Option<TextPattern>,
     /// What the window's title must match, if anything.
     title: Option<TextPattern>,
+    /// The program's name for which of its windows it is (`main window`).
+    tag: Option<TextPattern>,
     /// The workspace it is on.
     workspace: Option<WorkspaceSelector>,
     /// Whether it is minimized.
@@ -62,6 +64,7 @@ impl WindowMatcher {
         };
         let state = window.state();
         text_matches(&self.app_id, window.app_id())
+            && text_matches(&self.tag, window.tag())
             && text_matches(&self.title, window.title())
             && self.workspace.is_none_or(|selector| {
                 state.is_sticky || selector.workspace(current) == window.workspace()

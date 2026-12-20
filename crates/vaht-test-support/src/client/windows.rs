@@ -80,6 +80,30 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Opens a window its program tags `tag` (xdg-toplevel-tag).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_tagged_window(&mut self, tag: &str) {
+        let handle = self.queue.handle();
+        let surface = self.state.compositor.create_surface(&handle);
+        let window =
+            self.state
+                .xdg_shell
+                .create_window(surface, WindowDecorations::RequestServer, &handle);
+        window.set_title("tagged");
+        window.set_app_id("vaht.test");
+        self.state
+            .tags
+            .set_toplevel_tag(window.xdg_toplevel(), tag.to_owned());
+        window.commit();
+        let drawn = self.state.first_draws + 1;
+        self.state.windows.push(window);
+        self.dispatch_until(|state| state.first_draws >= drawn);
+        self.roundtrip();
+    }
+
     /// Closes the client's popups, as choosing from a menu does.
     ///
     /// # Panics

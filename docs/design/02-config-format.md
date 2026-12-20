@@ -596,7 +596,8 @@ list:
   matches against the `name` property, and `(name=...)` into an `app_id`
   regex matched in any letter case (`(?i)^(?:xterm)$`): WM_CLASS's instance
   is most often its class in other letters, and vaht keeps only the class.
-- Built so far: `app_id`, `title`, `workspace`, `minimized`, `sticky`,
+- Built so far: `app_id`, `title`, `tag` (the program's name for which of its
+  windows it is, xdg-toplevel-tag), `workspace`, `minimized`, `sticky`,
   `transient` (whether it is a dialog of another window),
   `hidden_from_window_list` and `not`. The X11 keys, `layer` and `output`
   come with the features they describe.

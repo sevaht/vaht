@@ -709,6 +709,9 @@ pub struct WindowDescription {
     pub title: String,
     /// Its application id (Wayland's `app_id`).
     pub app_id: String,
+    /// Its program's name for which of its windows it is, if it gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
     /// The number of its workspace, from 1; none when it is on every one.
     pub workspace: Option<usize>,
     /// Whether it has keyboard focus.
