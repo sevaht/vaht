@@ -42,11 +42,11 @@ pub(crate) use self::window::AlphaChange;
 pub(crate) use self::window::Exemption;
 pub use self::window::WindowId;
 pub(crate) use self::window::{
-    Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Ending, Frame, FrameGeometry,
-    FrameHandle, FrameLook, FramePart, GripSide, HorizontalEdge, MaximizedBorders, OutputArea,
-    Placement, PlacementKind, ProgramTraits, RequestedState, ResizeEdges, ResizeStyle, SizeLimits,
-    SnapStep, TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons, VerticalEdge,
-    Visibility, Window, WindowAlpha, WindowDrag, WindowRole,
+    Area, Axes, ClientIcon, CommittedState, Direction, EdgeSnap, Edges, Ending, Frame,
+    FrameGeometry, FrameHandle, FrameLook, FramePart, GripSide, HorizontalEdge, MaximizedBorders,
+    OutputArea, Placement, PlacementKind, ProgramTraits, RequestedState, ResizeEdges, ResizeStyle,
+    SizeLimits, SnapStep, TileCell, TitlebarArrangement, TitlebarButton, TitlebarButtons,
+    VerticalEdge, Visibility, Window, WindowAlpha, WindowDrag, WindowRole,
 };
 pub(crate) use self::windows::StackLayer;
 use self::windows::Windows;
@@ -1132,6 +1132,24 @@ mod tests {
             Placement::Floating,
             "right on a left half undoes the snap, as on one output"
         );
+    }
+
+    #[test]
+    fn a_resize_drag_leaves_a_fullscreen_window_as_it_is() {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        desk.run(&action("fullscreen"));
+        let covering = desk.outer(window);
+        let edges = ResizeEdges {
+            horizontal: HorizontalEdge::Right,
+            vertical: VerticalEdge::None,
+        };
+        let drag = WindowDrag::Resize { edges };
+        desk.manager.begin_drag(window, drag, (960.0, 40.0).into());
+        desk.manager.follow_drag(window, (-200, 0).into(), 0);
+        desk.manager.end_drag(window);
+        assert_eq!(desk.outer(window), covering);
+        assert!(desk.window(window).placement().is_fullscreen());
     }
 
     #[test]

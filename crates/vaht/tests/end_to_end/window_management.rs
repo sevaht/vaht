@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, message};
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, DragEnd, HeadlessVaht, KeyboardFocus,
@@ -878,4 +878,25 @@ fn a_menu_popup_is_refused_while_a_menu_of_vahts_is_open() {
     client.click(5, 5, BUTTON_RIGHT);
     client.open_menu_popup(0);
     assert_eq!(client.popups_closed(), 1);
+}
+
+#[test]
+fn a_fullscreen_window_is_told_none_of_its_edges_can_be_resized() {
+    /// xdg-shell's `constrained_left`, `right`, `top` and `bottom`.
+    const CONSTRAINED: [u32; 4] = [10, 11, 12, 13];
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_window_hearing_every_state();
+    let states = client.states_of_newest_window();
+    assert!(
+        CONSTRAINED.iter().all(|edge| !states.contains(edge)),
+        "{states:?}"
+    );
+    let output = message(&vaht, &["run", "fullscreen"]);
+    assert!(output.status.success(), "{output:?}");
+    let states = client.states_of_newest_window();
+    assert!(
+        CONSTRAINED.iter().all(|edge| states.contains(edge)),
+        "{states:?}"
+    );
 }

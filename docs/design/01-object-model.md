@@ -168,6 +168,9 @@ pub enum Placement {
 - `SnapStep` is a pure function `(Placement, Direction) → Placement`, so it can
   be tested exhaustively.
 - Leaving fullscreen restores `underneath` exactly.
+- A fullscreen window's edges are fixed: a resize drag does nothing, and
+  clients that know xdg-shell 7 are told so (`constrained_*`). A move still
+  restores it.
 - A window can never be "maximized and half-tiled at once".
 - Rules set the initial `Placement` before the window maps. The geometry change
   always follows from the variant, which fixes fluxland's "setting the flag is

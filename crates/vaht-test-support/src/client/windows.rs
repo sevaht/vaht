@@ -392,6 +392,44 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Opens a window made by hand at xdg-shell 7, newer than the toolkit speaks.
+    ///
+    /// [`Self::states_of_newest_window`] says what it was told it is in.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht does not offer `xdg_wm_base` 7 or the connection fails.
+    pub fn open_window_hearing_every_state(&mut self) {
+        let handle = self.queue.handle();
+        let wm_base: XdgWmBase = self
+            .state
+            .registry
+            .bind_one(&handle, 7..=7, HandMadeRole)
+            .expect("vaht offers xdg_wm_base 7");
+        let surface = self.state.compositor.create_surface(&handle);
+        let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, HandMadeRole);
+        let toplevel = xdg_surface.get_toplevel(&handle, HandMadeRole);
+        toplevel.set_title("states".to_owned());
+        surface.commit();
+        let expected = self.state.hand_made_configures + 1;
+        self.dispatch_until(|state| state.hand_made_configures >= expected);
+        let buffer = self.state.icon_buffer(64, WINDOW_COLOR);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        self.state.hand_made_roles.push((xdg_surface, toplevel));
+        self.roundtrip();
+    }
+
+    /// Returns the states, as xdg-shell numbers them, the last such window is in.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn states_of_newest_window(&mut self) -> Vec<u32> {
+        self.roundtrip();
+        self.state.hand_made_states.clone()
+    }
+
     /// Has a new surface get an xdg surface and toplevel, then destroy the
     /// toplevel if `toplevel_is` says.
     ///

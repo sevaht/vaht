@@ -70,6 +70,18 @@ pub(crate) struct RequestedState {
     pub(crate) visibility: Visibility,
     /// What an X11 window is also told of where it stands.
     pub(crate) standing: WindowStanding,
+    /// Whether the window's edges can be resized.
+    pub(crate) edges: Edges,
+}
+
+/// Whether a window's edges can be resized, so a client can show no resize there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Edges {
+    /// Each can.
+    #[default]
+    Free,
+    /// None can: the window covers its output.
+    Fixed,
 }
 
 /// What a window's program says of the kind of window it is.

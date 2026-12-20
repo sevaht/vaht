@@ -37,7 +37,7 @@ use crate::focus_target::FocusTarget;
 use crate::outputs::Outputs;
 use crate::scene::{SurfaceSnapshot, TreeLook};
 use crate::window_manager::{
-    Axes, ClientIcon, CommittedState, Ending, PlacementKind, RequestedState, SizeLimits,
+    Axes, ClientIcon, CommittedState, Edges, Ending, PlacementKind, RequestedState, SizeLimits,
     StackLayer, Visibility,
 };
 use crate::xwayland::WindowShape;
@@ -573,6 +573,19 @@ impl Toplevel {
                 xdg_toplevel::State::Suspended,
                 requested.visibility != Visibility::Shown,
             );
+            let is_fixed = requested.edges == Edges::Fixed;
+            for edge in [
+                xdg_toplevel::State::ConstrainedLeft,
+                xdg_toplevel::State::ConstrainedRight,
+                xdg_toplevel::State::ConstrainedTop,
+                xdg_toplevel::State::ConstrainedBottom,
+            ] {
+                if is_fixed {
+                    state.states.set(edge);
+                } else {
+                    state.states.unset(edge);
+                }
+            }
             state.size = requested.size;
             state.bounds = requested.bounds;
         });

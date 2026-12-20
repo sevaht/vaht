@@ -67,6 +67,7 @@ use smithay_client_toolkit::reexports::protocols_misc::zwp_virtual_keyboard_v1::
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, QueueHandle, WEnum};
+use smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
 use smithay_client_toolkit::reexports::protocols::xdg::shell::client::{xdg_surface, xdg_toplevel};
 use smithay_client_toolkit::reexports::protocols::wp::presentation_time::client::{
     wp_presentation::{self, WpPresentation},
@@ -192,6 +193,8 @@ pub(super) struct ClientState {
     pub(super) hand_made_roles: Vec<(xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel)>,
     /// How many times a surface made by hand was configured.
     pub(super) hand_made_configures: usize,
+    /// The states the last one made by hand was told it is in, as numbers.
+    pub(super) hand_made_states: Vec<u32>,
     /// Shared-memory buffers.
     pub(super) shm: Shm,
     /// Where buffers are allocated.
@@ -337,6 +340,7 @@ impl ClientState {
             retired_windows: Vec::new(),
             hand_made_roles: Vec::new(),
             hand_made_configures: 0,
+            hand_made_states: Vec::new(),
             pool: SlotPool::new(pool_size, &shm).expect("a shared-memory pool"),
             shm,
             windows: Vec::new(),
@@ -512,6 +516,21 @@ pub(super) struct NoEvents;
 #[derive(Debug)]
 pub(super) struct HandMadeRole;
 
+impl Dispatch<XdgWmBase, HandMadeRole> for ClientState {
+    fn event(
+        _: &mut Self,
+        proxy: &XdgWmBase,
+        event: xdg_wm_base::Event,
+        _: &HandMadeRole,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            proxy.pong(serial);
+        }
+    }
+}
+
 impl Dispatch<xdg_surface::XdgSurface, HandMadeRole> for ClientState {
     fn event(
         state: &mut Self,
@@ -530,13 +549,21 @@ impl Dispatch<xdg_surface::XdgSurface, HandMadeRole> for ClientState {
 
 impl Dispatch<xdg_toplevel::XdgToplevel, HandMadeRole> for ClientState {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &xdg_toplevel::XdgToplevel,
-        _: xdg_toplevel::Event,
+        event: xdg_toplevel::Event,
         _: &HandMadeRole,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let xdg_toplevel::Event::Configure { states, .. } = event {
+            state.hand_made_states = states
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|bytes| u32::from_ne_bytes(*bytes))
+                .collect();
+        }
     }
 }
 

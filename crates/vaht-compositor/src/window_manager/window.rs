@@ -30,8 +30,8 @@ use vaht_ui::{CornerRadii, Style, Typesetter};
 
 pub(crate) use alpha::{AlphaChange, WindowAlpha};
 pub(crate) use client::{
-    ClientIcon, CommittedState, Ending, PlacementKind, ProgramTraits, RequestedState, Visibility,
-    WindowRole, WindowStanding,
+    ClientIcon, CommittedState, Edges, Ending, PlacementKind, ProgramTraits, RequestedState,
+    Visibility, WindowRole, WindowStanding,
 };
 pub(crate) use edge_snap::EdgeSnap;
 pub(crate) use exemptions::{Exemption, Exemptions};
@@ -618,7 +618,13 @@ impl Window {
             is_sticky: self.state.is_sticky,
             layer,
         };
+        let edges = if self.placement.is_fullscreen() {
+            Edges::Fixed
+        } else {
+            Edges::Free
+        };
         self.request(|requested| {
+            requested.edges = edges;
             requested.visibility = visibility;
             requested.standing = standing;
         });
@@ -878,6 +884,10 @@ impl Window {
         pointer: Point<f64, Logical>,
         style: ResizeStyle,
     ) {
+        // A fullscreen window's edges are fixed; moving it still restores it.
+        if self.placement.is_fullscreen() && matches!(drag, WindowDrag::Resize { .. }) {
+            return;
+        }
         if self.placement == Placement::Floating {
             self.start_drag(drag, pointer, style);
         } else {
