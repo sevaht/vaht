@@ -14,6 +14,7 @@ use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::reexports::client::globals::GlobalList;
 use smithay_client_toolkit::reexports::csd_frame::WindowState;
+use smithay_client_toolkit::shell::xdg::popup::{Popup, PopupConfigure, PopupHandler};
 use smithay_client_toolkit::reexports::client::{
     protocol::{wl_buffer, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
@@ -148,7 +149,8 @@ use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::clie
 use smithay_client_toolkit::{delegate_registry, registry_handlers};
 
 use super::{
-    BYTES_PER_PIXEL, KeyRepeat, OUTSIDE_COLOR, Presentation, Told, WINDOW_COLOR, WINDOW_SIZE,
+    BYTES_PER_PIXEL, KeyRepeat, OUTSIDE_COLOR, POPUP_COLOR, Presentation, Told, WINDOW_COLOR,
+    WINDOW_SIZE,
 };
 
 /// Binds the global `name`, which vaht must offer.
@@ -196,6 +198,10 @@ pub(super) struct ClientState {
     pub(super) pool: SlotPool,
     /// The open windows.
     pub(super) windows: Vec<Window>,
+    /// The popups opened on them.
+    pub(super) popups: Vec<Popup>,
+    /// How many of those vaht closed.
+    pub(super) popups_done: usize,
     /// Makes layer surfaces.
     pub(super) layer_shell: LayerShell,
     /// The open layer surfaces.
@@ -334,6 +340,8 @@ impl ClientState {
             pool: SlotPool::new(pool_size, &shm).expect("a shared-memory pool"),
             shm,
             windows: Vec::new(),
+            popups: Vec::new(),
+            popups_done: 0,
             first_draws: 0,
             outside_geometry: None,
             preferred_scale: None,
@@ -1207,6 +1215,27 @@ impl WindowHandler for ClientState {
             height.map_or(WINDOW_SIZE.1, std::num::NonZeroU32::get),
         );
         self.draw(window, handle, size);
+    }
+}
+
+impl PopupHandler for ClientState {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        popup: &Popup,
+        config: PopupConfigure,
+    ) {
+        let size = (
+            u32::try_from(config.width).expect("a popup has a size"),
+            u32::try_from(config.height).expect("a popup has a size"),
+        );
+        let surface = popup.wl_surface().clone();
+        self.fill(&surface, qh, size, POPUP_COLOR);
+    }
+
+    fn done(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Popup) {
+        self.popups_done += 1;
     }
 }
 

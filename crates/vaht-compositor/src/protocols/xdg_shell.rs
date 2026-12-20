@@ -53,9 +53,10 @@ impl XdgShellHandler for Compositor {
         surface.send_repositioned(token);
     }
 
-    // Popup grabs (menus that close on an outside click) come with input
-    // grabs in general.
-    fn grab(&mut self, _surface: PopupSurface, _seat: WlSeat, _serial: Serial) {}
+    fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, serial: Serial) {
+        // There is one seat.
+        self.grab_popup(&surface, serial);
+    }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
         self.honor_client_request(&surface, ClientRequest::Maximize);

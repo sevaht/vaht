@@ -37,8 +37,8 @@ mod x11_client;
 
 pub use client::{
     BUTTON_LEFT, BUTTON_RIGHT, DragEnd, KdeAsking, KdeExchange, KeyRepeat, KeyboardFocus,
-    OUTSIDE_COLOR, Presentation, TestClient, TestLayer, TheToplevel, Told, WINDOW_COLOR,
-    WINDOW_SIZE, keys,
+    OUTSIDE_COLOR, POPUP_COLOR, Presentation, TestClient, TestLayer, TheToplevel, Told,
+    WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 pub use clipboard::{ClipboardManager, Selection};
 pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};

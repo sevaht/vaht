@@ -8,6 +8,7 @@
 use std::borrow::Cow;
 
 use smithay::backend::input::{InputTime, KeyState};
+use smithay::desktop::PopupKind;
 use smithay::input::Seat;
 use smithay::input::keyboard::{KeyboardTarget, KeysymHandle, ModifiersState};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -32,6 +33,21 @@ impl FocusTarget {
     #[must_use]
     pub fn surface(&self) -> Option<WlSurface> {
         self.wl_surface().map(Cow::into_owned)
+    }
+}
+
+impl From<PopupKind> for FocusTarget {
+    fn from(popup: PopupKind) -> Self {
+        Self::Surface(popup.wl_surface().clone())
+    }
+}
+
+/// The pointer's focus of a popup grab, which Smithay makes from the keys'.
+impl From<FocusTarget> for WlSurface {
+    fn from(target: FocusTarget) -> Self {
+        target
+            .surface()
+            .expect("only a Wayland surface, a popup or its root, is given to a popup grab")
     }
 }
 

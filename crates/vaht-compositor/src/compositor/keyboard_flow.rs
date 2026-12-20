@@ -296,8 +296,9 @@ impl Compositor {
             .seat
             .get_keyboard()
             .expect("the seat gets a keyboard at startup");
-        // vaht decides where the keyboard goes: an X program's keyboard
-        // grab, the only one there is, ends when focus moves on.
+        // vaht decides where the keyboard goes: a popup's grab, or an X
+        // program's keyboard grab, ends when focus moves on.
+        self.release_popup_grab();
         if keyboard.is_grabbed() {
             keyboard.unset_grab(self);
         }

@@ -183,6 +183,10 @@ pub const WINDOW_SIZE: (u32, u32) = (240, 120);
 /// The color test windows fill themselves with: unlike anything vaht draws,
 /// so screenshots can find the windows.
 pub const WINDOW_COLOR: [u8; 3] = [0x20, 0x60, 0xc0];
+/// The color test popups fill themselves with.
+pub const POPUP_COLOR: [u8; 3] = [0x80, 0x20, 0x20];
+/// The size of a test popup.
+const POPUP_SIZE: (i32, i32) = (100, 80);
 
 /// The color a window opened with [`TestClient::open_window_drawing_outside_its_geometry`]
 /// draws outside its window geometry.
@@ -206,6 +210,8 @@ pub enum KeyboardFocus {
     Window(usize),
     /// Its layer surface opened at this position, from 0.
     Layer(usize),
+    /// One of its popups.
+    Popup,
 }
 
 /// What a window asks for before it first draws.
@@ -699,6 +705,14 @@ impl TestClient {
             .position(|window| window.wl_surface() == focused)
         {
             return KeyboardFocus::Window(position);
+        }
+        if self
+            .state
+            .popups
+            .iter()
+            .any(|popup| popup.wl_surface() == focused)
+        {
+            return KeyboardFocus::Popup;
         }
         self.state
             .layers

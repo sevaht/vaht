@@ -243,6 +243,9 @@ impl Compositor {
             self.picking_button = None;
             return;
         }
+        if state == ButtonState::Pressed {
+            self.dismiss_popup_grab_for_press();
+        }
         match state {
             ButtonState::Pressed if !pointer.is_grabbed() => {
                 if self.tooltip.hide() {

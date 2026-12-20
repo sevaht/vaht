@@ -32,7 +32,7 @@ use smithay::backend::input::{
     AbsolutePositionEvent, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
     PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent as _,
 };
-use smithay::desktop::PopupManager;
+use smithay::desktop::{PopupGrab, PopupManager};
 use smithay::input::keyboard::{KeyboardSource, KeymapFile, XkbConfig};
 use smithay::input::pointer::RelativeMotionEvent;
 use smithay::input::{Seat, SeatState};
@@ -115,6 +115,7 @@ use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 use smithay::xwayland::X11Surface;
 
 mod pointer_constraints;
+mod popup_flow;
 
 mod x11;
 pub(crate) use x11::Modality;
@@ -252,6 +253,8 @@ pub struct Compositor {
     pub(crate) frame_textures: FrameTextures,
     /// Popups, by the surface they belong to.
     pub(crate) popups: PopupManager,
+    /// The grab a program's popup holds, if any.
+    popup_grab: Option<PopupGrab<Compositor>>,
     /// The mapped layer surfaces.
     pub(crate) layers: Layers,
     /// The taskbar, if the settings want one.
@@ -441,6 +444,7 @@ impl Compositor {
         self.follow_chord_recording();
         self.follow_window_picking();
         self.follow_menu_button();
+        self.follow_popup_grab();
         self.settle();
         let before_clients = Instant::now();
         let mut roster = std::mem::take(&mut self.clients);
@@ -678,6 +682,7 @@ impl Compositor {
             toplevels: Toplevels::default(),
             frame_textures: FrameTextures::default(),
             popups: PopupManager::default(),
+            popup_grab: None,
             layers: Layers::default(),
             taskbars: Taskbars::new(&config.settings.taskbar),
             menus: MenuStack::with_search(config.settings.menus.search),

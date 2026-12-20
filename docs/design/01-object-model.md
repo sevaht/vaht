@@ -345,6 +345,10 @@ decision in §10.
   `LockSurface`, `Popup` or `Menu`. It is the single record of where keys go.
   Smithay's `KeyboardTarget` trait is implemented on it, so focus can never
   point at something that is not one of these.
+- **Popup grabs** (`xdg_popup.grab`) are Smithay's: a program's menu takes
+  the keys, and closes on a press outside its program, when focus moves on
+  and when a menu of vaht's opens. It is refused to a program the user is
+  neither typing in nor pointing at.
 - **`BindingContext`** (`Desktop`, `Taskbar`, `Titlebar`, `Window`, `Grip`,
   `Border`, `WindowListEntry`…) derives from `PointerTarget`. This is how the
   Fluxbox mouse contexts are expressed.

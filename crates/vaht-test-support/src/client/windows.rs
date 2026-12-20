@@ -7,13 +7,14 @@ use smithay_client_toolkit::reexports::protocols::{
     xdg::shell::client::xdg_wm_base::XdgWmBase,
 };
 use smithay_client_toolkit::shell::WaylandSurface as _;
-use smithay_client_toolkit::shell::xdg::XdgSurface as _;
+use smithay_client_toolkit::shell::xdg::popup::Popup;
 use smithay_client_toolkit::shell::xdg::window::{DecorationMode, WindowDecorations};
+use smithay_client_toolkit::shell::xdg::{XdgPositioner, XdgSurface as _};
 
 use super::state::{HandMadeRole, NoEvents};
 use super::{
-    BUTTON_LEFT, BUTTON_RIGHT, KdeAsking, KdeExchange, Opening, TestClient, TheToplevel, Told,
-    WINDOW_COLOR, WINDOW_SIZE, state,
+    BUTTON_LEFT, BUTTON_RIGHT, KdeAsking, KdeExchange, Opening, POPUP_SIZE, TestClient,
+    TheToplevel, Told, WINDOW_COLOR, WINDOW_SIZE, state,
 };
 
 impl TestClient {
@@ -41,6 +42,62 @@ impl TestClient {
         let window = self.state.windows[index].clone();
         self.state.draw(&window, &handle, size);
         self.roundtrip();
+    }
+
+    /// Opens a popup on window `index` that grabs, as a menu does.
+    ///
+    /// It grabs with the last button press the client was sent, which is
+    /// what a program opening a menu on a click does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, no button was pressed on the
+    /// client, or the connection to vaht fails.
+    pub fn open_menu_popup(&mut self, index: usize) {
+        let serial = self
+            .state
+            .last_button_serial
+            .expect("a button was pressed on the client");
+        let handle = self.queue.handle();
+        let positioner =
+            XdgPositioner::new(&self.state.xdg_shell).expect("vaht offers xdg positioners");
+        positioner.set_size(POPUP_SIZE.0, POPUP_SIZE.1);
+        positioner.set_anchor_rect(10, 10, 1, 1);
+        let surface = self.state.compositor.create_surface(&handle);
+        let popup = Popup::from_surface(
+            Some(self.state.windows[index].xdg_surface()),
+            &positioner,
+            &handle,
+            surface,
+            &self.state.xdg_shell,
+        )
+        .expect("vaht offers popups");
+        popup.xdg_popup().grab(&self.seat, serial);
+        popup.wl_surface().commit();
+        self.state.popups.push(popup);
+        self.roundtrip();
+        // The configure answered, the popup is drawn.
+        self.roundtrip();
+    }
+
+    /// Closes the client's popups, as choosing from a menu does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn close_menu_popups(&mut self) {
+        self.state.popups.clear();
+        self.roundtrip();
+    }
+
+    /// Returns how many of the client's popups vaht has closed.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn popups_closed(&mut self) -> usize {
+        self.roundtrip();
+        self.state.popups_done
     }
 
     /// Returns what window `index` was last told of its surroundings.

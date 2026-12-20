@@ -11,8 +11,8 @@ use std::process::Command;
 use crate::common::EXECUTABLE;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
-    BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, DragEnd, HeadlessVaht, Screenshot,
-    TestClient, TheToplevel, WINDOW_COLOR, WINDOW_SIZE, keys,
+    BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, DragEnd, HeadlessVaht, KeyboardFocus,
+    Screenshot, TestClient, TheToplevel, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 
 /// How far each new window is placed from the one before, in pixels.
@@ -805,4 +805,77 @@ fn a_client_that_commits_a_buffer_on_a_destroyed_toplevel_is_named_in_the_log() 
     );
     drop(client);
     assert_eq!(vaht.stop().log_count(told), 0);
+}
+
+/// Returns where the test client's window shows.
+fn window_bounds(client: &mut TestClient) -> Bounds {
+    client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the window shows")
+}
+
+/// Clicks the middle of the test client's window.
+fn click_middle(client: &mut TestClient) {
+    let area = window_bounds(client);
+    client.click(
+        u32::midpoint(area.left, area.right),
+        u32::midpoint(area.top, area.bottom),
+        BUTTON_LEFT,
+    );
+}
+
+/// Opens a window, clicks it, and opens a menu popup on it that grabs.
+fn menu_popup(client: &mut TestClient) {
+    client.open_windows(1);
+    click_middle(client);
+    client.open_menu_popup(0);
+}
+
+#[test]
+fn a_menu_popup_gets_the_keys_and_closes_on_a_press_outside_its_program() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    menu_popup(&mut client);
+    assert_eq!(client.keyboard_focus(), KeyboardFocus::Popup);
+    assert_eq!(client.popups_closed(), 0);
+    let area = window_bounds(&mut client);
+    // A press on its own program leaves it open.
+    client.click(area.right - 5, area.bottom - 5, BUTTON_LEFT);
+    assert_eq!(client.popups_closed(), 0);
+    // One on the desktop closes it, and the keys are the window's again.
+    client.click(area.right + 100, area.bottom + 100, BUTTON_LEFT);
+    assert_eq!(client.popups_closed(), 1);
+    assert_ne!(client.keyboard_focus(), KeyboardFocus::Popup);
+}
+
+#[test]
+fn a_menu_popup_its_program_closes_gives_the_window_the_keys_back() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    menu_popup(&mut client);
+    client.close_menu_popups();
+    assert_eq!(client.keyboard_focus(), KeyboardFocus::Window(0));
+}
+
+#[test]
+fn a_menu_popup_closes_when_focus_moves_on() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    menu_popup(&mut client);
+    client.open_windows(1);
+    assert_eq!(client.popups_closed(), 1);
+    assert_eq!(client.keyboard_focus(), KeyboardFocus::Window(1));
+}
+
+#[test]
+fn a_menu_popup_is_refused_while_a_menu_of_vahts_is_open() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    click_middle(&mut client);
+    // The root menu, opened on the desktop.
+    client.click(5, 5, BUTTON_RIGHT);
+    client.open_menu_popup(0);
+    assert_eq!(client.popups_closed(), 1);
 }
