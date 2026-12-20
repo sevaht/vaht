@@ -11,6 +11,7 @@
 //! out exactly ([`HeadRequest`]); it lasts until `outputs.toml` is read
 //! again or outputs come or go, when the configuration applies again.
 
+use crate::config::Vrr;
 use std::sync::{Arc, Mutex};
 
 use smithay::output::{Mode, Output};
@@ -38,17 +39,42 @@ pub(crate) struct HeadState {
     pub(crate) transform: Transform,
     /// How much larger everything is drawn on it.
     pub(crate) scale: f64,
+    /// Whether its refresh rate ever follows what is shown.
+    pub(crate) is_adaptive: bool,
 }
 
 impl HeadState {
-    /// Returns `output`'s state, on (`is_enabled`) or off.
-    pub(crate) fn of(output: &Output, is_enabled: bool) -> Self {
+    /// Returns `output`'s state, on (`is_enabled`) or off, with its `vrr` setting.
+    pub(crate) fn of(output: &Output, is_enabled: bool, vrr: Vrr) -> Self {
         Self {
+            is_adaptive: vrr != Vrr::Off,
             is_enabled,
             mode: output.current_mode().filter(|_| is_enabled),
             position: output.current_location(),
             transform: output.current_transform(),
             scale: output.current_scale().fractional_scale(),
+        }
+    }
+}
+
+/// Whether an output's refresh rate is to follow what is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AdaptiveSync {
+    /// It is.
+    Enabled,
+    /// It keeps the mode's rate.
+    Disabled,
+}
+
+impl AdaptiveSync {
+    /// Returns the `vrr` setting that does this, for an output set to `vrr`.
+    ///
+    /// One already following keeps saying when it does.
+    pub(crate) fn applied_to(self, vrr: Vrr) -> Vrr {
+        match (self, vrr) {
+            (Self::Disabled, _) => Vrr::Off,
+            (Self::Enabled, Vrr::Off) => Vrr::On,
+            (Self::Enabled, following) => following,
         }
     }
 }
@@ -64,6 +90,8 @@ pub(crate) struct HeadRequest {
     pub(crate) transform: Option<Transform>,
     /// How much larger everything is drawn on it.
     pub(crate) scale: Option<f64>,
+    /// Whether its refresh rate is to follow what is shown.
+    pub(crate) adaptive_sync: Option<AdaptiveSync>,
 }
 
 /// A configuration being made: each output it names, and what it asks of
@@ -257,5 +285,12 @@ impl OutputManagement {
         head.position(state.position.x, state.position.y);
         head.transform(state.transform.into());
         head.scale(state.scale);
+        if head.version() >= zwlr_output_head_v1::EVT_ADAPTIVE_SYNC_SINCE {
+            head.adaptive_sync(if state.is_adaptive {
+                zwlr_output_head_v1::AdaptiveSyncState::Enabled
+            } else {
+                zwlr_output_head_v1::AdaptiveSyncState::Disabled
+            });
+        }
     }
 }

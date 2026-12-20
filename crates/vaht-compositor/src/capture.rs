@@ -443,6 +443,34 @@ impl ToplevelCaptureSourceHandler for Compositor {
     }
 }
 
+impl Compositor {
+    /// Tells each capture session whose picture changed size what it now takes.
+    ///
+    /// An output changes mode, scale or turn, and a window is resized, by
+    /// many paths, so sizes are compared once a pass.
+    pub(crate) fn follow_capture_constraints(&mut self) {
+        let told: Vec<_> = self
+            .capture
+            .sessions
+            .iter()
+            .map(|(session, _)| {
+                let size = session.current_constraints().map(|told| told.size);
+                (session.source(), size)
+            })
+            .collect();
+        for (index, (source, told_size)) in told.into_iter().enumerate() {
+            let Some(constraints) = self.capture_constraints(&source) else {
+                continue;
+            };
+            if told_size != Some(constraints.size)
+                && let Some((session, _)) = self.capture.sessions.get(index)
+            {
+                session.update_constraints(constraints);
+            }
+        }
+    }
+}
+
 impl ImageCopyCaptureHandler for Compositor {
     fn image_copy_capture_state(&mut self) -> &mut ImageCopyCaptureState {
         &mut self.protocols.image_copy_capture

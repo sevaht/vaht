@@ -49,7 +49,11 @@ pub(crate) fn axis_frame<B: InputBackend>(event: &B::PointerAxisEvent) -> AxisFr
             .amount(axis)
             .unwrap_or_else(|| discrete.unwrap_or(0.0) * SCROLL_UNITS_PER_V120);
         if amount != 0.0 {
-            frame = frame.value(axis, amount);
+            // Whether fingers and content move together (natural
+            // scrolling), for a program that draws what follows them.
+            frame = frame
+                .value(axis, amount)
+                .relative_direction(axis, event.relative_direction(axis));
             if let Some(discrete) = discrete {
                 #[expect(
                     clippy::cast_possible_truncation,
@@ -908,5 +912,110 @@ mod tests {
         assert_eq!(wheel.turn(-60.0, 20), -1, "60 and 60 up make a notch");
         assert_eq!(wheel.turn(90.0, 100), 0);
         assert_eq!(wheel.turn(60.0, 2_000), 0, "a pause: the 90 is forgotten");
+    }
+
+    /// Scrolling as a backend with one touchpad sends it.
+    mod scrolling {
+        use super::super::axis_frame;
+        use smithay::backend::input::{Axis, AxisSource, InputBackend};
+        use std::path::PathBuf;
+
+        use smithay::backend::input::{
+            AxisRelativeDirection, Device, DeviceCapability, Event, InputTime, UnusedEvent,
+        };
+
+        /// A backend of one scrolling device, with no other events.
+        struct Scrolling;
+
+        /// Its device.
+        #[derive(Debug, PartialEq, Eq, Hash)]
+        struct Wheel;
+
+        impl Device for Wheel {
+            fn id(&self) -> String {
+                "wheel".to_owned()
+            }
+
+            fn name(&self) -> String {
+                "wheel".to_owned()
+            }
+
+            fn has_capability(&self, capability: DeviceCapability) -> bool {
+                capability == DeviceCapability::Pointer
+            }
+
+            fn usb_id(&self) -> Option<(u32, u32)> {
+                None
+            }
+
+            fn syspath(&self) -> Option<PathBuf> {
+                None
+            }
+        }
+
+        /// A natural-scrolling touchpad moving down.
+        struct Natural;
+
+        impl Event<Scrolling> for Natural {
+            fn time(&self) -> InputTime {
+                InputTime::now()
+            }
+
+            fn device(&self) -> Wheel {
+                Wheel
+            }
+        }
+
+        impl smithay::backend::input::PointerAxisEvent<Scrolling> for Natural {
+            fn amount(&self, axis: Axis) -> Option<f64> {
+                (axis == Axis::Vertical).then_some(5.0)
+            }
+
+            fn amount_v120(&self, _axis: Axis) -> Option<f64> {
+                None
+            }
+
+            fn source(&self) -> AxisSource {
+                AxisSource::Finger
+            }
+
+            fn relative_direction(&self, _axis: Axis) -> AxisRelativeDirection {
+                AxisRelativeDirection::Inverted
+            }
+        }
+
+        impl InputBackend for Scrolling {
+            type Device = Wheel;
+            type KeyboardKeyEvent = UnusedEvent;
+            type PointerAxisEvent = Natural;
+            type PointerButtonEvent = UnusedEvent;
+            type PointerMotionEvent = UnusedEvent;
+            type PointerMotionAbsoluteEvent = UnusedEvent;
+            type GestureSwipeBeginEvent = UnusedEvent;
+            type GestureSwipeUpdateEvent = UnusedEvent;
+            type GestureSwipeEndEvent = UnusedEvent;
+            type GesturePinchBeginEvent = UnusedEvent;
+            type GesturePinchUpdateEvent = UnusedEvent;
+            type GesturePinchEndEvent = UnusedEvent;
+            type GestureHoldBeginEvent = UnusedEvent;
+            type GestureHoldEndEvent = UnusedEvent;
+            type TouchDownEvent = UnusedEvent;
+            type TouchUpEvent = UnusedEvent;
+            type TouchMotionEvent = UnusedEvent;
+            type TouchCancelEvent = UnusedEvent;
+            type TouchFrameEvent = UnusedEvent;
+            type TabletToolAxisEvent = UnusedEvent;
+            type TabletToolProximityEvent = UnusedEvent;
+            type TabletToolTipEvent = UnusedEvent;
+            type TabletToolButtonEvent = UnusedEvent;
+            type SwitchToggleEvent = UnusedEvent;
+            type SpecialEvent = ();
+        }
+
+        #[test]
+        fn a_scroll_says_which_way_the_fingers_went() {
+            let frame = axis_frame::<Scrolling>(&Natural);
+            assert_eq!(frame.relative_direction.1, AxisRelativeDirection::Inverted);
+        }
     }
 }

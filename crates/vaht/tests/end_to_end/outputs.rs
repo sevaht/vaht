@@ -1658,3 +1658,20 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
         .expect("made");
     assert_eq!(copy.layout.len(), 2, "{:?}", copy.layout);
 }
+
+#[test]
+fn a_display_tool_sets_and_sees_variable_refresh() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut tool = OutputConfigurator::connect(vaht.socket());
+    let output = tool.wait_for(|heads| !heads.is_empty()).remove(0).name;
+    // The default follows fullscreen windows, so it is on from the start.
+    for is_adaptive in [true, false, true] {
+        let change = [(output.as_str(), HeadChange::Adaptive(is_adaptive))];
+        assert_eq!(
+            tool.apply(&change, None),
+            Some(ConfigurationResult::Succeeded)
+        );
+        let heads = tool.wait_for(|heads| heads[0].is_adaptive == is_adaptive);
+        assert_eq!(heads[0].is_adaptive, is_adaptive);
+    }
+}

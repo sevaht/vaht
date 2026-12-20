@@ -54,6 +54,7 @@ impl Compositor {
                     app_id: window.app_id().to_owned(),
                     states,
                     outputs,
+                    parent: window.parent(),
                 };
                 (window.id(), facts)
             })

@@ -476,6 +476,7 @@ impl Compositor {
         self.publish_ipc_events();
         self.announce_outputs();
         self.announce_workspaces();
+        self.follow_capture_constraints();
         if let Err(error) = display.flush_clients() {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,

@@ -169,7 +169,8 @@ impl Compositor {
             .connected()
             .map(|output| {
                 let is_enabled = self.outputs.iter().any(|on| on == output);
-                (output.clone(), HeadState::of(output, is_enabled))
+                let vrr = self.outputs.vrr_of(output);
+                (output.clone(), HeadState::of(output, is_enabled, vrr))
             })
             .collect();
         self.output_controls
@@ -223,6 +224,9 @@ impl Compositor {
                 .or_else(|| self.config.outputs.entry_for(identity.as_identity()))
             {
                 entry.keep_output_settings(followed);
+            }
+            if let Some(adaptive) = asked.as_ref().and_then(|asked| asked.adaptive_sync) {
+                entry.vrr = adaptive.applied_to(self.outputs.vrr_of(output));
             }
             let Some(asked) = asked else {
                 entry.enabled = false;

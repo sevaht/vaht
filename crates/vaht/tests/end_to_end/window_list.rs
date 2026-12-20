@@ -130,3 +130,31 @@ fn one_window_is_captured_alone() {
         "the window's content, without its frame"
     );
 }
+
+#[test]
+fn a_taskbar_is_told_which_window_a_dialog_belongs_to() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    let mut before = ForeignToplevelClient::connect(vaht.socket());
+    client.open_windows(1);
+    client.open_dialog(0, false);
+    let has_parent = |windows: &[ManagedWindow]| {
+        windows.len() == 2 && windows[0].parent.is_none() && windows[1].parent == Some(0)
+    };
+    before.wait_for(has_parent);
+    // A taskbar starting later is told too.
+    ForeignToplevelClient::connect(vaht.socket()).wait_for(has_parent);
+}
+
+#[test]
+fn a_capture_of_a_window_is_told_its_new_size_when_it_resizes() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let mut capturer = WindowCapturer::connect(vaht.socket());
+    capturer.watch("test window 1");
+    let resized = (WINDOW_SIZE.0 / 2, WINDOW_SIZE.1 / 2);
+    assert_eq!(capturer.wait_for_size(WINDOW_SIZE), Some(WINDOW_SIZE));
+    client.draw_window_at(0, resized);
+    assert_eq!(capturer.wait_for_size(resized), Some(resized));
+}

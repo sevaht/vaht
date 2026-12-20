@@ -28,6 +28,8 @@ pub struct ManagedWindow {
     pub title: String,
     /// The states that hold, by name, in the protocol's order.
     pub states: Vec<&'static str>,
+    /// Where the window it is a dialog of is, in the order announced.
+    pub parent: Option<usize>,
 }
 
 /// A connection managing vaht's windows.
@@ -224,7 +226,7 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for ManagerState {
     ) {
         #[expect(
             clippy::wildcard_enum_match_arm,
-            reason = "the program, outputs and parent need nothing here"
+            reason = "the program and outputs need nothing here"
         )]
         match event {
             zwlr_foreign_toplevel_handle_v1::Event::Title { title } => {
@@ -244,6 +246,17 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for ManagerState {
                             NAMES.get(usize::try_from(number).ok()?).copied()
                         })
                         .collect();
+                }
+            }
+            zwlr_foreign_toplevel_handle_v1::Event::Parent { parent } => {
+                let parent = parent.and_then(|parent| {
+                    state
+                        .windows
+                        .iter()
+                        .position(|(known, ..)| *known == parent)
+                });
+                if let Some(pending) = state.pending_of(proxy) {
+                    pending.parent = parent;
                 }
             }
             zwlr_foreign_toplevel_handle_v1::Event::Done => {

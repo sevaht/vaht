@@ -73,6 +73,8 @@ pub(crate) struct WindowFacts<Place> {
     pub(crate) states: ToplevelStates,
     /// The outputs it is on.
     pub(crate) outputs: Vec<Place>,
+    /// The window it is a dialog of, if any.
+    pub(crate) parent: Option<WindowId>,
 }
 
 /// One thing to tell programs of a window.
@@ -188,6 +190,48 @@ impl ToplevelManagement {
             }
         }
         self.managers.push(manager);
+        let dialogs: Vec<WindowId> = self.dialogs();
+        for dialog in dialogs {
+            // Only the new manager's handle has yet to hear of it.
+            self.tell_parent(dialog, |handle| {
+                handle.client() == self.managers.last().and_then(Resource::client)
+            });
+        }
+    }
+
+    /// Returns the windows that are dialogs of another.
+    fn dialogs(&self) -> Vec<WindowId> {
+        self.told
+            .iter()
+            .filter(|told| told.facts.parent.is_some())
+            .map(|told| told.window)
+            .collect()
+    }
+
+    /// Tells the handles of `window` that `is_due` picks which window it is a dialog of.
+    ///
+    /// A handle names its parent's handle of the same program.
+    fn tell_parent(&self, window: WindowId, is_due: impl Fn(&ZwlrForeignToplevelHandleV1) -> bool) {
+        let Some(told) = self.told.iter().find(|told| told.window == window) else {
+            return;
+        };
+        let parent = told
+            .facts
+            .parent
+            .and_then(|parent| self.told.iter().find(|told| told.window == parent));
+        for handle in told.handles.iter().filter(|handle| is_due(handle)) {
+            if handle.version() < zwlr_foreign_toplevel_handle_v1::EVT_PARENT_SINCE {
+                continue;
+            }
+            let of_parent = parent.and_then(|parent| {
+                parent
+                    .handles
+                    .iter()
+                    .find(|other| other.id().same_client_as(&handle.id()))
+            });
+            handle.parent(of_parent);
+            handle.done();
+        }
     }
 
     /// Forgets `manager`, which stopped: it is told of no more windows.
@@ -217,13 +261,21 @@ impl ToplevelManagement {
             handle.closed();
         }
         self.told = kept;
+        // Told once every window is announced, so each parent has a handle.
+        let mut reparented = Vec::new();
         for (window, facts) in windows {
             if let Some(told) = self.told.iter_mut().find(|told| told.window == window) {
                 let changes = facts.changes(Some(&told.facts));
-                if !changes.is_empty() {
+                let has_new_parent = told.facts.parent != facts.parent;
+                if has_new_parent {
+                    reparented.push(window);
+                }
+                if !changes.is_empty() || has_new_parent {
                     told.handles.retain(Resource::is_alive);
-                    for handle in &told.handles {
-                        Self::tell(handle, &changes);
+                    if !changes.is_empty() {
+                        for handle in &told.handles {
+                            Self::tell(handle, &changes);
+                        }
                     }
                     told.facts = facts;
                 }
@@ -233,12 +285,18 @@ impl ToplevelManagement {
                     .iter()
                     .filter_map(|manager| Self::announce(manager, window, &facts, display))
                     .collect();
+                if facts.parent.is_some() {
+                    reparented.push(window);
+                }
                 self.told.push(Told {
                     window,
                     facts,
                     handles,
                 });
             }
+        }
+        for window in reparented {
+            self.tell_parent(window, |_| true);
         }
     }
 
@@ -298,6 +356,7 @@ mod tests {
             app_id: "term".to_owned(),
             states: ToplevelStates::default(),
             outputs: outputs.to_vec(),
+            parent: None,
         }
     }
 

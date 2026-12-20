@@ -160,6 +160,43 @@ impl WindowCapturer {
         Screenshot::new(width, height, pixels)
     }
 
+    /// Starts capturing the window titled `title`, keeping the session open.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht lists no such window or the connection to vaht fails.
+    pub fn watch(&mut self, title: &str) {
+        self.dispatch_until(|state| state.windows.iter().any(|(_, known)| known == title));
+        let handle = self.queue.handle();
+        let window = self
+            .state
+            .windows
+            .iter()
+            .find(|(_, known)| known == title)
+            .map_or_else(
+                || panic!("vaht lists a window titled {title}"),
+                |(handle, _)| handle.clone(),
+            );
+        let source: ExtImageCaptureSourceV1 = self.sources.create_source(&window, &handle, Ignored);
+        let _session =
+            self.capture
+                .create_session(&source, Options::empty(), &handle, SessionEvents);
+        self.state.size = None;
+        self.dispatch_until(|state| state.size.is_some());
+    }
+
+    /// Waits until the watched session asks for buffers of `size`; returns what it asks.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn wait_for_size(&mut self, size: (u32, u32)) -> Option<(u32, u32)> {
+        dispatch_until(&mut self.queue, &mut self.state, PATIENCE, |state| {
+            state.size == Some(size)
+        });
+        self.state.size
+    }
+
     /// Reads vaht's events until `is_done` holds of what they said.
     fn dispatch_until(&mut self, is_done: impl Fn(&CapturerState) -> bool) {
         assert!(

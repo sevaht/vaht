@@ -19,7 +19,7 @@ use smithay::utils::Transform;
 
 use crate::Compositor;
 use crate::client::ClientState;
-use crate::output_management::{Configuration, ConfigurationState, HeadRequest};
+use crate::output_management::{AdaptiveSync, Configuration, ConfigurationState, HeadRequest};
 
 impl GlobalDispatch<ZwlrOutputManagerV1, ()> for Compositor {
     fn bind(
@@ -205,7 +205,14 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, Arc<Mutex<HeadRequest>>> for Compos
                 transform: WEnum::Value(transform),
             } => asked.transform = Some(Transform::from(transform)),
             Request::SetScale { scale } => asked.scale = Some(scale),
-            // vaht's own `vrr` setting says when refresh varies.
+            Request::SetAdaptiveSync {
+                state: WEnum::Value(state),
+            } => {
+                asked.adaptive_sync = Some(match state {
+                    zwlr_output_head_v1::AdaptiveSyncState::Enabled => AdaptiveSync::Enabled,
+                    zwlr_output_head_v1::AdaptiveSyncState::Disabled | _ => AdaptiveSync::Disabled,
+                });
+            }
             Request::SetTransform { .. } | Request::SetAdaptiveSync { .. } | _ => {}
         }
     }

@@ -8,12 +8,12 @@ use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::wl_registry;
 use smithay_client_toolkit::reexports::client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, event_created_child,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, event_created_child,
 };
 use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::{
     zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1,
     zwlr_output_configuration_v1::{self, ZwlrOutputConfigurationV1},
-    zwlr_output_head_v1::{self, ZwlrOutputHeadV1},
+    zwlr_output_head_v1::{self, AdaptiveSyncState, ZwlrOutputHeadV1},
     zwlr_output_manager_v1::{self, ZwlrOutputManagerV1},
     zwlr_output_mode_v1::{self, ZwlrOutputModeV1},
 };
@@ -31,6 +31,8 @@ pub struct ConfiguredHead {
     pub position: (i32, i32),
     /// Its current mode's size, while on.
     pub size: Option<(i32, i32)>,
+    /// Whether its refresh rate follows what is shown, while on.
+    pub is_adaptive: bool,
 }
 
 /// What vaht said of a configuration.
@@ -51,6 +53,8 @@ pub enum HeadChange {
     At(i32, i32),
     /// Off.
     Off,
+    /// On, its refresh rate following what is shown, or not.
+    Adaptive(bool),
 }
 
 /// A connection arranging vaht's outputs.
@@ -151,6 +155,15 @@ impl OutputConfigurator {
                     configuration
                         .enable_head(head, &handle, ())
                         .set_position(x, y);
+                }
+                (Some(HeadChange::Adaptive(is_adaptive)), _) => {
+                    configuration
+                        .enable_head(head, &handle, ())
+                        .set_adaptive_sync(if is_adaptive {
+                            AdaptiveSyncState::Enabled
+                        } else {
+                            AdaptiveSyncState::Disabled
+                        });
                 }
                 (None, true) => {
                     configuration.enable_head(head, &handle, ());
@@ -268,6 +281,9 @@ impl Dispatch<ZwlrOutputHeadV1, ()> for ConfiguratorState {
                 }
             }
             zwlr_output_head_v1::Event::Position { x, y } => head.position = (x, y),
+            zwlr_output_head_v1::Event::AdaptiveSync { state: told } => {
+                head.is_adaptive = told == WEnum::Value(AdaptiveSyncState::Enabled);
+            }
             zwlr_output_head_v1::Event::Mode { mode } => modes.push((mode, (0, 0))),
             zwlr_output_head_v1::Event::CurrentMode { mode } => {
                 head.size = modes

@@ -61,6 +61,7 @@ impl Compositor {
                     .find(|arrangement| arrangement.connector == output.name());
                 let request = match arrangement {
                     Some(arrangement) => arrangement.is_enabled.then(|| HeadRequest {
+                        adaptive_sync: None,
                         mode: arrangement
                             .mode
                             .map(|mode| (mode.width, mode.height, Some(mode.refresh_millihertz))),
