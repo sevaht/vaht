@@ -36,6 +36,8 @@ pub(crate) struct WindowMatcher {
     workspace: Option<WorkspaceSelector>,
     /// Whether it is minimized.
     minimized: Option<StateSelector>,
+    /// Whether it wants attention it has not had.
+    wants_attention: Option<StateSelector>,
     /// Whether it is on every workspace.
     sticky: Option<StateSelector>,
     /// Whether it is a dialog of another window (Fluxbox's `[transient]`).
@@ -72,6 +74,9 @@ impl WindowMatcher {
             && self
                 .minimized
                 .is_none_or(|selector| selector.matches(state.is_minimized))
+            && self
+                .wants_attention
+                .is_none_or(|selector| selector.matches(state.attention.is_some()))
             && self
                 .sticky
                 .is_none_or(|selector| selector.matches(state.is_sticky))

@@ -99,13 +99,13 @@ pub struct MatcherFields {
     /// The workspace: empty for any, `current` or a number.
     pub workspace: String,
     /// On each of [`MatcherFields::STATES`].
-    pub states: [State; 4],
+    pub states: [State; 5],
 }
 
 impl MatcherFields {
     /// The states a window can be matched on: the file's key, the field's
     /// label, and the state in a few words.
-    pub const STATES: [(&str, &str, &str); 4] = [
+    pub const STATES: [(&str, &str, &str); 5] = [
         ("minimized", "Is minimized", "minimized"),
         ("sticky", "Is sticky", "sticky"),
         ("transient", "Is a dialog", "a dialog of another window"),
@@ -114,6 +114,7 @@ impl MatcherFields {
             "Is off the taskbar",
             "off the taskbar",
         ),
+        ("wants_attention", "Wants attention", "wanting attention"),
     ];
 
     /// The workspace shown, as the file names it.

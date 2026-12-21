@@ -100,7 +100,8 @@ use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::c
     ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1,
     ext_image_copy_capture_session_v1::{self, ExtImageCopyCaptureSessionV1},
 };
-use smithay_client_toolkit::reexports::protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
+use smithay_client_toolkit::reexports::protocols::xdg::toplevel_tag;
+use toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use smithay_client_toolkit::reexports::protocols::xdg::toplevel_icon::v1::client::{
     xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     xdg_toplevel_icon_v1::XdgToplevelIconV1,

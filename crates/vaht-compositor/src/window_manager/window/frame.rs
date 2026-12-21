@@ -109,6 +109,16 @@ impl TitlebarButton {
     }
 }
 
+/// Whether a window wants attention, as its titlebar shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Urgency {
+    /// It wants none.
+    #[default]
+    Calm,
+    /// It asked and has not had it.
+    Wanting,
+}
+
 /// What a window is, as its titlebar buttons show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct WindowLook {
@@ -547,6 +557,7 @@ impl Frame {
                     title: String::new(),
                     icon: None,
                     is_focused: false,
+                    urgency: Urgency::Calm,
                     look: WindowLook::default(),
                     buttons,
                 },
@@ -629,6 +640,13 @@ impl Frame {
         if &self.titlebar.content().buttons != buttons {
             self.titlebar
                 .update(|content| content.buttons.clone_from(buttons));
+        }
+    }
+
+    /// Shows the window as wanting attention or not.
+    pub(crate) fn set_urgency(&mut self, urgency: Urgency) {
+        if self.titlebar.content().urgency != urgency {
+            self.titlebar.update(|content| content.urgency = urgency);
         }
     }
 
@@ -732,6 +750,8 @@ pub(crate) struct Titlebar {
     icon: Option<Icon>,
     /// Whether the window has keyboard focus.
     is_focused: bool,
+    /// Whether it wants attention.
+    urgency: Urgency,
     /// What the window is now, which its buttons show.
     look: WindowLook,
     /// The buttons either side of the title.
@@ -767,6 +787,8 @@ impl PanelContent for Titlebar {
     fn state(&self) -> WidgetState {
         if self.is_focused {
             WidgetState::Focused
+        } else if self.urgency == Urgency::Wanting {
+            WidgetState::Urgent
         } else {
             WidgetState::Unfocused
         }
@@ -1133,6 +1155,7 @@ mod tests {
             title: "a window".to_owned(),
             icon: None,
             is_focused: true,
+            urgency: Urgency::Calm,
             look: WindowLook::default(),
             buttons: TitlebarButtons {
                 left: vec![TitlebarButton::Stick],
@@ -1169,6 +1192,7 @@ mod tests {
             title: String::new(),
             icon: None,
             is_focused: true,
+            urgency: Urgency::Calm,
             look: WindowLook {
                 is_maximized,
                 ..WindowLook::default()

@@ -310,7 +310,7 @@ impl<'de> Visitor<'de> for States<'_> {
                 Ok(Some(state)) => state,
                 Ok(None) => {
                     let reason = format!(
-                        "`{key}` is no state; the states are focused, unfocused and pressed"
+                        "`{key}` is no state; the states are focused, unfocused, urgent and pressed"
                     );
                     return Err(refuse(&mut map, reason));
                 }

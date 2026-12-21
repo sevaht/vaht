@@ -513,6 +513,7 @@ mod tests {
                 "Focused windows",
                 "Unfocused windows",
                 "Menus",
+                "Attention windows",
                 "Sizes",
                 "-",
                 "Reset options to the style's own"

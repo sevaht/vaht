@@ -377,6 +377,8 @@ pub(crate) enum WindowManagerAction {
     Close,
     /// Ends the window's program.
     Kill,
+    /// Brings forward the window that last asked for attention.
+    FocusAttention,
     /// Moves the window above all others.
     Raise,
     /// Moves the window below all others.
@@ -641,7 +643,7 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 78] = [
+pub const ACTION_NAMES: [&str; 79] = [
     "activate-tray-item",
     "activate-window-list-entry",
     "add-window-rule",
@@ -660,6 +662,7 @@ pub const ACTION_NAMES: [&str; 78] = [
     "exec",
     "exit",
     "focus",
+    "focus-attention",
     "focus-direction",
     "focus-or-exec",
     "fullscreen",
@@ -823,6 +826,7 @@ impl WindowManagerAction {
         match name {
             "close" => without_arguments(Self::Close),
             "kill" => without_arguments(Self::Kill),
+            "focus-attention" => without_arguments(Self::FocusAttention),
             "raise" => without_arguments(Self::Raise),
             "lower" => without_arguments(Self::Lower),
             "focus" => without_arguments(Self::Focus),
@@ -944,6 +948,7 @@ impl fmt::Display for WindowManagerAction {
         match self {
             Self::Close => formatter.write_str("close"),
             Self::Kill => formatter.write_str("kill"),
+            Self::FocusAttention => formatter.write_str("focus-attention"),
             Self::Raise => formatter.write_str("raise"),
             Self::Lower => formatter.write_str("lower"),
             Self::Focus => formatter.write_str("focus"),

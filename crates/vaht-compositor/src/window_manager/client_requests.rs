@@ -35,6 +35,10 @@ pub(crate) enum ClientRequest {
     Below,
     /// To stop being kept under them.
     Unbelow,
+    /// To be looked at, without being given the focus.
+    DemandAttention,
+    /// To no longer be looked at.
+    UndemandAttention,
 }
 
 impl WindowManager {
@@ -69,7 +73,9 @@ impl WindowManager {
             | ClientRequest::Above
             | ClientRequest::Unabove
             | ClientRequest::Below
-            | ClientRequest::Unbelow => false,
+            | ClientRequest::Unbelow
+            | ClientRequest::DemandAttention
+            | ClientRequest::UndemandAttention => false,
         };
         if is_refused {
             return false;
@@ -89,6 +95,11 @@ impl WindowManager {
             ClientRequest::Unabove => self.layer_of(window) > Some(StackLayer::Normal),
             ClientRequest::Below => self.layer_of(window) >= Some(StackLayer::Normal),
             ClientRequest::Unbelow => self.layer_of(window) < Some(StackLayer::Normal),
+            // The focused window has the attention it could ask for.
+            ClientRequest::DemandAttention => {
+                target.state().attention.is_none() && self.focused() != Some(window)
+            }
+            ClientRequest::UndemandAttention => target.state().attention.is_some(),
         };
         if applies {
             let window = Some(window);
@@ -110,9 +121,39 @@ impl WindowManager {
                 ClientRequest::Unabove | ClientRequest::Unbelow => {
                     self.set_layer(window, StackLayer::Normal);
                 }
+                ClientRequest::DemandAttention => self.demand_attention(window),
+                ClientRequest::UndemandAttention => {
+                    if let Some(window) = window.and_then(|id| self.window_mut(id)) {
+                        window.attend();
+                    }
+                }
             }
         }
         applies
+    }
+
+    /// Marks `window` as wanting attention.
+    fn demand_attention(&mut self, window: Option<WindowId>) {
+        self.attention_asks += 1;
+        let asked = self.attention_asks;
+        if let Some(window) = window.and_then(|id| self.window_mut(id)) {
+            window.want_attention(asked);
+        }
+    }
+
+    /// Brings forward the window that last asked for attention, if one has.
+    pub(crate) fn focus_attention(&mut self) {
+        if let Some(wanting) = self.latest_wanting_attention() {
+            self.activate(wanting);
+        }
+    }
+
+    /// Returns the window that most recently asked for attention it has not had.
+    pub(crate) fn latest_wanting_attention(&self) -> Option<WindowId> {
+        self.windows_top_down()
+            .filter(|window| window.state().attention.is_some())
+            .max_by_key(|window| window.state().attention)
+            .map(Window::id)
     }
 
     /// Makes `window` fullscreen on the output `connector`, as its client asks.

@@ -464,9 +464,10 @@ fn build(
     let header = format!(
         "# Converted from {} variants ({}) by vaht import fluxbox-style, folded into one style: \
          the\n\
-         # values that differ are variables, and the options below choose them.\n\n",
+         # values that differ are variables, and the options below choose them.\n{}\n",
         variants.len(),
-        folded_names.join(", ")
+        folded_names.join(", "),
+        crate::ATTENTION_NOTE
     );
     let body = document.to_string();
     let body = body

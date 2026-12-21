@@ -553,7 +553,7 @@ A command is written in one of three forms:
 | Area | Actions |
 |---|---|
 | Programs and session | `exec <command line>`, `focus-or-exec <app id> <command line>` (brings the topmost window with that application id forward, as the taskbar does, or runs the command if there is none; the id is compared without regard to case), `reload`, `exit`, `set-environment NAME value`, `set-setting key value`, `unset-setting key`, `save-settings` |
-| Window state | `close`, `kill`, `minimize`, `maximize [horizontal\|vertical]`, `fullscreen`, `shade`, `stick`, `pseudo-transparent` (toggles showing only the wallpaper through the window's clear parts, as the rule of that name does), `blur` (toggles whether what is behind the window is blurred where its program asks, as the rule of that name does; the window menu has it as a checkbox), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>` |
+| Window state | `close`, `kill`, `minimize`, `maximize [horizontal\|vertical]`, `fullscreen`, `shade`, `stick`, `pseudo-transparent` (toggles showing only the wallpaper through the window's clear parts, as the rule of that name does), `blur` (toggles whether what is behind the window is blurred where its program asks, as the rule of that name does; the window menu has it as a checkbox), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>`, `focus-attention` (brings forward the window that last asked for attention) |
 | Window placement | `move <dx> <dy>`, `move-to <x> <y>`, `resize <dw> <dh>`, `resize-to <w> <h>`, `snap-step <direction>`, `tile <cell>`, `send-to-output next\|previous\|<n>`, `arrange <style>` |
 | Grabs | `start-moving`, `start-resizing [nearest-corner\|<corner>]` |
 | Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` (minimizes the windows shown; again, restores those it minimized and the focus, unless a window there has had focus since) |
@@ -598,6 +598,7 @@ list:
   is most often its class in other letters, and vaht keeps only the class.
 - Built so far: `app_id`, `title`, `tag` (the program's name for which of its
   windows it is, xdg-toplevel-tag), `workspace`, `minimized`, `sticky`,
+  `wants_attention`,
   `transient` (whether it is a dialog of another window),
   `hidden_from_window_list` and `not`. The X11 keys, `layer` and `output`
   come with the features they describe.
@@ -1855,7 +1856,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
   says none comes after those that do, by name). The
   default style has its two global checkboxes loose (Text Outlines, checked as
   it is on, and Softer Gradient Shading) and groups the rest by the part of the
-  look they are for (Taskbar, Focused windows, Unfocused windows, Menus) and
+  look they are for (Taskbar, Focused windows, Unfocused windows, Menus, Attention windows) and
   Sizes. The `styles` list opens this list from the style in use, as its
   submenu; the list ends with "Reset options to the style's own".
 - A choice that does not exist, or cannot be read, is noted as a problem
@@ -1884,15 +1885,25 @@ height = "$bar"                    # `$name` inside text is the variable's text
   and every `$name` of the palette's values is renamed the same), and its
   `match_taskbar` choice (any name), empty in the style, is whatever the followed option chose.
   The followed option's default choice (`graphite`) is a choice of the follower
-  too. An option follows one that follows none.
-- **The default style has eighteen options.** Its look is four parts, each
+  too. A follower whose default choice says colors instead of being empty
+  keeps them, whatever the followed option chose (`attention_palette`'s
+  `amber`). An option follows one that follows none.
+- **The default style has twenty-one options.** Its look is five parts, each
   with its own palette, outline and shading: the *taskbar* (the bar, workspace,
   tray and clock; `palette`, default `graphite`), *focused windows* (a
   focused titlebar, title, buttons, border and handles, and the taskbar's
   focused entry; `focused_palette`), *unfocused windows* (the same, and the
-  taskbar's other entries; `unfocused_palette`) and *menus* (`menu_palette`).
-  The last three are `match_taskbar`, the taskbar's unless one is chosen, so one choice
-  colors everything and any part may be another palette. A focused face is the
+  taskbar's other entries; `unfocused_palette`), *menus* (`menu_palette`) and
+  *windows that want attention* (a titlebar, its title and buttons' backgrounds,
+  and the taskbar's entry; `attention_palette`). The first three of those are
+  `match_taskbar`, the taskbar's unless one is chosen, so one choice
+  colors everything and any part may be another palette. The attention part's
+  default is `amber`, a choice of the style's own and so offered only there: no
+  other part's palette, and no change of them, alters it, and any palette may be
+  chosen for it. A style with no `urgent` look of its own (an imported Fluxbox
+  style, one you wrote) takes the built-in style's, and says its own in its
+  `urgent` sections (`[window.titlebar.urgent]`, `[window.label.urgent]`,
+  `[window.button.urgent]`, `[taskbar.window-list.entry.urgent]`). A focused face is the
   palette's `accent`, a gradient; the border of a focused window and of a menu
   is the accent too, and an unfocused window's is its own muted color. Each
   part's `<part>_outline` (`match_global`, `on`, `off`) and `<part>_shading`
@@ -1916,7 +1927,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
   Sans; a font's size may be a number or a sum written as text, `"8 + 2"`, the
   way lengths are.
 - vaht installs the palettes in `/usr/share/vaht/options/palette/`: blue, teal,
-  green, amber, crimson, purple, slate, red, orange, gold, cyan, indigo, pink and
+  green, bronze, crimson, purple, slate, red, orange, cyan, indigo, pink and
   brown set the seven colors, so every part follows (`blue` is the muted frost
   blue of the Nord colors). A choice's table or file may say `group =
   "Blues"` (not a variable): the `style-options` menu and the Global settings window
@@ -2071,7 +2082,7 @@ ask the running vaht and the dialogs use too.
 | `{"request":"version"}` | | `{"reply":"version","version":"0.1.0"}` |
 | `{"request":"diagnostics"}` | | `{"reply":"diagnostics","version":"0.1.0","backend":"drm","is_lid_closed":false,"backlight":"nvidia_0","xwayland_display":":0"}`; what `vaht doctor` asks, with `outputs`: `backend` is `drm`, `winit` or `headless`; `backlight` and `xwayland_display` are `null` without one |
 | `{"request":"run","command":"workspace 2"}` | `command`: as a binding writes it (§4, one action); `window`: an id, the focused window by default | `{"reply":"done"}` |
-| `{"request":"windows"}` | | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"is_minimized":false,"is_shaded":false}]}`, topmost first; `workspace` is `null` for a window on every workspace; `tag` (the program's name for the window) and `is_unresponsive` are there only when set |
+| `{"request":"windows"}` | | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"is_minimized":false,"is_shaded":false}]}`, topmost first; `workspace` is `null` for a window on every workspace; `tag` (the program's name for the window) `is_unresponsive` and `wants_attention` are there only when set |
 | `{"request":"workspaces"}` | | `{"reply":"workspaces","workspaces":[{"number":1,"name":"…","is_current":true}]}` |
 | `{"request":"wallpaper-previews"}` | | `{"reply":"wallpaper-previews","previews":[…]}`: a copy at most 480 pixels wide of each wallpaper vaht has painted for an output there is, each with `wallpaper`, `output_pixels`, `preview_pixels` and `path`: a file of premultiplied RGBA beside the socket, kept until previews are asked for again. A wallpaper not shown since vaht started is not painted and not listed, nor is a centered or tiled one painted at another scale than its output's |
 | `{"request":"style"}` | `style`, `style_options`, `output` | `{"reply":"style","style":"default","colors":{…},"elements":{…}}`: a style with every option applied. `colors` are those vaht's windows take from it (`background`, `text`, `body_text`, `weak_text`, `accent`, `on_accent`, `link`, `is_dark`); `elements` is each element's look when focused, keyed as a style file writes it, with what differs in another state under that state's name. Without `style`, the style in use: every output's, or `output`'s. `vaht style show [<name>] [--option <name>=<choice>] [--output <connector>]` |

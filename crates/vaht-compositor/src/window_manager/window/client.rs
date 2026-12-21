@@ -135,6 +135,8 @@ pub(crate) struct WindowStanding {
     pub(crate) is_shaded: bool,
     /// Whether it shows on every workspace.
     pub(crate) is_sticky: bool,
+    /// Whether it wants attention it has not had.
+    pub(crate) wants_attention: bool,
     /// The stacking layer it is in.
     pub(crate) layer: StackLayer,
 }

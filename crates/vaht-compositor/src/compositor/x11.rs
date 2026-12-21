@@ -316,6 +316,29 @@ impl Compositor {
         }
     }
 
+    /// Marks the X11 window `surface` as wanting attention, or not, as its urgency
+    /// hint says.
+    pub(crate) fn follow_urgency_hint(&mut self, surface: &X11Surface) {
+        let is_urgent = surface.hints().is_some_and(|hints| hints.urgent);
+        let Some(window) = self.toplevels.window_of_x11(surface) else {
+            return;
+        };
+        let Some(toplevel) = self.toplevels.get_mut(window) else {
+            return;
+        };
+        // Only a change counts, so clearing a hint never set takes off no
+        // mark made some other way.
+        if toplevel.take_urgency(is_urgent) {
+            let request = if is_urgent {
+                ClientRequest::DemandAttention
+            } else {
+                ClientRequest::UndemandAttention
+            };
+            self.window_manager.honor(window, request);
+            self.settle();
+        }
+    }
+
     /// Follows the X11 window `surface`'s title, class or decorations hint
     /// changing.
     pub(crate) fn x11_properties_changed(&mut self, surface: &X11Surface) {
@@ -508,8 +531,11 @@ impl Compositor {
             .map_or(FocusStealing::Default, Window::focus_stealing);
         if policy.honors(is_asked_for) {
             self.window_manager.activate(window);
-            self.settle();
+        } else {
+            self.window_manager
+                .honor(window, ClientRequest::DemandAttention);
         }
+        self.settle();
     }
 
     /// Tells Xwayland how the X11 windows are stacked, topmost first.

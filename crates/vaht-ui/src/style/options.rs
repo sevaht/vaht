@@ -481,7 +481,11 @@ fn choices_of(
 }
 
 /// Returns the variables of an option's default choice `base`, and the ones
-/// that choice has when the option follows another: that one's choice, copied.
+/// that choice has when the option follows another.
+///
+/// A follower's default that is an empty table is a copy of what the followed
+/// option chose; one that says colors keeps them, whatever the followed
+/// option chose.
 fn defaults_of(base: &toml::Table, follow: Option<&Follow>) -> (toml::Table, toml::Table) {
     let Some(follow) = follow else {
         let base = variables_of(base);
@@ -489,10 +493,13 @@ fn defaults_of(base: &toml::Table, follow: Option<&Follow>) -> (toml::Table, tom
     };
     let mut at_default = prefixed(&follow.vocabulary, &follow.prefix, &follow.vocabulary);
     let vocabulary = at_default.clone();
-    layer(
-        &mut at_default,
-        &prefixed(&follow.chosen, &follow.prefix, &follow.vocabulary),
-    );
+    let own = prefixed(&variables_of(base), &follow.prefix, &follow.vocabulary);
+    let layered = if own.is_empty() {
+        prefixed(&follow.chosen, &follow.prefix, &follow.vocabulary)
+    } else {
+        own
+    };
+    layer(&mut at_default, &layered);
     (vocabulary, at_default)
 }
 
@@ -990,6 +997,23 @@ follows = "palette"
         assert_eq!(value(&resolved, "fc_accent"), "navy");
         let plain = pick(FOLLOWING, &[], &following_library()).expect("ok");
         assert_eq!(value(&plain, "fc_light"), "grey55");
+    }
+
+    #[test]
+    fn a_follower_whose_default_says_colors_keeps_them_whatever_it_follows() {
+        let fixed = format!(
+            "{FOLLOWING}[options.alert]\ndefault = \"red\"\nlibrary = \"palette\"\n\
+             prefix = \"al_\"\nfollows = \"palette\"\n[options.alert.red]\nlight = \"red\"\n"
+        );
+        let plain = pick(&fixed, &[], &following_library()).expect("ok");
+        assert_eq!(value(&plain, "al_light"), "red");
+        assert_eq!(value(&plain, "al_accent"), "red", "made of its own colors");
+        let followed = pick(&fixed, &[("palette", "blue")], &following_library()).expect("ok");
+        assert_eq!(value(&followed, "al_light"), "red");
+        assert_eq!(value(&followed, "al_accent"), "red");
+        assert_eq!(value(&followed, "fc_light"), "blue");
+        let chosen = pick(&fixed, &[("alert", "blue")], &following_library()).expect("ok");
+        assert_eq!(value(&chosen, "al_light"), "blue");
     }
 
     #[test]

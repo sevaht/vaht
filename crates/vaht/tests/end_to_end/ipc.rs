@@ -570,6 +570,9 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
             "menu_palette",
             "menu_outline",
             "menu_shading",
+            "attention_palette",
+            "attention_outline",
+            "attention_shading",
             "taskbar_size",
             "titlebar_size",
             "menu_size"

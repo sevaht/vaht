@@ -208,7 +208,7 @@ impl Sources {
         reason = "one table of every element's resources"
     )]
     fn of(element: StyleElement, state: WidgetState) -> Self {
-        use WidgetState::{Disabled, Focused, Hovered, Pressed, Unfocused};
+        use WidgetState::{Disabled, Focused, Hovered, Pressed, Unfocused, Urgent};
         if matches!(
             element,
             StyleElement::MenuTitle | StyleElement::MenuFrame | StyleElement::MenuItem
@@ -220,11 +220,13 @@ impl Sources {
         let state = match state {
             Hovered | Disabled => Focused,
             Focused | Unfocused | Pressed => state,
+            // Fluxbox has no look for it; no style is written for it.
+            Urgent => Unfocused,
         };
         let window = |focus: &'static [&'static str], unfocus: &'static [&'static str]| match state
         {
             Focused | Pressed | Hovered | Disabled => focus,
-            Unfocused => unfocus,
+            Unfocused | Urgent => unfocus,
         };
         match element {
             StyleElement::Titlebar => {
@@ -262,13 +264,13 @@ impl Sources {
             StyleElement::Button => Self {
                 texture: match state {
                     Focused | Hovered | Disabled => &["window.button.focus"],
-                    Unfocused => &["window.button.unfocus"],
+                    Unfocused | Urgent => &["window.button.unfocus"],
                     Pressed => &["window.button.pressed"],
                 },
                 parent: Some(StyleElement::Titlebar),
                 glyph_color: Some(match state {
                     Focused | Hovered | Disabled => &["window.button.focus.picColor"],
-                    Unfocused => &["window.button.unfocus.picColor"],
+                    Unfocused | Urgent => &["window.button.unfocus.picColor"],
                     Pressed => &[
                         "window.button.pressed.picColor",
                         "window.button.focus.picColor",
@@ -288,7 +290,7 @@ impl Sources {
             StyleElement::TaskbarButton => Self {
                 texture: match state {
                     Pressed => &["toolbar.button.pressed"],
-                    Focused | Unfocused | Hovered | Disabled => {
+                    Focused | Unfocused | Urgent | Hovered | Disabled => {
                         &["toolbar.button", "toolbar.clock"]
                     }
                 },
@@ -301,7 +303,7 @@ impl Sources {
                         "toolbar.clock.textColor",
                         "toolbar.textColor",
                     ],
-                    Focused | Unfocused | Hovered | Disabled => &[
+                    Focused | Unfocused | Urgent | Hovered | Disabled => &[
                         "toolbar.button.picColor",
                         "toolbar.clock.picColor",
                         "toolbar.clock.textColor",
@@ -318,7 +320,7 @@ impl Sources {
             StyleElement::TaskbarTextButton => Self {
                 texture: match state {
                     Pressed => &["toolbar.button.pressed"],
-                    Focused | Unfocused | Hovered | Disabled => {
+                    Focused | Unfocused | Urgent | Hovered | Disabled => {
                         &["toolbar.button", "toolbar.clock"]
                     }
                 },
@@ -366,7 +368,7 @@ impl Sources {
                     Focused | Pressed | Hovered | Disabled => {
                         &["toolbar.iconbar.focused", "toolbar.windowLabel"]
                     }
-                    Unfocused => &["toolbar.iconbar.unfocused", "toolbar.windowLabel"],
+                    Unfocused | Urgent => &["toolbar.iconbar.unfocused", "toolbar.windowLabel"],
                 },
                 parent: Some(StyleElement::Taskbar),
                 font: Some(match state {
@@ -375,7 +377,7 @@ impl Sources {
                         "window.font",
                         "toolbar.font",
                     ],
-                    Unfocused => &[
+                    Unfocused | Urgent => &[
                         "toolbar.iconbar.unfocused.font",
                         "window.font",
                         "toolbar.font",
@@ -387,7 +389,7 @@ impl Sources {
                         "toolbar.windowLabel.textColor",
                         "toolbar.textColor",
                     ],
-                    Unfocused => &[
+                    Unfocused | Urgent => &[
                         "toolbar.iconbar.unfocused.textColor",
                         "toolbar.windowLabel.textColor",
                         "toolbar.textColor",
@@ -399,7 +401,7 @@ impl Sources {
                         "toolbar.iconbar.justify",
                         "window.justify",
                     ],
-                    Unfocused => &[
+                    Unfocused | Urgent => &[
                         "toolbar.iconbar.unfocused.justify",
                         "toolbar.iconbar.justify",
                         "window.justify",
@@ -596,7 +598,10 @@ impl StyleFile {
         elements
             .sort_by_key(|element| Sources::of(*element, WidgetState::Focused).parent.is_some());
         for element in elements {
-            for state in <WidgetState as strum::IntoEnumIterator>::iter() {
+            // What Fluxbox has no look for keeps vaht's own.
+            for state in <WidgetState as strum::IntoEnumIterator>::iter()
+                .filter(|state| *state != WidgetState::Urgent)
+            {
                 let sources = Sources::of(element, state);
                 if element == StyleElement::Tooltip {
                     // The same in every state, read (and noted) once.
@@ -1245,7 +1250,7 @@ impl StyleFile {
         ];
         let suffix = match state {
             WidgetState::Focused => "pixmap",
-            WidgetState::Unfocused => "unfocus.pixmap",
+            WidgetState::Unfocused | WidgetState::Urgent => "unfocus.pixmap",
             WidgetState::Pressed => "pressed.pixmap",
             WidgetState::Hovered | WidgetState::Disabled => return,
         };
@@ -1269,7 +1274,10 @@ impl StyleFile {
         let prefix = match state {
             WidgetState::Focused => "menu",
             WidgetState::Hovered => "menu.hilite",
-            WidgetState::Unfocused | WidgetState::Pressed | WidgetState::Disabled => return,
+            WidgetState::Unfocused
+            | WidgetState::Urgent
+            | WidgetState::Pressed
+            | WidgetState::Disabled => return,
         };
         let mut images = InlineTable::new();
         for (resource, glyph) in [("submenu", "submenu"), ("selected", "check")] {

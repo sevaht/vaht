@@ -280,7 +280,7 @@ mod tests {
             .expect("the default palette");
         let shipped = shipped("palette");
         assert!(
-            shipped.len() >= 14,
+            shipped.len() >= 13,
             "the shipped palettes: {}",
             shipped.len()
         );
@@ -336,9 +336,9 @@ mod tests {
     fn every_other_choice_of_the_default_style_loads_and_looks_different() {
         let default = load(&[]);
         for (option, choice) in [
-            ("focused_palette", "amber"),
-            ("unfocused_palette", "amber"),
-            ("menu_palette", "amber"),
+            ("focused_palette", "bronze"),
+            ("unfocused_palette", "bronze"),
+            ("menu_palette", "bronze"),
             ("shading", "soft"),
             ("focused_shading", "soft"),
             ("unfocused_shading", "soft"),
@@ -468,13 +468,82 @@ mod tests {
     }
 
     #[test]
+    fn a_window_wanting_attention_is_amber_whatever_the_other_palettes_are() {
+        let urgent = |style: &Style, element| {
+            style
+                .element_style(element, WidgetState::Urgent)
+                .texture
+                .fill
+                .clone()
+        };
+        let elements = [StyleElement::Titlebar, StyleElement::WindowListEntry];
+        let default = load(&[]);
+        assert_eq!(default.option_problems(), Vec::<String>::new());
+        let blue = load(&[("palette", "blue"), ("focused_palette", "red")]);
+        let own = load(&[("attention_palette", "blue")]);
+        for element in elements {
+            let amber = urgent(&default, element);
+            assert!(matches!(amber, Fill::Gradient { .. }), "{element:?}");
+            assert_ne!(
+                amber,
+                default
+                    .element_style(element, WidgetState::Unfocused)
+                    .texture
+                    .fill
+            );
+            assert_eq!(amber, urgent(&blue, element), "not what the others follow");
+            assert_ne!(
+                amber,
+                urgent(&own, element),
+                "another palette can be chosen"
+            );
+        }
+        // The buttons are the titlebar's color, and their pictures its text.
+        assert_eq!(
+            default
+                .element_style(StyleElement::Button, WidgetState::Urgent)
+                .glyph_color,
+            default
+                .element_style(StyleElement::Label, WidgetState::Urgent)
+                .text
+                .color
+        );
+    }
+
+    #[test]
+    fn the_amber_choice_is_only_the_attention_parts_and_gold_is_gone() {
+        for option in [
+            "palette",
+            "focused_palette",
+            "unfocused_palette",
+            "menu_palette",
+        ] {
+            let style = load(&[(option, "amber")]);
+            assert!(
+                style
+                    .option_problems()
+                    .iter()
+                    .any(|problem| problem.contains("no choice")),
+                "{option}"
+            );
+        }
+        for gone in ["gold", "amber"] {
+            assert!(
+                shipped("palette").iter().all(|(name, _)| name != gone),
+                "{gone}"
+            );
+        }
+        assert!(shipped("palette").iter().any(|(name, _)| name == "bronze"));
+    }
+
+    #[test]
     fn each_part_has_its_own_palette_outline_and_shading() {
         let element = |style: &Style, element, state| style.element_style(element, state).clone();
         let fill = |style: &Style, which, state| element(style, which, state).texture.fill;
         let default = load(&[]);
         let mixed = load(&[
             ("palette", "purple"),
-            ("focused_palette", "amber"),
+            ("focused_palette", "bronze"),
             ("unfocused_palette", "graphite"),
             ("menu_palette", "blue"),
         ]);
@@ -485,7 +554,7 @@ mod tests {
         assert_ne!(titlebar(&mixed), titlebar(&purple_only));
         assert_eq!(
             titlebar(&mixed),
-            titlebar(&load(&[("focused_palette", "amber")]))
+            titlebar(&load(&[("focused_palette", "bronze")]))
         );
         assert_eq!(
             fill(&mixed, StyleElement::Titlebar, WidgetState::Unfocused),
@@ -594,13 +663,13 @@ mod tests {
             element(&style, StyleElement::MenuItem, WidgetState::Hovered)
         };
         assert_ne!(
-            selected("amber").text.color,
+            selected("bronze").text.color,
             selected("purple").text.color,
             "each palette has its own"
         );
         assert_eq!(
-            selected("amber").glyph_color,
-            selected("amber").text.color,
+            selected("bronze").glyph_color,
+            selected("bronze").text.color,
             "its marks are its text's color"
         );
     }
@@ -657,7 +726,7 @@ mod tests {
                 Fill::Solid(_) | Fill::Image { .. } | Fill::Parent => panic!("a gradient"),
             }
         };
-        for palette in ["blue", "cyan", "amber", "graphite"] {
+        for palette in ["blue", "cyan", "bronze", "graphite"] {
             let (deep, soft) = (fade(palette, "deep"), fade(palette, "soft"));
             assert!(
                 luminance(soft) > luminance(deep) * 2.0,

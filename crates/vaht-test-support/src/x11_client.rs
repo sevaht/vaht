@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use x11rb::connection::Connection as _;
+use x11rb::properties::WmHints;
 use x11rb::protocol::Event;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
@@ -148,6 +149,35 @@ impl X11Client {
     /// Panics if the X server refuses a request.
     pub fn open_window_of_type(&mut self, size: (u16, u16), color: [u8; 3], kind: &str) -> Window {
         self.open_window_hinting(size, color, "_NET_WM_WINDOW_TYPE", kind)
+    }
+
+    /// Sets the urgency hint of `window` (`WM_HINTS`), as a program that
+    /// wants attention does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses the request.
+    pub fn raise_urgency_hint(&mut self, window: Window) {
+        self.write_hints(window, true);
+    }
+
+    /// Takes the urgency hint of `window` away.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server refuses the request.
+    pub fn drop_urgency_hint(&mut self, window: Window) {
+        self.write_hints(window, false);
+    }
+
+    /// Writes `window`'s `WM_HINTS`, urgent or not.
+    fn write_hints(&mut self, window: Window, is_urgent: bool) {
+        let mut hints = WmHints::new();
+        hints.urgent = is_urgent;
+        hints
+            .set(&self.connection, window)
+            .expect("the request is sent");
+        self.connection.flush().expect("the request is sent");
     }
 
     /// Opens a window of the process `pid` that takes part in `_NET_WM_PING`

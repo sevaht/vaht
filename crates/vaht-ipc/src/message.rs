@@ -727,6 +727,9 @@ pub struct WindowDescription {
     /// Whether its program has stopped answering.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_unresponsive: bool,
+    /// Whether it wants attention it has not had.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wants_attention: bool,
     /// The id of the window it is a dialog of, if any.
     #[serde(default)]
     pub parent: Option<u64>,

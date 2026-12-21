@@ -25,7 +25,7 @@
 # line of it, its ascent and descent): "1.5em", or "1lh + 2 + 6", the rule
 # Fluxbox sizes a titlebar by, which a style can change.
 # States:
-# focused, unfocused, pressed, hovered (a menu's highlighted item; also a
+# focused, unfocused, urgent (unfocused and wanting attention), pressed, hovered (a menu's highlighted item; also a
 # window button under the pointer, if [window.button.hovered] says how) and
 # disabled (a menu item that does nothing).
 
@@ -35,7 +35,7 @@
 # `fc_accent` anew changes everything made of it. Each option's `default` is
 # written here, so this file works alone. Choose with `style_options` in
 # settings.toml:
-# style_options = { palette = "blue", focused_palette = "amber", shading = "soft" }.
+# style_options = { palette = "blue", focused_palette = "bronze", shading = "soft" }.
 #
 # The look is made of four parts, each its own palette, outline and shading:
 #   the taskbar          its bar, the workspace name and arrows, the tray and the
@@ -47,6 +47,7 @@
 #                        entries (`unfocused_palette`);
 #   menus                a menu's title, border, body, items and marks
 #                        (`menu_palette`).
+# A fifth part, windows that want attention, has its own palette (`attention_palette`).
 # The other three palettes are `match_taskbar` (the taskbar's) unless chosen, so one
 # choice colors everything, and any of them may be another palette: graphite's
 # grays with only the focused windows in color, say. A palette is a file in
@@ -103,11 +104,13 @@ g_tb_outline = { halo = "$halo" }
 g_fc_outline = { halo = "$fc_halo" }
 g_uf_outline = { halo = "$uf_halo" }
 g_mn_outline = { halo = "$mn_halo" }
+g_at_outline = { halo = "$at_halo" }
 [options.outline.off]
 g_tb_outline = "none"
 g_fc_outline = "none"
 g_uf_outline = "none"
 g_mn_outline = "none"
+g_at_outline = "none"
 
 # How dark gradients fade, for every part that does not say: `deep` fades to the
 # palette's `dark`, near black; `soft` to its `dark_soft`, a muted one.
@@ -123,6 +126,7 @@ g_fc_fade = "$fc_dark"
 g_uf_dark = "$uf_dark"
 g_uf_mid = "$uf_mid"
 g_mn_fade = "$mn_dark"
+g_at_fade = "$at_dark"
 [options.shading.soft]
 g_tb_dark = "$dark_soft"
 g_tb_mid = "$mid_soft"
@@ -130,6 +134,7 @@ g_fc_fade = "$fc_dark_soft"
 g_uf_dark = "$uf_dark_soft"
 g_uf_mid = "$uf_mid_soft"
 g_mn_fade = "$mn_dark_soft"
+g_at_fade = "$at_dark_soft"
 
 [options.taskbar_outline]
 label = "Text outline"
@@ -268,6 +273,57 @@ mn_fade = "$mn_dark"
 [options.menu_shading.soft]
 mn_fade = "$mn_dark_soft"
 
+# A window that wants attention (a program asked for it, and it has not had it)
+# has a part of its own: the titlebar, the title, the buttons' backgrounds and
+# the taskbar's entry. Its palette does not follow the taskbar's: the default,
+# `amber`, is the style's own choice, offered only here, so choosing another
+# palette for the taskbar changes nothing of it. Any other palette may be chosen
+# for it, and a style of yours may say how it looks in its `urgent` sections.
+[options.attention_palette]
+label = "Palette"
+order = 45
+group = "Attention windows"
+default = "amber"
+library = "palette"
+prefix = "at_"
+follows = "palette"
+[options.attention_palette.amber]
+dark = "#5a3c00"
+mid = "#7a5410"
+dark_soft = "#5e4a22"
+mid_soft = "#6e5a30"
+light = "#e8a838"
+press_dark = "#6b4a0c"
+press_light = "#c98e24"
+menu = "#2a1f0a"
+select_bg = "#e8a83840"
+select_text = "#f0cf94"
+
+[options.attention_outline]
+label = "Text outline"
+order = 46
+group = "Attention windows"
+default = "match_global"
+[options.attention_outline.match_global]
+at_outline = "$g_at_outline"
+[options.attention_outline.on]
+at_outline = { halo = "$at_halo" }
+[options.attention_outline.off]
+at_outline = "none"
+
+[options.attention_shading]
+label = "Gradient shading"
+order = 47
+group = "Attention windows"
+default = "match_global"
+[options.attention_shading.match_global]
+at_fade = "$g_at_fade"
+at_face = { gradient = "vertical", from = "$at_accent", to = "$at_fade" }
+[options.attention_shading.deep]
+at_fade = "$at_dark"
+[options.attention_shading.soft]
+at_fade = "$at_dark_soft"
+
 # The heights and font sizes of a window's titlebar, the taskbar and a menu,
 # each its own option.
 [options.titlebar_size]
@@ -339,6 +395,9 @@ height = "$titlebar_height"
 [window.titlebar.unfocused]
 texture = "$uf_face"
 
+[window.titlebar.urgent]
+texture = "$at_face"
+
 [window.label]
 texture = "parent"
 text_color = "$fc_on_accent"
@@ -348,6 +407,10 @@ padding = [0, 4, 0, 4]
 [window.label.unfocused]
 text_color = "$uf_dim"
 text_effect = "$uf_outline"
+
+[window.label.urgent]
+text_color = "$at_on_accent"
+text_effect = "$at_outline"
 
 [window.button]
 texture = "parent"
@@ -361,6 +424,9 @@ padding = "$button_pad"
 
 [window.button.unfocused]
 glyph_color = "$uf_dim"
+
+[window.button.urgent]
+glyph_color = "$at_on_accent"
 
 [window.button.pressed]
 texture = "$tb_pressed"
@@ -428,6 +494,11 @@ padding = [0, 5, 0, 5]
 texture = "$uf_face"
 text_color = "$uf_dim"
 text_effect = "$uf_outline"
+
+[taskbar.window-list.entry.urgent]
+texture = "$at_face"
+text_color = "$at_on_accent"
+text_effect = "$at_outline"
 
 [menu.title]
 texture = "$mn_face"

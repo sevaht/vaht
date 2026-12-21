@@ -37,7 +37,7 @@ pub(crate) use client::{
 pub(crate) use edge_snap::EdgeSnap;
 pub(crate) use exemptions::{Exemption, Exemptions};
 pub(crate) use frame::{
-    Frame, FrameGeometry, FramePart, FrameShape, GripSide, OuterLines, TitlebarButton,
+    Frame, FrameGeometry, FramePart, FrameShape, GripSide, OuterLines, TitlebarButton, Urgency,
 };
 pub(crate) use placement::{
     Area, Axes, Direction, FrameLook, OutputArea, Placement, SnapStep, TileCell,
@@ -104,6 +104,9 @@ pub(crate) struct WindowState {
     pub(crate) is_sticky: bool,
     /// Rolled up into its titlebar.
     pub(crate) is_shaded: bool,
+    /// When it asked for attention it has not had, as a count of the asks;
+    /// none when it wants none.
+    pub(crate) attention: Option<u64>,
 }
 
 /// Whether vaht frames a window, as `toggle-frame` leaves it.
@@ -658,6 +661,7 @@ impl Window {
         let standing = WindowStanding {
             is_shaded: self.state.is_shaded,
             is_sticky: self.state.is_sticky,
+            wants_attention: self.state.attention.is_some(),
             layer,
         };
         let edges = if self.placement.is_fullscreen() {
@@ -792,6 +796,18 @@ impl Window {
         });
         self.placement = placement;
         self.request_size(content.size);
+    }
+
+    /// Marks it as wanting attention, as of the ask numbered `asked`.
+    pub(crate) fn want_attention(&mut self, asked: u64) {
+        self.state.attention = Some(asked);
+        self.frame.set_urgency(Urgency::Wanting);
+    }
+
+    /// Takes the mark off: it has had attention, or no longer wants it.
+    pub(crate) fn attend(&mut self) {
+        self.state.attention = None;
+        self.frame.set_urgency(Urgency::Calm);
     }
 
     /// Minimizes the window, or restores it.

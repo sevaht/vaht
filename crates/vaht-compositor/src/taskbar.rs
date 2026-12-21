@@ -777,6 +777,7 @@ impl TaskbarContent {
                     title: window.shown_title().into_owned(),
                     is_focused: manager.focused() == Some(window.id()),
                     is_minimized: window.state().is_minimized,
+                    wants_attention: window.state().attention.is_some(),
                     icon: shows_icons
                         .then(|| window.icon_in(store, icon_size))
                         .flatten(),
@@ -1062,6 +1063,8 @@ struct WindowListEntry {
     /// Whether it is minimized: its title is then shown in parentheses, as
     /// Fluxbox shows it, and its icon faded.
     is_minimized: bool,
+    /// Whether it wants attention.
+    wants_attention: bool,
     /// Its icon, if it shows one.
     icon: Option<Icon>,
 }
@@ -1082,6 +1085,8 @@ impl WindowListEntry {
         let title = self.shown_title();
         let state = if self.is_focused {
             WidgetState::Focused
+        } else if self.wants_attention {
+            WidgetState::Urgent
         } else {
             WidgetState::Unfocused
         };
@@ -1240,6 +1245,7 @@ mod tests {
                     title: format!("window {window}"),
                     is_focused: false,
                     is_minimized: false,
+                    wants_attention: false,
                     icon: None,
                 })
                 .collect(),
@@ -1330,6 +1336,7 @@ mod tests {
             title: "kitty".to_owned(),
             is_focused: false,
             is_minimized: true,
+            wants_attention: false,
             icon: None,
         };
         let widget = entry.widget(128);

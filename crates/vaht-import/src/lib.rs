@@ -31,6 +31,14 @@ mod settings;
 mod style;
 mod wallpaper;
 
+/// What a converted style says of a window that wants attention, which Fluxbox
+/// styles have no look for.
+pub(crate) const ATTENTION_NOTE: &str = "\
+# A window that wants attention looks as vaht's own style shows it; the
+# `urgent` sections ([window.titlebar.urgent], [window.label.urgent],
+# [window.button.urgent], [taskbar.window-list.entry.urgent]) change that.
+";
+
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -559,7 +567,7 @@ pub fn convert_style(path: &Path) -> Result<ConvertedStyle, ImportError> {
         source: path.to_path_buf(),
         name: style_name(&file),
         text: format!(
-            "# Converted from {} by vaht import fluxbox-style.\n\n{converted}",
+            "# Converted from {} by vaht import fluxbox-style.\n{ATTENTION_NOTE}\n{converted}",
             path.display()
         ),
         images,

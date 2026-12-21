@@ -22,6 +22,7 @@ mod values;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::LazyLock;
 
 use crate::color::Color;
 use crate::corner::{CornerRadii, CornerSet};
@@ -145,6 +146,8 @@ pub enum WidgetState {
     Focused,
     /// Part of an unfocused window.
     Unfocused,
+    /// Part of an unfocused window that wants attention.
+    Urgent,
     /// Held down by the pointer.
     Pressed,
     /// Under the pointer, or chosen with the keyboard: a menu's highlighted
@@ -161,6 +164,7 @@ impl WidgetState {
         match self {
             Self::Focused => "focused",
             Self::Unfocused => "unfocused",
+            Self::Urgent => "urgent",
             Self::Pressed => "pressed",
             Self::Hovered => "hovered",
             Self::Disabled => "disabled",
@@ -616,15 +620,7 @@ impl Style {
         let mut styles = HashMap::new();
         for element in <StyleElement as strum::IntoEnumIterator>::iter() {
             for state in <WidgetState as strum::IntoEnumIterator>::iter() {
-                let patches: Vec<&ElementStylePatch> = [
-                    Some(&layers.default),
-                    layers.by_state.get(&state),
-                    layers.by_element.get(&element),
-                    layers.by_element_state.get(&(element, state)),
-                ]
-                .into_iter()
-                .flatten()
-                .collect();
+                let patches = Self::cascade(layers, element, state);
                 // An em and a line are the size and the height of the
                 // element's font, which the last layer to set one decides, so
                 // the font is found before the lengths that may be in terms
@@ -669,6 +665,52 @@ impl Style {
             hovered,
             options: layers.options.clone(),
             option_problems: layers.problems.clone(),
+        }
+    }
+
+    /// Returns the patches of `layers` that make `element` in `state`, in order.
+    ///
+    /// A window wanting attention looks as an unfocused one does, under the
+    /// attention colors, so that a style that says nothing of it still shows it.
+    fn cascade(
+        layers: &StyleLayers,
+        element: StyleElement,
+        state: WidgetState,
+    ) -> Vec<&ElementStylePatch> {
+        // The built-in style's own look, which a style with none of its own
+        // takes.
+        static ATTENTION: LazyLock<StyleLayers> = LazyLock::new(|| {
+            StyleLayers::from_toml(Style::BUILT_IN).expect("the built-in style is valid (tested)")
+        });
+        let of_state = |state| {
+            [
+                layers.by_state.get(&state),
+                layers.by_element_state.get(&(element, state)),
+            ]
+        };
+        let by_element = layers.by_element.get(&element);
+        if state == WidgetState::Urgent {
+            let [all_unfocused, unfocused] = of_state(WidgetState::Unfocused);
+            let [all_urgent, urgent] = of_state(state);
+            let attention = ATTENTION.by_element_state.get(&(element, state));
+            [
+                Some(&layers.default),
+                all_unfocused,
+                by_element,
+                unfocused,
+                attention,
+                all_urgent,
+                urgent,
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
+        } else {
+            let [all, own] = of_state(state);
+            [Some(&layers.default), all, by_element, own]
+                .into_iter()
+                .flatten()
+                .collect()
         }
     }
 
@@ -804,6 +846,18 @@ impl Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_style_that_says_nothing_of_attention_still_shows_it() {
+        let style = Style::resolve(&StyleLayers::from_toml("").expect("an empty style"));
+        for element in [StyleElement::Label, StyleElement::WindowListEntry] {
+            assert_ne!(
+                style.element_style(element, WidgetState::Urgent),
+                style.element_style(element, WidgetState::Unfocused),
+                "{element:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_style_lists_each_typeface_it_draws_in_once() {

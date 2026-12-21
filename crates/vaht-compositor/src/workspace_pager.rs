@@ -30,6 +30,8 @@ pub(crate) struct WorkspaceFacts {
     pub(crate) is_active: bool,
     /// Whether it is the last, the only one that can be removed.
     pub(crate) is_last: bool,
+    /// Whether a window on it wants attention.
+    pub(crate) is_urgent: bool,
 }
 
 impl WorkspaceFacts {
@@ -45,11 +47,10 @@ impl WorkspaceFacts {
 
     /// Returns its state.
     fn state(&self) -> ext_workspace_handle_v1::State {
-        if self.is_active {
-            ext_workspace_handle_v1::State::Active
-        } else {
-            ext_workspace_handle_v1::State::empty()
-        }
+        let mut state = ext_workspace_handle_v1::State::empty();
+        state.set(ext_workspace_handle_v1::State::Active, self.is_active);
+        state.set(ext_workspace_handle_v1::State::Urgent, self.is_urgent);
+        state
     }
 }
 
@@ -285,6 +286,7 @@ mod tests {
             name: String::new(),
             is_active,
             is_last,
+            is_urgent: false,
         };
         assert_eq!(
             facts(false, false).capabilities(),
@@ -297,5 +299,10 @@ mod tests {
         );
         assert_eq!(facts(true, false).state(), State::Active);
         assert_eq!(facts(false, false).state(), State::empty());
+        let urgent = WorkspaceFacts {
+            is_urgent: true,
+            ..facts(false, false)
+        };
+        assert_eq!(urgent.state(), State::Urgent);
     }
 }

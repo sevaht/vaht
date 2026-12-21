@@ -623,6 +623,7 @@ impl Compositor {
                     is_minimized: state.is_minimized,
                     is_shaded: state.is_shaded,
                     is_unresponsive: window.is_unresponsive(),
+                    wants_attention: state.attention.is_some(),
                     parent: window.parent().map(WindowId::get),
                 }
             })

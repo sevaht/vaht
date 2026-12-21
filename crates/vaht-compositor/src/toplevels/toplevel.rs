@@ -77,6 +77,8 @@ pub(crate) struct Toplevel {
     /// Where the window it took the place of was, if it took one's: it is
     /// first placed there, not by the pointer.
     placement_hint: Option<Point<i32, Logical>>,
+    /// Whether its X11 urgency hint was set when last read.
+    was_urgent: bool,
 }
 
 /// The part of a Wayland window's surface tree that shows: its window
@@ -101,6 +103,7 @@ impl Toplevel {
             confirmed_origin: None,
             visible: std::cell::RefCell::default(),
             placement_hint: None,
+            was_urgent: false,
         }
     }
 
@@ -113,6 +116,7 @@ impl Toplevel {
             confirmed_origin: None,
             visible: std::cell::RefCell::default(),
             placement_hint: None,
+            was_urgent: false,
         }
     }
 
@@ -623,6 +627,7 @@ impl Toplevel {
             surface.set_hidden(requested.visibility == Visibility::Minimized),
             surface.set_shaded(standing.is_shaded),
             surface.set_sticky(standing.is_sticky),
+            surface.set_demands_attention(standing.wants_attention),
             surface.set_above(standing.layer > StackLayer::Normal),
             surface.set_below(standing.layer < StackLayer::Normal),
         ];
@@ -669,6 +674,11 @@ impl Toplevel {
     /// Returns whether this is a window of `client`.
     pub(crate) fn is_of(&self, client: &ShellClient) -> bool {
         self.xdg().is_some_and(|xdg| xdg.client() == *client)
+    }
+
+    /// Notes whether its X11 urgency hint is set; returns whether that changed.
+    pub(crate) fn take_urgency(&mut self, is_urgent: bool) -> bool {
+        std::mem::replace(&mut self.was_urgent, is_urgent) != is_urgent
     }
 
     /// Returns the process that owns the window.

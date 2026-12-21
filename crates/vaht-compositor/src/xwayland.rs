@@ -570,8 +570,17 @@ impl XwmHandler for Compositor {
     }
 
     fn property_notify(&mut self, _xwm: XwmId, window: X11Surface, _property: WmWindowProperty) {
-        // A title, class or decorations hint changed.
+        // A title, class, decorations or urgency hint changed.
         self.x11_properties_changed(&window);
+        self.follow_urgency_hint(&window);
+    }
+
+    fn demands_attention_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::DemandAttention);
+    }
+
+    fn undemands_attention_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.honor_x11_request(&window, ClientRequest::UndemandAttention);
     }
 
     fn maximize_request(&mut self, _xwm: XwmId, window: X11Surface) {

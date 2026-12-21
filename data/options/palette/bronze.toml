@@ -1,7 +1,7 @@
-# amber: a color palette for styles with a `palette` option (the default style
-# has one): the grays of the default look tinted amber. It sets the variables
+# bronze: a color palette for styles with a `palette` option (the default style
+# has one): the grays of the default look tinted bronze. It sets the variables
 # the default style defines; `dim` (unfocused text and pictures) is left alone.
-# Installed as /usr/share/vaht/options/palette/amber.toml; copy it to
+# Installed as /usr/share/vaht/options/palette/bronze.toml; copy it to
 # ~/.config/vaht/options/palette/<name>.toml and change it to make your own, and
 # choose it with `style_options = { palette = "<name>" }` in settings.toml.
 

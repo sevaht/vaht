@@ -113,6 +113,8 @@ pub(crate) struct WindowManager {
     workspaces: Workspaces,
     /// Which window has keyboard focus, and which had it before.
     focus: Focus,
+    /// How many times a window has asked for attention, to order the asks.
+    attention_asks: u64,
     /// The workspaces whose desktop is shown.
     desktops: ShownDesktops,
     /// The window a snap step down just minimized: a step up restores it
@@ -160,6 +162,7 @@ impl WindowManager {
             windows: Windows::default(),
             workspaces: Workspaces::named(settings.workspaces.names()),
             focus: Focus::default(),
+            attention_asks: 0,
             desktops: ShownDesktops::default(),
             snap_minimized: None,
             held_titlebar: None,
@@ -417,10 +420,15 @@ impl WindowManager {
 
     /// Runs `action` on `window`: the one clicked for a mouse binding, the
     /// focused one for a key binding.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one short arm for each action, which the match keeps complete"
+    )]
     pub(crate) fn run(&mut self, action: &WindowManagerAction, window: Option<WindowId>) {
         match action {
             WindowManagerAction::Close => self.end(window, Ending::Close),
             WindowManagerAction::Kill => self.end(window, Ending::Kill),
+            WindowManagerAction::FocusAttention => self.focus_attention(),
             WindowManagerAction::Raise => {
                 if let Some(window) = window {
                     self.raise(window);
@@ -1142,6 +1150,23 @@ mod tests {
             Placement::Floating,
             "right on a left half undoes the snap, as on one output"
         );
+    }
+
+    #[test]
+    fn only_a_window_without_the_focus_wants_attention_and_focus_answers_it() {
+        let mut desk = Desk::new();
+        let (first, second, focused) = (desk.open(), desk.open(), desk.open());
+        let demand = ClientRequest::DemandAttention;
+        assert!(!desk.manager.honor(focused, demand), "it has the focus");
+        assert!(desk.manager.honor(second, demand));
+        assert!(desk.manager.honor(first, demand));
+        assert!(!desk.manager.honor(first, demand), "asked already");
+        assert_eq!(desk.manager.latest_wanting_attention(), Some(first));
+        desk.run(&action("focus-attention"));
+        assert_eq!(desk.manager.focused(), Some(first));
+        assert_eq!(desk.manager.latest_wanting_attention(), Some(second));
+        assert!(desk.manager.honor(second, ClientRequest::UndemandAttention));
+        assert_eq!(desk.manager.latest_wanting_attention(), None);
     }
 
     #[test]

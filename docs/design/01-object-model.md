@@ -182,6 +182,13 @@ it to close and every 5 s while its window is focused (xdg-shell's ping,
 window list add "(not responding)", and closing the window again asks whether
 to kill the program. An answer clears it. vaht never kills without asking.
 
+**A window that wants attention.** Set only by a program that asks: an X11
+window's urgency hint or demand for attention, or a Wayland activation that the
+focus-stealing rule refuses; a bell does not. It is never set on the focused
+window, and focusing clears it. The titlebar, taskbar entry and pagers
+(`urgent`) show it, rules match `wants_attention`, and `focus-attention` brings
+forward the window that asked last.
+
 ### 4.3 `Frame` (content for the panel system)
 
 The frame is **not** one big buffer around the window, which would cost about

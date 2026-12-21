@@ -14,6 +14,7 @@
 //! (`[notifications] activation_grace_milliseconds`, for one request); a rule
 //! saying `"deny"` refuses even a good token.
 
+use crate::window_manager::ClientRequest;
 use std::time::{Duration, Instant};
 
 use smithay::reexports::wayland_server::Resource as _;
@@ -164,6 +165,8 @@ impl XdgActivationHandler for Compositor {
                 window = %window,
                 "activation refused: not asked for by the focused program"
             );
+            self.window_manager
+                .honor(window, ClientRequest::DemandAttention);
         }
     }
 }

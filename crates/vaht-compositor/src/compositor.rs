@@ -974,6 +974,9 @@ impl Compositor {
                 name: name.to_owned(),
                 is_active: workspace == current,
                 is_last: index + 1 == last,
+                is_urgent: self.window_manager.windows_top_down().any(|window| {
+                    window.state().attention.is_some() && window.workspace() == workspace
+                }),
             })
             .collect();
         let outputs = self.outputs.iter().cloned().collect();

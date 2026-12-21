@@ -32,6 +32,17 @@ frames have a resize handle, and the like, are *interface settings*: ordinary
 settings in `settings.toml`, each also a checkbox or choice under the root
 menu's vaht ▸ Interface, so they stay as they are whatever the style.
 
+## Windows
+
+Programs that ask for attention (an X window's urgency hint or demand for it,
+or a Wayland window refused the focus) are colored in the taskbar and the
+titlebar until focused, in a palette of their own; `focus-attention` brings
+the latest forward. A program that stops answering is marked "(not
+responding)", and closing its window again offers to kill it. Windows are
+matched by the tag a program gives them, X windows are treated as the kind
+they say they are (splash, dock, notification), app menus close when you
+click elsewhere, and a fullscreen window's edges are fixed.
+
 ## Installing
 
 `packaging/install.sh` builds vaht and installs it with the files it needs

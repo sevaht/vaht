@@ -908,7 +908,11 @@ fn a_program_that_stops_answering_is_marked_until_it_answers_again() {
     client.open_windows(1);
     let is_marked = || {
         let output = message(&vaht, &["windows"]);
-        String::from_utf8_lossy(&output.stdout).contains("h\t")
+        // The third column is the window's state, `h` for one that is hung.
+        String::from_utf8_lossy(&output.stdout)
+            .split('\t')
+            .nth(2)
+            .is_some_and(|state| state.contains('h'))
     };
     // The client reads nothing until it is next called on, so it cannot
     // answer the ping that asking it to close sends.
@@ -918,4 +922,25 @@ fn a_program_that_stops_answering_is_marked_until_it_answers_again() {
     assert!(is_marked());
     client.catch_up();
     assert!(!is_marked());
+}
+
+#[test]
+fn a_window_refused_the_focus_is_marked_as_wanting_attention() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut background = TestClient::connect(vaht.socket());
+    background.open_windows(1);
+    let mut focused = TestClient::connect(vaht.socket());
+    focused.open_windows(1);
+    let wanting = || {
+        let output = message(&vaht, &["windows"]);
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter(|line| line.contains("a\t"))
+            .count()
+    };
+    assert_eq!(wanting(), 0);
+    let token = background.activation_token();
+    background.activate_window(0, &token);
+    assert_eq!(background.keyboard_focus(), KeyboardFocus::Nothing);
+    assert_eq!(wanting(), 1);
 }

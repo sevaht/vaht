@@ -860,3 +860,84 @@ fn closing_a_hung_x_program_again_offers_to_kill_it() {
     let status = program.wait().expect("the program ends");
     assert_eq!(status.signal(), Some(9), "killed: {status:?}");
 }
+
+#[test]
+fn an_x_program_that_wants_attention_is_marked_until_its_window_is_focused() {
+    const DEMANDS: &str = "_NET_WM_STATE_DEMANDS_ATTENTION";
+    let mut desktop = XDesktop::new();
+    let first = desktop
+        .x11
+        .open_window((200, 100), [0x90, 0x30, 0x90], "first", "first");
+    desktop.x11.open_window((300, 200), X_COLOR, "x", "x");
+    desktop.wait_for_color(X_COLOR);
+    let wanting = |desktop: &XDesktop| {
+        desktop
+            .windows()
+            .into_iter()
+            .filter(|window| window.wants_attention)
+            .map(|window| window.title)
+            .collect::<Vec<_>>()
+    };
+    desktop.x11.request_state(first, DEMANDS, StateChange::Add);
+    assert!(desktop.x11.wait_for_state(first, DEMANDS, StateChange::Add));
+    assert_eq!(wanting(&desktop), ["first"]);
+    desktop.run(&["focus-attention"]);
+    assert!(
+        desktop
+            .x11
+            .wait_for_state(first, DEMANDS, StateChange::Remove)
+    );
+    assert_eq!(wanting(&desktop), [""; 0]);
+}
+
+#[test]
+fn an_x_windows_urgency_hint_marks_it_until_the_program_takes_it_back() {
+    const DEMANDS: &str = "_NET_WM_STATE_DEMANDS_ATTENTION";
+    let mut desktop = XDesktop::new();
+    let first = desktop
+        .x11
+        .open_window((200, 100), [0x90, 0x30, 0x90], "first", "first");
+    desktop.x11.open_window((300, 200), X_COLOR, "x", "x");
+    desktop.wait_for_color(X_COLOR);
+    desktop.x11.raise_urgency_hint(first);
+    assert!(desktop.x11.wait_for_state(first, DEMANDS, StateChange::Add));
+    desktop.x11.drop_urgency_hint(first);
+    assert!(
+        desktop
+            .x11
+            .wait_for_state(first, DEMANDS, StateChange::Remove)
+    );
+}
+
+#[test]
+fn a_window_wanting_attention_is_amber_in_its_titlebar_buttons_and_taskbar_entry() {
+    const DEMANDS: &str = "_NET_WM_STATE_DEMANDS_ATTENTION";
+    let mut desktop = XDesktop::new();
+    let first = desktop
+        .x11
+        .open_window((320, 120), [0x30, 0x30, 0x40], "mail", "mail");
+    desktop
+        .x11
+        .open_window((320, 120), X_COLOR, "terminal", "terminal");
+    desktop.wait_for_color(X_COLOR);
+    let is_amber = |[red, _, blue]: [u8; 3]| red > 0xa0 && blue < 0x50 && red > blue + 0x60;
+    // Cascaded from the top left: the first window's titlebar is the top
+    // strip, its buttons at the right end, and the taskbar is at the bottom.
+    let (label, button, entry) = ((100, 35), (343, 35), (200, 1070));
+    let before = desktop.wayland.screenshot();
+    for (x, y) in [label, button, entry] {
+        assert!(!is_amber(before.rgb(x, y)), "{x},{y} before");
+    }
+    desktop.x11.request_state(first, DEMANDS, StateChange::Add);
+    assert!(desktop.x11.wait_for_state(first, DEMANDS, StateChange::Add));
+    let drawn = desktop.vaht.logged_count("frame drawn");
+    desktop.vaht.wait_for_logged("frame drawn", drawn + 1);
+    let after = desktop.wayland.screenshot();
+    for (x, y) in [label, button, entry] {
+        assert!(
+            is_amber(after.rgb(x, y)),
+            "{x},{y} after: {:?}",
+            after.rgb(x, y)
+        );
+    }
+}
