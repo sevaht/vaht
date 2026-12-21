@@ -61,8 +61,15 @@ uninstalled_changes() {
         return
     fi
     # `vaht --version` prints "vaht 0.1.0 (<commit>[-modified])".
-    local built
-    built=$("${installed}" --version | sed -n 's/.*(\(.*\)).*/\1/p')
+    local version built
+    # A library it was built against may have been updated since (a new
+    # soname), so it cannot even start: that is a reason to rebuild, not an
+    # error to show.
+    if ! version=$("${installed}" --version 2>&1); then
+        echo "the installed vaht does not run (${version#*: }); a library it needs changed, so it needs a rebuild"
+        return
+    fi
+    built=$(sed -n 's/.*(\(.*\)).*/\1/p' <<<"${version}")
     local checkout
     checkout=$(git rev-parse --short=12 HEAD)
     if [[ -z ${built} || ${built} == unknown ]]; then
