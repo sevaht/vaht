@@ -272,3 +272,17 @@ fn a_rule_matches_the_tag_a_program_gives_its_window() {
     assert!(line_of("main window").contains("\t2\t"), "{listed}");
     assert!(line_of("settings").contains("\t1\t"), "{listed}");
 }
+
+#[test]
+fn a_tag_and_description_a_program_gives_a_shown_window_are_listed() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_tagged_window("main window");
+    client.retag_newest_window("settings", "preferences of the program");
+    let output = message(&vaht, &["windows"]);
+    let listed = String::from_utf8_lossy(&output.stdout);
+    assert!(listed.contains("(settings)"), "{listed}");
+    let output = message(&vaht, &["--json", "windows"]);
+    let json = String::from_utf8_lossy(&output.stdout);
+    assert!(json.contains("preferences of the program"), "{json}");
+}

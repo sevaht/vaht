@@ -356,6 +356,7 @@ impl Window {
     /// Sets whether its program is answering.
     pub(crate) fn set_responsiveness(&mut self, responsiveness: Responsiveness) {
         self.responsiveness = responsiveness;
+        self.frame.set_responsiveness(responsiveness);
         self.retitle_frame();
     }
 
@@ -475,6 +476,11 @@ impl Window {
     /// Returns its program's name for which of its windows it is; empty for none.
     pub(crate) fn tag(&self) -> &str {
         &self.committed.tag
+    }
+
+    /// Returns what its program says the window is for; empty for nothing.
+    pub(crate) fn tag_description(&self) -> &str {
+        &self.committed.tag_description
     }
 
     /// Returns what its program says of the kind of window it is.

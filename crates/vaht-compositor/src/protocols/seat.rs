@@ -1,6 +1,7 @@
 //! Input devices, the clipboard and drag and drop: `wl_seat` and
 //! `wl_data_device_manager`.
 
+use smithay::backend::input::TabletToolDescriptor;
 use smithay::input::dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source};
 use smithay::input::keyboard::LedState;
 use smithay::input::pointer::{CursorImageStatus, Focus};
@@ -180,6 +181,13 @@ impl WaylandDndGrabHandler for Compositor {
 // shape protocol asks for this.
 impl TabletSeatHandler for Compositor {
     type ToolFocus = WlSurface;
+
+    // The stylus moves the pointer, so the picture a program gives it is the
+    // pointer's.
+    fn tablet_tool_image(&mut self, _tool: &TabletToolDescriptor, image: CursorImageStatus) {
+        self.cursor.set_status(image);
+        self.schedule_render();
+    }
 }
 
 /// Games, virtual machines and remote desktops ask for every key, Super's

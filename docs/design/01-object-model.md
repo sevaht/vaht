@@ -179,7 +179,7 @@ pub enum Placement {
 **A program that stops answering.** vaht pings a window's program when asking
 it to close and every 5 s while its window is focused (xdg-shell's ping,
 `_NET_WM_PING` for X11). After 3 s without an answer, the titlebar, taskbar and
-window list add "(not responding)", and closing the window again asks whether
+window list add "(not responding)" in fainter text, and closing the window again asks whether
 to kill the program. An answer clears it. vaht never kills without asking.
 
 **A window that wants attention.** Set only by a program that asks: an X11

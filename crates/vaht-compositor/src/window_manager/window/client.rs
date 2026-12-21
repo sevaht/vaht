@@ -31,6 +31,9 @@ pub(crate) struct CommittedState {
     /// The program's name for which of its windows this is (xdg-toplevel-tag),
     /// such as `main window`; empty when it gave none.
     pub(crate) tag: String,
+    /// What the program says the window is for (xdg-toplevel-tag), for people
+    /// and screen readers; empty when it said none.
+    pub(crate) tag_description: String,
     /// A second name for finding the application's icon: an X11 window's
     /// instance name (the class is `Firefox`, the instance `Navigator`);
     /// empty when there is none.

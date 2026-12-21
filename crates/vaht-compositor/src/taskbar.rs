@@ -45,7 +45,7 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
 use crate::scene::{PanelTexture, SceneItem};
 use crate::tray::{ItemIcon, Tray, TrayItem, TrayItemKey};
-use crate::window_manager::{Area, Exemption, Window, WindowId, WindowManager};
+use crate::window_manager::{Area, Exemption, Responsiveness, Window, WindowId, WindowManager};
 
 /// A button of the user's own, as it lies on a taskbar.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -778,6 +778,11 @@ impl TaskbarContent {
                     is_focused: manager.focused() == Some(window.id()),
                     is_minimized: window.state().is_minimized,
                     wants_attention: window.state().attention.is_some(),
+                    responsiveness: if window.is_unresponsive() {
+                        Responsiveness::Hung
+                    } else {
+                        Responsiveness::Answering
+                    },
                     icon: shows_icons
                         .then(|| window.icon_in(store, icon_size))
                         .flatten(),
@@ -1065,6 +1070,8 @@ struct WindowListEntry {
     is_minimized: bool,
     /// Whether it wants attention.
     wants_attention: bool,
+    /// Whether its program answers.
+    responsiveness: Responsiveness,
     /// Its icon, if it shows one.
     icon: Option<Icon>,
 }
@@ -1094,6 +1101,10 @@ impl WindowListEntry {
             .with_size(SizePolicy::Share { max: max_width })
             .with_button(TaskbarHit::Entry(self.window))
             .with_state(state);
+        let entry = match self.responsiveness {
+            Responsiveness::Answering => entry,
+            Responsiveness::Hung => entry.with_dimmed(),
+        };
         match &self.icon {
             Some(icon) => entry.with_icon(WidgetIcon::new(
                 icon.clone(),
@@ -1246,6 +1257,7 @@ mod tests {
                     is_focused: false,
                     is_minimized: false,
                     wants_attention: false,
+                    responsiveness: Responsiveness::Answering,
                     icon: None,
                 })
                 .collect(),
@@ -1337,6 +1349,7 @@ mod tests {
             is_focused: false,
             is_minimized: true,
             wants_attention: false,
+            responsiveness: Responsiveness::Answering,
             icon: None,
         };
         let widget = entry.widget(128);

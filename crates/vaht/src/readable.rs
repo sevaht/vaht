@@ -447,6 +447,7 @@ mod tests {
                 title: "~/scm".to_owned(),
                 app_id: "kitty".to_owned(),
                 tag: Some("main window".to_owned()),
+                description: None,
                 workspace: None,
                 is_focused: true,
                 is_minimized: false,

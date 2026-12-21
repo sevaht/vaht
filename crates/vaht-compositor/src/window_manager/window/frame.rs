@@ -31,6 +31,7 @@ use vaht_ui::{
     StyleElement, Typesetter, Widget, WidgetIcon, WidgetState,
 };
 
+use super::Responsiveness;
 use super::WindowDrag;
 use super::placement::Axes;
 use super::placement::FrameLook;
@@ -558,6 +559,7 @@ impl Frame {
                     icon: None,
                     is_focused: false,
                     urgency: Urgency::Calm,
+                    responsiveness: Responsiveness::Answering,
                     look: WindowLook::default(),
                     buttons,
                 },
@@ -640,6 +642,14 @@ impl Frame {
         if &self.titlebar.content().buttons != buttons {
             self.titlebar
                 .update(|content| content.buttons.clone_from(buttons));
+        }
+    }
+
+    /// Shows whether the window's program answers.
+    pub(crate) fn set_responsiveness(&mut self, responsiveness: Responsiveness) {
+        if self.titlebar.content().responsiveness != responsiveness {
+            self.titlebar
+                .update(|content| content.responsiveness = responsiveness);
         }
     }
 
@@ -752,6 +762,8 @@ pub(crate) struct Titlebar {
     is_focused: bool,
     /// Whether it wants attention.
     urgency: Urgency,
+    /// Whether its program answers, which the title shows.
+    responsiveness: Responsiveness,
     /// What the window is now, which its buttons show.
     look: WindowLook,
     /// The buttons either side of the title.
@@ -769,6 +781,10 @@ impl PanelContent for Titlebar {
         let label = Widget::text(StyleElement::Label, self.title.clone())
             .with_size(SizePolicy::Fill { weight: 1 })
             .with_hit(TitlebarHit::Label);
+        let label = match self.responsiveness {
+            Responsiveness::Answering => label,
+            Responsiveness::Hung => label.with_dimmed(),
+        };
         let label = match &self.icon {
             Some(icon) => label.with_icon(WidgetIcon::new(icon.clone(), IconEmphasis::Full)),
             None => label,
@@ -1156,6 +1172,7 @@ mod tests {
             icon: None,
             is_focused: true,
             urgency: Urgency::Calm,
+            responsiveness: Responsiveness::Answering,
             look: WindowLook::default(),
             buttons: TitlebarButtons {
                 left: vec![TitlebarButton::Stick],
@@ -1193,6 +1210,7 @@ mod tests {
             icon: None,
             is_focused: true,
             urgency: Urgency::Calm,
+            responsiveness: Responsiveness::Answering,
             look: WindowLook {
                 is_maximized,
                 ..WindowLook::default()

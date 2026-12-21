@@ -104,6 +104,24 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Has the program say, of the newest window it opened, which window it is
+    /// (`tag`) and what it is for (`description`), after the window is shown.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the client has no window or the connection fails.
+    pub fn retag_newest_window(&mut self, tag: &str, description: &str) {
+        let window = self.state.windows.last().expect("a window");
+        self.state
+            .tags
+            .set_toplevel_tag(window.xdg_toplevel(), tag.to_owned());
+        self.state
+            .tags
+            .set_toplevel_description(window.xdg_toplevel(), description.to_owned());
+        self.roundtrip();
+        self.roundtrip();
+    }
+
     /// Reads what vaht has sent and answers it, pings among it.
     ///
     /// Between calls on the client it reads nothing, as a hung program does.

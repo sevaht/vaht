@@ -173,6 +173,9 @@ impl<'pixmap> Canvas<'pixmap> {
                 Content::Text(text) if placed.look == WidgetLook::Keycap => {
                     self.draw_keycap_label(placed.rect, text, &style.text, typesetter);
                 }
+                Content::Text(text) if placed.look == WidgetLook::Dimmed => {
+                    self.draw_dimmed_text(text, &style.text, inner, typesetter);
+                }
                 Content::Text(text) => {
                     let area = self.physical(inner);
                     typesetter.draw((self.pixmap, self.scale), text, &style.text, area);
@@ -201,6 +204,25 @@ impl<'pixmap> Canvas<'pixmap> {
                 Content::Background => {}
             }
         }
+    }
+
+    /// Draws `text` in `inner`, fainter than `style` says: halfway to mid gray,
+    /// so it is fainter whether it is light or dark, and with no outline.
+    fn draw_dimmed_text(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        inner: Rect,
+        typesetter: &mut Typesetter,
+    ) {
+        let mut faint = style.clone();
+        let halfway = |channel: u8| u8::midpoint(channel, 128);
+        faint.color.red = halfway(faint.color.red);
+        faint.color.green = halfway(faint.color.green);
+        faint.color.blue = halfway(faint.color.blue);
+        faint.effect = TextEffect::None;
+        let area = self.physical(inner);
+        typesetter.draw((self.pixmap, self.scale), text, &faint, area);
     }
 
     /// Fills `rect` with the solid `color`.

@@ -186,6 +186,7 @@ impl Toplevel {
                 app_id: surface.class(),
                 app_id_alternate: surface.instance(),
                 tag: String::new(),
+                tag_description: String::new(),
                 icon: None,
                 geometry: self.window.geometry(),
                 size_limits: self.size_limits(),
@@ -204,12 +205,15 @@ impl Toplevel {
                 )
             })
             .unwrap_or_default();
-        let tag = with_states(&root, |states| {
-            states
-                .data_map
-                .get::<XdgToplevelTagSurfaceData>()
-                .and_then(XdgToplevelTagSurfaceData::tag)
-                .map_or_else(String::new, |tag| tag.to_string())
+        let (tag, tag_description) = with_states(&root, |states| {
+            let data = states.data_map.get::<XdgToplevelTagSurfaceData>();
+            let text = |text: Option<std::sync::Arc<str>>| {
+                text.map_or_else(String::new, |text| text.to_string())
+            };
+            (
+                text(data.and_then(XdgToplevelTagSurfaceData::tag)),
+                text(data.and_then(XdgToplevelTagSurfaceData::description)),
+            )
         });
         let (icon_name, icon_buffer) = with_states(&root, |states| {
             let mut cached = states.cached_state.get::<ToplevelIconCachedState>();
@@ -234,6 +238,7 @@ impl Toplevel {
             app_id,
             app_id_alternate: String::new(),
             tag,
+            tag_description,
             icon,
             geometry: self.window.geometry(),
             size_limits: self.size_limits(),

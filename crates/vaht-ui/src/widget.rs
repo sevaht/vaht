@@ -53,6 +53,9 @@ pub enum WidgetLook {
     Keycap,
     /// A thin line across it in the element's separator color.
     Rule,
+    /// Its text is drawn faint, without an outline, as a window that is not
+    /// responding is.
+    Dimmed,
 }
 
 impl<Hit> Widget<Hit> {
@@ -130,6 +133,13 @@ impl<Hit> Widget<Hit> {
     pub const fn with_mark_on(mut self, mark: Glyph, side: MarkSide) -> Self {
         self.mark = Some(mark);
         self.mark_side = side;
+        self
+    }
+
+    /// Returns the widget drawing its text faint.
+    #[must_use]
+    pub const fn with_dimmed(mut self) -> Self {
+        self.look = WidgetLook::Dimmed;
         self
     }
 

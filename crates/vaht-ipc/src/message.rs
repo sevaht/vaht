@@ -716,6 +716,9 @@ pub struct WindowDescription {
     /// Its program's name for which of its windows it is, if it gave one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
+    /// What its program says the window is for, if it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// The number of its workspace, from 1; none when it is on every one.
     pub workspace: Option<usize>,
     /// Whether it has keyboard focus.

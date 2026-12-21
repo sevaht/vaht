@@ -371,7 +371,7 @@ impl Compositor {
 
     /// Tells the window manager what `window`'s client committed, and
     /// carries out what it decides.
-    pub(super) fn commit_toplevel(&mut self, window: WindowId) {
+    pub(crate) fn commit_toplevel(&mut self, window: WindowId) {
         let Some(toplevel) = self.toplevels.get_mut(window) else {
             return;
         };

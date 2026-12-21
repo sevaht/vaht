@@ -19,7 +19,10 @@ use smithay::wayland::xdg_foreign::{XdgForeignHandler, XdgForeignState};
 use smithay::wayland::xdg_system_bell::XdgSystemBellHandler;
 use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler;
 
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
+
 use crate::Compositor;
+use crate::window_manager::Window;
 
 impl XdgSystemBellHandler for Compositor {
     fn ring(&mut self, surface: Option<WlSurface>) {
@@ -27,7 +30,38 @@ impl XdgSystemBellHandler for Compositor {
     }
 }
 
-impl XdgToplevelTagHandler for Compositor {}
+impl XdgToplevelTagHandler for Compositor {
+    fn set_tag(&mut self, toplevel: XdgToplevel, _tag: String) {
+        self.follow_tags_of(&toplevel);
+    }
+
+    fn set_description(&mut self, toplevel: XdgToplevel, _description: String) {
+        self.follow_tags_of(&toplevel);
+    }
+}
+
+impl Compositor {
+    /// Takes the tag and description a program gave `toplevel` into its window.
+    ///
+    /// A window not yet placed reads them with its first commit.
+    fn follow_tags_of(&mut self, toplevel: &XdgToplevel) {
+        let Some(window) = self
+            .protocols
+            .xdg_shell
+            .get_toplevel(toplevel)
+            .and_then(|surface| self.toplevels.window_of(surface.wl_surface()))
+        else {
+            return;
+        };
+        if self
+            .window_manager
+            .window(window)
+            .is_some_and(Window::is_placed)
+        {
+            self.commit_toplevel(window);
+        }
+    }
+}
 
 impl ForeignToplevelListHandler for Compositor {
     fn foreign_toplevel_list_state(&mut self) -> &mut ForeignToplevelListState {

@@ -414,6 +414,47 @@ mod tests {
         (pixel.red(), pixel.green(), pixel.blue())
     }
 
+    /// A panel of one line of text, drawn dimmed or not.
+    struct Line(bool);
+
+    impl PanelContent for Line {
+        type Hit = ();
+
+        fn build(&self) -> Widget<()> {
+            let text = Widget::text(StyleElement::Label, "not responding");
+            Widget::row(
+                StyleElement::Titlebar,
+                vec![if self.0 { text.with_dimmed() } else { text }],
+            )
+        }
+
+        fn state(&self) -> WidgetState {
+            WidgetState::Focused
+        }
+    }
+
+    #[test]
+    fn dimmed_text_is_fainter_than_plain_text() {
+        let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
+        let style = Style::built_in();
+        let mut brightness = |is_dimmed: bool| {
+            let mut panel = Panel::new(Line(is_dimmed), Size::new(200, 20));
+            assert!(panel.paint(&style, &mut typesetter));
+            (0..200)
+                .flat_map(|x| (0..20).map(move |y| (x, y)))
+                .map(|(x, y)| {
+                    let pixel = panel.pixels().and_then(|pixels| pixels.pixel(x, y));
+                    pixel.map_or(0, |pixel| u64::from(pixel.red()) + u64::from(pixel.green()))
+                })
+                .max()
+                .unwrap_or(0)
+        };
+        // The brightest pixel is the text's own, fainter when dimmed.
+        let dimmed = brightness(true);
+        let plain = brightness(false);
+        assert!(dimmed < plain, "{dimmed} {plain}");
+    }
+
     #[test]
     fn a_click_reports_the_widget_pressed_and_released_on() {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
