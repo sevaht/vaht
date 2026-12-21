@@ -753,6 +753,28 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Has the program describe its pixels with the ICC profile `profile`,
+    /// and waits for vaht's answer: whether it made the description.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the file cannot be made or the connection to vaht fails.
+    pub fn describe_by_icc_profile(&mut self, profile: &[u8]) -> bool {
+        use std::io::Write as _;
+        use std::os::fd::AsFd as _;
+        let handle = self.queue.handle();
+        let mut file = tempfile::tempfile().expect("a temporary file");
+        file.write_all(profile).expect("the profile is written");
+        let length = u32::try_from(profile.len()).expect("a profile of under 4 GiB");
+        let creator = self.color_manager.create_icc_creator(&handle, NoEvents);
+        creator.set_icc_file(file.as_fd(), 0, length);
+        self.state.description_ready = None;
+        self.state.description_failed = false;
+        let _description = creator.create(&handle, state::ColorEvents);
+        self.dispatch_until(|state| state.description_ready.is_some() || state.description_failed);
+        self.state.description_ready.is_some()
+    }
+
     /// Has every window name `icon` as its icon (xdg-toplevel-icon), and
     /// waits until vaht has the commits.
     ///

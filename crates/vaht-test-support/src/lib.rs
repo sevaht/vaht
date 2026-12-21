@@ -21,6 +21,7 @@ mod clipboard;
 mod foreign_toplevel_client;
 mod gamma_control;
 mod headless;
+mod icc;
 mod input_method;
 mod metrics;
 mod output_configurator;
@@ -44,6 +45,7 @@ pub use clipboard::{ClipboardManager, Selection};
 pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};
 pub use gamma_control::GammaControl;
 pub use headless::{ExitReport, HeadlessVaht};
+pub use icc::{SRGB_COLORANTS, matrix_profile};
 pub use input_method::InputMethod;
 pub use metrics::{BUILT_IN_METRICS, StyleMetrics};
 pub use output_configurator::{

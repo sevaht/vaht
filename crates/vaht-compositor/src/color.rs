@@ -20,6 +20,10 @@
 //! (Smithay#982 and #1143 are drafts); `tools/smithay-watch` says when it
 //! does.
 
+mod icc;
+
+pub(crate) use icc::{Unsupported, describe as describe_icc_profile};
+
 /// A color's chromaticity, CIE 1931 `x` and `y`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Chromaticity {

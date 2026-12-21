@@ -80,3 +80,19 @@ fn hdr10_reference_white_is_captured_as_white() {
         "{shown:?}"
     );
 }
+
+#[test]
+fn a_matrix_icc_profile_describes_a_surface() {
+    let (_vaht, mut client) = start();
+    let profile = vaht_test_support::matrix_profile(vaht_test_support::SRGB_COLORANTS, 2.2);
+    assert!(client.describe_by_icc_profile(&profile));
+}
+
+#[test]
+fn a_profile_vaht_cannot_read_fails_without_closing_the_connection() {
+    let (_vaht, mut client) = start();
+    assert!(!client.describe_by_icc_profile(&[0x55; 300]));
+    // The connection lives: the next profile is read.
+    let profile = vaht_test_support::matrix_profile(vaht_test_support::SRGB_COLORANTS, 2.2);
+    assert!(client.describe_by_icc_profile(&profile));
+}

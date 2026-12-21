@@ -4,8 +4,9 @@
 //!
 //! vaht describes color parametrically: named or given primaries, a
 //! named or power transfer function, luminances and mastering metadata; and
-//! Windows-scRGB, which games' Vulkan drivers use. ICC profiles are not
-//! taken. A surface's description is double-buffered with its commits; the
+//! Windows-scRGB, which games' Vulkan drivers use. ICC profiles of RGB
+//! colorants and curves are read (`color/icc.rs`); others are
+//! refused. A surface's description is double-buffered with its commits; the
 //! scene converts its pixels into its output's. A surface's feedback
 //! object is told the description of the output it shows on, the one it
 //! should draw in, whenever that changes.
@@ -35,7 +36,9 @@ use smithay::reexports::wayland_server::{
 use smithay::wayland::compositor::{Cacheable, SurfaceData, with_states};
 
 use crate::Compositor;
-use crate::color::{Chromaticity, ImageDescription, Luminances, Primaries, TransferFunction};
+use crate::color::{
+    Chromaticity, ImageDescription, Luminances, Primaries, TransferFunction, Unsupported,
+};
 
 /// The protocol version vaht speaks.
 const VERSION: u32 = 1;
@@ -64,7 +67,8 @@ const NAMED_PRIMARIES: [wp_color_manager_v1::Primaries; 9] = [
 ];
 
 /// What vaht can do, told to each program that binds the manager.
-const FEATURES: [wp_color_manager_v1::Feature; 6] = [
+const FEATURES: [wp_color_manager_v1::Feature; 7] = [
+    wp_color_manager_v1::Feature::IccV2V4,
     wp_color_manager_v1::Feature::Parametric,
     wp_color_manager_v1::Feature::SetPrimaries,
     wp_color_manager_v1::Feature::SetTfPower,
@@ -642,11 +646,7 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
                 });
             }
             wp_color_manager_v1::Request::CreateIccCreator { obj } => {
-                data_init.init(obj, ());
-                resource.post_error(
-                    wp_color_manager_v1::Error::UnsupportedFeature,
-                    "vaht takes no ICC profiles",
-                );
+                data_init.init(obj, IccDraft::default());
             }
             wp_color_manager_v1::Request::CreateParametricCreator { obj } => {
                 data_init.init(obj, ParametricDraft::default());
@@ -835,21 +835,160 @@ impl Dispatch<WpColorManagementSurfaceFeedbackV1, SurfaceFeedbackState> for Comp
     }
 }
 
-impl Dispatch<WpImageDescriptionCreatorIccV1, ()> for Compositor {
+impl Dispatch<WpImageDescriptionCreatorIccV1, IccDraft> for Compositor {
     fn request(
         _state: &mut Self,
         _client: &Client,
         resource: &WpImageDescriptionCreatorIccV1,
-        _request: wp_image_description_creator_icc_v1::Request,
-        (): &(),
+        request: wp_image_description_creator_icc_v1::Request,
+        data: &IccDraft,
+        _dhandle: &DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        use wp_image_description_creator_icc_v1::{Error, Request};
+        let Ok(mut file) = data.file.lock() else {
+            return;
+        };
+        match request {
+            Request::SetIccFile {
+                icc_profile,
+                offset,
+                length,
+            } => {
+                if file.is_some() {
+                    resource.post_error(Error::AlreadySet, "the ICC file is set");
+                    return;
+                }
+                match IccFile::new(icc_profile, offset, length) {
+                    Ok(given) => *file = Some(given),
+                    Err((error, message)) => resource.post_error(error, message),
+                }
+            }
+            Request::Create { image_description } => {
+                let Some(given) = file.take() else {
+                    data_init.init(image_description, FailedDescription);
+                    resource.post_error(Error::IncompleteSet, "an ICC file is needed");
+                    return;
+                };
+                match given
+                    .read()
+                    .map_err(|cause| (cause, "the file is unreadable"))
+                {
+                    Ok(profile) => match crate::color::describe_icc_profile(&profile) {
+                        Ok(description) => {
+                            let object = data_init.init(
+                                image_description,
+                                ImageDescriptionObject {
+                                    description,
+                                    is_informative: false,
+                                },
+                            );
+                            object.ready(description.identity());
+                        }
+                        Err(Unsupported(message)) => {
+                            let object = data_init.init(image_description, FailedDescription);
+                            object.failed(
+                                wp_image_description_v1::Cause::Unsupported,
+                                message.to_owned(),
+                            );
+                        }
+                    },
+                    Err((cause, message)) => {
+                        let object = data_init.init(image_description, FailedDescription);
+                        object.failed(cause, message.to_owned());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The ICC file a program has given a creator.
+#[derive(Debug, Default)]
+pub(crate) struct IccDraft {
+    /// The profile's file, once set.
+    file: Mutex<Option<IccFile>>,
+}
+
+/// Where in a file a profile is.
+#[derive(Debug)]
+struct IccFile {
+    /// The file.
+    file: std::fs::File,
+    /// Where the profile starts.
+    offset: u64,
+    /// How long the profile is.
+    length: usize,
+}
+
+impl IccFile {
+    /// The most a profile may be: the protocol's 32 MB.
+    const MAXIMUM: u32 = 32 * 1024 * 1024;
+
+    /// Returns the profile at `offset` of `fd`, `length` long, or the
+    /// protocol error its place in the file is.
+    fn new(
+        fd: std::os::fd::OwnedFd,
+        offset: u32,
+        length: u32,
+    ) -> Result<Self, (wp_image_description_creator_icc_v1::Error, &'static str)> {
+        use wp_image_description_creator_icc_v1::Error;
+        if length == 0 || length > Self::MAXIMUM {
+            return Err((Error::BadSize, "a profile is 1 byte to 32 MB"));
+        }
+        let file = std::fs::File::from(fd);
+        let metadata = file
+            .metadata()
+            .map_err(|_unreadable| (Error::BadFd, "the file cannot be examined"))?;
+        // A regular file is seekable; a pipe or socket is not.
+        if !metadata.is_file() {
+            return Err((Error::BadFd, "the file is not seekable"));
+        }
+        if u64::from(offset) + u64::from(length) > metadata.len() {
+            return Err((Error::OutOfFile, "the profile is beyond the file's end"));
+        }
+        Ok(Self {
+            file,
+            offset: u64::from(offset),
+            length: usize::try_from(length).unwrap_or(0),
+        })
+    }
+
+    /// Reads the profile; the cause of failing otherwise.
+    fn read(&self) -> Result<Vec<u8>, wp_image_description_v1::Cause> {
+        use std::os::unix::fs::FileExt as _;
+        let mut profile = vec![0; self.length];
+        self.file
+            .read_exact_at(&mut profile, self.offset)
+            .map_err(|_unreadable| wp_image_description_v1::Cause::OperatingSystem)?;
+        Ok(profile)
+    }
+}
+
+/// An image description that never became ready: it can only be destroyed.
+#[derive(Debug)]
+pub(crate) struct FailedDescription;
+
+impl Dispatch<WpImageDescriptionV1, FailedDescription> for Compositor {
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        resource: &WpImageDescriptionV1,
+        request: wp_image_description_v1::Request,
+        _data: &FailedDescription,
         _dhandle: &DisplayHandle,
         _data_init: &mut DataInit<'_, Self>,
     ) {
-        // Never made: asking for one is a protocol error already.
-        resource.post_error(
-            wp_image_description_creator_icc_v1::Error::IncompleteSet,
-            "vaht takes no ICC profiles",
-        );
+        if matches!(
+            request,
+            wp_image_description_v1::Request::GetInformation { .. }
+        ) {
+            resource.post_error(
+                wp_image_description_v1::Error::NotReady,
+                "the image description failed",
+            );
+        }
     }
 }
 
@@ -932,5 +1071,48 @@ impl Dispatch<WpImageDescriptionInfoV1, ()> for Compositor {
         _data_init: &mut DataInit<'_, Self>,
     ) {
         // It has no requests.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use rstest::rstest;
+    use wp_image_description_creator_icc_v1::Error;
+
+    use super::*;
+
+    /// A file of `size` bytes, as an owned descriptor.
+    fn file_of(size: usize) -> std::os::fd::OwnedFd {
+        let mut file = tempfile::tempfile().expect("a temporary file");
+        file.write_all(&vec![7; size]).expect("the file is written");
+        file.into()
+    }
+
+    #[test]
+    fn a_profile_inside_the_file_is_read_from_its_offset() {
+        let given = IccFile::new(file_of(100), 10, 50).expect("it is inside the file");
+        assert_eq!(given.read().expect("it is read"), vec![7; 50]);
+    }
+
+    #[rstest]
+    #[case::nothing(0, 0, Error::BadSize)]
+    #[case::too_much(0, IccFile::MAXIMUM + 1, Error::BadSize)]
+    #[case::past_the_end(60, 50, Error::OutOfFile)]
+    fn a_profile_not_in_the_file_is_a_protocol_error(
+        #[case] offset: u32,
+        #[case] length: u32,
+        #[case] expected: Error,
+    ) {
+        let error = IccFile::new(file_of(100), offset, length).expect_err("it is refused");
+        assert_eq!(error.0, expected);
+    }
+
+    #[test]
+    fn a_pipe_is_not_seekable() {
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        let error = IccFile::new(reader.into(), 0, 10).expect_err("it is refused");
+        assert_eq!(error.0, Error::BadFd);
     }
 }

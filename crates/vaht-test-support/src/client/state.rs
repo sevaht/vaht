@@ -146,6 +146,7 @@ use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::clie
     wp_color_management_output_v1::WpColorManagementOutputV1,
     wp_color_management_surface_v1::WpColorManagementSurfaceV1,
     wp_color_manager_v1::{self, WpColorManagerV1},
+    wp_image_description_creator_icc_v1::WpImageDescriptionCreatorIccV1,
     wp_image_description_creator_params_v1::WpImageDescriptionCreatorParamsV1,
     wp_image_description_info_v1::{self, WpImageDescriptionInfoV1},
     wp_image_description_v1::{self, WpImageDescriptionV1},
@@ -261,6 +262,8 @@ pub(super) struct ClientState {
     pub(super) transfer_functions_told: Vec<wp_color_manager_v1::TransferFunction>,
     /// The identity of the image description made last, once ready.
     pub(super) description_ready: Option<u32>,
+    /// Whether vaht said the image description made last failed.
+    pub(super) description_failed: bool,
     /// What vaht said an image description is: its transfer function and
     /// named primaries, once done.
     pub(super) description_info: Option<(
@@ -367,6 +370,7 @@ impl ClientState {
             transfer_functions: None,
             transfer_functions_told: Vec::new(),
             description_ready: None,
+            description_failed: false,
             description_info: None,
             description_info_told: (None, None),
             drawn: Vec::new(),
@@ -611,6 +615,7 @@ ignore_events!(
     ExtBackgroundEffectSurfaceV1,
     WpColorManagementOutputV1,
     WpColorManagementSurfaceV1,
+    WpImageDescriptionCreatorIccV1,
     WpImageDescriptionCreatorParamsV1,
     ZwpKeyboardShortcutsInhibitManagerV1,
     ZwpKeyboardShortcutsInhibitorV1,
@@ -796,8 +801,16 @@ impl Dispatch2<WpImageDescriptionV1, ClientState> for ColorEvents {
         _: &Connection,
         _: &QueueHandle<ClientState>,
     ) {
-        if let wp_image_description_v1::Event::Ready { identity } = event {
-            state.description_ready = Some(identity);
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "only whether a description became ready matters to a test"
+        )]
+        match event {
+            wp_image_description_v1::Event::Ready { identity } => {
+                state.description_ready = Some(identity);
+            }
+            wp_image_description_v1::Event::Failed { .. } => state.description_failed = true,
+            _ => {}
         }
     }
 }
