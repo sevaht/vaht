@@ -140,12 +140,11 @@ if [[ -n ${session_dir} ]]; then
     files+=(
         "data/vaht.desktop ${session_dir}/vaht.desktop 644"
         "data/styles/default.toml ${styles_dir}/default.toml 644"
-        "data/options/palette/amber.toml ${palettes_dir}/amber.toml 644"
         "data/options/palette/blue.toml ${palettes_dir}/blue.toml 644"
+        "data/options/palette/bronze.toml ${palettes_dir}/bronze.toml 644"
         "data/options/palette/brown.toml ${palettes_dir}/brown.toml 644"
         "data/options/palette/crimson.toml ${palettes_dir}/crimson.toml 644"
         "data/options/palette/cyan.toml ${palettes_dir}/cyan.toml 644"
-        "data/options/palette/gold.toml ${palettes_dir}/gold.toml 644"
         "data/options/palette/green.toml ${palettes_dir}/green.toml 644"
         "data/options/palette/indigo.toml ${palettes_dir}/indigo.toml 644"
         "data/options/palette/orange.toml ${palettes_dir}/orange.toml 644"

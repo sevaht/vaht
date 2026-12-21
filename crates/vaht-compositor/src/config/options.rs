@@ -166,6 +166,34 @@ impl ChoiceLibrary for OptionLibrary<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_install_script_installs_exactly_the_palette_files() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let install = std::fs::read_to_string(root.join("packaging/install.sh")).expect("read");
+        let mut files: Vec<String> = std::fs::read_dir(root.join("data/options/palette"))
+            .expect("the palettes")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        files.sort();
+        for file in &files {
+            assert!(
+                install.contains(&format!("\"data/options/palette/{file} ")),
+                "{file} is installed"
+            );
+        }
+        let listed = install
+            .lines()
+            .filter(|line| line.contains("\"data/options/palette/"))
+            .count();
+        assert_eq!(listed, files.len(), "every listed palette exists");
+    }
+
     use super::*;
     use vaht_ui::Color;
     use vaht_ui::text::TextEffect;
