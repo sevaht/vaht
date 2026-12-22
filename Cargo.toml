@@ -83,10 +83,10 @@ serde_json = { version = "1", features = ["preserve_order"] }
 serde_path_to_error = "0.1"
 # Pinned to a reviewed master revision (Smithay's releases lag far behind);
 # bump deliberately, one bump per commit (docs/design/04 §5). The published
-# 0.7.0 is not an option: it differs from this revision in 235 source files and
-# has no `backend_libei` feature, which input emulation needs (checked
-# 2026-12-02; the newest release on crates.io was still 0.7.0). Switch to a
-# release when one has what vaht uses.
+# releases are not an option: 0.7.0 differs from this revision in 235 source
+# files, and neither it nor 0.7.1 (a patch release 526 commits behind this
+# revision) has the `backend_libei` feature that input emulation needs
+# (checked 2026-12-22). Switch to a release when one has what vaht uses.
 smithay = { version = "0.7.0", git = "https://github.com/Smithay/smithay", rev = "ae6921bbbf464ae90122f0c184e95e89093a4257", default-features = false, features = ["backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "renderer_multi", "renderer_pixman", "wayland_frontend", "xwayland", "backend_libei"] }
 # Test clients and the dialogs. No default features here: the dialogs ask
 # for the event loop and keymap code they need, test clients need neither.

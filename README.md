@@ -3,11 +3,52 @@
 A stacking Wayland compositor descended from Fluxbox, written in Rust on
 [Smithay](https://github.com/Smithay/smithay).
 
-vaht is early in development. It runs on the hardware from a virtual
-terminal (DRM, libinput, libseat), nested in a window of another
-compositor, or headless for tests. The design documents are in
+vaht is version 0.1.0. It runs on the hardware from a virtual terminal (DRM,
+libinput, libseat), nested in a window of another compositor, or headless for
+tests. It is used every day on one author's machine, with an NVIDIA GPU, so
+expect rough edges elsewhere; HDR in particular is off by default and has not
+been tried on a real HDR screen. Run `vaht doctor` and paste its report when
+you report a problem. The design documents are in
 [`docs/design/`](docs/design/), and [`DESIGN.md`](DESIGN.md) is the guide
 to them.
+
+Linux only, tried on x86_64, with logind or seatd for the seat. The
+package and `launch.sh` are for Arch Linux; `packaging/install.sh` installs
+into any other distribution's `/usr`.
+
+## Getting started
+
+```console
+$ git clone https://github.com/sevaht/vaht && cd vaht
+$ ./launch.sh --build       # builds, installs and starts vaht from a virtual terminal
+```
+
+Build it once as your own user (not root); it asks for your password to
+install. It needs the Rust toolchain (rustup installs the pinned one), and
+the libraries the package lists as `depends` in `packaging/arch/PKGBUILD`.
+After a change, commit it and run `./launch.sh --build` again: it tells you
+when the installed vaht is not the checkout.
+
+With no configuration, these keys work (change them in the Bindings window,
+or in `~/.config/vaht/bindings.toml`):
+
+| Keys | What they do |
+|---|---|
+| tap Super, or right-click the desktop | the root menu |
+| Super+T, Super+B, Super+L | a terminal, the web browser, the screen locker |
+| Super+R | the run dialog |
+| Alt+drag with the left or right button | move or resize a window |
+| Alt+Tab, Alt+F4 | cycle windows, close one |
+| Super+arrows | step the window through its snapped places on the output |
+| Super+F1…F12, Super+Shift+F1…F12 | go to a workspace, send the window to one |
+| Print, Alt+Print | screenshot of every output, of the focused window |
+| the volume and media keys | `pactl` and `playerctl` |
+
+Which terminal, browser and locker the three Super keys start is found on the
+machine (`[programs]` in `settings.toml` names them instead); `vaht doctor`
+says which it found. Notifications need a daemon: mako starts by itself when
+the first one is sent. Coming from Fluxbox: `vaht import fluxbox --from
+~/.fluxbox` converts your setup.
 
 `vaht config check` validates the configuration in `~/.config/vaht`, and
 `vaht config check --print-defaults` prints the built-in files.

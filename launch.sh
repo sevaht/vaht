@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Runs the installed vaht (the Arch package, packaging/arch) from a virtual
-# terminal, with logging suited to a system in daily use. Edit the settings
+# Runs the installed vaht (the Arch package, packaging/arch, or what
+# packaging/install.sh put in /usr elsewhere) from a virtual terminal, with
+# logging suited to a system in daily use. Edit the settings
 # between runs; other arguments are passed on to vaht (for example
 # --no-xwayland).
 #
@@ -13,7 +14,8 @@
 # changes since (`vaht --version` names its commit). If not, without --build
 # it says how to build and install it, and waits for Enter before starting the
 # installed one anyway; with --build it builds and installs the package
-# (asking for your password to install) and then starts it.
+# (asking for your password to install) and then starts it. Where there is no
+# makepkg (not Arch Linux), packaging/install.sh builds and installs instead.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -86,8 +88,14 @@ uninstalled_changes() {
 
 # Builds the package from this checkout and installs it. A vaht installed
 # before it was packaged (no package owns it) is removed first, since pacman
-# will not install over files it does not own.
+# will not install over files it does not own. Without makepkg, install.sh
+# builds and installs it into /usr, over the last one.
 build_and_install() {
+    if ! command -v makepkg >/dev/null; then
+        echo "No makepkg here: building and installing with packaging/install.sh..."
+        sudo packaging/install.sh
+        return
+    fi
     if [[ -e ${installed} ]] && ! pacman -Qqo "${installed}" >/dev/null 2>&1; then
         echo "Removing the vaht installed without a package..."
         sudo packaging/install.sh --uninstall
@@ -109,7 +117,11 @@ if [[ -n ${reasons} ]]; then
     else
         echo "To build and install it (commit first, so it is named by its commit):"
         echo "  ./launch.sh --build"
-        echo "or by hand: cd $(pwd)/packaging/arch && makepkg -fi --nocheck"
+        if command -v makepkg >/dev/null; then
+            echo "or by hand: cd $(pwd)/packaging/arch && makepkg -fi --nocheck"
+        else
+            echo "or by hand: sudo $(pwd)/packaging/install.sh"
+        fi
         echo
         if [[ -t 0 ]]; then
             read -r -p "Press Enter to start the installed vaht anyway, or Ctrl+C to stop. "

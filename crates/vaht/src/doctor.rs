@@ -22,6 +22,17 @@ const LOG_LINE_COUNT: usize = 20;
 /// Notification daemons.
 const NOTIFICATION_DAEMONS: [&str; 4] = ["dunst", "mako", "swaync", "fnott"];
 
+/// Where D-Bus services are described: a notification daemon with a file
+/// here that names `org.freedesktop.Notifications` starts when the first
+/// notification is sent.
+const BUS_SERVICE_DIRECTORIES: [&str; 2] = [
+    "/usr/share/dbus-1/services",
+    "/usr/local/share/dbus-1/services",
+];
+
+/// The bus name notification daemons own.
+const NOTIFICATION_BUS_NAME: &str = "org.freedesktop.Notifications";
+
 /// Where `xdg-desktop-portal-wlr` is installed: it is not on `PATH`.
 const PORTAL_LOCATIONS: [&str; 2] = [
     "/usr/lib/xdg-desktop-portal-wlr",
@@ -488,12 +499,7 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
                 Status::Warning,
             );
         }
-        self.note_one_of(
-            &NOTIFICATION_DAEMONS,
-            "a notification daemon",
-            "no notification daemon is installed (one of dunst, mako, swaync or fnott)",
-            Status::Warning,
-        );
+        self.check_notification_daemon();
         self.note_one_of(
             &["pactl"],
             "pactl, which vaht-audio uses",
@@ -506,6 +512,52 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
             "grim is not installed: only vaht's own screenshot action takes screenshots",
             Status::Note,
         );
+    }
+
+    /// Checks that a notification daemon is installed, and whether the bus
+    /// starts it, or the autostart script must.
+    fn check_notification_daemon(&mut self) {
+        let Some(daemon) = NOTIFICATION_DAEMONS
+            .iter()
+            .find(|program| self.machine.has_program(program))
+        else {
+            self.note(
+                Section::Companions,
+                Status::Warning,
+                "no notification daemon is installed (one of dunst, mako, swaync or fnott)",
+            );
+            return;
+        };
+        if self.bus_starts_notification_daemon() {
+            self.note(
+                Section::Companions,
+                Status::Ok,
+                format!("a notification daemon is installed ({daemon}), and starts when needed"),
+            );
+        } else {
+            self.note(
+                Section::Companions,
+                Status::Note,
+                format!(
+                    "a notification daemon is installed ({daemon}), but nothing starts it: \
+                     run it from the autostart script"
+                ),
+            );
+        }
+    }
+
+    /// Returns whether a D-Bus service file makes the bus start a
+    /// notification daemon when it is first needed.
+    fn bus_starts_notification_daemon(&self) -> bool {
+        let names_it = format!("Name={NOTIFICATION_BUS_NAME}");
+        BUS_SERVICE_DIRECTORIES.iter().any(|directory| {
+            let directory = Path::new(directory);
+            self.machine.entries(directory).iter().any(|entry| {
+                self.machine
+                    .read_text(&directory.join(entry))
+                    .is_some_and(|text| text.lines().any(|line| line.trim() == names_it))
+            })
+        })
     }
 
     /// Notes which of `programs` is installed, described as `what`, or
@@ -797,6 +849,37 @@ mod tests {
             .filter(|finding| finding.status == Status::Warning)
             .count();
         assert_eq!(warned, 4);
+    }
+
+    #[rstest::rstest]
+    #[case::started_by_the_bus(
+        Some("[D-BUS Service]\nName=org.freedesktop.Notifications\nExec=/usr/bin/mako\n"),
+        Status::Ok
+    )]
+    #[case::needs_the_autostart_script(
+        Some("[D-BUS Service]\nName=org.example.Other\n"),
+        Status::Note
+    )]
+    #[case::no_service_file(None, Status::Note)]
+    fn a_notification_daemon_is_noted_started_by_the_bus_or_not(
+        #[case] service_file: Option<&str>,
+        #[case] expected: Status,
+    ) {
+        let mut machine = FakeMachine::default();
+        machine.programs.insert("mako".to_owned());
+        if let Some(text) = service_file {
+            machine.directories.insert(
+                PathBuf::from("/usr/share/dbus-1/services"),
+                vec!["fr.emersion.mako.service".to_owned()],
+            );
+            machine.files.insert(
+                PathBuf::from("/usr/share/dbus-1/services/fr.emersion.mako.service"),
+                text.to_owned(),
+            );
+        }
+        let mut doctor = Doctor::new(&machine);
+        doctor.check_notification_daemon();
+        assert_eq!(statuses(&doctor, Section::Companions), [expected]);
     }
 
     #[test]

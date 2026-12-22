@@ -31,7 +31,7 @@ depends=(
 makedepends=('cargo' 'git')
 # Stripped, with what was taken out (the line tables the release build keeps,
 # which make the backtraces vaht logs when it panics readable) split into the
-# vaht-debug package. Until vaht is released, that package is installed too.
+# vaht-debug package.
 options=('strip' 'debug')
 # Kept, if edited, when the package is upgraded.
 backup=('etc/xdg/xdg-desktop-portal-wlr/vaht')
@@ -40,7 +40,10 @@ optdepends=(
   'xdg-desktop-portal-gtk: file chooser and other desktop portals'
   'grim: screenshots'
   'wl-clipboard: clipboard on the command line'
-  'libpulse: vaht-audio sets the default audio sink with pactl (PulseAudio or PipeWire)'
+  'libpulse: the default volume keys and vaht-audio use pactl (PulseAudio or PipeWire)'
+  'playerctl: the default media keys (play, next, previous, the player'\''s volume)'
+  'kitty: a terminal for Super+T (foot, alacritty and xterm work too; $TERMINAL chooses)'
+  'swaylock: a screen locker for Super+L (gtklock, hyprlock and waylock work too)'
 )
 source=()
 sha256sums=()
