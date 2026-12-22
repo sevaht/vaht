@@ -216,7 +216,8 @@ fit = "fill"
 [programs]
 # What the terminal, browser and lock actions (Super+T, Super+B, Super+L)
 # start: "auto", which vaht finds installed, or a command line such as
-# terminal = "foot --server". `vaht doctor` says which each finds.
+# terminal = "foot --server". `vaht doctor` says which each finds. The lock
+# action also runs when logind asks to lock the session (loginctl lock-session).
 #
 # terminal: the one $TERMINAL names, else xdg-terminal-exec, else the first
 # installed of kitty, foot, alacritty and xterm.

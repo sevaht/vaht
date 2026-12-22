@@ -27,6 +27,9 @@
 #   { separator = true }                   a line
 #   { label = "..." }                      text that does nothing
 
+# The two programs below are whatever [programs] in settings.toml names or
+# vaht finds (`vaht doctor` says which). To show the program's own name
+# instead, say its command: { label = "kitty", command = "exec kitty" }.
 [menu.root]
 title = "vaht"
 items = [
