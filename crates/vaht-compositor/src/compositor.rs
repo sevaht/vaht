@@ -150,6 +150,8 @@ mod key_mode_flow;
 /// Telling the user something, by their notification daemon or vaht's drawing.
 mod notification_flow;
 mod panel_flow;
+/// Starting the person's terminal, web browser and screen locker.
+mod program_flow;
 /// Windows and layer surfaces coming, committing and going, and their grabs.
 mod window_flow;
 
@@ -1309,6 +1311,7 @@ impl Compositor {
                 let token = self.launch_token();
                 self.launcher.run_activating(command_line, &token);
             }
+            Action::StartProgram(role) => self.start_program(*role),
             Action::StartMoving => self.start_drag(None, context),
             Action::StartResizing(from) => self.start_drag(Some(*from), context),
             Action::Reload => self.reload_configuration(),

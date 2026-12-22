@@ -16,7 +16,8 @@
 # pointer.
 model = "click"
 raise_on_click = true
-# With sloppy focus: raise the window the pointer rests on, after a delay.
+# With sloppy focus only: raise the window the pointer rests on, after a
+# delay.
 auto_raise = true
 auto_raise_delay_milliseconds = 250
 focus_new_windows = true
@@ -51,7 +52,7 @@ enabled = true
 zone_distance = 10
 # Whether dragging to the top edge shows a picker of layouts: letting go on
 # a layout's cell puts the window there.
-layout_picker = false
+layout_picker = true
 # Each layout's thumbnail width (60 to 300), and how many to a row (0: as
 # many as fit).
 picker_size = 120
@@ -199,9 +200,10 @@ window_icons = true
 infer_icons = true
 
 [wallpaper]
-# An image (PNG, JPEG, WebP, GIF and other common formats) drawn under everything, such as "~/Pictures/sky.png" ("~/" is
-# the home directory; a relative path is from this directory). Without one,
-# the desktop is dark gray.
+# An image (PNG, JPEG, WebP, GIF and other common formats) drawn under
+# everything, such as "~/Pictures/sky.png" ("~/" is the home directory; a
+# relative path is from this directory). Without one, the desktop is dark
+# gray.
 # image = "~/Pictures/sky.png"
 # fill (cover the output, cutting off what overflows), fit (all of it,
 # with gray beside), center or tile (at its own size), or stretch.
@@ -210,6 +212,19 @@ fit = "fill"
 # they are, such as:
 # [wallpaper.workspaces]
 # 2 = "~/Pictures/beach.png"
+
+[programs]
+# What the terminal, browser and lock actions (Super+T, Super+B, Super+L)
+# start: "auto", which vaht finds installed, or a command line.
+#
+# terminal: the one $TERMINAL names, else xdg-terminal-exec, else the first
+# installed of kitty, foot, alacritty and xterm.
+terminal = "auto"
+# browser: the one $BROWSER names, else the desktop's default web browser,
+# else the first installed of firefox, chromium, brave and google-chrome-stable.
+browser = "auto"
+# screen_locker: the first installed of swaylock, gtklock, hyprlock and waylock.
+screen_locker = "auto"
 
 [ipc]
 # Whether programs other than vaht's own dialogs may run commands over the

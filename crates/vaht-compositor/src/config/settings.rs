@@ -13,6 +13,7 @@ mod length;
 mod lock;
 mod logging;
 mod notifications;
+mod programs;
 mod taskbar;
 mod taskbar_button;
 
@@ -36,6 +37,8 @@ pub(crate) use self::length::{Length, WidthPercent};
 pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
 pub(crate) use self::notifications::NotificationSettings;
+pub(crate) use self::programs::ProgramSettings;
+pub use self::programs::{ProgramChoice, ProgramRole};
 pub(crate) use self::taskbar::{
     TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WindowListScope,
 };
@@ -111,6 +114,8 @@ pub(crate) struct Settings {
     pub(crate) screenshots: ScreenshotSettings,
     /// How long vaht's notifications stay.
     pub(crate) notifications: NotificationSettings,
+    /// The terminal, web browser and screen locker the person's keys start.
+    pub(crate) programs: ProgramSettings,
     /// vaht's IPC socket.
     pub(crate) ipc: IpcSettings,
     /// How big the log file may grow, and how many are kept.
@@ -410,7 +415,7 @@ impl Default for SnapSettings {
         Self {
             enabled: true,
             zone_distance: 10,
-            layout_picker: false,
+            layout_picker: true,
             picker_size: 120,
             picker_columns: 4,
             layouts: Self::default_layouts(),

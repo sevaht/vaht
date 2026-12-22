@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::config::ProgramRole;
+
 use super::{
     AlphaChange, ArrangeStyle, Axes, BrightnessChange, CycleOrder, Direction, HorizontalEdge,
     KeyChord, Logical, MouseButton, NonZeroUsize, OutputTarget, Point, Rectangle, ResizeEdges,
@@ -18,6 +20,11 @@ pub(crate) enum Action {
     WindowManager(WindowManagerAction),
     /// Runs a command line with `sh -c` (`exec <command line>`).
     Exec(String),
+    /// Starts the person's terminal, web browser or screen locker.
+    ///
+    /// It is written `terminal`, `browser` or `lock`, and starts the program
+    /// `[programs]` names, or the one vaht finds installed.
+    StartProgram(ProgramRole),
     /// Brings the topmost window of an application forward, if it has one;
     /// otherwise runs the command line.
     ///
@@ -497,6 +504,9 @@ impl Action {
                     command_line: command_line.to_owned(),
                 })
             }
+            "terminal" => without_arguments(Self::StartProgram(ProgramRole::Terminal)),
+            "browser" => without_arguments(Self::StartProgram(ProgramRole::Browser)),
+            "lock" => without_arguments(Self::StartProgram(ProgramRole::ScreenLocker)),
             "start-moving" => without_arguments(Self::StartMoving),
             "start-resizing" => ResizeFrom::parse(arguments).map(Self::StartResizing),
             "reload" => without_arguments(Self::Reload),
@@ -643,7 +653,7 @@ impl Action {
 /// The names of every action, as a command or a binding writes them,
 /// sorted: what `vaht run` completes. A test keeps it in step with the
 /// parser.
-pub const ACTION_NAMES: [&str; 79] = [
+pub const ACTION_NAMES: [&str; 82] = [
     "activate-tray-item",
     "activate-window-list-entry",
     "add-window-rule",
@@ -653,6 +663,7 @@ pub const ACTION_NAMES: [&str; 79] = [
     "bindings-settings",
     "blur",
     "brightness",
+    "browser",
     "click-button",
     "close",
     "command-dialog",
@@ -671,6 +682,7 @@ pub const ACTION_NAMES: [&str; 79] = [
     "hide-menus",
     "key-mode",
     "kill",
+    "lock",
     "lower",
     "mark-window",
     "maximize",
@@ -714,6 +726,7 @@ pub const ACTION_NAMES: [&str; 79] = [
     "stick",
     "take-to-workspace",
     "taskbar-to-output",
+    "terminal",
     "tile",
     "toggle-frame",
     "toggle-taskbar",
@@ -772,6 +785,7 @@ impl fmt::Display for Action {
                 app_id,
                 command_line,
             } => write!(formatter, "focus-or-exec {app_id} {command_line}"),
+            Self::StartProgram(role) => formatter.write_str(role.action_name()),
             Self::StartMoving => formatter.write_str("start-moving"),
             Self::StartResizing(from) => write!(formatter, "start-resizing {from}"),
             Self::Reload => formatter.write_str("reload"),

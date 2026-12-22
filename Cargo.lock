@@ -4681,6 +4681,7 @@ dependencies = [
  "vaht-ui",
  "x11rb 0.14.0",
  "xcursor",
+ "xdg",
  "zbus 6.6.0",
 ]
 

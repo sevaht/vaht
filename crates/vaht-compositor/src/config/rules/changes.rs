@@ -25,8 +25,9 @@ mod tests {
     use super::*;
 
     fn add() -> [RuleEdit; 1] {
+        // First, so removing it again is not removing a built-in rule.
         [RuleEdit::Insert {
-            at: None,
+            at: Some(0),
             rule: json!({ "match": { "app_id": "kitty" }, "sticky": true }),
         }]
     }

@@ -77,6 +77,7 @@ pub(crate) use self::settings::{
     Settings, SnapSettings, TapButtonMap, TaskbarAlign, TaskbarButton, TaskbarEdge, TaskbarRows,
     TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope, XResources,
 };
+pub use self::settings::{ProgramChoice, ProgramRole};
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;
 

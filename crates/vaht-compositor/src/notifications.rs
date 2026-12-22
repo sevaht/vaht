@@ -42,6 +42,8 @@ pub(crate) enum NotificationKind {
     Brightness,
     /// A press that bindings tie for.
     Binding,
+    /// A program the person asked for that vaht cannot start.
+    Program,
 }
 
 impl NotificationKind {
@@ -51,6 +53,7 @@ impl NotificationKind {
             Self::Screenshot => "camera-photo",
             Self::Brightness => "display-brightness",
             Self::Binding => "input-keyboard",
+            Self::Program => "dialog-warning",
         }
     }
 }

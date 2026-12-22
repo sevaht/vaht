@@ -418,6 +418,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::config::ProgramRole;
     use crate::config::command::action::TrayRequest;
 
     /// Reads `toml` as a command value, or why not.
@@ -615,7 +616,8 @@ mod tests {
 
     #[test]
     fn every_action_reads_back_what_it_writes() {
-        for action in every_action() {
+        let programs = ProgramRole::ALL.map(Action::StartProgram);
+        for action in every_action().into_iter().chain(programs) {
             assert_eq!(Action::parse(&action.to_string()), Ok(action.clone()));
         }
     }

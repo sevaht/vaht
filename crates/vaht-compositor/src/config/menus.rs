@@ -525,6 +525,7 @@ impl InferredIcon {
             Action::CommandDialog => vec![COMMAND_DIALOG_APP_ID.to_owned()],
             Action::SetTitleDialog => vec![TITLE_DIALOG_APP_ID.to_owned()],
             Action::WindowManager(_)
+            | Action::StartProgram(_)
             | Action::StartMoving
             | Action::StartResizing(_)
             | Action::Reload

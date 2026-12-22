@@ -11,16 +11,13 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vaht_compositor::Config;
+use vaht_compositor::{Config, ProgramRole};
 use vaht_ipc::{OutputDescription, Reply};
 
 use crate::message::OutputFormat;
 
 /// How many lines of the log's trouble the report shows.
 const LOG_LINE_COUNT: usize = 20;
-
-/// Screen lockers, any one of which locks the session (`ext-session-lock`).
-const LOCKERS: [&str; 4] = ["swaylock", "gtklock", "hyprlock", "waylock"];
 
 /// Notification daemons.
 const NOTIFICATION_DAEMONS: [&str; 4] = ["dunst", "mako", "swaync", "fnott"];
@@ -477,12 +474,20 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
                 "xdg-desktop-portal-wlr is not installed: screen sharing in browsers will not work"
             },
         );
-        self.note_one_of(
-            &LOCKERS,
-            "a screen locker",
-            "no screen locker is installed (one of swaylock, gtklock, hyprlock or waylock)",
-            Status::Warning,
-        );
+        for role in [ProgramRole::ScreenLocker, ProgramRole::Terminal] {
+            let candidates = role.candidates();
+            self.note_one_of(
+                candidates,
+                &format!("a {}", role.description()),
+                &format!(
+                    "no {} is installed (one of {}), and the `{}` action starts none",
+                    role.description(),
+                    candidates.join(", "),
+                    role.action_name()
+                ),
+                Status::Warning,
+            );
+        }
         self.note_one_of(
             &NOTIFICATION_DAEMONS,
             "a notification daemon",
@@ -774,6 +779,7 @@ mod tests {
     fn companions_missing_are_warned_about_and_those_installed_are_not() {
         let mut machine = FakeMachine::default();
         machine.programs.insert("swaylock".to_owned());
+        machine.programs.insert("kitty".to_owned());
         machine.programs.insert("dunst".to_owned());
         machine.files.insert(
             PathBuf::from("/usr/lib/xdg-desktop-portal-wlr"),
@@ -790,7 +796,7 @@ mod tests {
             .iter()
             .filter(|finding| finding.status == Status::Warning)
             .count();
-        assert_eq!(warned, 3);
+        assert_eq!(warned, 4);
     }
 
     #[test]

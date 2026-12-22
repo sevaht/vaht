@@ -104,7 +104,7 @@ mod tests {
     fn the_first_save_writes_the_built_in_file_with_the_changes() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let source = ConfigSource::new(directory.path().to_path_buf());
-        let changes = BindingChanges::default().with(set("Super+T", "exec foot"));
+        let changes = BindingChanges::default().with(set("Super+G", "exec foot"));
         changes.save(&source).expect("written");
         let written =
             std::fs::read_to_string(directory.path().join("bindings.toml")).expect("made");
