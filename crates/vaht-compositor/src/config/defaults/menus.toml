@@ -33,8 +33,8 @@
 [menu.root]
 title = "vaht"
 items = [
-    { label = "Terminal", command = "terminal" },
-    { label = "Web Browser", command = "browser" },
+    { label = "Terminal", command = "terminal", icon = "utilities-terminal" },
+    { label = "Web Browser", command = "browser", icon = "internet-web-browser" },
     { separator = true },
     { generate = "workspaces" },
     { generate = "window-list" },
