@@ -483,13 +483,16 @@ fn outputs_go_where_outputs_toml_puts_them() {
 
 #[test]
 fn turning_an_output_off_brings_its_windows_to_the_primary_one() {
-    let (vaht, mut client) = with_files("", "");
+    let first_only = "[[profile]]\nname = \"first\"\n\
+                      outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n";
+    let (vaht, mut client) = with_files("", first_only);
     client.move_pointer_to(FIRST_WIDTH + 100, 100);
     client.open_windows(1);
-    rewrite_outputs(
-        &vaht,
-        "[[output]]\nmatch = { connector = \"HEADLESS-2\" }\nenabled = false\n",
-    );
+    let apply = Request::ApplyProfile {
+        name: "first".to_owned(),
+        revert_after_seconds: None,
+    };
+    assert_eq!(ask(&vaht, &apply), Reply::Done {});
     let listed = listed_outputs(&vaht);
     assert!(!listed[1].is_enabled, "{listed:?}");
     assert!(
@@ -498,6 +501,20 @@ fn turning_an_output_off_brings_its_windows_to_the_primary_one() {
             .bounds_of(WINDOW_COLOR)
             .is_some(),
         "the window came to the first output"
+    );
+}
+
+#[test]
+fn editing_outputs_toml_applies_nothing_until_the_person_applies_a_profile() {
+    let (vaht, _client) = with_files("", "");
+    rewrite_outputs(
+        &vaht,
+        "[[output]]\nmatch = { connector = \"HEADLESS-2\" }\nenabled = false\n",
+    );
+    let listed = listed_outputs(&vaht);
+    assert!(
+        listed[1].is_enabled,
+        "the edit changed no output: {listed:?}"
     );
 }
 

@@ -284,11 +284,12 @@ impl Compositor {
                 taskbar.invalidate();
             }
         }
-        let output_changes = (config.outputs != self.config.outputs).then(|| {
-            // The configuration applies afresh: nothing is left to go back to.
+        let are_outputs_edited = config.outputs != self.config.outputs;
+        if are_outputs_edited {
+            // Editing the profiles applies none of them (only the person
+            // does, by a command), but what a try would go back to is stale.
             self.pending_revert = None;
-            self.outputs.configure(&config.outputs, &mut self.backend)
-        });
+        }
         self.backdrop.apply(&config.settings.wallpaper);
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&config.settings.input);
@@ -304,8 +305,10 @@ impl Compositor {
         self.follow_session_settings(&session_before);
         self.start_taskbar_services();
         self.follow_color_scheme();
-        if let Some(changes) = output_changes {
-            self.follow_output_changes(&changes);
+        if are_outputs_edited {
+            // The profile in use may have been edited: its style and wallpaper
+            // follow, though no layout is made again.
+            self.follow_output_changes(&crate::outputs::OutputChanges::default());
         }
     }
 

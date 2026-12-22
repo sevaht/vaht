@@ -1229,9 +1229,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   Screenshots and streams stay sRGB, HDR content tone-mapped into them.
   Alpha is blended in PQ rather than linear light, so translucent edges
   differ slightly from SDR.
-- **Profiles (built).** A profile applies itself at start and on reload,
-  if every output its `when_connected` lists is there (the one listing most
-  wins, the first written on a tie), and never when an output is plugged
+- **Profiles (built).** A profile applies itself at start, if every output its `when_connected` lists is there (the one listing most
+  wins, the first written on a tie), and never on a reload (editing the
+  files applies nothing; the person does, by a command) or when an output is plugged
   in, unplugged, turned on or off, changed or when the lid moves. Such an
   event leaves every other output where it is: an output plugged in or
   turned on comes on as it was last on, by connector (from whatever last set
