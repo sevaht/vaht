@@ -1,5 +1,7 @@
-//! Menu tests: menus opened by bindings, used with the pointer and the
-//! keyboard, and checked by screenshots and what their items run.
+//! Menu tests: menus opened by bindings and used with the pointer and the
+//! keyboard.
+//!
+//! They are checked by screenshots and what their items run.
 
 use std::path::Path;
 
@@ -434,7 +436,9 @@ fn start_with_icons(settings: &str) -> (HeadlessVaht, TestClient) {
 }
 
 /// Returns the left edge of the first light pixel of the text in item
-/// `index`'s row, right of the margin's start.
+/// `index`'s row.
+///
+/// It looks right of the margin's start.
 fn text_left(screenshot: &Screenshot, index: u32) -> u32 {
     let (left, top) = (OPENED_AT.0 + BORDER, item_point(index).1 - ITEM_HEIGHT / 2);
     (left + 19..left + 120)
@@ -514,8 +518,10 @@ fn install(data: &Path, name: &str, contents: &[u8]) {
     std::fs::write(path, contents).expect("written");
 }
 
-/// Opens and closes the root menu until its first item's icon is `color`,
-/// or a few seconds pass; returns whether it was.
+/// Opens and closes the root menu until its first item's icon is `color`, or a
+/// few seconds pass.
+///
+/// It returns whether the icon was.
 fn shows_icon_in_time(client: &mut TestClient, color: [u8; 3]) -> bool {
     for _ in 0..60 {
         client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);

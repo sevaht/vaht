@@ -196,8 +196,9 @@ fn programs_are_told_to_prefer_wayland() {
 }
 
 /// Fake `dbus-update-activation-environment` and `systemctl` programs that
-/// record what they are told, so a test never touches the user's own
-/// service manager.
+/// record what they are told.
+///
+/// A test then never touches the user's own service manager.
 struct FakeSessionTools {
     /// Holds the programs.
     directory: tempfile::TempDir,

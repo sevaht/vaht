@@ -204,8 +204,10 @@ fn unsetting_the_style_options_puts_every_choice_back_at_once() {
     assert!(!reset.contains("* style_options"), "{reset}");
 }
 
-/// Collects the dotted path of every setting `value` holds: the leaves, and
-/// a table whose keys are free (an empty one has none to give).
+/// Collects the dotted path of every setting `value` holds.
+///
+/// They are the leaves, and a table whose keys are free (an empty one has none
+/// to give).
 fn leaf_paths(value: &serde_json::Value, prefix: &[String], paths: &mut Vec<Vec<String>>) {
     match value {
         serde_json::Value::Object(table) if !table.is_empty() => {

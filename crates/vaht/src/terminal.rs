@@ -1,6 +1,7 @@
-//! Writing to the terminal: what the tools (`vaht config check`, `vaht import`)
-//! print, and failures that happen while the compositor's logging is not
-//! running.
+//! Writing to the terminal.
+//!
+//! It is for what the tools (`vaht config check`, `vaht import`) print, and
+//! failures that happen while the compositor's logging is not running.
 //!
 //! The tools run without logging, so they leave the compositor's log file
 //! alone; they report here instead.

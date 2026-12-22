@@ -24,8 +24,10 @@ impl OutputFormat {
     }
 }
 
-/// Sends `request` to the vaht this runs under and prints the reply: as
-/// its JSON when `format` is JSON, else for a person to read.
+/// Sends `request` to the vaht this runs under and prints the reply.
+///
+/// It prints the reply's JSON when `format` is JSON, else for a person to
+/// read.
 ///
 /// # Panics
 ///

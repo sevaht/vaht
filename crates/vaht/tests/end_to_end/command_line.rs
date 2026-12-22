@@ -14,8 +14,9 @@ use std::process::{Command, Output};
 /// Part of the error vaht reports when it has nowhere to run.
 const NO_BACKEND_MESSAGE: &str = "could not take the seat";
 
-/// Runs the executable with `arguments`, logging only into `log_directory`
-/// so the tests never touch the real state directory, the journal or the
+/// Runs the executable with `arguments`, logging only into `log_directory`.
+///
+/// The tests then never touch the real state directory, the journal or the
 /// screen.
 fn run_executable(arguments: &[&str], log_directory: &Path) -> Output {
     Command::new(EXECUTABLE)
@@ -108,8 +109,10 @@ fn with_no_log_file_or_journal_messages_go_to_standard_error() {
     assert!(errors.contains(NO_BACKEND_MESSAGE), "stderr was: {errors}");
 }
 
-/// Runs `vaht config check` (with `extra` arguments) on a configuration directory
-/// holding `files`, each a path in it and its contents.
+/// Runs `vaht config check` (with `extra` arguments) on a configuration
+/// directory.
+///
+/// The directory holds `files`, each a path in it and its contents.
 fn check(files: &[(&str, &str)], extra: &[&str]) -> Output {
     let config = tempfile::tempdir().expect("a temporary directory");
     for (name, contents) in files {

@@ -690,7 +690,9 @@ fn alt_tab_goes_back_to_a_window_that_was_remade_after_being_left() {
 }
 
 /// Starts vaht with `settings`, opens a window and drags it by its titlebar to
-/// the top of the screen, where it snaps.
+/// the top of the screen.
+///
+/// It snaps there.
 ///
 /// Its frame's top line is the screen's top row. Returns the desktop and the
 /// window's content.

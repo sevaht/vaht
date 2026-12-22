@@ -12,8 +12,9 @@ use super::{Verdict, report};
 /// The executable cargo built for these tests.
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
 
-/// How many windows one client opens before its connection closes, and how
-/// many such clients the probe runs in a row.
+/// How many windows one client opens before its connection closes.
+///
+/// It also says how many such clients the probe runs in a row.
 const WINDOWS: usize = 40;
 const CLIENTS: usize = 5;
 

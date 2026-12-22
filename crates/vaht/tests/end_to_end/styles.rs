@@ -1,5 +1,7 @@
-//! Style tests: `styles/<name>.toml` named in `settings.toml` changing how
-//! frames look, read at start and again when the file changes, checked by
+//! Style tests: `styles/<name>.toml` named in `settings.toml` changes how
+//! frames look.
+//!
+//! It is read at start and again when the file changes, and checked by
 //! screenshots.
 
 use std::path::Path;
@@ -13,8 +15,9 @@ const SETTINGS: &str = "style = \"mine\"\n";
 /// The built-in style's border color, the focused accent (`grey55`).
 const BUILT_IN_BORDER: [u8; 3] = [140, 140, 140];
 
-/// A style whose focused titlebar is solid `color`, `height` pixels tall,
-/// with centered titles, under a black border `border` pixels wide.
+/// A style whose focused titlebar is solid `color`, `height` pixels tall.
+///
+/// Its titles are centered, under a black border `border` pixels wide.
 fn style(color: &str, height: u32, border: u32) -> String {
     format!(
         "[default]\njustify = \"center\"\n\
@@ -24,8 +27,10 @@ fn style(color: &str, height: u32, border: u32) -> String {
     )
 }
 
-/// Returns the color of the titlebar just above the window's content, at its
-/// left end where no title is, and its height.
+/// Returns the color of the titlebar just above the window's content, and its
+/// height.
+///
+/// The color is at its left end, where no title is.
 ///
 /// The rows between the border line under it and the one over it, both of
 /// `border_color`.

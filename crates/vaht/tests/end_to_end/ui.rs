@@ -45,8 +45,10 @@ impl OneWindow {
         Self::open_with("", Some(bindings))
     }
 
-    /// Starts vaht with `settings` added to its own and `bindings` as its
-    /// bindings.toml, if given, and opens a window, as [`Self::open`] does.
+    /// Starts vaht with `settings` added to its own, and opens a window, as
+    /// [`Self::open`] does.
+    ///
+    /// `bindings` is its bindings.toml, if given.
     fn open_with(settings: &str, bindings: Option<&str>) -> Self {
         Self::open_with_files(settings, bindings, &[])
     }
@@ -210,8 +212,10 @@ fn a_window_asking_for_the_servers_frame_after_it_is_made_gets_vahts_frame() {
     a_window_asking_the_servers_frame_kdes_way_has_vahts_frame(KdeAsking::AfterTheRole);
 }
 
-/// Shows that a window asking to draw its own frame KDE's way (GTK 3's own
-/// titlebar) is told it may, once.
+/// Shows that a window asking to draw its own frame KDE's way is told it may,
+/// once.
+///
+/// That is GTK 3's own titlebar.
 ///
 /// Answering with the server's mode makes such a program ask again at once, and
 /// vaht answer, without end.
@@ -314,8 +318,10 @@ fn a_window_is_shown_at_its_size_with_a_titlebar_and_border() {
 /// The color of the icon the window draws.
 const ICON_COLOR: [u8; 3] = [0xff, 0xff, 0x00];
 
-/// Opens a window with `settings`, has it draw a solid icon, and returns
-/// the color at the titlebar's left end, where the icon goes.
+/// Opens a window with `settings`, has it draw a solid icon, and returns the
+/// color where the icon goes.
+///
+/// That is at the titlebar's left end.
 fn titlebar_left_with_an_icon(settings: &str) -> [u8; 3] {
     let mut window = OneWindow::open_with_settings(settings);
     window.client.draw_window_icons(16, ICON_COLOR);

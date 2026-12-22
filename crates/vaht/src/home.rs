@@ -1,13 +1,17 @@
 //! The compositor runs in the user's home directory, wherever it was started
-//! from: programs it starts open there, as they do from a login screen.
+//! from.
+//!
+//! Programs it starts open there, as they do from a login screen.
 
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::process::Command;
 use std::{env, io};
 
-/// Unless this process is in `$HOME` already, replaces it with the same program
-/// and arguments run from there, `$PWD` naming it.
+/// Replaces this process with the same program and arguments run from `$HOME`,
+/// unless it is there already.
+///
+/// `$PWD` names it.
 ///
 /// What starting vaht from home would have done. Call it before anything else
 /// has started.

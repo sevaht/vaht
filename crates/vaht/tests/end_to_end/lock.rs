@@ -1,6 +1,6 @@
-//! Session lock tests: a locker (swaylock) hides the session until it
-//! unlocks, and has the keys meanwhile; if it dies, the session stays
-//! locked.
+//! Session lock tests: a locker (swaylock) hides the session until it unlocks.
+//!
+//! It has the keys meanwhile; if it dies, the session stays locked.
 
 use std::path::Path;
 

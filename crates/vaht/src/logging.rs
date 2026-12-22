@@ -218,8 +218,10 @@ impl RotatingFile {
     /// The current log file's name; older files append `.1`, `.2`, ….
     pub const FILE_NAME: &str = "vaht.log";
 
-    /// Opens the log file in `directory`, held to `limits`, starting a new
-    /// file for this session if the previous one holds anything.
+    /// Opens the log file in `directory`, held to `limits`.
+    ///
+    /// It starts a new file for this session if the previous one holds
+    /// anything.
     ///
     /// The directory and the files are private to the user (modes 0700 and
     /// 0600): logs at debug level contain the commands vaht runs.
@@ -282,9 +284,10 @@ impl RotatingFile {
         PathBuf::from(name)
     }
 
-    /// Moves every file one older, dropping the oldest (and any beyond the
-    /// count, which a lowered count leaves), and starts the current file
-    /// anew.
+    /// Moves every file one older, dropping the oldest, and starts the current
+    /// file anew.
+    ///
+    /// It also drops any beyond the count, which a lowered count leaves.
     fn rotate(&mut self) -> io::Result<()> {
         let older_count = self.limits.file_count().saturating_sub(1);
         for number in older_count.max(1)..=LogRotation::MAX_FILE_COUNT {
@@ -307,9 +310,11 @@ impl RotatingFile {
         Ok(())
     }
 
-    /// Deletes the older files not written for longer than the limits
-    /// allow, if they set an age; the current file is never deleted. A
-    /// file that cannot be read or deleted is left for the next time.
+    /// Deletes the older files not written for longer than the limits allow,
+    /// if they set an age.
+    ///
+    /// The current file is never deleted. A file that cannot be read or
+    /// deleted is left for the next time.
     fn delete_old(&mut self) {
         self.pruned_at = Instant::now();
         let Some(after) = self.limits.delete_after() else {
@@ -347,7 +352,9 @@ impl RotatingFile {
 
 impl Write for RotatingFile {
     /// Writes `buffer`, after starting a new file if the current one has
-    /// passed the size: a line is never split between files.
+    /// passed the size.
+    ///
+    /// A line is never split between files.
     #[expect(
         clippy::renamed_function_params,
         reason = "the standard library names it buf; vaht spells names out (N1)"
@@ -388,8 +395,9 @@ impl Logging {
         &self.filter
     }
 
-    /// Returns the log file's limits, for the compositor to keep in line
-    /// with the settings, or `None` without a log file.
+    /// Returns the log file's limits, or `None` without a log file.
+    ///
+    /// The compositor keeps them in line with the settings.
     #[must_use]
     pub fn log_rotation(&self) -> Option<LogRotation> {
         self.file.as_ref().map(|file| file.limits.clone())
@@ -401,8 +409,10 @@ impl Logging {
         self.file.as_ref().map(|file| file.path.as_path())
     }
 
-    /// Returns how many lines the log file has lost because the disk could
-    /// not keep up, or `None` without a log file.
+    /// Returns how many lines the log file has lost, or `None` without a log
+    /// file.
+    ///
+    /// They were lost because the disk could not keep up.
     #[must_use]
     pub fn dropped_line_count(&self) -> Option<usize> {
         self.file
@@ -411,8 +421,9 @@ impl Logging {
     }
 }
 
-/// Smithay's trace spans that record the pixels they are given, as text: the
-/// picture being uploaded to the GPU, every byte of it.
+/// Smithay's trace spans that record the pixels they are given, as text.
+///
+/// That is the picture being uploaded to the GPU, every byte of it.
 ///
 /// One 1920 by 1080 picture makes a line of 35 megabytes, built on the thread
 /// that uploads it, which is the one drawing the screen: with them recorded,
@@ -636,9 +647,10 @@ mod tests {
         });
     }
 
-    /// Returns what is logged, with everything recorded, while Smithay
-    /// uploads a picture whose every byte is 7, with `PixelSpans` refused or
-    /// not.
+    /// Returns what is logged while Smithay uploads a picture whose every byte
+    /// is 7.
+    ///
+    /// Everything is recorded, with `PixelSpans` refused or not.
     fn logged_uploading_a_picture(are_refused: bool) -> String {
         use smithay::backend::allocator::Fourcc;
         use smithay::backend::renderer::element::Kind;

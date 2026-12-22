@@ -50,11 +50,13 @@ pub fn completions(shell: Shell, program: Program) -> Vec<u8> {
     script
 }
 
-/// Returns bash that keeps the names of actions to the first word after
-/// `vaht run`. clap's bash completion offers every value an argument takes
-/// at any position; the words after the action are its own, so files are
-/// offered there instead. It counts the words after `run`, skipping the
-/// options `command` says take a value, and leaves the rest to clap's.
+/// Returns bash that keeps the names of actions to the first word after `vaht
+/// run`.
+///
+/// clap's bash completion offers every value an argument takes at any
+/// position; the words after the action are its own, so files are offered
+/// there instead. It counts the words after `run`, skipping the options
+/// `command` says take a value, and leaves the rest to clap's.
 fn bash_run_words(command: &clap::Command) -> String {
     let run = command
         .find_subcommand("run")
@@ -108,8 +110,10 @@ fi
     )
 }
 
-/// Writes the man pages of every program, and of each of their
-/// subcommands, into `directory` (made if need be); returns their paths.
+/// Writes the man pages of every program into `directory`, made if need be,
+/// and returns their paths.
+///
+/// It writes those of each of their subcommands too.
 ///
 /// # Errors
 ///

@@ -11,8 +11,9 @@ use vaht_test_support::{HeadlessVaht, TestClient, keys};
 /// How long the frame is stalled for: longer than any NVIDIA lock seen.
 const STALL: Duration = Duration::from_millis(1000);
 
-/// The most all the work done during the stall may take: far less than the
-/// stall, far more than the work needs.
+/// The most all the work done during the stall may take.
+///
+/// It is far less than the stall, far more than the work needs.
 const BUDGET: Duration = Duration::from_millis(250);
 
 /// The round trips made during the stall.

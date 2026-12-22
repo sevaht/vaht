@@ -75,9 +75,10 @@ impl XDesktop {
         assert!(output.status.success(), "{output:?}");
     }
 
-    /// Waits until the screen shows `color`, waiting for vaht to draw
-    /// between looks (Xwayland draws a moment after a window maps);
-    /// returns where.
+    /// Waits until the screen shows `color`, and returns where.
+    ///
+    /// It waits for vaht to draw between looks, since Xwayland draws a moment
+    /// after a window maps.
     fn wait_for_color(&mut self, color: [u8; 3]) -> Bounds {
         for _ in 0..50 {
             let drawn = self.vaht.logged_count("frame drawn");
@@ -563,9 +564,10 @@ fn a_wayland_program_pastes_what_an_x11_program_copied() {
     assert!(pasted, "the X program's copy reached Wayland");
 }
 
-/// Starts vaht with Xwayland and input emulation `policy` (a TOML table
-/// body), with an X window open and shown; returns the desktop and the
-/// window.
+/// Starts vaht with Xwayland and input emulation `policy` (a TOML table body),
+/// with an X window open and shown.
+///
+/// It returns the desktop and the window.
 fn emulating_desktop(policy: &str) -> (XDesktop, u32) {
     let settings =
         format!("[placement]\nstrategy = \"cascade\"\n[xwayland.input_emulation]\n{policy}\n");

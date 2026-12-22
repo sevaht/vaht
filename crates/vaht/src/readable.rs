@@ -1,5 +1,6 @@
-//! vaht's replies as lines for a person to read, as the commands that ask it
-//! print them when `--json` is not given.
+//! vaht's replies as lines for a person to read.
+//!
+//! The commands that ask it print them so when `--json` is not given.
 
 use std::fmt::{self, Write as _};
 
@@ -195,8 +196,9 @@ impl Readable {
         }
     }
 
-    /// Appends `answer` as a line, if there is one: an answer that waited for
-    /// the user is none when the user chose nothing.
+    /// Appends `answer` as a line, if there is one.
+    ///
+    /// An answer that waited for the user is none when the user chose nothing.
     fn answer(&mut self, answer: Option<&str>) {
         if let Some(answer) = answer {
             self.line(format_args!("{answer}"));

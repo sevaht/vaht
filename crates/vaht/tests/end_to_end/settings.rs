@@ -17,8 +17,9 @@ fn start(settings: &str) -> (HeadlessVaht, TestClient) {
     (vaht, client)
 }
 
-/// Returns the content areas of the windows in `screenshot`, left to
-/// right, found as runs of the window color along the row `y`.
+/// Returns the content areas of the windows in `screenshot`, left to right.
+///
+/// They are found as runs of the window color along the row `y`.
 fn windows_along(screenshot: &Screenshot, y: u32) -> Vec<(u32, u32)> {
     let mut runs = Vec::new();
     let mut start = None;

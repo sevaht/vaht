@@ -9,8 +9,10 @@ use std::path::Path;
 use crate::common::{EXECUTABLE, config, message};
 use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Screenshot, TestClient};
 
-/// A settings file with a good setting, a setting with a value out of range
-/// and a key that is not a setting at all.
+/// A settings file with a good setting, an out-of-range setting and an unknown
+/// key.
+///
+/// The second has a value out of range; the third is not a setting at all.
 const MOSTLY_VALID: &str = "[workspaces]\nnames = [\"one\", \"two\", \"three\"]\n\
                             [blur]\npasses = 99\n[taskbar]\nnonsense = true\n";
 

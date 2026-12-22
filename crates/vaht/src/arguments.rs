@@ -165,8 +165,10 @@ pub enum GenerateCommand {
         #[arg(long, value_enum, default_value_t)]
         program: crate::generate::Program,
     },
-    /// Writes the man pages of `vaht` and `vaht-audio`, and of each of their
-    /// subcommands, into a directory, and prints their paths.
+    /// Writes the man pages of `vaht` and `vaht-audio` into a directory, and
+    /// prints their paths.
+    ///
+    /// It writes those of each of their subcommands too.
     Man {
         /// The directory, made if need be.
         directory: PathBuf,
@@ -194,7 +196,9 @@ pub enum LiveCommand {
         arguments: Vec<String>,
     },
     /// Prints what could finish the last word of a command being typed, a word
-    /// a line, as the command dialog's Tab completes it.
+    /// a line.
+    ///
+    /// The command dialog's Tab completes it the same way.
     ///
     /// `vaht complete "apply-profile o"`.
     Complete {
@@ -245,22 +249,26 @@ pub enum LiveCommand {
         #[arg(required = true, value_enum)]
         events: Vec<EventList>,
     },
-    /// Prints which events vaht records, or changes it while vaht runs:
-    /// `vaht log-filter info,vaht_compositor::input=trace`, or `vaht
-    /// log-filter reset` for the filter vaht started with.
+    /// Prints which events vaht records, or changes it while vaht runs.
+    ///
+    /// `vaht log-filter info,vaht_compositor::input=trace` sets it, and `vaht
+    /// log-filter reset` returns to the filter vaht started with.
     LogFilter {
         /// Tracing filter directives, or `reset`; none prints the filter.
         directives: Option<String>,
     },
     /// Stalls vaht's next frame, as a GPU driver lock would, to see whether
-    /// input and clients keep up: `vaht stall-render 300`. Needs vaht
-    /// started with `VAHT_DEBUG_HOOKS=1`.
+    /// input and clients keep up.
+    ///
+    /// An example is `vaht stall-render 300`. It needs vaht started with
+    /// `VAHT_DEBUG_HOOKS=1`. Needs vaht started with `VAHT_DEBUG_HOOKS=1`.
     StallRender {
         /// How long the frame stalls, in milliseconds.
         milliseconds: u32,
     },
-    /// Shows the lines read from standard input as a vaht menu at the pointer
-    /// and prints the one the user chooses.
+    /// Shows the lines read from standard input as a vaht menu at the pointer.
+    ///
+    /// It prints the one the user chooses.
     ///
     /// It exits with 1, printing nothing, if they close the menu. A dmenu-
     /// style chooser: the screen-share portal runs `vaht pick --title Share`.
@@ -319,9 +327,12 @@ pub enum BindingsCommand {
         /// Its name.
         mode: String,
     },
-    /// Says what a key mode's popup says, in place of what it said: `vaht
-    /// bindings popup power --title Power --show on-entry --label "L=Lock the
-    /// screen"`. What is left out is left unsaid, so none removes the popup.
+    /// Says what a key mode's popup says, in place of what it said.
+    ///
+    /// An example is `vaht bindings popup power --title Power --show on-entry
+    /// --label "L=Lock the screen"`. What is left out is left unsaid, so none
+    /// removes the popup. What is left out is left unsaid, so none removes the
+    /// popup.
     Popup {
         /// The key mode.
         mode: String,
@@ -550,8 +561,9 @@ pub enum ConfigCommand {
     /// It also lists the styles there are, and what vaht left out of the files
     /// because it could not use it.
     Files,
-    /// Prints what a file says now, a `key = value` line each, the keys
-    /// changed in place and not written marked `*`.
+    /// Prints what a file says now, a `key = value` line each.
+    ///
+    /// The keys changed in place and not written are marked `*`.
     Get {
         /// The file.
         #[arg(value_enum, default_value_t)]
@@ -608,8 +620,10 @@ fn parse_config_path(text: &str) -> Result<vaht_ipc::ConfigPath, String> {
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum MenusCommand {
     /// Lists every menu: its name, then its title and items as JSON, tabs
-    /// between; a built-in menu the file does not change says so last. Then
-    /// a line `opens`, the action and the menu it opens for each action.
+    /// between.
+    ///
+    /// A built-in menu the file does not change says so last. Then a line
+    /// `opens`, the action and the menu it opens for each action.
     List,
     /// Adds a menu, or puts one in place of the file's of that name.
     Set {
@@ -874,9 +888,11 @@ pub enum ImportSource {
         preview: bool,
     },
     /// Fluxbox styles (colors, fonts, textures), converted to vaht styles on
-    /// their own: nothing else of a setup is read or written. Each is a style
-    /// file, a style directory (holding `theme.cfg`), or a directory of
-    /// styles, searched through: `vaht import fluxbox-style
+    /// their own.
+    ///
+    /// Nothing else of a setup is read or written. Each is a style file, a
+    /// style directory (holding `theme.cfg`), or a directory of styles,
+    /// searched through: `vaht import fluxbox-style
     /// /usr/share/fluxbox/styles`.
     FluxboxStyle {
         /// What to convert; any number.
@@ -900,8 +916,10 @@ pub enum ImportSource {
         #[arg(long)]
         separate: bool,
         /// What to call the options of a folded family whose names have
-        /// several parts, in order: `--options base,accent` for
-        /// `Accents-blue_red` [default: `variant_1`, `variant_2`, ...].
+        /// several parts, in order.
+        ///
+        /// An example is `--options base,accent` for `Accents-blue_red`
+        /// [default: `variant_1`, `variant_2`, ...].
         #[arg(long, value_delimiter = ',')]
         options: Vec<String>,
     },

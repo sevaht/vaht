@@ -1,5 +1,6 @@
-//! `vaht doctor`: whether vaht and the machine are set up to work
-//! together, in one report to paste into a bug report.
+//! `vaht doctor`: whether vaht and the machine are set up to work together.
+//!
+//! It is one report to paste into a bug report.
 //!
 //! The checks are plain decisions over what the machine says
 //! ([`Machine`]: variables, programs, files), so tests give them any
@@ -22,9 +23,10 @@ const LOG_LINE_COUNT: usize = 20;
 /// Notification daemons.
 const NOTIFICATION_DAEMONS: [&str; 4] = ["dunst", "mako", "swaync", "fnott"];
 
-/// Where D-Bus services are described: a notification daemon with a file
-/// here that names `org.freedesktop.Notifications` starts when the first
-/// notification is sent.
+/// Where D-Bus services are described.
+///
+/// A notification daemon with a file here that names
+/// `org.freedesktop.Notifications` starts when the first notification is sent.
 const BUS_SERVICE_DIRECTORIES: [&str; 2] = [
     "/usr/share/dbus-1/services",
     "/usr/local/share/dbus-1/services",
@@ -186,8 +188,9 @@ pub struct RunningVaht {
 }
 
 impl RunningVaht {
-    /// Asks the running vaht what it knows, as a person can read it: the
-    /// reason it could not be asked is the error.
+    /// Asks the running vaht what it knows, as a person can read it.
+    ///
+    /// The reason it could not be asked is the error.
     ///
     /// # Errors
     ///
@@ -500,9 +503,10 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
         );
     }
 
-    /// Reports the terminal, web browser and screen locker the `terminal`,
-    /// `browser` and `lock` actions start: what each is, how it was found, and
-    /// how to name another.
+    /// Reports the terminal, web browser and screen locker that the
+    /// `terminal`, `browser` and `lock` actions start.
+    ///
+    /// It says what each is, how it was found, and how to name another.
     pub fn check_programs(
         &mut self,
         finder: &ProgramFinder,

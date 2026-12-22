@@ -1,6 +1,7 @@
-//! Clients told when their frames showed (`wp_presentation`), and their
-//! frames paced (`wp_fifo_v1`) and timed (`wp_commit_timing_v1`), as video
-//! players and games use them.
+//! Clients told when their frames showed (`wp_presentation`).
+//!
+//! Their frames are paced (`wp_fifo_v1`) and timed (`wp_commit_timing_v1`), as
+//! video players and games use them.
 
 use std::path::Path;
 use std::time::Duration;

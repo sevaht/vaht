@@ -64,8 +64,9 @@ fn start_with(widgets: &str, window_list: &str) -> (HeadlessVaht, TestClient) {
     (vaht, client)
 }
 
-/// Returns the runs of color along the taskbar's middle row, left to right:
-/// each color and how many pixels it covers.
+/// Returns the runs of color along the taskbar's middle row, left to right.
+///
+/// Each is a color and how many pixels it covers.
 fn taskbar_runs(screenshot: &Screenshot) -> Vec<([u8; 3], u32)> {
     let y = screenshot.height() - HEIGHT / 2;
     let mut runs: Vec<([u8; 3], u32)> = Vec::new();
@@ -447,7 +448,9 @@ const ICON: [u8; 3] = [0xff, 0x00, 0xff];
 const NAMED_ICON: [u8; 3] = [0x00, 0xff, 0xff];
 
 /// Starts vaht with the test style, a window list, `settings` added, and an
-/// icon for the test client's app id; opens a window.
+/// icon for the test client's app id.
+///
+/// It opens a window.
 fn start_with_icon(settings: &str) -> (HeadlessVaht, TestClient) {
     let settings = format!("style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\n{settings}");
     let png = solid_png(32, ICON);
@@ -714,8 +717,9 @@ fn every_output_can_have_a_taskbar_listing_all_windows_or_its_own() {
     );
 }
 
-/// Starts vaht with the test style, a taskbar of the window list, and
-/// `interface`, a table of interface settings of outputs and workspaces.
+/// Starts vaht with the test style and a taskbar of the window list.
+///
+/// `interface` is a table of interface settings of outputs and workspaces.
 ///
 /// And a client with a window open.
 fn start_with_interface(interface: &str) -> (HeadlessVaht, TestClient) {
@@ -814,8 +818,10 @@ fn start_with_button(edge: &str, marker: &Path) -> (HeadlessVaht, TestClient) {
     (vaht, client)
 }
 
-/// Starts vaht with F1 bound to `click-button root-menu`, and vaht's own
-/// root menu button on the taskbar along the bottom if `is_shown`.
+/// Starts vaht with F1 bound to `click-button root-menu`.
+///
+/// It shows vaht's own root menu button on the taskbar along the bottom if
+/// `is_shown`.
 fn start_with_root_menu_key(is_shown: bool) -> (HeadlessVaht, TestClient) {
     start_with_bindings(is_shown, "[keys]\nF1 = \"click-button root-menu\"\n")
 }
@@ -943,7 +949,9 @@ fn super_used_as_a_modifier_or_with_the_mouse_is_no_tap() {
 }
 
 /// Returns the pixels that differ between `before` and `after` anywhere but
-/// the taskbar's rows, `edge` of the output: what a menu covers.
+/// the taskbar's rows.
+///
+/// The rows are at `edge` of the output; it is what a menu covers.
 fn changed_off_the_taskbar(
     before: &Screenshot,
     after: &Screenshot,
@@ -1005,8 +1013,10 @@ fn a_button_opens_its_menu_against_the_taskbar_and_again_closes_it(#[case] edge:
     );
 }
 
-/// A button made as the Output Settings window makes one, by the edits it
-/// sends, shows on the taskbar and opens its menu.
+/// A button made as the Output Settings window makes one shows on the taskbar
+/// and opens its menu.
+///
+/// It is made by the edits that window sends.
 #[test]
 fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
     let style = format!(

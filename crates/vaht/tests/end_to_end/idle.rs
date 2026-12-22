@@ -1,5 +1,6 @@
-//! Idle tests: the session goes idle when no one touches it, unless a
-//! window that shows asks that it not (a video player).
+//! Idle tests: the session goes idle when no one touches it.
+//!
+//! A window that shows can ask that it not (a video player).
 
 use std::path::Path;
 use std::process::Command;

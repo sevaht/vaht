@@ -1,5 +1,7 @@
-//! Color management tests (`wp_color_manager_v1`): what vaht says it can
-//! do and what outputs show, and HDR content converted for the screen.
+//! Color management tests (`wp_color_manager_v1`).
+//!
+//! They cover what vaht says it can do and what outputs show, and HDR content
+//! converted for the screen.
 //!
 //! The headless renderer has no shaders, so converting pixels is checked
 //! only by [`hdr10_reference_white_is_captured_as_white`], run by hand
