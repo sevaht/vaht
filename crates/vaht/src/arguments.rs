@@ -228,6 +228,7 @@ pub enum LiveCommand {
     },
     /// Lists the windows, topmost first: id, workspace (`*` for every
     /// one), state, application id and title.
+    #[command(after_long_help = crate::readable::Readable::WINDOWS_LEGEND)]
     Windows,
     /// Waits for a click on a window, and prints its application id and title,
     /// tab separated. Escape, or a click elsewhere, prints nothing.

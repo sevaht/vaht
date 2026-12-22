@@ -236,6 +236,19 @@ impl Readable {
         }
     }
 
+    /// What `vaht windows --help` says of the columns' values.
+    pub(crate) const WINDOWS_LEGEND: &'static str = "\
+The state is five characters, one for each of these, or `-` where it does not apply:
+
+  f  the window has the keyboard focus
+  m  it is minimized
+  s  it is shaded (rolled up to its titlebar)
+  h  its program is not responding
+  a  it wants attention it has not had
+
+The program is the application id, followed by the program's own name for the window in \
+parentheses when it gave one.";
+
     /// Appends a line for each of `windows`: its id, workspace, state,
     /// application id and title.
     fn windows(&mut self, windows: &[WindowDescription]) {
@@ -438,6 +451,35 @@ mod tests {
     use vaht_ipc::ModeDescription;
 
     use super::*;
+
+    #[test]
+    fn the_windows_legend_names_every_state_in_the_order_it_is_printed() {
+        let window = WindowDescription {
+            id: 1,
+            title: String::new(),
+            app_id: String::new(),
+            tag: None,
+            description: None,
+            workspace: Some(1),
+            is_focused: true,
+            is_minimized: true,
+            is_shaded: true,
+            is_unresponsive: true,
+            wants_attention: true,
+            parent: None,
+        };
+        let printed = Readable::of(&Reply::Windows {
+            windows: vec![window],
+        });
+        let state = printed.split('\t').nth(2).expect("a state column");
+        assert_eq!(state, "fmsha");
+        let legend_letters: String = Readable::WINDOWS_LEGEND
+            .lines()
+            .filter_map(|line| line.strip_prefix("  "))
+            .filter_map(|line| line.chars().next())
+            .collect();
+        assert_eq!(legend_letters, state);
+    }
 
     #[test]
     fn windows_print_a_line_each() {
