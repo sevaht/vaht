@@ -237,7 +237,9 @@ pub struct TemplateDraft {
 
 impl TemplateDraft {
     /// Returns the draft of `template`, named so that none of the key modes
-    /// `modes` is: `power`, or `power-2` if that is taken.
+    /// `modes` is.
+    ///
+    /// It is `power`, or `power-2` if that is taken.
     #[must_use]
     pub fn of(template: &'static Template, modes: &[&str]) -> Self {
         Self {
@@ -345,8 +347,10 @@ impl TemplateDraft {
         Ok(edits)
     }
 
-    /// Returns the command of `key`: its line, repeating while held or
-    /// followed by the end of the mode, as its kind says.
+    /// Returns the command of `key`, as its kind says.
+    ///
+    /// It is its line, repeating while held or followed by the end of the
+    /// mode.
     fn command(key: &KeyDraft) -> Result<serde_json::Value, TemplateProblem> {
         let mut steps = vec![key.command.clone()];
         if key.kind == KeyKind::OneShot {

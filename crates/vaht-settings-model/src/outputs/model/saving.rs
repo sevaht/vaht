@@ -1,5 +1,7 @@
-//! What the window has changed and not saved, where a change of style or
-//! wallpaper goes, and what saving and reverting do.
+//! What the window has changed and not saved.
+//!
+//! It also says where a change of style or wallpaper goes, and what saving and
+//! reverting do.
 
 use vaht_ipc::{
     ConfigEdit, InterfaceSettings, Look, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers,
@@ -72,8 +74,10 @@ pub enum ChangeTarget {
     /// Into the settings' own, which every output profile without its own
     /// shows: at once, and into `settings.toml` when saved.
     Settings,
-    /// Into the selected profile's own: at once while it is in use, else
-    /// kept by the window until the profile is saved.
+    /// Into the selected profile's own.
+    ///
+    /// That is at once while it is in use, else kept by the window until the
+    /// profile is saved.
     Profile,
 }
 
@@ -104,9 +108,10 @@ pub struct Saving {
 /// What reverting asks of vaht.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reverting {
-    /// Whether vaht's changes of the settings are dropped: the settings' own
-    /// look, wallpapers or interface settings, or those of the profile in
-    /// use.
+    /// Whether vaht's changes of the settings are dropped.
+    ///
+    /// They are the settings' own look, wallpapers or interface settings, or
+    /// those of the profile in use.
     pub settings: bool,
     /// The profile in use, to apply again, if the outputs are set up
     /// otherwise than it says.

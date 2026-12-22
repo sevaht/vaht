@@ -26,7 +26,9 @@ pub enum ColumnState {
 
 impl ColumnState {
     /// Returns whether `scope` has a choice of its own in `choices`, or which
-    /// it shows; every output's on every workspace always has its own.
+    /// it shows.
+    ///
+    /// Every output's on every workspace always has its own.
     #[must_use]
     pub fn of<S: Scoped>(choices: &S, scope: &Scope) -> Self {
         if *scope == Scope::default() || choices.has_own(scope) {
@@ -60,8 +62,9 @@ impl ScopeColumns {
         std::iter::once(&self.default).chain(&self.output)
     }
 
-    /// Returns every other scope with a choice of its own in `choices`,
-    /// besides every output's on every workspace, which always has one.
+    /// Returns every other scope with a choice of its own in `choices`.
+    ///
+    /// Every output's on every workspace is left out, which always has one.
     #[must_use]
     pub fn also_set<S: Scoped>(&self, choices: &S) -> Vec<Scope> {
         self.others(choices.scopes())

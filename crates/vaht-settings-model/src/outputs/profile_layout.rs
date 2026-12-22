@@ -196,8 +196,9 @@ fn mode_of(mode: Option<ProfileMode>, description: &OutputDescription) -> ModeDe
     })
 }
 
-/// Places the outputs on whose `layout` entry names no position as vaht
-/// does: in a row, to the right of those placed.
+/// Places the outputs whose `layout` entry names no position as vaht does.
+///
+/// They go in a row, to the right of those placed.
 fn lay_out_the_unplaced(layout: &[ProfileOutput], outputs: &mut [OutputDescription]) {
     let size = |description: &OutputDescription| ArrangedOutput::of(description).size();
     let is_placed = |index: usize| {

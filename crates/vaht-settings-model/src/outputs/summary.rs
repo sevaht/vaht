@@ -91,8 +91,10 @@ pub fn interface_lines(
         .collect()
 }
 
-/// Returns a setting's value in words: `on` or `off`, a list joined by
-/// commas, a table as each key and its value.
+/// Returns a setting's value in words.
+///
+/// It is `on` or `off`, a list joined by commas, or a table as each key and
+/// its value.
 fn value_words(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -109,8 +111,9 @@ fn value_words(value: &Value) -> String {
     }
 }
 
-/// Returns a style in words: its name, and the choice of each option it has
-/// one for, as `dark (accent blue, size large)`.
+/// Returns a style in words, as `dark (accent blue, size large)`.
+///
+/// That is its name, and the choice of each option it has one for.
 fn look_words(choice: &LookChoice) -> String {
     let style = choice.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE);
     let colors = choice
@@ -129,8 +132,9 @@ fn look_words(choice: &LookChoice) -> String {
     format!("{style} ({})", options.join(", "))
 }
 
-/// Returns a wallpaper as words and colors: its image and fit, if it has an
-/// image, then its background, as `sky.png, fill, on ■ #1a1a1a`.
+/// Returns a wallpaper as words and colors, as `sky.png, fill, on ■ #1a1a1a`.
+///
+/// That is its image and fit, if it has an image, then its background.
 fn wallpaper_pieces(choice: &WallpaperChoice) -> Vec<Piece> {
     let mut pieces = Vec::new();
     let mut text = String::new();

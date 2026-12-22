@@ -36,8 +36,10 @@ pub enum SettingKind {
         minimum: Option<i64>,
         /// The most it may be.
         maximum: Option<i64>,
-        /// What it counts, when the schema says (`x-unit`: "px", "%"),
-        /// shown beside the number; a setting's key can name one too.
+        /// What it counts, shown beside the number.
+        ///
+        /// The schema says it (`x-unit`: "px", "%"), and a setting's key can
+        /// name one too.
         unit: Option<String>,
     },
     /// A number with a fraction, perhaps within limits.
@@ -53,11 +55,15 @@ pub enum SettingKind {
     /// those there are. The list is named here (`styles`), and vaht says what
     /// is in it.
     Name(String),
-    /// A value written one of several ways: a number or the word `auto`,
-    /// yes, no or `any`, a text or a pattern.
+    /// A value written one of several ways.
+    ///
+    /// It may be a number or the word `auto`, yes, no or `any`, a text or a
+    /// pattern.
     Alternatives(Vec<Alternative>),
-    /// Tables of one shape by name, which the user adds and removes (a
-    /// device's name): the shape, with `*` where the name goes.
+    /// Tables of one shape by name, which the user adds and removes.
+    ///
+    /// The name is a device's, for example; the shape has `*` where the name
+    /// goes.
     Scopes(Box<Section>),
     /// One of a fixed set of words.
     Choice(Vec<Choice>),
@@ -149,8 +155,10 @@ pub struct Alternative {
     pub description: String,
     /// What it is.
     pub shape: Shape,
-    /// The value to start from when this way is chosen, if the schema
-    /// suggests one (its `default`); else the least it may be.
+    /// The value to start from when this way is chosen.
+    ///
+    /// It is the schema's `default` if it suggests one, else the least it may
+    /// be.
     pub suggested: Option<Value>,
 }
 
@@ -393,8 +401,9 @@ impl Form {
         found
     }
 
-    /// Returns what the form calls each table `key` is in, outermost first
-    /// (`["Windows", "Frame"]` for `windows.frame.handle`), and then the
+    /// Returns what the form calls each table `key` is in, outermost first.
+    ///
+    /// `windows.frame.handle` gives `["Windows", "Frame"]`, and then the
     /// setting itself if `key` is one.
     #[must_use]
     pub fn labels_along<Part: AsRef<str>>(&self, key: &[Part]) -> Vec<String> {
@@ -784,8 +793,9 @@ impl<'schema> SchemaReader<'schema> {
         }
     }
 
-    /// Returns the words `schema` allows, if it is a choice among words: an
-    /// `enum`, or a `oneOf` whose every member is a word `const`.
+    /// Returns the words `schema` allows, if it is a choice among words.
+    ///
+    /// It is an `enum`, or a `oneOf` whose every member is a word `const`.
     fn choices_of(schema: &Value) -> Option<Vec<Choice>> {
         if let Some(words) = schema.get("enum").and_then(Value::as_array) {
             return words

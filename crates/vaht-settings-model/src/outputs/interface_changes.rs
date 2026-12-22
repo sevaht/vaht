@@ -1,6 +1,6 @@
-//! Changes of the interface settings (02 §10.3), as edits of
-//! `settings.toml`, and making them to those a profile not in use is to
-//! carry.
+//! Changes of the interface settings (02 §10.3), as edits of `settings.toml`.
+//!
+//! It also makes them to those a profile not in use is to carry.
 
 use serde_json::Value;
 use vaht_ipc::interface::{self, KEYS, SCOPED_TABLE};
@@ -9,8 +9,10 @@ use vaht_ipc::{ConfigEdit, ConfigPath, InterfaceSettings, Scope};
 /// The tables of narrower scopes' interface settings, in a profile's.
 const SCOPE_TABLES: [&str; 2] = ["outputs", "workspaces"];
 
-/// Returns `settings` with `edits` made: each of `settings.toml`, whose
-/// `interface` table is, in a profile's, the scopes' tables beside the rest.
+/// Returns `settings` with `edits` made.
+///
+/// Each is of `settings.toml`, whose `interface` table is, in a profile's, the
+/// scopes' tables beside the rest.
 ///
 /// # Errors
 ///
@@ -45,8 +47,9 @@ pub fn apply(
     Ok(changed)
 }
 
-/// Returns the edits that put every interface setting back to its default,
-/// for every output on every workspace, with no scope's own left.
+/// Returns the edits that put every interface setting back to its default.
+///
+/// That is for every output on every workspace, with no scope's own left.
 #[must_use]
 pub fn reset() -> Vec<ConfigEdit> {
     KEYS.iter()
@@ -56,8 +59,10 @@ pub fn reset() -> Vec<ConfigEdit> {
         .collect()
 }
 
-/// Returns the edit that gives `scope` its own interface setting at `key`,
-/// starting as `shown` (what it shows now), or takes it away (none).
+/// Returns the edit that gives `scope` its own interface setting at `key`, or
+/// takes it away.
+///
+/// It starts as `shown` (what it shows now); none takes it away.
 #[must_use]
 pub fn own(scope: &Scope, key: &[&str], shown: Option<Value>) -> Option<ConfigEdit> {
     let path = ConfigPath::from_parts(scope.interface_key(key))?;

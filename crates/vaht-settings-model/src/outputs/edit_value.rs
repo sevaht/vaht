@@ -33,8 +33,9 @@ pub(super) fn apply<T: Serialize + DeserializeOwned>(
     serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
-/// Sets the value at `path` within `value` to `written`, or takes it away,
-/// making the tables on the way that are not there.
+/// Sets the value at `path` within `value` to `written`, or takes it away.
+///
+/// It makes the tables on the way that are not there.
 fn set(
     value: &mut serde_json::Value,
     path: &[String],

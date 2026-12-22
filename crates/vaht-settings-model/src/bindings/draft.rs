@@ -32,8 +32,9 @@ pub struct BindingDraft {
     pub triggers: Vec<String>,
     /// What it does.
     pub command: CommandDraft,
-    /// What the popup of its key mode said when the draft was made; the
-    /// default for a binding that is not in a key mode.
+    /// What the popup of its key mode said when the draft was made.
+    ///
+    /// It is the default for a binding that is not in a key mode.
     pub popup: KeyModePopup,
     /// What the popup says its key does, as typed.
     pub label: String,
@@ -83,8 +84,9 @@ impl BindingDraft {
         }
     }
 
-    /// Returns the draft with `popup` as what its key mode's popup says,
-    /// and the label that has for the key being changed.
+    /// Returns the draft with `popup` as what its key mode's popup says.
+    ///
+    /// It also gives the label that popup has for the key being changed.
     #[must_use]
     pub fn with_popup(mut self, popup: KeyModePopup) -> Self {
         self.label = self
@@ -97,8 +99,9 @@ impl BindingDraft {
         self
     }
 
-    /// Returns whether the popup has a label to give the key: it is in a
-    /// key mode, and is one key.
+    /// Returns whether the popup has a label to give the key.
+    ///
+    /// It does when the binding is in a key mode and is one key.
     #[must_use]
     pub fn has_label(&self) -> bool {
         matches!(self.table, BindingTable::KeyMode(_)) && self.triggers.len() == 1

@@ -248,8 +248,10 @@ pub fn heading(table: &BindingTable) -> String {
     }
 }
 
-/// Returns what a list calls `trigger`, of `table`: for a switch, what
-/// flips it, and for a modifier, that it is pressed alone.
+/// Returns what a list calls `trigger`, of `table`.
+///
+/// For a switch it is what flips it, and for a modifier, that it is pressed
+/// alone.
 #[must_use]
 pub fn trigger_name<'trigger>(table: &BindingTable, trigger: &'trigger str) -> &'trigger str {
     match table {

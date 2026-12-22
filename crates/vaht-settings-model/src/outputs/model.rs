@@ -1,5 +1,7 @@
-//! What the Output settings window shows and decides: the outputs as arranged, the
-//! profiles, the one selected and what is changed about it.
+//! What the Output settings window shows and decides.
+//!
+//! That is the outputs as arranged, the profiles, the one selected and what is
+//! changed about it.
 //!
 //! The window edits one thing at a time. With no profile selected, or the
 //! one in use, it edits the outputs as they are: an arrangement is applied to
@@ -134,7 +136,9 @@ impl OutputsWindow {
     }
 
     /// Makes the selected profile's layout what is arranged, if it is not in
-    /// use, keeping a layout being changed while its outputs stay the same.
+    /// use.
+    ///
+    /// A layout being changed is kept while its outputs stay the same.
     fn follow_profile_layout(&mut self) {
         let was_arranged = self.is_arranged();
         self.profile_layout = if self.edits_live() {
@@ -216,8 +220,9 @@ impl OutputsWindow {
         self.choose(Some(name.to_owned()));
     }
 
-    /// Returns the selected profile's name if it can be applied: all its
-    /// outputs are connected and it is not the one applied.
+    /// Returns the selected profile's name if it can be applied.
+    ///
+    /// All its outputs must be connected and it must not be the one applied.
     #[must_use]
     pub fn applicable(&self) -> Option<&str> {
         self.selected_profile()
@@ -251,10 +256,11 @@ impl OutputsWindow {
         self.with_required_connections(fields)
     }
 
-    /// Returns `fields` listing, among the outputs the profile applies by
-    /// itself for, every one the layout turns on: it cannot apply without
-    /// them. What the profile's file lacks of them is written when it is
-    /// next saved.
+    /// Returns `fields` listing every output the layout turns on, among those
+    /// the profile applies by itself for.
+    ///
+    /// It cannot apply without them. What the profile's file lacks of them is
+    /// written when it is next saved.
     fn with_required_connections(&self, mut fields: ProfileFields) -> ProfileFields {
         for name in self.required_connections() {
             if !fields.when_connected.contains(&name) {
@@ -286,8 +292,10 @@ impl OutputsWindow {
         self.draft = (!is_as_written).then_some(fields);
     }
 
-    /// Returns the edit that saves the outputs arranged as a new profile `name`
-    /// whose settings start as `settings` says, which is then selected.
+    /// Returns the edit that saves the outputs arranged as a new profile
+    /// `name`, which is then selected.
+    ///
+    /// Its settings start as `settings` says.
     ///
     /// None if the name is empty or taken. The outputs are as they are, or as
     /// the profile not in use shown sets them up.

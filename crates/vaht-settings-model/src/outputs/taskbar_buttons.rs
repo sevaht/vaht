@@ -104,8 +104,9 @@ pub struct ButtonDraft {
     /// not list its own.
     pub is_shown: bool,
     /// Whether vaht describes a button of this name itself, which the
-    /// settings' own replaces: it keeps its name, and is put back rather
-    /// than removed.
+    /// settings' own replaces.
+    ///
+    /// It keeps its name, and is put back rather than removed.
     pub is_built_in: bool,
 }
 
@@ -197,8 +198,10 @@ impl ButtonDraft {
         Ok(Value::Object(button))
     }
 
-    /// Returns whether `name` can be a button's: a word of letters, digits,
-    /// `-` and `_`, which a settings key and a widget item can hold.
+    /// Returns whether `name` can be a button's.
+    ///
+    /// It is a word of letters, digits, `-` and `_`, which a settings key and
+    /// a widget item can hold.
     #[must_use]
     pub fn is_name(name: &str) -> bool {
         !name.is_empty()
@@ -260,8 +263,10 @@ impl ButtonDraft {
         })
     }
 
-    /// Returns the edit that puts the button `name`, which vaht describes
-    /// itself, back to how vaht describes it: the settings' own is left out.
+    /// Returns the edit that puts the button `name` back to how vaht describes
+    /// it.
+    ///
+    /// The settings' own is left out.
     ///
     /// # Errors
     ///

@@ -103,8 +103,10 @@ pub struct MatcherFields {
 }
 
 impl MatcherFields {
-    /// The states a window can be matched on: the file's key, the field's
-    /// label, and the state in a few words.
+    /// The states a window can be matched on.
+    ///
+    /// Each has the file's key, the field's label, and the state in a few
+    /// words.
     pub const STATES: [(&str, &str, &str); 5] = [
         ("minimized", "Is minimized", "minimized"),
         ("sticky", "Is sticky", "sticky"),

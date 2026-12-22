@@ -65,7 +65,9 @@ impl MenuDraft {
     }
 
     /// Returns whether the menu is one of vaht's own that the file does not
-    /// change: its name stays, and applying makes the file's copy.
+    /// change.
+    ///
+    /// Its name stays, and applying makes the file's copy.
     #[must_use]
     pub fn is_built_in(&self) -> bool {
         self.origin == Some(Origin::BuiltIn)

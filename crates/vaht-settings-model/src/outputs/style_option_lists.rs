@@ -71,8 +71,10 @@ impl StyleOptionLists {
         }
     }
 
-    /// Takes what vaht said of `style`'s options: shown if they are the
-    /// first, kept aside if they differ from those shown.
+    /// Takes what vaht said of `style`'s options.
+    ///
+    /// They are shown if they are the first, kept aside if they differ from
+    /// those shown.
     pub fn read(&mut self, style: String, options: OptionList) {
         let known = self.by_style.entry(style).or_insert(Known::Asked);
         match known {

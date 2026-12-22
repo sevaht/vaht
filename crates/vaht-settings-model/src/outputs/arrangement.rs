@@ -1,5 +1,6 @@
-//! Where the outputs are, as the person arranging them moves them: each
-//! beside another, none over another, starting at the origin.
+//! Where the outputs are, as the person arranging them moves them.
+//!
+//! Each is beside another and none over another, starting at the origin.
 
 use std::ops::RangeInclusive;
 
@@ -53,14 +54,17 @@ impl ArrangedOutput {
             .any(|kind| self.connector().starts_with(kind))
     }
 
-    /// Returns whether all it says of its model is a product number, which
-    /// stands where a name is missing and means nothing to a person.
+    /// Returns whether all it says of its model is a product number.
+    ///
+    /// That stands where a name is missing and means nothing to a person.
     fn has_only_a_product_number(&self) -> bool {
         self.description.model.starts_with("0x")
     }
 
-    /// Returns what to call it besides its connector: that it is built in,
-    /// else its model; nothing for a model that is only a number.
+    /// Returns what to call it besides its connector.
+    ///
+    /// It is that it is built in, else its model; nothing for a model that is
+    /// only a number.
     #[must_use]
     pub fn known_as(&self) -> &str {
         if self.is_built_in() {
@@ -87,8 +91,10 @@ impl ArrangedOutput {
         }
     }
 
-    /// Returns the width and height the output says suit it best: its
-    /// panel's own, which a larger mode is cut or squeezed down to.
+    /// Returns the width and height the output says suit it best.
+    ///
+    /// They are its panel's own, which a larger mode is cut or squeezed down
+    /// to.
     #[must_use]
     pub fn recommended_resolution(&self) -> Option<[i32; 2]> {
         self.description
@@ -236,9 +242,10 @@ impl Area {
             .unwrap_or(wanted)
     }
 
-    /// Returns where along `axis` a side of length `length` wanted at
-    /// `wanted` goes to touch this area, lining its ends up when within
-    /// `snap`.
+    /// Returns where along `axis` a side of length `length`, wanted at
+    /// `wanted`, goes to touch this area.
+    ///
+    /// Its ends line up when within `snap`.
     fn slide(self, axis: usize, wanted: i32, length: i32, snap: i32) -> i32 {
         let start = self.position[axis];
         let end = start + self.size[axis];
@@ -293,7 +300,9 @@ impl Arrangement {
     }
 
     /// Returns whether `other` sets the outputs up as this does, whatever
-    /// order it lists them in: an output off is only off.
+    /// order it lists them in.
+    ///
+    /// An output off is only off.
     #[must_use]
     pub fn sets_up_as(&self, other: &Self) -> bool {
         let setups = |arrangement: &Self| {
@@ -332,8 +341,10 @@ impl Arrangement {
             .eq(other.outputs.iter().map(ArrangedOutput::connector))
     }
 
-    /// Drags the output on `connector` as near to `wanted` as it can be
-    /// while against another and over none, its edges catching on theirs.
+    /// Drags the output on `connector` as near to `wanted` as it can be.
+    ///
+    /// It stays against another output and over none, its edges catching on
+    /// theirs.
     pub fn move_to(&mut self, connector: &str, wanted: [i32; 2]) {
         self.put(connector, wanted, SNAP_DISTANCE);
     }
@@ -375,7 +386,10 @@ impl Arrangement {
     }
 
     /// Puts the output on `connector` exactly `offset` from the primary one,
-    /// if that is against another and over none; else as near as can be.
+    /// if that is allowed.
+    ///
+    /// It must be against another and over none; else it goes as near as can
+    /// be.
     pub fn set_offset(&mut self, connector: &str, offset: [i32; 2]) {
         let origin = self.primary_position();
         self.put(connector, [0, 1].map(|axis| origin[axis] + offset[axis]), 0);
@@ -454,8 +468,10 @@ impl Arrangement {
         self.reshape(connector, |setup| setup.mode = Some(mode));
     }
 
-    /// Sets the width and height of the output on `connector`, at the rate it
-    /// has now if it has that one there, else its fastest.
+    /// Sets the width and height of the output on `connector`.
+    ///
+    /// It keeps the rate it has now if it has that one at the size, else takes
+    /// its fastest.
     pub fn set_resolution(&mut self, connector: &str, resolution: [i32; 2]) {
         let Some(output) = self.output(connector) else {
             return;
@@ -531,8 +547,9 @@ impl Arrangement {
         }
     }
 
-    /// Puts each output that is on against those before it, left to right,
-    /// starts the layout at the origin, and gives one the primary place.
+    /// Puts each output that is on against those before it, left to right.
+    ///
+    /// It starts the layout at the origin and gives one the primary place.
     fn settle(&mut self) {
         let mut order: Vec<usize> = (0..self.outputs.len())
             .filter(|&index| self.outputs[index].setup.is_enabled)

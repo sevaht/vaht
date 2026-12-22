@@ -13,8 +13,9 @@ const UNITS: [(&str, &str); 5] = [
     ("_px", "px"),
 ];
 
-/// Returns the words of `key` for a person to read, and the unit its name ends
-/// in, if it ends in one.
+/// Returns the words of `key` for a person to read.
+///
+/// It also returns the unit its name ends in, if it ends in one.
 ///
 /// `auto_raise_delay_milliseconds` is "Auto raise delay" in "ms".
 pub(crate) fn of_key(key: &str) -> (String, Option<&'static str>) {
