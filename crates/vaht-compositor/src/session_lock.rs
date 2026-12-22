@@ -55,6 +55,18 @@ impl SessionLock {
         self.surfaces.clear();
     }
 
+    /// Drops a lock the locker's client destroyed before it was confirmed,
+    /// returning whether there was one: the session is open again.
+    pub(crate) fn abandon(&mut self) -> bool {
+        if !matches!(self.state, LockState::Confirming(_)) {
+            // Destroying a confirmed lock is not unlocking.
+            return false;
+        }
+        tracing::info!("session lock abandoned before it was confirmed");
+        self.unlock();
+        true
+    }
+
     /// Takes `surface`, the locker's for `output` (which covers `area`),
     /// and asks the locker to fill the output.
     pub(crate) fn add_surface(

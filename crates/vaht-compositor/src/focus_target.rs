@@ -109,6 +109,24 @@ impl KeyboardTarget<Compositor> for FocusTarget {
         }
     }
 
+    fn key_repeat(
+        &self,
+        seat: &Seat<Compositor>,
+        data: &mut Compositor,
+        key: KeysymHandle<'_>,
+        serial: Serial,
+        time: InputTime,
+    ) {
+        match self {
+            Self::Surface(surface) => {
+                KeyboardTarget::key_repeat(surface, seat, data, key, serial, time);
+            }
+            Self::X11(window) => {
+                KeyboardTarget::key_repeat(&**window, seat, data, key, serial, time);
+            }
+        }
+    }
+
     fn modifiers(
         &self,
         seat: &Seat<Compositor>,

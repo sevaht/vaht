@@ -400,16 +400,7 @@ impl XwaylandServer {
             return;
         };
         match wm.set_randr_primary_output(Some(output)) {
-            Ok(()) => {
-                // Smithay ignores the events numbered as its setting
-                // request, which a program's next one (its window's map
-                // request) is until another request is sent: asking again
-                // only reads (upstream.md).
-                if let Err(error) = wm.set_randr_primary_output(Some(output)) {
-                    tracing::debug!(%error, "the primary output could not be read back");
-                }
-                self.primary_told = Some(name);
-            }
+            Ok(()) => self.primary_told = Some(name),
             // Xwayland may not know the output yet: a later pass says it.
             Err(error) => tracing::debug!(%error, "X programs not told the primary output"),
         }

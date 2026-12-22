@@ -685,7 +685,7 @@ fields worth having, such as size and format).
 ## 20. smithay (Xwayland): an X event is dropped after the primary output is set
 
 - **Project:** Smithay (`xwayland/xwm`), at revision ae6921b.
-- **Status:** not filed
+- **Status:** not filed; fixed in Smithay by 908eee4889 (2026-12-06), which vaht has had since its pin moved to 5470feec6e (2026-12-22)
 
 **Symptom.** After `X11Wm::set_randr_primary_output`, the next program's
 window never shows: its map request is ignored.
@@ -698,5 +698,5 @@ program's events carry it too until the manager sends another request.
 **Fix.** Ignore only the events the request itself causes (RandR's
 notifications), or send a request after it that moves the number on.
 
-**What vaht does.** Calls it twice: the second only reads, which moves the
-number on (`tell_primary_output` in `xwayland.rs`).
+**What vaht does.** Nothing: it calls it once (`tell_primary_output` in
+`xwayland.rs`).

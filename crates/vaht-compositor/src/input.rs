@@ -1008,6 +1008,9 @@ mod tests {
             type TabletToolProximityEvent = UnusedEvent;
             type TabletToolTipEvent = UnusedEvent;
             type TabletToolButtonEvent = UnusedEvent;
+            type TabletPadButtonEvent = UnusedEvent;
+            type TabletPadRingEvent = UnusedEvent;
+            type TabletPadStripEvent = UnusedEvent;
             type SwitchToggleEvent = UnusedEvent;
             type SpecialEvent = ();
         }

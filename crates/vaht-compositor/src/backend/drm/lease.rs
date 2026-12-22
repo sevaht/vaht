@@ -281,14 +281,11 @@ impl DrmBackend {
 }
 
 impl DrmLeaseHandler for Compositor {
-    fn drm_lease_state(&mut self, node: DrmNode) -> &mut DrmLeaseState {
-        let state = match &mut self.backend {
+    fn drm_lease_state(&mut self, node: DrmNode) -> Option<&mut DrmLeaseState> {
+        match &mut self.backend {
             Backend::Drm(backend) => backend.lease_state(node),
             Backend::Winit(_) | Backend::Headless(_) => None,
-        };
-        // Only a GPU with a leasing has a global for clients to speak of,
-        // and a leasing is never removed.
-        state.expect("a client speaks only of GPUs offering leases")
+        }
     }
 
     fn lease_request(
