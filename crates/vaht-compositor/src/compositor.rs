@@ -85,6 +85,7 @@ use crate::launcher::{
 };
 use crate::layers::{LayerMaps, Layers};
 use crate::level_indicator::LevelIndicator;
+use crate::lock_requests::LockRequests;
 use crate::locked_screens::{LockedInput, LockedScreens};
 use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
@@ -296,6 +297,8 @@ pub struct Compositor {
     pub(crate) brightness: Brightness,
     /// The notifications sent to the user's notification daemon.
     pub(crate) notifications: Notifications,
+    /// Hears logind's requests to lock the session, once started.
+    pub(crate) lock_requests: Option<LockRequests>,
     /// Telling programs which colors are preferred, once started.
     pub(crate) appearance_portal: Option<AppearancePortal>,
     /// What the screens of a locked session are doing.
@@ -710,6 +713,7 @@ impl Compositor {
             key_mode_popup: ModePopup::default(),
             brightness: Brightness::find(Bus::System),
             notifications: Notifications::new(Bus::Session),
+            lock_requests: None,
             appearance_portal: None,
             render_failures: RenderFailures::default(),
             locked_screens: LockedScreens::default(),
@@ -775,6 +779,7 @@ impl Compositor {
         self.watch_desktop_entries();
         self.start_taskbar_services();
         self.follow_color_scheme();
+        self.listen_for_lock_requests();
         self.warm_menu_icons();
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&self.config.settings.input);

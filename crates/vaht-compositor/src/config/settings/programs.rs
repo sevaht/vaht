@@ -32,6 +32,16 @@ impl ProgramRole {
         }
     }
 
+    /// Returns the key of `[programs]` that names the role's program.
+    #[must_use]
+    pub const fn setting_name(self) -> &'static str {
+        match self {
+            Self::Terminal => "terminal",
+            Self::Browser => "browser",
+            Self::ScreenLocker => "screen_locker",
+        }
+    }
+
     /// Returns the role's name for a person: "terminal", "web browser".
     #[must_use]
     pub const fn description(self) -> &'static str {
@@ -51,7 +61,7 @@ impl ProgramRole {
     pub const fn candidates(self) -> &'static [&'static str] {
         match self {
             Self::Terminal => &["kitty", "foot", "alacritty", "xterm"],
-            Self::Browser => &["firefox", "chromium", "brave", "google-chrome-stable"],
+            Self::Browser => &["brave", "google-chrome-stable", "chromium", "firefox"],
             // Each locks the session with `ext-session-lock`.
             Self::ScreenLocker => &["swaylock", "gtklock", "hyprlock", "waylock"],
         }
@@ -119,8 +129,8 @@ pub(crate) struct ProgramSettings {
     /// The web browser the `browser` action starts.
     ///
     /// `"auto"` is the one `$BROWSER` names, else the desktop's default web
-    /// browser, else the first installed of firefox, chromium, brave and
-    /// google-chrome-stable.
+    /// browser, else the first installed of brave, google-chrome-stable,
+    /// chromium and firefox.
     #[schemars(title = "Web browser")]
     pub(crate) browser: ProgramChoice,
     /// The program the `lock` action starts to lock the session.

@@ -215,13 +215,14 @@ fit = "fill"
 
 [programs]
 # What the terminal, browser and lock actions (Super+T, Super+B, Super+L)
-# start: "auto", which vaht finds installed, or a command line.
+# start: "auto", which vaht finds installed, or a command line such as
+# terminal = "foot --server". `vaht doctor` says which each finds.
 #
 # terminal: the one $TERMINAL names, else xdg-terminal-exec, else the first
 # installed of kitty, foot, alacritty and xterm.
 terminal = "auto"
 # browser: the one $BROWSER names, else the desktop's default web browser,
-# else the first installed of firefox, chromium, brave and google-chrome-stable.
+# else the first installed of brave, google-chrome-stable, chromium and firefox.
 browser = "auto"
 # screen_locker: the first installed of swaylock, gtklock, hyprlock and waylock.
 screen_locker = "auto"

@@ -350,14 +350,16 @@ rest by name, so a setting never silently does nothing:
     as the desktop entry `mimeapps.list` names for `x-scheme-handler/https`,
     `http` or `text/html` (the desktop is `vaht`, so `vaht-mimeapps.list`
     comes first), run as its `Exec` line says without the field codes
-    (`%u`), else the first installed of firefox, chromium, brave and
-    google-chrome-stable. An entry that needs a terminal is skipped.
+    (`%u`), else the first installed of brave, google-chrome-stable,
+    chromium and firefox. An entry that needs a terminal is skipped.
   - `screen_locker`: the first installed of swaylock, gtklock, hyprlock and
     waylock.
-  - With none found, the action logs a warning and a notification names
-    what to install or write. A program started this way is given an
-    activation token, as `exec` gives one, so a running instance may bring its
-    window forward. `vaht doctor` reports a terminal and a screen locker.
+  - With none found, the action logs a warning, and a notification says
+    which key of `[programs]` to set. Each start is logged with how the
+    program was found, and `vaht doctor` reports, for the terminal, the
+    browser and the screen locker, what each finds and how, and how to name
+    another. A program started this way is given an activation token, as
+    `exec` gives one, so a running instance may bring its window forward.
 - `[lock]` (new): what happens while the session is locked, with any
   locker (they all use `ext-session-lock`).
   - `screens_off` (on) and `screens_off_after_seconds` (1 to 3600, 60):
@@ -572,7 +574,7 @@ A command is written in one of three forms:
 
 | Area | Actions |
 |---|---|
-| Programs and session | `terminal`, `browser`, `lock` (start the program `[programs]` names or vaht finds), `exec <command line>`, `focus-or-exec <app id> <command line>` (brings the topmost window with that application id forward, as the taskbar does, or runs the command if there is none; the id is compared without regard to case), `reload`, `exit`, `set-environment NAME value`, `set-setting key value`, `unset-setting key`, `save-settings` |
+| Programs and session | `terminal`, `browser`, `lock` (start the program `[programs]` names or vaht finds; vaht also runs `lock` when logind asks to lock the session, as `loginctl lock-session` and idle managers do, unless it is locked already), `exec <command line>`, `focus-or-exec <app id> <command line>` (brings the topmost window with that application id forward, as the taskbar does, or runs the command if there is none; the id is compared without regard to case), `reload`, `exit`, `set-environment NAME value`, `set-setting key value`, `unset-setting key`, `save-settings` |
 | Window state | `close`, `kill`, `minimize`, `maximize [horizontal\|vertical]`, `fullscreen`, `shade`, `stick`, `pseudo-transparent` (toggles showing only the wallpaper through the window's clear parts, as the rule of that name does), `blur` (toggles whether what is behind the window is blurred where its program asks, as the rule of that name does; the window menu has it as a checkbox), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>`, `focus-attention` (brings forward the window that last asked for attention) |
 | Window placement | `move <dx> <dy>`, `move-to <x> <y>`, `resize <dw> <dh>`, `resize-to <w> <h>`, `snap-step <direction>`, `tile <cell>`, `send-to-output next\|previous\|<n>`, `arrange <style>` |
 | Grabs | `start-moving`, `start-resizing [nearest-corner\|<corner>]` |

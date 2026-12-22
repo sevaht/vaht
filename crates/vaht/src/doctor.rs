@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vaht_compositor::{Config, ProgramRole};
+use vaht_compositor::{Config, ProgramChoice, ProgramFinder, ProgramRole};
 use vaht_ipc::{OutputDescription, Reply};
 
 use crate::message::OutputFormat;
@@ -485,20 +485,6 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
                 "xdg-desktop-portal-wlr is not installed: screen sharing in browsers will not work"
             },
         );
-        for role in [ProgramRole::ScreenLocker, ProgramRole::Terminal] {
-            let candidates = role.candidates();
-            self.note_one_of(
-                candidates,
-                &format!("a {}", role.description()),
-                &format!(
-                    "no {} is installed (one of {}), and the `{}` action starts none",
-                    role.description(),
-                    candidates.join(", "),
-                    role.action_name()
-                ),
-                Status::Warning,
-            );
-        }
         self.check_notification_daemon();
         self.note_one_of(
             &["pactl"],
@@ -512,6 +498,41 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
             "grim is not installed: only vaht's own screenshot action takes screenshots",
             Status::Note,
         );
+    }
+
+    /// Reports the terminal, web browser and screen locker the `terminal`,
+    /// `browser` and `lock` actions start: what each is, how it was found, and
+    /// how to name another.
+    pub fn check_programs(
+        &mut self,
+        finder: &ProgramFinder,
+        choice: impl Fn(ProgramRole) -> ProgramChoice,
+    ) {
+        for role in ProgramRole::ALL {
+            match finder.find(role, &choice(role)) {
+                Some(found) => self.note(
+                    Section::Companions,
+                    Status::Ok,
+                    format!(
+                        "the {} the `{}` action starts: {}",
+                        role.description(),
+                        role.action_name(),
+                        found.describe(role)
+                    ),
+                ),
+                None => self.note(
+                    Section::Companions,
+                    Status::Warning,
+                    format!(
+                        "no {} was found, so the `{}` action starts nothing: set {} in \
+                         [programs] of settings.toml to a command line",
+                        role.description(),
+                        role.action_name(),
+                        role.setting_name()
+                    ),
+                ),
+            }
+        }
     }
 
     /// Checks that a notification daemon is installed, and whether the bus
@@ -685,6 +706,12 @@ pub fn run(
     doctor.check_graphics_hardware();
     doctor.check_configuration(config_directory, &Config::problems(config_directory));
     doctor.check_companions();
+    // A configuration that does not load is reported above; the programs are
+    // reported as the built-in settings would start them.
+    let config = Config::load(config_directory).unwrap_or_else(|_unloadable| Config::built_in());
+    doctor.check_programs(&ProgramFinder::from_environment(), |role| {
+        config.program_choice(role).clone()
+    });
     doctor.check_log(log_file(log_directory).as_deref());
     if format == OutputFormat::Json {
         crate::terminal::print(&format!("{:#}\n", doctor.json()));
@@ -830,8 +857,6 @@ mod tests {
     #[test]
     fn companions_missing_are_warned_about_and_those_installed_are_not() {
         let mut machine = FakeMachine::default();
-        machine.programs.insert("swaylock".to_owned());
-        machine.programs.insert("kitty".to_owned());
         machine.programs.insert("dunst".to_owned());
         machine.files.insert(
             PathBuf::from("/usr/lib/xdg-desktop-portal-wlr"),
@@ -848,7 +873,7 @@ mod tests {
             .iter()
             .filter(|finding| finding.status == Status::Warning)
             .count();
-        assert_eq!(warned, 4);
+        assert_eq!(warned, 2);
     }
 
     #[rstest::rstest]
@@ -880,6 +905,35 @@ mod tests {
         let mut doctor = Doctor::new(&machine);
         doctor.check_notification_daemon();
         assert_eq!(statuses(&doctor, Section::Companions), [expected]);
+    }
+
+    #[test]
+    fn each_program_says_how_it_was_found_and_a_missing_one_says_how_to_name_it() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let kitty = directory.path().join("kitty");
+        std::fs::write(&kitty, "#!/bin/sh\n").expect("a file to find");
+        std::fs::set_permissions(&kitty, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("a file to run");
+        let finder = ProgramFinder::new(vec![directory.path().to_path_buf()], vec![], vec![]);
+        let machine = FakeMachine::default();
+        let mut doctor = Doctor::new(&machine);
+        doctor.check_programs(&finder, |role| match role {
+            ProgramRole::ScreenLocker => ProgramChoice::CommandLine("my-locker --now".to_owned()),
+            ProgramRole::Terminal | ProgramRole::Browser => ProgramChoice::Auto,
+        });
+        let text = doctor.text();
+        assert!(
+            text.contains("starts: kitty (the first installed of kitty,"),
+            "{text}"
+        );
+        assert!(
+            text.contains("my-locker --now (named by screen_locker in [programs]"),
+            "{text}"
+        );
+        assert!(
+            text.contains("set browser in [programs] of settings.toml"),
+            "{text}"
+        );
     }
 
     #[test]

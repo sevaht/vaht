@@ -12,19 +12,24 @@ impl Compositor {
     /// When there is none, the person is told how to name one.
     pub(crate) fn start_program(&mut self, role: ProgramRole) {
         let choice = self.config.settings.programs.choice(role);
-        let Some(command_line) = ProgramFinder::from_environment().command_line(role, choice)
-        else {
+        let Some(found) = ProgramFinder::from_environment().find(role, choice) else {
             self.report_no_program(role);
             return;
         };
+        tracing::info!(
+            role = role.description(),
+            program = found.command_line,
+            found = found.source.describe(role),
+            "starting a program"
+        );
         // What the person asked to start may bring a window of an already
         // running program forward, with this token.
         let token = self.launch_token();
-        self.launcher.run_activating(&command_line, &token);
+        self.launcher.run_activating(&found.command_line, &token);
     }
 
-    /// Tells the person that no program was found for `role`, and what to
-    /// install or write.
+    /// Tells the person that no program was found for `role`, and how to name
+    /// one.
     fn report_no_program(&mut self, role: ProgramRole) {
         let description = role.description();
         tracing::warn!(role = description, "no program found for the role");
@@ -32,8 +37,8 @@ impl Compositor {
             kind: NotificationKind::Program,
             summary: format!("No {description} found"),
             body: format!(
-                "Install one of {}, or name one in settings.toml's [programs].",
-                role.candidates().join(", ")
+                "Set {} in [programs] of settings.toml to the command line to run.",
+                role.setting_name()
             ),
             level: None,
             shown_for: None,

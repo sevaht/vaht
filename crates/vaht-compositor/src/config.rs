@@ -173,6 +173,12 @@ impl Config {
         },
     ];
 
+    /// Returns what the person chose for the program of `role`.
+    #[must_use]
+    pub fn program_choice(&self, role: ProgramRole) -> &ProgramChoice {
+        self.settings.programs.choice(role)
+    }
+
     /// Returns the file clients call `which`.
     ///
     /// # Panics

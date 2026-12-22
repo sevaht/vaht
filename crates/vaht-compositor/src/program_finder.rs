@@ -26,6 +26,62 @@ const BROWSER_MIME_TYPES: [&str; 3] = [
 /// Runs the person's own terminal choice, if the desktop has one.
 const TERMINAL_LAUNCHER: &str = "xdg-terminal-exec";
 
+/// How the program for a role was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgramSource {
+    /// The person named it in `[programs]` of `settings.toml`.
+    Chosen,
+    /// `$TERMINAL` names it.
+    TerminalVariable,
+    /// `$BROWSER` lists it.
+    BrowserVariable,
+    /// `xdg-terminal-exec` starts the desktop's terminal.
+    TerminalLauncher,
+    /// The desktop's default applications name it.
+    DesktopDefault,
+    /// It is the first installed of the role's candidates.
+    Candidate,
+}
+
+impl ProgramSource {
+    /// Returns how it was found, in words, for `role`.
+    #[must_use]
+    pub fn describe(self, role: ProgramRole) -> String {
+        match self {
+            Self::Chosen => format!(
+                "named by {} in [programs] of settings.toml",
+                role.setting_name()
+            ),
+            Self::TerminalVariable => "named by $TERMINAL".to_owned(),
+            Self::BrowserVariable => "named by $BROWSER".to_owned(),
+            Self::TerminalLauncher => {
+                format!("the desktop's terminal, through {TERMINAL_LAUNCHER}")
+            }
+            Self::DesktopDefault => "the desktop's default web browser (mimeapps.list)".to_owned(),
+            Self::Candidate => {
+                format!("the first installed of {}", role.candidates().join(", "))
+            }
+        }
+    }
+}
+
+/// A program found for a role, and how.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundProgram {
+    /// The command line that starts it.
+    pub command_line: String,
+    /// How it was found.
+    pub source: ProgramSource,
+}
+
+impl FoundProgram {
+    /// Returns what is found for `role`, and how, in one line.
+    #[must_use]
+    pub fn describe(&self, role: ProgramRole) -> String {
+        format!("{} ({})", self.command_line, self.source.describe(role))
+    }
+}
+
 /// Finds the programs that fill the roles.
 #[derive(Debug, Clone, Default)]
 pub struct ProgramFinder {
@@ -103,15 +159,18 @@ impl ProgramFinder {
         self
     }
 
-    /// Returns the command line that starts the program for `role`.
+    /// Returns the program that fills `role`, and how it was found.
     ///
     /// A command line the person gave in `choice` is used as it is. With an
     /// automatic choice it is the program vaht finds, or none when nothing
     /// fits.
     #[must_use]
-    pub fn command_line(&self, role: ProgramRole, choice: &ProgramChoice) -> Option<String> {
+    pub fn find(&self, role: ProgramRole, choice: &ProgramChoice) -> Option<FoundProgram> {
         match choice {
-            ProgramChoice::CommandLine(command_line) => Some(command_line.clone()),
+            ProgramChoice::CommandLine(command_line) => Some(FoundProgram {
+                command_line: command_line.clone(),
+                source: ProgramSource::Chosen,
+            }),
             ProgramChoice::Auto => self.found(role),
         }
     }
@@ -128,27 +187,40 @@ impl ProgramFinder {
             .any(|directory| Self::is_executable(&directory.join(program)))
     }
 
-    /// Returns the command line vaht finds for `role` on its own.
-    fn found(&self, role: ProgramRole) -> Option<String> {
+    /// Returns the program vaht finds for `role` on its own.
+    fn found(&self, role: ProgramRole) -> Option<FoundProgram> {
+        let found = |command_line: String, source| FoundProgram {
+            command_line,
+            source,
+        };
         let preferred = match role {
             ProgramRole::Terminal => self
                 .terminal_variable
                 .clone()
                 .filter(|command_line| self.runs_installed(command_line))
+                .map(|command_line| found(command_line, ProgramSource::TerminalVariable))
                 .or_else(|| {
-                    self.is_installed(TERMINAL_LAUNCHER)
-                        .then(|| TERMINAL_LAUNCHER.to_owned())
+                    self.is_installed(TERMINAL_LAUNCHER).then(|| {
+                        found(
+                            TERMINAL_LAUNCHER.to_owned(),
+                            ProgramSource::TerminalLauncher,
+                        )
+                    })
                 }),
             ProgramRole::Browser => self
                 .browser_from_variable()
-                .or_else(|| self.default_browser()),
+                .map(|command_line| found(command_line, ProgramSource::BrowserVariable))
+                .or_else(|| {
+                    self.default_browser()
+                        .map(|command_line| found(command_line, ProgramSource::DesktopDefault))
+                }),
             ProgramRole::ScreenLocker => None,
         };
         preferred.or_else(|| {
             role.candidates()
                 .iter()
                 .find(|program| self.is_installed(program))
-                .map(|program| (*program).to_owned())
+                .map(|program| found((*program).to_owned(), ProgramSource::Candidate))
         })
     }
 
@@ -297,6 +369,15 @@ mod tests {
             .expect("the test file can be made executable");
     }
 
+    /// Returns the command line found for `role`, if any.
+    fn command_line(
+        finder: &ProgramFinder,
+        role: ProgramRole,
+        choice: &ProgramChoice,
+    ) -> Option<String> {
+        finder.find(role, choice).map(|found| found.command_line)
+    }
+
     /// A machine with these programs on its `PATH` and nothing else.
     fn machine_with(programs: &[&str]) -> (TempDir, ProgramFinder) {
         let root = TempDir::new().expect("a temporary directory");
@@ -316,7 +397,7 @@ mod tests {
     fn a_terminal_comes_from_the_candidates_in_their_order() {
         let (_root, finder) = machine_with(&["xterm", "alacritty", "foot"]);
         assert_eq!(
-            finder.command_line(ProgramRole::Terminal, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Terminal, &ProgramChoice::Auto),
             Some("foot".to_owned())
         );
     }
@@ -325,7 +406,7 @@ mod tests {
     fn kitty_comes_before_foot() {
         let (_root, finder) = machine_with(&["foot", "kitty"]);
         assert_eq!(
-            finder.command_line(ProgramRole::Terminal, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Terminal, &ProgramChoice::Auto),
             Some("kitty".to_owned())
         );
     }
@@ -335,7 +416,7 @@ mod tests {
         let (_root, finder) = machine_with(&["kitty", "wezterm"]);
         let finder = finder.with_terminal_variable(Some("wezterm start".to_owned()));
         assert_eq!(
-            finder.command_line(ProgramRole::Terminal, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Terminal, &ProgramChoice::Auto),
             Some("wezterm start".to_owned())
         );
     }
@@ -345,7 +426,7 @@ mod tests {
         let (_root, finder) = machine_with(&["kitty"]);
         let finder = finder.with_terminal_variable(Some("wezterm".to_owned()));
         assert_eq!(
-            finder.command_line(ProgramRole::Terminal, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Terminal, &ProgramChoice::Auto),
             Some("kitty".to_owned())
         );
     }
@@ -354,7 +435,7 @@ mod tests {
     fn the_terminal_launcher_comes_before_the_candidates() {
         let (_root, finder) = machine_with(&["kitty", TERMINAL_LAUNCHER]);
         assert_eq!(
-            finder.command_line(ProgramRole::Terminal, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Terminal, &ProgramChoice::Auto),
             Some(TERMINAL_LAUNCHER.to_owned())
         );
     }
@@ -364,7 +445,7 @@ mod tests {
         let (_root, finder) = machine_with(&[]);
         for role in ProgramRole::ALL {
             assert_eq!(
-                finder.command_line(role, &ProgramChoice::Auto),
+                command_line(&finder, role, &ProgramChoice::Auto),
                 None,
                 "{role:?}"
             );
@@ -376,7 +457,7 @@ mod tests {
         let (_root, finder) = machine_with(&[]);
         let choice = ProgramChoice::CommandLine("foot -e fish".to_owned());
         assert_eq!(
-            finder.command_line(ProgramRole::Terminal, &choice),
+            command_line(&finder, ProgramRole::Terminal, &choice),
             Some("foot -e fish".to_owned())
         );
     }
@@ -385,7 +466,7 @@ mod tests {
     fn a_screen_locker_is_the_first_installed_of_its_candidates() {
         let (_root, finder) = machine_with(&["hyprlock", "gtklock"]);
         assert_eq!(
-            finder.command_line(ProgramRole::ScreenLocker, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::ScreenLocker, &ProgramChoice::Auto),
             Some("gtklock".to_owned())
         );
     }
@@ -408,7 +489,7 @@ mod tests {
         )
         .expect("the defaults can be written");
         assert_eq!(
-            finder.command_line(ProgramRole::Browser, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Browser, &ProgramChoice::Auto),
             Some("brave --profile-directory=Default".to_owned())
         );
     }
@@ -431,7 +512,7 @@ mod tests {
         )
         .expect("the defaults can be written");
         assert_eq!(
-            finder.command_line(ProgramRole::Browser, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Browser, &ProgramChoice::Auto),
             Some("firefox".to_owned())
         );
     }
@@ -441,7 +522,7 @@ mod tests {
         let (_root, finder) = machine_with(&["qutebrowser"]);
         let finder = finder.with_browser_variable(Some("w3m:qutebrowser %s".to_owned()));
         assert_eq!(
-            finder.command_line(ProgramRole::Browser, &ProgramChoice::Auto),
+            command_line(&finder, ProgramRole::Browser, &ProgramChoice::Auto),
             Some("qutebrowser".to_owned())
         );
     }
