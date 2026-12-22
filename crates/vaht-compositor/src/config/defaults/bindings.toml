@@ -34,6 +34,12 @@
 # windows a matcher picks.
 
 [keys]
+# The terminal, web browser and screen locker are those [programs] in
+# settings.toml names, else the ones vaht finds installed.
+"Super+T" = "terminal"
+"Super+B" = "browser"
+"Super+L" = "lock"
+"Super+R" = "run-dialog"
 "Print" = "screenshot"
 "Alt+Print" = "screenshot framed-window"
 "XF86MonBrightnessUp" = "brightness up"
@@ -95,6 +101,21 @@
 "Super+Ctrl+F11" = "take-to-workspace 11"
 "Super+Ctrl+F12" = "take-to-workspace 12"
 "Alt+space" = "window-menu"
+
+# Sound and media keys: pactl sets the default sink's volume (PulseAudio and
+# PipeWire), and playerctl controls the media player. Alt steps the player's
+# volume and position instead.
+"AnyModifiers+XF86AudioRaiseVolume" = { repeat = "exec pactl set-sink-volume @DEFAULT_SINK@ +2%" }
+"AnyModifiers+XF86AudioLowerVolume" = { repeat = "exec pactl set-sink-volume @DEFAULT_SINK@ -2%" }
+"AnyModifiers+XF86AudioMute" = "exec pactl set-sink-mute @DEFAULT_SINK@ toggle"
+"Alt+XF86AudioRaiseVolume" = { repeat = "exec playerctl volume 0.02+" }
+"Alt+XF86AudioLowerVolume" = { repeat = "exec playerctl volume 0.02-" }
+"Alt+XF86AudioPrev" = { repeat = "exec playerctl position 5-" }
+"Alt+XF86AudioNext" = { repeat = "exec playerctl position 5+" }
+"AnyModifiers+XF86AudioNext" = "exec playerctl next"
+"AnyModifiers+XF86AudioPlay" = "exec playerctl play-pause"
+"AnyModifiers+XF86AudioPrev" = "exec playerctl previous"
+"AnyModifiers+XF86AudioStop" = "exec playerctl stop"
 
 [modifiers]
 Super = "click-button root-menu"

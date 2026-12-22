@@ -1,8 +1,26 @@
-# vaht's built-in rules: none. ~/.config/vaht/rules.toml holds yours.
+# vaht's built-in rules, used when ~/.config/vaht/rules.toml does not exist.
+# A rules.toml replaces all of them, so copy what you want to keep:
+#     vaht config check --print-defaults
+# (the Window rules window starts from these, so a rule added there keeps
+# them).
 #
 # Each [[rule]] has a match (a window matcher, as in bindings) and what to
 # do with the windows it matches when they open. Later rules override
 # earlier ones key by key.
+
+# Let Steam bring its own windows forward: a request vaht refuses only
+# marks the window as wanting attention.
+[[rule]]
+match = { app_id = "steam" }
+focus_stealing = "allow"
+
+# Discord's start-up windows ask for no particular place; open them in the
+# middle of the output.
+[[rule]]
+match = { title = { regex = "^Discord (Setup|Updater)$" } }
+position = { anchor = "center" }
+
+# More keys a rule may set:
 #
 # [[rule]]
 # match = { app_id = "steam" }

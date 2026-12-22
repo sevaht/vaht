@@ -30,7 +30,8 @@
 [menu.root]
 title = "vaht"
 items = [
-    { label = "Terminal", command = "exec xterm" },
+    { label = "Terminal", command = "terminal" },
+    { label = "Web Browser", command = "browser" },
     { separator = true },
     { generate = "workspaces" },
     { generate = "window-list" },
