@@ -253,24 +253,29 @@ impl<'settings> InterfaceList<'settings> {
             ),
             MenuItem::Separator,
         ];
-        // vaht's own button comes first, named by its button name, since its
-        // label ("vaht") says nothing of what it is in a list of widgets.
-        let root_menu_label = format!("Button ({})", TaskbarButton::ROOT_MENU);
-        let root_menu = ButtonName::named(TaskbarButton::ROOT_MENU)
-            .filter(|_| taskbar.buttons.contains_key(TaskbarButton::ROOT_MENU))
-            .map(|name| (TaskbarWidget::Button(name), root_menu_label.as_str()));
+        // Every button is listed by its button name, so one called "clock"
+        // is not taken for the clock; vaht's own comes first.
+        let button = |name: &str| {
+            let widget = TaskbarWidget::Button(ButtonName::named(name)?);
+            Some((widget, format!("Button ({name})")))
+        };
+        let root_menu = taskbar
+            .buttons
+            .contains_key(TaskbarButton::ROOT_MENU)
+            .then(|| button(TaskbarButton::ROOT_MENU))
+            .flatten();
         let own = taskbar
             .buttons
-            .iter()
-            .filter(|&(name, _)| name != TaskbarButton::ROOT_MENU)
-            .filter_map(|(name, button)| {
-                let widget = TaskbarWidget::Button(ButtonName::named(name)?);
-                let label = button.label.as_deref().filter(|label| !label.is_empty());
-                Some((widget, label.unwrap_or(name)))
-            });
+            .keys()
+            .filter(|name| *name != TaskbarButton::ROOT_MENU)
+            .filter_map(|name| button(name));
         let widgets = root_menu
             .into_iter()
-            .chain(Self::WIDGETS.iter().cloned())
+            .chain(
+                Self::WIDGETS
+                    .iter()
+                    .map(|(widget, label)| (widget.clone(), (*label).to_owned())),
+            )
             .chain(own);
         items.extend(widgets.map(|(widget, label)| {
             let is_shown = taskbar.widgets.contains(&widget);
@@ -280,7 +285,7 @@ impl<'settings> InterfaceList<'settings> {
                 widget.added_to(&taskbar.widgets)
             };
             Self::choice(
-                label,
+                &label,
                 interface::TASKBAR_WIDGETS,
                 &toml::Value::try_from(&changed).expect("widgets are TOML (tested)"),
                 is_shown,
@@ -444,6 +449,18 @@ mod tests {
             .expect("listed");
         assert_eq!(widgets[first + 1], "Previous Workspace");
         assert!(!widgets.contains(&"vaht"), "{widgets:?}");
+    }
+
+    #[test]
+    fn a_button_of_the_users_is_listed_by_its_name_not_its_label() {
+        let settings: Settings = toml::from_str(
+            "[taskbar.buttons.clock]\nlabel = \"Time\"\nclicks = { Left = \"exit\" }\n",
+        )
+        .expect("valid");
+        let items = InterfaceList::new(&settings).items();
+        let taskbar = submenu(&items, "Taskbar");
+        assert_eq!(mark(taskbar, "Button (clock)"), Some(false));
+        assert_eq!(mark(taskbar, "Clock"), Some(true));
     }
 
     #[test]
