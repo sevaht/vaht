@@ -1,6 +1,8 @@
 //! A program sharing one window
 //! (`ext_foreign_toplevel_image_capture_source_manager_v1`), as tests drive
-//! it: OBS and the screen-sharing portal capture a single window this way.
+//! it.
+//!
+//! OBS and the screen-sharing portal capture a single window this way.
 //!
 //! [`WindowCapturer`] connects on its own, hears of each window through
 //! `ext_foreign_toplevel_list_v1`, and captures one, by title, into shared

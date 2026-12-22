@@ -88,9 +88,10 @@ impl TestClient {
         self.wait_for_presentation()
     }
 
-    /// Redraws window `index` all `color`, to show no sooner than `at` (by
-    /// the monotonic clock: commit timing); returns how vaht reported the
-    /// frame.
+    /// Redraws window `index` all `color`, to show no sooner than `at`.
+    ///
+    /// `at` is by the monotonic clock (commit timing); it returns how vaht
+    /// reported the frame.
     ///
     /// # Panics
     ///

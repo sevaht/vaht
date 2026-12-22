@@ -52,8 +52,10 @@ impl Screenshot {
         }
     }
 
-    /// Returns the image turned back from `transform`, the way a captured
-    /// output's image is turned: as the output's own orientation shows it.
+    /// Returns the image turned back from `transform`.
+    ///
+    /// It is turned the way a captured output's image is: as the output's own
+    /// orientation shows it.
     #[must_use]
     pub fn with_transform_undone(self, transform: wl_output::Transform) -> Self {
         use wl_output::Transform;

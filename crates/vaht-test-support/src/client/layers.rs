@@ -19,9 +19,11 @@ impl TestClient {
         self.state.closed_layers
     }
 
-    /// Opens a bar `thickness` pixels tall across the bottom of the output,
-    /// in `layer`, filled with `color`; with `is_exclusive`, windows are not
-    /// maximized over it. Waits until vaht has its first frame.
+    /// Opens a bar `thickness` pixels tall across the bottom of the output, in
+    /// `layer`, filled with `color`.
+    ///
+    /// With `is_exclusive`, windows are not maximized over it. Waits until
+    /// vaht has its first frame. Waits until vaht has its first frame.
     ///
     /// # Panics
     ///
@@ -44,7 +46,9 @@ impl TestClient {
     }
 
     /// Opens a bar like [`Self::open_bar`], not exclusive, that takes the
-    /// keyboard when clicked, as a panel with a search field does.
+    /// keyboard when clicked.
+    ///
+    /// A panel with a search field does so.
     ///
     /// # Panics
     ///
@@ -86,8 +90,9 @@ impl TestClient {
         self.state.layers.push(surface);
     }
 
-    /// Creates a layer surface in `layer`, lets `arrange` set it up, and
-    /// waits until it has drawn and vaht has the frame.
+    /// Creates a layer surface in `layer` and lets `arrange` set it up.
+    ///
+    /// It waits until the surface has drawn and vaht has the frame.
     pub(super) fn open_layer(
         &mut self,
         layer: TestLayer,

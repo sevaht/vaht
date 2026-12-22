@@ -37,8 +37,9 @@ impl StyleMetrics {
         2 * self.border_width + self.titlebar_height
     }
 
-    /// Returns how much frame is below a window's content: a line, and
-    /// with a handle, the handle and the line under it.
+    /// Returns how much frame is below a window's content.
+    ///
+    /// It is a line, and with a handle, the handle and the line under it.
     #[must_use]
     pub const fn below_content(&self) -> u32 {
         if self.handle_height > 0 {
@@ -48,8 +49,10 @@ impl StyleMetrics {
         }
     }
 
-    /// Returns the content of a window maximized along both axes, whose frame
-    /// has no lines along its outer edges, and fills `outer`.
+    /// Returns the content of a window maximized along both axes, and fills
+    /// `outer`.
+    ///
+    /// Its frame has no lines along its outer edges.
     ///
     /// The setting is `hide_outer_borders_when_maximized`. The titlebar and
     /// the line under it remain, and with a handle, it and the line over it.

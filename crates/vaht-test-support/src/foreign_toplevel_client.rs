@@ -19,9 +19,10 @@ use smithay_client_toolkit::reexports::protocols_wlr::foreign_toplevel::v1::clie
 use crate::queue::dispatch_until;
 use crate::wait::PATIENCE;
 
-/// A window as the manager knows it: its title and its states
-/// (`maximized`, `minimized`, `activated`, `fullscreen`), as its last
-/// `done` left them.
+/// A window as the manager knows it.
+///
+/// It has its title and its states (`maximized`, `minimized`, `activated`,
+/// `fullscreen`), as its last `done` left them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ManagedWindow {
     /// The window's title, as vaht last reported it.

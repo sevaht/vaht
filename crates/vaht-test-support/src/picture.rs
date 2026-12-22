@@ -13,8 +13,10 @@ pub fn solid_png(size: u32, color: [u8; 3]) -> Vec<u8> {
     pixmap.encode_png().expect("a pixmap encodes as PNG")
 }
 
-/// Returns a PNG `width` by `height` pixels, its left half `left` and its
-/// right half `right`: a wallpaper whose every part shows where it is.
+/// Returns a PNG `width` by `height` pixels, a wallpaper whose every part
+/// shows where it is.
+///
+/// Its left half is `left` and its right half `right`.
 ///
 /// # Panics
 ///

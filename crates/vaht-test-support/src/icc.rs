@@ -3,8 +3,10 @@
 /// The size of an ICC profile's header.
 const HEADER_SIZE: usize = 128;
 
-/// Returns an ICC profile of RGB `colorants` (XYZ, adapted to D50) and a
-/// power tone curve `gamma`, as one entry of the profile's `curv` tag.
+/// Returns an ICC profile of RGB `colorants` and a power tone curve `gamma`.
+///
+/// The colorants are XYZ, adapted to D50; the curve is one entry of the
+/// profile's `curv` tag.
 ///
 /// # Panics
 ///

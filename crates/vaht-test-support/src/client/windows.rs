@@ -104,8 +104,10 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Has the program say, of the newest window it opened, which window it is
-    /// (`tag`) and what it is for (`description`), after the window is shown.
+    /// Has the program say which window its newest is (`tag`) and what it is
+    /// for (`description`).
+    ///
+    /// It does so after the window is shown.
     ///
     /// # Panics
     ///
@@ -191,8 +193,11 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Presses the right button at `at`, over window `index`, asks for its
-    /// window menu `within` its content, and lets the button go.
+    /// Presses the right button at `at`, over window `index`, and asks for its
+    /// window menu.
+    ///
+    /// The menu is asked for `within` its content, and the button is then let
+    /// go.
     ///
     /// # Panics
     ///
@@ -229,9 +234,11 @@ impl TestClient {
         self.open_windows(1);
     }
 
-    /// Opens `count` windows that ask to draw their own decorations
-    /// (xdg-decoration's client side), as Chromium's do, and waits until
-    /// each has been shown once.
+    /// Opens `count` windows that ask to draw their own decorations, as
+    /// Chromium's do.
+    ///
+    /// That is xdg-decoration's client side. It waits until each has been
+    /// shown once.
     ///
     /// # Panics
     ///
@@ -403,8 +410,10 @@ impl TestClient {
     }
 
     /// Like [`Self::recreate_window_role`], but the new toplevel is made
-    /// only after vaht has handled the destruction of the old one, as
-    /// Dark Souls Remastered's is.
+    /// later.
+    ///
+    /// It is made only after vaht has handled the destruction of the old one,
+    /// as Dark Souls Remastered's is.
     ///
     /// # Panics
     ///
@@ -528,9 +537,10 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Asks the fractional scale of the first window opened, and waits
-    /// until vaht prefers `scale` for it; returns the scale it last
-    /// preferred.
+    /// Asks the fractional scale of the first window opened, and waits until
+    /// vaht prefers `scale` for it.
+    ///
+    /// It returns the scale vaht last preferred.
     ///
     /// # Panics
     ///
@@ -618,8 +628,10 @@ impl TestClient {
     }
 
     /// Opens a dialog of window `parent` (in opening order), modal if
-    /// `is_modal`, titled `test dialog`, and waits until it has been shown
-    /// once. It counts as a window after the others.
+    /// `is_modal`, titled `test dialog`.
+    ///
+    /// It waits until it has been shown once, and counts as a window after the
+    /// others. It counts as a window after the others.
     ///
     /// # Panics
     ///
@@ -647,8 +659,9 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Redraws window `index` (in opening order) fully transparent, and
-    /// waits until vaht has the commit: what is beneath it shows through.
+    /// Redraws window `index` (in opening order) fully transparent.
+    ///
+    /// It waits until vaht has the commit: what is beneath it shows through.
     ///
     /// # Panics
     ///
@@ -753,8 +766,9 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Has the program describe its pixels with the ICC profile `profile`,
-    /// and waits for vaht's answer: whether it made the description.
+    /// Has the program describe its pixels with the ICC profile `profile`.
+    ///
+    /// It waits for vaht's answer: whether it made the description.
     ///
     /// # Panics
     ///
@@ -795,8 +809,10 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Has every window draw its own icon, `size` pixels square and all
-    /// `color` (xdg-toplevel-icon), and waits until vaht has the commits.
+    /// Has every window draw its own icon (xdg-toplevel-icon), `size` pixels
+    /// square and all `color`.
+    ///
+    /// It waits until vaht has the commits.
     ///
     /// # Panics
     ///
@@ -817,8 +833,9 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Has every window draw its own icon like [`Self::draw_window_icons`],
-    /// and also give it the empty name Wine's Wayland driver gives its
+    /// Has every window draw its own icon like [`Self::draw_window_icons`].
+    ///
+    /// It also gives the icon the empty name Wine's Wayland driver gives its
     /// icons (xdg-toplevel-icon).
     ///
     /// # Panics

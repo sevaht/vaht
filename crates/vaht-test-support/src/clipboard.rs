@@ -121,9 +121,10 @@ impl ClipboardManager {
             .expect("vaht answers the request, or the test has found a bug");
     }
 
-    /// Returns the text on `selection`, if there is any; it waits for
-    /// whoever holds it to give it, answering meanwhile if it is this
-    /// manager.
+    /// Returns the text on `selection`, if there is any.
+    ///
+    /// It waits for whoever holds it to give it, answering meanwhile if it is
+    /// this manager.
     ///
     /// # Panics
     ///

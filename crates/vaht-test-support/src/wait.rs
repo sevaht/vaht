@@ -15,8 +15,10 @@ use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
 /// How long to wait before failing the test.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
 
-/// Calls `look` now and after each write to a file in `directory`, until
-/// it finds something; `None` if [`PATIENCE`] runs out first.
+/// Calls `look` now and after each write to a file in `directory`, until it
+/// finds something.
+///
+/// It returns `None` if [`PATIENCE`] runs out first.
 ///
 /// # Panics
 ///

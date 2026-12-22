@@ -66,8 +66,9 @@ pub struct X11Client {
     /// The text this program holds on each selection it owns, by the
     /// selection's atom.
     copied: HashMap<Atom, String>,
-    /// The answers to this program's pastes, by the window that asked:
-    /// the property the text is in, or none if there was no text.
+    /// The answers to this program's pastes, by the window that asked.
+    ///
+    /// Each is the property the text is in, or none if there was no text.
     pasted: HashMap<Window, Atom>,
 }
 
@@ -128,7 +129,9 @@ impl X11Client {
     }
 
     /// Opens a window like [`Self::open_window`] which has the EWMH state
-    /// `state` before it is mapped, as a program starting so does.
+    /// `state` before it is mapped.
+    ///
+    /// A program starting does so.
     ///
     /// # Panics
     ///
@@ -401,8 +404,9 @@ impl X11Client {
     }
 
     /// Opens and maps a window like [`Self::open_window`] whose Motif hints
-    /// ask for no decorations: it draws its own, as a frameless Electron
-    /// window does.
+    /// ask for no decorations.
+    ///
+    /// It draws its own, as a frameless Electron window does.
     ///
     /// # Panics
     ///
@@ -515,8 +519,10 @@ impl X11Client {
         self.connection.flush().expect("the request is sent");
     }
 
-    /// Opens and maps an override-redirect window (a menu) covering `area`
-    /// (`(x, y)` and `(width, height)` on the X screen), all `color`.
+    /// Opens and maps an override-redirect window (a menu) covering `area`,
+    /// all `color`.
+    ///
+    /// `area` is `(x, y)` and `(width, height)` on the X screen.
     ///
     /// # Panics
     ///
@@ -530,9 +536,11 @@ impl X11Client {
         window
     }
 
-    /// Opens and maps a 32-bit menu (an override-redirect window with an
-    /// alpha channel, as Chromium's are) covering `area`, all `rgba`, its
-    /// color not premultiplied.
+    /// Opens and maps a 32-bit menu covering `area`, all `rgba`, its color not
+    /// premultiplied.
+    ///
+    /// It is an override-redirect window with an alpha channel, as Chromium's
+    /// are.
     ///
     /// # Panics
     ///
@@ -606,8 +614,9 @@ impl X11Client {
         window
     }
 
-    /// Asks the window manager to move `window` with the pointer, which is at
-    /// `pointer` on the X screen with its left button held.
+    /// Asks the window manager to move `window` with the pointer.
+    ///
+    /// The pointer is at `pointer` on the X screen with its left button held.
     ///
     /// It is what a frameless window's own title bar does
     /// (`_NET_WM_MOVERESIZE`).
@@ -637,8 +646,9 @@ impl X11Client {
         self.connection.flush().expect("the request is sent");
     }
 
-    /// Returns where the X server thinks the pointer is on its screen:
-    /// what an X program asks to know what it hovers.
+    /// Returns where the X server thinks the pointer is on its screen.
+    ///
+    /// An X program asks to know what it hovers.
     ///
     /// # Panics
     ///
@@ -698,8 +708,10 @@ impl X11Client {
         String::from_utf8_lossy(&reply.value).into_owned()
     }
 
-    /// Returns where the X server thinks `window`'s top left corner is on
-    /// its screen: what an X program places its menus by.
+    /// Returns where the X server thinks `window`'s top left corner is on its
+    /// screen.
+    ///
+    /// An X program places its menus by it.
     ///
     /// # Panics
     ///
@@ -749,8 +761,9 @@ impl X11Client {
         (reply.width, reply.height)
     }
 
-    /// Waits until the X server has `window` at `size`, as vaht told it;
-    /// returns how big it is in the end.
+    /// Waits until the X server has `window` at `size`, as vaht told it.
+    ///
+    /// It returns how big the window is in the end.
     ///
     /// # Panics
     ///
@@ -848,8 +861,10 @@ impl X11Client {
             .collect()
     }
 
-    /// Presses and lets go the key `keycode` (an X keycode: evdev's plus 8)
-    /// through XTest, as Steam Input and xdotool do.
+    /// Presses and lets go the key `keycode` through XTest, as Steam Input and
+    /// xdotool do.
+    ///
+    /// `keycode` is an X keycode: evdev's plus 8.
     ///
     /// # Panics
     ///
@@ -1107,7 +1122,9 @@ impl X11Client {
     }
 
     /// Waits until `window` has the EWMH state `state`, or no longer has it,
-    /// as `change` says; returns whether it did in time.
+    /// as `change` says.
+    ///
+    /// It returns whether it did in time.
     ///
     /// # Panics
     ///

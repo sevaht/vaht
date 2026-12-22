@@ -97,8 +97,9 @@ const KEY_PRESSED: u32 = 1;
 /// `wl_keyboard.keymap_format.no_keymap`: the keyboard uses the seat's keymap.
 const NO_KEYMAP_FORMAT: u32 = 0;
 
-/// The modifier mask of Alt in the default xkb keymap, where Alt is Mod1:
-/// the fourth real modifier, after Shift, Lock and Control.
+/// The modifier mask of Alt in the default xkb keymap, where Alt is Mod1.
+///
+/// It is the fourth real modifier, after Shift, Lock and Control.
 const ALT_MODIFIER_MASK: u32 = 1 << 3;
 
 /// Whether a key goes down or up.

@@ -192,8 +192,10 @@ pub(super) struct ClientState {
     pub(super) tags: XdgToplevelTagManagerV1,
     /// The buffers of icons the client drew, kept while vaht may read them.
     pub(super) icon_buffers: Vec<smithay_client_toolkit::shm::slot::Buffer>,
-    /// The windows whose roles were given up, kept so that dropping them
-    /// does not destroy the surfaces, which have new roles.
+    /// The windows whose roles were given up.
+    ///
+    /// They are kept so that dropping them does not destroy the surfaces,
+    /// which have new roles.
     pub(super) retired_windows: Vec<Window>,
     /// The xdg surfaces and toplevels made by hand.
     pub(super) hand_made_roles: Vec<(xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel)>,
@@ -220,7 +222,9 @@ pub(super) struct ClientState {
     /// How many windows have drawn for the first time.
     pub(super) first_draws: usize,
     /// When set, windows draw this many pixels more on every side than their
-    /// window geometry, in [`OUTSIDE_COLOR`], as a client does for a shadow.
+    /// window geometry.
+    ///
+    /// They use [`OUTSIDE_COLOR`], as a client does for a shadow.
     pub(super) outside_geometry: Option<u32>,
     /// The buffer scale vaht last preferred for any surface
     /// (`wl_surface.preferred_buffer_scale`), if it said one.

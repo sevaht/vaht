@@ -39,9 +39,10 @@ enum Xwayland {
 /// Files to write, each a path in its directory and its contents.
 type Files<'files> = &'files [(&'files str, &'files [u8])];
 
-/// A `vaht --backend headless` process with private directories: its
-/// socket, its configuration, its data (icons, desktop entries) and its log
-/// never meet the developer's own.
+/// A `vaht --backend headless` process with private directories.
+///
+/// Its socket, configuration, data (icons, desktop entries) and log never meet
+/// the developer's own.
 ///
 /// Dropping it kills vaht, so a failing test never leaves one running.
 #[derive(Debug)]
@@ -182,8 +183,10 @@ impl HeadlessVaht {
         self.x_display_of_start(1)
     }
 
-    /// Returns the X display of the `start`th Xwayland vaht ran (from 1),
-    /// once it is ready: it runs again after being turned off and on.
+    /// Returns the X display of the `start`th Xwayland vaht ran (from 1), once
+    /// it is ready.
+    ///
+    /// Xwayland runs again after being turned off and on.
     ///
     /// # Panics
     ///
@@ -201,9 +204,12 @@ impl HeadlessVaht {
     }
 
     /// Starts `executable` headless with the outputs the file at
-    /// `outputs_file` lists (one `NAME WIDTHxHEIGHT` a line); rewriting the
-    /// file plugs and unplugs them as outputs. `files` are configuration
-    /// files, each a path in its directory and its contents.
+    /// `outputs_file` lists.
+    ///
+    /// It has one `NAME WIDTHxHEIGHT` a line; rewriting the file plugs and
+    /// unplugs them as outputs. `files` are configuration files, each a path
+    /// in its directory and its contents. `files` are configuration files,
+    /// each a path in its directory and its contents.
     ///
     /// # Panics
     ///
@@ -225,8 +231,10 @@ impl HeadlessVaht {
     }
 
     /// Starts `executable` headless with configuration and data files
-    /// `(config, data)` and the further `environment` variables, and waits
-    /// until it accepts clients.
+    /// `(config, data)`.
+    ///
+    /// It sets the further `environment` variables, and waits until vaht
+    /// accepts clients.
     fn launch(
         executable: &Path,
         (config, data): (Files<'_>, Files<'_>),
@@ -425,8 +433,10 @@ impl HeadlessVaht {
         });
     }
 
-    /// Returns how many frames vaht drew between the last time its log said
-    /// `from` and the first time after that it said `to`.
+    /// Returns how many frames vaht drew between two lines of its log.
+    ///
+    /// They are the last time it said `from` and the first time after that it
+    /// said `to`.
     ///
     /// None if it has not said both.
     #[must_use]
@@ -510,7 +520,8 @@ impl HeadlessVaht {
         }
     }
 
-    /// Returns the D-Bus address of a bus that is not there, in `runtime`:
+    /// Returns the D-Bus address of a bus that is not there, in `runtime`.
+    ///
     /// vaht then reaches none of the machine's buses.
     fn absent_bus(runtime: &Path) -> String {
         format!("unix:path={}", runtime.join("no-bus").display())
@@ -540,8 +551,9 @@ impl HeadlessVaht {
         }
     }
 
-    /// Waits until `found` finds what it looks for in the log, reading the
-    /// log again each time vaht writes to it.
+    /// Waits until `found` finds what it looks for in the log.
+    ///
+    /// It reads the log again each time vaht writes to it.
     fn wait_for_log<T>(&self, found: impl Fn(&str) -> Option<T>) -> T {
         wait::until_written(self.logs.path(), || found(&self.read_log()))
             .unwrap_or_else(|| panic!("vaht never got there; log:\n{}", self.read_log()))
@@ -634,9 +646,9 @@ impl ExitReport {
             .unwrap_or_else(|| panic!("vaht logged no descriptor count {moment}:\n{}", self.log))
     }
 
-    /// Returns the census of open descriptors vaht logged last at
-    /// `moment`: the total, a line for each kind, and a line for each
-    /// descriptor.
+    /// Returns the census of open descriptors vaht logged last at `moment`.
+    ///
+    /// It has the total, a line for each kind, and a line for each descriptor.
     ///
     /// # Panics
     ///
@@ -765,8 +777,10 @@ impl ExitReport {
     }
 }
 
-/// Where the logs of failed tests are saved: one fixed place, so they can
-/// be found after the run, whatever printed the failure.
+/// Where the logs of failed tests are saved.
+///
+/// It is one fixed place, so they can be found after the run, whatever printed
+/// the failure.
 fn failure_log_directory() -> PathBuf {
     std::env::temp_dir().join("vaht-test-failures")
 }
@@ -801,8 +815,9 @@ thread_local! {
     static FAILURE: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-/// Makes every panic remember its message on its thread ([`FAILURE`]), for
-/// the saved log to begin with, then report as before. Set once.
+/// Makes every panic remember its message on its thread ([`FAILURE`]).
+///
+/// The saved log begins with it; the panic then reports as before. Set once.
 fn remember_failures() {
     static HOOK: Once = Once::new();
     HOOK.call_once(|| {
@@ -865,8 +880,10 @@ mod exit_report_tests {
         report((3, &[("socket", 3)]), (4, &[("socket", 4)])).assert_nothing_left_behind();
     }
 
-    /// A log whose censuses name each descriptor: `start`, what is left
-    /// `after` the clients, and at `exit`, each a list of targets.
+    /// A log whose censuses name each descriptor.
+    ///
+    /// They are `start`, what is left `after` the clients, and at `exit`, each
+    /// a list of targets.
     fn named_report(start: &[&str], after: &[&str], exit: &[&str]) -> ExitReport {
         let line = |moment: &str, targets: &[&str]| {
             let mut census = format!("open descriptors: {}", targets.len());

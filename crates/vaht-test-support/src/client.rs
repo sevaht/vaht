@@ -1,5 +1,7 @@
-//! A Wayland client that opens windows and layer surfaces, drives a virtual
-//! pointer and keyboard, and takes screenshots, all on one connection.
+//! A Wayland client for tests, all on one connection.
+//!
+//! It opens windows and layer surfaces, drives a virtual pointer and keyboard,
+//! and takes screenshots.
 //!
 //! Requests on one connection reach vaht in order, so a screenshot taken
 //! after pointer input shows that input's effect. [`TestClient`] is what
@@ -288,8 +290,10 @@ pub struct TestClient {
     presentation: WpPresentation,
     /// Moves the pointer within the client's surfaces.
     pointer_warp: WpPointerWarpV1,
-    /// vaht's IPC socket, if it has one here: how the client asks whether
-    /// vaht is still finding icons and painting the wallpaper.
+    /// vaht's IPC socket, if it has one here.
+    ///
+    /// The client asks it whether vaht is still finding icons and painting the
+    /// wallpaper.
     ipc_socket: Option<PathBuf>,
     /// Paces frames (fifo).
     fifo_manager: WpFifoManagerV1,
@@ -442,8 +446,9 @@ impl TestClient {
         self.wait_for_background_work();
     }
 
-    /// Returns the text an input method typed into the client's text
-    /// field, which takes text while one of its windows has focus.
+    /// Returns the text an input method typed into the client's text field.
+    ///
+    /// The field takes text while one of its windows has focus.
     ///
     /// # Panics
     ///
@@ -453,8 +458,10 @@ impl TestClient {
         self.state.typed_text.clone()
     }
 
-    /// Asks vaht to move the pointer to `(x, y)` on window `index` (in opening
-    /// order), as an X game's warp through Xwayland does.
+    /// Asks vaht to move the pointer to `(x, y)` on window `index`, in opening
+    /// order.
+    ///
+    /// An X game's warp through Xwayland does the same.
     ///
     /// Returns where vaht then says the pointer is on the client's surface, if
     /// on one. Only a window the pointer is over may move it.
@@ -502,8 +509,10 @@ impl TestClient {
         self.roundtrip();
     }
 
-    /// Asks vaht to lock the pointer while it is over the first window,
-    /// as a game does, and returns whether vaht locked it.
+    /// Asks vaht to lock the pointer while it is over the first window, as a
+    /// game does.
+    ///
+    /// It returns whether vaht locked it.
     ///
     /// # Panics
     ///
@@ -524,8 +533,10 @@ impl TestClient {
         self.state.is_pointer_locked
     }
 
-    /// Asks vaht for every key while the first window has the keyboard,
-    /// bound or not, as a game or virtual machine does.
+    /// Asks vaht for every key, bound or not, while the first window has the
+    /// keyboard.
+    ///
+    /// A game or virtual machine does so.
     ///
     /// # Panics
     ///
@@ -582,8 +593,10 @@ impl TestClient {
         self.commit_activation_token(&token)
     }
 
-    /// Returns an activation token vaht makes for this client naming the
-    /// last button press, as a notification daemon makes one to pass on.
+    /// Returns an activation token vaht makes for this client, naming the last
+    /// button press.
+    ///
+    /// A notification daemon makes one to pass on.
     ///
     /// # Panics
     ///
@@ -877,8 +890,10 @@ impl TestClient {
             .expect("vaht has an output")
     }
 
-    /// Returns the size of the area every output fits in, from the
-    /// global origin, in pixels: what absolute pointer motion spans.
+    /// Returns the size, in pixels, of the area every output fits in, from the
+    /// global origin.
+    ///
+    /// Absolute pointer motion spans it.
     fn layout_size(&self) -> (u32, u32) {
         let unsigned = |value: i32| {
             u32::try_from(value).expect("the layout lies right of and below the origin")

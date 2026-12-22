@@ -130,9 +130,12 @@ impl OutputConfigurator {
         }
     }
 
-    /// Asks for `changes` (each output by connector) under the serial of
-    /// the outputs as last told, or `serial` if given; returns what vaht
-    /// said. Outputs `changes` leaves out stay as they are.
+    /// Asks for `changes` (each output by connector) and returns what vaht
+    /// said.
+    ///
+    /// It asks under the serial of the outputs as last told, or `serial` if
+    /// given. Outputs `changes` leaves out stay as they are. Outputs `changes`
+    /// leaves out stay as they are.
     ///
     /// # Panics
     ///
