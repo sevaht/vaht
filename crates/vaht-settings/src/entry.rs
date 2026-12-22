@@ -11,8 +11,10 @@ use std::thread::{self, JoinHandle};
 
 use tracing_subscriber::EnvFilter;
 
-/// Runs a program's `work`: relays standard error ([`Relay`]), logs to it,
-/// and returns the exit code for how the work went.
+/// Runs a program's `work`, relaying standard error ([`Relay`]) and logging to
+/// it.
+///
+/// It returns the exit code for how the work went.
 pub fn run(program: &str, work: impl FnOnce() -> anyhow::Result<()>) -> ExitCode {
     let relay = Relay::start();
     install_tracing();
@@ -26,8 +28,10 @@ pub fn run(program: &str, work: impl FnOnce() -> anyhow::Result<()>) -> ExitCode
     code
 }
 
-/// Standard error made a pipe this process reads itself and passes on to
-/// where standard error went, so writing to it never fails.
+/// Standard error made a pipe this process reads itself.
+///
+/// It passes the text on to where standard error went, so writing to it never
+/// fails.
 ///
 /// vaht reads its windows' standard error through a pipe. When vaht exits
 /// first, that pipe has no reader; the Wayland libraries then print the lost
@@ -62,7 +66,9 @@ impl Relay {
     }
 
     /// Puts standard error back and waits until all written before has been
-    /// passed on, so a program's last words are not lost as it exits.
+    /// passed on.
+    ///
+    /// A program's last words are then not lost as it exits.
     pub fn end(self) {
         // Standard error was the pipe's last way in: replaced, the pipe ends.
         if nix::unistd::dup2_stderr(&self.original).is_ok() {
@@ -71,8 +77,9 @@ impl Relay {
     }
 }
 
-/// How many bytes the relay passes on at a time: a page, as much as a pipe
-/// hands over at once.
+/// How many bytes the relay passes on at a time.
+///
+/// It is a page, as much as a pipe hands over at once.
 const CHUNK_LENGTH: usize = 4096;
 
 /// Copies what `source` gives to `destination` until `source` ends, dropping

@@ -47,8 +47,10 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws the look of `scope` in `look`: its name, whether it has its own
-    /// or which it shows, its style and that style's options.
+    /// Draws the look of `scope` in `look`.
+    ///
+    /// It shows its name, whether it has its own or which it shows, its style
+    /// and that style's options.
     fn style_column(&mut self, ui: &mut Ui, scope: &Scope, look: &Look) {
         ui.push_id(scoped::scope_name(scope), |ui| {
             let state = ColumnState::of(look, scope);
@@ -106,8 +108,9 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws the list of styles to choose from, `shown` naming the one
-    /// chosen, and returns the change if another is chosen.
+    /// Draws the list of styles to choose from, `shown` naming the one chosen.
+    ///
+    /// It returns the change if another is chosen.
     fn style_list(&self, ui: &mut Ui, shown: &LookChoice) -> Option<LookChange> {
         let now = shown.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE);
         let mut picked = None;
@@ -149,9 +152,11 @@ impl<L: Link> OutputsApp<L> {
         names
     }
 
-    /// Draws the list of what colors vaht's own windows, `shown` saying
-    /// which is chosen, and returns the change if another is. Every output's
-    /// own choice (`is_every_output`) has no other to match.
+    /// Draws the list of what colors vaht's own windows, `shown` saying which
+    /// is chosen.
+    ///
+    /// It returns the change if another is. Every output's own choice
+    /// (`is_every_output`) has no other to match.
     fn dialog_colors_list(
         &mut self,
         ui: &mut Ui,
@@ -201,8 +206,9 @@ impl<L: Link> OutputsApp<L> {
         picked
     }
 
-    /// Returns the options of the style `shown` names, as it chooses them;
-    /// none until vaht says, which it is asked to the first time.
+    /// Returns the options of the style `shown` names, as it chooses them.
+    ///
+    /// It is none until vaht says, which it is asked to the first time.
     fn options_of(&mut self, shown: &LookChoice) -> Option<Result<Vec<StyleOptionChoice>, String>> {
         let style = Self::style_name(shown);
         let wanted = self.style_options.wanted(&style);
@@ -260,7 +266,9 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Draws a list for each option of the style `shown` names, under its
-    /// group's heading, and the button that puts them all back.
+    /// group's heading.
+    ///
+    /// It also draws the button that puts them all back.
     ///
     /// Returns the change made, if one is.
     fn options_list(&mut self, ui: &mut Ui, shown: &LookChoice) -> Option<LookChange> {
@@ -313,9 +321,12 @@ impl<L: Link> OutputsApp<L> {
         change
     }
 
-    /// Draws the list of `option`'s choices: the default first, a line below
-    /// it, then the choices in no group, then each group under its heading.
-    /// Returns the choice picked, if another is.
+    /// Draws the list of `option`'s choices, and returns the choice picked, if
+    /// another is.
+    ///
+    /// The default is first, a line below it, then the choices in no group,
+    /// then each group under its heading. Returns the choice picked, if
+    /// another is.
     fn option_list(ui: &mut Ui, option: &StyleOptionChoice) -> Option<String> {
         let mut picked = None;
         ui.horizontal(|ui| {

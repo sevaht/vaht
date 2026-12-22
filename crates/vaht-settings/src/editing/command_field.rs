@@ -47,9 +47,11 @@ impl CommandField {
         self.completions = Some((line, names));
     }
 
-    /// Draws the fields of `draft`; `ask` is called with a command line to
-    /// have the words that could finish it sent. Returns whether Enter was
-    /// pressed in a one-line field.
+    /// Draws the fields of `draft`.
+    ///
+    /// `ask` is called with a command line to have the words that could finish
+    /// it sent. It returns whether Enter was pressed in a one-line field.
+    /// Returns whether Enter was pressed in a one-line field.
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui,

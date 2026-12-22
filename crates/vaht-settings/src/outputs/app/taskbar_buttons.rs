@@ -34,8 +34,9 @@ struct MenuOpener {
     command: String,
 }
 
-/// The menus vaht's actions open, by name, with the action that opens each;
-/// every other menu is opened by `custom-menu <name>`.
+/// The menus vaht's actions open, by name, with the action that opens each.
+///
+/// Every other menu is opened by `custom-menu <name>`.
 const OPENED_BY_ACTIONS: [(&str, &str); 3] = [
     ("root", "root-menu"),
     ("window", "window-menu"),
@@ -294,8 +295,9 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Draws the choice of a menu for a click to open, which puts the
-    /// command that opens it in place of the click's.
+    /// Draws the choice of a menu for a click to open.
+    ///
+    /// It puts the command that opens it in place of the click's.
     fn menu_picker(ui: &mut Ui, key: &str, command: &mut CommandDraft, menus: &[MenuOpener]) {
         ui.horizontal(|ui| {
             let named = ui.label("Or open a menu:");

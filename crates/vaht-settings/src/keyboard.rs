@@ -65,7 +65,9 @@ impl ListItems {
     }
 
     /// Draws a menu under a button saying `title`, with the entries `content`
-    /// draws, each told to [`ListItems::add_button`]; it is used by keyboard as
+    /// draws.
+    ///
+    /// Each is told to [`ListItems::add_button`]; it is used by keyboard as
     /// [`ListItems::drop_down`] is.
     pub(crate) fn menu(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui, &mut Self)) {
         let mut is_left = false;
@@ -79,8 +81,10 @@ impl ListItems {
         }
     }
 
-    /// Takes `response`, a button drawn in a menu, as one of its entries,
-    /// unless it cannot be used now; returns it.
+    /// Takes `response`, a button drawn in a menu, as one of its entries, and
+    /// returns it.
+    ///
+    /// It does not take it if it cannot be used now.
     pub(crate) fn add_button(&mut self, response: Response) -> Response {
         if response.enabled() {
             self.entries.push(Entry {
@@ -127,8 +131,9 @@ impl ListItems {
         response
     }
 
-    /// Does what the keys pressed ask of the open list; returns whether it was
-    /// left, by a choice or by the keyboard.
+    /// Does what the keys pressed ask of the open list.
+    ///
+    /// It returns whether the list was left, by a choice or by the keyboard.
     fn take_keys(&self, ui: &mut Ui) -> bool {
         if self.entries.is_empty() {
             return false;
@@ -222,8 +227,10 @@ impl ListItems {
     }
 }
 
-/// Returns whether this is the first pass or two `ui` is drawn since it opened,
-/// the first of which may only measure it.
+/// Returns whether this is the first pass or two `ui` is drawn since it
+/// opened.
+///
+/// The first may only measure it.
 ///
 /// `what` tells one asking apart from another.
 pub(crate) fn is_just_opened(ui: &Ui, what: &str) -> bool {
@@ -238,8 +245,9 @@ pub(crate) fn is_just_opened(ui: &Ui, what: &str) -> bool {
     now <= first + 1
 }
 
-/// Puts the focus on `response` when the prompt `ui` draws it in opens, so it
-/// is answered from the keyboard at once.
+/// Puts the focus on `response` when the prompt `ui` draws it in opens.
+///
+/// It is then answered from the keyboard at once.
 ///
 /// `what` tells it apart.
 pub(crate) fn start_at(ui: &Ui, response: &Response, what: &str) {
@@ -286,7 +294,9 @@ fn pane_id() -> Id {
 }
 
 /// Takes the keyboard into the controls drawn after this when the mouse clicks
-/// between them, where there is nothing to focus.
+/// between them.
+///
+/// That is where there is nothing to focus.
 ///
 /// The next key starts at the first of them. Call it first within their scroll
 /// area.
@@ -315,8 +325,10 @@ pub(crate) fn pane(ui: &mut Ui) {
     }
 }
 
-/// Keeps Up and Down from stepping the number drawn next, one under the id
-/// [`passes_arrows`] noted as `what`, so they only go past it. Call it just
+/// Keeps Up and Down from stepping the number drawn next, so they only go past
+/// it.
+///
+/// One is noted under the id [`passes_arrows`] has as `what`. Call it just
 /// before drawing the number.
 pub(crate) fn hold_back_arrows(ui: &Ui, what: &str) {
     let key = ui.scope_id().with(what);
@@ -337,8 +349,10 @@ pub(crate) fn passes_arrows(ui: &Ui, what: &str, response: &Response) {
 }
 
 /// Makes Down and Up go to the next control and the one before, as Tab and
-/// Shift+Tab do. egui's own choice, the nearest one that way, passes over a
-/// control standing a little to the side. Call it before drawing anything.
+/// Shift+Tab do.
+///
+/// egui's own choice, the nearest one that way, passes over a control standing
+/// a little to the side. Call it before drawing anything.
 ///
 /// With nothing focused, an arrow goes to the first control. Open lists and
 /// menus, and fields told to [`keeps_arrows`], have the arrows to themselves.
@@ -375,8 +389,9 @@ pub(crate) fn is_shortcut(ui: &Ui, key: Key) -> bool {
     ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key))
 }
 
-/// Takes Ctrl+Tab or Ctrl+Page Down, which go to the next of `count` tabs, and
-/// either with Shift or Page Up, which go back.
+/// Takes Ctrl+Tab or Ctrl+Page Down, which go to the next of `count` tabs.
+///
+/// Either with Shift, or Page Up, goes back.
 ///
 /// Returns how many tabs on to go, going round.
 pub(crate) fn tab_steps(ui: &Ui, count: usize) -> Option<usize> {
@@ -400,8 +415,10 @@ pub(crate) fn close_on_shortcut(ui: &Ui) {
     }
 }
 
-/// Scrolls the scroll area `ui` is in to the widget that just took the focus,
-/// if it is in it and out of sight. Call it first within the area.
+/// Scrolls the scroll area `ui` is in to the widget that just took the focus.
+///
+/// It does so if the widget is in it and out of sight. Call it first within
+/// the area.
 pub(crate) fn keep_focus_in_view(ui: &Ui) {
     let focused = ui.memory(egui::Memory::focused);
     let key = ui.scope_id().with("focus seen");

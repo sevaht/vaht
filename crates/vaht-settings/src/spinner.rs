@@ -1,12 +1,15 @@
-//! A spin box: a whole number in a field with arrows to step it, which the
-//! keyboard's arrows step too while the field has focus.
+//! A spin box: a whole number in a field with arrows to step it.
+//!
+//! The keyboard's arrows step it too while the field has focus.
 
 use std::ops::RangeInclusive;
 
 use eframe::egui::{self, Align2, Key, Modifiers, Rect, Response, Sense, Shape, Ui, Vec2};
 
-/// How wide the number is, in points: wide enough for any position, so the
-/// arrows never move as the number grows.
+/// How wide the number is, in points.
+///
+/// It is wide enough for any position, so the arrows never move as the number
+/// grows.
 const FIELD_WIDTH: f32 = 64.0;
 
 /// How wide the arrows are, in points.
@@ -52,8 +55,10 @@ enum Arrow {
 struct Typing {
     /// The text so far.
     text: String,
-    /// The number when the text was last written from it: another number
-    /// there means it changed from elsewhere, and the text follows.
+    /// The number when the text was last written from it.
+    ///
+    /// Another number there means it changed from elsewhere, and the text
+    /// follows.
     from: i32,
 }
 
@@ -129,8 +134,10 @@ impl<'value> Spinner<'value> {
         *value != before
     }
 
-    /// Draws the number to be typed, stepped by the keyboard's arrows (and Page
-    /// Up and Page Down) while it has focus.
+    /// Draws the number to be typed, stepped by the keyboard's arrows while it
+    /// has focus.
+    ///
+    /// Page Up and Page Down step it too.
     ///
     /// What is typed is taken on Enter or on leaving, and Escape leaves it as
     /// it was.
@@ -181,8 +188,9 @@ impl<'value> Spinner<'value> {
         response
     }
 
-    /// Draws an arrow over `rect`, and returns whether to step now: when
-    /// pressed, and again and again while the button stays down.
+    /// Draws an arrow over `rect`, and returns whether to step now.
+    ///
+    /// It steps when pressed, and again and again while the button stays down.
     fn arrow(ui: &mut Ui, name: &str, arrow: Arrow, rect: Rect, field: &Response) -> bool {
         let id = field.id.with(arrow);
         // For the pointer only: the keyboard's arrows step the field itself,

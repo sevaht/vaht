@@ -126,8 +126,10 @@ impl DialogApp {
             .lock_focus(true)
     }
 
-    /// Returns the window's size, in points: its width, and as tall as the
-    /// field in vaht's typeface and the margin round it.
+    /// Returns the window's size, in points.
+    ///
+    /// It is as wide as asked, and as tall as the field in vaht's typeface and
+    /// the margin round it.
     ///
     /// The field is laid out to measure it before there is a window, so the
     /// window opens at its size instead of changing once it shows.

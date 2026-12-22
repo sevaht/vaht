@@ -268,8 +268,10 @@ impl<'control> Control<'control> {
         .unwrap_or_else(|| self.path.clone())
     }
 
-    /// Values of one kind by name: a row for each, to change or remove, and
-    /// a name to add one by. Sends the whole table when it changes.
+    /// Values of one kind by name.
+    ///
+    /// Each has a row to change or remove it, and a name adds one. The whole
+    /// table is sent when it changes. Sends the whole table when it changes.
     fn mapping(
         &self,
         ui: &mut Ui,
@@ -320,8 +322,9 @@ impl<'control> Control<'control> {
         is_changed.then_some(Value::Object(table))
     }
 
-    /// A value written one of several ways: a list to say which, and
-    /// beside it the control for the way chosen.
+    /// A value written one of several ways.
+    ///
+    /// A list says which, and beside it is the control for the way chosen.
     fn alternatives(
         &self,
         ui: &mut Ui,

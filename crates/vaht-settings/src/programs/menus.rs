@@ -6,8 +6,10 @@ use clap::Parser as _;
 use vaht_settings::entry;
 use vaht_settings::menus::MenusApp;
 
-/// Shows and changes the menus of a running vaht: the root menu, the window
-/// menu and any others, and the buttons that open them.
+/// Shows and changes the menus of a running vaht.
+///
+/// That is the root menu, the window menu and any others, and the buttons that
+/// open them.
 #[derive(Debug, clap::Parser)]
 #[command(version, about)]
 struct Arguments;

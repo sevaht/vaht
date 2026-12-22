@@ -39,8 +39,9 @@ const NAME_SIZE: f32 = 15.0;
 /// The size of the lines below it (its model, whether it is primary or off),
 /// in points.
 const DETAIL_SIZE: f32 = 12.0;
-/// The smallest text is made to fit an output, in points; lines that would
-/// need smaller are left out, the last first.
+/// The smallest text is made to fit an output, in points.
+///
+/// Lines that would need smaller are left out, the last first.
 const SMALLEST_SIZE: f32 = 8.0;
 /// The room kept between an output's lines and its edges, in points.
 const LABEL_PADDING: f32 = 4.0;
@@ -107,8 +108,10 @@ pub(super) struct Canvas {
 struct Drag {
     /// The output, by connector.
     connector: String,
-    /// The outputs as they were when it began: each place of the pointer is
-    /// tried from these, so passing through leaves nothing moved.
+    /// The outputs as they were when it began.
+    ///
+    /// Each place of the pointer is tried from these, so passing through
+    /// leaves nothing moved.
     start: Arrangement,
     /// An output that stays where it is drawn meanwhile, by connector.
     anchor: String,
@@ -268,8 +271,10 @@ impl Drag {
 }
 
 impl Canvas {
-    /// Draws `arrangement`, each output with its face in `faces`, with the
-    /// output on `selected` marked, and returns what the person did.
+    /// Draws `arrangement`, each output with its face in `faces`, and returns
+    /// what the person did.
+    ///
+    /// The output on `selected` is marked.
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
@@ -431,8 +436,9 @@ impl Canvas {
         painter.galley(tag.min + OWN_TAG_PADDING, galley, Color32::WHITE);
     }
 
-    /// Writes `lines` (each with its size) in the middle of `rect`, as many
-    /// as fit, made smaller when they need to be, in `ink`.
+    /// Writes `lines` (each with its size) in the middle of `rect`, in `ink`.
+    ///
+    /// As many as fit are drawn, made smaller when they need to be.
     fn write_lines(painter: &egui::Painter, rect: Rect, lines: &[(&str, f32)], ink: Ink) {
         let color = ink.color;
         let room = rect.shrink(LABEL_PADDING).size();

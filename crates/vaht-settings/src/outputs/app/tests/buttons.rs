@@ -1,5 +1,7 @@
-//! The taskbar buttons block of the Interface tab: the buttons of the
-//! user's own, added, changed and removed, with the menus they can open.
+//! The taskbar buttons block of the Interface tab.
+//!
+//! It covers the buttons of the user's own, added, changed and removed, with
+//! the menus they can open.
 
 use vaht_ipc::InterfaceSettings;
 
@@ -27,8 +29,9 @@ fn schema() -> serde_json::Value {
     })
 }
 
-/// Returns a window on the Interface tab of a vaht that has the button
-/// `menu` and the menus root, window and games.
+/// Returns a window on the Interface tab of a vaht that has the button `menu`.
+///
+/// It also has the menus root, window and games.
 fn window_with_a_button() -> (OutputsApp<FakeLink>, FakeLink) {
     let mut read = reading(&json!({}));
     let said = InterfaceSettings::of(&json!({

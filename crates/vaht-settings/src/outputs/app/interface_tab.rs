@@ -250,8 +250,10 @@ impl<L: Link> OutputsApp<L> {
         .show(ui, &mut self.drafts)
     }
 
-    /// Makes `edits` to the interface settings shown: sends them to vaht,
-    /// unless the window keeps them for a profile not in use.
+    /// Makes `edits` to the interface settings shown.
+    ///
+    /// It sends them to vaht, unless the window keeps them for a profile not
+    /// in use.
     fn edit_interface(&mut self, edits: Vec<ConfigEdit>) {
         match self.window.edit_interface(edits) {
             Ok(edits) if edits.is_empty() => {}
@@ -260,8 +262,10 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Returns what the Profile tab calls the interface setting at `key`:
-    /// the tables it is in, then its own name ("Windows: Frame: Handle").
+    /// Returns what the Profile tab calls the interface setting at `key`.
+    ///
+    /// It is the tables it is in, then its own name ("Windows: Frame:
+    /// Handle").
     pub(super) fn interface_title(&self, key: InterfaceKey) -> String {
         self.form
             .as_ref()

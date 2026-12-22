@@ -1,5 +1,6 @@
-//! The small window that adds a key mode from a template: pick one, look
-//! over its keys, change what you like, and add.
+//! The small window that adds a key mode from a template.
+//!
+//! Pick one, look over its keys, change what you like, and add.
 
 use eframe::egui::{self, Ui};
 use vaht_ipc::BindingEdit;
@@ -93,8 +94,10 @@ impl TemplateWindow {
         }
     }
 
-    /// Draws the window, if it is open, over `ui`; `modes` are the key modes
-    /// there are and `bound` the keys `[keys]` binds.
+    /// Draws the window, if it is open, over `ui`.
+    ///
+    /// `modes` are the key modes there are and `bound` the keys `[keys]`
+    /// binds.
     pub(super) fn show(
         &mut self,
         ui: &Ui,

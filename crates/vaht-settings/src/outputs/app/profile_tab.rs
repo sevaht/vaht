@@ -159,8 +159,9 @@ impl<L: Link> OutputsApp<L> {
         ui.weak(note);
     }
 
-    /// Draws what the profile carries of `part`, a line for each choice, and
-    /// changes that: to the one shown, or none.
+    /// Draws what the profile carries of `part`, a line for each choice.
+    ///
+    /// It changes that to the one shown, or none.
     fn carried(&mut self, ui: &mut Ui, part: Part) {
         ui.add_space(SECTION_SPACE);
         let words = PartWords::of(part);

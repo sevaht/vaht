@@ -1,6 +1,7 @@
-//! What vaht's own windows are colored by, as vaht says: the style shown
-//! where the window is, or egui's own dark or light (`dialog_colors`). A
-//! window follows it while open.
+//! What vaht's own windows are colored by, as vaht says.
+//!
+//! It is the style shown where the window is, or egui's own dark or light
+//! (`dialog_colors`). A window follows it while open.
 
 use std::thread;
 

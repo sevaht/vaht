@@ -94,8 +94,10 @@ impl<C: Send + 'static, U: Send + 'static> Threads<C, U> {
         self.updates.try_recv().ok()
     }
 
-    /// Makes `request`, whose reply waits for the user, on a connection and
-    /// thread of its own, and has `told` make an update of it.
+    /// Makes `request` on a connection and thread of its own, since its reply
+    /// waits for the user.
+    ///
+    /// `told` makes an update of the reply.
     ///
     /// `unstarted` is sent if there is no thread to be had.
     pub(crate) fn wait_for(

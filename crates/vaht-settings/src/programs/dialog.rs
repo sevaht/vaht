@@ -1,4 +1,5 @@
 //! `vaht-dialog`: one of vaht's dialogs, a window with a line to type in.
+//!
 //! vaht starts it for the `run-dialog`, `command-dialog` and
 //! `set-title-dialog` actions.
 //!

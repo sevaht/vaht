@@ -29,9 +29,11 @@ pub(super) struct Picking {
     pub(super) is_asked: bool,
 }
 
-/// Draws the fields of `draft`, offering the applications of `windows`;
-/// `what` names the editing, so that the first field takes the focus once.
-/// Returns whether Enter was pressed in a one-line field.
+/// Draws the fields of `draft`, offering the applications of `windows`.
+///
+/// `what` names the editing, so that the first field takes the focus once. It
+/// returns whether Enter was pressed in a one-line field. Returns whether
+/// Enter was pressed in a one-line field.
 pub(super) fn show(
     ui: &mut Ui,
     draft: &mut RuleDraft,

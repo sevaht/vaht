@@ -1,7 +1,8 @@
-//! Closing the window with changes not saved: it asks first whether to save
-//! them, or to close leaving them unsaved, or to stay. A change is in effect
-//! at once, but kept past vaht's restart (in `settings.toml` or the profile)
-//! only when saved.
+//! Closing the window with changes not saved.
+//!
+//! It asks first whether to save them, or to close leaving them unsaved, or to
+//! stay. A change is in effect at once, but kept past vaht's restart (in
+//! `settings.toml` or the profile) only when saved.
 
 use eframe::egui::{self, Ui, ViewportCommand};
 
@@ -49,8 +50,10 @@ enum Answer {
 }
 
 impl Closing {
-    /// Hears that vaht refused something, for `why`: saving the changes, if
-    /// it is waiting for that, which is asked about again.
+    /// Hears that vaht refused something, for `why`.
+    ///
+    /// If the window is waiting for saving the changes, they are asked about
+    /// again.
     pub(super) fn refused(&mut self, why: &str) {
         if *self == Self::Saving {
             *self = Self::Asking {
@@ -88,8 +91,10 @@ impl<L: Link> OutputsApp<L> {
         ui.ctx().send_viewport_cmd(ViewportCommand::Close);
     }
 
-    /// Returns whether some change not saved is held only by the window,
-    /// which closing drops: a profile not in use's, or a layout not applied.
+    /// Returns whether some change not saved is held only by the window, which
+    /// closing drops.
+    ///
+    /// It is a profile not in use's, or a layout not applied.
     fn holds_changes(&self) -> bool {
         self.is_to_apply() || (!self.window.edits_live() && self.window.save().profile)
     }

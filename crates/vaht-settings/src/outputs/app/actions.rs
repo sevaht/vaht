@@ -1,6 +1,7 @@
-//! The bar along the bottom: what is not saved, and the buttons that apply
-//! the layout, revert, save, and save as a new profile. Revert and Save are
-//! offered together, while something is not saved.
+//! The bar along the bottom: what is not saved, and the buttons.
+//!
+//! They apply the layout, revert, save, and save as a new profile. Revert and
+//! Save are offered together, while something is not saved.
 
 use eframe::egui::{self, Ui};
 use vaht_settings_model::outputs::{NewSettings, Saving, Unsaved};
@@ -46,8 +47,10 @@ impl<L: Link> OutputsApp<L> {
         }
     }
 
-    /// Drops every change not saved: vaht's of the settings, and the outputs
-    /// set up otherwise than the profile in use says, by applying it again.
+    /// Drops every change not saved.
+    ///
+    /// That is vaht's of the settings, and the outputs set up otherwise than
+    /// the profile in use says, by applying it again.
     pub(super) fn revert(&mut self) {
         self.wallpaper.forget_draft();
         let reverting = self.window.revert();

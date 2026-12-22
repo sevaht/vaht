@@ -1,5 +1,6 @@
-//! The window: the rules in order on the left, the fields of the one picked
-//! on the right, and Save and Revert.
+//! The window for rules: Save and Revert, and the rules in order.
+//!
+//! The rules are on the left, and the fields of the one picked on the right.
 
 use eframe::egui::{self, Ui};
 use serde_json::Value;
@@ -178,8 +179,9 @@ impl<L: Link> RulesApp<L> {
         }
     }
 
-    /// Closes the editor if the rule it is on is no longer where it was: the
-    /// rules changed by another hand.
+    /// Closes the editor if the rule it is on is no longer where it was.
+    ///
+    /// That happens when another hand changed the rules.
     fn close_if_moved(&mut self) {
         let is_moved = self.pending.is_none()
             && self.editing.as_ref().is_some_and(|editing| {

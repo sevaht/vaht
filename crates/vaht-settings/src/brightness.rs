@@ -28,7 +28,9 @@ impl BrightnessControl {
     }
 
     /// Draws the slider, unless there is no backlight or `search` asks for
-    /// something else; returns the percent the user moved it to.
+    /// something else.
+    ///
+    /// It returns the percent the user moved it to.
     pub(crate) fn show(&mut self, ui: &mut Ui, search: &str) -> Option<u8> {
         let said = self.percent?;
         if !Self::SEARCHED.contains(&search.trim().to_lowercase()) {

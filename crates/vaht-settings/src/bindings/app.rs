@@ -366,8 +366,10 @@ impl<L: Link> BindingsApp<L> {
             });
     }
 
-    /// Draws the fields for what the popup of the key mode `mode`, which
-    /// says `popup`, shows: its title and when it shows. A change is an edit.
+    /// Draws the fields for what the popup of the key mode `mode` shows, which
+    /// says `popup`.
+    ///
+    /// They are its title and when it shows. A change is an edit.
     fn popup_fields(ui: &mut Ui, mode: &str, popup: &KeyModePopup, edits: &mut Vec<BindingEdit>) {
         ui.horizontal(|ui| {
             // What is typed is kept between frames until the field is left.

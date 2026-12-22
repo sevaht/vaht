@@ -178,8 +178,10 @@ impl<L: Link> OutputsApp<L> {
         self.also_set_row(ui, &columns.also_set(&wallpapers));
     }
 
-    /// Draws the wallpaper of `scope` among `wallpapers`: its name, whether it
-    /// has its own or which it shows, and what can be set of it.
+    /// Draws the wallpaper of `scope` among `wallpapers`.
+    ///
+    /// It shows its name, whether it has its own or which it shows, and what
+    /// can be set of it.
     fn wallpaper_column(&mut self, ui: &mut Ui, scope: &Scope, wallpapers: &Wallpapers) {
         ui.push_id(scoped::scope_name(scope), |ui| {
             let state = ColumnState::of(wallpapers, scope);
@@ -279,7 +281,9 @@ impl<L: Link> OutputsApp<L> {
     }
 
     /// Draws a button choosing a color, `color` being the one now, and a field
-    /// to type it in, the button's picker taking a pointer.
+    /// to type it in.
+    ///
+    /// The button's picker takes a pointer.
     ///
     /// Returns the one chosen.
     fn color_button(ui: &mut Ui, label: &str, color: Color) -> Option<Color> {
@@ -292,9 +296,10 @@ impl<L: Link> OutputsApp<L> {
         Self::color_field(ui, label, text.id, color).or(picked)
     }
 
-    /// Draws the field `color` is typed in, named by `label`, and returns the
-    /// color typed once the field is left: `#rrggbb`, or a color's name.
-    /// What is no color changes nothing.
+    /// Draws the field `color` is typed in, named by `label`.
+    ///
+    /// It returns the color typed once the field is left: `#rrggbb`, or a
+    /// color's name. What is no color changes nothing.
     fn color_field(ui: &mut Ui, label: &str, named_by: egui::Id, color: Color) -> Option<Color> {
         let key = ui.scope_id().with(("color typed", label));
         let mut typed: String = ui

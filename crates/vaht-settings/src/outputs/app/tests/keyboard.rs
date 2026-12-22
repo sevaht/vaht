@@ -182,7 +182,9 @@ fn click_at(harness: &mut Harness<'_>, position: egui::Pos2) {
 }
 
 /// Returns a window on the Style tab, and which widgets Tab reaches after the
-/// last of the tabs: the tab's first controls.
+/// last of the tabs.
+///
+/// They are the tab's first controls.
 fn style_tab_controls(harness: &mut Harness<'_>) -> [egui::accesskit::NodeId; 2] {
     tab_to(harness, "Profile");
     [(), ()].map(|()| {

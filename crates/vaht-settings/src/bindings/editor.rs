@@ -218,8 +218,9 @@ impl Editor {
         first.unwrap_or(button)
     }
 
-    /// Draws the field for what the popup of the key mode says this key does;
-    /// returns whether Enter was pressed in it.
+    /// Draws the field for what the popup of the key mode says this key does.
+    ///
+    /// It returns whether Enter was pressed in it.
     fn popup_label(&mut self, ui: &mut Ui) -> bool {
         if !self.draft.has_label() {
             return false;

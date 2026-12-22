@@ -489,8 +489,9 @@ impl<L: Link> MenusApp<L> {
         }
     }
 
-    /// Draws which actions open the menu `name`, with a way to put each
-    /// back and to have another open it; returns what was asked.
+    /// Draws which actions open the menu `name`, and returns what was asked.
+    ///
+    /// Each has a way to put it back and to have another open it.
     fn opens_row(ui: &mut Ui, model: &MenusModel, name: &str) -> Option<OfOpening> {
         let mut asked = None;
         ui.horizontal_wrapped(|ui| {
@@ -533,8 +534,9 @@ impl<L: Link> MenusApp<L> {
         asked
     }
 
-    /// Does what `asked` asks of what an action opens: a put back is made
-    /// at once, a change waits to be meant.
+    /// Does what `asked` asks of what an action opens.
+    ///
+    /// A put back is made at once; a change waits to be meant.
     fn act_on_opening(&mut self, asked: OfOpening) {
         let Some(name) = self
             .editing

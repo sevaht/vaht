@@ -499,8 +499,10 @@ mod tests {
 
     use super::*;
 
-    /// A line to a pretend vaht: what the window sends is kept, and what it
-    /// is to be told is handed over.
+    /// A line to a pretend vaht.
+    ///
+    /// What the window sends is kept, and what it is to be told is handed
+    /// over.
     #[derive(Debug, Clone, Default)]
     struct FakeLink {
         /// What the window sent.

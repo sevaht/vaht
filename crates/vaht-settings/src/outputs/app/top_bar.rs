@@ -99,9 +99,11 @@ impl<L: Link> OutputsApp<L> {
         title
     }
 
-    /// Draws the list the profile to edit is chosen from, `selected` being
-    /// the one now: choosing one shows it, and applies nothing. The outputs
-    /// as they are are offered while no profile is in use.
+    /// Draws the list the profile to edit is chosen from, `selected` being the
+    /// one now.
+    ///
+    /// Choosing one shows it, and applies nothing. The outputs as they are are
+    /// offered while no profile is in use.
     fn profile_list(&mut self, ui: &mut Ui, selected: Option<&str>) -> egui::Response {
         let mut chosen: Option<Option<String>> = None;
         let names: Vec<String> = self

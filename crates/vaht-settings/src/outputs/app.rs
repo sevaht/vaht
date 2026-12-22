@@ -193,8 +193,10 @@ impl OutputsApp<VahtLink> {
         .map_err(|error| anyhow::anyhow!("the Output settings window failed: {error}"))
     }
 
-    /// Waits for how things are, and the wallpaper previews that come first,
-    /// so the first frame shows them; past `deadline` they arrive as they can.
+    /// Waits for how things are, and the wallpaper previews that come first.
+    ///
+    /// The first frame then shows them; past `deadline` they arrive as they
+    /// can.
     fn prepare(&mut self, deadline: Instant) {
         while let Some(update) = self.link.wait(deadline) {
             let is_reading = matches!(update, Update::Reading(_));

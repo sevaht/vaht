@@ -1,5 +1,7 @@
-//! Importing a Fluxbox menu file: the file and the name asked for, what vaht
-//! says importing would add, and the button that adds it.
+//! Importing a Fluxbox menu file.
+//!
+//! It has the file and the name asked for, what vaht says importing would add,
+//! and the button that adds it.
 
 use std::sync::mpsc;
 
