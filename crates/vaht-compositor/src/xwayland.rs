@@ -11,6 +11,7 @@
 
 mod icon;
 mod shape;
+mod xsettings;
 
 use std::io;
 use std::os::fd::OwnedFd;
@@ -42,6 +43,7 @@ use x11rb::wrapper::ConnectionExt as _;
 use self::icon::IconTracker;
 use self::shape::ShapeTracker;
 pub(crate) use self::shape::WindowShape;
+pub(crate) use self::xsettings::SettingsTable;
 use crate::Compositor;
 use crate::compositor::Modality;
 use crate::event_loop_handles::EventLoopHandles;

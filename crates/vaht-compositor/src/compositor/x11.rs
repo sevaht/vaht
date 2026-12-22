@@ -21,7 +21,7 @@ use crate::window_manager::{
     ClientRequest, DesktopView, PlacementKind, ProgramTraits, Window, WindowDrag, WindowId,
     WindowRole,
 };
-use crate::xwayland::XwaylandServer;
+use crate::xwayland::{SettingsTable, XwaylandServer};
 use crate::{log_fields, session_environment};
 
 /// Whether a dialog keeps the focus from its parent.
@@ -157,7 +157,8 @@ impl Compositor {
         ) {
             tracing::debug!(%error, "X programs keep Xwayland's own pointer");
         }
-        self.load_x_resources(display_number);
+        let resources = self.load_x_resources(display_number);
+        self.publish_x_settings(&mut wm, &resources);
         if let Some(server) = &mut self.xwayland {
             server.manage(
                 wm,
@@ -191,7 +192,9 @@ impl Compositor {
 
     /// Loads the X resources file the settings name into Xwayland on
     /// `display_number`, before programs started from now on read it.
-    pub(crate) fn load_x_resources(&self, display_number: u32) {
+    ///
+    /// Returns the file's text, empty if there is none.
+    pub(crate) fn load_x_resources(&self, display_number: u32) -> Vec<u8> {
         /// The largest resources file loaded, as fluxland had it.
         const MAX_BYTES: u64 = 1024 * 1024;
         let Some(path) = self
@@ -200,7 +203,7 @@ impl Compositor {
             .xwayland
             .resources_path(self.config_state.source.directory())
         else {
-            return;
+            return Vec::new();
         };
         let resources = std::fs::File::open(&path).and_then(|file| {
             let mut text = Vec::new();
@@ -212,17 +215,40 @@ impl Compositor {
             && self.config.settings.xwayland.resources.is_default()
         {
             tracing::debug!(path = %path.display(), "no X resources file");
-            return;
+            return Vec::new();
         }
-        let loaded = resources
-            .map_err(|error| error.to_string())
-            .and_then(|text| {
-                XwaylandServer::load_resources(&format!(":{display_number}"), &text)
-                    .map_err(|error| log_fields::error_chain(&error))
-            });
-        match loaded {
+        let text = match resources {
+            Ok(text) => text,
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "X resources not loaded");
+                return Vec::new();
+            }
+        };
+        match XwaylandServer::load_resources(&format!(":{display_number}"), &text) {
             Ok(()) => tracing::info!(path = %path.display(), "X resources loaded"),
-            Err(error) => tracing::warn!(error, path = %path.display(), "X resources not loaded"),
+            Err(error) => tracing::warn!(
+                error = log_fields::error_chain(&error),
+                path = %path.display(),
+                "X resources not loaded"
+            ),
+        }
+        text
+    }
+
+    /// Tells X programs, over XSETTINGS, the `Xft.*` lines of `resources` (an
+    /// `.Xresources` file's text) and the cursor.
+    ///
+    /// GTK takes its font settings from XSETTINGS and ignores the lines.
+    fn publish_x_settings(&self, wm: &mut X11Wm, resources: &[u8]) {
+        let size = i32::try_from(self.cursor.theme_size()).unwrap_or(i32::MAX);
+        let settings = SettingsTable::from_resources(&String::from_utf8_lossy(resources))
+            .with_text("Gtk/CursorThemeName", self.cursor.theme_name())
+            .with_integer("Gtk/CursorThemeSize", size);
+        if let Err(error) = wm.set_xsettings(settings.into_values()) {
+            tracing::warn!(
+                error = log_fields::error_chain(&error),
+                "X programs are not told their settings"
+            );
         }
     }
 

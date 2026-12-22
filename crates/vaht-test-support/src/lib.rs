@@ -35,6 +35,7 @@ mod wait;
 mod window_capture;
 mod window_list;
 mod x11_client;
+mod xsettings;
 
 pub use client::{
     BUTTON_LEFT, BUTTON_RIGHT, DragEnd, KdeAsking, KdeExchange, KeyRepeat, KeyboardFocus,
@@ -64,3 +65,4 @@ pub use wait::{monotonic_now, wait_for_file};
 pub use window_capture::WindowCapturer;
 pub use window_list::{ListedWindow, WindowList};
 pub use x11_client::{StateChange, X11Client};
+pub use xsettings::XSetting;

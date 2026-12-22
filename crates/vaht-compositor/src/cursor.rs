@@ -47,6 +47,8 @@ pub(crate) struct CursorFrames {
 /// The xcursor theme in use, and the cursors read from it so far.
 #[derive(Debug)]
 struct CursorTheme {
+    /// The theme's name.
+    name: String,
     /// The theme's files, found by `xcursor`.
     theme: xcursor::CursorTheme,
     /// The cursor size wanted, in pixels.
@@ -218,6 +220,7 @@ impl CursorTheme {
             .unwrap_or(Self::DEFAULT_SIZE);
         Self {
             theme: xcursor::CursorTheme::load(&name),
+            name,
             size,
             loaded: HashMap::new(),
         }
@@ -277,6 +280,16 @@ impl Cursor {
             images: HashMap::new(),
             showing: None,
         }
+    }
+
+    /// Returns the name of the cursor theme in use.
+    pub(crate) fn theme_name(&self) -> &str {
+        &self.theme.name
+    }
+
+    /// Returns the size of the cursors, in pixels.
+    pub(crate) const fn theme_size(&self) -> u32 {
+        self.theme.size
     }
 
     /// Returns the default arrow's first picture, for Xwayland's root

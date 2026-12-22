@@ -13,7 +13,7 @@ use rstest::rstest;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUTTON_LEFT, BUTTON_RIGHT, Bounds, ClipboardManager, HeadlessVaht, Selection, StateChange,
-    TestClient, WINDOW_COLOR, X11Client, keys,
+    TestClient, WINDOW_COLOR, X11Client, XSetting, keys,
 };
 
 /// The X window's color.
@@ -530,6 +530,58 @@ fn x_resources_named_in_the_settings_are_loaded_for_x_programs() {
         "{resources}"
     );
     assert!(resources.contains("Xft.dpi: 96"), "{resources}");
+}
+
+#[test]
+fn x_programs_are_told_the_xft_resources_over_xsettings() {
+    let vaht = HeadlessVaht::start_with_xwayland(
+        Path::new(EXECUTABLE),
+        &[
+            ("settings.toml", b"[xwayland]\nresources = \"Xresources\"\n"),
+            (
+                "Xresources",
+                b"! GTK ignores these lines but not the XSETTINGS made of them\n\
+                  Xft.dpi: 120\nXft.antialias: 1\nXft.hinting: 0\n\
+                  Xft.hintstyle: hintslight\nXft.rgba: bgr\nXft.lcdfilter: lcdlight\n\
+                  XTerm*faceName: DejaVu Sans Mono\n",
+            ),
+        ],
+    );
+    let settings = X11Client::connect(&vaht.x_display())
+        .xsettings()
+        .expect("vaht publishes settings");
+    let text = |value: &str| XSetting::Text(value.to_owned());
+    assert_eq!(settings["Xft/DPI"], XSetting::Integer(122_880));
+    assert_eq!(settings["Xft/Antialias"], XSetting::Integer(1));
+    assert_eq!(settings["Xft/Hinting"], XSetting::Integer(0));
+    assert_eq!(settings["Xft/HintStyle"], text("hintslight"));
+    assert_eq!(settings["Xft/RGBA"], text("bgr"));
+    assert_eq!(settings["Xft/lcdfilter"], text("lcdlight"));
+    assert!(
+        !settings.contains_key("XTerm*faceName"),
+        "only Xft lines are published: {settings:?}"
+    );
+}
+
+#[test]
+fn x_programs_are_told_the_cursor_and_no_font_settings_without_resources() {
+    let vaht = HeadlessVaht::start_with_xwayland(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", b"[xwayland]\nresources = false\n")],
+    );
+    let settings = X11Client::connect(&vaht.x_display())
+        .xsettings()
+        .expect("vaht publishes settings");
+    let names: Vec<&str> = settings.keys().map(String::as_str).collect();
+    assert_eq!(names, ["Gtk/CursorThemeName", "Gtk/CursorThemeSize"]);
+    assert!(matches!(
+        settings["Gtk/CursorThemeName"],
+        XSetting::Text(ref name) if !name.is_empty()
+    ));
+    assert!(matches!(
+        settings["Gtk/CursorThemeSize"],
+        XSetting::Integer(size) if size > 0
+    ));
 }
 
 #[test]

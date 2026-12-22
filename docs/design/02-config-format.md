@@ -312,7 +312,11 @@ rest by name, so a setting never silently does nothing:
   loaded into Xwayland when it starts, as xrdb does in an X session:
   `~/.Xresources` by default (it need not exist), another file's path (a
   relative path is from the configuration directory), or `false` for none;
-  from fluxland's `session.xwayland.resources`. `[xwayland.input_emulation]` (fluxland's
+  from fluxland's `session.xwayland.resources`. Its `Xft.*` lines (`dpi`,
+  `antialias`, `hinting`, `hintstyle`, `rgba`, `lcdfilter`) are also told to
+  X programs over XSETTINGS as `Xft/DPI` and the like, with the cursor theme
+  and size as `Gtk/CursorThemeName` and `Gtk/CursorThemeSize`: GTK takes its
+  font settings from there, not from the resources. `[xwayland.input_emulation]` (fluxland's
   `session.xwayland.inputEmulation` and its `.allow` and `.deny`, which
   `vaht import` converts): X programs' XTest input (Steam Input's desktop
   controls, xdotool) reaches the session through an EIS server Xwayland

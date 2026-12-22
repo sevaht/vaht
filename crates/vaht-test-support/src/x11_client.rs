@@ -7,7 +7,7 @@
 //! is, which is where an X program puts its menus. It copies to and pastes
 //! from the clipboard and the primary selection, as X programs do.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,7 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 use crate::clipboard::Selection;
+use crate::xsettings::{self, XSetting};
 
 /// How long a test waits for the X server or vaht to answer.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -706,6 +707,35 @@ impl X11Client {
             .reply()
             .expect("the X server answers");
         String::from_utf8_lossy(&reply.value).into_owned()
+    }
+
+    /// Returns the settings X programs read over XSETTINGS, by name, or none if
+    /// no program publishes them.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the X server does not answer, or the settings are not a
+    /// well-formed table.
+    #[must_use]
+    pub fn xsettings(&self) -> Option<BTreeMap<String, XSetting>> {
+        let owner = self
+            .connection
+            .get_selection_owner(self.atom(b"_XSETTINGS_S0"))
+            .expect("the request is sent")
+            .reply()
+            .expect("the X server answers")
+            .owner;
+        if owner == x11rb::NONE {
+            return None;
+        }
+        let property = self.atom(b"_XSETTINGS_SETTINGS");
+        let reply = self
+            .connection
+            .get_property(false, owner, property, property, 0, u32::MAX / 4)
+            .expect("the request is sent")
+            .reply()
+            .expect("the X server answers");
+        Some(xsettings::decode(&reply.value))
     }
 
     /// Returns where the X server thinks `window`'s top left corner is on its

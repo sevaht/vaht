@@ -268,7 +268,9 @@ enabled = true
 # The X resources file loaded into Xwayland when it starts, as xrdb does in
 # an X session: ~/.Xresources, which need not exist. Name another file here (a
 # relative path is from the configuration directory), or write
-# resources = false to load none.
+# resources = false to load none. Its Xft.* lines (dpi, antialias, hinting,
+# hintstyle, rgba, lcdfilter) are also told to X programs over XSETTINGS,
+# which is where GTK reads its font settings from.
 resources = "~/.Xresources"
 
 [xwayland.input_emulation]
