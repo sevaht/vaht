@@ -11,8 +11,10 @@ pub struct Sink {
     /// Its name, as the sound server calls it, such as
     /// `alsa_output.pci-0000_06_00.6.analog-stereo`.
     pub name: String,
-    /// What to call it for a person, such as "Built-in Audio Analog Stereo";
-    /// its name where the server says nothing else.
+    /// What to call a sink for a person, such as "Built-in Audio Analog
+    /// Stereo".
+    ///
+    /// It is the sink's name where the server says nothing else.
     pub description: String,
 }
 

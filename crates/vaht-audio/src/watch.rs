@@ -58,8 +58,9 @@ impl SinkWatch {
         Ok(watch)
     }
 
-    /// Returns whether `line` says a sink appeared or went away, rather than
-    /// that one changed (its volume) or that something else happened.
+    /// Returns whether `line` says a sink appeared or went away.
+    ///
+    /// Other news, such as a change of volume, is not that.
     fn is_arrival_or_departure(line: &str) -> bool {
         ["Event 'new' on sink #", "Event 'remove' on sink #"]
             .iter()

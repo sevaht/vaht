@@ -18,8 +18,10 @@ pub fn rule(pattern: &str) -> Result<Regex, regex::Error> {
     Regex::new(&format!("^(?:{pattern})"))
 }
 
-/// Returns every sink of `sinks` that `pattern` matches, in the order the
-/// server lists them: the first is the one a profile gets.
+/// Returns every sink of `sinks` that `pattern` matches, in the server's
+/// order.
+///
+/// The first is the one a profile gets.
 ///
 /// # Errors
 ///
@@ -69,8 +71,9 @@ pub fn next_after<'sinks>(candidates: &[&'sinks Sink], current: &str) -> Option<
     candidates.get(after % candidates.len().max(1)).copied()
 }
 
-/// Returns the first sink of `sinks` that the first of `rules` to match any
-/// does, and the rules before it that matched none.
+/// Returns the first sink that the first matching rule of `rules` picks.
+///
+/// It also returns the rules before that one, which matched no sink.
 #[must_use]
 pub fn first_match<'sinks, 'rules>(
     sinks: &'sinks [Sink],

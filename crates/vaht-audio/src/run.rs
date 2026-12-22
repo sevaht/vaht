@@ -48,8 +48,9 @@ pub fn run(arguments: &Arguments, backend: &impl Backend) -> Result<()> {
     Ok(())
 }
 
-/// Returns the rules of `profile`, or of the one vaht has applied if none
-/// is named: none if there is no profile.
+/// Returns the rules of `profile`, or of the profile applied if none is named.
+///
+/// There are none if there is no profile.
 fn profile_rules(arguments: &Arguments, profile: Option<&str>) -> Result<Vec<Regex>> {
     let Some(profile) = profile.map(str::to_owned).or_else(applied_profile) else {
         return Ok(Vec::new());

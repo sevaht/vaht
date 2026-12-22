@@ -19,8 +19,10 @@ pub fn configuration_directory(directory: Option<&Path>) -> Result<PathBuf> {
         .context("neither XDG_CONFIG_HOME nor HOME says where the configuration is")
 }
 
-/// Returns the `audio` patterns of the profile `profile` in the text of
-/// `outputs.toml`: empty if the profile has none, or is not there.
+/// Returns the `audio` patterns of the profile `profile` in `outputs.toml`'s
+/// text.
+///
+/// It is empty if the profile has none, or is not there.
 ///
 /// # Errors
 ///

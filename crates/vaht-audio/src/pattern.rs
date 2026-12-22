@@ -1,5 +1,7 @@
-//! Writing a profile's `audio` pattern for a sink, so a person picks which
-//! devices it is to find rather than writing a regular expression.
+//! Writing a profile's `audio` pattern for a sink without a regular
+//! expression.
+//!
+//! A person picks which devices it is to find.
 
 use crate::backend::Sink;
 
