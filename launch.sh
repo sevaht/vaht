@@ -9,6 +9,10 @@
 #   ./launch.sh --build    build and install it first if it is not
 #   ./launch.sh --debug    log what is needed to dig into a problem (--build
 #                          and --debug may be given together)
+#   ./launch.sh --debug-package
+#                          with --build, also build and install the vaht-debug
+#                          package, which makes the backtraces in the log name
+#                          source lines (only the Arch package has it)
 #
 # The check: the installed vaht was built from the commit checked out, with no
 # changes since (`vaht --version` names its commit). If not, without --build
@@ -38,14 +42,16 @@ debug_journald=off
 
 installed=/usr/bin/vaht
 
-# --build and --debug are launch.sh's own; every other argument goes to vaht.
+# --build, --debug and --debug-package are launch.sh's own; every other argument goes to vaht.
 builds=no
 debugs=no
+debug_package=no
 vaht_arguments=()
 for argument in "${@}"; do
     case ${argument} in
         --build) builds=yes ;;
         --debug) debugs=yes ;;
+        --debug-package) debug_package=yes ;;
         *) vaht_arguments+=("${argument}") ;;
     esac
 done
@@ -102,7 +108,11 @@ build_and_install() {
     fi
     # --nocheck: the tests are ./checks's, run before each commit; run
     # again here they took most of the time an install took.
-    (cd packaging/arch && makepkg -fi --nocheck)
+    if [[ ${debug_package} == yes ]]; then
+        (cd packaging/arch && VAHT_DEBUG_PACKAGE=1 makepkg -fi --nocheck)
+    else
+        (cd packaging/arch && makepkg -fi --nocheck)
+    fi
 }
 
 reasons=$(uninstalled_changes)

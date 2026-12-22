@@ -139,6 +139,9 @@ the logging it sets, after checking that the installed vaht was built from
 the commit checked out with no changes since (`vaht --version` names the
 commit). If not, it gives the commands to build and install it, and waits;
 `./launch.sh --build` builds and installs the package itself, then starts it.
+Add `--debug-package` to also build and install `vaht-debug`, which lets the
+backtraces in the log name source lines; without it the binaries are stripped
+and that package is not made.
 
 To start vaht, log in on a virtual terminal and run `vaht`, or choose
 *vaht* at a display manager's login screen. Ctrl+Alt+F1…F12 switch

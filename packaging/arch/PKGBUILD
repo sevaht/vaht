@@ -1,5 +1,6 @@
 # Arch Linux package for vaht, built from the git checkout this file is in:
 #   cd packaging/arch && makepkg -si
+# (VAHT_DEBUG_PACKAGE=1 makepkg -si also builds and installs vaht-debug.)
 # check() runs the whole test suite, as ./checks does before every commit;
 # `makepkg --nocheck` (what ../../launch.sh --build does) leaves it out.
 # The files installed, and where, are packaging/install.sh's.
@@ -29,10 +30,15 @@ depends=(
   'xdg-desktop-portal-wlr'
 )
 makedepends=('cargo' 'git')
-# Stripped, with what was taken out (the line tables the release build keeps,
-# which make the backtraces vaht logs when it panics readable) split into the
-# vaht-debug package.
-options=('strip' 'debug')
+# Stripped, which takes out the line tables the release build keeps (they make
+# the backtraces vaht logs when it panics name lines). With VAHT_DEBUG_PACKAGE
+# set (./launch.sh --debug-package does), they are split into a vaht-debug
+# package instead, which is installed too.
+if [[ -n ${VAHT_DEBUG_PACKAGE:-} ]]; then
+  options=('strip' 'debug')
+else
+  options=('strip' '!debug')
+fi
 # Kept, if edited, when the package is upgraded.
 backup=('etc/xdg/xdg-desktop-portal-wlr/vaht')
 optdepends=(
