@@ -1,10 +1,7 @@
 //! Moving windows between workspaces and outputs.
 
-use smithay::utils::{Logical, Point};
-
 use super::{
-    OutputArea, OutputAreas, OutputTarget, Placement, WindowId, WindowManager, Workspace,
-    WorkspaceTarget,
+    OutputAreas, OutputTarget, Placement, WindowId, WindowManager, Workspace, WorkspaceTarget,
 };
 
 impl WindowManager {
@@ -67,26 +64,6 @@ impl WindowManager {
             let placement = window.placement().clone();
             if placement == Placement::Floating {
                 let corner = OutputAreas::carried(outer, from, to);
-                window.move_by(corner - outer.loc);
-            } else {
-                window.place(placement, to);
-            }
-        });
-        self.is_redraw_needed = true;
-    }
-
-    /// Puts `window` back on the output covering `to`, its corner at
-    /// `corner` if it floats; maximized or tiled, it fills its part there.
-    pub(crate) fn return_to(
-        &mut self,
-        window: WindowId,
-        to: OutputArea,
-        corner: Point<i32, Logical>,
-    ) {
-        self.change_window(Some(window), |window| {
-            let placement = window.placement().clone();
-            if placement == Placement::Floating {
-                let outer = window.outer_area();
                 window.move_by(corner - outer.loc);
             } else {
                 window.place(placement, to);

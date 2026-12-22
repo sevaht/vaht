@@ -214,6 +214,7 @@ impl WindowManager {
         if delta == Point::default() {
             return false;
         }
+        target.set_home(None);
         target.move_by(delta);
         self.is_redraw_needed = true;
         true

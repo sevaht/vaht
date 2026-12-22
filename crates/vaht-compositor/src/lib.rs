@@ -62,7 +62,6 @@ mod menu;
 mod modifier_tap;
 mod notifications;
 mod output_management;
-mod output_memory;
 mod output_power;
 mod outputs;
 mod picker;

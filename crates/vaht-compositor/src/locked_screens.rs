@@ -90,9 +90,6 @@ pub(crate) struct LockedScreens {
     /// Whether an output came or went while the layout was held, so the
     /// outputs are to be set up again.
     is_layout_pending: bool,
-    /// The outputs that came while the layout was held, whose windows go
-    /// back to them once they are set up.
-    arrived: Vec<Output>,
 }
 
 impl Default for LockedScreens {
@@ -103,7 +100,6 @@ impl Default for LockedScreens {
             is_asleep: false,
             swallowed: Vec::new(),
             is_layout_pending: false,
-            arrived: Vec::new(),
         }
     }
 }
@@ -146,9 +142,8 @@ impl Compositor {
 
     /// Notes that `output` came while the layout is held: it stays off.
     pub(crate) fn hold_connected(&mut self, output: Output) {
-        self.outputs.connect_held(output.clone(), &mut self.backend);
+        self.outputs.connect_held(output, &mut self.backend);
         self.locked_screens.is_layout_pending = true;
-        self.locked_screens.arrived.push(output);
         self.follow_output_changes(&OutputChanges::default());
     }
 
@@ -156,9 +151,6 @@ impl Compositor {
     pub(crate) fn hold_disconnected(&mut self, output: &Output) {
         self.outputs.disconnect_held(output);
         self.locked_screens.is_layout_pending = true;
-        self.locked_screens
-            .arrived
-            .retain(|arrived| arrived != output);
         self.follow_output_changes(&OutputChanges::default());
     }
 
@@ -170,7 +162,7 @@ impl Compositor {
     /// Sets the outputs up as usual, if one came or went while the layout was
     /// held.
     ///
-    /// At least one comes on, and windows go back to outputs that came.
+    /// At least one comes on.
     fn set_up_held_outputs(&mut self) {
         if !std::mem::take(&mut self.locked_screens.is_layout_pending) {
             return;
@@ -180,9 +172,6 @@ impl Compositor {
             .outputs
             .configure(&self.config.outputs, &mut self.backend);
         self.follow_output_changes(&changes);
-        for output in std::mem::take(&mut self.locked_screens.arrived) {
-            self.bring_windows_back_to(&output);
-        }
     }
 
     /// Follows an input while the session is locked, before it is handed on.

@@ -153,6 +153,35 @@ impl Placement {
     /// wrongly.
     const SMALLEST_RESTORED: (i32, i32) = (80, 50);
 
+    /// Returns the placement with each area it returns to replaced by what
+    /// `map` makes of it.
+    #[must_use]
+    pub(crate) fn with_restores_mapped(self, map: &impl Fn(Area) -> Area) -> Self {
+        match self {
+            Self::Floating => Self::Floating,
+            Self::Maximized {
+                axes,
+                restore,
+                return_to,
+            } => Self::Maximized {
+                axes,
+                restore: map(restore),
+                return_to,
+            },
+            Self::Tiled { cell, restore } => Self::Tiled {
+                cell,
+                restore: map(restore),
+            },
+            Self::Fullscreen {
+                underneath,
+                restore,
+            } => Self::Fullscreen {
+                underneath: Box::new(underneath.with_restores_mapped(map)),
+                restore: map(restore),
+            },
+        }
+    }
+
     /// Returns the area to return to when the window floats again, given
     /// its `current` area. One too small to be a window it was ever shown at
     /// (see [`Self::SMALLEST_RESTORED`]) is replaced by the middle two

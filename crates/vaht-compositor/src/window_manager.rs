@@ -20,6 +20,7 @@ mod direction;
 mod family;
 mod focus;
 mod output_areas;
+mod output_changes;
 mod placement_strategy;
 mod snap_zones;
 mod window;
@@ -425,6 +426,9 @@ impl WindowManager {
         reason = "one short arm for each action, which the match keeps complete"
     )]
     pub(crate) fn run(&mut self, action: &WindowManagerAction, window: Option<WindowId>) {
+        if action.places_window() {
+            self.placed_by_person(window);
+        }
         match action {
             WindowManagerAction::Close => self.end(window, Ending::Close),
             WindowManagerAction::Kill => self.end(window, Ending::Kill),
@@ -548,6 +552,7 @@ impl WindowManager {
         windows.sort_unstable();
         let cells = arrange::cells(windows.len(), style);
         for (window, cell) in windows.into_iter().zip(cells) {
+            self.placed_by_person(Some(window));
             self.change_placement(Some(window), |placement, current| Placement::Tiled {
                 cell,
                 restore: placement.restore_area(current),
@@ -593,7 +598,8 @@ impl WindowManager {
         if outputs == self.outputs {
             return;
         }
-        self.outputs = outputs;
+        let before = std::mem::replace(&mut self.outputs, outputs);
+        self.carry_windows(&before);
         self.refit_placed_windows();
         self.adopt_looks();
     }
@@ -2334,5 +2340,203 @@ mod tests {
                 desk.check();
             }
         }
+    }
+
+    /// An output of `whole`, all of it usable.
+    fn whole_output(whole: Area) -> OutputArea {
+        OutputArea {
+            whole,
+            usable: whole,
+            look: FrameLook::test(),
+        }
+    }
+
+    /// Outputs of the connectors and areas `list`, the first the primary.
+    fn named_outputs(list: &[(&str, Area)]) -> OutputAreas {
+        let areas = list.iter().map(|(_, whole)| whole_output(*whole));
+        let names = list.iter().map(|(name, _)| (*name).to_owned()).collect();
+        let mut areas = areas;
+        let primary = areas.next().expect("an output");
+        OutputAreas::new(primary, areas.collect()).named(names)
+    }
+
+    /// A 1920 × 1080 area at `x`.
+    fn screen(x: i32) -> Area {
+        Rectangle::new((x, 0).into(), (1920, 1080).into())
+    }
+
+    /// A desk with a window at `(x, y)` among the outputs `list`.
+    fn desk_with_window_at(list: &[(&str, Area)], (x, y): (i32, i32)) -> (Desk, WindowId) {
+        let mut desk = Desk::new();
+        desk.manager.set_output_areas(named_outputs(list));
+        let window = desk.open();
+        desk.run(&action(&format!("move-to {x} {y}")));
+        (desk, window)
+    }
+
+    #[test]
+    fn a_floating_window_stays_still_on_its_output_when_the_layout_shifts() {
+        let (mut desk, window) = desk_with_window_at(&[("A", screen(0))], (100, 200));
+        // An output appears to its left: the first one's corner is now 1920.
+        let left = Rectangle::new((0, 0).into(), (1280, 1024).into());
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(1920)), ("B", left)]));
+        assert_eq!(desk.outer(window).loc, Point::from((2020, 200)));
+        assert!(desk.window(window).home().is_none(), "nothing left");
+    }
+
+    #[test]
+    fn a_window_is_pulled_inside_an_output_that_shrinks() {
+        let (mut desk, window) = desk_with_window_at(&[("A", screen(0))], (1500, 900));
+        let smaller = Rectangle::new((0, 0).into(), (1280, 720).into());
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", smaller)]));
+        assert!(
+            smaller.contains_rect(desk.outer(window)),
+            "inside the smaller output: {:?}",
+            desk.outer(window)
+        );
+    }
+
+    #[test]
+    fn a_window_on_an_output_that_leaves_goes_to_the_nearest_one_in_proportion() {
+        let right = Rectangle::new((1920, 0).into(), (1920, 1080).into());
+        let far = Rectangle::new((6000, 0).into(), (1920, 1080).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("FAR", far), ("A", screen(0)), ("B", right)], (2400, 300));
+        // B leaves: A touches it and the primary, FAR, is a long way off.
+        desk.manager
+            .set_output_areas(named_outputs(&[("FAR", far), ("A", screen(0))]));
+        assert!(screen(0).contains_rect(desk.outer(window)), "on A, not FAR");
+        let home = desk.window(window).home().expect("it remembers B");
+        assert_eq!(home.connector, "B");
+        assert_eq!(home.offset, Point::from((480, 300)));
+    }
+
+    #[test]
+    fn a_window_goes_home_when_its_output_comes_back_unless_it_was_placed_since() {
+        let right = Rectangle::new((1920, 0).into(), (1920, 1080).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("A", screen(0)), ("B", right)], (2400, 300));
+        let other = desk.open();
+        desk.run(&action("move-to 2500 500"));
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0))]));
+        // The person moves one of them, the other is left.
+        desk.manager.run(&action("move-to 50 60"), Some(other));
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0)), ("B", right)]));
+        assert_eq!(desk.outer(window).loc, Point::from((2400, 300)), "home");
+        assert_eq!(desk.outer(other).loc, Point::from((50, 60)), "placed");
+        assert!(desk.window(window).home().is_none(), "home once, then none");
+    }
+
+    #[test]
+    fn a_maximized_window_leaves_and_returns_maximized() {
+        let right = Rectangle::new((1920, 0).into(), (1280, 1024).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("A", screen(0)), ("B", right)], (2000, 100));
+        desk.run(&action("maximize"));
+        assert_eq!(desk.outer(window), right);
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0))]));
+        desk.settle();
+        assert_eq!(desk.outer(window), screen(0), "maximized on A");
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0)), ("B", right)]));
+        desk.settle();
+        assert_eq!(desk.outer(window), right, "maximized on B again");
+        assert!(desk.window(window).placement().is_fully_maximized());
+    }
+
+    #[test]
+    fn a_window_keeps_its_first_home_through_further_moves() {
+        let mid = Rectangle::new((1920, 0).into(), (1920, 1080).into());
+        let last = Rectangle::new((3840, 0).into(), (1920, 1080).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("C", last), ("A", screen(0)), ("B", mid)], (100, 100));
+        desk.manager
+            .set_output_areas(named_outputs(&[("C", last), ("B", mid)]));
+        assert!(mid.contains_rect(desk.outer(window)), "nearest is B");
+        desk.manager.set_output_areas(named_outputs(&[("C", last)]));
+        assert!(last.contains_rect(desk.outer(window)), "then C");
+        desk.manager
+            .set_output_areas(named_outputs(&[("C", last), ("A", screen(0))]));
+        assert_eq!(desk.outer(window).loc, Point::from((100, 100)), "home on A");
+    }
+
+    #[test]
+    fn a_window_whose_program_placed_it_otherwise_is_left_as_it_is_when_its_output_returns() {
+        let right = Rectangle::new((1920, 0).into(), (1280, 1024).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("A", screen(0)), ("B", right)], (2000, 100));
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0))]));
+        assert!(desk.manager.honor(window, ClientRequest::Fullscreen));
+        desk.settle();
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0)), ("B", right)]));
+        desk.settle();
+        assert!(desk.window(window).placement().is_fullscreen());
+        assert_eq!(desk.outer(window), screen(0), "still on A, fullscreen");
+        assert!(desk.window(window).home().is_none());
+    }
+
+    #[test]
+    fn a_window_returns_inside_an_output_that_comes_back_smaller() {
+        let right = Rectangle::new((1920, 0).into(), (1920, 1080).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("A", screen(0)), ("B", right)], (3000, 800));
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0))]));
+        let smaller = Rectangle::new((1920, 0).into(), (1280, 720).into());
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0)), ("B", smaller)]));
+        assert!(
+            smaller.contains_rect(desk.outer(window)),
+            "{:?}",
+            desk.outer(window)
+        );
+    }
+
+    #[test]
+    fn a_change_that_only_moves_panels_neither_moves_windows_nor_ends_a_home() {
+        let right = Rectangle::new((1920, 0).into(), (1920, 1080).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("A", screen(0)), ("B", right)], (2400, 300));
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0))]));
+        let before = desk.outer(window);
+        let with_panel = OutputAreas::new(
+            OutputArea {
+                usable: Rectangle::new((0, 0).into(), (1920, 1040).into()),
+                ..whole_output(screen(0))
+            },
+            Vec::new(),
+        )
+        .named(vec!["A".to_owned()]);
+        desk.manager.set_output_areas(with_panel);
+        assert_eq!(desk.outer(window), before);
+        assert_eq!(
+            desk.window(window)
+                .home()
+                .map(|home| home.connector.as_str()),
+            Some("B")
+        );
+    }
+
+    #[test]
+    fn dragging_a_window_ends_its_home_but_a_drag_that_goes_nowhere_does_not() {
+        let right = Rectangle::new((1920, 0).into(), (1920, 1080).into());
+        let (mut desk, window) =
+            desk_with_window_at(&[("A", screen(0)), ("B", right)], (2400, 300));
+        desk.manager
+            .set_output_areas(named_outputs(&[("A", screen(0))]));
+        let start = desk.outer(window).loc.to_f64();
+        desk.manager.begin_drag(window, WindowDrag::Move, start);
+        desk.manager.follow_drag(window, (0, 0).into(), 0);
+        assert!(desk.window(window).home().is_some(), "not moved yet");
+        desk.manager.follow_drag(window, (-20, 0).into(), 0);
+        assert!(desk.window(window).home().is_none(), "moved by the person");
     }
 }

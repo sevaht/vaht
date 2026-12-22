@@ -1421,12 +1421,20 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 
 ---
 
-**Windows and outputs coming and going (as built).** When an output
-leaves, its windows come onto the outputs left. vaht remembers where each
-was, by the output's name; when an output of that name is plugged in
-again, each window still where it was brought goes back to its place
-there (a maximized or tiled one fills its part of it), and one moved in
-the meantime stays where it was put (`output_memory.rs`).
+**Windows and outputs coming and going (as built).** A window keeps its
+place on the output showing most of it: when outputs are added, moved or
+resized, floating windows keep their offset from that output's corner
+(pulled inside its usable area if it shrank, never resized). When an
+output leaves, its windows go to the output nearest it, in proportion and
+keeping how they are placed, and each remembers a home: the output's name
+(its connector), its offset from the output's corner and its placement. A
+home is kept through any number of further moves, and ends only when the
+person places the window (a move, resize, maximize, fullscreen, tile, snap,
+send to an output, arrange or drag); a mode change or a program's own
+request does not end it. When an output of that name comes back, each
+window homed there returns (a floating one to the same offset, kept inside
+the output's usable area; a maximized or tiled one filling its part of it),
+and the home is dropped (`window_manager/output_changes.rs`).
 
 ## 10. Styles: `styles/<name>.toml`
 

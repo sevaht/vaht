@@ -91,7 +91,6 @@ use crate::log_rotation::LogRotation;
 use crate::mailbox::Mailbox;
 use crate::menu::MenuStack;
 use crate::notifications::Notifications;
-use crate::output_memory::OutputMemory;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
 use crate::presentation::PresentationQueue;
@@ -237,8 +236,6 @@ pub struct Compositor {
     icon_reader: IconReader,
     /// Delayed commands waiting to run.
     delays: Vec<(Delay, Timer<Self>)>,
-    /// Where windows were on outputs that left, to go back to them.
-    output_memory: OutputMemory<WindowId>,
     /// The EIS server X programs emulate input through, with Xwayland.
     input_emulation: Option<InputEmulation>,
     /// The windows as programs outside vaht see them listed.
@@ -684,7 +681,6 @@ impl Compositor {
             capture_waiters: HashMap::new(),
             icon_reader: IconReader::new(),
             delays: Vec::new(),
-            output_memory: OutputMemory::default(),
             input_emulation: None,
             toplevel_list: ToplevelList::default(),
             toplevel_management: ToplevelManagement::new(&display.handle()),

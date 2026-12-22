@@ -819,6 +819,24 @@ impl fmt::Display for Action {
 }
 
 impl WindowManagerAction {
+    /// Returns whether the action puts the window somewhere: a move, resize
+    /// or other placement the person asked for, which ends the home a window
+    /// has when its output left.
+    pub(crate) const fn places_window(&self) -> bool {
+        matches!(
+            self,
+            Self::Maximize(_)
+                | Self::Fullscreen
+                | Self::SnapStep(_)
+                | Self::Tile(_)
+                | Self::Move(_)
+                | Self::MoveTo(_)
+                | Self::Resize(_)
+                | Self::ResizeTo(_)
+                | Self::SendToOutput(_)
+        )
+    }
+
     /// Builds the window-management action `name` with `arguments`, as
     /// written after it.
     pub(super) fn from_parts(name: &str, arguments: &str) -> Result<Self, String> {

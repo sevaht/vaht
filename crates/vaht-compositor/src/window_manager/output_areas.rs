@@ -112,10 +112,42 @@ impl OutputAreas {
             .map_or(self.primary, |(output, _)| *output)
     }
 
+    /// Returns the output nearest `area`, the primary one on a tie: the one
+    /// with the least gap between it and `area`, none when they touch.
+    pub(crate) fn nearest_to(&self, area: Area) -> OutputArea {
+        /// The gap between the spans `start` to `start + length` and `other`
+        /// to `other + other_length`, none when they overlap.
+        fn gap(start: i32, length: i32, other: i32, other_length: i32) -> i64 {
+            i64::from(
+                (other - (start + length))
+                    .max(start - (other + other_length))
+                    .max(0),
+            )
+        }
+        self.iter()
+            .min_by_key(|output| {
+                let across = gap(
+                    area.loc.x,
+                    area.size.w,
+                    output.whole.loc.x,
+                    output.whole.size.w,
+                );
+                let down = gap(
+                    area.loc.y,
+                    area.size.h,
+                    output.whole.loc.y,
+                    output.whole.size.h,
+                );
+                across * across + down * down
+            })
+            .copied()
+            .unwrap_or(self.primary)
+    }
+
     /// Returns where `area`'s corner goes so that an output shows it.
     ///
-    /// It is where it is if one does, else the nearest place in the primary
-    /// output's usable area, as when its own output is gone.
+    /// It is where it is if one does, else the nearest place in the usable
+    /// area of the output nearest it.
     pub(crate) fn corner_shown(&self, area: Area) -> Point<i32, Logical> {
         if self
             .iter()
@@ -123,17 +155,30 @@ impl OutputAreas {
         {
             return area.loc;
         }
-        let usable = self.primary.usable;
-        let within = |start: i32, length: i32, room_start: i32, room_length: i32| {
+        Self::within(area, self.nearest_to(area).usable)
+    }
+
+    /// Returns where `area`'s corner goes to lie inside `room`: where it is
+    /// if it does, else the nearest place, against the start of `room` when
+    /// `area` is larger.
+    pub(crate) fn within(area: Area, room: Area) -> Point<i32, Logical> {
+        let along = |start: i32, length: i32, room_start: i32, room_length: i32| {
             start.clamp(
                 room_start,
                 room_start.max(room_start + room_length - length),
             )
         };
         Point::from((
-            within(area.loc.x, area.size.w, usable.loc.x, usable.size.w),
-            within(area.loc.y, area.size.h, usable.loc.y, usable.size.h),
+            along(area.loc.x, area.size.w, room.loc.x, room.size.w),
+            along(area.loc.y, area.size.h, room.loc.y, room.size.h),
         ))
+    }
+
+    /// Returns the connector and areas of the output showing the most of
+    /// `area`, or the primary output's if none shows any; none while no
+    /// names are known.
+    pub(crate) fn named_for(&self, area: Area) -> Option<(&str, OutputArea)> {
+        self.name_for(area).map(|name| (name, self.for_area(area)))
     }
 
     /// Returns the outputs as heads: left to right, then top to bottom.
@@ -360,12 +405,26 @@ mod tests {
     }
 
     #[test]
-    fn an_area_no_output_shows_moves_onto_the_primary_one() {
+    fn an_area_no_output_shows_moves_onto_the_output_nearest_it() {
         let outputs = two();
         let shown = Rectangle::new((900, 10).into(), (100, 100).into());
         assert_eq!(outputs.corner_shown(shown), shown.loc);
         let lost = Rectangle::new((3000, 700).into(), (100, 100).into());
-        assert_eq!(outputs.corner_shown(lost), Point::from((700, 500)));
+        assert_eq!(outputs.corner_shown(lost), Point::from((1340, 380)));
+    }
+
+    #[test]
+    fn the_nearest_output_is_the_least_gap_away_and_the_primary_on_a_tie() {
+        let outputs = two();
+        let above_the_second = Rectangle::new((1000, -500).into(), (10, 10).into());
+        assert_eq!(
+            outputs.nearest_to(above_the_second),
+            output(800, (640, 480))
+        );
+        let touching_both = Rectangle::new((790, 10).into(), (20, 20).into());
+        assert_eq!(outputs.nearest_to(touching_both), outputs.primary());
+        let beyond_the_first = Rectangle::new((-900, 10).into(), (20, 20).into());
+        assert_eq!(outputs.nearest_to(beyond_the_first), outputs.primary());
     }
 
     #[test]

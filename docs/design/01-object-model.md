@@ -140,7 +140,7 @@ pub struct Window {
     workspace: WorkspaceIndex,   // ignored while sticky
     settings: WindowSettings,    // from rules: alpha, decorations, focus protection,
                                  //   pseudo-transparency, hidden from window list
-    last_output: Option<OutputIdentity>, // returns here when that output comes back
+    home: Option<Home>,          // output (connector), offset and placement to return to
 }
 ```
 
@@ -498,7 +498,7 @@ disagree.
 1. The backend reports a new connector, and `Outputs::add`.
 2. `DisplayProfiles::choose` picks a profile, then `Outputs::apply`.
 3. The taskbar and wallpaper for that output are created per config.
-4. Windows whose `last_output` matches move back.
+4. Windows whose `home` is that output go back to it.
 5. The profile hook runs.
 
 ---

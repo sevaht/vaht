@@ -18,6 +18,7 @@ mod client;
 mod edge_snap;
 mod exemptions;
 mod frame;
+mod home;
 mod placement;
 mod resize;
 mod titlebar_buttons;
@@ -39,6 +40,7 @@ pub(crate) use exemptions::{Exemption, Exemptions};
 pub(crate) use frame::{
     Frame, FrameGeometry, FramePart, FrameShape, GripSide, OuterLines, TitlebarButton, Urgency,
 };
+pub(crate) use home::Home;
 pub(crate) use placement::{
     Area, Axes, Direction, FrameLook, OutputArea, Placement, SnapStep, TileCell,
 };
@@ -228,6 +230,8 @@ pub(crate) struct Window {
     dialog: Option<Dialog>,
     /// What rules exempt it from.
     exemptions: Exemptions,
+    /// Where it belongs, once the output it was on has gone.
+    home: Option<Home>,
     /// Whether it has borders while maximized along both axes.
     maximized_borders: MaximizedBorders,
     /// Whether its frame has the style's handle.
@@ -306,6 +310,7 @@ impl Window {
             frame_choice: FrameChoice::Framed,
             workspace,
             awaits_placement: true,
+            home: None,
             program_traits: ProgramTraits::default(),
             asked_output: None,
             is_pseudo_transparent: false,
@@ -920,6 +925,23 @@ impl Window {
     /// Puts the window on `workspace`.
     pub(crate) const fn move_to_workspace(&mut self, workspace: Workspace) {
         self.workspace = workspace;
+    }
+
+    /// Returns where it belongs, once the output it was on has gone.
+    pub(crate) const fn home(&self) -> Option<&Home> {
+        self.home.as_ref()
+    }
+
+    /// Sets where it belongs, once the output it was on has gone; none when
+    /// it is placed by the person.
+    pub(crate) fn set_home(&mut self, home: Option<Home>) {
+        self.home = home;
+    }
+
+    /// Moves the window by `delta`, however it is placed: the output it is
+    /// on moved.
+    pub(crate) fn translate_by(&mut self, delta: Point<i32, Logical>) {
+        self.location += delta;
     }
 
     /// Moves the window by `delta`, as a floating window.

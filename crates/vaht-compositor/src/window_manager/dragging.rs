@@ -35,6 +35,9 @@ impl WindowManager {
         snap_distance: u16,
     ) {
         let snap = self.edge_snap_for(window, snap_distance);
+        if delta != Point::default() {
+            self.placed_by_person(Some(window));
+        }
         if let Some(target) = self.window_mut(window) {
             target.follow_drag(delta, &snap);
         }
