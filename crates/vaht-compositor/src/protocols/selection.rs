@@ -1,6 +1,7 @@
-//! The selections: the clipboard and the primary selection (what was last
-//! selected, pasted with the middle button), shared with X programs and
-//! with clipboard managers.
+//! The selections: the clipboard and the primary selection.
+//!
+//! The primary selection is what was last selected, pasted with the middle
+//! button. Both are shared with X programs and with clipboard managers.
 //!
 //! Their focus follows keyboard focus, set with the clipboard's in
 //! `Compositor::sync_keyboard_focus`, so a client that is gone is never

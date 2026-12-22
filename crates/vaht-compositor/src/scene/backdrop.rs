@@ -34,8 +34,10 @@ use super::{ImageBytes, PanelTexture, SceneItem};
 use crate::mailbox::Mailbox;
 use crate::window_manager::{Window, WindowId, WindowManager};
 
-/// What a file was when it was read, so it is read again only when it is
-/// not the same: its modification time and length.
+/// What a file was when it was read.
+///
+/// It is read again only when it is not the same: its modification time and
+/// length.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FileStamp {
     /// When it was last changed, if the system says.
@@ -76,11 +78,15 @@ pub(crate) struct Backdrop {
     mailbox: Mailbox,
     /// Each image read, by its path; none for one that could not be.
     images: HashMap<PathBuf, ReadImage>,
-    /// Counts the times the settings were taken, so what a thread was
-    /// decoding for earlier settings is not taken for this.
+    /// Counts the times the settings were taken.
+    ///
+    /// What a thread was decoding for earlier settings is then not taken for
+    /// this.
     epoch: u64,
-    /// Counts what changes what the paintings should be (settings taken,
-    /// an image decoded), so a painting made before is made again.
+    /// Counts what changes what the paintings should be (settings taken, an
+    /// image decoded).
+    ///
+    /// A painting made before is then made again.
     version: u64,
     /// How many images the thread reading them has not posted yet.
     loading: usize,
@@ -114,8 +120,10 @@ struct Painting {
     pixels: Size<i32, Buffer>,
     /// The pixels shrunk, for windows that picture the outputs.
     preview: Option<Pixmap>,
-    /// How many of the pixels make a logical one: its output's scale, so the
-    /// wallpaper is shown at the resolution of that screen.
+    /// How many of the pixels make a logical one.
+    ///
+    /// It is its output's scale, so the wallpaper is shown at the resolution
+    /// of that screen.
     scale: f64,
     /// The backdrop's version it was made for.
     version: u64,
@@ -185,8 +193,9 @@ impl Piece {
 
 impl Backdrop {
     /// Creates the backdrop `settings` describe, reading its images on a
-    /// thread, which post them to `mailbox`; a relative image path is from
-    /// `config_directory`.
+    /// thread, which post them to `mailbox`.
+    ///
+    /// A relative image path is from `config_directory`.
     pub(crate) fn new(settings: &Wallpapers, config_directory: &Path, mailbox: Mailbox) -> Self {
         let mut backdrop = Self {
             settings: settings.clone(),
@@ -476,8 +485,10 @@ impl Backdrop {
         }
     }
 
-    /// Has a thread paint `choice` for the output covering `area`, unless it
-    /// is painted or being painted, or its image is still being read.
+    /// Has a thread paint `choice` for the output covering `area`.
+    ///
+    /// It does not if it is painted or being painted, or its image is still
+    /// being read.
     fn request_painting(
         &mut self,
         area: Rectangle<i32, Logical>,
@@ -574,8 +585,9 @@ impl Backdrop {
         }
     }
 
-    /// Returns the part of `painting` under `area`, in its pixels: each edge
-    /// scaled on its own, so pieces meet as the pixels do.
+    /// Returns the part of `painting` under `area`, in its pixels.
+    ///
+    /// Each edge is scaled on its own, so pieces meet as the pixels do.
     fn source_of(painting: &Painting, area: Rectangle<i32, Logical>) -> Rectangle<f64, Logical> {
         let within = area.loc - painting.area.loc;
         let limits = [painting.pixels.w, painting.pixels.h].map(f64::from);

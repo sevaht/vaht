@@ -102,8 +102,9 @@ impl ZoneSources {
     }
 
     /// Subscribes on `bus` to timedated starting and stopping, and to its
-    /// property changes that change the zone; the news starts with whether
-    /// it runs now.
+    /// property changes that change the zone.
+    ///
+    /// The news starts with whether it runs now.
     async fn subscribe(bus: &Bus) -> zbus::Result<impl Stream<Item = ZoneNews> + 'static + use<>> {
         let connection = bus.connect().await?;
         let daemon = DBusProxy::new(&connection).await?;
@@ -280,8 +281,9 @@ impl<State: 'static> WallClock<State> {
         Ok(clock)
     }
 
-    /// Arms the clock to call back at `moment`, in place of any moment
-    /// before; a moment already past calls back at once.
+    /// Arms the clock to call back at `moment`, in place of any moment before.
+    ///
+    /// A moment already past calls back at once.
     ///
     /// # Errors
     ///

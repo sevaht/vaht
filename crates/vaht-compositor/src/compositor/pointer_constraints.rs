@@ -14,7 +14,9 @@ use crate::pointer_lock::PointerHold;
 
 impl Compositor {
     /// Tells the surface under the pointer how the mouse moved, before any
-    /// constraint or edge holds the pointer: what a game aiming reads.
+    /// constraint or edge holds the pointer.
+    ///
+    /// A game aiming reads it.
     pub(crate) fn send_relative_motion(&mut self, event: &RelativeMotionEvent) {
         let from = self.pointer_location();
         let under = self
@@ -29,7 +31,9 @@ impl Compositor {
     }
 
     /// Returns where the pointer at `from` goes when the mouse moves it by
-    /// `delta`: there, unless a constraint holds it (`pointer_lock`).
+    /// `delta`.
+    ///
+    /// It goes there unless a constraint holds it (`pointer_lock`).
     pub(crate) fn constrained_motion(
         &self,
         from: Point<f64, Logical>,

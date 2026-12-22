@@ -48,9 +48,10 @@ impl XdgDecorationHandler for Compositor {
         set_decoration_mode(&toplevel, Mode::ServerSide);
     }
 
-    /// The client gave up negotiating: with no decoration object a window
-    /// draws its own frame (Wine does this when a window loses its
-    /// caption).
+    /// The client gave up negotiating.
+    ///
+    /// With no decoration object a window draws its own frame (Wine does this
+    /// when a window loses its caption).
     fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
         toplevel.with_pending_state(|state| {
             state.decoration_mode = None;
@@ -99,8 +100,10 @@ impl KdeDecorationHandler for Compositor {
         }
     }
 
-    /// The program let go of the decoration: with no object it draws its own
-    /// frame, as after an xdg-decoration object is destroyed.
+    /// The program let go of the decoration.
+    ///
+    /// With no object it draws its own frame, as after an xdg-decoration
+    /// object is destroyed.
     fn release(&mut self, _decoration: &OrgKdeKwinServerDecoration, surface: &WlSurface) {
         self.leave_frame_to_program(surface);
     }

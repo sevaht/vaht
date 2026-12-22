@@ -1,5 +1,7 @@
-//! One managed window as the window manager sees it: what its client
-//! committed, where it is and why, and what vaht asks of the client.
+//! One managed window as the window manager sees it.
+//!
+//! It has what its client committed, where it is and why, and what vaht asks
+//! of the client.
 //!
 //! A [`Window`] is owned only by [`Windows`](super::windows::Windows);
 //! everything else refers to it by its [`WindowId`], so a closed window can
@@ -124,8 +126,9 @@ pub(crate) enum FrameChoice {
     Frameless,
 }
 
-/// How far the pointer must move, in pixels, before a drag of a window that is
-/// not floating (maximized, tiled) begins.
+/// How far the pointer must move, in pixels, before a drag of a window begins.
+///
+/// It is for a window that is not floating (maximized, tiled).
 ///
 /// A click on its edge is no drag.
 const DRAG_THRESHOLD: i32 = 4;
@@ -371,8 +374,9 @@ impl Window {
         self.frame.set_title(&shown);
     }
 
-    /// Returns the window's icon at `size` pixels, looked up in `store`:
-    /// the one its client named or drew, else its application's.
+    /// Returns the window's icon at `size` pixels, looked up in `store`.
+    ///
+    /// It is the one its client named or drew, else its application's.
     pub(crate) fn icon_in(
         &self,
         store: &mut vaht_ui::IconStore,
@@ -442,8 +446,10 @@ impl Window {
         self.focus_stealing = focus_stealing;
     }
 
-    /// Returns how opaque the window is drawn, 0.0 to 1.0: as `set-alpha`
-    /// set it, else as `defaults` say, for whether it has focus.
+    /// Returns how opaque the window is drawn, 0.0 to 1.0.
+    ///
+    /// It is as `set-alpha` set it, else as `defaults` say, for whether it has
+    /// focus.
     pub(crate) fn opacity(&self, defaults: WindowAlpha) -> f32 {
         let is_focused = self.frame.state() == vaht_ui::WidgetState::Focused;
         self.alpha.unwrap_or(defaults).opacity(is_focused)
@@ -508,8 +514,10 @@ impl Window {
         !self.state.is_minimized && (self.state.is_sticky || self.workspace == current)
     }
 
-    /// Returns whether vaht draws a frame around it: not while fullscreen,
-    /// nor around a window that draws its own and asks for none.
+    /// Returns whether vaht draws a frame around it.
+    ///
+    /// It does not while fullscreen, nor around a window that draws its own
+    /// and asks for none.
     pub(crate) const fn has_frame(&self) -> bool {
         self.is_framed_when(&self.placement)
     }
@@ -598,8 +606,10 @@ impl Window {
         FrameGeometry::around(self.content_area(), metrics, shape, outer_lines)
     }
 
-    /// Returns where the client's surface is drawn: the content location,
-    /// moved by the margin a client-side shadow adds around its content.
+    /// Returns where the client's surface is drawn.
+    ///
+    /// It is the content location, moved by the margin a client-side shadow
+    /// adds around its content.
     pub(crate) fn surface_origin(&self) -> Point<i32, Logical> {
         self.location - self.committed.geometry.loc
     }
@@ -609,8 +619,10 @@ impl Window {
         self.frame.has_button_at(self.titlebar_point(location))
     }
 
-    /// Brings the window up to date with what its client committed: its
-    /// title, its size, and its position while a resize keeps edges still.
+    /// Brings the window up to date with what its client committed.
+    ///
+    /// That is its title, its size, and its position while a resize keeps
+    /// edges still.
     pub(crate) fn commit(&mut self, committed: CommittedState) {
         self.committed = committed;
         self.take_clients_size();
@@ -741,8 +753,9 @@ impl Window {
         self.frame.paint(&geometry, style, typesetter);
     }
 
-    /// Shows its icon at `size` pixels, looked up in `store`, on its
-    /// titlebar; or none (`store` is none, or no icon is found).
+    /// Shows its icon at `size` pixels, looked up in `store`, on its titlebar.
+    ///
+    /// It shows none if `store` is none, or no icon is found.
     pub(crate) fn show_frame_icon(&mut self, store: Option<&mut vaht_ui::IconStore>, size: u32) {
         let icon = store.and_then(|store| self.icon_in(store, size));
         self.frame.set_icon(icon);
@@ -882,8 +895,9 @@ impl Window {
         self.alpha = Some(alpha);
     }
 
-    /// Frames the window, even if it draws its own, or with `false` not,
-    /// whatever it was before: as a rule says.
+    /// Frames the window, even if it draws its own, or with `false` not.
+    ///
+    /// It does so whatever it was before: as a rule says.
     pub(crate) fn set_framed(&mut self, is_framed: bool) {
         let choice = if is_framed {
             FrameChoice::Forced
@@ -911,8 +925,10 @@ impl Window {
         self.state.is_shaded = is_shaded;
     }
 
-    /// Takes the window's frame away if it shows one, or gives it one,
-    /// even if it draws its own, if it shows none (`toggle-frame`).
+    /// Takes the window's frame away if it shows one, or gives it one if it
+    /// shows none (`toggle-frame`).
+    ///
+    /// It does so even if the window draws its own.
     pub(crate) fn toggle_frame(&mut self) {
         self.frame_choice = if self.is_framed_when(&Placement::Floating) {
             FrameChoice::Frameless
@@ -1198,8 +1214,10 @@ impl Window {
         self.is_request_pending = true;
     }
 
-    /// Returns global `location` in the titlebar's own pixels; those of its
-    /// lines are the nearest of the titlebar's, so its buttons reach them.
+    /// Returns global `location` in the titlebar's own pixels.
+    ///
+    /// Those of its lines are the nearest of the titlebar's, so its buttons
+    /// reach them.
     fn titlebar_point(&self, location: Point<f64, Logical>) -> vaht_ui::Point {
         self.frame_geometry()
             .titlebar_point(location.to_i32_floor())

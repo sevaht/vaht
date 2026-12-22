@@ -118,8 +118,9 @@ impl Compositor {
         }
     }
 
-    /// Puts a taskbar on each output that has one by the settings, for the
-    /// output areas about to be worked out.
+    /// Puts a taskbar on each output that has one by the settings.
+    ///
+    /// It is done for the output areas about to be worked out.
     ///
     /// The areas then take the taskbars' room. Returns whether any came or
     /// went.
@@ -159,8 +160,10 @@ impl Compositor {
             .unwrap_or_else(|| self.outputs.primary())
     }
 
-    /// Returns the connector of the output `target` names, from the one
-    /// the taskbar shows on; none if there is no such head.
+    /// Returns the connector of the output `target` names, from the one the
+    /// taskbar shows on.
+    ///
+    /// It is none if there is no such head.
     pub(crate) fn taskbar_output_named(&self, target: &TaskbarOutput) -> Option<String> {
         let head = match target {
             TaskbarOutput::Connector(connector) => return Some(connector.clone()),
@@ -191,8 +194,10 @@ impl Compositor {
         )
     }
 
-    /// Draws the time anew, and wakes vaht when it next changes: the
-    /// taskbar's clock's moment came, or the time of day jumped.
+    /// Draws the time anew, and wakes vaht when it next changes.
+    ///
+    /// It runs when the taskbar's clock's moment came, or the time of day
+    /// jumped.
     pub(crate) fn show_time_change(&mut self) {
         self.schedule_render();
         self.schedule_clock();
@@ -254,8 +259,9 @@ impl Compositor {
         }
     }
 
-    /// Lets go of a held taskbar button with the pointer at `location`,
-    /// doing what clicking it means if the pointer is still on it.
+    /// Lets go of a held taskbar button with the pointer at `location`.
+    ///
+    /// It does what clicking it means if the pointer is still on it.
     ///
     /// A button of the user's own is returned instead, to be
     /// [clicked](Self::click_user_button) once the menus have had this

@@ -23,8 +23,10 @@ impl DebugHooks {
     /// The environment variable that turns the hooks on when set to `1`.
     pub(crate) const VARIABLE: &'static str = "VAHT_DEBUG_HOOKS";
 
-    /// The longest a stall may be asked for: long enough to outlast any
-    /// driver lock seen, short enough that a typo cannot hang vaht.
+    /// The longest a stall may be asked for.
+    ///
+    /// It is long enough to outlast any driver lock seen, short enough that a
+    /// typo cannot hang vaht.
     pub(crate) const LONGEST_STALL: Duration = Duration::from_secs(30);
 
     /// Reads whether the hooks are allowed from the environment.
@@ -68,8 +70,9 @@ impl DebugHooks {
         self.stall.take()
     }
 
-    /// Sleeps for the stall that was asked for, if any, the way a driver
-    /// lock would hold the frame being drawn up.
+    /// Sleeps for the stall that was asked for, if any.
+    ///
+    /// It holds the frame being drawn up the way a driver lock would.
     pub(crate) fn stall_if_asked(&mut self) {
         if let Some(stall) = self.take_stall() {
             Self::stall_for(stall);

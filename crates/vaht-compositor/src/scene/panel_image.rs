@@ -24,8 +24,9 @@ use vaht_ui::Pixmap;
 
 use super::{RegionElement, SceneElement};
 
-/// A picture painted on the CPU, as the renderer takes it: premultiplied
-/// ARGB8888, which is blue, green, red, alpha in memory.
+/// A picture painted on the CPU, as the renderer takes it.
+///
+/// It is premultiplied ARGB8888, which is blue, green, red, alpha in memory.
 #[derive(Debug, Clone)]
 pub(crate) struct PanelImage {
     /// What the renderer's side knows the picture's owner by.
@@ -132,8 +133,9 @@ pub(crate) struct PanelPlacement {
     pub(crate) size: Option<Size<i32, Logical>>,
     /// How it is drawn: on a plane or composited.
     pub(crate) kind: Kind,
-    /// What the renderer knows this drawing by, if not the picture's own
-    /// id: a region of a picture the frame draws elsewhere too.
+    /// What the renderer knows this drawing by, if not the picture's own id.
+    ///
+    /// It is for a region of a picture the frame draws elsewhere too.
     pub(crate) region: Option<Id>,
 }
 
@@ -174,8 +176,10 @@ impl PanelImages {
         self.uploaded.len()
     }
 
-    /// Returns the element that draws `placement`, copying the pixels into
-    /// the image owner's buffer if they are newer than it has.
+    /// Returns the element that draws `placement`.
+    ///
+    /// It copies the pixels into the image owner's buffer if they are newer
+    /// than it has.
     pub(crate) fn element<R>(
         &mut self,
         renderer: &mut R,

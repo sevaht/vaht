@@ -1,5 +1,7 @@
-//! What rules exempt a window from: being listed, being cycled to, its
-//! client's size hints, and its client's asking to fill the screen.
+//! What rules exempt a window from.
+//!
+//! That is being listed, being cycled to, its client's size hints, and its
+//! client's asking to fill the screen.
 
 /// One thing a rule can exempt a window from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

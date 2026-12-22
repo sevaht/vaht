@@ -47,8 +47,10 @@ impl MouseTable {
         self.0.values().flat_map(|bindings| bindings.0.values())
     }
 
-    /// Returns what turning the wheel `steps` (in 120ths of a notch,
-    /// negative up) over `target` with `modifiers` held is bound to.
+    /// Returns what turning the wheel `steps` over `target` with `modifiers`
+    /// held is bound to.
+    ///
+    /// `steps` are in 120ths of a notch, negative up.
     pub(crate) fn scroll(
         &self,
         target: Option<&PointerTarget>,

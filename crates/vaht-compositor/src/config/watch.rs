@@ -28,8 +28,10 @@ pub(crate) struct ConfigWatch {
 }
 
 impl ConfigWatch {
-    /// What happens to a file that may change the configuration: written,
-    /// renamed into or out of the directory, created or deleted.
+    /// What happens to a file that may change the configuration.
+    ///
+    /// It is written, renamed into or out of the directory, created or
+    /// deleted.
     const EVENTS: AddWatchFlags = AddWatchFlags::IN_CLOSE_WRITE
         .union(AddWatchFlags::IN_MOVED_TO)
         .union(AddWatchFlags::IN_MOVED_FROM)

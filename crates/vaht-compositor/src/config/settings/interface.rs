@@ -287,8 +287,10 @@ pub(crate) struct ScopedInterfaces {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) struct InterfaceId(usize);
 
-/// What a window's frame shows, how opaque the window is, and whether what
-/// is behind it is blurred, on an output.
+/// What a window's frame shows, how opaque the window is, and whether what is
+/// behind it is blurred.
+///
+/// It is for an output.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FrameShown {
     /// What the frame shows.
@@ -323,8 +325,10 @@ impl ScopedInterfaces {
     }
 
     /// Returns what the scopes the output `connector` on `workspace` takes
-    /// from say, widest first: the workspace's, the output's, then the
-    /// output's on the workspace.
+    /// from say, widest first.
+    ///
+    /// They are the workspace's, the output's, then the output's on the
+    /// workspace.
     fn parts_on(
         &self,
         connector: Option<&str>,

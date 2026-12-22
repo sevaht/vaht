@@ -65,8 +65,10 @@ struct RowLayout {
 }
 
 impl RowLayout {
-    /// Checks that a buffer described by `data` holds `height` rows of
-    /// `width` 32-bit pixels entirely inside a pool of `pool_length` bytes.
+    /// Checks that a buffer described by `data` lies entirely inside a pool of
+    /// `pool_length` bytes.
+    ///
+    /// It holds `height` rows of `width` 32-bit pixels.
     fn of(
         data: BufferData,
         width: usize,

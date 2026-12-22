@@ -28,8 +28,9 @@ pub(crate) struct BannerOutput {
 /// and where, on each output.
 #[derive(Debug)]
 pub(crate) struct ConfigBanner {
-    /// What could not be used of the configuration files, and was left out:
-    /// empty when all of it is in effect.
+    /// What could not be used of the configuration files, and was left out.
+    ///
+    /// It is empty when all of it is in effect.
     problems: Vec<ConfigProblem>,
     /// Whether a press on the banner is held, so its release is not a click
     /// on what is beneath.
@@ -91,8 +92,9 @@ impl ConfigBanner {
         self.problems = problems;
     }
 
-    /// Brings the banners up to date with the problems the configuration
-    /// has and the `outputs` there are, by area and scale.
+    /// Brings the banners up to date with the problems the configuration has.
+    ///
+    /// It works from the `outputs` there are, by area and scale.
     pub(crate) fn prepare(&mut self, outputs: &[BannerOutput], typesetter: &mut Typesetter) {
         let problems = self.problems.clone();
         let problems = problems.as_slice();

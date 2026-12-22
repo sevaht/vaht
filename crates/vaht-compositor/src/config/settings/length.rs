@@ -103,9 +103,10 @@ impl Length {
         }
     }
 
-    /// Returns the schema of a length whose three ways are titled
-    /// `pixels`, `percent` and `heights`, each with its description and the
-    /// value to start from.
+    /// Returns the schema of a length whose three ways are titled `pixels`,
+    /// `percent` and `heights`.
+    ///
+    /// Each has its description and the value to start from.
     pub(crate) fn schema_titled(titles: [&str; 3], description: &str) -> schemars::Schema {
         let [pixels, percent, heights] = titles;
         schemars::json_schema!({

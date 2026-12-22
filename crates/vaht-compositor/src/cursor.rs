@@ -82,8 +82,9 @@ impl CursorFrames {
     /// The arrow's side, at scale 1, in pixels.
     const ARROW_SIZE: u32 = 24;
 
-    /// The pictures of `images` (each a nominal size, and a picture) at the
-    /// nominal size nearest `size`, in order; none without any.
+    /// The pictures of `images` at the nominal size nearest `size`, in order.
+    ///
+    /// Each image is a nominal size and a picture; none without any.
     pub(crate) fn nearest_size(images: Vec<(u32, CursorFrame)>, size: u32) -> Option<Self> {
         let nearest = images
             .iter()
@@ -289,8 +290,10 @@ impl Cursor {
     }
 
     /// Shows `icon` in place of what a client asked for, while the pointer is
-    /// over part of a frame; none puts the client's back. Returns whether
-    /// that changed what shows.
+    /// over part of a frame.
+    ///
+    /// None puts the client's back. It returns whether that changed what
+    /// shows. Returns whether that changed what shows.
     pub(crate) fn set_frame_icon(&mut self, icon: Option<CursorIcon>) -> bool {
         let changed = self.frame_icon != icon;
         self.frame_icon = icon;
@@ -316,8 +319,9 @@ impl Cursor {
         self.status = status;
     }
 
-    /// Returns whether the picture changes by itself over time, so the
-    /// outputs it is on must be drawn again for it.
+    /// Returns whether the picture changes by itself over time.
+    ///
+    /// The outputs it is on must then be drawn again for it.
     pub(crate) fn is_animated(&mut self) -> bool {
         match &self.shown() {
             CursorImageStatus::Named(icon) => self.theme.frames(*icon).is_animated(),

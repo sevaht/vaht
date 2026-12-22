@@ -23,8 +23,9 @@ pub(crate) struct WindowPicking {
 }
 
 impl Compositor {
-    /// Takes the next click on a window for IPC connection `connection`,
-    /// which is answered at once, with none, if the session is locked.
+    /// Takes the next click on a window for IPC connection `connection`.
+    ///
+    /// It is answered at once, with none, if the session is locked.
     pub(crate) fn start_window_picking(&mut self, connection: u64) -> Answer {
         if self.session_lock.is_locked() {
             return Answer::Now(Reply::PickedWindow { window: None });

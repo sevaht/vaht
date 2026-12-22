@@ -34,8 +34,9 @@ impl Bus {
         self.builder().build().await
     }
 
-    /// Returns a builder of a connection to the bus, to serve objects on;
-    /// an address it cannot use fails as it builds.
+    /// Returns a builder of a connection to the bus, to serve objects on.
+    ///
+    /// An address it cannot use fails as it builds.
     pub(crate) fn builder(&self) -> Builder<'static> {
         match self {
             Self::System => Builder::system(),

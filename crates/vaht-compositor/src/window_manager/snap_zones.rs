@@ -1,5 +1,7 @@
 //! Where a window dragged to the usable area's edge goes (fluxland's snap
-//! zones), and the layout picker shown at the top edge.
+//! zones).
+//!
+//! It also covers the layout picker shown at the top edge.
 //!
 //! [`SnapTarget::at`] finds the zone the pointer is in: within the zone
 //! distance of the left or right edge, the window takes that half; of the

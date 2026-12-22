@@ -1,5 +1,7 @@
-//! Whether a laptop's lid is closed at start: libinput reports only the
-//! flips after it, and ACPI's button files say where the lid is now.
+//! Whether a laptop's lid is closed at start.
+//!
+//! libinput reports only the flips after it, and ACPI's button files say where
+//! the lid is now.
 
 use std::path::Path;
 
@@ -27,8 +29,10 @@ impl Lid {
         }
     }
 
-    /// Returns the state of the lid the kernel reports under
-    /// `directory`, if there is one: the first button file that says.
+    /// Returns the state of the lid the kernel reports under `directory`, if
+    /// there is one.
+    ///
+    /// It is from the first button file that says.
     fn read_under(directory: &Path) -> Option<Self> {
         let mut buttons: Vec<_> = std::fs::read_dir(directory)
             .ok()?

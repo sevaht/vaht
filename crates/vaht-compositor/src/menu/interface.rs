@@ -1,6 +1,7 @@
-//! The `interface` list: the interface settings, those a person sets once
-//! to suit themselves and keeps whatever the style, each a checkbox or a
-//! choice.
+//! The `interface` list: the interface settings, each a checkbox or a choice.
+//!
+//! A person sets them once to suit themselves and keeps them whatever the
+//! style.
 //!
 //! Every item is one `set-setting` of one key, its mark read from the
 //! settings in effect, so the menu and the settings file never disagree. The

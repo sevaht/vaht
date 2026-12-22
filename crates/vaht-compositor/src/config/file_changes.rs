@@ -1,5 +1,7 @@
-//! Changes made to a configuration file in place, kept as the file they make
-//! until `save-settings` writes them or a revert drops them.
+//! Changes made to a configuration file in place.
+//!
+//! They are kept as the file they make until `save-settings` writes them or a
+//! revert drops them.
 //!
 //! Edits name what they change by names or places that other edits change,
 //! so they are kept as the file they make, not replayed: a file changed on

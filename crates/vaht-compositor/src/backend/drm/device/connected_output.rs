@@ -40,8 +40,9 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) late_watch: LateWatch,
     /// What the control thread may read of it.
     pub(in crate::backend::drm) facts: Arc<DrmOutputFacts>,
-    /// The mode the connector is in, which the output's state may be ahead of
-    /// while a change is on its way.
+    /// The mode the connector is in.
+    ///
+    /// The output's state may be ahead of it while a change is on its way.
     pub(in crate::backend::drm) applied_mode: OutputModeInfo,
     /// The output clients see.
     pub(in crate::backend::drm) output: Output,
@@ -55,8 +56,9 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) frames: FrameState,
     /// The wait after a frame that changed nothing.
     pub(in crate::backend::drm) throttle: Option<Timer<DrmGpu>>,
-    /// When the frame on its way went to the output, for the trace of
-    /// how long the output took to show it.
+    /// When the frame on its way went to the output.
+    ///
+    /// It serves the trace of how long the output took to show it.
     pub(in crate::backend::drm) queued_at: Option<Instant>,
     /// Whether it is awake (`zwlr_output_power_v1`).
     pub(in crate::backend::drm) is_powered: bool,
@@ -146,8 +148,10 @@ impl ConnectedOutput {
             .collect()
     }
 
-    /// Tells `output` of every mode `connector` offers: each is one clients
-    /// may ask for, and the preferred and current ones are not the only ones.
+    /// Tells `output` of every mode `connector` offers.
+    ///
+    /// Each is one clients may ask for; the preferred and current ones are not
+    /// the only ones.
     pub(in crate::backend::drm) fn advertise_modes(output: &Output, connector: &connector::Info) {
         Self::advertise(
             output,

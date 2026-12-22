@@ -358,8 +358,10 @@ impl Compositor {
         }
     }
 
-    /// Returns the style `name`, or else the one `output` (every output's
-    /// without one) shows, with `choices` made over those in use.
+    /// Returns the style `name`, or else the one `output` shows, with
+    /// `choices` made over those in use.
+    ///
+    /// Every output's is used without an `output`.
     ///
     /// Or why it cannot be had.
     fn style_resolved(

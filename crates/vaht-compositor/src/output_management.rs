@@ -94,8 +94,10 @@ pub(crate) struct HeadRequest {
     pub(crate) adaptive_sync: Option<AdaptiveSync>,
 }
 
-/// A configuration being made: each output it names, and what it asks of
-/// each one it turns on (none for one it turns off).
+/// A configuration being made.
+///
+/// It has each output it names, and what it asks of each one it turns on (none
+/// for one it turns off).
 #[derive(Debug, Default)]
 pub(crate) struct ConfigurationState {
     /// The serial of the heads it was made for.
@@ -184,8 +186,9 @@ impl OutputManagement {
         }
     }
 
-    /// Follows the connected outputs, each on or off, as `connected` says:
-    /// if anything changed, each manager is told and given a new serial.
+    /// Follows the connected outputs, each on or off, as `connected` says.
+    ///
+    /// If anything changed, each manager is told and given a new serial.
     pub(crate) fn follow(&mut self, connected: Vec<(Output, HeadState)>, display: &DisplayHandle) {
         if connected == self.told {
             return;

@@ -291,7 +291,9 @@ impl InputEmulation {
     }
 
     /// Lets client `id` emulate input (`is_allowed`), or refuses it, as the
-    /// user answered; the answer stands for its program until vaht exits.
+    /// user answered.
+    ///
+    /// The answer stands for its program until vaht exits.
     pub(crate) fn answer(&mut self, id: EmulatingClientId, is_allowed: bool) -> Vec<Emulated> {
         let Some(client) = self.clients.iter_mut().find(|client| client.id == id) else {
             return Vec::new();
@@ -321,8 +323,10 @@ impl InputEmulation {
         self.prompted
     }
 
-    /// Returns the next client to ask the user about, and its program,
-    /// if one waits and no question shows; it is noted as shown.
+    /// Returns the next client to ask the user about, and its program, if one
+    /// waits and no question shows.
+    ///
+    /// It is noted as shown.
     pub(crate) fn next_question(&mut self) -> Option<(EmulatingClientId, String)> {
         if self.prompted.is_some() {
             return None;
@@ -584,8 +588,10 @@ impl EmulatingClient {
         }]
     }
 
-    /// Ends the connection: what the program holds is let go, and it is
-    /// told it is disconnected if it is still there.
+    /// Ends the connection.
+    ///
+    /// What the program holds is let go, and it is told it is disconnected if
+    /// it is still there.
     fn end(&mut self) -> Vec<Emulated> {
         self.state = State::Ended;
         if let Some(connection) = &self.connection {

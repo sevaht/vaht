@@ -7,8 +7,10 @@ use super::Compositor;
 use crate::mailbox::Mailbox;
 
 impl Compositor {
-    /// Watches the directories of desktop entries, so a program installed or
-    /// an entry edited while vaht runs shows its icon without a reload.
+    /// Watches the directories of desktop entries.
+    ///
+    /// A program installed or an entry edited while vaht runs shows its icon
+    /// without a reload.
     pub(crate) fn watch_desktop_entries(&mut self) {
         match crate::entry_watch::EntryWatch::start(
             &self.loop_handle,
@@ -23,8 +25,9 @@ impl Compositor {
         }
     }
 
-    /// Forgets what the icon store found, and has the taskbars look again,
-    /// so icons and entries installed or changed since show.
+    /// Forgets what the icon store found, and has the taskbars look again.
+    ///
+    /// Icons and entries installed or changed since then show.
     pub(crate) fn forget_desktop_entries(&mut self) {
         self.icons.forget();
         self.warm_menu_icons();

@@ -1,5 +1,7 @@
 //! The window manager: windows, workspaces and focus, and every action on
-//! them, with no Wayland in it (DESIGN.md, "Where behavior lives").
+//! them.
+//!
+//! It has no Wayland in it (DESIGN.md, "Where behavior lives").
 //!
 //! [`WindowManager`] decides everything about windows. The compositor feeds
 //! it what clients commit ([`CommittedState`]) and what they ask
@@ -118,8 +120,10 @@ pub(crate) struct WindowManager {
     attention_asks: u64,
     /// The workspaces whose desktop is shown.
     desktops: ShownDesktops,
-    /// The window a snap step down just minimized: a step up restores it
-    /// while the modifiers that went down for it are held.
+    /// The window a snap step down just minimized.
+    ///
+    /// A step up restores it while the modifiers that went down for it are
+    /// held.
     snap_minimized: Option<WindowId>,
     /// The window whose titlebar button the pointer holds down, if any.
     held_titlebar: Option<WindowId>,
@@ -238,13 +242,17 @@ impl WindowManager {
     }
 
     /// Returns whether what is behind `window` is blurred where its program
-    /// asks, on the output and workspace whose look it has.
+    /// asks.
+    ///
+    /// It uses the look of the output and workspace it is on.
     pub(crate) fn blurs(&self, window: &Window) -> bool {
         self.frame_shown(window).blurs
     }
 
-    /// Returns whether what is behind a surface at `point`, on the output
-    /// there on the workspace shown, is blurred where its program asks.
+    /// Returns whether what is behind a surface at `point` is blurred where
+    /// its program asks.
+    ///
+    /// It uses the output there and the workspace shown.
     pub(crate) fn blurs_at(&self, point: Point<i32, Logical>) -> bool {
         self.frames.get(self.areas().at(point).look.interface).blurs
     }
@@ -533,8 +541,10 @@ impl WindowManager {
         }
     }
 
-    /// Tiles the windows shown on the output of `window` (or the primary
-    /// one) as `style` arranges them, in the order they opened.
+    /// Tiles the windows shown on the output of `window` (or the primary one)
+    /// as `style` arranges them.
+    ///
+    /// They go in the order they opened.
     fn arrange(&mut self, window: Option<WindowId>, style: ArrangeStyle) {
         let output = window.and_then(|window| self.window(window)).map_or_else(
             || self.areas().iter().next().copied(),
@@ -612,8 +622,9 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Returns the connector of the output `point` is on, or of the output
-    /// showing the window `window` if one is given.
+    /// Returns the connector of the output `point` is on.
+    ///
+    /// If a `window` is given, it is the output showing that window.
     pub(crate) fn connector_of(
         &self,
         window: Option<WindowId>,
@@ -640,7 +651,9 @@ impl WindowManager {
     }
 
     /// Gives each window the look of the output showing most of it, on its
-    /// workspace, which a window moved by hand may have left behind.
+    /// workspace.
+    ///
+    /// A window moved by hand may have left it behind.
     pub(crate) fn adopt_looks(&mut self) {
         let current = self.workspaces.current();
         let mut resized = Vec::new();
@@ -660,7 +673,9 @@ impl WindowManager {
     }
 
     /// Paints every window's frame that changed, each with its style among
-    /// `looks`, at the scale `scale_over` gives the area it covers.
+    /// `looks`.
+    ///
+    /// It uses the scale `scale_over` gives the area it covers.
     pub(crate) fn paint_frames(
         &mut self,
         looks: &Looks,
@@ -765,8 +780,9 @@ impl WindowManager {
         }
     }
 
-    /// Returns the edges a move of `window` snaps to within `distance`
-    /// pixels: the outputs' usable areas', and the other shown windows'.
+    /// Returns the edges a move of `window` snaps to within `distance` pixels.
+    ///
+    /// They are the outputs' usable areas', and the other shown windows'.
     fn edge_snap_for(&self, window: WindowId, distance: u16) -> EdgeSnap {
         let others = self
             .shown_top_down()
@@ -826,8 +842,10 @@ mod tests {
     }
 
     impl Desk {
-        /// An empty desk with the built-in configuration, but frames that
-        /// show the handle, so every part of a frame is laid out.
+        /// An empty desk with the built-in configuration, but frames that show
+        /// the handle.
+        ///
+        /// Every part of a frame is then laid out.
         fn new() -> Self {
             let mut config = Config::built_in();
             config.settings.windows.frame.handle = true;

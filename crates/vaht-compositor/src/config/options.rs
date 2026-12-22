@@ -702,8 +702,10 @@ mod tests {
         );
     }
 
-    /// Returns the body a menu has with `accent`: the hue of 20% of it over
-    /// #141414, at the brightness of 6% of it (Rec. 709).
+    /// Returns the body a menu has with `accent`.
+    ///
+    /// It has the hue of 20% of it over #141414, at the brightness of 6% of it
+    /// (Rec. 709).
     fn tinted_body(accent: Color) -> [f64; 3] {
         let tint = |amount: f64| {
             [accent.red, accent.green, accent.blue]
@@ -832,7 +834,9 @@ mod tests {
     }
 
     /// Returns the colors of `style`'s element in `state` from end to end of
-    /// its face; none for a face that is not colors.
+    /// its face.
+    ///
+    /// It is none for a face that is not colors.
     fn face_of(style: &Style, element: StyleElement, state: WidgetState) -> Option<Vec<Color>> {
         match style.element_style(element, state).texture.fill {
             Fill::Solid(color) => Some(vec![color]),
@@ -874,7 +878,9 @@ mod tests {
     const OUTLINED: f64 = 4.5;
 
     /// The text of `text_element` on the face of `face_element` in `state`
-    /// that cannot be read, as a sentence, if it cannot.
+    /// that cannot be read.
+    ///
+    /// It is a sentence, if it cannot.
     fn unreadable_text(
         style: &Style,
         (face_element, text_element): (StyleElement, StyleElement),

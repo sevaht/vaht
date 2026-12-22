@@ -107,8 +107,10 @@ impl PlacementStrategy {
     /// How many steps the cascade takes before starting over at the corner.
     const CASCADE_LENGTH: usize = 10;
 
-    /// Returns where the top-left corner of a window of `size` (frame
-    /// included) goes in `room`, scanning rows and columns the ways given.
+    /// Returns where the top-left corner of a window of `size` goes in `room`.
+    ///
+    /// The size includes the frame, and rows and columns are scanned the ways
+    /// given.
     pub(crate) fn place(
         self,
         size: Size<i32, Logical>,

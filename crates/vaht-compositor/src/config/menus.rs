@@ -303,7 +303,9 @@ pub(crate) enum MenuEntry {
         icon: Option<String>,
     },
     /// A submenu whose items a command prints, as TOML items, each time it
-    /// opens (a pipe menu, as Openbox has them).
+    /// opens.
+    ///
+    /// Openbox calls it a pipe menu.
     Pipe {
         /// What the item says.
         label: String,
@@ -342,9 +344,10 @@ impl MenuEntry {
         }
     }
 
-    /// Returns what an item that runs a program, and says nothing of its
-    /// icon, is looked up by: the program's icon. An item that says `icon =
-    /// ""` has none.
+    /// Returns what an item that runs a program, and says nothing of its icon,
+    /// is looked up by.
+    ///
+    /// It is the program's icon. An item that says `icon = ""` has none.
     pub(crate) fn inferred_icon(&self) -> Option<InferredIcon> {
         match self {
             Self::Command {
@@ -719,9 +722,10 @@ pub(crate) enum MenuGenerator {
     /// The laptop screen's brightness in steps of 10%, the nearest one
     /// checked: choosing one sets it. Empty without a backlight.
     Brightness,
-    /// vaht's own menu: the styles, their options and the interface
-    /// settings, then settings, the command dialog, reload and save, and
-    /// exit. It is the same wherever it is put.
+    /// vaht's own menu: the styles, their options and the interface settings.
+    ///
+    /// Then come settings, the command dialog, reload and save, and exit. It
+    /// is the same wherever it is put.
     Vaht,
 }
 

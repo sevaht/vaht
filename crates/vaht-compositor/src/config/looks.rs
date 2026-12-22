@@ -107,8 +107,10 @@ impl Looks {
         self.look.workspaces_with_own()
     }
 
-    /// Returns the style of the look `id`; every output's for one that is
-    /// gone, as one kept from before a reload may be.
+    /// Returns the style of the look `id`.
+    ///
+    /// It is every output's for one that is gone, as one kept from before a
+    /// reload may be.
     pub(crate) fn style(&self, id: LookId) -> &Style {
         self.styles.get(id.0).unwrap_or_else(|| self.common())
     }

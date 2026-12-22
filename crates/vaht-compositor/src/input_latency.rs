@@ -26,8 +26,11 @@ const EVERY: Duration = Duration::from_secs(1);
 /// A wait longer than this is a timestamp from another clock, not a wait.
 const IMPLAUSIBLE: Duration = Duration::from_secs(10);
 
-/// The log target of the trace of every key and button as it is taken up,
-/// at debug level: `vaht log-filter "info,vaht_compositor::input_latency::trace=debug"`.
+/// The log target of the trace of every key and button as it is taken up, at
+/// debug level.
+///
+/// An example is `vaht log-filter
+/// "info,vaht_compositor::input_latency::trace=debug"`.
 pub(crate) const TRACE_TARGET: &str = "vaht_compositor::input_latency::trace";
 
 thread_local! {

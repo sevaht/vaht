@@ -153,8 +153,9 @@ pub(crate) struct CaptureShape {
     pub(crate) transform: Transform,
 }
 
-/// What a capture drew: packed 32-bit rows, ARGB8888 in memory (blue,
-/// green, red, alpha), of an image `width` by `height` pixels.
+/// What a capture drew, of an image `width` by `height` pixels.
+///
+/// It is packed 32-bit rows, ARGB8888 in memory (blue, green, red, alpha).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CapturedImage {
     /// The pixels, rows packed, in the image's format.
@@ -165,8 +166,9 @@ pub(crate) struct CapturedImage {
     pub(crate) height: usize,
 }
 
-/// A capture drawn, whose pixels the GPU is still delivering: reading them
-/// before it is done would make the caller wait for it.
+/// A capture drawn, whose pixels the GPU is still delivering.
+///
+/// Reading them before it is done would make the caller wait for it.
 pub(crate) struct PendingImage<Mapping> {
     /// Where the pixels arrive.
     read: Read<Mapping>,
@@ -371,8 +373,10 @@ impl ScreenCapture {
         Self::finish(frame, written, transform, time);
     }
 
-    /// Tells `frame`'s client its image is ready (`drawn`), of an output
-    /// turned as `transform`, made `time` after vaht started, or why not.
+    /// Tells `frame`'s client its image is ready (`drawn`), or why not.
+    ///
+    /// The image is of an output turned as `transform`, made `time` after vaht
+    /// started.
     fn finish(frame: Frame, drawn: Result<(), CaptureError>, transform: Transform, time: Duration) {
         match drawn {
             Ok(()) => frame.success(transform, None, time),
@@ -563,8 +567,10 @@ impl CapturedPointer {
 }
 
 impl Compositor {
-    /// Runs `draw` with the backend and the scene as it is now, the
-    /// pointer drawn in it if `pointer` says so: what a capture shows.
+    /// Runs `draw` with the backend and the scene as it is now.
+    ///
+    /// The pointer is drawn in it if `pointer` says so; that is what a capture
+    /// shows.
     pub(crate) fn with_capture_scene<T>(
         &mut self,
         pointer_in_capture: CapturedPointer,
@@ -612,8 +618,9 @@ impl Compositor {
         }
     }
 
-    /// Returns what a capture of `part` of the window `id` draws, at the scale
-    /// of the output showing most of it.
+    /// Returns what a capture of `part` of the window `id` draws.
+    ///
+    /// It is at the scale of the output showing most of it.
     ///
     /// None once it is gone or is not placed.
     pub(crate) fn window_capture_view(

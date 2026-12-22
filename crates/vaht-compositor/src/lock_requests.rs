@@ -1,5 +1,6 @@
-//! Locking the session when logind asks: `loginctl lock-session`, and the
-//! idle managers and lid handlers that use it (02 §3.2 `[programs]`).
+//! Locking the session when logind asks: `loginctl lock-session`.
+//!
+//! Idle managers and lid handlers use it too (02 §3.2 `[programs]`).
 //!
 //! logind announces a request to lock as the `Lock` signal of the session
 //! object of the login session vaht runs in. [`LockRequests`] listens for it
@@ -54,7 +55,9 @@ pub(crate) struct LockRequests {
 
 impl LockRequests {
     /// Starts listening on `bus` (normally [`Bus::System`]) for requests to
-    /// lock the session `process` is in; a bus that cannot be heard is logged.
+    /// lock the session `process` is in.
+    ///
+    /// A bus that cannot be heard is logged.
     ///
     /// # Errors
     ///
@@ -76,8 +79,10 @@ impl LockRequests {
         })
     }
 
-    /// Returns the requests logind makes to lock the session `process` is in,
-    /// until the bus is gone; none if it cannot be reached, which is logged.
+    /// Returns the requests logind makes to lock the session `process` is in.
+    ///
+    /// They come until the bus is gone; none if it cannot be reached, which is
+    /// logged.
     fn requests(bus: Bus, process: u32) -> impl Stream<Item = LockRequest> + 'static {
         stream::once(async move { Self::subscribe(&bus, process).await }).flat_map(|subscribed| {
             match subscribed {

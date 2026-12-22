@@ -55,8 +55,9 @@ impl SessionLock {
         self.surfaces.clear();
     }
 
-    /// Drops a lock the locker's client destroyed before it was confirmed,
-    /// returning whether there was one: the session is open again.
+    /// Drops a lock the locker's client destroyed before it was confirmed.
+    ///
+    /// It returns whether there was one; the session is open again.
     pub(crate) fn abandon(&mut self) -> bool {
         if !matches!(self.state, LockState::Confirming(_)) {
             // Destroying a confirmed lock is not unlocking.
@@ -85,8 +86,9 @@ impl SessionLock {
         self.surfaces.push((output, surface));
     }
 
-    /// Tells the locker the session is locked, if it has not heard: a frame
-    /// showing nothing of the session was just drawn.
+    /// Tells the locker the session is locked, if it has not heard.
+    ///
+    /// A frame showing nothing of the session was just drawn.
     pub(crate) fn confirm(&mut self) {
         self.state = match std::mem::take(&mut self.state) {
             LockState::Confirming(locker) => {

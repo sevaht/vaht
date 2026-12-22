@@ -74,8 +74,10 @@ impl<'config> Unsaid<'config> {
 pub(crate) struct SettingChange {
     /// The key's parts: `["focus", "model"]` for `focus.model`.
     pub(super) key: Vec<String>,
-    /// The value, written as TOML; none for a key put back to its default
-    /// (taken out of the file when written).
+    /// The value, written as TOML.
+    ///
+    /// It is none for a key put back to its default (taken out of the file
+    /// when written).
     pub(super) value: Option<String>,
 }
 

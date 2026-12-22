@@ -71,9 +71,10 @@ pub(crate) struct Outputs {
     /// What it asks of the output besides the layout (VRR, HDR) holds for an
     /// arrangement made by hand too, which no file says.
     followed: Vec<(Output, OutputEntry)>,
-    /// Each connector's output as it was last on, by connector: what it
-    /// returns to when it is turned on or plugged in again, whatever set
-    /// it up last (a profile, the person, a program).
+    /// Each connector's output as it was last on, by connector.
+    ///
+    /// It is what it returns to when it is turned on or plugged in again,
+    /// whatever set it up last (a profile, the person, a program).
     remembered: Vec<(String, OutputEntry)>,
     /// The outputs a closed lid turned off, which opening it turns on.
     turned_off_by_lid: Vec<Output>,
@@ -92,8 +93,10 @@ impl Outputs {
     /// `DisplayPort`, LVDS and MIPI DSI.
     const INTERNAL_PANEL_PREFIXES: [&'static str; 3] = ["eDP", "LVDS", "DSI"];
 
-    /// The outputs `first` and `rest`, the backend's, all on and laid out
-    /// side by side from the left in that order, their tops level.
+    /// The outputs `first` and `rest`, the backend's, all on and laid out side
+    /// by side.
+    ///
+    /// They go from the left in that order, their tops level.
     pub(crate) fn in_a_row(first: Output, rest: Vec<Output>) -> Self {
         let connected = std::iter::once(first.clone())
             .chain(rest.iter().cloned())
@@ -222,8 +225,10 @@ impl Outputs {
         self.changes_since(&before)
     }
 
-    /// Turns off the outputs a closed lid hides, once another is on to show
-    /// in their place: one that is connected and was off is turned on first.
+    /// Turns off the outputs a closed lid hides, once another is on to show in
+    /// their place.
+    ///
+    /// One that is connected and was off is turned on first.
     fn hide_for_lid(&mut self, settings: &OutputSettings, backend: &mut impl OutputControl) {
         let hidden = self.hidden_by_lid(settings);
         if hidden.is_empty() {
@@ -258,9 +263,10 @@ impl Outputs {
         }
     }
 
-    /// Follows `output` having changed (a new preferred mode, say): it takes
-    /// the mode it follows, else its preferred one, and no output moves
-    /// unless it now overlaps another, which goes to the right of it. No
+    /// Follows `output` having changed (a new preferred mode, say).
+    ///
+    /// It takes the mode it follows, else its preferred one, and no output
+    /// moves unless it now overlaps another, which goes to the right of it. No
     /// profile is chosen.
     pub(crate) fn changed(
         &mut self,
@@ -329,7 +335,11 @@ impl Outputs {
     }
 
     /// Turns `output` on, as it was last on, else as the profile applied sets
-    /// it up, else as it is found; the others stay where they are.
+    /// it up.
+    ///
+    /// Failing both, it is as it is found.
+    ///
+    /// The others stay where they are.
     ///
     /// Its place is where it was, unless that overlaps an output on, then to
     /// the right of them. It is left off if what it follows says it is off.
@@ -449,8 +459,9 @@ impl Outputs {
     }
 
     /// [`Self::configure`], with `is_automatic_preferred` making the profile
-    /// the connected outputs call for win over the one applied, which only
-    /// serves if none does.
+    /// the connected outputs call for win.
+    ///
+    /// The profile applied only serves if none does.
     fn configure_choosing(
         &mut self,
         settings: &OutputSettings,
@@ -474,9 +485,11 @@ impl Outputs {
         self.arrange(settings, profile, backend, is_new)
     }
 
-    /// Adds `output`, which the backend just found (an output plugged in
-    /// or turned on), and turns it on as it was last on, else as the
-    /// profile applied sets it up, else to the right of the others.
+    /// Adds `output`, which the backend just found (an output plugged in or
+    /// turned on), and turns it on.
+    ///
+    /// It is on as it was last on, else as the profile applied sets it up,
+    /// else to the right of the others.
     ///
     /// The others stay as they are, and no profile is chosen. Only when no
     /// output was on is everything set up as at the start.
@@ -521,9 +534,13 @@ impl Outputs {
         }
     }
 
-    /// Turns on the outputs found while the layout was held, as they were
-    /// last on, and one if none is on: the layout is no longer held. The
-    /// others stay where they are, and no profile is chosen.
+    /// Turns on the outputs found while the layout was held, as they were last
+    /// on.
+    ///
+    /// It also turns one on if none is on.
+    ///
+    /// The layout is no longer held. The others stay where they are, and no
+    /// profile is chosen.
     pub(crate) fn set_up_again(
         &mut self,
         settings: &OutputSettings,
@@ -658,9 +675,11 @@ impl Outputs {
         Some(self.arrange(settings, Some(next), backend, true))
     }
 
-    /// Makes the next output primary: among the applied profile's primary
-    /// candidates if it names any, else among the outputs on, left to
-    /// right. None if no other output can be.
+    /// Makes the next output primary.
+    ///
+    /// It goes among the applied profile's primary candidates if it names any,
+    /// else among the outputs on, left to right. None if no other output can
+    /// be.
     pub(crate) fn cycle_primary(&mut self, settings: &OutputSettings) -> Option<OutputChanges> {
         let mut on: Vec<&Output> = self.iter().collect();
         on.sort_by_key(|output| Self::head_order(output));
@@ -693,7 +712,9 @@ impl Outputs {
     }
 
     /// Makes the output on `connector` primary, if it is on and is not
-    /// already; it stays so while it is on.
+    /// already.
+    ///
+    /// It stays so while it is on.
     pub(crate) fn choose_primary(&mut self, connector: &str) -> Option<OutputChanges> {
         if self.primary.name() == connector {
             return None;
@@ -821,8 +842,10 @@ impl Outputs {
             .collect()
     }
 
-    /// Returns the names of the profiles of `settings` that can be applied with
-    /// the outputs connected now, and of those that cannot.
+    /// Returns the names of the profiles of `settings` that can be applied
+    /// with the outputs connected now.
+    ///
+    /// It also returns those that cannot.
     ///
     /// A profile cannot when an output it sets up is not connected. Each list
     /// is in the order written.
@@ -849,7 +872,9 @@ impl Outputs {
     }
 
     /// Returns every connected output as it is now, for `settings` to say
-    /// which entry each follows: what a saved profile is made of.
+    /// which entry each follows.
+    ///
+    /// It is what a saved profile is made of.
     pub(crate) fn live(&self, settings: &OutputSettings) -> Vec<LiveOutput> {
         self.connected()
             .map(|output| {
@@ -933,8 +958,9 @@ impl Outputs {
             .fold(self.primary_geometry(), Rectangle::merge)
     }
 
-    /// Returns the scale of the output most of `area` is on, or the one at its
-    /// top left corner, or the primary one's.
+    /// Returns the scale of the output most of `area` is on.
+    ///
+    /// It is the one at its top left corner, or the primary one's, if none is.
     ///
     /// What vaht paints a panel shown at `area` at, so it is sharp there and
     /// costs no more.
@@ -955,8 +981,10 @@ impl Outputs {
             .fractional_scale()
     }
 
-    /// Returns `output`'s area in global coordinates: its position, and its
-    /// mode's size as its transform turns it and its scale shrinks it.
+    /// Returns `output`'s area in global coordinates.
+    ///
+    /// That is its position, and its mode's size as its transform turns it and
+    /// its scale shrinks it.
     pub(crate) fn geometry(output: &Output) -> Rectangle<i32, Logical> {
         let size = output.current_mode().map_or_else(Default::default, |mode| {
             output

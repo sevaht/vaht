@@ -379,8 +379,10 @@ impl Screenshot {
             .map_err(|error| ScreenshotError::Encode(error.to_string()))
     }
 
-    /// Writes the image as `file_name` in `directory`, which is made if it
-    /// is not there, and never over a file that is; returns the path.
+    /// Writes the image as `file_name` in `directory`, and returns the path.
+    ///
+    /// The directory is made if it is not there, and the file is never written
+    /// over one that is.
     ///
     /// # Errors
     ///

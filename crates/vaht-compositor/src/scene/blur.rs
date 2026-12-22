@@ -43,8 +43,10 @@ use smithay::wayland::compositor::{RectangleKind, RegionAttributes, with_states}
 use crate::backend::DrmRenderer;
 use crate::config::BlurSettings;
 
-/// The shader halving the background: each pixel the average of the
-/// source's four around it and, four times over, its own.
+/// The shader halving the background.
+///
+/// Each pixel is the average of the source's four around it and, four times
+/// over, its own.
 const DOWNSAMPLE_SHADER: &str = include_str!("blur_down.frag");
 
 /// The shader growing it back: each pixel a weighted average of eight
@@ -53,8 +55,10 @@ const UPSAMPLE_SHADER: &str = include_str!("blur_up.frag");
 
 /// A renderer that can blur what it drew beneath an element.
 pub(crate) trait BlurRenderer: Renderer {
-    /// Copies the pixels of `area` (where the element is on the frame) and
-    /// blurs them as `blur` says, keeping the result in `cache`.
+    /// Copies the pixels of `area` and blurs them as `blur` says, keeping the
+    /// result in `cache`.
+    ///
+    /// `area` is where the element is on the frame.
     ///
     /// # Errors
     ///
@@ -83,8 +87,10 @@ pub(crate) trait BlurRenderer: Renderer {
 /// The blur beneath one surface.
 #[derive(Debug)]
 pub(crate) struct BlurElement {
-    /// What the renderer knows it by: the surface's, with the shape and
-    /// strength, so a new shape or strength blurs anew.
+    /// What the renderer knows it by.
+    ///
+    /// It is the surface's, with the shape and strength, so a new shape or
+    /// strength blurs anew.
     id: Id,
     /// Where it is: around every part of the surface that asks for blur.
     geometry: Rectangle<i32, Physical>,
@@ -95,8 +101,10 @@ pub(crate) struct BlurElement {
 }
 
 impl BlurElement {
-    /// Returns the blur beneath `surface`, whose top left corner is at
-    /// `origin`, drawn at `scale`, if its program asks for one, as `blur` says.
+    /// Returns the blur beneath `surface`, if its program asks for one, as
+    /// `blur` says.
+    ///
+    /// Its top left corner is at `origin`, drawn at `scale`.
     ///
     /// None when blur is off.
     pub(crate) fn beneath(
@@ -370,9 +378,10 @@ impl BlurPrograms {
     }
 }
 
-/// The textures one blur works in, kept between frames: the copy of the
-/// background, which ends up blurred, and each smaller size it passes
-/// through.
+/// The textures one blur works in, kept between frames.
+///
+/// They are the copy of the background, which ends up blurred, and each
+/// smaller size it passes through.
 #[derive(Debug, Default)]
 struct BlurTextures {
     /// The copy first, then each half as large.

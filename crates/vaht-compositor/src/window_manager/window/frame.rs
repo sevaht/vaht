@@ -350,8 +350,9 @@ impl FrameGeometry {
         }
     }
 
-    /// Returns the content area an open frame covering `outer` surrounds, with
-    /// or without lines along its `outer_lines`, the inverse of
+    /// Returns the content area an open frame covering `outer` surrounds.
+    ///
+    /// It is with or without lines along its `outer_lines`, the inverse of
     /// [`Self::around`].
     ///
     /// At least one pixel each way.
@@ -383,8 +384,10 @@ impl FrameGeometry {
         )
     }
 
-    /// Returns where the corner square of `corner` is: as wide as its
-    /// radius, in that corner of the frame; empty for a square corner.
+    /// Returns where the corner square of `corner` is.
+    ///
+    /// It is as wide as its radius, in that corner of the frame; empty for a
+    /// square corner.
     pub(crate) fn corner_square(&self, corner: Corner) -> Rectangle<i32, Logical> {
         let radius = to_i32(self.corners.radius(corner));
         let outer = self.outer;
@@ -419,11 +422,12 @@ impl FrameGeometry {
             .with(Corner::BottomRight, inner.radius(Corner::BottomRight))
     }
 
-    /// Returns the titlebar as a press sees it: the titlebar, the line above
-    /// it, the line under it, and the sides' lines between them. It is all
-    /// the one strip, so its thin lines, at the edge of the screen when a
-    /// window is, are as good to double click or press a button on as the
-    /// titlebar itself.
+    /// Returns the titlebar as a press sees it.
+    ///
+    /// It is the titlebar, the line above it, the line under it, and the
+    /// sides' lines between them. It is all the one strip, so its thin lines,
+    /// at the edge of the screen when a window is, are as good to double click
+    /// or press a button on as the titlebar itself.
     pub(crate) fn titlebar_region(&self) -> Rectangle<i32, Logical> {
         let under = self.borders[1];
         Rectangle::new(
@@ -477,8 +481,9 @@ impl FrameGeometry {
             .then(|| FramePart::Border(ResizeEdges::for_border_point(self.outer, pixel, corner)))
     }
 
-    /// Returns the handle's part at `pixel`, the line above it included:
-    /// a grip, with the line beside it, or the handle.
+    /// Returns the handle's part at `pixel`, the line above it included.
+    ///
+    /// It is a grip, with the line beside it, or the handle.
     fn handle_part_at(&self, pixel: Point<i32, Logical>) -> Option<FramePart> {
         if self.handle.is_empty() {
             return None;
@@ -548,8 +553,10 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// Creates the frame of an unfocused, untitled window with no content
-    /// yet, looking as `look`, its titlebar's buttons laid out as `buttons`.
+    /// Creates the frame of an unfocused, untitled window with no content yet,
+    /// looking as `look`.
+    ///
+    /// Its titlebar's buttons are laid out as `buttons`.
     pub(crate) fn new(buttons: TitlebarButtons, look: FrameLook, ledger: &ResourceLedger) -> Self {
         Self {
             look,
@@ -597,8 +604,9 @@ impl Frame {
         matches!(self.titlebar.hit_at(point), Some(TitlebarHit::Button(_)))
     }
 
-    /// Holds down the titlebar button at `point` (in the titlebar's own
-    /// pixels), if there is one there; returns whether there was.
+    /// Holds down the titlebar button at `point`, if there is one there.
+    ///
+    /// `point` is in the titlebar's own pixels; it returns whether there was.
     pub(crate) fn press_button(&mut self, point: vaht_ui::Point) -> bool {
         let is_button = self.has_button_at(point);
         if is_button {
@@ -613,8 +621,9 @@ impl Frame {
         self.titlebar.hover(point)
     }
 
-    /// Lets go of the held titlebar button with the pointer at `point`;
-    /// returns the button if the pointer is still on it, which clicks it.
+    /// Lets go of the held titlebar button with the pointer at `point`.
+    ///
+    /// It returns the button if the pointer is still on it, which clicks it.
     pub(crate) fn release_button(&mut self, point: vaht_ui::Point) -> Option<TitlebarButton> {
         match self.titlebar.release(point)? {
             TitlebarHit::Button(button) => Some(button),
@@ -688,8 +697,9 @@ impl Frame {
         self.set_look(|look| look.is_sticky = is_sticky);
     }
 
-    /// Shows the window as rolled up into its titlebar or not, which its
-    /// shade button shows by being an unshade button.
+    /// Shows the window as rolled up into its titlebar or not.
+    ///
+    /// Its shade button shows it by being an unshade button.
     pub(crate) fn set_shaded(&mut self, is_shaded: bool) {
         self.set_look(|look| look.is_shaded = is_shaded);
     }

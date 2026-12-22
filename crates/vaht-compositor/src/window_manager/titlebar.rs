@@ -55,9 +55,12 @@ impl WindowManager {
         changed
     }
 
-    /// Lets go of a held titlebar button with the pointer at `location`,
-    /// running its action if the pointer is still on it. Returns the window
-    /// whose menu button was clicked, which is the compositor's to open.
+    /// Lets go of a held titlebar button with the pointer at `location`.
+    ///
+    /// It runs its action if the pointer is still on it, and returns the
+    /// window whose menu button was clicked, which is the compositor's to
+    /// open. Returns the window whose menu button was clicked, which is the
+    /// compositor's to open.
     pub(crate) fn release_titlebar_button(
         &mut self,
         location: Point<f64, Logical>,

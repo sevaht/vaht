@@ -96,8 +96,10 @@ impl Compositor {
         self.sync_key_mode_popup();
     }
 
-    /// Decides whether a key event is vaht's: a bound press, or the release
-    /// of one, or any key while a menu is open. Returns what the press does.
+    /// Decides whether a key event is vaht's, and returns what the press does.
+    ///
+    /// It is vaht's if it is a bound press, or the release of one, or any key
+    /// while a menu is open. Returns what the press does.
     pub(crate) fn filter_key(
         &mut self,
         keycode: Keycode,
@@ -240,8 +242,9 @@ impl Compositor {
         }
     }
 
-    /// Gives the seat's keyboard to the focused window, unless a layer
-    /// surface holds it (a launcher keeps it), if that changed.
+    /// Gives the seat's keyboard to the focused window, if that changed.
+    ///
+    /// A layer surface that holds it keeps it (a launcher does).
     pub(crate) fn sync_keyboard_focus(&mut self) {
         let window_target = self
             .window_manager
@@ -305,8 +308,9 @@ impl Compositor {
         keyboard.set_focus(self, target, SERIAL_COUNTER.next_serial());
     }
 
-    /// Gives the keyboard to a layer surface that wants it to itself, or
-    /// back to the windows when none does any more.
+    /// Gives the keyboard to a layer surface that wants it to itself.
+    ///
+    /// It gives it back to the windows when none does any more.
     pub(crate) fn refresh_layer_keyboard(&mut self) {
         self.layers.refresh_keyboard(LayerMaps::new(&self.outputs));
     }

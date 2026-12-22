@@ -204,10 +204,14 @@ pub struct Compositor {
     /// Whether Xwayland may run, and what an Xwayland turned off leaves.
     pub(crate) xwayland_lifecycle: XwaylandLifecycle,
     /// Where a game holding the pointer locked last said it is, on its
-    /// surface: where the pointer goes when the lock ends.
+    /// surface.
+    ///
+    /// The pointer goes there when the lock ends.
     pub(crate) pointer_lock_hint: Option<(WlSurface, Point<f64, Logical>)>,
     /// The data source of the drag and drop in progress, if a program's
-    /// (`wl_data_device`): a window attached to it follows the pointer.
+    /// (`wl_data_device`).
+    ///
+    /// A window attached to it follows the pointer.
     pub(crate) dragged_source: Option<WlDataSource>,
     /// The same drag's source, which is told how the drag ended.
     pub(crate) held_drag: Option<Arc<dyn crate::protocols::toplevel_drag::EndsDrag>>,
@@ -282,8 +286,9 @@ pub struct Compositor {
     /// The taskbar button of the user's own whose command is running: a menu
     /// it opens starts at it.
     pub(crate) clicked_button: Option<UserButton>,
-    /// The button of the user's own whose click opened the menu that is open,
-    /// which is drawn pressed until the menu closes.
+    /// The button of the user's own whose click opened the menu that is open.
+    ///
+    /// It is drawn pressed until the menu closes.
     pub(crate) menu_button: Option<UserButton>,
     /// The clicks on layer surfaces that let a window come forward.
     pub(crate) layer_clicks: LayerClicks,
@@ -322,8 +327,10 @@ pub struct Compositor {
     /// A picture of the screen taken before is still right while this is the
     /// same.
     pub(crate) scene_changes: u64,
-    /// The pointer's place and [`Self::scene_changes`] when the surface
-    /// under the pointer was last found to be the one with its focus.
+    /// The pointer's place and [`Self::scene_changes`] when the surface under
+    /// the pointer was last found.
+    ///
+    /// It was then the one with its focus.
     pointer_focus_checked: Option<(Point<f64, Logical>, u64)>,
     /// Draws screenshots for capture clients.
     pub(crate) capture: ScreenCapture,
@@ -387,8 +394,10 @@ pub struct Compositor {
 }
 
 impl Compositor {
-    /// Runs vaht until it is asked to stop: by its host window closing, by
-    /// a termination signal among `signals`, or by the `exit` action.
+    /// Runs vaht until it is asked to stop.
+    ///
+    /// It stops when its host window closes, by a termination signal among
+    /// `signals`, or by the `exit` action.
     ///
     /// # Errors
     ///
@@ -437,9 +446,10 @@ impl Compositor {
         Ok(())
     }
 
-    /// What follows each wait for events: the work that events made,
-    /// clients dispatched, what clients released let go of, and what
-    /// changed announced.
+    /// What follows each wait for events.
+    ///
+    /// That is the work that events made, clients dispatched, what clients
+    /// released let go of, and what changed announced.
     ///
     /// # Errors
     ///
@@ -513,8 +523,9 @@ impl Compositor {
         Ok(())
     }
 
-    /// Says which client took longest to handle, and how long, for the
-    /// log: its process id and name, which are all vaht knows of it.
+    /// Says which client took longest to handle, and how long, for the log.
+    ///
+    /// It names its process id and name, which are all vaht knows of it.
     fn describe_slowest_client(&self, handled: crate::client::Handled) -> String {
         let Some((id, took)) = handled.slowest else {
             return "none".to_owned();
@@ -541,8 +552,9 @@ impl Compositor {
         )
     }
 
-    /// How long one wait for events lasts while vaht finishes before it
-    /// stops: longer than a frame, which what is left may wait for.
+    /// How long one wait for events lasts while vaht finishes before it stops.
+    ///
+    /// It is longer than a frame, which what is left may wait for.
     const QUIESCE_WAIT: Duration = Duration::from_millis(50);
     /// The longest vaht waits at exit for frames on their way to land: many
     /// refreshes even at 24 Hz.
@@ -563,7 +575,9 @@ impl Compositor {
     }
 
     /// Draws nothing more, and waits a moment for the frames on their way to
-    /// reach their outputs; returns the outputs whose frame has not.
+    /// reach their outputs.
+    ///
+    /// It returns the outputs whose frame has not.
     ///
     /// On NVIDIA, an exit with a flip still pending once saw every display
     /// head's commit time out, 3 s each, twice over: the outputs sat on the
@@ -821,8 +835,9 @@ impl Compositor {
         Some(protocols.dmabuf.create_global::<Self>(display, formats))
     }
 
-    /// Opens the IPC socket beside the Wayland one `listener` opened; none,
-    /// with a warning, if it cannot be: vaht works without it.
+    /// Opens the IPC socket beside the Wayland one `listener` opened.
+    ///
+    /// It returns none, with a warning, if it cannot: vaht works without it.
     fn open_ipc(
         handle: &LoopHandle<'static, Self>,
         listener: &ClientListener,
@@ -919,8 +934,9 @@ impl Compositor {
             .is_some_and(|inhibitor| inhibitor.is_active())
     }
 
-    /// Tells idle whether a visible surface asks that the session not go
-    /// idle: a shown window's, or a mapped layer surface's.
+    /// Tells idle whether a visible surface asks that the session not go idle.
+    ///
+    /// It may be a shown window's, or a mapped layer surface's.
     pub(crate) fn refresh_idle_inhibition(&mut self) {
         let shown: Vec<WindowId> = self
             .window_manager
@@ -1189,8 +1205,9 @@ impl Compositor {
         }
     }
 
-    /// Returns how much is being found or painted on threads, or waits to
-    /// be, that what shows will show when it is done.
+    /// Returns how much is being found or painted on threads, or waits to be.
+    ///
+    /// What shows will show when it is done.
     pub(crate) fn background_work(&self) -> usize {
         self.icons.pending() + self.backdrop.pending()
     }
@@ -1239,8 +1256,10 @@ impl Compositor {
         self.window_manager.set_output_areas(outputs);
     }
 
-    /// Lets go of everything still referencing what clients released, if
-    /// anything was released, or a client left, since the last call.
+    /// Lets go of everything still referencing what clients released.
+    ///
+    /// It does so if anything was released, or a client left, since the last
+    /// call.
     ///
     /// Smithay keeps a list of capture sessions and renderers cache client
     /// buffers; both are pruned only when asked. Without this, a closed
@@ -1411,8 +1430,9 @@ impl Compositor {
         }
     }
 
-    /// Counts a frame drawn toward letting go of what a gone client held,
-    /// and makes sure the next comes while any are due.
+    /// Counts a frame drawn toward letting go of what a gone client held.
+    ///
+    /// It makes sure the next comes while any are due.
     fn note_cleanup_frame(&mut self) {
         match self.client_cleanup.count_frame() {
             FrameCounted::NotWaiting => {}
@@ -1435,8 +1455,10 @@ impl Compositor {
         }
     }
 
-    /// Reports the descriptors held at start, if that is still due: asked
-    /// once nothing is being found or painted on a thread, and at exit.
+    /// Reports the descriptors held at start, if that is still due.
+    ///
+    /// It is asked once nothing is being found or painted on a thread, and at
+    /// exit.
     fn report_start(&mut self) {
         if self.due_later.at_start {
             self.due_later.at_start = false;
@@ -1482,8 +1504,9 @@ pub struct RunOptions {
     /// vaht's own program; its dialogs and Global settings window are the programs
     /// beside it (`vaht-dialog`, `vaht-settings`).
     pub executable: PathBuf,
-    /// Whether Xwayland may start, if the settings want it; off for runs
-    /// that need no X11 programs, such as most tests.
+    /// Whether Xwayland may start, if the settings want it.
+    ///
+    /// It is off for runs that need no X11 programs, such as most tests.
     pub allows_xwayland: bool,
     /// The log file's limits, which `[logging]` sets as it changes; none
     /// when there is no log file.

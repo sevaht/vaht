@@ -30,8 +30,10 @@ impl RateLimit {
         }
     }
 
-    /// Notes an occurrence at `now`; returns how many were held back since
-    /// the last one let through if this one is to be logged.
+    /// Notes an occurrence at `now`, and returns how many were held back if
+    /// this one is to be logged.
+    ///
+    /// That is since the last one let through.
     pub(crate) fn note(&mut self, now: Instant) -> Option<u32> {
         if self
             .last

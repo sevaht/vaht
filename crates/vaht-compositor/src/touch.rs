@@ -88,8 +88,10 @@ impl TouchRoutes {
     }
 }
 
-/// Handles `event` if it is a touch: within `area`, the backend's when it
-/// gives one, else the touch screen's output; returns whether it was.
+/// Handles `event` if it is a touch, and returns whether it was.
+///
+/// It is within `area`, the backend's when it gives one, else the touch
+/// screen's output.
 pub(crate) fn handle<B: InputBackend>(
     compositor: &mut Compositor,
     event: &InputEvent<B>,

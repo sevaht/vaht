@@ -133,16 +133,19 @@ pub(crate) fn answer_import(notifier: ImportNotifier, is_imported: bool) {
     }
 }
 
-/// What an output says of a frame it drew, for the scene's side to act on:
-/// what clients are told of it, and when.
+/// What an output says of a frame it drew, for the scene's side to act on.
+///
+/// It says what clients are told of it, and when.
 #[derive(Debug)]
 pub(crate) struct FrameReport {
     /// The output the frame was drawn for.
     pub(crate) output: Output,
     /// How each element of the frame was drawn.
     pub(crate) states: RenderElementStates,
-    /// What the clients' presentation feedback waits under, if the frame
-    /// was sent to the output: a frame that changed nothing was not.
+    /// What the clients' presentation feedback waits under, if the frame was
+    /// sent to the output.
+    ///
+    /// A frame that changed nothing was not.
     pub(crate) ticket: Option<PresentationTicket>,
     /// The buffers that suit the output now, if it is to tell clients.
     pub(crate) dmabuf_feedback: Option<Arc<SurfaceDmabufFeedback>>,
@@ -266,8 +269,9 @@ impl Backend {
         }
     }
 
-    /// Returns whether vaht draws the pointer on this backend's outputs;
-    /// nested, the host draws it, and headless, no one sees it.
+    /// Returns whether vaht draws the pointer on this backend's outputs.
+    ///
+    /// Nested, the host draws it, and headless, no one sees it.
     pub(crate) const fn draws_pointer(&self) -> bool {
         match self {
             Self::Winit(_) | Self::Headless(_) => false,
@@ -284,8 +288,10 @@ impl Backend {
         }
     }
 
-    /// Returns how many values each of `output`'s gamma ramps has; none
-    /// where its colors cannot change (nested, the host's are used).
+    /// Returns how many values each of `output`'s gamma ramps has.
+    ///
+    /// It is none where its colors cannot change (nested, the host's are
+    /// used).
     pub(crate) fn gamma_size(&self, output: &Output) -> Option<u32> {
         match self {
             Self::Winit(_) => None,
@@ -347,7 +353,9 @@ impl Backend {
     }
 
     /// Imports a client's GPU buffer, and tells `notifier` whether the
-    /// renderer can use it: at once, or when the render thread has tried.
+    /// renderer can use it.
+    ///
+    /// It tells at once, or when the render thread has tried.
     pub(crate) fn import_dmabuf(&mut self, dmabuf: Dmabuf, notifier: ImportNotifier) {
         match self {
             Self::Winit(backend) => answer_import(notifier, backend.import_dmabuf(&dmabuf)),
@@ -478,7 +486,9 @@ impl Backend {
     }
 
     /// Returns whether frames are drawn by another thread, which tells when
-    /// they are: drawing one is asked for, not waited for.
+    /// they are.
+    ///
+    /// Drawing one is asked for, not waited for.
     pub(crate) const fn draws_on_its_own(&self) -> bool {
         matches!(self, Self::Headless(_) | Self::Drm(_))
     }
@@ -513,8 +523,10 @@ impl Backend {
         }
     }
 
-    /// Returns the names of the outputs whose last frame is still on its
-    /// way to the output; only the DRM backend has any.
+    /// Returns the names of the outputs whose last frame is still on its way
+    /// to the output.
+    ///
+    /// Only the DRM backend has any.
     pub(crate) fn outputs_with_frame_on_its_way(&self) -> Vec<String> {
         match self {
             Self::Drm(backend) => backend.outputs_with_frame_on_its_way(),
@@ -534,9 +546,10 @@ impl Backend {
         }
     }
 
-    /// Returns what GPU buffers captures may be drawn into: on the DRM
-    /// backend, the primary GPU's; none elsewhere, where captures go
-    /// through shared memory.
+    /// Returns what GPU buffers captures may be drawn into.
+    ///
+    /// On the DRM backend it is the primary GPU's; none elsewhere, where
+    /// captures go through shared memory.
     pub(crate) fn capture_dmabuf_constraints(&self) -> Option<DmabufConstraints> {
         match self {
             Self::Drm(backend) => backend.capture_dmabuf_constraints(),

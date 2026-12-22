@@ -132,8 +132,10 @@ impl Placement {
         }
     }
 
-    /// Returns the area the window covers when placed so, given its `current`
-    /// area, the output's `usable` area and its `whole` area.
+    /// Returns the area the window covers when placed so.
+    ///
+    /// It is given its `current` area, the output's `usable` area and its
+    /// `whole` area.
     ///
     /// A floating window keeps `current`.
     pub(crate) fn area(&self, current: Area, usable: Area, whole: Area) -> Area {
@@ -468,7 +470,9 @@ impl TileCell {
     const HALF: u16 = Self::WHOLE / 2;
 
     /// Creates the cell from `x`, `y` across a `width` × `height` part, in
-    /// thousandths; `None` if it is empty or reaches outside.
+    /// thousandths.
+    ///
+    /// It is `None` if it is empty or reaches outside.
     pub(crate) fn new(x: u16, y: u16, width: u16, height: u16) -> Option<Self> {
         let fits_along = |start: u16, length: u16| {
             length > 0

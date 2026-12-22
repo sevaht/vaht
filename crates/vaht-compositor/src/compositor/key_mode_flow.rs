@@ -32,8 +32,9 @@ impl Compositor {
     }
 
     /// Makes the popup follow the key mode that is on, as
-    /// [`Compositor::sync_key_mode_popup`] does, even if it is the one it
-    /// follows.
+    /// [`Compositor::sync_key_mode_popup`] does.
+    ///
+    /// It does so even if it is the one it follows.
     ///
     /// What it says may have changed, as when the bindings were read again.
     pub(crate) fn redraw_key_mode_popup(&mut self) {
@@ -83,8 +84,10 @@ impl Compositor {
         }
     }
 
-    /// Shows the popup again, for a moment, if the key mode on has it on entry
-    /// and `chord` is a key only `[keys]` binds.
+    /// Shows the popup again, for a moment.
+    ///
+    /// It does so if the key mode on has it on entry and `chord` is a key only
+    /// `[keys]` binds.
     ///
     /// A reminder of why it does nothing.
     pub(crate) fn remind_of_key_mode(&mut self, chord: KeyChord) {

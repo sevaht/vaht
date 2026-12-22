@@ -1,5 +1,7 @@
-//! Turning `outputs.toml` into a layout: which outputs are on, how each
-//! is set up, where each goes, and which one is primary.
+//! Turning `outputs.toml` into a layout.
+//!
+//! It says which outputs are on, how each is set up, where each goes, and
+//! which one is primary.
 
 use smithay::output::{Output, Scale};
 
@@ -19,10 +21,11 @@ pub(super) struct Arrangement<'settings> {
 }
 
 impl<'settings> Arrangement<'settings> {
-    /// Plans `connected` under `settings`, with `profile` applied: each
-    /// follows its entry, or is off, as those `hidden` always are (a closed
-    /// laptop's screen). If every output would be off, the first not hidden
-    /// stays on.
+    /// Plans `connected` under `settings`, with `profile` applied.
+    ///
+    /// Each follows its entry, or is off, as those `hidden` always are (a
+    /// closed laptop's screen). If every output would be off, the first not
+    /// hidden stays on.
     pub(super) fn plan(
         connected: &[Output],
         settings: &'settings OutputSettings,
@@ -90,7 +93,9 @@ impl<'settings> Arrangement<'settings> {
     }
 
     /// Has `backend` turn `output` on and set its mode and transform as
-    /// `entry` says, and sets its scale; its position is not set.
+    /// `entry` says.
+    ///
+    /// It also sets its scale; its position is not set.
     pub(super) fn set_up(
         backend: &mut impl OutputControl,
         output: &Output,

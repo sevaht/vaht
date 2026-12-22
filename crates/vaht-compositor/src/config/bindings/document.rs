@@ -1,5 +1,7 @@
-//! `bindings.toml` as a document to change: what [`BindingsDocument`] binds
-//! can be listed, edited and read, keeping the file's comments and layout.
+//! `bindings.toml` as a document to change.
+//!
+//! What [`BindingsDocument`] binds can be listed, edited and read, keeping the
+//! file's comments and layout.
 
 use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, TableLike};
@@ -39,8 +41,10 @@ impl BindingsDocument {
             .map_err(|error: toml::de::Error| error.message().to_owned())
     }
 
-    /// Returns every table: `[keys]`, the key modes by name, each mouse
-    /// context, then `[switches]` and `[modifiers]`, with its bindings in the file's order.
+    /// Returns every table, each with its bindings in the file's order.
+    ///
+    /// They are `[keys]`, the key modes by name, each mouse context, then
+    /// `[switches]` and `[modifiers]`.
     pub(super) fn tables(&self) -> Result<Vec<BindingList>, String> {
         let values = self.values()?;
         let mut modes: Vec<String> = self

@@ -88,8 +88,9 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Notes what has a tooltip under the pointer at `location`: the
-    /// taskbar's entries and tray items, while no menu is open.
+    /// Notes what has a tooltip under the pointer at `location`.
+    ///
+    /// That is the taskbar's entries and tray items, while no menu is open.
     pub(crate) fn follow_tooltip(&mut self, location: Point<f64, Logical>) {
         let text = self
             .taskbars

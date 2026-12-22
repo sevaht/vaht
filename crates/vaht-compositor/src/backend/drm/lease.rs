@@ -203,8 +203,10 @@ impl Leasing {
     }
 }
 
-/// Claims what a lease of `headset` takes on `device`: its connector, its
-/// CRTC and planes; fails if a plane cannot be had. Runs on the render
+/// Claims what a lease of `headset` takes on `device`.
+///
+/// That is its connector, its CRTC and planes; it fails if a plane cannot be
+/// had. Runs on the render thread, which owns the device. Runs on the render
 /// thread, which owns the device.
 ///
 /// # Errors

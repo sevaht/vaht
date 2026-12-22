@@ -248,7 +248,9 @@ impl std::fmt::Debug for Probed {
 }
 
 /// What the render thread has once everything asked of it before has been
-/// done: the outputs found, and what the renderer can do.
+/// done.
+///
+/// That is the outputs found, and what the renderer can do.
 #[derive(Debug)]
 pub(crate) struct Settled {
     /// The outputs found.
@@ -264,8 +266,10 @@ pub(crate) struct DrawnOutput {
     pub(crate) key: OutputKey,
     /// How each element of its frame was drawn.
     pub(crate) states: RenderElementStates,
-    /// What the clients' presentation feedback waits under, if the frame
-    /// was sent to the output: one that changed nothing was not.
+    /// What the clients' presentation feedback waits under, if the frame was
+    /// sent to the output.
+    ///
+    /// One that changed nothing was not.
     pub(crate) ticket: Option<PresentationTicket>,
     /// When it showed, if it showed as soon as it was drawn.
     pub(crate) shown: Option<FrameShown>,

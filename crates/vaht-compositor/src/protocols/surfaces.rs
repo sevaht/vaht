@@ -78,9 +78,10 @@ impl CompositorHandler for Compositor {
 }
 
 impl Compositor {
-    /// Warns, naming the client, when a commit attaches a buffer to a
-    /// surface whose `xdg_toplevel` the client destroyed, before it
-    /// acknowledged a configure.
+    /// Warns, naming the client, when a commit attaches a buffer to a surface
+    /// whose `xdg_toplevel` the client destroyed.
+    ///
+    /// That happens before it acknowledged a configure.
     ///
     /// That breaks the protocol (`unconfigured_buffer`); Smithay then finds
     /// no toplevel to post the error on and logs "surface missing from

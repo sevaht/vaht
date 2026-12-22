@@ -124,8 +124,10 @@ impl TransferFunction {
         matches!(self, Self::Pq)
     }
 
-    /// Returns the linear light `encoded` stands for: relative (1 is the
-    /// description's peak), or for PQ a share of 10 000 cd/m².
+    /// Returns the linear light `encoded` stands for.
+    ///
+    /// It is relative (1 is the description's peak), or for PQ a share of 10
+    /// 000 cd/m².
     pub(crate) fn decode(self, encoded: f64) -> f64 {
         match self {
             Self::Srgb => {
@@ -217,8 +219,9 @@ pub(crate) struct ImageDescription {
     pub(crate) transfer: TransferFunction,
     /// How bright black, the peak and reference white are.
     pub(crate) luminances: Luminances,
-    /// The brightest light of its target color volume, when known, in
-    /// cd/m²: content's mastering display's peak (or its max CLL), an
+    /// The brightest light of its target color volume, when known, in cd/m².
+    ///
+    /// It is content's mastering display's peak (or its max CLL), or an
     /// output's own peak. Tone mapping works from it rather than the
     /// encoding's range (PQ's 10 000).
     pub(crate) target_peak: Option<f64>,
@@ -273,9 +276,10 @@ impl ImageDescription {
         self.target_peak.unwrap_or(self.luminances.max)
     }
 
-    /// Returns a number standing for the description: the same for equal
-    /// descriptions, and in practice different for different ones; never 0
-    /// (the protocol's `identity`).
+    /// Returns a number standing for the description.
+    ///
+    /// It is the same for equal descriptions, and in practice different for
+    /// different ones; never 0 (the protocol's `identity`).
     pub(crate) fn identity(&self) -> u32 {
         let mut hasher = std::hash::DefaultHasher::new();
         for number in self.numbers() {
@@ -429,8 +433,10 @@ impl Conversion {
         })
     }
 
-    /// Rolls light above the knee off towards the target's peak, scaling
-    /// each color as a whole by its brightest channel, so its hue stays.
+    /// Rolls light above the knee off towards the target's peak.
+    ///
+    /// It scales each color as a whole by its brightest channel, so its hue
+    /// stays.
     fn tone_map(&self, nits: [f64; 3]) -> [f64; 3] {
         let brightest = nits[0].max(nits[1]).max(nits[2]);
         if !self.tone_maps() || brightest <= self.knee {

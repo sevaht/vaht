@@ -31,7 +31,9 @@ pub(crate) struct ConfigSource {
 
 impl ConfigSource {
     /// How long the configuration files must be left alone after a change
-    /// before they are read: an editor's save is several changes.
+    /// before they are read.
+    ///
+    /// An editor's save is several changes.
     const RELOAD_DELAY: Duration = Duration::from_millis(200);
 
     /// The configuration in `directory`, not watched yet.
@@ -50,7 +52,9 @@ impl ConfigSource {
     }
 
     /// Writes each of `settings`, a key's parts and a TOML value, into
-    /// `settings.toml`, keeping the rest of the file as it is.
+    /// `settings.toml`.
+    ///
+    /// The rest of the file is kept as it is.
     ///
     /// The watch then reloads the configuration.
     ///
@@ -97,8 +101,10 @@ impl ConfigSource {
         Self::write_document(path, &document).map_err(|error| error.to_string())
     }
 
-    /// Reads `file` in the configuration directory as a document, or an empty
-    /// one if there is none yet; returns its path too.
+    /// Reads `file` in the configuration directory as a document, and returns
+    /// its path too.
+    ///
+    /// It is an empty document if there is none yet.
     fn read_document(&self, file: &str) -> Result<(PathBuf, toml_edit::DocumentMut), ConfigError> {
         let path = self.directory.join(file);
         let text = match std::fs::read_to_string(&path) {

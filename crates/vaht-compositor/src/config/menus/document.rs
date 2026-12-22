@@ -53,8 +53,9 @@ impl EditedFile for MenusDocument {
     type Read = Menus;
     type Said = (Vec<MenuListing>, Vec<MenuOpening>);
 
-    /// Returns the file in `directory`, empty if there is none: the menus
-    /// vaht has built in are not the file's to say.
+    /// Returns the file in `directory`, empty if there is none.
+    ///
+    /// The menus vaht has built in are not the file's to say.
     fn text(directory: &Path) -> Result<String, String> {
         match std::fs::read_to_string(Self::file().path(directory)) {
             Ok(text) => Ok(text),
@@ -240,9 +241,10 @@ impl MenusDocument {
         }
     }
 
-    /// Returns what goes before a table added, given `header`, which
-    /// [`Self::take_header`] returned: a blank line between it and what is
-    /// above.
+    /// Returns what goes before a table added, given the `header`
+    /// [`Self::take_header`] returned.
+    ///
+    /// It is a blank line between it and what is above.
     fn prefix_after(header: String) -> String {
         if header.is_empty() || header.ends_with("\n\n") || header == "\n" {
             header
@@ -325,8 +327,9 @@ impl MenusDocument {
         table.get("v").cloned()
     }
 
-    /// Returns the items `new` as a list written a line each, an item of
-    /// `old` that is among them kept as it was written.
+    /// Returns the items `new` as a list written a line each.
+    ///
+    /// An item of `old` that is among them is kept as it was written.
     fn array_of(new: &[toml::Value], mut old: Vec<Element>) -> Array {
         let mut array = Array::new();
         for item in new {

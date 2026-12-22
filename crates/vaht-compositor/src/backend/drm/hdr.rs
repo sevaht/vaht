@@ -47,8 +47,10 @@ impl HdrCapability {
     }
 
     /// Returns the HDR10 static metadata for an output of this capability
-    /// reaching `peak`: the kernel's `struct hdr_output_metadata`, its
-    /// infoframe type 1 (CTA-861-G), little-endian.
+    /// reaching `peak`.
+    ///
+    /// It is the kernel's `struct hdr_output_metadata`, its infoframe type 1
+    /// (CTA-861-G), little-endian.
     fn metadata(&self, peak: f64) -> [u8; 32] {
         /// The infoframe's EOTF: SMPTE ST 2084, PQ.
         const PQ: u8 = 2;
@@ -98,8 +100,10 @@ pub(crate) enum HdrError {
     Refused(#[from] std::io::Error),
 }
 
-/// Puts the output on `connector` of `device` into HDR10, reaching
-/// `peak` cd/m² as `capability` describes it, or out of it with none.
+/// Puts the output on `connector` of `device` into HDR10, or out of it with
+/// none.
+///
+/// It reaches `peak` cd/m² as `capability` describes it.
 ///
 /// # Errors
 ///

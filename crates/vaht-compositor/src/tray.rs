@@ -46,8 +46,10 @@ use crate::resources::ResourceLedger;
 /// The interface every tray item serves.
 const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
 
-/// How the tray reaches its owner: what to call when what it shows
-/// changed, and how to find it again in the owner's state.
+/// How the tray reaches its owner.
+///
+/// It says what to call when what it shows changed, and how to find it again
+/// in the owner's state.
 pub(crate) struct TrayHooks<State: 'static> {
     /// Called when the items shown changed.
     pub(crate) on_change: fn(&mut State),
@@ -314,8 +316,9 @@ impl<State: 'static> Tray<State> {
         self.schedule(async move { call.await.unwrap_or_else(TrayEvent::CallFailed) });
     }
 
-    /// Reads the menu of the item `key` at `menu` (its connection and its
-    /// menu's object), opened by a click at `at`.
+    /// Reads the menu of the item `key` at `menu`, opened by a click at `at`.
+    ///
+    /// `menu` is its connection and its menu's object.
     async fn read_menu(
         connection: &Connection,
         (bus, path): &(String, String),
@@ -537,8 +540,9 @@ impl<State: 'static> Tray<State> {
         }
     }
 
-    /// Connects to `bus`, serving `watcher` if the watcher's name is free,
-    /// else registering as a host with the program that has it.
+    /// Connects to `bus`, serving `watcher` if the watcher's name is free.
+    ///
+    /// Otherwise it registers as a host with the program that has it.
     async fn connect(bus: &Bus, watcher: Watcher) -> zbus::Result<TrayConnection> {
         let connection = bus
             .builder()
@@ -649,8 +653,10 @@ impl<State: 'static> Tray<State> {
         Ok(stream::select_all(streams))
     }
 
-    /// Reads the properties of the item at `address`, with the unique name
-    /// of its connection and its process, if the bus says.
+    /// Reads the properties of the item at `address`.
+    ///
+    /// It also gives the unique name of its connection and its process, if the
+    /// bus says.
     async fn read(connection: &Connection, address: &ItemAddress) -> zbus::Result<ItemRead> {
         let bus = DBusProxy::new(connection).await?;
         let owner = if address.bus.starts_with(':') {
@@ -1068,8 +1074,10 @@ mod tests {
         );
     }
 
-    /// Starts a tray and an item with a menu, with an action of its own if
-    /// `has_action`; returns the world and the item's key.
+    /// Starts a tray and an item with a menu, and returns the world and the
+    /// item's key.
+    ///
+    /// The item has an action of its own if `has_action`.
     fn world_with_a_menu_item(has_action: bool) -> (World, TrayItemKey) {
         let mut world = World::new();
         world.start_tray();

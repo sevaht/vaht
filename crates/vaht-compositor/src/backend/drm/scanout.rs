@@ -21,8 +21,10 @@ pub(crate) struct Scanout {
     pub(crate) primary: PrimaryPlane,
     /// How many elements went on overlay planes.
     pub(crate) overlay_count: usize,
-    /// How many elements were meant for a plane but had to be drawn
-    /// into the composed frame after all, because the plane refused them.
+    /// How many elements were meant for a plane but had to be drawn into the
+    /// composed frame after all.
+    ///
+    /// The plane refused them.
     pub(crate) refused_count: usize,
     /// How many elements could not go on a plane for their buffer's
     /// format or modifier.

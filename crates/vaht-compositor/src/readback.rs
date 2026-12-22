@@ -22,7 +22,9 @@ use smithay::reexports::pixman::Image;
 /// A renderer that may run OpenGL ES calls of its own.
 pub(crate) trait GlAccess {
     /// Runs `calls` with the renderer's OpenGL ES functions, its context
-    /// current; none if the renderer does not draw with OpenGL ES.
+    /// current.
+    ///
+    /// It is none if the renderer does not draw with OpenGL ES.
     fn with_gl<T>(&mut self, calls: impl FnOnce(&ffi::Gles2) -> T) -> Option<T>;
 }
 

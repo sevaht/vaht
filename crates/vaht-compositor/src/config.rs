@@ -92,7 +92,9 @@ pub struct ConfigFile {
 
 impl ConfigFile {
     /// Returns whether `name` is the name of one of vaht's configuration
-    /// files, as opposed to an editor's temporary or backup file.
+    /// files.
+    ///
+    /// An editor's temporary or backup file is not.
     pub(crate) fn is_named(name: &OsStr) -> bool {
         Config::FILES.iter().any(|file| name == file.name)
     }
@@ -533,8 +535,10 @@ pub enum ConfigError {
         name: String,
     },
 
-    /// A taskbar button of the user's own is listed but not described, shows
-    /// nothing, or runs something that does not exist.
+    /// A taskbar button of the user's own that does not work.
+    ///
+    /// It is listed but not described, shows nothing, or runs something that
+    /// does not exist.
     #[error("settings.toml: {message}")]
     BadTaskbarButton {
         /// What is wrong.

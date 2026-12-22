@@ -40,8 +40,10 @@ impl WindowManager {
         self.focus.set(window);
     }
 
-    /// Brings `window` into view and gives it focus: restores it, with its
-    /// dialogs, if it is minimized, shows its workspace, and raises it.
+    /// Brings `window` into view and gives it focus.
+    ///
+    /// It restores it, with its dialogs, if it is minimized, shows its
+    /// workspace, and raises it.
     pub(crate) fn activate(&mut self, window: WindowId) {
         for member in self.family_bottom_up(window) {
             if let Some(member) = self.window_mut(member) {
@@ -144,8 +146,9 @@ impl WindowManager {
     }
 
     /// Returns the window a step in `direction` from `from` goes to among
-    /// `windows`, wrapping around; the first or last when `from` is not
-    /// among them.
+    /// `windows`, wrapping around.
+    ///
+    /// It is the first or last when `from` is not among them.
     pub(crate) fn step_from(
         windows: &[WindowId],
         from: Option<WindowId>,
@@ -163,8 +166,9 @@ impl WindowManager {
         windows.get(index).copied()
     }
 
-    /// Takes focus from `window`, a new window whose rule refuses it, and
-    /// gives it back to the most recently focused other window shown.
+    /// Takes focus from `window`, a new window whose rule refuses it.
+    ///
+    /// It gives it back to the most recently focused other window shown.
     pub(crate) fn give_focus_back(&mut self, window: WindowId) {
         if self.focused() != Some(window) {
             return;

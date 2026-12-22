@@ -20,8 +20,10 @@ pub(crate) use self::toplevel::{ParentLink, Toplevel};
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::window_manager::{FocusPlace, WindowId, Workspace};
 
-/// Where a window stood among the others: its workspace, where it was, what
-/// was above it and when it had the focus.
+/// Where a window stood among the others.
+///
+/// It is its workspace, where it was, what was above it and when it had the
+/// focus.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Standing {
     /// The workspace it was on.
@@ -56,9 +58,10 @@ pub(crate) struct Succession {
 }
 
 impl Succession {
-    /// Returns what the surface `surface` remembers of a window that stood
-    /// as `standing` and had the focus if `was_focused`, which has just
+    /// Returns what the surface `surface` remembers of a window that has just
     /// gone.
+    ///
+    /// The window stood as `standing` and had the focus if `was_focused`.
     pub(crate) const fn new(surface: WlSurface, was_focused: bool, standing: Standing) -> Self {
         Self {
             surface,
@@ -92,7 +95,9 @@ pub(crate) struct Toplevels {
 
 impl Toplevels {
     /// Notes what the surface of the window that was just removed remembers of
-    /// it, in case its program gives the surface a new toplevel.
+    /// it.
+    ///
+    /// It is kept in case its program gives the surface a new toplevel.
     ///
     /// What the surfaces destroyed since remembered is dropped.
     pub(crate) fn expect_successor(&mut self, succession: Option<Succession>) {
@@ -104,8 +109,9 @@ impl Toplevels {
         }
     }
 
-    /// Takes what `surface` remembers of the window it had, if it had one
-    /// and a new toplevel of it takes the window's place.
+    /// Takes what `surface` remembers of the window it had, if it had one.
+    ///
+    /// A new toplevel of it takes the window's place.
     pub(crate) fn take_succession_of(&mut self, surface: &WlSurface) -> Option<Succession> {
         let position = self
             .successions

@@ -178,8 +178,9 @@ impl Compositor {
         }
     }
 
-    /// With sloppy focus, focuses `window`, which the pointer is over, and
-    /// with auto-raise raises it once the pointer has rested there a while.
+    /// Focuses `window`, which the pointer is over, with sloppy focus.
+    ///
+    /// With auto-raise it raises it once the pointer has rested there a while.
     pub(crate) fn pointer_entered(&mut self, window: WindowId) {
         let focus = self.config.settings.focus;
         if !focus.model.follows_pointer() || self.window_manager.focused() == Some(window) {
@@ -207,8 +208,9 @@ impl Compositor {
         self.pointer_button(event.button_code(), event.state(), event.time());
     }
 
-    /// Presses or releases the pointer's `button` (`state`) at `time`: a
-    /// mouse's, or a touch on vaht's own parts standing in for one.
+    /// Presses or releases the pointer's `button` (`state`) at `time`.
+    ///
+    /// It is a mouse's, or a touch on vaht's own parts standing in for one.
     pub(crate) fn pointer_button(&mut self, button: u32, state: ButtonState, time: InputTime) {
         let pointer = self
             .seat
@@ -450,8 +452,9 @@ impl Compositor {
         pointer.frame(self);
     }
 
-    /// Runs what a wheel turn of `steps` (in 120ths of a notch, positive down)
-    /// is bound to where the pointer is.
+    /// Runs what a wheel turn of `steps` is bound to where the pointer is.
+    ///
+    /// `steps` are in 120ths of a notch, positive down.
     ///
     /// Returns whether it was bound.
     pub(crate) fn run_scroll_binding(&mut self, steps: Option<f64>, notches: i32) -> bool {

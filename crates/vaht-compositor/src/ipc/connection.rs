@@ -1,5 +1,6 @@
-//! One IPC client's connection: requests in, replies out, a line each;
-//! and the lists it subscribed to, sent whenever they change.
+//! One IPC client's connection: requests in, replies out, a line each.
+//!
+//! The lists it subscribed to are sent whenever they change.
 
 use std::collections::BTreeMap;
 use std::io::{self, Read as _, Write as _};
@@ -74,8 +75,10 @@ impl Connection {
         self.subscriptions.keys().copied()
     }
 
-    /// Sends `line`, the list `kind` as it is now, unless the client did not
-    /// subscribe to it or was last sent the same.
+    /// Sends `line`, the list `kind` as it is now.
+    ///
+    /// It does not if the client did not subscribe to it or was last sent the
+    /// same.
     ///
     /// Writes what `stream` takes.
     pub(super) fn push(&mut self, kind: EventKind, line: &[u8], stream: &UnixStream) -> Progress {

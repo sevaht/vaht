@@ -42,8 +42,10 @@ impl Compositor {
         });
     }
 
-    /// Takes the daemon's answer to `notification`: its number for it, or why it
-    /// did not show it, in which case vaht draws it.
+    /// Takes the daemon's answer to `notification`.
+    ///
+    /// It is its number for it, or why it did not show it, in which case vaht
+    /// draws it.
     pub(crate) fn notification_answered(
         &mut self,
         notification: &Notification,

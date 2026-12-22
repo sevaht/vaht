@@ -78,8 +78,9 @@ impl SnapOverlay {
         }
     }
 
-    /// Returns the elements of the preview for `window`, to go just under
-    /// it; none unless it is the window being moved and would snap.
+    /// Returns the elements of the preview for `window`, to go just under it.
+    ///
+    /// It is none unless it is the window being moved and would snap.
     pub(crate) fn preview_elements(&self, window: WindowId, scale: Scale<f64>) -> Vec<SceneItem> {
         let Some((moved, area)) = self.preview else {
             return Vec::new();

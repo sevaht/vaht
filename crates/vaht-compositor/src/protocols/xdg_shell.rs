@@ -147,6 +147,8 @@ impl XdgDialogHandler for Compositor {
     }
 }
 
-/// A window's icon is part of its next commit, where the window's
-/// `Toplevel` reads it; nothing needs doing when it is set.
+/// A window's icon is part of its next commit, where the window's `Toplevel`
+/// reads it.
+///
+/// Nothing needs doing when it is set.
 impl XdgToplevelIconHandler for Compositor {}

@@ -28,8 +28,9 @@ pub enum FocusTarget {
 }
 
 impl FocusTarget {
-    /// Returns the Wayland surface that receives the keys: an X11 window's
-    /// is the one Xwayland pairs with it, once it has.
+    /// Returns the Wayland surface that receives the keys.
+    ///
+    /// An X11 window's is the one Xwayland pairs with it, once it has.
     #[must_use]
     pub fn surface(&self) -> Option<WlSurface> {
         self.wl_surface().map(Cow::into_owned)

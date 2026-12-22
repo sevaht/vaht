@@ -35,8 +35,10 @@ use crate::touch::TouchRoutes;
 use crate::tray::{TrayAction, TrayItemKey};
 use crate::window_manager::{FramePart, WindowDrag, WindowId};
 
-/// Scroll distance per wheel notch, in the 120ths that high-resolution
-/// wheels report: a notch is 120, and libinput maps it to 15 units.
+/// Scroll distance per wheel notch, in the 120ths that high-resolution wheels
+/// report.
+///
+/// A notch is 120, and libinput maps it to 15 units.
 const SCROLL_UNITS_PER_V120: f64 = 15.0 / 120.0;
 
 /// Returns the scroll `event` as the frame a client receives.
@@ -89,8 +91,10 @@ pub(crate) struct ButtonPress<'target> {
 /// What a press does to focus and stacking, apart from any binding it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Claim {
-    /// Both stay as they are: the press was a binding's, made with modifiers
-    /// held, and the binding says what is to happen.
+    /// Both stay as they are.
+    ///
+    /// The press was a binding's, made with modifiers held, and the binding
+    /// says what is to happen.
     Nothing,
     /// The window pressed, or with none the desktop, takes focus.
     Focus,
@@ -125,11 +129,13 @@ impl Claim {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PressOutcome {
     /// A layer surface above the windows (a panel, a notification) was
-    /// pressed: the press is its client's alone, and the surface may take
-    /// the keyboard.
+    /// pressed.
+    ///
+    /// The press is its client's alone, and the surface may take the keyboard.
     ClickLayer(WlSurface),
-    /// An X program's menu or tooltip, or a locker's surface, was pressed:
-    /// the press is its program's, and focus stays where it is.
+    /// An X program's menu or tooltip, or a locker's surface, was pressed.
+    ///
+    /// The press is its program's, and focus stays where it is.
     ClickUnmanaged,
     /// The taskbar was pressed; focus stays where it is.
     ClickTaskbar {
@@ -178,8 +184,10 @@ pub(crate) enum AfterClick {
     AskTrayItem(TrayItemKey, TrayAction),
     /// Bindings tie for the press: it is held from the client, and told of.
     ReportAmbiguity(Ambiguity),
-    /// The press is bound: `press` runs now, and the press is held from the
-    /// client, `drag` running if the pointer moves first.
+    /// The press is bound: `press` runs now.
+    ///
+    /// The press is held from the client, and `drag` runs if the pointer moves
+    /// first.
     RunBinding {
         /// Run on the press.
         press: Option<Box<Command>>,
@@ -217,8 +225,11 @@ impl WheelNotches {
     /// One notch, in the 120ths wheels report.
     const NOTCH: f64 = 120.0;
 
-    /// Adds a turn of `steps` (120ths of a notch, positive down) at `time`
-    /// (milliseconds); returns the whole notches it completes, negative up.
+    /// Adds a turn of `steps` at `time` (milliseconds), and returns the whole
+    /// notches it completes.
+    ///
+    /// `steps` are 120ths of a notch, positive down; the notches are negative
+    /// up.
     pub(crate) fn turn(&mut self, steps: f64, time: u32) -> i32 {
         let paused = self
             .last_time
@@ -257,8 +268,9 @@ pub(crate) struct Input {
     key_chain: KeyChain,
     /// The keys down, and the modifier among them that may yet be a tap.
     modifier_tap: ModifierTap,
-    /// The command of the modifier tapped by the key event just handled,
-    /// for the caller to run once the keyboard is done with it.
+    /// The command of the modifier tapped by the key event just handled.
+    ///
+    /// The caller runs it once the keyboard is done with it.
     tapped: Option<Command>,
     /// The touch points down, and where each goes.
     pub(crate) touch: TouchRoutes,
@@ -439,8 +451,10 @@ impl Input {
         }
     }
 
-    /// Runs `command`, bound to `keycode`, again and again at `rate` per
-    /// second (the keyboard's own when `None`) while the key is held.
+    /// Runs `command`, bound to `keycode`, again and again while the key is
+    /// held.
+    ///
+    /// It runs at `rate` per second, or the keyboard's own when `None`.
     pub(crate) fn repeat_key_binding(
         &mut self,
         keycode: Keycode,
@@ -543,8 +557,9 @@ impl Input {
         }
     }
 
-    /// Records a press of `button` on `window` (or the desktop) at `now`;
-    /// returns whether it completes a double click, within `interval` of
+    /// Records a press of `button` on `window` (or the desktop) at `now`.
+    ///
+    /// It returns whether it completes a double click, within `interval` of
     /// the press before. A third quick press starts a new one.
     fn is_double_click(
         &mut self,

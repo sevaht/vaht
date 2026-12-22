@@ -32,8 +32,10 @@ impl CornerTexture {
         }
     }
 
-    /// Paints `arc` with `scale` pixels to a logical one, if it is not the
-    /// one painted already; it is drawn the size of its square.
+    /// Paints `arc` with `scale` pixels to a logical one, if it is not the one
+    /// painted already.
+    ///
+    /// It is drawn the size of its square.
     pub(crate) fn update(&mut self, arc: CornerArc, scale: f64) {
         #[expect(
             clippy::float_cmp,

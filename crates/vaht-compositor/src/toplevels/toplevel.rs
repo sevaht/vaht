@@ -68,21 +68,25 @@ pub(crate) struct Toplevel {
     /// when that changes.
     told_area: Option<Rectangle<i32, Logical>>,
     /// Where the X server last confirmed an X11 window's content is
-    /// (`ConfigureNotify`), which may lag where vaht has put it while it
-    /// moves (04 §8.2).
+    /// (`ConfigureNotify`).
+    ///
+    /// It may lag where vaht has put it while it moves (04 §8.2).
     confirmed_origin: Option<Point<i32, Logical>>,
     /// What shows of a Wayland window's surface tree, for the geometry and
     /// extent it was last worked out for.
     visible: std::cell::RefCell<Option<VisibleParts>>,
-    /// Where the window it took the place of was, if it took one's: it is
-    /// first placed there, not by the pointer.
+    /// Where the window it took the place of was, if it took one's.
+    ///
+    /// It is first placed there, not by the pointer.
     placement_hint: Option<Point<i32, Logical>>,
     /// Whether its X11 urgency hint was set when last read.
     was_urgent: bool,
 }
 
-/// The part of a Wayland window's surface tree that shows: its window
-/// geometry, as a shape, if anything it draws lies outside it.
+/// The part of a Wayland window's surface tree that shows.
+///
+/// It is its window geometry, as a shape, if anything it draws lies outside
+/// it.
 #[derive(Debug)]
 struct VisibleParts {
     /// The window geometry the shape was made for.
@@ -147,8 +151,9 @@ impl Toplevel {
         self.x11().and(self.confirmed_origin).unwrap_or(placed)
     }
 
-    /// Has the window first placed where `point` is (the middle of the
-    /// window it takes the place of), if there is one.
+    /// Has the window first placed where `point` is, if there is one.
+    ///
+    /// `point` is the middle of the window it takes the place of.
     pub(crate) const fn place_near(&mut self, point: Option<Point<i32, Logical>>) {
         self.placement_hint = point;
     }
@@ -447,8 +452,9 @@ impl Toplevel {
         }
     }
 
-    /// Tells a Wayland window, and its popups, to draw at `output`'s scale
-    /// (the output it is mostly on); an X11 window draws at 1.
+    /// Tells a Wayland window, and its popups, to draw at `output`'s scale.
+    ///
+    /// That is the output it is mostly on; an X11 window draws at 1.
     pub(crate) fn tell_output_scale(&self, output: &Output) {
         if let Some(xdg) = self.xdg() {
             crate::protocols::tell_output_scale(xdg.wl_surface(), output);

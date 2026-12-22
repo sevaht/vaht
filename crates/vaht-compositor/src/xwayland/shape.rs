@@ -66,8 +66,10 @@ impl WindowShape {
         })
     }
 
-    /// The shape of the one rectangle `visible`, relative to the window: a
-    /// window's own geometry, outside which what it draws does not show.
+    /// The shape of the one rectangle `visible`, relative to the window.
+    ///
+    /// It is a window's own geometry, outside which what it draws does not
+    /// show.
     pub(crate) fn within(visible: Rectangle<i32, Logical>) -> Self {
         Self {
             rectangles: vec![visible],
@@ -177,9 +179,10 @@ impl ShapeTracker {
         self.shapes.get(&window)
     }
 
-    /// Reads what the X server sent, and reads again the shape of each
-    /// window whose shape changed; returns whether any did. `size_of`
-    /// gives a window's size.
+    /// Reads what the X server sent, and reads again the shape of each window
+    /// whose shape changed.
+    ///
+    /// It returns whether any did. `size_of` gives a window's size.
     pub(crate) fn follow_changes(
         &mut self,
         size_of: impl Fn(u32) -> Option<Size<i32, Logical>>,

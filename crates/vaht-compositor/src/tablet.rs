@@ -29,8 +29,9 @@ use crate::scene::PointerTarget;
 /// The tablets of the seat.
 type Tablets = TabletSeat<Compositor>;
 
-/// Handles `event` if it is a tablet's: within `area`, the backend's when
-/// it gives one, else every output; returns whether it was.
+/// Handles `event` if it is a tablet's, and returns whether it was.
+///
+/// It is within `area`, the backend's when it gives one, else every output.
 pub(crate) fn handle<B: InputBackend>(
     compositor: &mut Compositor,
     event: &InputEvent<B>,
@@ -153,8 +154,9 @@ fn on_proximity<B: InputBackend>(
     tool.frame(compositor, event.time());
 }
 
-/// Follows the stylus's tip pressed on the tablet or lifted: on a client,
-/// it is the client's; elsewhere, the pointer's left button.
+/// Follows the stylus's tip pressed on the tablet or lifted.
+///
+/// On a client, it is the client's; elsewhere, the pointer's left button.
 fn on_tip<B: InputBackend>(
     compositor: &mut Compositor,
     tablets: &Tablets,

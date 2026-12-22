@@ -80,8 +80,9 @@ impl SceneItem {
     }
 }
 
-/// What one output or window shows, topmost first, and how its colors and
-/// place are to be turned into the target's.
+/// What one output or window shows, topmost first.
+///
+/// It also says how its colors and place are to be turned into the target's.
 #[derive(Debug)]
 pub(crate) struct Picture {
     /// The parts, topmost first, as damage tracking expects.

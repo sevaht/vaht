@@ -95,8 +95,11 @@ pub(crate) struct Settings {
     /// How menus search, and which icons they show.
     pub(crate) menus: MenuSettings,
     /// The interface settings of outputs, workspaces, and outputs on
-    /// workspaces, each only those that differ from the settings' own:
-    /// `[interface.outputs.HDMI-A-1.taskbar]`, `[interface.workspaces.2.blur]`,
+    /// workspaces.
+    ///
+    /// Each has only those that differ from the settings' own:
+    /// `[interface.outputs.HDMI-A-1.taskbar]`,
+    /// `[interface.workspaces.2.blur]`,
     /// `[interface.outputs.HDMI-A-1.workspaces.2.windows.frame]`.
     pub(crate) interface: ScopedInterfaces,
     /// How pointing devices behave.
@@ -211,8 +214,10 @@ pub(crate) enum FocusModel {
     /// A window takes focus when clicked (Fluxbox's `ClickFocus`).
     #[default]
     Click,
-    /// A window takes focus when the pointer enters it, and keeps it while
-    /// the pointer is on the desktop (Fluxbox's `MouseFocus`).
+    /// A window takes focus when the pointer enters it.
+    ///
+    /// It keeps it while the pointer is on the desktop (Fluxbox's
+    /// `MouseFocus`).
     Sloppy,
     /// As sloppy, but a window takes focus only when the pointer moves into it from elsewhere.
     ///
@@ -265,8 +270,10 @@ impl PlacementSettings {
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct WindowSettings {
-    /// How close, in pixels, a moved window's edge must come to an
-    /// output's or another window's edge to snap to it; 0 for never.
+    /// How close, in pixels, a moved window's edge must come to snap to an
+    /// edge.
+    ///
+    /// It snaps to an output's or another window's edge; 0 is never.
     pub(crate) edge_snap_distance: u16,
     /// The longest time between the presses of a double click.
     double_click_milliseconds: u64,
@@ -342,8 +349,10 @@ pub(crate) struct SnapSettings {
     pub(crate) picker_size: u16,
     /// How many thumbnails to a row; 0 for as many as fit.
     pub(crate) picker_columns: u16,
-    /// The picker's layouts: each a list of cells, `[x, y, width,
-    /// height]` in thousandths of the usable area, as `tile` takes them.
+    /// The picker's layouts, each a list of cells.
+    ///
+    /// A cell is `[x, y, width, height]` in thousandths of the usable area, as
+    /// `tile` takes them.
     #[serde(deserialize_with = "SnapSettings::deserialize_layouts")]
     pub(crate) layouts: Vec<Vec<TileCell>>,
 }
@@ -507,8 +516,10 @@ pub(crate) struct MenuSettings {
     submenu_delay_milliseconds: u64,
     /// How typing in an open menu finds an item.
     pub(crate) search: MenuSearch,
-    /// Whether menus show icons at all: with this off, no item has one,
-    /// whatever its own or the settings below say.
+    /// Whether menus show icons at all.
+    ///
+    /// With this off, no item has one, whatever its own or the settings below
+    /// say.
     pub(crate) icons: bool,
     /// Whether lists of windows show each window's icon.
     pub(crate) window_icons: bool,
@@ -591,8 +602,10 @@ impl Default for IpcSettings {
     }
 }
 
-/// How a held key repeats: told to clients, which repeat it by their own
-/// clocks, and used for repeating key bindings.
+/// How a held key repeats.
+///
+/// It is told to clients, which repeat it by their own clocks, and used for
+/// repeating key bindings.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
 )]
@@ -803,9 +816,10 @@ pub(crate) enum ColorScheme {
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct SessionSettings {
-    /// Whether programs are told the user prefers dark or light colors
-    /// (the desktop portal's `color-scheme`); vaht's own windows follow it
-    /// unless `dialog_colors` says otherwise.
+    /// Whether programs are told the user prefers dark or light colors.
+    ///
+    /// That is the desktop portal's `color-scheme`; vaht's own windows follow
+    /// it unless `dialog_colors` says otherwise.
     pub(crate) color_scheme: ColorScheme,
     /// When the D-Bus and systemd activation environment is told of the
     /// session, so portals find it; read at start.

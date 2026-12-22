@@ -212,7 +212,9 @@ impl Compositor {
     }
 
     /// Takes the look, wallpapers and interface settings of the output profile
-    /// in use, if it carries them, in place of the settings'.
+    /// in use, if it carries them.
+    ///
+    /// They take the place of the settings'.
     ///
     /// Leaving such a profile takes them away.
     pub(crate) fn follow_profile_settings(&mut self) {
@@ -312,8 +314,10 @@ impl Compositor {
         }
     }
 
-    /// Logs each of `problems` as an error: vaht goes on with what it can
-    /// use, so these are all that says what it could not.
+    /// Logs each of `problems` as an error.
+    ///
+    /// vaht goes on with what it can use, so these are all that says what it
+    /// could not.
     pub(crate) fn log_problems(problems: &[ConfigProblem]) {
         for problem in problems {
             tracing::error!(%problem, "the configuration has a problem");

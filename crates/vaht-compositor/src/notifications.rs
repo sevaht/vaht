@@ -148,8 +148,10 @@ struct Sent {
 }
 
 impl Sent {
-    /// Returns `notification` with the number it replaces if it is to be sent now;
-    /// else keeps it until the daemon has answered.
+    /// Returns `notification` with the number it replaces if it is to be sent
+    /// now.
+    ///
+    /// Otherwise it keeps it until the daemon has answered.
     fn offer(&mut self, notification: Notification) -> Option<(Notification, u32)> {
         if self.is_waiting {
             self.next = Some(notification);
@@ -189,8 +191,10 @@ impl Notifications {
         }
     }
 
-    /// Sends `notification`, or keeps it for when the daemon has answered the last
-    /// of its kind; [`Compositor::notification_answered`] hears how it went.
+    /// Sends `notification`, or keeps it for when the daemon has answered the
+    /// last of its kind.
+    ///
+    /// [`Compositor::notification_answered`] hears how it went.
     ///
     /// # Errors
     ///
@@ -246,8 +250,10 @@ impl Notifications {
         }
     }
 
-    /// Takes the daemon's answer for `kind`, its number for the notification if it
-    /// showed it; returns the notification that waited for the answer.
+    /// Takes the daemon's answer for `kind`, and returns the notification that
+    /// waited for it.
+    ///
+    /// The answer is its number for the notification, if it showed it.
     pub(crate) fn answered(
         &mut self,
         kind: NotificationKind,

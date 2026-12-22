@@ -1,5 +1,6 @@
-//! What a command runs on: the window, and for a mouse binding the press
-//! and the grab it runs in (01 §8).
+//! What a command runs on: the window.
+//!
+//! For a mouse binding it is also the press and the grab it runs in (01 §8).
 //!
 //! Key bindings, mouse bindings, titlebar buttons and later menus and IPC
 //! all hand [`crate::Compositor::execute`] a parsed command and an

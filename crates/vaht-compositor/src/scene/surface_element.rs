@@ -54,8 +54,9 @@ pub(crate) struct SurfaceSnapshot {
     placement: Placement,
 }
 
-/// Where a surface is drawn and what of its buffer: the arithmetic that
-/// needs no buffer, so it can be tested without one.
+/// Where a surface is drawn and what of its buffer.
+///
+/// It is the arithmetic that needs no buffer, so it can be tested without one.
 #[derive(Debug, Clone)]
 struct Placement {
     /// Where its corner is, in physical pixels.
@@ -505,8 +506,10 @@ impl<Texture> SurfaceTextures<Texture> {
 }
 
 impl<Texture: Clone> SurfaceTextures<Texture> {
-    /// Returns the element that draws `snapshot`, importing its buffer if
-    /// its commit is new; none if the buffer cannot be imported.
+    /// Returns the element that draws `snapshot`, importing its buffer if its
+    /// commit is new.
+    ///
+    /// It is none if the buffer cannot be imported.
     pub(crate) fn element<R>(
         &mut self,
         renderer: &mut R,
@@ -569,7 +572,9 @@ mod tests {
     use super::*;
 
     /// A placement of a `buffer`-pixel buffer shown `shown` large (logical),
-    /// with its corner at `location`, with `damage` since its first commit.
+    /// with its corner at `location`.
+    ///
+    /// `damage` is since its first commit.
     fn placement(
         buffer: (i32, i32),
         shown: (i32, i32),

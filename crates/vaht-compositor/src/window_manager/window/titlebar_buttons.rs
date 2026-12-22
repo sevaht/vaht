@@ -42,9 +42,10 @@ impl TitlebarButtons {
         self.left.contains(&button) || self.right.contains(&button)
     }
 
-    /// Returns the first arrangement whose order the buttons follow: each
-    /// side's buttons are on that side of it, in its order. None for buttons
-    /// put in an order of the user's own.
+    /// Returns the first arrangement whose order the buttons follow.
+    ///
+    /// Each side's buttons are on that side of it, in its order. None for
+    /// buttons put in an order of the user's own.
     pub(crate) fn arrangement(&self) -> Option<TitlebarArrangement> {
         TitlebarArrangement::ALL.into_iter().find(|arrangement| {
             let (left, right) = arrangement.sides();
@@ -68,7 +69,9 @@ impl TitlebarButtons {
     }
 
     /// Returns the buttons with `button` shown as well, where the current
-    /// arrangement puts it; the order of the others is not touched.
+    /// arrangement puts it.
+    ///
+    /// The order of the others is not touched.
     pub(crate) fn with(&self, button: TitlebarButton) -> Self {
         if self.shows(button) {
             return self.clone();

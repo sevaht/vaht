@@ -1,5 +1,6 @@
-//! The client's side of a window, as the window manager sees it: what the
-//! client last committed, and what vaht asks of it.
+//! The client's side of a window, as the window manager sees it.
+//!
+//! It is what the client last committed, and what vaht asks of it.
 //!
 //! These are plain values. The compositor builds a [`CommittedState`] from
 //! the protocol on every commit and carries out each [`RequestedState`] and
@@ -35,19 +36,25 @@ pub(crate) struct CommittedState {
     /// and screen readers; empty when it said none.
     pub(crate) tag_description: String,
     /// A second name for finding the application's icon: an X11 window's
-    /// instance name (the class is `Firefox`, the instance `Navigator`);
-    /// empty when there is none.
+    /// instance name.
+    ///
+    /// The class is `Firefox`, the instance `Navigator`; it is empty when
+    /// there is none.
     pub(crate) app_id_alternate: String,
     /// The icon the client chose for the window (xdg-toplevel-icon), if
     /// it chose one.
     pub(crate) icon: Option<ClientIcon>,
-    /// The content area within the client's surface: its size, and where
-    /// it starts past any shadow the client draws around it.
+    /// The content area within the client's surface.
+    ///
+    /// It has its size, and where it starts past any shadow the client draws
+    /// around it.
     pub(crate) geometry: Rectangle<i32, Logical>,
     /// The content sizes the client accepts.
     pub(crate) size_limits: SizeLimits,
-    /// Whether the client draws its own frame and asks for none (an X11
-    /// window's Motif hints say no decorations), as Fluxbox honors.
+    /// Whether the client draws its own frame and asks for none, as Fluxbox
+    /// honors.
+    ///
+    /// An X11 window's Motif hints say no decorations.
     pub(crate) is_self_decorated: bool,
     /// Whether the commit follows the client's answer to the last it was asked.
     ///

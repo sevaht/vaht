@@ -1,5 +1,7 @@
-//! What is changed in place: the configuration's files with these on top is
-//! what runs, until they are written or dropped.
+//! What is changed in place.
+//!
+//! The configuration's files with these on top is what runs, until they are
+//! written or dropped.
 
 use std::path::Path;
 

@@ -237,7 +237,9 @@ pub(crate) struct MenuGeometry {
 
 impl MenuGeometry {
     /// Returns where the parts of a menu showing `content` in a panel of
-    /// `size` go, its outline's top-left corner at `origin`.
+    /// `size` go.
+    ///
+    /// Its outline's top-left corner is at `origin`.
     pub(crate) fn at(
         origin: Point<i32, Logical>,
         size: vaht_ui::Size,
@@ -295,8 +297,10 @@ impl MenuGeometry {
         }
     }
 
-    /// Returns where the corner square of `corner` is: as wide as its
-    /// radius, in that corner of the menu; empty for a square corner.
+    /// Returns where the corner square of `corner` is.
+    ///
+    /// It is as wide as its radius, in that corner of the menu; empty for a
+    /// square corner.
     pub(crate) fn corner_square(&self, corner: Corner) -> Rectangle<i32, Logical> {
         Outline::corner_square(self.outer, corner, self.corners)
     }

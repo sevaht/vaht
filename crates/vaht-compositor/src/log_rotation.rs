@@ -44,8 +44,9 @@ impl LogRotation {
     }
 
     /// Returns the limits `[logging]` in the configuration directory
-    /// `config_directory` sets, or the defaults if it sets none or is not
-    /// valid.
+    /// `config_directory` sets.
+    ///
+    /// They are the defaults if it sets none or is not valid.
     ///
     /// It is read before vaht logs anything, so the log file opens with them;
     /// what is wrong with the file is reported when the configuration is

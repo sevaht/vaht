@@ -1,6 +1,8 @@
-//! Input methods (`zwp_input_method_v2`) and the text fields they type
-//! into (`zwp_text_input_v3`): fcitx5 or ibus composing text, such as
-//! Chinese or Japanese, for the focused window.
+//! Input methods (`zwp_input_method_v2`) and the text fields they type into
+//! (`zwp_text_input_v3`).
+//!
+//! fcitx5 or ibus composes text, such as Chinese or Japanese, for the focused
+//! window.
 //!
 //! Smithay routes text between the two and follows keyboard focus; vaht
 //! shows the input method's candidate popup over the window being typed

@@ -33,8 +33,10 @@ enum Carry {
 
 impl Carry {
     /// Returns the connector of the output showing the most of `area` among
-    /// those `before`, and what becomes of its places among those `after`;
-    /// none while no output is named.
+    /// those `before`.
+    ///
+    /// It also says what becomes of its places among those `after`; none while
+    /// no output is named.
     fn of(before: &OutputAreas, after: &OutputAreas, area: Area) -> Option<(String, Self)> {
         let (name, from) = before.named_for(area)?;
         let carry = match after.by_name(name) {

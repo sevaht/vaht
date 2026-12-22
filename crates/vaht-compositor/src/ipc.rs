@@ -80,7 +80,9 @@ pub(crate) struct IpcServer {
     /// The number the next connection gets.
     next_number: u64,
     /// Connections that ended during the last dispatch, to be dropped after
-    /// it: a source is never dropped from inside its own callback.
+    /// it.
+    ///
+    /// A source is never dropped from inside its own callback.
     ended: Vec<u64>,
 }
 
@@ -157,8 +159,9 @@ impl IpcServer {
             .collect()
     }
 
-    /// Sends `event` to each client subscribed to it whose last copy
-    /// differs; a client that can take no more is dropped.
+    /// Sends `event` to each client subscribed to it whose last copy differs.
+    ///
+    /// A client that can take no more is dropped.
     pub(crate) fn publish(&mut self, event: &Event) {
         self.publish_where(event, |_| true);
     }

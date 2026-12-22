@@ -30,8 +30,10 @@ pub(crate) enum VerticalEdge {
     Bottom,
 }
 
-/// The edges a resize moves: one horizontal and one vertical choice, so
-/// moving both left and right at once cannot be expressed.
+/// The edges a resize moves.
+///
+/// It is one horizontal and one vertical choice, so moving both left and right
+/// at once cannot be expressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ResizeEdges {
     /// Which side of the width moves.

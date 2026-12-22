@@ -39,7 +39,10 @@ use crate::window_manager::{
 };
 
 /// The windows `next-window` and `previous-window` go through, and in what
-/// order: `{ action = "next-window", windows = <matcher>, order = "opening" }`.
+/// order.
+///
+/// An example is `{ action = "next-window", windows = <matcher>, order =
+/// "opening" }`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct WindowCycle {
     /// Which windows.
@@ -51,8 +54,9 @@ pub(crate) struct WindowCycle {
 /// The order a window cycle goes in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum CycleOrder {
-    /// The order windows last had focus in, most recent first; a cycle
-    /// keeps its order until the keys held for it are let go.
+    /// The order windows last had focus in, most recent first.
+    ///
+    /// A cycle keeps its order until the keys held for it are let go.
     #[default]
     Focus,
     /// The order windows opened in, as the taskbar lists them (Fluxbox's
@@ -82,8 +86,10 @@ pub(crate) enum Command {
     Run(Action),
     /// Several commands, in order (Fluxbox's `MacroCmd`).
     Sequence(Vec<Command>),
-    /// A command run on a key press and again while the key is held
-    /// (Fluxbox's `Repeat`); anywhere else it runs once.
+    /// A command run on a key press and again while the key is held (Fluxbox's
+    /// `Repeat`).
+    ///
+    /// Anywhere else it runs once.
     Repeat {
         /// What is repeated.
         command: Box<Command>,

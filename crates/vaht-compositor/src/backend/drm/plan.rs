@@ -27,8 +27,10 @@ pub(crate) struct ConnectorMode {
 pub(crate) enum ModeFit {
     /// No mode was asked for: the output's preferred one.
     Preferred,
-    /// The size and refresh rate asked for (the refresh rate within half a
-    /// hertz), or the size asked for at its fastest refresh rate.
+    /// The size and refresh rate asked for, or the size asked for at its
+    /// fastest refresh rate.
+    ///
+    /// The refresh rate must be within half a hertz.
     Exact,
     /// The size asked for, at the refresh rate nearest the one asked for.
     NearestRefresh,
@@ -46,7 +48,9 @@ pub(crate) enum FrameState {
     /// A frame should be drawn as soon as vaht gets to it.
     Due,
     /// A frame is on its way to the output, which shows it at its next
-    /// vertical blank; `is_again_due` says another was asked for since.
+    /// vertical blank.
+    ///
+    /// `is_again_due` says another was asked for since.
     Queued {
         /// Whether a frame was asked for while this one was on its way.
         is_again_due: bool,
@@ -101,8 +105,10 @@ impl Rescan {
         }
     }
 
-    /// Notes that the rescan that ran is done; returns whether to start
-    /// another, which is so if one was asked for meanwhile.
+    /// Notes that the rescan that ran is done, and returns whether to start
+    /// another.
+    ///
+    /// That is so if one was asked for meanwhile.
     pub(super) fn finish(&mut self) -> bool {
         match self {
             Self::Again => {
@@ -131,7 +137,9 @@ pub(crate) struct GpuQuirks {
 }
 
 /// Picks the mode of `modes` that `wanted` asks for, or the preferred one
-/// without it; none if the connector offers no mode at all.
+/// without it.
+///
+/// It is none if the connector offers no mode at all.
 pub(crate) fn choose_mode(
     modes: &[ConnectorMode],
     wanted: Option<OutputMode>,
@@ -217,8 +225,9 @@ impl FrameState {
         matches!(self, Self::Due)
     }
 
-    /// Notes that a frame was drawn: `is_queued` if it went to the output,
-    /// else it changed nothing and vaht waits a refresh interval.
+    /// Notes that a frame was drawn: `is_queued` if it went to the output.
+    ///
+    /// Otherwise it changed nothing and vaht waits a refresh interval.
     pub(crate) const fn drawn(&mut self, is_queued: bool) {
         *self = if is_queued {
             Self::Queued {
@@ -231,8 +240,9 @@ impl FrameState {
         };
     }
 
-    /// Notes that the frame on its way was shown (a vertical blank), or the
-    /// wait after one that changed nothing is over.
+    /// Notes that the frame on its way was shown (a vertical blank).
+    ///
+    /// It also notes when the wait after a frame that changed nothing is over.
     ///
     /// Returns whether a frame is due again.
     pub(crate) const fn finished(&mut self) -> bool {

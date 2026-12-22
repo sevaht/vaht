@@ -1,6 +1,7 @@
-//! Drawing an element in its output's colors: a surface's HDR pixels on
-//! an SDR output, or anything sRGB on an output in HDR
-//! ([`crate::color::Conversion`]).
+//! Drawing an element in its output's colors.
+//!
+//! It is a surface's HDR pixels on an SDR output, or anything sRGB on an
+//! output in HDR ([`crate::color::Conversion`]).
 //!
 //! A [`ColorElement`] wraps every element an output draws. Most need no
 //! conversion (sRGB on an SDR output) and draw as they are, kept on a
@@ -208,9 +209,10 @@ impl ColorRenderer for PixmanRenderer {
     fn stop_converting(_frame: &mut Self::Frame<'_, '_>) {}
 }
 
-/// Returns `solid` with its color converted as `conversion` says, at
-/// `scale`: solid colors are drawn without a texture, so the shader
-/// cannot convert them.
+/// Returns `solid` with its color converted as `conversion` says, at `scale`.
+///
+/// Solid colors are drawn without a texture, so the shader cannot convert
+/// them.
 pub(crate) fn convert_solid(
     solid: &SolidColorRenderElement,
     conversion: &Conversion,

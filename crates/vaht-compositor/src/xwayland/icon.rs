@@ -39,8 +39,10 @@ pub(crate) struct IconTracker {
 }
 
 impl IconTracker {
-    /// The widest and tallest icon read, in pixels: larger ones are
-    /// skipped (a property that big is more likely broken than an icon).
+    /// The widest and tallest icon read, in pixels.
+    ///
+    /// Larger ones are skipped (a property that big is more likely broken than
+    /// an icon).
     const MAX_SIDE: u32 = 1024;
 
     /// Connects to Xwayland on `display` (such as `:1`) for icons.
@@ -181,8 +183,10 @@ impl IconTracker {
     /// The `WM_HINTS` flag that says `icon_mask` is set.
     const ICON_MASK_HINT: u32 = 1 << 5;
 
-    /// Returns the icon in the `WM_HINTS` of the X window `window`: the
-    /// bitmap (or picture) it names, shaped by its mask if it has one.
+    /// Returns the icon in the `WM_HINTS` of the X window `window`.
+    ///
+    /// It is the bitmap (or picture) it names, shaped by its mask if it has
+    /// one.
     fn hinted_icon(&self, window: u32) -> Option<vaht_ui::Icon> {
         let reply = self
             .connection
@@ -259,8 +263,10 @@ struct Bitmap {
     bits_per_pixel: u32,
     /// Every row is padded to a multiple of this many bits.
     row_padding: u32,
-    /// For a bitmap, whether the first pixel of a byte is its high bit; for
-    /// a picture, whether a pixel's bytes are most significant first.
+    /// For a bitmap, whether the first pixel of a byte is its high bit.
+    ///
+    /// For a picture, it is whether a pixel's bytes are most significant
+    /// first.
     is_most_significant_first: bool,
     /// The rows.
     data: Vec<u8>,
@@ -420,8 +426,10 @@ mod tests {
         assert!(decode(&[5000, 1, 0]).is_none(), "truncated and too wide");
     }
 
-    /// A `width` × `height` bitmap whose rows are `rows` (a `#` is a set
-    /// bit), packed as the X server sends them: 32-bit padded rows.
+    /// A `width` × `height` bitmap whose rows are `rows`, a `#` being a set
+    /// bit.
+    ///
+    /// It is packed as the X server sends them: 32-bit padded rows.
     fn bitmap(rows: &[&str], is_most_significant_first: bool) -> Bitmap {
         let width = u32::try_from(rows[0].len()).expect("small");
         let mut data = Vec::new();
@@ -451,8 +459,9 @@ mod tests {
         }
     }
 
-    /// Returns the red, green, blue and alpha of `icon`'s pixel at (`x`, `y`),
-    /// with `icon` the size of a 4 by 2 bitmap (unscaled).
+    /// Returns the red, green, blue and alpha of `icon`'s pixel at (`x`, `y`).
+    ///
+    /// `icon` is the size of a 4 by 2 bitmap (unscaled).
     fn at(icon: &vaht_ui::Icon, x: u32, y: u32) -> [u8; 4] {
         let color = icon.pixels().pixel(x, y).expect("inside").demultiply();
         [color.red(), color.green(), color.blue(), color.alpha()]

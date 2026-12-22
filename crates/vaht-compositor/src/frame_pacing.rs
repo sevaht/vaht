@@ -29,14 +29,17 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
 
-/// Returns whether a refresh of `refreshed` releases a surface `shown_on`
-/// shows best: the same output, or none (the surface is hidden).
+/// Returns whether a refresh of `refreshed` releases a surface that `shown_on`
+/// shows best.
+///
+/// That is the same output, or none (the surface is hidden).
 pub(crate) fn is_released_by<T: PartialEq>(shown_on: Option<&T>, refreshed: &T) -> bool {
     shown_on.is_none_or(|shown_on| shown_on == refreshed)
 }
 
-/// Returns how long from `now` to wake for a frame due to show at `deadline`,
-/// on an output refreshing every `interval`.
+/// Returns how long from `now` to wake for a frame due to show at `deadline`.
+///
+/// The output refreshes every `interval`.
 ///
 /// It wakes a refresh before the deadline, so the frame is drawn in time.
 pub(crate) fn wake_in(deadline: Duration, now: Duration, interval: Duration) -> Duration {
@@ -77,9 +80,12 @@ impl FramePacing {
         }
     }
 
-    /// Wakes vaht to draw a frame due at `deadline` (monotonic time) on an
-    /// output refreshing every `interval`, if one is; forgets any earlier
-    /// wake. Never called from the wake's own callback.
+    /// Wakes vaht to draw a frame due at `deadline` on an output refreshing
+    /// every `interval`, if one is.
+    ///
+    /// The deadline is monotonic time. It forgets any earlier wake, and is
+    /// never called from the wake's own callback. Never called from the wake's
+    /// own callback.
     pub(crate) fn wake_for(
         &mut self,
         deadline: Option<Duration>,

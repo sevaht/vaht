@@ -183,8 +183,9 @@ impl Workspaces {
         Workspace(self.count() - 1)
     }
 
-    /// Removes the last workspace, unless it is the only one, and returns
-    /// it; the workspace before it is shown if it was.
+    /// Removes the last workspace and returns it, unless it is the only one.
+    ///
+    /// The workspace before it is shown if it was.
     pub(crate) fn remove_last(&mut self) -> Option<Workspace> {
         if self.count() == 1 {
             return None;

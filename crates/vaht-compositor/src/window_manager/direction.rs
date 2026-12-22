@@ -11,8 +11,9 @@ use smithay::utils::{Logical, Rectangle};
 
 use super::Direction;
 
-/// Returns the key of the nearest of `candidates` (each a key and its
-/// area) in `direction` from `from`; none if none lies that way.
+/// Returns the key of the nearest of `candidates` in `direction` from `from`.
+///
+/// Each candidate is a key and its area; none if none lies that way.
 pub(crate) fn nearest_in<Key: Copy>(
     from: Rectangle<i32, Logical>,
     direction: Direction,

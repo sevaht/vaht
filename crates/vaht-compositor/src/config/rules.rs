@@ -201,9 +201,10 @@ impl RuleAlpha {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum FocusStealing {
-    /// Whenever it asks, even without a token from the focused program
-    /// (Fluxbox's `[FocusProtection] {Gain}`): Steam, whose tray menu
-    /// cannot pass one.
+    /// Whenever it asks, even without a token from the focused program.
+    ///
+    /// Fluxbox's `[FocusProtection] {Gain}`; Steam needs it, since its tray
+    /// menu cannot pass one.
     Allow,
     /// Never by its own asking, even with a token (`{Deny}`).
     Deny,
@@ -214,8 +215,10 @@ pub(crate) enum FocusStealing {
 
 impl FocusStealing {
     /// Returns whether a window under this policy comes forward when its
-    /// program asks, `is_asked_for` saying whether the token is from the
-    /// focused program, recently.
+    /// program asks.
+    ///
+    /// `is_asked_for` says whether the token is from the focused program,
+    /// recently.
     pub(crate) const fn honors(self, is_asked_for: bool) -> bool {
         match self {
             Self::Allow => true,
@@ -390,8 +393,9 @@ impl<'de> serde::Deserialize<'de> for RulePlacement {
     }
 }
 
-/// Where a rule puts a window's frame: at an anchor of the usable area,
-/// moved in from it by an offset.
+/// Where a rule puts a window's frame.
+///
+/// It is at an anchor of the usable area, moved in from it by an offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Position {

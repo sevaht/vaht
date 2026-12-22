@@ -116,8 +116,10 @@ impl LiveOutput {
     }
 }
 
-/// What a profile is to say of its outputs: the entries of its `outputs`,
-/// and its candidates for primary if they change.
+/// What a profile is to say of its outputs.
+///
+/// That is the entries of its `outputs`, and its candidates for primary if
+/// they change.
 #[derive(Debug, Clone)]
 pub(crate) struct GivenLayout {
     /// The entries, one per line.
@@ -127,8 +129,9 @@ pub(crate) struct GivenLayout {
     pub(crate) primary: Option<Array>,
 }
 
-/// The parts of a profile a given layout is written over: its entries and
-/// its candidates for primary, as written now.
+/// The parts of a profile a given layout is written over.
+///
+/// They are its entries and its candidates for primary, as written now.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct WrittenLayout<'profile> {
     /// The entries of its `outputs`.

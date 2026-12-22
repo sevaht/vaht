@@ -112,8 +112,10 @@ pub struct EventSource<State: 'static> {
     handle: LoopHandle<'static, State>,
     /// Identifies the registration to remove.
     token: RegistrationToken,
-    /// What the source is, and where in vaht it was registered: told when
-    /// it is removed (see [`removal`]) and when it holds the loop up.
+    /// What the source is, and where in vaht it was registered.
+    ///
+    /// It is told when it is removed (see [`removal`]) and when it holds the
+    /// loop up.
     name: &'static str,
     /// Where in vaht the source was registered.
     origin: &'static Location<'static>,
@@ -241,8 +243,10 @@ pub struct Timer<State: 'static> {
     _source: EventSource<State>,
     /// Set once the timer has fired; calloop has removed it by then.
     fired: Rc<Cell<bool>>,
-    /// Set when the timer is dropped, so that its callback, called once
-    /// more if its event was already waiting, does nothing.
+    /// Set when the timer is dropped.
+    ///
+    /// Its callback, called once more if its event was already waiting, then
+    /// does nothing.
     is_canceled: Rc<Cell<bool>>,
 }
 
@@ -320,8 +324,9 @@ impl<State: 'static> GpuWait<State> {
     /// How long a point without a fence to wait on is left between looks.
     const LOOK_EVERY: Duration = Duration::from_millis(1);
 
-    /// Calls `then` once the GPU has reached `point`, unless dropped first;
-    /// the next turn of the loop, if it already has.
+    /// Calls `then` once the GPU has reached `point`, unless dropped first.
+    ///
+    /// If it already has, `then` is called on the next turn of the loop.
     ///
     /// # Errors
     ///
@@ -542,8 +547,9 @@ impl<Source: calloop::EventSource> calloop::EventSource for NoticingEnd<Source> 
     }
 }
 
-/// A stream polled on the event loop, each item handed to a callback, until
-/// the stream ends or this is dropped.
+/// A stream polled on the event loop, each item handed to a callback.
+///
+/// It runs until the stream ends or this is dropped.
 #[derive(Debug)]
 pub struct StreamSource<State: 'static> {
     /// The executor polling the stream, registered with the loop.
@@ -648,8 +654,9 @@ mod tests {
         }
     }
 
-    /// Returns a point that is reached when the returned function is
-    /// called, and whether it has a descriptor to be waited for by.
+    /// Returns a point that is reached when the returned function is called.
+    ///
+    /// It also returns whether it has a descriptor to be waited for by.
     fn point(is_exportable: bool) -> (SyncPoint, impl FnOnce()) {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         let fence = Arc::new(TestFence {

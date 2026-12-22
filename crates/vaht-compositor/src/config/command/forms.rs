@@ -47,8 +47,9 @@ impl PartialEq for Toggle {
 
 impl Eq for Toggle {}
 
-/// A command run a while later, put off again if it runs again first
-/// (`{ delay_milliseconds = 300, do = cmd }`).
+/// A command run a while later, put off again if it runs again first.
+///
+/// An example is `{ delay_milliseconds = 300, do = cmd }`.
 #[derive(Debug, Clone)]
 pub(crate) struct Delay {
     /// How long it waits.
@@ -112,8 +113,10 @@ impl Condition {
         }
     }
 
-    /// Reads a condition: `{ all = [..] }`, `{ any = [..] }`,
-    /// `{ not = .. }`, or a window matcher.
+    /// Reads a condition.
+    ///
+    /// It is `{ all = [..] }`, `{ any = [..] }`, `{ not = .. }`, or a window
+    /// matcher.
     pub(crate) fn from_value(value: &toml::Value) -> Result<Self, String> {
         let table = value
             .as_table()

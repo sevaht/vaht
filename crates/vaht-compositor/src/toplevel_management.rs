@@ -1,6 +1,8 @@
 //! The windows as taskbars and window switchers outside vaht see and work
-//! them (`zwlr_foreign_toplevel_manager_v1`): waybar's taskbar, rofi's
-//! window list, and the like.
+//! them.
+//!
+//! It is `zwlr_foreign_toplevel_manager_v1`: waybar's taskbar, rofi's window
+//! list, and the like.
 //!
 //! Each program binding the manager gets a handle for each window, told
 //! its title, program, state (maximized, minimized, activated,
@@ -45,8 +47,9 @@ pub(crate) struct ToplevelStates {
 }
 
 impl ToplevelStates {
-    /// Returns the states as the protocol's array carries them: each one
-    /// that holds, as a 32-bit number in native byte order.
+    /// Returns the states as the protocol's array carries them.
+    ///
+    /// Each one that holds is a 32-bit number in native byte order.
     fn as_array(self) -> Vec<u8> {
         use zwlr_foreign_toplevel_handle_v1::State;
         [
@@ -93,8 +96,10 @@ pub(crate) enum FactChange<Place> {
 }
 
 impl<Place: Clone + PartialEq> WindowFacts<Place> {
-    /// Returns what to tell programs that knew `known` (nothing, for a
-    /// window new to them) for them to know these facts.
+    /// Returns what to tell programs that knew `known` for them to know these
+    /// facts.
+    ///
+    /// `known` is nothing for a window new to them.
     pub(crate) fn changes(&self, known: Option<&Self>) -> Vec<FactChange<Place>> {
         let mut changes = Vec::new();
         if known.is_none_or(|known| known.title != self.title) {

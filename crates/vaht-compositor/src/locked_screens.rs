@@ -123,8 +123,9 @@ impl Compositor {
         }
     }
 
-    /// Follows the session unlocking: the screens wake, and the outputs are
-    /// set up again if an output came or went while locked.
+    /// Follows the session unlocking: the screens wake.
+    ///
+    /// The outputs are set up again if an output came or went while locked.
     pub(crate) fn end_locked_screens(&mut self) {
         self.locked_screens.timer = None;
         self.locked_screens.swallowed.clear();
@@ -134,8 +135,10 @@ impl Compositor {
         self.set_up_held_outputs();
     }
 
-    /// Returns whether, while the session is locked, outputs coming and
-    /// going are held: left as they are until the first input or unlock.
+    /// Returns whether outputs coming and going are held while the session is
+    /// locked.
+    ///
+    /// They are left as they are until the first input or unlock.
     pub(crate) fn is_layout_held(&self) -> bool {
         self.session_lock.is_locked() && self.config.settings.lock.hold_outputs
     }

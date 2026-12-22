@@ -25,8 +25,9 @@ pub(crate) struct ChordRecording {
 }
 
 impl Compositor {
-    /// Takes the next chord pressed for IPC connection `connection`, which
-    /// is answered at once, with none, if the session is locked.
+    /// Takes the next chord pressed for IPC connection `connection`.
+    ///
+    /// It is answered at once, with none, if the session is locked.
     pub(crate) fn start_chord_recording(&mut self, connection: u64) -> Answer {
         if self.session_lock.is_locked() {
             return Answer::Now(Reply::Chord { name: None });
@@ -52,8 +53,10 @@ impl Compositor {
         IpcServer::answer_later(self, recording.connection, &Reply::Chord { name });
     }
 
-    /// Follows the recording waiting: it ends once the keyboard's focus
-    /// moves on or the session locks, and is forgotten if its program goes.
+    /// Follows the recording waiting.
+    ///
+    /// It ends once the keyboard's focus moves on or the session locks, and is
+    /// forgotten if its program goes.
     pub(crate) fn follow_chord_recording(&mut self) {
         let Some(recording) = &self.chord_recording else {
             return;

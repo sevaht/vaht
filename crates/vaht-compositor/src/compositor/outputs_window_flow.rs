@@ -1,5 +1,7 @@
-//! What the Output settings window asks: arrangements and profiles to try, kept or
-//! gone back from, and changes to the profiles written.
+//! What the Output settings window asks.
+//!
+//! That is arrangements and profiles to try, kept or gone back from, and
+//! changes to the profiles written.
 
 use std::time::Duration;
 
@@ -251,7 +253,9 @@ impl Compositor {
     }
 
     /// Returns the wallpapers the settings say, without those of the profile
-    /// in use: the file with the changes made in place.
+    /// in use.
+    ///
+    /// It is the file with the changes made in place.
     pub(crate) fn general_wallpaper(&self) -> Wallpapers {
         if !self.config_state.changes.settings.lays_wallpaper() {
             return self.config.settings.wallpaper.clone();
@@ -265,8 +269,9 @@ impl Compositor {
             })
     }
 
-    /// Returns the look the settings say, without that of the profile in
-    /// use: the file with the changes made in place.
+    /// Returns the look the settings say, without that of the profile in use.
+    ///
+    /// It is the file with the changes made in place.
     pub(crate) fn general_look(&self) -> Look {
         if !self.config_state.changes.settings.lays_look() {
             return self.config.settings.whole_look();
@@ -288,15 +293,18 @@ impl Compositor {
         self.interface_of(SettingOverrides::apply_to)
     }
 
-    /// Returns the interface settings the settings say, without those of
-    /// the profile in use: the file with the changes made in place.
+    /// Returns the interface settings the settings say, without those of the
+    /// profile in use.
+    ///
+    /// It is the file with the changes made in place.
     pub(crate) fn general_interface(&self) -> InterfaceSettings {
         self.interface_of(SettingOverrides::apply_changes_to)
     }
 
     /// Returns the interface settings of `settings.toml` once `lay` has laid
-    /// the changes over it; none, said in the log, when the file cannot be
-    /// read.
+    /// the changes over it.
+    ///
+    /// It is none, said in the log, when the file cannot be read.
     fn interface_of(
         &self,
         lay: impl FnOnce(&SettingOverrides, &mut toml::Table) -> Result<(), String>,
@@ -336,8 +344,9 @@ impl Compositor {
         Some(table)
     }
 
-    /// Writes the outputs as they are now as the output profile `name`,
-    /// keeping what else a profile of that name says.
+    /// Writes the outputs as they are now as the output profile `name`.
+    ///
+    /// It keeps what else a profile of that name says.
     ///
     /// # Errors
     ///

@@ -67,9 +67,10 @@ fn states_asked_at_map(surface: &X11Surface) -> Vec<ClientRequest> {
 }
 
 impl Compositor {
-    /// Turns Xwayland off with vaht running: the X11 windows go, as do
-    /// their programs' connections, and programs started from now on find
-    /// no `DISPLAY`.
+    /// Turns Xwayland off with vaht running.
+    ///
+    /// The X11 windows go, as do their programs' connections, and programs
+    /// started from now on find no `DISPLAY`.
     pub(crate) fn stop_xwayland(&mut self) {
         if self.xwayland.is_none() {
             return;
@@ -479,8 +480,10 @@ impl Compositor {
         }
     }
 
-    /// Starts `drag` on the X11 window `surface`, as its program asks (its
-    /// own title bar dragged), while a button pressed on it is held.
+    /// Starts `drag` on the X11 window `surface`, as its program asks.
+    ///
+    /// The program's own title bar is dragged while a button pressed on it is
+    /// held.
     pub(crate) fn start_x11_drag(&mut self, surface: &X11Surface, drag: WindowDrag) {
         let x_window = surface.window_id();
         tracing::debug!(x_window, ?drag, "an X11 window asks to be dragged");

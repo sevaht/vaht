@@ -82,8 +82,10 @@ impl Answers {
 
 impl InputEmulationSettings {
     /// Returns whether `program` may emulate input, after the user's
-    /// `answers`: the deny list first, then the allow list, then an
-    /// answer, then the default.
+    /// `answers`.
+    ///
+    /// The deny list comes first, then the allow list, then an answer, then
+    /// the default.
     pub(crate) fn admit(&self, program: &str, answers: &Answers) -> Admission {
         let is_named = |list: &[String]| list.iter().any(|named| named == program);
         if is_named(&self.deny) {
@@ -100,8 +102,11 @@ impl InputEmulationSettings {
     }
 }
 
-/// Returns whether `command_line` (a process's, as `/proc/<pid>/cmdline` has
-/// it: arguments ending in NUL) is vaht's Xwayland on `display` (such as `:1`).
+/// Returns whether `command_line` is vaht's Xwayland on `display` (such as
+/// `:1`).
+///
+/// It is a process's, as `/proc/<pid>/cmdline` has it: arguments ending in
+/// NUL.
 ///
 /// The program `Xwayland`, given the display first.
 pub(crate) fn is_xwayland(command_line: &[u8], display: &str) -> bool {

@@ -1,5 +1,6 @@
-//! `zwlr_screencopy_manager_v1`: screen capture as older tools ask for it
-//! (wf-recorder, OBS's wlrobs, grim before 1.5), beside
+//! `zwlr_screencopy_manager_v1`: screen capture as older tools ask for it.
+//!
+//! wf-recorder, OBS's wlrobs and grim before 1.5 use it, beside
 //! `ext-image-copy-capture`, which newer ones use.
 //!
 //! A frame offers a shared-memory format and, for a whole output on the
@@ -44,8 +45,9 @@ pub(crate) struct Screencopies {
     /// Each frame, with the client's buffer to copy into and whether it is
     /// told what changed (`copy_with_damage`).
     waiting: Vec<(ZwlrScreencopyFrameV1, WlBuffer, bool)>,
-    /// The last picture taken of each output (by name), and how many changes
-    /// had happened to what shows when it was.
+    /// The last picture taken of each output (by name).
+    ///
+    /// It also says how many changes had happened to what shows when it was.
     last: HashMap<String, KeptImage>,
 }
 
@@ -334,8 +336,10 @@ impl Compositor {
         }
     }
 
-    /// Tells `frame`'s client its image, of `size`, is ready (with the
-    /// damage, if `reports_damage`), or that it failed, as `drawn` says.
+    /// Tells `frame`'s client its image, of `size`, is ready, or that it
+    /// failed, as `drawn` says.
+    ///
+    /// The damage is included if `reports_damage`.
     fn report_copy(
         frame: &ZwlrScreencopyFrameV1,
         size: Size<i32, Physical>,
@@ -375,8 +379,10 @@ enum Picture {
     Coming {
         /// Its pixels.
         pending: PendingCapture,
-        /// The output's name and the changes the scene had had, to keep
-        /// the picture by, unless the pointer is in it.
+        /// The output's name and the changes the scene had had, to keep the
+        /// picture by.
+        ///
+        /// It is none if the pointer is in the picture.
         keep_as: Option<(String, u64)>,
     },
 }

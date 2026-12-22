@@ -90,8 +90,10 @@ impl MenuKey {
     }
 }
 
-/// The menus open now, the first opened by an action and each further one
-/// a submenu of the item highlighted in the one before.
+/// The menus open now.
+///
+/// The first was opened by an action and each further one is a submenu of the
+/// item highlighted in the one before.
 #[derive(Debug, Default)]
 pub(crate) struct MenuStack {
     /// The open menus, first to last.
@@ -198,8 +200,10 @@ struct OpenMenu {
 }
 
 impl OpenMenu {
-    /// Returns a menu of `content`, `size` large with its corner at
-    /// `origin` on `output`, painted in `style`, the style of menus there.
+    /// Returns a menu of `content`, `size` large with its corner at `origin`
+    /// on `output`.
+    ///
+    /// It is painted in `style`, the style of menus there.
     fn new(
         content: MenuContent,
         size: vaht_ui::Size,
@@ -235,8 +239,10 @@ impl MenuStack {
         self.menus.iter().any(|menu| menu.geometry.covers(point))
     }
 
-    /// Opens `model`, closing any menu open, its top-left corner at `at`
-    /// unless that would put it off `output`, as `style` styles menus there.
+    /// Opens `model`, closing any menu open, as `style` styles menus on
+    /// `output`.
+    ///
+    /// Its top-left corner is at `at` unless that would put it off `output`.
     pub(crate) fn open(
         &mut self,
         model: MenuModel,
@@ -314,8 +320,10 @@ impl MenuStack {
         self.pressed = None;
     }
 
-    /// Highlights the item under global `point`, closes submenus the pointer
-    /// left behind, and starts the wait before a highlighted submenu opens.
+    /// Highlights the item under global `point`, and closes submenus the
+    /// pointer left behind.
+    ///
+    /// It also starts the wait before a highlighted submenu opens.
     ///
     /// Returns whether anything shown changed.
     pub(crate) fn follow_pointer(
@@ -633,8 +641,9 @@ impl MenuStack {
         }
     }
 
-    /// Takes the keyboard into the submenu that is last, if one is:
-    /// its first item that can be is highlighted, unless one already is.
+    /// Takes the keyboard into the submenu that is last, if one is.
+    ///
+    /// Its first item that can be is highlighted, unless one already is.
     fn enter_submenu(&mut self) {
         let level = self.menus.len().saturating_sub(1);
         if level == 0 {
@@ -733,8 +742,9 @@ impl MenuStack {
         self.menus.last().map(|menu| &menu.output)
     }
 
-    /// Paints every menu that changed, as `looks` styles menus on its output
-    /// and at the scale `scale_of` gives the output by name.
+    /// Paints every menu that changed, as `looks` styles menus on its output.
+    ///
+    /// It uses the scale `scale_of` gives the output by name.
     pub(crate) fn prepare(
         &mut self,
         looks: &Looks,
@@ -876,9 +886,10 @@ impl MenuStack {
         found.is_some()
     }
 
-    /// Returns the selectable item `step` (1 down, -1 up) from the
-    /// highlighted one in `content`, wrapping around; the first or last when
-    /// none is highlighted.
+    /// Returns the selectable item `step` (1 down, -1 up) from the highlighted
+    /// one in `content`.
+    ///
+    /// It wraps around; with none highlighted it is the first or last.
     fn next_selectable(content: &MenuContent, step: isize) -> Option<usize> {
         let items = &content.model().items;
         let count = items.len();

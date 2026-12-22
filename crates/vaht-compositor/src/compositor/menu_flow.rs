@@ -92,9 +92,10 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Draws the button whose click opened the menu now open pressed, and
-    /// lets go of it once no menu is open. Menus close in many places, so
-    /// this follows them all in one.
+    /// Draws the button whose click opened the open menu pressed, until no
+    /// menu is open.
+    ///
+    /// Menus close in many places, so this follows them all in one.
     pub(crate) fn follow_menu_button(&mut self) {
         if !self.menus.is_open() {
             self.menu_button = None;
@@ -349,8 +350,9 @@ impl Compositor {
         self.config.looks.style(self.look_at(point)).metrics().menu
     }
 
-    /// Returns each placed window's icon at the size a menu item shows it;
-    /// none if the settings want no icons in menus.
+    /// Returns each placed window's icon at the size a menu item shows it.
+    ///
+    /// It is none if the settings want no icons in menus.
     pub(crate) fn window_icons_for_menus(
         &mut self,
         at: Point<f64, Logical>,
@@ -468,8 +470,10 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Opens `model` as a menu with its corner at the pointer, kept on the
-    /// usable part of the output there: a question for the user.
+    /// Opens `model` as a menu with its corner at the pointer, for a question
+    /// to the user.
+    ///
+    /// It is kept on the usable part of the output there.
     pub(crate) fn open_menu_at_pointer(&mut self, model: MenuModel) {
         let at = self.pointer_location().to_i32_round();
         let output = self.menu_output_at(at.to_f64());

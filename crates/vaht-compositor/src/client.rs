@@ -39,8 +39,10 @@ pub(crate) struct ClientListener {
     _display_wakeup: EventSource<Compositor>,
 }
 
-/// The clients that are connected, so each one's requests are handled and
-/// timed on their own: the one that holds vaht up is named.
+/// The clients that are connected.
+///
+/// Each one's requests are handled and timed on their own, and the one that
+/// holds vaht up is named.
 #[derive(Debug, Default)]
 pub(crate) struct ClientRoster {
     /// The connected clients, oldest first (some may have gone since).
@@ -68,7 +70,9 @@ impl ClientRoster {
     }
 
     /// Handles what each client sent, one client at a time, and says which
-    /// took longest; clients that have gone are dropped from the roster.
+    /// took longest.
+    ///
+    /// Clients that have gone are dropped from the roster.
     ///
     /// # Errors
     ///

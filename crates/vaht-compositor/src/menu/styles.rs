@@ -90,8 +90,10 @@ impl StyleChoices {
         }
     }
 
-    /// Returns the check box giving the output `connector` a look of its
-    /// own, a copy of the one it has, or taking that away.
+    /// Returns the check box giving the output `connector` a look of its own,
+    /// or taking that away.
+    ///
+    /// The look is a copy of the one it has.
     fn own_output_item(&self, connector: &str) -> MenuItem {
         let has_own = self.scope.output.is_some();
         let change = if has_own {
@@ -106,8 +108,10 @@ impl StyleChoices {
         Self::own_item(format!("Only this output ({connector})"), change, has_own)
     }
 
-    /// Returns the check box giving workspace `number` a look of its own, for
-    /// the output if it has one, or taking that away.
+    /// Returns the check box giving workspace `number` a look of its own, or
+    /// taking that away.
+    ///
+    /// The look is for the output, if it has one.
     fn own_workspace_item(&self, number: WorkspaceNumber) -> MenuItem {
         let has_own = self.scope.workspace.is_some();
         let change = if has_own {

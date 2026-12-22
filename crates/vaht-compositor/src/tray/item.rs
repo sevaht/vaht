@@ -1,5 +1,7 @@
-//! One tray item as the tray knows it: where it is on the bus, and what it
-//! shows, read from its `org.kde.StatusNotifierItem` properties.
+//! One tray item as the tray knows it.
+//!
+//! It has where it is on the bus, and what it shows, read from its
+//! `org.kde.StatusNotifierItem` properties.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -35,8 +37,9 @@ impl ItemAddress {
         }
     }
 
-    /// Returns the item a watcher lists as `entry`: a bus name followed by
-    /// the object path, or a bus name alone.
+    /// Returns the item a watcher lists as `entry`.
+    ///
+    /// `entry` is a bus name followed by the object path, or a bus name alone.
     pub(crate) fn listed(entry: &str) -> Self {
         match entry.find('/') {
             Some(slash) => Self {

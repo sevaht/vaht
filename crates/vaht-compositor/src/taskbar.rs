@@ -61,8 +61,10 @@ pub(crate) struct UserButton {
 }
 
 impl UserButton {
-    /// Returns where a menu opened from the button starts: level with the
-    /// button's left side, against the taskbar's side away from its edge.
+    /// Returns where a menu opened from the button starts.
+    ///
+    /// It is level with the button's left side, against the taskbar's side
+    /// away from its edge.
     pub(crate) fn menu_corner(&self) -> Point<i32, Logical> {
         let against = match self.edge {
             TaskbarEdge::Top => self.bar.loc.y + self.bar.size.h,
@@ -357,9 +359,10 @@ impl Taskbar {
         false
     }
 
-    /// Returns `usable` less the taskbar's area, if it reserves its space,
-    /// on an output covering `whole`, each of its rows `row_height` pixels
-    /// tall.
+    /// Returns `usable` less the taskbar's area, if it reserves its space.
+    ///
+    /// It is on an output covering `whole`, each of its rows `row_height`
+    /// pixels tall.
     pub(crate) fn reserve(&self, usable: Area, whole: Area, row_height: u32) -> Area {
         if !self.reserves_space || self.visibility == Visibility::Off {
             return usable;
@@ -401,9 +404,11 @@ impl Taskbar {
         &self.output
     }
 
-    /// Returns the window of the `number`th entry, from 1 at the left, of
-    /// its window list, showing `window_manager`'s windows, on an output
-    /// covering `whole`.
+    /// Returns the window of the `number`th entry of its window list, from 1
+    /// at the left.
+    ///
+    /// The list shows `window_manager`'s windows, on an output covering
+    /// `whole`.
     pub(crate) fn entry(
         &self,
         window_manager: &WindowManager,
@@ -415,8 +420,9 @@ impl Taskbar {
             .map(|window| window.id())
     }
 
-    /// Returns the global point at the middle of the tray item `key`, or of
-    /// the taskbar until it is laid out.
+    /// Returns the global point at the middle of the tray item `key`.
+    ///
+    /// It is the middle of the taskbar until it is laid out.
     pub(crate) fn tray_item_middle(&self, key: TrayItemKey) -> Point<f64, Logical> {
         let local = self.panel.area_of(TaskbarHit::TrayItem(key)).map_or_else(
             || {
@@ -597,7 +603,9 @@ impl Taskbar {
     }
 
     /// Draws `button`, if it is one of this taskbar's, pressed until another
-    /// (or none) is given; returns whether that changed what is drawn.
+    /// (or none) is given.
+    ///
+    /// It returns whether that changed what is drawn.
     pub(crate) fn hold_button(&mut self, button: Option<&UserButton>) -> bool {
         let hit = button
             .filter(|button| button.bar == self.area && button.edge == self.edge)
@@ -636,8 +644,10 @@ impl Taskbar {
         self.texture.item(self.area.loc, scale, self.opacity)
     }
 
-    /// Returns when a clock's text next changes after `now`: at the next
-    /// whole second if it `shows_seconds`, else at the next whole minute.
+    /// Returns when a clock's text next changes after `now`.
+    ///
+    /// It is the next whole second if it `shows_seconds`, else the next whole
+    /// minute.
     pub(crate) fn next_clock_change(now: &ZonedDateTime, shows_seconds: bool) -> Timestamp {
         let unit = if shows_seconds {
             Unit::Second
@@ -717,8 +727,9 @@ impl TaskbarContent {
     const TRAY_END_MARGIN: u32 = 1;
 
     /// Returns what the taskbar of `widgets` shows of `view`, and of
-    /// `tray_items`, its icons from `icons`' store, sized for a taskbar of
-    /// its height.
+    /// `tray_items`.
+    ///
+    /// Its icons are from `icons`' store, sized for a taskbar of its height.
     fn of(
         view: &TaskbarView<'_>,
         own: Option<Area>,
@@ -855,8 +866,9 @@ impl TaskbarContent {
         }
     }
 
-    /// Returns the widget of the button of the user's own called `name`: its
-    /// icon, its label, or both; an icon alone in a square.
+    /// Returns the widget of the button of the user's own called `name`.
+    ///
+    /// It has its icon, its label, or both; an icon alone is in a square.
     fn user_button(&self, name: &ButtonName) -> Widget<TaskbarHit> {
         let (index, face) = self
             .buttons
@@ -885,8 +897,9 @@ impl TaskbarContent {
             .with_button(hit)
     }
 
-    /// Returns how many entries go on each of the taskbar's rows: the
-    /// rows fill in order, all but the last full.
+    /// Returns how many entries go on each of the taskbar's rows.
+    ///
+    /// The rows fill in order, all but the last full.
     fn per_row(&self, count: usize) -> usize {
         let rows = usize::try_from(self.rows.max(1)).unwrap_or(1);
         count.div_ceil(rows).max(1)
@@ -958,8 +971,9 @@ impl TaskbarContent {
     }
 
     /// Returns the tray: a slot per item, drawn on the taskbar's own
-    /// background, as wide as its items need, wrapped across the taskbar's
-    /// rows.
+    /// background.
+    ///
+    /// It is as wide as its items need, wrapped across the taskbar's rows.
     fn tray_widget(&self) -> Widget<TaskbarHit> {
         if self.tray.is_empty() {
             return Widget::fill(StyleElement::Taskbar).with_size(SizePolicy::Fixed(0));
@@ -1244,8 +1258,9 @@ mod tests {
         assert!(Taskbar::new(&settings, "OUT", true).is_none());
     }
 
-    /// A taskbar's content, `rows` rows of 20 pixels, with a tray of
-    /// `items` items and a window list of `windows` windows.
+    /// A taskbar's content, `rows` rows of 20 pixels.
+    ///
+    /// It has a tray of `items` items and a window list of `windows` windows.
     fn content(rows: u32, items: u64, windows: u64) -> TaskbarContent {
         TaskbarContent {
             widgets: vec![TaskbarWidget::WindowList, TaskbarWidget::Tray],

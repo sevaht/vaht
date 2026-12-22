@@ -120,8 +120,9 @@ pub(crate) trait SceneRenderer:
 
 impl<R: Renderer + ImportAll + ImportMem + BlurRenderer + ColorRenderer> SceneRenderer for R {}
 
-/// One drawable part of a frame, moved from global coordinates to where
-/// it is on one output, in that output's colors.
+/// One drawable part of a frame, in that output's colors.
+///
+/// It is moved from global coordinates to where it is on one output.
 pub(crate) type OutputElement<R> = ColorElement<RelocateRenderElement<SceneElement<R>>>;
 
 /// Where renderers get what an output or a window shows, as owned data:
@@ -131,8 +132,10 @@ pub(crate) trait PictureSource {
     /// corner, in `target`'s colors.
     fn output_picture(&self, output: &Output, target: ImageDescription) -> Picture;
 
-    /// Returns what window `id` draws itself, at `scale`, as `part` says,
-    /// in sRGB, with the corner of what is shown at the origin.
+    /// Returns what window `id` draws itself, at `scale`, as `part` says, in
+    /// sRGB.
+    ///
+    /// The corner of what is shown is at the origin.
     fn window_picture(&self, id: WindowId, part: WindowPart, scale: Scale<f64>) -> Picture;
 }
 
@@ -234,8 +237,10 @@ impl PointerTarget {
         }
     }
 
-    /// Returns the window a binding run here acts on: the window under the
-    /// pointer, or the one whose taskbar entry it is on.
+    /// Returns the window a binding run here acts on.
+    ///
+    /// It is the window under the pointer, or the one whose taskbar entry it
+    /// is on.
     pub(crate) const fn binding_window(&self) -> Option<WindowId> {
         match self {
             Self::Taskbar(Some(hit)) => hit.window(),
@@ -247,8 +252,9 @@ impl PointerTarget {
         }
     }
 
-    /// Returns the client surface under the pointer and its origin, if the
-    /// pointer is over one rather than over a frame.
+    /// Returns the client surface under the pointer and its origin.
+    ///
+    /// It is none if the pointer is over a frame rather than a surface.
     pub(crate) fn client_surface(&self) -> Option<(WlSurface, Point<f64, Logical>)> {
         match self {
             Self::Window(WindowTarget::Surface {
@@ -264,8 +270,10 @@ impl PointerTarget {
     }
 }
 
-/// What the outputs show: their layer surfaces, and the windows shown,
-/// with their frames, in global coordinates; each output draws its part.
+/// What the outputs show, in global coordinates.
+///
+/// That is their layer surfaces, and the windows shown, with their frames;
+/// each output draws its part.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Scene<'state> {
     /// Which windows are shown, and where.
@@ -276,8 +284,10 @@ pub(crate) struct Scene<'state> {
     drawn: Drawn<'state>,
     /// The outputs' layer surfaces.
     layers: LayerMaps<'state>,
-    /// The pointer and where it is, when vaht draws it (on outputs no
-    /// host draws it on, and in screenshots that ask for it).
+    /// The pointer and where it is, when vaht draws it.
+    ///
+    /// It is drawn on outputs no host draws it on, and in screenshots that ask
+    /// for it.
     pointer: Option<(&'state Cursor, Point<f64, Logical>)>,
     /// A window the pointer passes through: one dragged along with a drag
     /// and drop, which is no drop target itself.
@@ -297,8 +307,10 @@ pub(crate) struct SurfaceDmabufFeedback {
     pub(crate) feedback: DmabufFeedback,
 }
 
-/// What vaht draws itself: the windows' frames, the taskbar, the menus and
-/// a resize's outline over the windows, and the wallpaper beneath them.
+/// What vaht draws itself.
+///
+/// That is the windows' frames, the taskbar, the menus and a resize's outline
+/// over the windows, and the wallpaper beneath them.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Drawn<'state> {
     /// The windows' frames, as the renderer takes them.
@@ -332,8 +344,9 @@ pub(crate) struct Drawn<'state> {
 
 impl<'state> Scene<'state> {
     /// Creates the scene of the windows `window_manager` shows, drawn from
-    /// their `toplevels`, with what vaht has `drawn` itself, between the
-    /// outputs' `layers`.
+    /// their `toplevels`.
+    ///
+    /// It has what vaht has `drawn` itself, between the outputs' `layers`.
     pub(crate) const fn new(
         window_manager: &'state WindowManager,
         toplevels: &'state Toplevels,
@@ -420,7 +433,9 @@ impl<'state> Scene<'state> {
     }
 
     /// Takes the presentation feedback of the client surfaces `output` shows
-    /// best, after a frame was drawn on it with the elements `states`.
+    /// best.
+    ///
+    /// It is taken after a frame was drawn on it with the elements `states`.
     ///
     /// The backend sends it when the frame shows. A surface on two outputs is
     /// told of the one showing most of it.
@@ -573,8 +588,10 @@ impl<'state> Scene<'state> {
     }
 
     /// Returns `items` moved by `offset` and drawn in `target`'s colors at
-    /// `scale`: each surface's from what it said its pixels mean,
-    /// everything else from sRGB.
+    /// `scale`.
+    ///
+    /// Each surface's is from what it said its pixels mean, everything else
+    /// from sRGB.
     fn picture(
         &self,
         items: Vec<SceneItem>,
@@ -591,7 +608,9 @@ impl<'state> Scene<'state> {
     }
 
     /// Returns what the surfaces shown said their pixels mean, by their
-    /// elements' ids: only those that said something other than sRGB.
+    /// elements' ids.
+    ///
+    /// Only those that said something other than sRGB are in it.
     fn surface_descriptions(&self) -> HashMap<Id, ImageDescription> {
         let mut described = HashMap::new();
         let mut gather = |root: &WlSurface| {
@@ -716,9 +735,10 @@ impl<'state> Scene<'state> {
         items
     }
 
-    /// Appends the items of the windows shown, topmost first: those in
-    /// the above-dock layer, over the taskbar, when `is_above_dock`, else
-    /// the rest.
+    /// Appends the items of the windows shown, topmost first.
+    ///
+    /// With `is_above_dock` it is those in the above-dock layer, over the
+    /// taskbar, else the rest.
     fn push_windows(&self, items: &mut Vec<SceneItem>, scale: Scale<f64>, is_above_dock: bool) {
         let windows = self
             .windows()
@@ -771,8 +791,10 @@ impl<'state> Scene<'state> {
         }
     }
 
-    /// Returns `surfaces` as items, clipped to `shape` (relative to the
-    /// window, whose corner is at `corner`) if the window is shaped.
+    /// Returns `surfaces` as items, clipped to `shape` if the window is
+    /// shaped.
+    ///
+    /// `shape` is relative to the window, whose corner is at `corner`.
     fn clipped(
         surfaces: Vec<SurfaceSnapshot>,
         shape: Option<&WindowShape>,
@@ -807,8 +829,9 @@ impl<'state> Scene<'state> {
             .is_some_and(|window| window.placement().is_fullscreen())
     }
 
-    /// Returns the layers above the windows on the output covering
-    /// `whole`: the overlay and top layers, or only the overlay above a
+    /// Returns the layers above the windows on the output covering `whole`.
+    ///
+    /// They are the overlay and top layers, or only the overlay above a
     /// fullscreen window.
     fn layers_above_windows(&self, whole: Rectangle<i32, Logical>) -> &'static [Layer] {
         if self.is_fullscreen_on_top_of(whole) {
@@ -839,9 +862,10 @@ impl<'state> Scene<'state> {
         })
     }
 
-    /// Returns the topmost shown window's client surface or frame at
-    /// `point`, among those in the above-dock layer when `is_above_dock`,
-    /// else among the rest.
+    /// Returns the topmost shown window's client surface or frame at `point`.
+    ///
+    /// It is among those in the above-dock layer when `is_above_dock`, else
+    /// among the rest.
     fn window_at(&self, point: Point<f64, Logical>, is_above_dock: bool) -> Option<WindowTarget> {
         let windows = self.windows().filter(|(window, _)| {
             self.window_manager.is_above_dock(window.id()) == is_above_dock

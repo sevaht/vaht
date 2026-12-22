@@ -178,10 +178,12 @@ pub(crate) struct ProtocolStates {
     /// rung, and a window's tag. Held only to keep the globals alive.
     _window_hints: (XdgSystemBellState, XdgToplevelTagManager),
     /// `zwp_relative_pointer_manager_v1`, `zwp_pointer_constraints_v1`,
-    /// `wp_pointer_warp_v1` and `zwp_pointer_gestures_v1`: games reading
-    /// the mouse's motion, locking or confining the pointer and moving it,
-    /// and touchpad gestures; and `zwp_tablet_manager_v2`, drawing tablets.
-    /// Held only to keep the globals.
+    /// `wp_pointer_warp_v1` and `zwp_pointer_gestures_v1`.
+    ///
+    /// They serve games reading the mouse's motion, locking or confining the
+    /// pointer and moving it, and touchpad gestures; and
+    /// `zwp_tablet_manager_v2`, drawing tablets. Held only to keep the
+    /// globals.
     _pointer_extensions: (
         RelativePointerManagerState,
         PointerConstraintsState,
@@ -215,8 +217,10 @@ pub(crate) struct ProtocolStates {
     /// `org_kde_kwin_server_decoration_manager`: vaht draws every frame,
     /// for programs that ask KDE's way.
     pub(crate) kde_decoration: KdeDecorationState,
-    /// The surfaces that asked KDE's way for the server's frame: their
-    /// windows get vaht's, though they never make an xdg-decoration object.
+    /// The surfaces that asked KDE's way for the server's frame.
+    ///
+    /// Their windows get vaht's, though they never make an xdg-decoration
+    /// object.
     pub(crate) kde_decorated: Vec<WlSurface>,
     /// `xdg_wm_dialog_v1`: which windows are modal dialogs.
     _xdg_dialog: XdgDialogState,
@@ -244,8 +248,10 @@ pub(crate) struct ProtocolStates {
     _toplevel_icon: XdgToplevelIconManager,
 }
 
-/// The globals through which programs give input: virtual pointers and
-/// keyboards, and input methods with the text fields they type into.
+/// The globals through which programs give input.
+///
+/// They are virtual pointers and keyboards, and input methods with the text
+/// fields they type into.
 type InputFromPrograms = (
     VirtualPointerManagerState,
     VirtualKeyboardManagerState,
@@ -254,9 +260,10 @@ type InputFromPrograms = (
 );
 
 impl ProtocolStates {
-    /// Creates the globals through which programs give input on `display`;
-    /// sandboxed programs may not inject input, nor be an input method,
-    /// which reads every key.
+    /// Creates the globals through which programs give input on `display`.
+    ///
+    /// Sandboxed programs may not inject input, nor be an input method, which
+    /// reads every key.
     fn input_from_programs(display: &DisplayHandle) -> InputFromPrograms {
         (
             VirtualPointerManagerState::new::<Compositor, _>(display, ClientState::is_unrestricted),
@@ -269,8 +276,10 @@ impl ProtocolStates {
         )
     }
 
-    /// The icon sizes windows are asked to draw, in pixels: around the
-    /// taskbar's (18 by default) and larger, which read well scaled down.
+    /// The icon sizes windows are asked to draw, in pixels.
+    ///
+    /// They are around the taskbar's (18 by default) and larger, which read
+    /// well scaled down.
     const TOPLEVEL_ICON_SIZES: [i32; 4] = [16, 24, 32, 48];
 
     /// Creates the globals of the surface extensions Smithay applies

@@ -161,8 +161,10 @@ impl Compositor {
         self.complete_frame(pass, (started, prepared, backend_took));
     }
 
-    /// Follows a frame the backend drew: tells clients, the outputs' and
-    /// the session lock's followers, and does what is due after a frame.
+    /// Follows a frame the backend drew.
+    ///
+    /// It tells clients, the outputs' and the session lock's followers, and
+    /// does what is due after a frame.
     pub(crate) fn complete_frame(
         &mut self,
         pass: RenderPass,
@@ -332,8 +334,9 @@ impl Compositor {
         }
     }
 
-    /// Runs `then` once capture `pending` is ready to be taken: once the
-    /// GPU has drawn it, or the render thread says it is.
+    /// Runs `then` once capture `pending` is ready to be taken.
+    ///
+    /// That is once the GPU has drawn it, or the render thread says it is.
     pub(crate) fn when_capture_done(
         &mut self,
         name: &'static str,
@@ -418,8 +421,10 @@ impl Compositor {
         self.typesetter.set_scale(self.outputs.scale_over(pointer));
     }
 
-    /// Tells what `scene` shows on the outputs in `drawn` (those drawn in this
-    /// pass) that they may draw their next frame.
+    /// Tells what `scene` shows on the outputs in `drawn` that they may draw
+    /// their next frame.
+    ///
+    /// `drawn` are those drawn in this pass.
     ///
     /// Every shown window is told for the outputs it is on. A program told on
     /// every pass, whatever its output, would draw as fast as vaht passes

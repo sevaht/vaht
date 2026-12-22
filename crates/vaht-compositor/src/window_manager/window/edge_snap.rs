@@ -53,8 +53,10 @@ impl EdgeSnap {
         ))
     }
 
-    /// Returns how far a span from `start`, `length` long, moves so that one of
-    /// its ends meets the nearest of `lines` within the distance.
+    /// Returns how far a span from `start`, `length` long, moves to meet the
+    /// nearest of `lines`.
+    ///
+    /// One of its ends meets it, within the distance.
     ///
     /// 0 if none is near.
     fn shift(&self, start: i32, length: i32, lines: impl Iterator<Item = i32>) -> i32 {

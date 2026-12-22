@@ -190,9 +190,11 @@ impl TabletSeatHandler for Compositor {
     }
 }
 
-/// Games, virtual machines and remote desktops ask for every key, Super's
-/// chords included, while they have the keyboard. vaht grants it at once;
-/// the terminal switch keys stay vaht's, so the user is never shut in.
+/// Games, virtual machines and remote desktops ask for every key while they
+/// have the keyboard.
+///
+/// That includes Super's chords. vaht grants it at once; the terminal switch
+/// keys stay vaht's, so the user is never shut in.
 impl KeyboardShortcutsInhibitHandler for Compositor {
     fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {
         &mut self.protocols.keyboard_shortcuts_inhibit

@@ -54,14 +54,17 @@ pub(crate) struct TaskbarSettings {
     /// Whether every output has a taskbar, not only `output`.
     #[schemars(extend("x-vaht-group" = "Taskbar"))]
     pub(crate) on_every_output: bool,
-    /// The name of the output it shows on, such as `HDMI-A-1`; the
-    /// primary output without one, or while that output is not there.
-    /// With `on_every_output`, this is the main taskbar, the one with the
-    /// tray.
+    /// The name of the output it shows on, such as `HDMI-A-1`.
+    ///
+    /// Without one, or while that output is not there, it is the primary
+    /// output. With `on_every_output`, this is the main taskbar, the one with
+    /// the tray.
     #[schemars(extend("x-vaht-group" = "Taskbar"))]
     pub(crate) output: Option<String>,
-    /// Whose windows a taskbar lists: every output's, or only those on the
-    /// taskbar's own output (for a taskbar on every output).
+    /// Whose windows a taskbar lists: every output's, or only those on its own
+    /// output.
+    ///
+    /// The second is for a taskbar on every output.
     #[schemars(title = "Windows listed", extend("x-vaht-group" = "Taskbar"))]
     pub(crate) windows: WindowListScope,
     /// The output edge it runs along.
@@ -86,8 +89,9 @@ pub(crate) struct TaskbarSettings {
     /// What it shows, left to right.
     #[schemars(extend("x-vaht-group" = "Contents"))]
     pub(crate) widgets: Vec<TaskbarWidget>,
-    /// Buttons of your own, each named in `widgets` as `button:<name>`, and
-    /// vaht's own `root-menu`, which a table of that name replaces.
+    /// Buttons of your own, each named in `widgets` as `button:<name>`.
+    ///
+    /// vaht's own `root-menu` is one too, which a table of that name replaces.
     #[schemars(extend("x-vaht-group" = "Contents"))]
     #[serde(deserialize_with = "TaskbarButton::deserialize_with_root_menu")]
     pub(crate) buttons: BTreeMap<String, TaskbarButton>,
@@ -262,7 +266,9 @@ pub(crate) struct TraySettings {
     /// Items last, in this order.
     pub(crate) pin_right: Vec<String>,
     /// How long after a click on an item its program may bring its windows
-    /// forward without a token from the focused program.
+    /// forward.
+    ///
+    /// It needs no token from the focused program in that time.
     ///
     /// The item's own menu often cannot pass one. 0 for never.
     pub(crate) activation_grace_milliseconds: u64,
@@ -383,7 +389,9 @@ impl TaskbarWidget {
     ];
 
     /// Returns where the widget comes among the others in the order they are
-    /// listed in, the one they are usually in.
+    /// usually in.
+    ///
+    /// That is the order they are listed in.
     ///
     /// A button of the user's own first, where a menu button usually is.
     fn rank(&self) -> usize {
@@ -394,7 +402,9 @@ impl TaskbarWidget {
     }
 
     /// Returns `widgets` with this one as well, before the first that usually
-    /// comes after it; the order of the others is not touched.
+    /// comes after it.
+    ///
+    /// The order of the others is not touched.
     pub(crate) fn added_to(&self, widgets: &[Self]) -> Vec<Self> {
         let mut added = widgets.to_vec();
         if !added.contains(self) {
@@ -648,7 +658,9 @@ impl RowLimit {
     }
 
     /// Returns how many rows `windows` windows need, when the limit is a
-    /// number of windows in a row; none when it is a width.
+    /// number of windows in a row.
+    ///
+    /// It is none when it is a width.
     pub(crate) fn rows_for(self, windows: usize) -> Option<u32> {
         match self {
             Self::Windows(most) => {

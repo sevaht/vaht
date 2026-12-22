@@ -1,5 +1,6 @@
-//! The changes made to the bindings in place and not yet written: what a
-//! Bindings window edits, until it saves or reverts.
+//! The changes made to the bindings in place and not yet written.
+//!
+//! A Bindings window edits them until it saves or reverts.
 
 use std::path::Path;
 

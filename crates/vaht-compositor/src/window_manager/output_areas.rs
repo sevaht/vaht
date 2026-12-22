@@ -67,8 +67,10 @@ impl OutputAreas {
             .copied()
     }
 
-    /// Returns the connector of the output showing the most of `area`, or
-    /// the primary output's if none shows any; none while no name is known.
+    /// Returns the connector of the output showing the most of `area`.
+    ///
+    /// It is the primary output's if none shows any; none while no name is
+    /// known.
     pub(crate) fn name_for(&self, area: Area) -> Option<&str> {
         let output = self.for_area(area);
         self.iter()
@@ -112,8 +114,10 @@ impl OutputAreas {
             .map_or(self.primary, |(output, _)| *output)
     }
 
-    /// Returns the output nearest `area`, the primary one on a tie: the one
-    /// with the least gap between it and `area`, none when they touch.
+    /// Returns the output nearest `area`, the primary one on a tie.
+    ///
+    /// It is the one with the least gap between it and `area`, none when they
+    /// touch.
     pub(crate) fn nearest_to(&self, area: Area) -> OutputArea {
         /// The gap between the spans `start` to `start + length` and `other`
         /// to `other + other_length`, none when they overlap.
@@ -158,9 +162,10 @@ impl OutputAreas {
         Self::within(area, self.nearest_to(area).usable)
     }
 
-    /// Returns where `area`'s corner goes to lie inside `room`: where it is
-    /// if it does, else the nearest place, against the start of `room` when
-    /// `area` is larger.
+    /// Returns where `area`'s corner goes to lie inside `room`.
+    ///
+    /// It stays where it is if it does, else goes to the nearest place,
+    /// against the start of `room` when `area` is larger.
     pub(crate) fn within(area: Area, room: Area) -> Point<i32, Logical> {
         let along = |start: i32, length: i32, room_start: i32, room_length: i32| {
             start.clamp(
@@ -175,8 +180,10 @@ impl OutputAreas {
     }
 
     /// Returns the connector and areas of the output showing the most of
-    /// `area`, or the primary output's if none shows any; none while no
-    /// names are known.
+    /// `area`.
+    ///
+    /// It is the primary output's if none shows any; none while no names are
+    /// known.
     pub(crate) fn named_for(&self, area: Area) -> Option<(&str, OutputArea)> {
         self.name_for(area).map(|name| (name, self.for_area(area)))
     }
@@ -188,12 +195,13 @@ impl OutputAreas {
         heads
     }
 
-    /// Returns the output beside `from` that `direction` points to: the
-    /// nearest one that way sharing some of its height; none if `direction`
-    /// is not sideways. With none that way it wraps round to the other end,
-    /// as Windows does (right of the rightmost output is the leftmost): the
-    /// one furthest the other way. The same output, with no other, is no
-    /// wrap.
+    /// Returns the output beside `from` that `direction` points to.
+    ///
+    /// It is the nearest one that way sharing some of its height; none if
+    /// `direction` is not sideways. With none that way it wraps round to the
+    /// other end, as Windows does (right of the rightmost output is the
+    /// leftmost): the one furthest the other way. The same output, with no
+    /// other, is no wrap.
     pub(crate) fn beside(&self, from: OutputArea, direction: Direction) -> Option<OutputArea> {
         let is_right = match direction {
             Direction::Right => true,
@@ -281,8 +289,10 @@ impl OutputAreas {
     }
 }
 
-/// The outputs' areas on each workspace, which a style for a workspace may
-/// make differ: its taskbar's height, its frames' sizes.
+/// The outputs' areas on each workspace.
+///
+/// A style for a workspace may make them differ: its taskbar's height, its
+/// frames' sizes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WorkspaceAreas {
     /// On a workspace without areas of its own.
@@ -348,8 +358,9 @@ mod tests {
         OutputAreas::new(output(0, (800, 600)), vec![output(800, (640, 480))])
     }
 
-    /// Three outputs in a row, 800 wide each, the middle one taller, and a
-    /// fourth far below that shares no height with them.
+    /// Three outputs in a row, 800 wide each, the middle one taller.
+    ///
+    /// A fourth, far below, shares no height with them.
     fn row() -> (OutputAreas, [OutputArea; 4]) {
         let at = |x, y, height| {
             let whole = Rectangle::new((x, y).into(), (800, height).into());

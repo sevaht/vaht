@@ -28,8 +28,10 @@ pub(crate) struct FrameTextures {
 }
 
 impl FrameTextures {
-    /// Brings every window's buffers up to date with its frame, colored by
-    /// its style among `looks`, and forgets the buffers of windows that are gone.
+    /// Brings every window's buffers up to date with its frame, colored by its
+    /// style among `looks`.
+    ///
+    /// It forgets the buffers of windows that are gone.
     pub(crate) fn update(
         &mut self,
         window_manager: &WindowManager,

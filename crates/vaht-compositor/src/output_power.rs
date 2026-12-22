@@ -1,6 +1,8 @@
 //! Turning outputs off and on without changing the layout
-//! (`zwlr_output_power_manager_v1`), as `wlopm` and swayidle's
-//! `output * power off` do; fluxland did this through wlroots.
+//! (`zwlr_output_power_manager_v1`).
+//!
+//! `wlopm` and swayidle's `output * power off` do it; fluxland did this
+//! through wlroots.
 //!
 //! An output turned off keeps its place and its windows; the screen
 //! sleeps (on the DRM backend) until it is turned on again or the user

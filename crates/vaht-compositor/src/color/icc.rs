@@ -134,8 +134,9 @@ fn colorant(profile: &[u8], name: [u8; 4]) -> Option<[f64; 3]> {
 enum Curve {
     /// A table of evenly spaced points; none is the identity.
     Table(Vec<f64>),
-    /// A parametric curve, by its function type and parameters
-    /// (`g, a, b, c, d, e, f`, as many as the type has).
+    /// A parametric curve, by its function type and parameters.
+    ///
+    /// They are `g, a, b, c, d, e, f`, as many as the type has.
     Parametric(u16, [f64; 7]),
 }
 

@@ -19,8 +19,9 @@ const RETRY_DELAYS: [Duration; 4] = [
     Duration::from_millis(250),
 ];
 
-/// How many failures in a row make vaht take the GPU back: about two
-/// seconds of trying, past a reset's usual length.
+/// How many failures in a row make vaht take the GPU back.
+///
+/// It is about two seconds of trying, past a reset's usual length.
 const FAILURES_BEFORE_RECOVERY: u32 = 12;
 
 /// What to do about a failed frame.

@@ -11,9 +11,11 @@ use super::{
 use crate::config::{Config, FocusStealing, RuleFrame, RuleOutput, RuleSettings};
 
 impl WindowManager {
-    /// Gives the window `id` its first place, by `config`'s placement
-    /// settings and rules, among the windows already shown, on the output
-    /// the `pointer` is on.
+    /// Gives the window `id` its first place, by `config`'s placement settings
+    /// and rules.
+    ///
+    /// It goes among the windows already shown, on the output the `pointer` is
+    /// on.
     pub(crate) fn place_new_window(
         &mut self,
         id: WindowId,
@@ -281,8 +283,9 @@ impl WindowManager {
         }
     }
 
-    /// Places `window` at the edge of its output towards `direction`, as
-    /// `placement` says on the output that way, if there is one.
+    /// Places `window` at the edge of its output towards `direction`.
+    ///
+    /// It is as `placement` says on the output that way, if there is one.
     ///
     /// The area it returns to when floating again goes along, as far into the
     /// new output as it was into the old.

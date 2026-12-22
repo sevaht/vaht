@@ -28,8 +28,10 @@ pub(crate) const TOOLKIT_DEFAULTS: [(&str, &str); 3] = [
 
 use crate::config::{Settings, XResources};
 
-/// The settings that start and stop the parts of a session, so a change of
-/// them while vaht runs is noticed ([`crate::Compositor`] acts on it).
+/// The settings that start and stop the parts of a session.
+///
+/// A change of them while vaht runs is noticed ([`crate::Compositor`] acts on
+/// it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LiveSessionSettings {
     /// Whether Xwayland runs.
@@ -129,9 +131,10 @@ pub(crate) fn update_command(is_clearing: bool, is_set: impl Fn(&str) -> bool) -
     words.join(" ")
 }
 
-/// Returns the command that empties `DISPLAY` in the activation
-/// environment: Xwayland was turned off, so services started from now on
-/// must not look for it.
+/// Returns the command that empties `DISPLAY` in the activation environment.
+///
+/// Xwayland was turned off, so services started from now on must not look for
+/// it.
 pub(crate) const fn forget_display_command() -> &'static str {
     "dbus-update-activation-environment --systemd DISPLAY="
 }

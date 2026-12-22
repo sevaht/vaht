@@ -125,8 +125,9 @@ pub(super) struct DeviceFrames {
     pub(super) drawn: Vec<DrawnOutput>,
 }
 
-/// What a GPU device needs from the rest of the backend to change its
-/// outputs: where globals go, and a renderer for the device.
+/// What a GPU device needs from the rest of the backend to change its outputs.
+///
+/// That is where globals go, and a renderer for the device.
 pub(super) struct DeviceContext<'context, 'renderer> {
     /// Where the outputs' globals are advertised.
     pub(super) display: &'context DisplayHandle,
@@ -556,8 +557,10 @@ impl GpuDevice {
         });
     }
 
-    /// Returns whether the connector `handle` says its output is not for
-    /// the desktop (a VR headset, leased to the program that drives it).
+    /// Returns whether the connector `handle` says its output is not for the
+    /// desktop.
+    ///
+    /// A VR headset is one, leased to the program that drives it.
     fn is_non_desktop(&self, handle: connector::Handle) -> bool {
         let device = self.manager.device();
         let Ok(properties) = device.get_properties(handle) else {

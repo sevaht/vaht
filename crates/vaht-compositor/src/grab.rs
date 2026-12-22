@@ -102,8 +102,10 @@ impl WindowGrab {
         }
     }
 
-    /// A grab holding the bound `press` on `window` (or the desktop) until
-    /// its button is released, running `drag` if the pointer moves first.
+    /// A grab holding the bound `press` on `window` (or the desktop) until its
+    /// button is released.
+    ///
+    /// It runs `drag` if the pointer moves first.
     pub(crate) fn hold(window: Option<WindowId>, drag: Option<Command>, press: Press) -> Self {
         Self {
             start: press.start,
@@ -119,8 +121,10 @@ impl WindowGrab {
         self.serial
     }
 
-    /// Runs the held press's drag command once the pointer is `delta` away
-    /// from the press, far enough to be a drag.
+    /// Runs the held press's drag command once the pointer is far enough away
+    /// to be a drag.
+    ///
+    /// That is `delta` from the press.
     fn begin_drag_if_moved(&mut self, compositor: &mut Compositor, delta: Point<f64, Logical>) {
         if let (GrabKind::Pending(drag), Some(window)) = (self.kind, self.window) {
             if delta.x.hypot(delta.y) >= DRAG_DISTANCE

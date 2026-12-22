@@ -35,8 +35,10 @@ impl PanelTexture {
         }
     }
 
-    /// Takes `panel`'s pixels if they are newer than the last taken; they
-    /// are drawn at the panel's size, whatever scale they were painted at.
+    /// Takes `panel`'s pixels if they are newer than the last taken.
+    ///
+    /// They are drawn at the panel's size, whatever scale they were painted
+    /// at.
     pub(crate) fn upload<Content: PanelContent>(&mut self, panel: &Panel<Content>) {
         if let Some(pixels) = panel.pixels() {
             let size = panel.size();
@@ -48,8 +50,10 @@ impl PanelTexture {
         }
     }
 
-    /// Takes `pixels`, of `generation`, unless that generation is the last
-    /// one taken; they are drawn a pixel to a logical pixel.
+    /// Takes `pixels`, of `generation`, unless that generation is the last one
+    /// taken.
+    ///
+    /// They are drawn a pixel to a logical pixel.
     pub(crate) fn upload_pixels(&mut self, pixels: &Pixmap, generation: u64) {
         let logical = (
             i32::try_from(pixels.width()).expect("a pixmap is far narrower than i32::MAX"),
@@ -96,8 +100,9 @@ impl PanelTexture {
     }
 
     /// Returns where the pixels are drawn with their top-left corner at
-    /// `location`, at opacity `alpha` (0.0 to 1.0); none before the first
-    /// upload.
+    /// `location`, at opacity `alpha`.
+    ///
+    /// `alpha` is 0.0 to 1.0; none before the first upload.
     pub(crate) fn placement(
         &self,
         location: Point<i32, Logical>,
@@ -146,8 +151,9 @@ impl PanelTexture {
     }
 
     /// Returns the item that draws the pixels with their top-left corner at
-    /// `location`, at opacity `alpha` (0.0 to 1.0); none before the first
-    /// upload.
+    /// `location`, at opacity `alpha`.
+    ///
+    /// `alpha` is 0.0 to 1.0; none before the first upload.
     pub(crate) fn item(
         &self,
         location: Point<i32, Logical>,

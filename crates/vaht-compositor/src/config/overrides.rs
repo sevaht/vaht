@@ -17,9 +17,10 @@ use super::{ConfigError, ConfigSource, SettingChange, Unsaid};
 struct Override {
     /// The setting and the value it is changed to.
     change: SettingChange,
-    /// What `settings.toml` said at the key when it was first changed;
-    /// when the file says otherwise, the user changed it there, and the
-    /// file wins.
+    /// What `settings.toml` said at the key when it was first changed.
+    ///
+    /// When the file says otherwise, the user changed it there, and the file
+    /// wins.
     file_said: Option<toml::Value>,
 }
 
@@ -73,8 +74,10 @@ impl ProfileLayer {
         self.carried_changes().chain(self.changes.iter().cloned())
     }
 
-    /// Returns this layer without the changes made since that put a key back to
-    /// what the profile says, `file` being `settings.toml`'s.
+    /// Returns this layer without the changes made since that put a key back
+    /// to what the profile says.
+    ///
+    /// `file` is `settings.toml`'s.
     ///
     /// A key the profile leaves out is as `unsaid` has it.
     fn without_changes_back(&self, file: &toml::Table, unsaid: Unsaid<'_>) -> Self {
@@ -209,8 +212,10 @@ impl SettingOverrides {
         }
     }
 
-    /// Follows `settings.toml` read again as `file`: a change whose key
-    /// the file now says otherwise than when it was made is dropped.
+    /// Follows `settings.toml` read again as `file`.
+    ///
+    /// A change whose key the file now says otherwise than when it was made is
+    /// dropped.
     pub(crate) fn follow_file(&mut self, file: &toml::Table) {
         self.changes.retain(|made| {
             let is_kept = made.change.read_from(file) == made.file_said.as_ref();

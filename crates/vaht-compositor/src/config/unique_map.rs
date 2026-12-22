@@ -1,5 +1,6 @@
-//! Reading a TOML table into a map whose keys are parsed values, refusing two
-//! keys that parse to the same value.
+//! Reading a TOML table into a map whose keys are parsed values.
+//!
+//! Two keys that parse to the same value are refused.
 //!
 //! One entry's text may name several keys, separated by `|`, which share its
 //! value (`XF86AudioPlay | Super+P`). Binding keys are written in several

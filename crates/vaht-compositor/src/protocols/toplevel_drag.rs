@@ -1,5 +1,7 @@
 //! `xdg_toplevel_drag_manager_v1`: dragging a window along with a drag and
-//! drop, as browsers drag a tab out into a window of its own.
+//! drop.
+//!
+//! Browsers drag a tab out into a window of its own this way.
 //!
 //! The program starts an ordinary drag of a data source, makes an
 //! `xdg_toplevel_drag_v1` of that source, and attaches a window to it (the

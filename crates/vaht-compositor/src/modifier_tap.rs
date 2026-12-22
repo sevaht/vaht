@@ -1,5 +1,6 @@
-//! A modifier pressed and let go on its own: a tap of Super, as the Windows
-//! key opens the start menu.
+//! A modifier pressed and let go on its own.
+//!
+//! A tap of Super is one, as the Windows key opens the start menu.
 //!
 //! A modifier pressed with nothing else down is a candidate. Letting go of
 //! that same key, with no other key pressed, mouse button pressed or wheel

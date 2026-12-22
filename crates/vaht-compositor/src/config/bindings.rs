@@ -272,8 +272,9 @@ impl Modifiers {
             .map(|&(.., modifier)| modifier)
     }
 
-    /// Splits a binding's text at `+` into modifiers and the remaining words,
-    /// the last of which names the key or button.
+    /// Splits a binding's text at `+` into modifiers and the remaining words.
+    ///
+    /// The last word names the key or button.
     fn split_from(text: &str) -> Result<(Self, Vec<&str>), String> {
         if text.trim() != text || text.contains(char::is_whitespace) {
             return Err(format!(

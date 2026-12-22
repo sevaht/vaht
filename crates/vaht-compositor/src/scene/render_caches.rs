@@ -2,8 +2,9 @@
 
 use super::{PanelImages, SurfaceTextures};
 
-/// The textures and buffers the renderer imported for one output's frames,
-/// kept while the frames show what they were made from.
+/// The textures and buffers the renderer imported for one output's frames.
+///
+/// They are kept while the frames show what they were made from.
 #[derive(Debug)]
 pub(crate) struct RenderCaches<Texture> {
     /// The textures of client surfaces.

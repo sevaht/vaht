@@ -1,5 +1,7 @@
-//! Running directly on the hardware, from a virtual terminal: DRM for the
-//! outputs, libinput for input, and libseat for the right to both.
+//! Running directly on the hardware, from a virtual terminal.
+//!
+//! It uses DRM for the outputs, libinput for input, and libseat for the right
+//! to both.
 //!
 //! This is the control thread's half. The seat (logind or seatd) hands vaht
 //! the GPUs and input devices and takes them back when the user switches to
@@ -70,8 +72,9 @@ use crate::render::{
 use crate::resources::ResourceLedger;
 use crate::scene::PictureSource;
 
-/// How long the outputs found at start are waited for: setting up three
-/// screens on NVIDIA's driver took ten seconds once.
+/// How long the outputs found at start are waited for.
+///
+/// Setting up three screens on NVIDIA's driver took ten seconds once.
 const SETTLE_WAIT: Duration = Duration::from_secs(120);
 
 /// The outputs, GPUs and input devices of the seat vaht runs on.
@@ -304,8 +307,9 @@ impl DrmBackend {
         Ok(vec![udev, session, input])
     }
 
-    /// Opens the GPU `id` at `path` through the seat and hands it to the
-    /// render thread, which sets up its outputs.
+    /// Opens the GPU `id` at `path` through the seat.
+    ///
+    /// It hands it to the render thread, which sets up its outputs.
     fn add_device(&mut self, id: DeviceNumber, path: &Path) {
         let node = match DrmNode::from_dev_id(id) {
             Ok(node) => node,
@@ -473,8 +477,9 @@ impl DrmBackend {
         }
     }
 
-    /// Has the render thread draw nothing more, and waits up to `wait` for
-    /// the frames already on their way to be shown.
+    /// Has the render thread draw nothing more.
+    ///
+    /// It waits up to `wait` for the frames already on their way to be shown.
     ///
     /// Whether some never were is for the caller to ask
     /// ([`Self::outputs_with_frame_on_its_way`]).
@@ -627,8 +632,9 @@ impl DrmBackend {
         }
     }
 
-    /// Puts `output` into HDR as `request` says, or out of it
-    /// with none; the render thread says if that changed anything.
+    /// Puts `output` into HDR as `request` says, or out of it with none.
+    ///
+    /// The render thread says if that changed anything.
     pub(crate) fn set_hdr(&mut self, output: &Output, request: Option<HdrRequest>) {
         if let Some(key) = Self::key_of(output) {
             self.thread.send(RenderRequest::SetHdr { key, request });

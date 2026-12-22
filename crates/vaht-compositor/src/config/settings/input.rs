@@ -29,8 +29,9 @@ pub(crate) struct InputSettings {
 }
 
 impl InputSettings {
-    /// Returns the settings of the device `name`, a touchpad or not: each
-    /// one from the most specific scope that sets it.
+    /// Returns the settings of the device `name`, a touchpad or not.
+    ///
+    /// Each is from the most specific scope that sets it.
     pub(crate) fn for_device(&self, name: &str, is_touchpad: bool) -> DeviceSettings {
         let kind = if is_touchpad {
             &self.touchpad

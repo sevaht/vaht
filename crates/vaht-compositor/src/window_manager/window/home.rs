@@ -22,8 +22,9 @@ pub(crate) struct Home {
 }
 
 impl Home {
-    /// Returns the home of a window at `outer`, placed as `placement`, on the
-    /// output on `connector` whose corner is at `origin`.
+    /// Returns the home of a window at `outer`, placed as `placement`.
+    ///
+    /// It is on the output on `connector` whose corner is at `origin`.
     pub(crate) fn of(
         connector: &str,
         origin: Point<i32, Logical>,

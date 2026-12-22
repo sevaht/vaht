@@ -134,9 +134,11 @@ impl Compositor {
         }
     }
 
-    /// Returns what the next toplevel of `surface` takes from `window`,
-    /// which is going: where it was and whether it had the focus. Only a
-    /// Wayland window's surface outlives it.
+    /// Returns what the next toplevel of `surface` takes from `window`, which
+    /// is going.
+    ///
+    /// That is where it was and whether it had the focus. Only a Wayland
+    /// window's surface outlives it.
     pub(super) fn succession_of(
         &self,
         window: WindowId,
@@ -157,8 +159,9 @@ impl Compositor {
     }
 
     /// Returns the window attached to the drag and drop in progress
-    /// (`xdg_toplevel_drag_v1`), with where the pointer holds it, if one
-    /// is.
+    /// (`xdg_toplevel_drag_v1`), if one is.
+    ///
+    /// It comes with where the pointer holds it.
     pub(crate) fn dragged_window(&self) -> Option<(WindowId, Point<i32, Logical>)> {
         let source = self.dragged_source.as_ref()?;
         let attached = self.protocols.toplevel_drags.attached_to(source)?;
@@ -234,8 +237,9 @@ impl Compositor {
     }
 
     /// Passes a client's `request` for the window of `surface` on to the
-    /// window manager; the client hears back even when nothing changes, as
-    /// xdg-shell requires.
+    /// window manager.
+    ///
+    /// The client hears back even when nothing changes, as xdg-shell requires.
     pub(crate) fn honor_client_request(
         &mut self,
         surface: &ToplevelSurface,
@@ -354,8 +358,10 @@ impl Compositor {
         }
     }
 
-    /// Tells the window manager which window the window whose root
-    /// surface is `root` is a dialog of, as its client says now.
+    /// Tells the window manager which window the window whose root surface is
+    /// `root` is a dialog of.
+    ///
+    /// It is as its client says now.
     pub(crate) fn follow_family(&mut self, root: &WlSurface) {
         let Some(window) = self.toplevels.window_of(root) else {
             return;
@@ -409,9 +415,10 @@ impl Compositor {
         self.follow_toplevel_drag();
     }
 
-    /// Starts moving the context's window with the pointer, or resizing it
-    /// when `resize` says from where, or turns the drag in progress into
-    /// that.
+    /// Starts moving the context's window with the pointer.
+    ///
+    /// It resizes it when `resize` says from where, or turns the drag in
+    /// progress into that.
     pub(super) fn start_drag(
         &mut self,
         resize: Option<ResizeFrom>,

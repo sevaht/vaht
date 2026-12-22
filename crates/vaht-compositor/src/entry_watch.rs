@@ -64,8 +64,9 @@ enum Kind {
 type Watched = HashMap<WatchDescriptor, (PathBuf, Kind)>;
 
 impl EntryWatch {
-    /// Starts watching the `applications` directories of `data_directories`;
-    /// the compositor's icons are forgotten, after a pause, whenever a desktop
+    /// Starts watching the `applications` directories of `data_directories`.
+    ///
+    /// The compositor's icons are forgotten, after a pause, whenever a desktop
     /// entry changes in one.
     ///
     /// # Errors

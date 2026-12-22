@@ -23,7 +23,9 @@ pub(crate) struct LockSettings {
     /// How long after the last input the screens go to sleep, in seconds.
     pub(crate) screens_off_after_seconds: LockedSeconds,
     /// Whether the key press or click that wakes sleeping screens, while
-    /// locked, does only that, and does not reach the lock screen.
+    /// locked, does only that.
+    ///
+    /// It does not reach the lock screen.
     pub(crate) swallow_waking_input: bool,
     /// Whether, while locked, an output connecting or going away leaves the
     /// other outputs as they are.

@@ -7,8 +7,10 @@ use vaht_ipc::{Scope, WorkspaceNumber};
 use crate::config::SettingChange;
 
 /// A style given to every output and workspace without one of its own, or to
-/// particular outputs and workspaces:
-/// `set-style [--output <connector>]... [--workspace <number>]... <name>`.
+/// particular ones.
+///
+/// It is `set-style [--output <connector>]... [--workspace <number>]...
+/// <name>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StyleAssignment {
     /// The style's name.

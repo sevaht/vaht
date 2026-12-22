@@ -1,6 +1,7 @@
-//! Where a locked or confined pointer may go (`pointer-constraints`), and
-//! whether a client may move it (`pointer-warp`), decided from plain
-//! values.
+//! Where a locked or confined pointer may go (`pointer-constraints`), decided
+//! from plain values.
+//!
+//! It also decides whether a client may move it (`pointer-warp`).
 //!
 //! A game locks the pointer (it stays put; the game reads relative motion)
 //! or confines it to its window or a region of it. The compositor reads

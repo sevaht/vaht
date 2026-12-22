@@ -1,5 +1,6 @@
-//! Touchpad gestures (`zwp_pointer_gestures_v1`): swipes, pinches and
-//! holds, passed to the client under the pointer, as browsers and image
+//! Touchpad gestures (`zwp_pointer_gestures_v1`): swipes, pinches and holds.
+//!
+//! They are passed to the client under the pointer, as browsers and image
 //! viewers zoom and go back by them.
 //!
 //! vaht binds no gestures itself yet; each one libinput reports goes to

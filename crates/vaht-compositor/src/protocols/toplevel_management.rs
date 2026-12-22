@@ -1,6 +1,8 @@
-//! `zwlr_foreign_toplevel_manager_v1` and its handles: what programs
-//! outside vaht are told of the windows ([`crate::toplevel_management`]),
-//! and what they ask of them, which the compositor carries out.
+//! `zwlr_foreign_toplevel_manager_v1` and its handles.
+//!
+//! They carry what programs outside vaht are told of the windows
+//! ([`crate::toplevel_management`]), and what they ask of them, which the
+//! compositor carries out.
 
 use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::{
     zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1},

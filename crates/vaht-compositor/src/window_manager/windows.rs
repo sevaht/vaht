@@ -112,7 +112,9 @@ impl Windows {
     }
 
     /// Moves the window with `id` to directly below `other`, if both are
-    /// stacked in the same layer; returns whether it moved.
+    /// stacked in the same layer.
+    ///
+    /// It returns whether it moved.
     pub(crate) fn place_below(&mut self, id: WindowId, other: WindowId) -> bool {
         self.stack.place_below(id, other)
     }

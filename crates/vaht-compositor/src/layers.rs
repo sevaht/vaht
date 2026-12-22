@@ -208,8 +208,9 @@ impl<'output> OutputLayers<'output> {
         })
     }
 
-    /// Returns a layer surface that wants the keyboard to itself, if any: a
-    /// launcher or lock screen in the top or overlay layer.
+    /// Returns a layer surface that wants the keyboard to itself, if any.
+    ///
+    /// It is a launcher or lock screen in the top or overlay layer.
     pub(crate) fn exclusive_keyboard_surface(self) -> Option<WlSurface> {
         let map = layer_map_for_output(self.output);
         ABOVE_WINDOWS.into_iter().find_map(|layer| {
@@ -323,7 +324,9 @@ impl<'outputs> LayerMaps<'outputs> {
     }
 
     /// Calls `visit` with each layer surface in `layers` on every output,
-    /// topmost first within each, and its origin in global coordinates.
+    /// topmost first within each.
+    ///
+    /// It also gives its origin in global coordinates.
     pub(crate) fn each(
         self,
         layers: &[Layer],

@@ -1,5 +1,7 @@
-//! The taskbars: one on the main output (`[taskbar] output`, else the
-//! primary one), or one on every output with `on_every_output` (02 §3).
+//! The taskbars: one on the main output, or one on every output with
+//! `on_every_output` (02 §3).
+//!
+//! The main output is `[taskbar] output`, else the primary one.
 //!
 //! Each [`Taskbar`] is on one output, by connector, and lists every
 //! output's windows or only its own (`windows`). A desktop has

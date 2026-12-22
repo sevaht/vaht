@@ -1,5 +1,6 @@
-//! Pipe menus: a submenu whose items a command prints each time it opens,
-//! as Openbox has them (`{ label = "Recent", pipe = "~/bin/recent" }`).
+//! Pipe menus: a submenu whose items a command prints each time it opens.
+//!
+//! Openbox has them too (`{ label = "Recent", pipe = "~/bin/recent" }`).
 //!
 //! The command runs with the shell, its output read on the event loop as
 //! it comes ([`PipeRead`]), so a slow one never stalls vaht; the submenu
@@ -33,8 +34,10 @@ pub(crate) struct PipeRead {
 }
 
 impl PipeRead {
-    /// The most a pipe menu's command may print: far more than any menu
-    /// needs, so one printing more is broken, and is not kept.
+    /// The most a pipe menu's command may print.
+    ///
+    /// It is far more than any menu needs, so one printing more is broken, and
+    /// is not kept.
     pub(crate) const MAX_BYTES: usize = 256 * 1024;
 
     /// Reads `reader`, the output of pipe menu `number`'s command, on

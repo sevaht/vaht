@@ -127,8 +127,10 @@ impl OutputEntry {
         true
     }
 
-    /// Returns an entry for the output on `connector` that leaves it on,
-    /// as it prefers, for the caller to fill in.
+    /// Returns an entry for the output on `connector` that leaves it on, as it
+    /// prefers.
+    ///
+    /// The caller fills it in.
     pub(crate) fn for_connector(connector: &str) -> Self {
         Self {
             matcher: OutputMatcher {
@@ -281,8 +283,10 @@ pub(crate) enum Vrr {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum LidClosed {
-    /// The screen counts as unplugged: profiles that need it do not
-    /// apply, and it is off, unless it is the only screen.
+    /// The screen counts as unplugged.
+    ///
+    /// Profiles that need it do not apply, and it is off, unless it is the
+    /// only screen.
     #[default]
     Disconnect,
     /// Nothing changes; a program or a `[switches]` binding deals with it.

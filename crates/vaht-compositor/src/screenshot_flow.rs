@@ -1,5 +1,7 @@
-//! Taking a screenshot: drawing it now, reading its pixels once the GPU has
-//! them, and having a thread encode and save it.
+//! Taking a screenshot.
+//!
+//! It draws it now, reads its pixels once the GPU has them, and has a thread
+//! encode and save it.
 //!
 //! These are `Compositor` methods because the steps call back into the
 //! compositor's backend, outputs and mailbox (DESIGN.md, R-M2); the screenshot's
@@ -81,8 +83,10 @@ impl Compositor {
         });
     }
 
-    /// Reads the pixels of `job`'s screenshot, which the GPU has had a
-    /// frame to deliver, and has a thread encode and save it.
+    /// Reads the pixels of `job`'s screenshot, and has a thread encode and
+    /// save it.
+    ///
+    /// The GPU has had a frame to deliver them.
     fn finish_screenshot(&mut self, job: ScreenshotJob) {
         let ScreenshotJob {
             target,
@@ -265,8 +269,9 @@ enum PendingShots {
 }
 
 impl PendingShots {
-    /// Returns what is waited for before all of it is drawn: its last part,
-    /// drawn after the others by the same renderer.
+    /// Returns what is waited for before all of it is drawn.
+    ///
+    /// That is its last part, drawn after the others by the same renderer.
     fn readiness(&self) -> Readiness {
         match self {
             Self::Window(image) => image.readiness(),

@@ -55,7 +55,9 @@ impl Focus {
     }
 
     /// Returns `windows` ordered by how recently they had focus, most recent
-    /// first; windows that never had it come last, in their given order.
+    /// first.
+    ///
+    /// Windows that never had it come last, in their given order.
     pub(crate) fn by_recency(&self, windows: impl IntoIterator<Item = WindowId>) -> Vec<WindowId> {
         let mut ordered: Vec<WindowId> = windows.into_iter().collect();
         ordered.sort_by_key(|window| {
@@ -67,9 +69,11 @@ impl Focus {
         ordered
     }
 
-    /// Returns the window a cycle step in `direction` goes to, among
-    /// `windows` ordered by recency, and makes it the cycle's position. The
-    /// first step starts a cycle at the focused window.
+    /// Returns the window a cycle step in `direction` goes to, among `windows`
+    /// ordered by recency.
+    ///
+    /// It makes it the cycle's position. The first step starts a cycle at the
+    /// focused window.
     pub(crate) fn step(
         &mut self,
         windows: Vec<WindowId>,

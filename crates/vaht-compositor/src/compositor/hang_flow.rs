@@ -9,8 +9,10 @@ use crate::event_source::{RepeatingTimer, Timer};
 use crate::menu::{MenuChoice, MenuItem, MenuModel};
 use crate::window_manager::{Ending, Responsiveness, WindowId};
 
-/// How often the focused window's program is pinged: the longest a frozen
-/// window in use goes unmarked, besides the wait for its answer.
+/// How often the focused window's program is pinged.
+///
+/// It is the longest a frozen window in use goes unmarked, besides the wait
+/// for its answer.
 const FOCUSED_PING_INTERVAL: Duration = Duration::from_secs(5);
 
 impl Compositor {

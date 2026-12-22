@@ -69,8 +69,10 @@ impl Compositor {
         IpcServer::answer_later(self, pick.connection, &Reply::Picked { choice });
     }
 
-    /// Follows the pick waiting: its menu closed without a choice answers
-    /// it with none, and its program gone closes its menu.
+    /// Follows the pick waiting.
+    ///
+    /// Its menu closed without a choice answers it with none, and its program
+    /// gone closes its menu.
     pub(crate) fn follow_pick(&mut self) {
         let Some(pick) = &self.pick else {
             return;

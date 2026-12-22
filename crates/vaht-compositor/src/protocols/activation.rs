@@ -1,5 +1,7 @@
 //! Window activation (`xdg_activation_v1`): a program asking for one of its
-//! windows to come forward, with a token proving the user asked.
+//! windows to come forward.
+//!
+//! It comes with a token proving the user asked.
 //!
 //! vaht honors a token made by the client that had keyboard focus, used within
 //! [`ACTIVATION_PATIENCE`]: the window is restored, its workspace shown, and it
@@ -94,7 +96,9 @@ impl LayerClicks {
 
 impl Compositor {
     /// Returns a new activation token for a program the user just asked to
-    /// start, in the form the program reads from `XDG_ACTIVATION_TOKEN`.
+    /// start.
+    ///
+    /// It is in the form the program reads from `XDG_ACTIVATION_TOKEN`.
     pub(crate) fn launch_token(&mut self) -> String {
         // Tokens too old to be honored are forgotten.
         self.protocols

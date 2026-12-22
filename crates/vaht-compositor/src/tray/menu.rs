@@ -20,9 +20,11 @@ pub(crate) type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>)
 /// A tray item's menu: what it serves under `com.canonical.dbusmenu`.
 #[zbus::proxy(interface = "com.canonical.dbusmenu")]
 pub(crate) trait DbusMenu {
-    /// The entries under `parent_id` (0: the whole menu), `recursion_depth`
-    /// levels deep (-1: all), with `property_names` (none: all); and the
-    /// layout's revision.
+    /// The entries under `parent_id` (0: the whole menu), and the layout's
+    /// revision.
+    ///
+    /// They go `recursion_depth` levels deep (-1: all), with `property_names`
+    /// (none: all).
     fn get_layout(
         &self,
         parent_id: i32,
@@ -30,8 +32,10 @@ pub(crate) trait DbusMenu {
         property_names: &[&str],
     ) -> zbus::Result<(u32, Layout)>;
 
-    /// Tells the item the entry `id` is about to show its children, so it
-    /// may fill them in; returns whether the layout changed.
+    /// Tells the item the entry `id` is about to show its children, so it may
+    /// fill them in.
+    ///
+    /// It returns whether the layout changed.
     fn about_to_show(&self, id: i32) -> zbus::Result<bool>;
 
     /// Tells the item the entry `id` had `event_id` (`clicked`), with

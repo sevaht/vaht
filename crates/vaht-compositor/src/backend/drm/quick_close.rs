@@ -18,13 +18,17 @@ use std::thread;
 use smithay::reexports::input::LibinputInterface;
 
 /// A libinput interface that opens devices as `I` does, and has `I` close
-/// them, with the last close made on another thread.
+/// them.
+///
+/// The last close is made on another thread.
 #[derive(Debug)]
 pub(crate) struct QuickClose<I> {
     /// Opens and closes the devices through the seat.
     inner: I,
-    /// Takes the files to close; absent if the thread could not start, when
-    /// closing is on the calling thread as before.
+    /// Takes the files to close.
+    ///
+    /// It is absent if the thread could not start, when closing is on the
+    /// calling thread as before.
     closer: Option<mpsc::Sender<OwnedFd>>,
 }
 

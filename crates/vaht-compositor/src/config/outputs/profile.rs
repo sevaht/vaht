@@ -46,8 +46,9 @@ pub(crate) struct OutputProfile {
     /// The wallpapers while it is in use, in place of the settings'.
     #[serde(default)]
     wallpaper: Option<Wallpapers>,
-    /// The interface settings while it is in use, in place of the
-    /// settings': those it leaves out are at their defaults.
+    /// The interface settings while it is in use, in place of the settings'.
+    ///
+    /// Those it leaves out are at their defaults.
     #[serde(default)]
     interface: Option<InterfaceSettings>,
 }
@@ -112,8 +113,10 @@ impl OutputProfile {
         }
     }
 
-    /// Returns how it sets the outputs up, with `connected` the outputs
-    /// there are: each entry of its `outputs`, then each connected output it
+    /// Returns how it sets the outputs up, with `connected` the outputs there
+    /// are.
+    ///
+    /// That is each entry of its `outputs`, then each connected output it
     /// turns off.
     fn layout(&self, connected: &[OutputIdentity<'_>]) -> Vec<ProfileOutput> {
         let matched = |entry: &OutputEntry| {
@@ -195,9 +198,10 @@ impl OutputProfile {
         self.interface.as_ref()
     }
 
-    /// Returns what is wrong with its interface settings, if anything: a key
-    /// that is not an interface setting's, or a value the setting cannot
-    /// hold.
+    /// Returns what is wrong with its interface settings, if anything.
+    ///
+    /// That is a key that is not an interface setting's, or a value the
+    /// setting cannot hold.
     pub(crate) fn interface_problem(&self) -> Option<String> {
         let interface = self.interface.as_ref()?;
         if let Some(key) = interface.stray_key() {
@@ -238,8 +242,10 @@ impl OutputProfile {
         })
     }
 
-    /// Returns how many outputs its `when_connected` lists, if all of them
-    /// are among `connected`; none if it lists none or one is missing.
+    /// Returns how many outputs its `when_connected` lists, if all of them are
+    /// among `connected`.
+    ///
+    /// It is none if it lists none or one is missing.
     pub(crate) fn connected_match(&self, connected: &[OutputIdentity<'_>]) -> Option<usize> {
         let is_all_there = !self.when_connected.is_empty()
             && self

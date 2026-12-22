@@ -71,8 +71,10 @@ impl PortalSettings {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Settings")]
 impl PortalSettings {
-    /// Returns the settings in `namespaces`, each a name, a name ending in `*`
-    /// for those it starts, or empty for all.
+    /// Returns the settings in `namespaces`.
+    ///
+    /// Each is a name, a name ending in `*` for those it starts, or empty for
+    /// all.
     ///
     /// None given also asks for all.
     #[expect(

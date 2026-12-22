@@ -72,19 +72,22 @@ struct HeadlessOutput {
 }
 
 impl HeadlessBackend {
-    /// The environment variable that sets the outputs' sizes, such as
-    /// `1920x1080,1280x1024` for two (`HEADLESS-1` and `HEADLESS-2`); one
-    /// output of [`Self::DEFAULT_SIZE`] without it.
+    /// The environment variable that sets the outputs' sizes.
+    ///
+    /// `1920x1080,1280x1024` gives two (`HEADLESS-1` and `HEADLESS-2`);
+    /// without it there is one output of [`Self::DEFAULT_SIZE`].
     pub(crate) const OUTPUTS_VARIABLE: &str = "VAHT_HEADLESS_OUTPUTS";
 
-    /// The environment variable naming a file of outputs (see
-    /// [`hotplug`]): the outputs at start, and rewriting it plugs and
-    /// unplugs them. It takes the place of [`Self::OUTPUTS_VARIABLE`].
+    /// The environment variable naming a file of outputs (see [`hotplug`]).
+    ///
+    /// They are the outputs at start, and rewriting it plugs and unplugs them.
+    /// It takes the place of [`Self::OUTPUTS_VARIABLE`].
     pub(crate) const OUTPUTS_FILE_VARIABLE: &str = "VAHT_HEADLESS_OUTPUTS_FILE";
 
-    /// An output's width and height unless asked otherwise: a common
-    /// desktop resolution, so clients size themselves as they would on a
-    /// real display.
+    /// An output's width and height unless asked otherwise.
+    ///
+    /// It is a common desktop resolution, so clients size themselves as they
+    /// would on a real display.
     const DEFAULT_SIZE: (i32, i32) = (1920, 1080);
 
     /// The refresh rate reported, in millihertz.
@@ -154,9 +157,10 @@ impl HeadlessBackend {
         output
     }
 
-    /// Returns the outputs `sizes` (as [`Self::OUTPUTS_VARIABLE`] gives
-    /// them) ask for, named `HEADLESS-1` on; none, with a warning, for
-    /// sizes it cannot read.
+    /// Returns the outputs `sizes` ask for, named `HEADLESS-1` on.
+    ///
+    /// `sizes` is as [`Self::OUTPUTS_VARIABLE`] gives them; none, with a
+    /// warning, for sizes it cannot read.
     fn list_from_sizes(sizes: Option<&str>) -> OutputList {
         let Some(sizes) = sizes else {
             return OutputList::default();
@@ -347,8 +351,9 @@ impl HeadlessBackend {
             .unwrap_or_else(|| Err(CaptureError::NotDrawn))
     }
 
-    /// Puts the pretend `output` to sleep (`is_on` false) or wakes
-    /// it: asleep, it is not drawn, and nothing on it is told to draw.
+    /// Puts the pretend `output` to sleep (`is_on` false) or wakes it.
+    ///
+    /// Asleep, it is not drawn, and nothing on it is told to draw.
     pub(crate) fn set_power(&mut self, output: &Output, is_on: bool) {
         if let Some(held_output) = self.held_output_mut(output) {
             let key = held_output.key;

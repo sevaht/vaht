@@ -38,11 +38,15 @@ pub(crate) enum Action {
         /// What to run when there is none.
         command_line: String,
     },
-    /// Moves the window with the pointer while the button that started it
-    /// is held; only a mouse binding can start it.
+    /// Moves the window with the pointer while the button that started it is
+    /// held.
+    ///
+    /// Only a mouse binding can start it.
     StartMoving,
-    /// Resizes the window with the pointer while the button that started
-    /// it is held; only a mouse binding can start it.
+    /// Resizes the window with the pointer while the button that started it is
+    /// held.
+    ///
+    /// Only a mouse binding can start it.
     StartResizing(ResizeFrom),
     /// Reads the configuration again.
     Reload,
@@ -57,8 +61,10 @@ pub(crate) enum Action {
     /// Shows the Global settings window: the settings that have one value
     /// everywhere, to edit.
     GlobalSettings,
-    /// Shows the Output settings window: what can differ by output,
-    /// workspace and profile, and the output profiles, to arrange and change.
+    /// Shows the Output settings window.
+    ///
+    /// It arranges and changes what can differ by output, workspace and
+    /// profile, and the output profiles.
     OutputSettings,
     /// Shows the Bindings window: what the keys and mouse buttons do, to
     /// change.
@@ -80,13 +86,15 @@ pub(crate) enum Action {
     /// flag once per one named. It lasts until `save-settings` writes it to
     /// `settings.toml`.
     SetStyle(StyleAssignment),
-    /// Changes a setting of `settings.toml` in place (`set-setting <key>
-    /// <value>`, the value in TOML or a bare word), until `save-settings`
+    /// Changes a setting of `settings.toml` in place, until `save-settings`
     /// writes it.
+    ///
+    /// It is `set-setting <key> <value>`, the value in TOML or a bare word.
     SetSetting(SettingChange),
-    /// Puts a setting of `settings.toml` back to its default, in place
-    /// (`unset-setting <key>`), until `save-settings` takes it out of the
-    /// file.
+    /// Puts a setting of `settings.toml` back to its default, in place, until
+    /// `save-settings`.
+    ///
+    /// It is `unset-setting <key>`; saving takes it out of the file.
     UnsetSetting(SettingChange),
     /// Writes what is changed in place, settings and bindings, into the files.
     SaveSettings,
@@ -149,13 +157,15 @@ pub(crate) enum Action {
 pub(crate) enum TaskbarAction {
     /// Turns the taskbar off, or on again (`toggle-taskbar`).
     Toggle,
-    /// Activates or minimizes the window of the window list entry with
-    /// this number, from 1 at the left, as clicking it does
-    /// (`activate-window-list-entry <n>`).
+    /// Activates or minimizes the window of the window list entry with this
+    /// number, as clicking it does.
+    ///
+    /// It is `activate-window-list-entry <n>`, counting from 1 at the left.
     ActivateEntry(NonZeroUsize),
-    /// Asks the tray item with this number, from 1 at the left, for its
-    /// main action (`activate-tray-item <n>`) or its menu
-    /// (`tray-item-menu <n>`).
+    /// Asks the tray item with this number, from 1 at the left, for its main
+    /// action or its menu.
+    ///
+    /// They are `activate-tray-item <n>` and `tray-item-menu <n>`.
     TrayItem {
         /// The item's number.
         number: NonZeroUsize,
@@ -166,8 +176,10 @@ pub(crate) enum TaskbarAction {
     /// next|previous|<head>|<connector>`), until `save-settings` writes it
     /// as `taskbar.output`.
     ToOutput(TaskbarOutput),
-    /// Clicks a taskbar button of the user's own as the pointer would
-    /// (`click-button <name> [<mouse button>]`, the left one unless given).
+    /// Clicks a taskbar button of the user's own as the pointer would.
+    ///
+    /// It is `click-button <name> [<mouse button>]`, the left one unless
+    /// given.
     ///
     /// A menu it opens starts at the button, which is drawn pressed while it is
     /// up. A button no taskbar shows is clicked all the same, its menu opening
@@ -450,9 +462,11 @@ pub(crate) enum WindowManagerAction {
     /// Moves the window to a stacking layer (`set-layer <layer>`:
     /// above-dock, dock, top, normal, bottom or desktop).
     SetLayer(StackLayer),
-    /// Changes the window's opacity (`set-alpha [<both> | <focused>
-    /// <unfocused>]`, each 0 to 255 or a change like `+10`; nothing goes
-    /// back to the settings').
+    /// Changes the window's opacity: `set-alpha [<both> | <focused>
+    /// <unfocused>]`.
+    ///
+    /// Each is 0 to 255 or a change like `+10`; nothing goes back to the
+    /// settings'.
     SetAlpha(AlphaChange),
     /// Focuses and raises the nearest window shown in a direction from the
     /// focused one (`focus-direction left|right|up|down`).
@@ -833,8 +847,10 @@ impl fmt::Display for Action {
 }
 
 impl WindowManagerAction {
-    /// Returns whether the action puts the window somewhere: a move, resize
-    /// or other placement the person asked for, which ends the home a window
+    /// Returns whether the action puts the window somewhere the person asked
+    /// for.
+    ///
+    /// It is a move, resize or other placement, which ends the home a window
     /// has when its output left.
     pub(crate) const fn places_window(&self) -> bool {
         matches!(

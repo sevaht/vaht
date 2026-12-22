@@ -38,9 +38,10 @@ use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::session_environment::TOOLKIT_DEFAULTS;
 use crate::{Compositor, WindowId};
 
-/// The program that is each of vaht's windows, as the name it is run by says
-/// (`vaht-settings`, `vaht-outputs`, `vaht-bindings`, `vaht-rules`, `vaht-menus`, `vaht-dialog`):
-/// installed beside vaht.
+/// The program that is each of vaht's windows, as the name it is run by says.
+///
+/// The names are `vaht-settings`, `vaht-outputs`, `vaht-bindings`,
+/// `vaht-rules`, `vaht-menus` and `vaht-dialog`, installed beside vaht.
 const GUI_PROGRAM: &str = "vaht-gui";
 
 /// The Global settings window's program, which is also its window's app id.
@@ -75,8 +76,10 @@ pub(crate) struct Launcher {
     /// Which of them are vaht's own dialogs, which may always run commands
     /// over IPC.
     dialogs: Vec<Pid>,
-    /// The windows of vaht's own programs that show once at a time (the
-    /// settings and Outputs windows) started and not gone yet, by program.
+    /// The windows of vaht's own programs that show once at a time, started
+    /// and not gone yet, by program.
+    ///
+    /// They are the settings and Outputs windows.
     windows: BTreeMap<&'static str, Pid>,
     /// The error output of dialogs still writing it, by process.
     error_outputs: BTreeMap<i32, EventSource<Compositor>>,
@@ -118,9 +121,10 @@ impl Launcher {
     /// and the session file's `DesktopNames` give it.
     const DESKTOP_NAME: &str = "vaht";
 
-    /// Creates a launcher whose programs connect to `socket_name`, and
-    /// whose dialogs are shown by `executable`; their errors are read on
-    /// `loop_handle`'s loop.
+    /// Creates a launcher whose programs connect to `socket_name`, and whose
+    /// dialogs are shown by `executable`.
+    ///
+    /// Their errors are read on `loop_handle`'s loop.
     pub(crate) fn new(
         socket_name: OsString,
         executable: PathBuf,
@@ -206,8 +210,10 @@ impl Launcher {
         }
     }
 
-    /// Starts `first` with the shell, and each of `then` once it is done, as
-    /// the autostart programs follow the activation environment's update.
+    /// Starts `first` with the shell, and each of `then` once it is done.
+    ///
+    /// The autostart programs follow the activation environment's update this
+    /// way.
     ///
     /// Services they start must find the session.
     pub(crate) fn run_in_order(&mut self, first: &str, then: &[String]) {
@@ -391,8 +397,9 @@ impl Launcher {
         self.start_logged(&executable, &arguments, "the profile's audio", "audio");
     }
 
-    /// Starts `executable` as one of vaht's own windows called `name`: its
-    /// errors are logged, and its process is trusted with IPC commands.
+    /// Starts `executable` as one of vaht's own windows called `name`.
+    ///
+    /// Its errors are logged, and its process is trusted with IPC commands.
     fn start_helper(&mut self, executable: &Path, arguments: &[&OsStr], name: &str) -> Option<Pid> {
         let what = format!("the {name} window");
         let pid = self.start_logged(executable, arguments, &what, name)?;
@@ -400,8 +407,10 @@ impl Launcher {
         Some(pid)
     }
 
-    /// Starts `executable`, described as `what`, logging what it writes to
-    /// its errors as from `name`; returns its process, if it started.
+    /// Starts `executable`, described as `what`, and returns its process, if
+    /// it started.
+    ///
+    /// What it writes to its errors is logged as from `name`.
     fn start_logged(
         &mut self,
         executable: &Path,
@@ -496,8 +505,10 @@ impl Launcher {
         self.environment.insert(name.into(), value.into());
     }
 
-    /// Takes `name` out of the environment of every program started from
-    /// now on, whether vaht's own environment or `set-environment` set it.
+    /// Takes `name` out of the environment of every program started from now
+    /// on.
+    ///
+    /// It does so whether vaht's own environment or `set-environment` set it.
     pub(crate) fn unset_environment(&mut self, name: &str) {
         self.environment.remove(OsStr::new(name));
         self.removed.insert(OsString::from(name));
@@ -531,8 +542,10 @@ impl Launcher {
             });
     }
 
-    /// Starts `program` with `arguments` (its own name first), its errors going
-    /// to `errors` if given, keeping it until it is reaped.
+    /// Starts `program` with `arguments` (its own name first), keeping it
+    /// until it is reaped.
+    ///
+    /// Its errors go to `errors` if given.
     ///
     /// `what` names it in the log.
     fn start(

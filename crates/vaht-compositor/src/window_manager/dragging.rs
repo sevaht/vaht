@@ -26,8 +26,10 @@ impl WindowManager {
         true
     }
 
-    /// Follows the drag of `window` after the pointer moved `delta` since
-    /// it began; a move snaps to edges within `snap_distance` pixels.
+    /// Follows the drag of `window` after the pointer moved `delta` since it
+    /// began.
+    ///
+    /// A move snaps to edges within `snap_distance` pixels.
     pub(crate) fn follow_drag(
         &mut self,
         window: WindowId,
@@ -82,8 +84,10 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Follows the pointer, at `pointer`, of a move of `window`: over a
-    /// snap zone or the layout picker's cells, the window would go there.
+    /// Follows the pointer, at `pointer`, of a move of `window`.
+    ///
+    /// Over a snap zone or the layout picker's cells, the window would go
+    /// there.
     pub(crate) fn follow_drag_pointer(&mut self, window: WindowId, pointer: Point<i32, Logical>) {
         let is_moving = self.windows.get(window).is_some_and(Window::is_moving);
         if !self.snapping.enabled || !is_moving {

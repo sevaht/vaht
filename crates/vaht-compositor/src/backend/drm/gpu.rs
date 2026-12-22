@@ -66,8 +66,9 @@ pub(crate) type DrmRenderer<'gpus> = MultiRenderer<
     GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
 >;
 
-/// The color formats outputs are driven in, best first: 10 bits per
-/// channel where the GPU and output can, else 8.
+/// The color formats outputs are driven in, best first.
+///
+/// It is 10 bits per channel where the GPU and output can, else 8.
 const COLOR_FORMATS: [Fourcc; 4] = [
     Fourcc::Abgr2101010,
     Fourcc::Argb2101010,
@@ -114,8 +115,10 @@ pub(crate) struct DrmGpu {
     /// The GPU that composes, by its primary node: the key of its display
     /// side in `devices`.
     primary_gpu: DrmNode,
-    /// The same GPU by its render node: the key of its renderer in `gpus`,
-    /// which knows GPUs only by the nodes they render with.
+    /// The same GPU by its render node.
+    ///
+    /// It is the key of its renderer in `gpus`, which knows GPUs only by the
+    /// nodes they render with.
     primary_render_node: DrmNode,
     /// Every GPU's renderer.
     gpus: GpuRenderers,
@@ -156,8 +159,9 @@ pub(crate) struct DrmGpu {
     watchdog: Option<Timer<Self>>,
     /// How long the next frame is to stall, when asked.
     stall: Option<Duration>,
-    /// Who is told once no frame is on its way to an output, after vaht
-    /// asked that nothing more be drawn.
+    /// Who is told once no frame is on its way to an output.
+    ///
+    /// It follows vaht's asking that nothing more be drawn.
     landing: Option<mpsc::Sender<()>>,
 }
 
@@ -208,8 +212,9 @@ impl DrmGpu {
         })
     }
 
-    /// Returns `node`'s render node, which its renderer is kept under; a
-    /// GPU without one (display only) is kept under `node` itself.
+    /// Returns `node`'s render node, which its renderer is kept under.
+    ///
+    /// A GPU without one (display only) is kept under `node` itself.
     pub(crate) fn render_node_of(node: DrmNode) -> DrmNode {
         node.node_with_type(NodeType::Render)
             .and_then(Result::ok)
@@ -223,8 +228,9 @@ impl DrmGpu {
         });
     }
 
-    /// Tells the control thread what outputs came, went or changed; while
-    /// starting, it is told all at once when it asks.
+    /// Tells the control thread what outputs came, went or changed.
+    ///
+    /// While starting, it is told all at once when it asks.
     fn announce(&mut self, events: Vec<OutputEvent>) {
         if events.is_empty() {
             return;
@@ -334,8 +340,10 @@ impl DrmGpu {
         Ok(())
     }
 
-    /// Adds `node`'s renderer, if it is a GPU that renders (it has a render
-    /// node: a display-only device such as `simpledrm` has none).
+    /// Adds `node`'s renderer, if it is a GPU that renders.
+    ///
+    /// It has a render node; a display-only device such as `simpledrm` has
+    /// none.
     ///
     /// Returns its render node.
     fn add_renderer(&mut self, node: DrmNode, gbm: &GbmDevice<DrmDeviceFd>) -> Option<DrmNode> {
@@ -443,8 +451,10 @@ impl DrmGpu {
         }
     }
 
-    /// Has a thread probe GPU `node`'s connectors, which takes a tenth of a
-    /// second or more, and hand what it finds back as a request.
+    /// Has a thread probe GPU `node`'s connectors, and hand what it finds back
+    /// as a request.
+    ///
+    /// Probing takes a tenth of a second or more.
     fn start_rescan(&mut self, node: DrmNode) {
         let Some(device) = self.devices.get_mut(&node) else {
             return;
@@ -530,8 +540,10 @@ impl DrmGpu {
         self.want_frame();
     }
 
-    /// Claims what a lease of each of `connectors`, headsets of GPU `node`,
-    /// takes, and hands each claim to the control thread.
+    /// Claims what a lease of each of `connectors` takes.
+    ///
+    /// They are headsets of GPU `node`, and each claim is handed to the
+    /// control thread.
     fn prepare_leases(
         &self,
         node: DrmNode,
@@ -847,8 +859,10 @@ impl DrmGpu {
         }
     }
 
-    /// Notes that GPU `node`'s output on `crtc` waited out a refresh after
-    /// an unchanged frame; draws again if one is due.
+    /// Notes that GPU `node`'s output on `crtc` waited out a refresh after an
+    /// unchanged frame.
+    ///
+    /// It draws again if one is due.
     fn wait_over(&mut self, node: DrmNode, crtc: crtc::Handle) {
         let Some(device) = self.devices.get_mut(&node) else {
             return;

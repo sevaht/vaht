@@ -12,8 +12,9 @@ pub(crate) struct ClientCleanup {
     /// Whether a client released a surface or a capture session since the
     /// last cleanup.
     is_pending: bool,
-    /// How many clients were connected at the last cleanup; fewer now means
-    /// some left, and what they held must be let go.
+    /// How many clients were connected at the last cleanup.
+    ///
+    /// Fewer now means some left, and what they held must be let go.
     connected: usize,
     /// How many more frames are to be drawn before what a client that left
     /// held counts as let go.
@@ -60,8 +61,10 @@ impl ClientCleanup {
         is_due
     }
 
-    /// Returns whether nothing is owed: no cleanup waiting, no frame due, and
-    /// every client that left counted as gone, with `connected` connected.
+    /// Returns whether nothing is owed, with `connected` connected.
+    ///
+    /// That is no cleanup waiting, no frame due, and every client that left
+    /// counted as gone.
     pub(crate) const fn is_settled(&self, connected: usize) -> bool {
         !self.is_pending && self.frames_due == 0 && connected == self.connected
     }

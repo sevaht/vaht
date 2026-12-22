@@ -53,8 +53,10 @@ impl<'document> ProfileList<'document> {
         Ok(Self { profiles })
     }
 
-    /// Writes the layout `table` says into the profile of its name, which
-    /// keeps whatever else it says, or after the others if there is none.
+    /// Writes the layout `table` says into the profile of its name.
+    ///
+    /// The profile keeps whatever else it says; if there is none, it goes
+    /// after the others.
     pub(crate) fn put(&mut self, table: Table) {
         let name = table.get("name").and_then(Item::as_str).map(str::to_owned);
         let index = name.as_deref().and_then(|name| self.index_of(name));
@@ -75,8 +77,9 @@ impl<'document> ProfileList<'document> {
         }
     }
 
-    /// Adds a profile `name`, after the others, if there is none: one with no
-    /// outputs yet, for a layout to be given.
+    /// Adds a profile `name`, after the others, if there is none.
+    ///
+    /// It has no outputs yet, for a layout to be given.
     ///
     /// # Errors
     ///
@@ -171,8 +174,9 @@ impl<'document> ProfileList<'document> {
         table.insert("when_connected", toml_edit::value(lines(matchers)));
     }
 
-    /// Makes the profile `name` set the outputs up as `layout` says, keeping
-    /// what else it and each of its outputs say.
+    /// Makes the profile `name` set the outputs up as `layout` says.
+    ///
+    /// It keeps what else it and each of its outputs say.
     ///
     /// The primary output goes first among the candidates for primary.
     ///

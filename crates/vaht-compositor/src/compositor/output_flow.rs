@@ -124,10 +124,14 @@ impl Compositor {
             .follow(connected, &self.display_handle);
     }
 
-    /// Arranges the outputs as a program asked: each of `wanted` on, as
-    /// asked, or off; or only checks that it could (`is_test`). Returns
-    /// whether it could: at least one output stays on, each mode asked
-    /// for is one the output has, and each scale is from 0.25 to 8.
+    /// Arranges the outputs as a program asked: each of `wanted` on, as asked,
+    /// or off.
+    ///
+    /// With `is_test` it only checks that it could. It returns whether it
+    /// could: at least one output stays on, each mode asked for is one the
+    /// output has, and each scale is from 0.25 to 8. Returns whether it could:
+    /// at least one output stays on, each mode asked for is one the output
+    /// has, and each scale is from 0.25 to 8.
     pub(crate) fn apply_output_configuration(
         &mut self,
         wanted: &[(Output, Option<HeadRequest>)],
@@ -263,8 +267,9 @@ impl Compositor {
         self.follow_output_changes(&OutputChanges::default());
     }
 
-    /// Puts each output into HDR or out of it as its `hdr` setting says,
-    /// telling programs watching it when it changed.
+    /// Puts each output into HDR or out of it as its `hdr` setting says.
+    ///
+    /// Programs watching it are told when it changed.
     pub(crate) fn update_hdr(&mut self) {
         let Backend::Drm(backend) = &mut self.backend else {
             return;
@@ -276,7 +281,9 @@ impl Compositor {
     }
 
     /// Turns each output's variable refresh on or off as its `vrr` setting
-    /// says, with a fullscreen window on top there or not.
+    /// says.
+    ///
+    /// It depends on whether a fullscreen window is on top there.
     pub(crate) fn update_vrr(&mut self) {
         let Backend::Drm(backend) = &mut self.backend else {
             return;

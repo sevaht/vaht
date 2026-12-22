@@ -58,8 +58,10 @@ use crate::window_manager::{ClientRequest, HorizontalEdge, ResizeEdges, Vertical
 pub(crate) struct XwaylandLifecycle {
     /// Whether Xwayland may run at all: not with `--no-xwayland`.
     pub(crate) is_allowed: bool,
-    /// The window manager of an Xwayland just turned off, kept until its
-    /// connection reports closed: Smithay sends it events still queued.
+    /// The window manager of an Xwayland just turned off.
+    ///
+    /// It is kept until its connection reports closed: Smithay sends it events
+    /// still queued.
     pub(crate) retired_wm: Option<X11Wm>,
 }
 
@@ -188,9 +190,10 @@ impl XwaylandServer {
         })
     }
 
-    /// Becomes the window manager of the ready server on `display_number`,
-    /// and follows its windows' shapes and icons over connections of
-    /// vaht's own.
+    /// Becomes the window manager of the ready server on `display_number`.
+    ///
+    /// It follows its windows' shapes and icons over connections of vaht's
+    /// own.
     pub(crate) fn manage(
         &mut self,
         wm: X11Wm,
@@ -317,9 +320,10 @@ impl XwaylandServer {
         }
     }
 
-    /// Tells X programs that a Wayland client now holds `selection`,
-    /// offering `mime_types`, or that it was cleared (none), so X programs
-    /// paste it.
+    /// Tells X programs that a Wayland client now holds `selection`, offering
+    /// `mime_types`, or that it was cleared.
+    ///
+    /// X programs then paste it; none means it was cleared.
     pub(crate) fn offer_selection(
         &mut self,
         selection: SelectionTarget,

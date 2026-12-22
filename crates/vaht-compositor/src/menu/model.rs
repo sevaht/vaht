@@ -191,7 +191,9 @@ pub(crate) enum MenuChoice {
 
 impl MenuChoice {
     /// Returns whether choosing leaves the menus open, as Fluxbox's style
-    /// menus do, so one style or interface setting can be tried after another.
+    /// menus do.
+    ///
+    /// One style or interface setting can then be tried after another.
     pub(crate) fn keeps_menus_open(&self) -> bool {
         let Self::Run { command, .. } = self else {
             return false;
@@ -339,8 +341,10 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
-    /// Returns the icon of the item `entry`: the one it names, else, if it
-    /// names none, the one for the program it runs.
+    /// Returns the icon of the item `entry`.
+    ///
+    /// It is the one the item names, else, if it names none, the one for the
+    /// program it runs.
     fn icon_for(&self, entry: &MenuEntry) -> Option<vaht_ui::Icon> {
         let name = match entry.icon() {
             Some(name) => name.to_owned(),
@@ -435,8 +439,10 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
-    /// Returns the item toggling `toggle` of the menu's window, marked as
-    /// the window is, if the menu is about a window.
+    /// Returns the item toggling `toggle` of the menu's window, if the menu is
+    /// about a window.
+    ///
+    /// It is marked as the window is.
     fn toggle(&self, toggle: WindowToggle, label: Option<&str>) -> Option<MenuItem> {
         let window = self.window_manager.window(self.window?)?;
         let state = window.state();
@@ -513,9 +519,10 @@ impl<'state> MenuBuilder<'state> {
         item
     }
 
-    /// Returns the `vaht` list: vaht's own menu: the windows it opens, the
-    /// look, the displays, the configuration, and exit, each group under a
-    /// line.
+    /// Returns the `vaht` list, vaht's own menu.
+    ///
+    /// It has the windows it opens, the look, the displays, the configuration,
+    /// and exit, each group under a line.
     fn vaht_items(&self) -> Vec<MenuItem> {
         let list = |generator: MenuGenerator| {
             Self::submenu_of(generator.label(), self.generate(generator))
