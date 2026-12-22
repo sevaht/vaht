@@ -170,7 +170,7 @@ impl Compositor {
         tracing::info!("outputs set up again after being held while locked");
         let changes = self
             .outputs
-            .configure(&self.config.outputs, &mut self.backend);
+            .set_up_again(&self.config.outputs, &mut self.backend);
         self.follow_output_changes(&changes);
     }
 

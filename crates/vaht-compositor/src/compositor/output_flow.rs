@@ -62,7 +62,7 @@ impl Compositor {
                 }
                 OutputEvent::Changed(output) => {
                     tracing::info!(output = output.name(), "output changed");
-                    self.outputs.configure(settings, &mut self.backend)
+                    self.outputs.changed(&output, settings, &mut self.backend)
                 }
             };
             self.follow_output_changes(&changes);
@@ -259,12 +259,8 @@ impl Compositor {
         };
         tracing::warn!(output = output.name(), ?mode, "the output kept its mode");
         output.change_current_state(Some(mode), None, None, None);
-        // The layout is made again with the mode the output has; asking
-        // for the refused one again would only be refused again.
-        let changes = self
-            .outputs
-            .configure(&self.config.outputs, &mut crate::outputs::LayoutOnly);
-        self.follow_output_changes(&changes);
+        // The layout follows the mode the output has; no profile is chosen.
+        self.follow_output_changes(&OutputChanges::default());
     }
 
     /// Puts each output into HDR or out of it as its `hdr` setting says,

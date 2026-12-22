@@ -495,8 +495,10 @@ disagree.
 3. Releasing the modifier makes `Input` call `Focus::commit_cycle`.
 
 **Hotplug an output.**
-1. The backend reports a new connector, and `Outputs::add`.
-2. `DisplayProfiles::choose` picks a profile, then `Outputs::apply`.
+1. The backend reports a new connector, and `Outputs::connect`.
+2. The output comes on as it was last on (else as the profile applied lists
+   it, else by default) and the others stay where they are; no profile is
+   chosen.
 3. The taskbar and wallpaper for that output are created per config.
 4. Windows whose `home` is that output go back to it.
 5. The profile hook runs.

@@ -37,19 +37,6 @@ pub(crate) trait OutputControl {
     fn set_transform(&mut self, output: &Output, transform: Transform);
 }
 
-/// An [`OutputControl`] that changes nothing: the layout is made again with
-/// the outputs as they are.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LayoutOnly;
-
-impl OutputControl for LayoutOnly {
-    fn set_enabled(&mut self, _output: &Output, _is_enabled: bool) {}
-
-    fn set_mode(&mut self, _output: &Output, _mode: Option<OutputMode>) {}
-
-    fn set_transform(&mut self, _output: &Output, _transform: Transform) {}
-}
-
 /// What changed when the outputs were set up again, for the hooks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct OutputChanges {
@@ -84,6 +71,15 @@ pub(crate) struct Outputs {
     /// What it asks of the output besides the layout (VRR, HDR) holds for an
     /// arrangement made by hand too, which no file says.
     followed: Vec<(Output, OutputEntry)>,
+    /// Each connector's output as it was last on, by connector: what it
+    /// returns to when it is turned on or plugged in again, whatever set
+    /// it up last (a profile, the person, a program).
+    remembered: Vec<(String, OutputEntry)>,
+    /// The outputs a closed lid turned off, which opening it turns on.
+    turned_off_by_lid: Vec<Output>,
+    /// The outputs found while the layout was held, to set up once it is
+    /// not.
+    found_while_held: Vec<Output>,
 }
 
 impl Outputs {
@@ -111,6 +107,9 @@ impl Outputs {
             chosen_primary: None,
             is_lid_closed: false,
             followed: Vec::new(),
+            remembered: Vec::new(),
+            turned_off_by_lid: Vec::new(),
+            found_while_held: Vec::new(),
         };
         Self::lay_out_in_a_row(0, outputs.iter());
         outputs
@@ -147,6 +146,9 @@ impl Outputs {
             chosen_primary: None,
             is_lid_closed: false,
             followed: Vec::new(),
+            remembered: Vec::new(),
+            turned_off_by_lid: Vec::new(),
+            found_while_held: Vec::new(),
         }
     }
 
@@ -193,9 +195,9 @@ impl Outputs {
 
     /// Notes that the lid is now `is_closed` and sets the outputs up again.
     ///
-    /// Its display counts as unplugged while it is closed, and the profile the
-    /// other outputs call for applies, as it would had they just been
-    /// connected.
+    /// Its display counts as unplugged while it is closed: it is turned off
+    /// (unless it is the only one), and turned on again when the lid opens,
+    /// as it was. No profile is applied or chosen.
     pub(crate) fn set_lid_closed(
         &mut self,
         is_closed: bool,
@@ -207,7 +209,206 @@ impl Outputs {
         }
         tracing::info!(is_closed, "lid changed");
         self.note_lid_closed(is_closed);
-        self.configure_choosing(settings, backend, true)
+        let before = self.primary.name();
+        if is_closed {
+            self.hide_for_lid(settings, backend);
+        } else {
+            for panel in std::mem::take(&mut self.turned_off_by_lid) {
+                if self.connected.contains(&panel) {
+                    self.bring_on(&panel, settings, backend);
+                }
+            }
+        }
+        self.changes_since(&before)
+    }
+
+    /// Turns off the outputs a closed lid hides, once another is on to show
+    /// in their place: one that is connected and was off is turned on first.
+    fn hide_for_lid(&mut self, settings: &OutputSettings, backend: &mut impl OutputControl) {
+        let hidden = self.hidden_by_lid(settings);
+        if hidden.is_empty() {
+            return;
+        }
+        if self.iter().all(|on| hidden.contains(on))
+            && let Some(other) = self
+                .connected
+                .iter()
+                .find(|output| !hidden.contains(output))
+                .cloned()
+        {
+            self.bring_on(&other, settings, backend);
+        }
+        if self.iter().all(|on| hidden.contains(on)) {
+            return;
+        }
+        for panel in hidden {
+            if self.iter().any(|on| *on == panel) {
+                self.take_off(&panel, backend);
+                self.turned_off_by_lid.push(panel);
+            }
+        }
+    }
+
+    /// Returns the changes since the primary output was `before`.
+    fn changes_since(&self, before: &str) -> OutputChanges {
+        let primary = self.primary.name();
+        OutputChanges {
+            applied_profile: None,
+            primary: (primary != before).then_some(primary),
+        }
+    }
+
+    /// Follows `output` having changed (a new preferred mode, say): it takes
+    /// the mode it follows, else its preferred one, and no output moves
+    /// unless it now overlaps another, which goes to the right of it. No
+    /// profile is chosen.
+    pub(crate) fn changed(
+        &mut self,
+        output: &Output,
+        settings: &OutputSettings,
+        backend: &mut impl OutputControl,
+    ) -> OutputChanges {
+        if self.iter().any(|on| on == output) {
+            let mode = self.followed(output).and_then(|entry| entry.mode);
+            backend.set_mode(output, mode);
+        }
+        let mut placed = vec![Self::geometry(output)];
+        let mut rest: Vec<&Output> = self.iter().filter(|other| *other != output).collect();
+        rest.sort_by_key(|other| Self::head_order(other));
+        for other in rest {
+            while let Some(shared) = placed
+                .iter()
+                .find(|area| area.intersection(Self::geometry(other)).is_some())
+            {
+                let corner = (shared.loc.x + shared.size.w, other.current_location().y);
+                other.change_current_state(None, None, None, Some(corner.into()));
+            }
+            placed.push(Self::geometry(other));
+        }
+        self.remember(settings);
+        OutputChanges::default()
+    }
+
+    /// Turns `output` off, which is on: the primary one is replaced by the
+    /// next one on. At least one stays on, so this is for a caller that
+    /// makes sure of it ([`Self::ensure_one_on`]).
+    fn take_off(&mut self, output: &Output, backend: &mut impl OutputControl) {
+        backend.set_enabled(output, false);
+        self.others.retain(|other| other != output);
+        self.followed.retain(|(followed, _)| followed != output);
+        if self.primary == *output && !self.others.is_empty() {
+            self.primary = self.others.remove(0);
+        }
+    }
+
+    /// Turns on the first output connected that no closed lid hides, if none
+    /// is on.
+    fn ensure_one_on(&mut self, settings: &OutputSettings, backend: &mut impl OutputControl) {
+        if self.connected.contains(&self.primary) {
+            return;
+        }
+        let hidden = self.hidden_by_lid(settings);
+        let Some(first) = self
+            .connected
+            .iter()
+            .find(|output| !hidden.contains(output))
+            .cloned()
+        else {
+            return;
+        };
+        tracing::warn!(output = first.name(), "no output is on; one is turned on");
+        self.turned_off_by_lid.retain(|off| *off != first);
+        self.bring_on(&first, settings, backend);
+        if self.others.is_empty() {
+            // What it follows says it is off, but one has to be on.
+            Arrangement::set_up(backend, &first, None);
+            first.change_current_state(None, None, None, Some((0, 0).into()));
+            self.others.push(first);
+        }
+        self.primary = self.others.remove(0);
+    }
+
+    /// Turns `output` on, as it was last on, else as the profile applied sets
+    /// it up, else as it is found; the others stay where they are.
+    ///
+    /// Its place is where it was, unless that overlaps an output on, then to
+    /// the right of them. It is left off if what it follows says it is off.
+    fn bring_on(
+        &mut self,
+        output: &Output,
+        settings: &OutputSettings,
+        backend: &mut impl OutputControl,
+    ) {
+        let identity = Self::identity(output);
+        let profile = self
+            .profile
+            .as_deref()
+            .and_then(|name| settings.profile(name));
+        let entry = self
+            .remembered
+            .iter()
+            .find(|(connector, _)| *connector == identity.connector)
+            .map(|(_, entry)| entry.clone())
+            .or_else(|| match settings.plan(profile, identity.as_identity()) {
+                OutputPlan::Follows(entry) => Some(entry.clone()),
+                OutputPlan::Unlisted | OutputPlan::Off => None,
+            });
+        if entry.as_ref().is_some_and(|entry| !entry.enabled) {
+            backend.set_enabled(output, false);
+            return;
+        }
+        Arrangement::set_up(backend, output, entry.as_ref());
+        let others = self.iter().map(Self::geometry).collect::<Vec<_>>();
+        let right = others
+            .iter()
+            .map(|area| area.loc.x + area.size.w)
+            .max()
+            .unwrap_or(0);
+        let wanted = entry
+            .as_ref()
+            .and_then(|entry| entry.position)
+            .map(|[x, y]| Point::from((x, y)));
+        let fits = |corner: Point<i32, Logical>| {
+            let area = Rectangle::new(corner, Self::geometry(output).size);
+            others
+                .iter()
+                .all(|other| other.intersection(area).is_none())
+        };
+        let corner = wanted
+            .filter(|corner| fits(*corner))
+            .unwrap_or_else(|| (right, 0).into());
+        output.change_current_state(None, None, None, Some(corner));
+        if let Some(entry) = entry {
+            self.followed.retain(|(followed, _)| followed != output);
+            self.followed.push((output.clone(), entry));
+        }
+        self.others.push(output.clone());
+        self.remember(settings);
+        tracing::info!(
+            output = output.name(),
+            area = ?Self::geometry(output),
+            "output turned on"
+        );
+    }
+
+    /// Notes each output on as it is, to be as it was when it is turned on
+    /// again.
+    fn remember(&mut self, settings: &OutputSettings) {
+        for live in self.live(settings) {
+            if !live.is_enabled {
+                continue;
+            }
+            let mut entry = live.to_entry();
+            entry.primary = false;
+            match self
+                .remembered
+                .iter_mut()
+                .find(|(connector, _)| *connector == live.connector)
+            {
+                Some((_, remembered)) => *remembered = entry,
+                None => self.remembered.push((live.connector, entry)),
+            }
+        }
     }
 
     /// Returns the entry `output` was last set up by, if one was for it.
@@ -274,7 +475,11 @@ impl Outputs {
     }
 
     /// Adds `output`, which the backend just found (an output plugged in
-    /// or turned on), and sets every output up again.
+    /// or turned on), and turns it on as it was last on, else as the
+    /// profile applied sets it up, else to the right of the others.
+    ///
+    /// The others stay as they are, and no profile is chosen. Only when no
+    /// output was on is everything set up as at the start.
     pub(crate) fn connect(
         &mut self,
         output: Output,
@@ -283,9 +488,22 @@ impl Outputs {
     ) -> OutputChanges {
         if !self.connected.contains(&output) {
             tracing::info!(output = output.name(), "output connected");
-            self.connected.push(output);
+            self.connected.push(output.clone());
         }
-        self.configure(settings, backend)
+        if !self.connected.contains(&self.primary) {
+            return self.configure(settings, backend);
+        }
+        let before = self.primary.name();
+        if self.iter().all(|on| *on != output) {
+            if self.hidden_by_lid(settings).contains(&output) {
+                backend.set_enabled(&output, false);
+                self.turned_off_by_lid.push(output);
+            } else {
+                self.bring_on(&output, settings, backend);
+            }
+        }
+        self.hide_for_lid(settings, backend);
+        self.changes_since(&before)
     }
 
     /// Adds `output`, which the backend just found, without setting
@@ -298,8 +516,37 @@ impl Outputs {
         );
         backend.set_enabled(&output, false);
         if !self.connected.contains(&output) {
-            self.connected.push(output);
+            self.connected.push(output.clone());
+            self.found_while_held.push(output);
         }
+    }
+
+    /// Turns on the outputs found while the layout was held, as they were
+    /// last on, and one if none is on: the layout is no longer held. The
+    /// others stay where they are, and no profile is chosen.
+    pub(crate) fn set_up_again(
+        &mut self,
+        settings: &OutputSettings,
+        backend: &mut impl OutputControl,
+    ) -> OutputChanges {
+        let before = self.primary.name();
+        let found = std::mem::take(&mut self.found_while_held);
+        let had_none = !self.connected.contains(&self.primary);
+        for output in found {
+            if !self.connected.contains(&output) || self.iter().any(|on| *on == output) {
+                continue;
+            }
+            if self.hidden_by_lid(settings).contains(&output) {
+                self.turned_off_by_lid.push(output);
+            } else {
+                self.bring_on(&output, settings, backend);
+            }
+        }
+        if had_none && !self.others.is_empty() {
+            self.primary = self.others.remove(0);
+        }
+        self.ensure_one_on(settings, backend);
+        self.changes_since(&before)
     }
 
     /// Removes `output`, which the backend lost, without setting the rest
@@ -313,6 +560,8 @@ impl Outputs {
             "output disconnected; others left as they are while locked"
         );
         self.connected.retain(|connected| connected != output);
+        self.found_while_held.retain(|found| found != output);
+        self.turned_off_by_lid.retain(|off| off != output);
         self.others.retain(|other| other != output);
         if self.primary == *output && !self.others.is_empty() {
             self.primary = self.others.remove(0);
@@ -325,7 +574,7 @@ impl Outputs {
     /// The others stay as they are: the profile is not applied again, no
     /// mode changes and no output that was off comes on. If the primary
     /// output went, the next one on is primary. Only when none is left on
-    /// is the rest set up again, which turns one on. While no output is
+    /// does one that was off come on, as it was last on. While no output is
     /// connected the layout stays as it was, showing nothing, so windows
     /// keep their places until one comes.
     pub(crate) fn disconnect(
@@ -336,6 +585,8 @@ impl Outputs {
     ) -> OutputChanges {
         tracing::info!(output = output.name(), "output disconnected");
         self.connected.retain(|connected| connected != output);
+        self.turned_off_by_lid.retain(|off| off != output);
+        self.followed.retain(|(followed, _)| followed != output);
         if self.connected.is_empty() {
             tracing::warn!("no output is connected; nothing shows until one is");
             self.others.clear();
@@ -346,7 +597,9 @@ impl Outputs {
         if self.primary == *output {
             if self.others.is_empty() {
                 tracing::warn!("no output is left on; one is turned on");
-                return self.configure(settings, backend);
+                self.primary = output.clone();
+                self.ensure_one_on(settings, backend);
+                return self.changes_since(&before);
             }
             self.primary = self.others.remove(0);
         }
@@ -477,6 +730,8 @@ impl Outputs {
         self.others = others;
         self.profile = profile.map(|profile| profile.name().to_owned());
         self.is_rearranged = false;
+        self.turned_off_by_lid = hidden;
+        self.remember(settings);
         for output in self.iter() {
             tracing::info!(
                 output = output.name(),
@@ -898,7 +1153,7 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_lid_applies_the_other_screens_profile_and_opening_brings_back_the_first() {
+    fn a_closed_lid_applies_no_profile_and_opening_it_brings_the_screen_back_as_it_was() {
         let (mut outputs, settings, mut backend) = laptop_with_television(
             r#"
 [[profile]]
@@ -912,11 +1167,32 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
 "#,
         );
         assert_eq!(outputs.profile(), Some("both"));
+        let panel = outputs.named("eDP-1").map(Outputs::geometry).expect("on");
         let changes = outputs.set_lid_closed(true, &settings, &mut backend);
-        assert_eq!(outputs.profile(), Some("television"));
-        assert_eq!(changes.applied_profile.as_deref(), Some("television"));
+        assert_eq!(outputs.profile(), Some("both"), "no profile is chosen");
+        assert_eq!(changes.applied_profile, None);
+        assert_eq!(backend.off, ["eDP-1"]);
         outputs.set_lid_closed(false, &settings, &mut backend);
         assert_eq!(outputs.profile(), Some("both"));
+        assert_eq!(backend.off, Vec::<String>::new());
+        let back = outputs.named("eDP-1").map(Outputs::geometry).expect("on");
+        assert_eq!(back, panel, "where it was");
+    }
+
+    #[test]
+    fn opening_the_lid_leaves_off_a_screen_a_profile_had_turned_off() {
+        let (mut outputs, settings, mut backend) = laptop_with_television(
+            r#"
+[[profile]]
+name = "television"
+when_connected = [{ connector = "HDMI-A-1" }]
+outputs = [{ match = { connector = "HDMI-A-1" } }]
+"#,
+        );
+        assert_eq!(backend.off, ["eDP-1"]);
+        outputs.set_lid_closed(true, &settings, &mut backend);
+        outputs.set_lid_closed(false, &settings, &mut backend);
+        assert_eq!(backend.off, ["eDP-1"], "the lid did not turn it off");
     }
 
     #[test]
@@ -957,7 +1233,7 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
         assert_eq!(backend.off, ["eDP-1"], "the laptop's screen stays off");
         assert_eq!(outputs.iter().count(), 1, "nothing else is on");
         // Set up again (the first input, or the unlock), one comes on.
-        outputs.configure(&settings, &mut backend);
+        outputs.set_up_again(&settings, &mut backend);
         assert_eq!(backend.off, Vec::<String>::new());
         assert_eq!(outputs.primary().name(), "eDP-1");
     }
@@ -970,7 +1246,7 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
         outputs.connect_held(output("HDMI-A-1", 1920, 1080), &mut backend);
         assert_eq!(backend.off, ["HDMI-A-1"]);
         assert_eq!(outputs.iter().count(), 1);
-        outputs.configure(&settings, &mut backend);
+        outputs.set_up_again(&settings, &mut backend);
         assert_eq!(backend.off, Vec::<String>::new(), "on once set up again");
         assert_eq!(outputs.iter().count(), 2);
     }
@@ -1246,6 +1522,139 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
         );
         assert_eq!(changes.primary.as_deref(), Some("FIRST"));
         assert_eq!(outputs.iter().count(), 1, "the placeholder is gone");
+    }
+
+    #[test]
+    fn an_output_plugged_in_moves_none_of_the_others() {
+        let (mut outputs, mut backend) = configured(
+            r#"
+[[output]]
+match = { connector = "ONE" }
+position = [500, 0]
+[[output]]
+match = { connector = "TWO" }
+position = [0, 2000]
+[[output]]
+match = { connector = "THREE" }
+position = [5000, 0]
+"#,
+        );
+        let before: Vec<_> = outputs.iter().map(Outputs::geometry).collect();
+        let _ = outputs.connect(
+            output("FOUR", 640, 480),
+            &OutputSettings::default(),
+            &mut backend,
+        );
+        let after: Vec<_> = outputs.iter().map(Outputs::geometry).collect();
+        assert_eq!(after[..3], before[..], "the others are where they were");
+        assert_eq!(after[3].loc, Point::from((5800, 0)), "right of them all");
+    }
+
+    #[test]
+    fn an_output_plugged_in_again_is_as_it_was_last_set_up() {
+        let (mut outputs, mut backend) = configured("");
+        let settings = OutputSettings::default();
+        let two = outputs.named("TWO").cloned().expect("on");
+        let before = Outputs::geometry(&two);
+        let _ = outputs.disconnect(&two, &settings, &mut backend);
+        let _ = outputs.connect(two.clone(), &settings, &mut backend);
+        assert_eq!(Outputs::geometry(&two), before, "the same place");
+        assert_eq!(outputs.iter().count(), 3);
+    }
+
+    #[test]
+    fn a_returning_output_goes_right_of_the_others_if_its_place_is_taken() {
+        let (mut outputs, mut backend) = configured("");
+        let settings = OutputSettings::default();
+        let two = outputs.named("TWO").cloned().expect("on");
+        let _ = outputs.disconnect(&two, &settings, &mut backend);
+        let one = outputs.named("ONE").cloned().expect("on");
+        // Another output is now where TWO was.
+        let three = outputs.named("THREE").cloned().expect("on");
+        three.change_current_state(None, None, None, Some((1920, 0).into()));
+        let _ = outputs.connect(two.clone(), &settings, &mut backend);
+        assert_eq!(Outputs::geometry(&one).loc, Point::from((0, 0)));
+        assert_eq!(Outputs::geometry(&two).loc, Point::from((2720, 0)));
+    }
+
+    #[test]
+    fn a_profile_applies_at_the_start_and_by_command_but_not_when_an_output_is_plugged_in() {
+        let mut outputs = Outputs::in_a_row(output("ONE", 1920, 1080), Vec::new());
+        let settings: OutputSettings = toml::from_str(
+            r#"
+[[profile]]
+name = "pair"
+when_connected = [{ connector = "ONE" }, { connector = "TWO" }]
+outputs = [
+    { match = { connector = "ONE" }, position = [0, 0] },
+    { match = { connector = "TWO" }, position = [0, 1080] },
+]
+"#,
+        )
+        .expect("valid");
+        let mut backend = FakeBackend::default();
+        outputs.configure(&settings, &mut backend);
+        assert_eq!(outputs.profile(), None, "it needs TWO");
+        let two = output("TWO", 1280, 720);
+        let changes = outputs.connect(two.clone(), &settings, &mut backend);
+        assert_eq!(outputs.profile(), None, "not on plugging in");
+        assert_eq!(changes.applied_profile, None);
+        assert_eq!(Outputs::geometry(&two).loc, Point::from((1920, 0)));
+        outputs
+            .apply_profile("pair", &settings, &mut backend)
+            .expect("both are connected");
+        assert_eq!(Outputs::geometry(&two).loc, Point::from((0, 1080)));
+        let mut again = Outputs::in_a_row(output("ONE", 1920, 1080), vec![output("TWO", 1, 1)]);
+        again.configure(&settings, &mut backend);
+        assert_eq!(again.profile(), Some("pair"), "at the start");
+    }
+
+    #[test]
+    fn an_output_plugged_in_follows_the_profile_applied_if_it_lists_it() {
+        let mut outputs = Outputs::in_a_row(output("ONE", 1920, 1080), Vec::new());
+        let settings: OutputSettings = toml::from_str(
+            r#"
+[[profile]]
+name = "wide"
+outputs = [
+    { match = { connector = "ONE" }, position = [0, 0] },
+    { match = { connector = "TWO" }, position = [0, 1080], scale = 2.0 },
+]
+"#,
+        )
+        .expect("valid");
+        let mut backend = FakeBackend::default();
+        outputs.name_profile("wide");
+        let two = output("TWO", 1280, 720);
+        let _ = outputs.connect(two.clone(), &settings, &mut backend);
+        assert_eq!(
+            Outputs::geometry(&two),
+            Rectangle::new((0, 1080).into(), (640, 360).into())
+        );
+    }
+
+    #[test]
+    fn an_output_off_by_its_entry_stays_off_when_plugged_in_again() {
+        let mut outputs = Outputs::in_a_row(
+            output("ONE", 1920, 1080),
+            vec![output("TWO", 1280, 720), output("THREE", 800, 600)],
+        );
+        let settings: OutputSettings = toml::from_str(
+            r#"
+[[output]]
+match = { connector = "TWO" }
+enabled = false
+"#,
+        )
+        .expect("valid");
+        let mut backend = FakeBackend::default();
+        outputs.configure(&settings, &mut backend);
+        assert_eq!(backend.off, ["TWO"]);
+        let two = outputs.connected().nth(1).cloned().expect("connected");
+        let _ = outputs.disconnect(&two, &settings, &mut backend);
+        let _ = outputs.connect(two, &settings, &mut backend);
+        assert_eq!(backend.off, ["TWO"]);
+        assert_eq!(outputs.iter().count(), 2, "ONE and THREE");
     }
 
     #[test]

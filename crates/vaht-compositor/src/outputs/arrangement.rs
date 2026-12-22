@@ -71,14 +71,7 @@ impl<'settings> Arrangement<'settings> {
             backend.set_enabled(output, false);
         }
         for (output, entry) in &self.on {
-            backend.set_enabled(output, true);
-            backend.set_mode(output, entry.and_then(|entry| entry.mode));
-            let transform = entry.map_or(OutputTransform::Normal, |entry| entry.transform);
-            backend.set_transform(output, OutputTransform::to_smithay(transform));
-            let scale = entry
-                .and_then(|entry| entry.scale)
-                .map_or(1.0, OutputScale::get);
-            output.change_current_state(None, None, Some(Scale::Fractional(scale)), None);
+            Self::set_up(backend, output, *entry);
         }
         let mut right = 0;
         for (output, entry) in &self.on {
@@ -94,6 +87,23 @@ impl<'settings> Arrangement<'settings> {
             .filter(|(_, entry)| entry.and_then(|entry| entry.position).is_none())
             .map(|(output, _)| output);
         Outputs::lay_out_in_a_row(right, unplaced);
+    }
+
+    /// Has `backend` turn `output` on and set its mode and transform as
+    /// `entry` says, and sets its scale; its position is not set.
+    pub(super) fn set_up(
+        backend: &mut impl OutputControl,
+        output: &Output,
+        entry: Option<&OutputEntry>,
+    ) {
+        backend.set_enabled(output, true);
+        backend.set_mode(output, entry.and_then(|entry| entry.mode));
+        let transform = entry.map_or(OutputTransform::Normal, |entry| entry.transform);
+        backend.set_transform(output, OutputTransform::to_smithay(transform));
+        let scale = entry
+            .and_then(|entry| entry.scale)
+            .map_or(1.0, OutputScale::get);
+        output.change_current_state(None, None, Some(Scale::Fractional(scale)), None);
     }
 
     /// Returns the primary output and the others on. The primary one is

@@ -1229,10 +1229,16 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   Screenshots and streams stay sRGB, HDR content tone-mapped into them.
   Alpha is blended in PQ rather than linear light, so translucent edges
   differ slightly from SDR.
-- **Profiles (built).** A profile applies itself at start, on reload and
-  when an output is connected, if every output its `when_connected` lists
-  is there (the one listing most wins, the first written on a tie). An
-  output turned off or unplugged applies nothing: the others stay as they
+- **Profiles (built).** A profile applies itself at start and on reload,
+  if every output its `when_connected` lists is there (the one listing most
+  wins, the first written on a tie), and never when an output is plugged
+  in, unplugged, turned on or off, changed or when the lid moves. Such an
+  event leaves every other output where it is: an output plugged in or
+  turned on comes on as it was last on, by connector (from whatever last set
+  it up: a profile, the Output settings window or a program), else as the
+  profile applied lists it, else at its preferred mode and scale 1, and goes
+  where it was or, if that overlaps an output on, to the right of them all.
+  An output turned off or unplugged applies nothing: the others stay as they
   are, the profile stays named, and none that was off comes on, except that
   if none is left on, one is turned on. `apply-profile
   <name>`, `cycle-profile` (the next one written whose outputs are all
@@ -1379,9 +1385,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 - **Laptop lid (built).** While the lid is closed, `lid_closed = "disconnect"`
   (the default) makes the laptop's own screen (connectors `eDP`, `LVDS`
   and `DSI`) count as unplugged: profiles that list it do not apply or
-  stay applied, the profile the other screens call for does, and the screen
-  is off. Opening the lid undoes it, and the profile for all the screens
-  applies again. A laptop's only screen stays on whatever the lid says, and
+  stay applied, and the screen is off, no profile being applied or chosen.
+  Opening the lid turns the screen on again as it was, unless the profile
+  in use turns it off. A laptop's only screen stays on whatever the lid says, and
   windows stay where they are (the screen is off, not removed). The lid
   is read at start from the kernel's ACPI button, then from the lid
   switch libinput reports; `lid_closed = "ignore"` leaves the screen to a
