@@ -12,7 +12,8 @@ use vaht_ipc::interface::{self, InterfaceKey as Key};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::{
-    Action, ButtonName, Command, SettingChange, Settings, TaskbarEdge, TaskbarRows, TaskbarWidget,
+    Action, ButtonName, Command, SettingChange, Settings, TaskbarButton, TaskbarEdge, TaskbarRows,
+    TaskbarWidget,
 };
 use crate::window_manager::{TitlebarArrangement, TitlebarButton, TitlebarButtons};
 
@@ -252,12 +253,25 @@ impl<'settings> InterfaceList<'settings> {
             ),
             MenuItem::Separator,
         ];
-        let own = taskbar.buttons.iter().filter_map(|(name, button)| {
-            let widget = TaskbarWidget::Button(ButtonName::named(name)?);
-            let label = button.label.as_deref().filter(|label| !label.is_empty());
-            Some((widget, label.unwrap_or(name)))
-        });
-        let widgets = Self::WIDGETS.iter().cloned().chain(own);
+        // vaht's own button comes first, named by its button name, since its
+        // label ("vaht") says nothing of what it is in a list of widgets.
+        let root_menu_label = format!("Button ({})", TaskbarButton::ROOT_MENU);
+        let root_menu = ButtonName::named(TaskbarButton::ROOT_MENU)
+            .filter(|_| taskbar.buttons.contains_key(TaskbarButton::ROOT_MENU))
+            .map(|name| (TaskbarWidget::Button(name), root_menu_label.as_str()));
+        let own = taskbar
+            .buttons
+            .iter()
+            .filter(|&(name, _)| name != TaskbarButton::ROOT_MENU)
+            .filter_map(|(name, button)| {
+                let widget = TaskbarWidget::Button(ButtonName::named(name)?);
+                let label = button.label.as_deref().filter(|label| !label.is_empty());
+                Some((widget, label.unwrap_or(name)))
+            });
+        let widgets = root_menu
+            .into_iter()
+            .chain(Self::WIDGETS.iter().cloned())
+            .chain(own);
         items.extend(widgets.map(|(widget, label)| {
             let is_shown = taskbar.widgets.contains(&widget);
             let changed = if is_shown {
@@ -411,6 +425,25 @@ mod tests {
             asks_for(find(&items, "Window Icon in Titlebar")),
             "windows.frame.icon false"
         );
+    }
+
+    #[test]
+    fn vahts_own_button_is_listed_first_by_its_button_name() {
+        let settings = Settings::default();
+        let items = InterfaceList::new(&settings).items();
+        let widgets: Vec<&str> = submenu(&items, "Taskbar")
+            .iter()
+            .filter_map(|item| match item {
+                MenuItem::Choice { label, .. } => Some(label.as_str()),
+                MenuItem::Submenu { .. } | MenuItem::Inert { .. } | MenuItem::Separator => None,
+            })
+            .collect();
+        let first = widgets
+            .iter()
+            .position(|&label| label == "Button (root-menu)")
+            .expect("listed");
+        assert_eq!(widgets[first + 1], "Previous Workspace");
+        assert!(!widgets.contains(&"vaht"), "{widgets:?}");
     }
 
     #[test]
