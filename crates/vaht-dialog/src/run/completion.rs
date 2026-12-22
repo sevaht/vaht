@@ -1,5 +1,7 @@
-//! Finishing the word before the cursor: program names for the first word,
-//! file and directory names otherwise, as fbrun and fluxland-run do.
+//! Finishing the word before the cursor, as fbrun and fluxland-run do.
+//!
+//! The first word completes to program names, and any other to file and
+//! directory names.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -69,8 +71,9 @@ impl Completer {
             .collect()
     }
 
-    /// Returns the files and directories that finish `word`, a path as
-    /// typed: its directory part kept as typed, `~` read as the home
+    /// Returns the files and directories that finish `word`, a path as typed.
+    ///
+    /// Its directory part is kept as typed, with `~` read as the home
     /// directory.
     fn paths(&self, word: &str, is_first: bool) -> Vec<String> {
         let split = word.rfind('/').map_or(0, |slash| slash + 1);
@@ -96,8 +99,10 @@ impl Completer {
             .collect()
     }
 
-    /// Returns the names in `directory` that start with `prefix`, with
-    /// their paths; hidden ones only when `prefix` starts with a dot.
+    /// Returns the names in `directory` that start with `prefix`, with their
+    /// paths.
+    ///
+    /// Hidden names are included only when `prefix` starts with a dot.
     fn names_in(directory: &Path, prefix: &str) -> impl Iterator<Item = (String, PathBuf)> {
         let shows_hidden = prefix.starts_with('.');
         let prefix = prefix.to_owned();

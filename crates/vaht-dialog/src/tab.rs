@@ -27,7 +27,9 @@ pub(crate) struct TabCompletion {
 
 impl TabCompletion {
     /// Finishes the word before the cursor in `line` from the names
-    /// `names_for` gives for the text before that word and the word.
+    /// `names_for` gives.
+    ///
+    /// `names_for` is given the text before that word, and the word.
     pub(crate) fn complete(
         &mut self,
         line: &mut LineEditor,

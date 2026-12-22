@@ -32,8 +32,10 @@ impl CommandDialog {
     /// The name the history is kept under.
     const HISTORY: &str = "command_history";
 
-    /// Returns a command dialog that keeps its history where vaht keeps it,
-    /// and runs and completes what is typed through vaht.
+    /// Returns a command dialog that runs and completes what is typed through
+    /// vaht.
+    ///
+    /// Its history is kept where vaht keeps it.
     #[must_use]
     pub fn new() -> Self {
         Self::with_parts(Recall::kept_as(Self::HISTORY), IpcCommander)

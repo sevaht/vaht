@@ -62,8 +62,10 @@ impl History {
         self.lines.drain(..excess);
     }
 
-    /// Writes the history to `path`, readable by the user only, replacing
-    /// what was there all at once: a temporary file renamed over it.
+    /// Writes the history to `path`, readable by the user only.
+    ///
+    /// It replaces what was there all at once: a temporary file is renamed
+    /// over it.
     ///
     /// # Errors
     ///

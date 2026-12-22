@@ -31,8 +31,10 @@ impl RunDialog {
     /// The name the history is kept under.
     const HISTORY: &str = "run_history";
 
-    /// Returns a run dialog that keeps its history where vaht keeps it,
-    /// completes from `PATH` and `HOME`, and runs lines through vaht.
+    /// Returns a run dialog that completes from `PATH` and `HOME` and runs
+    /// lines through vaht.
+    ///
+    /// Its history is kept where vaht keeps it.
     #[must_use]
     pub fn new() -> Self {
         Self::with_parts(

@@ -58,8 +58,10 @@ impl LineEditor {
         self.cursor = self.text.len();
     }
 
-    /// Replaces the text from `start` to the cursor with `text`, the cursor
-    /// after it, unless the line would grow too long.
+    /// Replaces the text from `start` to the cursor with `text`, unless the
+    /// line would grow too long.
+    ///
+    /// The cursor ends after the new text.
     pub(crate) fn replace_to_cursor(&mut self, start: usize, text: &str) {
         let length = self.text.len() - (self.cursor - start) + text.len();
         if length <= Self::MAX_BYTES {
