@@ -1,6 +1,7 @@
-//! `bindings.toml` as the protocol shows and changes it: its tables
-//! ([`BindingTable`]), what each binds ([`Binding`]) and the changes that can
-//! be made ([`BindingEdit`]).
+//! `bindings.toml` as the protocol shows and changes it.
+//!
+//! It has its tables ([`BindingTable`]), what each binds ([`Binding`]) and the
+//! changes that can be made ([`BindingEdit`]).
 //!
 //! A trigger and a command are passed as the file writes them; what they
 //! mean is vaht's to check.
@@ -21,8 +22,10 @@ use serde::{Deserialize, Serialize};
 pub enum MouseContext {
     /// The desktop: no window.
     Desktop,
-    /// A window's titlebar, apart from its buttons: the strip from the line
-    /// above it to the line under it, the lines at its sides included.
+    /// A window's titlebar, apart from its buttons.
+    ///
+    /// It is the strip from the line above it to the line under it, the lines
+    /// at its sides included.
     Titlebar,
     /// Anywhere on a window, frame included.
     Window,
@@ -253,8 +256,10 @@ pub struct KeyModePopup {
     /// The popup's title; the mode's name if absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// When it is shown; while the mode is on if absent (a mode with no
-    /// bindings, which passes every key on, shows it on entry).
+    /// When it is shown.
+    ///
+    /// It is shown while the mode is on if absent (a mode with no bindings,
+    /// which passes every key on, shows it on entry).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show: Option<PopupShow>,
     /// What each key does, in words, by the key as `[key_modes.<mode>]`

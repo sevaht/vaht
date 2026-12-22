@@ -57,8 +57,9 @@ pub use wallpaper::{
 };
 pub use workspace_number::{NotAWorkspaceNumber, WorkspaceNumber};
 
-/// Returns what to call a style option's choice for people: its name with
-/// each `_` a space (`match_taskbar` is "match taskbar").
+/// Returns what to call a style option's choice for people.
+///
+/// It is the name with each `_` a space (`match_taskbar` is "match taskbar").
 #[must_use]
 pub fn choice_title(choice: &str) -> String {
     choice.replace('_', " ")

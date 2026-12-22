@@ -73,9 +73,11 @@ pub const KEYS: [InterfaceKey; 15] = [
     BLUR,
 ];
 
-/// Returns whether `key` is an interface setting's, or inside one (a
-/// titlebar side, `windows.frame.titlebar_buttons.left`), or the `interface`
-/// table of narrower scopes' or inside it.
+/// Returns whether `key` belongs to an interface setting.
+///
+/// That is so if it is one, or inside one (a titlebar side,
+/// `windows.frame.titlebar_buttons.left`), or is the `interface` table of
+/// narrower scopes or inside it.
 #[must_use]
 pub fn is_interface<Part: AsRef<str>>(key: &[Part]) -> bool {
     key.first()
@@ -144,8 +146,10 @@ impl InterfaceSettings {
     }
 
     /// Returns the scopes `scoped`, an `interface` table, has a table for,
-    /// narrowest last: each output's, then each of its workspaces', then
-    /// each workspace's.
+    /// narrowest last.
+    ///
+    /// They are each output's, then each of its workspaces', then each
+    /// workspace's.
     fn scopes_in(scoped: &Value) -> Vec<Scope> {
         let numbers = |table: Option<&Value>| -> Vec<WorkspaceNumber> {
             table
@@ -199,8 +203,10 @@ impl InterfaceSettings {
     }
 
     /// Returns whether the output `connector` has interface settings of its
-    /// own on `workspace` (none: on every workspace): for every workspace,
-    /// or for that one.
+    /// own on `workspace`.
+    ///
+    /// With no workspace it asks about every workspace; with one, only that
+    /// one.
     #[must_use]
     pub fn has_own_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> bool {
         self.scopes().iter().any(|scope| {
@@ -210,7 +216,9 @@ impl InterfaceSettings {
     }
 
     /// Returns what `scope` says itself, without what it takes from wider
-    /// scopes: interface keys alone (`{ taskbar = { edge = "top" } }`).
+    /// scopes.
+    ///
+    /// It is interface keys alone (`{ taskbar = { edge = "top" } }`).
     #[must_use]
     pub fn own(&self, scope: &Scope) -> Self {
         let mut own = Self::default();
@@ -325,8 +333,10 @@ impl InterfaceSettings {
         remove(&mut self.table, key);
     }
 
-    /// Returns the first key it says that is neither an interface
-    /// setting's nor a scope's table, written with dots, if there is one.
+    /// Returns the first key it says that is neither an interface setting's
+    /// nor a scope's table, if there is one.
+    ///
+    /// It is written with dots.
     #[must_use]
     pub fn stray_key(&self) -> Option<String> {
         stray_key(&self.to_value())
@@ -339,7 +349,9 @@ impl InterfaceSettings {
     }
 
     /// Returns its narrower scopes' tables as `settings.toml`'s `interface`
-    /// table has them (`{ outputs = { ... }, workspaces = { ... } }`).
+    /// table has them.
+    ///
+    /// That is `{ outputs = { ... }, workspaces = { ... } }`.
     ///
     /// None if it has none.
     #[must_use]
@@ -392,8 +404,10 @@ enum ScopeTable {
 }
 
 impl ScopeTable {
-    /// Returns the scope whose tables the table `name` within this one
-    /// holds, by their names, if it may hold that table.
+    /// Returns the scope held by the table `name` within this one, if it may
+    /// hold that table.
+    ///
+    /// The tables are held by their names.
     fn inner(self, name: &str) -> Option<Self> {
         match (self, name) {
             (Self::Everywhere, OUTPUTS) => Some(Self::Output),

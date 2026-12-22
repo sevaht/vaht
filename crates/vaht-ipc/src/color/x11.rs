@@ -1,6 +1,7 @@
-//! The X11 color names: X.Org's `rgb.txt` (MIT licensed), lower case
-//! without spaces as `XParseColor` matches them, sorted by name for binary
-//! search.
+//! The X11 color names, from X.Org's `rgb.txt` (MIT licensed).
+//!
+//! They are lower case without spaces, as `XParseColor` matches them, sorted
+//! by name for binary search.
 //!
 //! Fluxbox styles name colors this way (`grey55`, `SteelBlue`), and styles
 //! may too (02 §10.1). The list has not changed since the 1990s; it was

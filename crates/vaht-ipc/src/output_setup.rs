@@ -1,5 +1,7 @@
-//! What a program arranging outputs asks and is told: outputs' modes and
-//! turns, arrangements to try, and output profiles to change.
+//! What a program arranging outputs asks and is told.
+//!
+//! That is outputs' modes and turns, arrangements to try, and output profiles
+//! to change.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -96,8 +98,9 @@ pub struct OutputArrangement {
     pub is_primary: bool,
 }
 
-/// A mode as a profile says it: a size, and a refresh rate unless the
-/// output's best at that size is meant.
+/// A mode as a profile says it: a size, and a refresh rate.
+///
+/// The rate is left out when the output's best at that size is meant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileMode {
@@ -119,8 +122,10 @@ pub struct ProfileOutput {
     /// connected output the profile turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<usize>,
-    /// What the entry matches, as written (a connector, or a make and model);
-    /// the connector of an output the profile turns off.
+    /// What the entry matches, as written.
+    ///
+    /// It is a connector, or a make and model; the connector of an output the
+    /// profile turns off.
     pub label: String,
     /// The connected output it is, by connector; none if none connected
     /// matches it.
@@ -184,8 +189,10 @@ pub struct ProfileDescription {
 pub struct ProfileFields {
     /// Whether `cycle-profile` stops at it.
     pub is_cycled: bool,
-    /// The outputs whose being connected applies it by itself, each named as
-    /// its match is (a connector, else the display's make, model and serial).
+    /// The outputs whose being connected applies it by itself.
+    ///
+    /// Each is named as its match is: a connector, else the display's make,
+    /// model and serial.
     ///
     /// None for a profile that is only applied when asked. Of the profiles
     /// whose outputs are all connected, the one listing most applies.
@@ -200,8 +207,10 @@ pub struct ProfileFields {
     /// without it, as the settings say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<Box<Wallpapers>>,
-    /// The interface settings while it is in use, in place of all of the
-    /// settings'; without it, as the settings say.
+    /// The interface settings while it is in use.
+    ///
+    /// They take the place of all of the settings'; without it, the settings
+    /// say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interface: Option<Box<InterfaceSettings>>,
 }
@@ -233,8 +242,9 @@ pub enum ProfileEdit {
         /// The profile's name.
         name: String,
     },
-    /// Moves the profile `name` to be the one at `index`, from 0: the order
-    /// is the order `cycle-profile` goes through them.
+    /// Moves the profile `name` to be the one at `index`, from 0.
+    ///
+    /// The order is the order `cycle-profile` goes through them.
     Move {
         /// The profile's name.
         name: String,

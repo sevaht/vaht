@@ -134,8 +134,10 @@ impl From<Background> for BackgroundTable {
 pub struct WallpaperChoice {
     /// What lies behind the image, and shows without one.
     pub background: Background,
-    /// The image (any common format), as written: `~/` is the home
-    /// directory, and a relative path is from the configuration directory.
+    /// The image, in any common format, as written.
+    ///
+    /// `~/` is the home directory, and a relative path is from the
+    /// configuration directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     /// How the image fills the output.
@@ -176,8 +178,10 @@ pub struct OutputWallpaper {
 }
 
 impl OutputWallpaper {
-    /// Returns the output's usual wallpaper; none for one saying nothing of
-    /// it, which where it names no workspace shows every output's.
+    /// Returns the output's usual wallpaper.
+    ///
+    /// It is none for one saying nothing of it, which where it names no
+    /// workspace shows every output's.
     #[must_use]
     pub fn usual(&self) -> Option<WallpaperChoice> {
         let has_one = self.background.is_some() || self.image.is_some() || self.fit.is_some();
@@ -195,8 +199,10 @@ impl OutputWallpaper {
 pub struct Wallpapers {
     /// What lies behind the image, and shows without one.
     pub background: Background,
-    /// The image (any common format), as written: `~/` is the home
-    /// directory, and a relative path is from the configuration directory.
+    /// The image, in any common format, as written.
+    ///
+    /// `~/` is the home directory, and a relative path is from the
+    /// configuration directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     /// How the image fills the output.

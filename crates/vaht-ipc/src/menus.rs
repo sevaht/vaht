@@ -24,8 +24,9 @@ pub enum MenuEdit {
         /// The items, top to bottom, each as the file writes it.
         items: Vec<serde_json::Value>,
     },
-    /// Removes the file's menu of this name; a built-in menu of the name, if
-    /// there is one, is then the menu.
+    /// Removes the file's menu of this name.
+    ///
+    /// A built-in menu of the name, if there is one, is then the menu.
     Remove {
         /// The menu's name.
         menu: String,
@@ -37,8 +38,9 @@ pub enum MenuEdit {
         /// The name it is to have.
         to: String,
     },
-    /// Makes an action open the menu `menu` (`[opens]` in the file), or, with
-    /// no menu, the menu of the action's own name again.
+    /// Makes an action open the menu `menu` (`[opens]` in the file).
+    ///
+    /// With no menu, the action opens the menu of its own name again.
     Opens {
         /// The action.
         action: MenuAction,

@@ -35,8 +35,10 @@ impl Client {
         })
     }
 
-    /// Makes reading a reply or an event give up after `timeout`, with an
-    /// error; none waits for ever, as a new client does.
+    /// Makes reading a reply or an event give up with an error after
+    /// `timeout`.
+    ///
+    /// None waits for ever, as a new client does.
     ///
     /// # Errors
     ///

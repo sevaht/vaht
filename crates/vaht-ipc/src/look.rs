@@ -26,8 +26,10 @@ pub struct LookChoice {
     /// its default choice.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
-    /// What vaht's own windows are colored by there; as every output's on
-    /// every workspace when absent, which is the style when that is absent.
+    /// What vaht's own windows are colored by there.
+    ///
+    /// When absent it is as every output's on every workspace, which is the
+    /// style when that is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dialog_colors: Option<DialogColors>,
 }
@@ -48,8 +50,10 @@ pub struct OutputLook {
     /// The choices of that style's options.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
-    /// What vaht's own windows are colored by there; as every output's on
-    /// every workspace when absent, which is the style when that is absent.
+    /// What vaht's own windows are colored by there.
+    ///
+    /// When absent it is as every output's on every workspace, which is the
+    /// style when that is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dialog_colors: Option<DialogColors>,
     /// The workspaces on which the output has a choice of its own.
@@ -58,8 +62,10 @@ pub struct OutputLook {
 }
 
 impl OutputLook {
-    /// Returns the output's usual choice; none for one that says nothing of
-    /// it, which where it names no workspace shows every output's.
+    /// Returns the output's usual choice.
+    ///
+    /// It is none for one that says nothing of it, which where it names no
+    /// workspace shows every output's.
     #[must_use]
     pub fn usual(&self) -> Option<LookChoice> {
         let has_one =

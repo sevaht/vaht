@@ -1,5 +1,7 @@
-//! Colors, as styles and settings write them: `#rrggbb`, `#rrggbbaa`, or an X11 color
-//! name such as `grey55` or `SteelBlue`, as X.Org's `rgb.txt` names them.
+//! Colors, as styles and settings write them.
+//!
+//! They are `#rrggbb`, `#rrggbbaa`, or an X11 color name such as `grey55` or
+//! `SteelBlue`, as X.Org's `rgb.txt` names them.
 
 mod x11;
 
@@ -60,8 +62,10 @@ impl Color {
             .map(|&(_, color)| color)
     }
 
-    /// Reads X11's `rgb:R/G/B` (what follows `rgb:`): each channel one to four
-    /// hex digits, scaled so all digits set is full intensity.
+    /// Reads X11's `rgb:R/G/B`, the text that follows `rgb:`.
+    ///
+    /// Each channel is one to four hex digits, scaled so all digits set is
+    /// full intensity.
     fn x11_channels(channels: &str) -> Option<Self> {
         let mut parts = channels.split('/');
         let mut channel = || {

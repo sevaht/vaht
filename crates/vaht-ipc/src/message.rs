@@ -47,7 +47,9 @@ pub enum Request {
         window: Option<u64>,
     },
     /// The words that could finish the last word of `line`, a command being
-    /// typed: the action's name, or its first argument.
+    /// typed.
+    ///
+    /// They are the action's name, or its first argument.
     Complete {
         /// The command as typed so far, up to where it is completed.
         line: String,
@@ -69,8 +71,10 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revert_after_seconds: Option<u32>,
     },
-    /// Sets the outputs up as `outputs` say, those not listed staying as they
-    /// are, and answers `Done` or why it cannot.
+    /// Sets the outputs up as `outputs` say, and answers `Done` or why it
+    /// cannot.
+    ///
+    /// Outputs not listed stay as they are.
     ArrangeOutputs {
         /// Each output to set up.
         outputs: Vec<OutputArrangement>,
@@ -94,8 +98,9 @@ pub enum Request {
     /// How many jobs vaht has running on threads of its own: icons being
     /// found and wallpapers being painted.
     BackgroundWork {},
-    /// Small copies of the wallpapers vaht has painted, so a window that
-    /// pictures the outputs need not read the images itself.
+    /// Small copies of the wallpapers vaht has painted.
+    ///
+    /// A window that pictures the outputs need not read the images itself.
     WallpaperPreviews {},
     /// Sends the lists `events` names now, and again whenever they change,
     /// as [`Event`]s on this connection.
@@ -110,9 +115,11 @@ pub enum Request {
         /// How long the frame stalls.
         milliseconds: u32,
     },
-    /// Which events vaht records, as tracing filter directives: changed to
-    /// `directives` if given, back to the filter vaht started with if
-    /// `reset`, else just told. Answered with the filter in effect.
+    /// Which events vaht records, as tracing filter directives.
+    ///
+    /// It changes to `directives` if given, back to the filter vaht started
+    /// with if `reset`, else just tells. It is answered with the filter in
+    /// effect. Answered with the filter in effect.
     LogFilter {
         /// The new filter, such as `info,vaht_compositor::input=trace`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -125,7 +132,9 @@ pub enum Request {
     /// not written yet, with the styles available.
     ConfigFiles {},
     /// The options `style` declares, each with the choice in effect when
-    /// `style_options` are chosen: a style need not be in use.
+    /// `style_options` are chosen.
+    ///
+    /// A style need not be in use.
     StyleOptions {
         /// The style: `styles/<name>.toml`.
         style: String,
@@ -148,11 +157,14 @@ pub enum Request {
         output: Option<String>,
     },
     /// What a window of vaht's is to be colored by where the asking program's
-    /// window is (where one would open, while it has none).
+    /// window is.
+    ///
+    /// Where one would open, while it has none.
     DialogAppearance {},
-    /// What `file` holds, described as JSON Schema (draft 2020-12): every
-    /// key with its type, documentation, default and range, and vaht's own
-    /// `x-vaht-*` hints.
+    /// What `file` holds, described as JSON Schema (draft 2020-12).
+    ///
+    /// It has every key with its type, documentation, default and range, and
+    /// vaht's own `x-vaht-*` hints.
     ConfigSchema {
         /// Which file to act on.
         file: ConfigFile,
@@ -263,8 +275,9 @@ pub enum EventKind {
     /// [`Request::DialogAppearance`] answers: its own copy of it.
     DialogAppearance,
     /// The jobs vaht has running on threads of its own, as
-    /// [`Request::BackgroundWork`] answers: none left means what it was asked
-    /// for is found and painted.
+    /// [`Request::BackgroundWork`] answers.
+    ///
+    /// None left means what it was asked for is found and painted.
     BackgroundWork,
 }
 
@@ -450,8 +463,9 @@ pub struct StyleOptionChoice {
     /// The choices that can be made: the style's own and the shared ones,
     /// the default first, the rest sorted.
     pub choices: Vec<String>,
-    /// The group a choice says it is in, by choice: a list of many choices
-    /// may show them under these headings.
+    /// The group a choice says it is in, by choice.
+    ///
+    /// A list of many choices may show them under these headings.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub groups: BTreeMap<String, String>,
 }
@@ -552,12 +566,16 @@ pub enum Reply {
         /// what an output profile without its own has.
         #[serde(default)]
         general_look: Box<Look>,
-        /// The interface settings now, which a profile can be given: those
-        /// set, by the file, a change in place or the profile in use.
+        /// The interface settings now, which a profile can be given.
+        ///
+        /// They are those set by the file, a change in place or the profile in
+        /// use.
         #[serde(default)]
         current_interface: Box<InterfaceSettings>,
         /// The interface settings the settings say, without those of the
-        /// profile in use: what an output profile without its own has.
+        /// profile in use.
+        ///
+        /// It is what an output profile without its own has.
         #[serde(default)]
         general_interface: Box<InterfaceSettings>,
     },
@@ -608,8 +626,9 @@ pub enum Reply {
         /// effect; empty for a style with none.
         #[serde(default)]
         style_options: Vec<StyleOptionChoice>,
-        /// What vaht could not use of the configuration files and left out,
-        /// a sentence each; empty when all of it is in effect.
+        /// What vaht could not use of the configuration files and left out.
+        ///
+        /// Each is a sentence; it is empty when all of it is in effect.
         problems: Vec<String>,
     },
     /// A file's schema, for [`Request::ConfigSchema`].
@@ -655,8 +674,9 @@ pub enum Reply {
     Menus {
         /// The menus the file defines, each as the file writes it.
         menus: Vec<MenuListing>,
-        /// vaht's own menus, as its built-in `menus.toml` writes them: the
-        /// ones the file does not define are the ones in use.
+        /// vaht's own menus, as its built-in `menus.toml` writes them.
+        ///
+        /// The ones the file does not define are the ones in use.
         built_in: Vec<MenuListing>,
         /// The lists an item may generate (`generate = "<name>"`).
         generators: Vec<MenuChoice>,
@@ -778,8 +798,10 @@ pub struct OutputDescription {
     pub position: [i32; 2],
     /// How much larger everything is drawn on it.
     pub scale: f64,
-    /// Whether its last changed frame was a program's own buffer shown with
-    /// no copy (direct scanout), which spares a fullscreen game a draw.
+    /// Whether its last changed frame was a program's own buffer shown with no
+    /// copy.
+    ///
+    /// That is direct scanout, which spares a fullscreen game a draw.
     pub is_scanned_out: bool,
 }
 

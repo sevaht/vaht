@@ -40,7 +40,9 @@ impl Scope {
     }
 
     /// Returns the key of the setting `rest` within a style's choice
-    /// (`["style"]`), as its parts; with none, the key of the whole choice.
+    /// (`["style"]`), as its parts.
+    ///
+    /// With none, it is the key of the whole choice.
     #[must_use]
     pub fn look_key(&self, rest: &[&str]) -> Vec<String> {
         self.key(&[], "workspace_styles", rest)
@@ -181,8 +183,10 @@ pub trait Scoped {
             .map(|(_, choices)| choices)
     }
 
-    /// Returns what the output `connector` shows on `workspace` (none: on a
-    /// workspace without choices of its own), and the scope that says so.
+    /// Returns what the output `connector` shows on `workspace`, and the scope
+    /// that says so.
+    ///
+    /// With no workspace it is a workspace without choices of its own.
     fn shown_on(
         &self,
         connector: &str,
@@ -256,7 +260,9 @@ pub trait Scoped {
     }
 
     /// Returns whether the output `connector` shows a choice of its own on
-    /// `workspace`: one it does not share with every output.
+    /// `workspace`.
+    ///
+    /// That is one it does not share with every output.
     fn is_own_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> bool {
         self.shown_on(connector, workspace).scope.output.is_some()
     }
