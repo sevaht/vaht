@@ -141,7 +141,9 @@ impl MenuFiles {
     }
 
     /// Converts the menu file `text`, read from `path`, as a menu named
-    /// `name` (made a name no other menu has), and returns the name given.
+    /// `name`.
+    ///
+    /// The menu is given a name no other menu has, and that name is returned.
     pub(crate) fn convert_named(
         &mut self,
         name: &str,
@@ -238,8 +240,10 @@ impl MenuFiles {
         lines
     }
 
-    /// Returns `included`, named in the file at `path`: `~/` is the home
-    /// directory, and a relative path is taken from the file's directory.
+    /// Returns the path of `included`, named in the file at `path`.
+    ///
+    /// `~/` is the home directory, and a relative path is taken from the
+    /// file's directory.
     fn resolve(path: &Path, included: &str) -> PathBuf {
         let expanded = match (included.strip_prefix("~/"), std::env::var_os("HOME")) {
             (Some(rest), Some(home)) => Path::new(&home).join(rest),
@@ -315,8 +319,10 @@ impl MenuFiles {
         self.menus.insert(name, Item::Table(menu));
     }
 
-    /// Returns the item `line` (of `file`) is, reading a submenu's lines
-    /// from `reading`; none, with a note, for what vaht lacks.
+    /// Returns the item `line` (of `file`) is, reading a submenu's lines from
+    /// `reading`.
+    ///
+    /// It is none, with a note, for what vaht lacks.
     fn convert_item(
         &mut self,
         file: &Path,

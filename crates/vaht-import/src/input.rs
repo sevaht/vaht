@@ -96,8 +96,10 @@ fn plain_table<'table>(parent: &'table mut Table, key: &str) -> &'table mut Tabl
         .expect("input sections are tables")
 }
 
-/// Returns fluxland's setting `key` (any case) of `value` as vaht's key
-/// and value; none if vaht has no such setting or value.
+/// Returns fluxland's setting `key` (any case) of `value` as vaht's key and
+/// value.
+///
+/// It is none if vaht has no such setting or value.
 fn setting(key: &str, value: &str) -> Option<(&'static str, Value)> {
     let key = key.to_ascii_lowercase();
     let boolean = |vaht: &'static str| boolean(value).map(|is_on| (vaht, Value::from(is_on)));

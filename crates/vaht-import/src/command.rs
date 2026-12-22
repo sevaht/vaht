@@ -261,8 +261,10 @@ impl FluxboxCommand<'_> {
             .is_some_and(|program| Self::RUN_PROGRAMS.contains(&program))
     }
 
-    /// Translates `Exec fbrun [options]` to the run dialog; its options
-    /// (font, colors, size, place) are the vaht style's and the rules' to say.
+    /// Translates `Exec fbrun [options]` to the run dialog.
+    ///
+    /// Its options (font, colors, size, place) are the vaht style's and the
+    /// rules' to say.
     fn run_dialog(arguments: &str) -> Translated {
         let options = arguments
             .split_once(char::is_whitespace)
@@ -367,7 +369,9 @@ impl FluxboxCommand<'_> {
         })
     }
 
-    /// Translates `Delay {A} [microseconds]` into `{ delay_milliseconds = n, do = A }`;
+    /// Translates `Delay {A} [microseconds]` into `{ delay_milliseconds = n,
+    /// do = A }`.
+    ///
     /// Fluxbox waits 200 milliseconds when it is not told.
     fn delay(arguments: &str) -> Result<Translated, Untranslated> {
         let inner = Self::braced(arguments)
@@ -395,9 +399,10 @@ impl FluxboxCommand<'_> {
         })
     }
 
-    /// Translates `ForEach {A} [{condition}]` (and `Map`) into
-    /// `{ for_each = matcher, do = A }`; only a `Matches` condition has a
-    /// matcher's form.
+    /// Translates `ForEach {A} [{condition}]` (and `Map`) into `{ for_each =
+    /// matcher, do = A }`.
+    ///
+    /// Only a `Matches` condition has a matcher's form.
     fn for_each(arguments: &str) -> Result<Translated, Untranslated> {
         let groups = Self::braced(arguments);
         let inner = groups

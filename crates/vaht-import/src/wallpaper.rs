@@ -41,9 +41,10 @@ impl StartupWallpaper {
             .find_map(|(line, text)| Self::from_command_line(line, &text))
     }
 
-    /// Returns the script's lines, those ending in a backslash joined with
-    /// the next, each with the number of its first line; comments are left
-    /// out.
+    /// Returns the script's lines, each with the number of its first line.
+    ///
+    /// Lines ending in a backslash are joined with the next, and comments are
+    /// left out.
     fn logical_lines(script: &str) -> Vec<(usize, String)> {
         let mut lines: Vec<(usize, String)> = Vec::new();
         let mut is_continued = false;
@@ -145,8 +146,9 @@ impl StartupWallpaper {
         Some((image, fit))
     }
 
-    /// Returns `path` with `$HOME` or `${HOME}` at its start written `~`;
-    /// none if it still names a variable vaht cannot know.
+    /// Returns `path` with `$HOME` or `${HOME}` at its start written `~`.
+    ///
+    /// It is none if the path still names a variable vaht cannot know.
     fn home_relative(path: &str) -> Option<String> {
         let path = ["${HOME}", "$HOME"]
             .iter()
@@ -164,7 +166,9 @@ impl StartupWallpaper {
     }
 
     /// Splits `text` into words at blanks outside quotes, with the quotes
-    /// taken away; `;`, `&`, `&&`, `|` and `||` are words of their own.
+    /// taken away.
+    ///
+    /// `;`, `&`, `&&`, `|` and `||` are words of their own.
     fn words(text: &str) -> Vec<String> {
         let mut words = Vec::new();
         let mut word = String::new();

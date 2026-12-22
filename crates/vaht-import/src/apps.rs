@@ -75,8 +75,10 @@ impl<'text> AppsFile<'text> {
         ("focusprotection", "focus_stealing", Self::focus_stealing),
     ];
 
-    /// Returns the `position` `[Position] (argument) {value}` gives: an
-    /// anchor, and an offset unless it is none; none if vaht cannot say it.
+    /// Returns the position a `[Position] (argument) {value}` line gives.
+    ///
+    /// It is an anchor, and an offset unless it is none; none if vaht cannot
+    /// say it.
     fn position(argument: &str, value: &str) -> Option<Value> {
         // Without an anchor, Fluxbox measures from the top left.
         let argument = if argument.is_empty() {

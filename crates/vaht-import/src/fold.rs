@@ -97,8 +97,9 @@ const LUMA_GREEN: f64 = 0.587;
 /// How much of a color's brightness its blue channel carries (BT.601 luma).
 const LUMA_BLUE: f64 = 0.114;
 
-/// Returns how bright the color `value` is (its text as a TOML value, such as
-/// `"#214478"`), if it is a `#rrggbb` color.
+/// Returns how bright the color `value` is, if it is a `#rrggbb` color.
+///
+/// `value` is the color's text as a TOML value, such as `"#214478"`.
 fn brightness_of(value: &str) -> Option<f64> {
     let hex = value.trim().trim_matches('"').strip_prefix('#')?;
     if hex.len() != 6 {
@@ -109,8 +110,9 @@ fn brightness_of(value: &str) -> Option<f64> {
     Some(LUMA_RED * channel(0..2)? + LUMA_GREEN * channel(2..4)? + LUMA_BLUE * channel(4..6)?)
 }
 
-/// Returns `part` of a style's name as the name of a choice: letters, digits
-/// and `_`, not starting with a digit.
+/// Returns `part` of a style's name as the name of a choice.
+///
+/// It has letters, digits and `_`, and does not start with a digit.
 fn choice_name(part: &str) -> String {
     let name: String = part
         .chars()
@@ -142,11 +144,12 @@ fn label_of(name: &str) -> String {
     })
 }
 
-/// Folds the variants among `styles` into one style each; everything else
-/// stays as it is, in order (a folded style where its first variant was).
-/// `option_names` names the options of a family whose names have several
-/// parts (`blue_red`), in order; the missing ones are `variant_1`,
-/// `variant_2` and so on.
+/// Folds the variants among `styles` into one style each.
+///
+/// Everything else stays as it is, in order, and a folded style takes the
+/// place of its first variant. `option_names` names the options of a family
+/// whose names have several parts (`blue_red`), in order; the missing ones are
+/// `variant_1`, `variant_2` and so on.
 #[must_use]
 pub fn fold_variants(styles: Vec<ConvertedStyle>, option_names: &[String]) -> Vec<ConvertedStyle> {
     let entries: Vec<Entry> = styles
@@ -253,8 +256,10 @@ fn parent_of(source: &Path) -> PathBuf {
     source.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-/// Returns the family of `siblings` that share the start of their names and
-/// differ by parts joined with `_`, if there is one.
+/// Returns the family of `siblings` that share the start of their names, if
+/// there is one.
+///
+/// They differ by parts joined with `_`.
 fn underscore_family(siblings: &[(usize, &Entry)], option_names: &[String]) -> Option<Group> {
     if siblings.len() < 2 {
         return None;

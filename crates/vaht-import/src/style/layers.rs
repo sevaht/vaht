@@ -5,8 +5,10 @@ use super::{
     WidgetState, Written,
 };
 
-/// A vaht style as layers: each property's value in each layer, chosen so the
-/// layers give every element in every state exactly its value.
+/// A vaht style as layers: each property's value in each layer.
+///
+/// The layers are chosen so they give every element in every state exactly its
+/// value.
 #[derive(Debug, Default)]
 pub(super) struct Layers {
     /// Properties for every element in every state, from `[default]`.
@@ -223,8 +225,9 @@ pub(super) fn most_common<'value>(
         .map(|(value, _)| value)
 }
 
-/// Returns `sides` (top, right, bottom, left) as a style writes padding: one
-/// number when all four are the same, else the list.
+/// Returns `sides` (top, right, bottom, left) as a style writes padding.
+///
+/// It is one number when all four are the same, else the list.
 pub(super) fn padding_value(sides: Array) -> Value {
     let first = sides.iter().next().and_then(Value::as_integer);
     let is_even = first.is_some() && sides.iter().all(|side| side.as_integer() == first);

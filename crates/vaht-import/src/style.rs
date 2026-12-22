@@ -173,12 +173,15 @@ struct Sources {
     glyph_color: Option<&'static [&'static str]>,
     /// The justification's names.
     justify: Option<&'static [&'static str]>,
-    /// The space vaht keeps around the element's content, which Fluxbox
-    /// implies by its own drawing rather than says: top, right, bottom,
+    /// The space vaht keeps around the element's content: top, right, bottom,
     /// left.
+    ///
+    /// Fluxbox implies it by its own drawing rather than saying it.
     padding: Option<[u32; 4]>,
-    /// Whether the element has no texture of its own, and what is behind
-    /// it shows: a menu's items, on the frame.
+    /// Whether the element has no texture of its own, so what is behind it
+    /// shows.
+    ///
+    /// An example is a menu's items, on the frame.
     shows_parent: bool,
     /// Whether Fluxbox styles say nothing of the element, so it keeps what
     /// vaht's built-in style gives it: a dialog's line.
@@ -969,9 +972,10 @@ impl StyleFile {
         }
     }
 
-    /// Returns the tooltip's style: fluxland's tray tooltip, as the
-    /// built-in style has it, with what the Fluxbox style's `systray.tooltip.*`
-    /// lines say instead.
+    /// Returns the tooltip's style: fluxland's tray tooltip, as the built-in
+    /// style has it.
+    ///
+    /// What the Fluxbox style's `systray.tooltip.*` lines say takes its place.
     fn tooltip_cell(&mut self, report: &mut Report) -> Cell {
         let mut cell = Self::built_in_cell(StyleElement::Tooltip);
         if let Some(color) = self.color("systray.tooltip.color", report) {
@@ -1063,9 +1067,11 @@ impl StyleFile {
         cell.insert(Property::BulletPosition, Written(Value::from(side)));
     }
 
-    /// Adds the `resource` (`window.roundCorners`, `menu.roundCorners`) to
-    /// an outline's `cell`: Fluxbox's cut, as a radius, and the corners it
-    /// names when not all four.
+    /// Adds the `resource` (`window.roundCorners`, `menu.roundCorners`) to an
+    /// outline's `cell`.
+    ///
+    /// That is Fluxbox's cut as a radius, and the corners it names when not
+    /// all four.
     fn add_round_corners(&mut self, cell: &mut Cell, resource: &str) {
         let Some(names) = self.database.claim(resource) else {
             return;
@@ -1089,8 +1095,10 @@ impl StyleFile {
         }
     }
 
-    /// Returns the texture the first of `names` the style has gives, with
-    /// its colors: Fluxbox's `darkgray` and `white` where it gives none.
+    /// Returns the texture the first of `names` the style has gives, with its
+    /// colors.
+    ///
+    /// Fluxbox's `darkgray` and `white` stand where it gives none.
     fn texture(&mut self, names: &[&str], report: &mut Report) -> TextureSource {
         let name = self.database.first_given(names).unwrap_or(names[0]);
         let spec = self
@@ -1224,8 +1232,10 @@ impl StyleFile {
         }
     }
 
-    /// Returns the name the converted style gives the image the resource
-    /// `name`'s `pixmap` names, once it is kept to be written beside the style.
+    /// Returns the name the converted style gives the image that `name`'s
+    /// `pixmap` names.
+    ///
+    /// The image is kept to be written beside the style.
     ///
     /// The image is found beside the Fluxbox style or in its `pixmaps`
     /// directory, and is an XPM vaht reads.
@@ -1234,8 +1244,10 @@ impl StyleFile {
     }
 
     /// Adds to `cell` the pictures the style gives the titlebar buttons in
-    /// `state` (`window.close.pixmap`, `.unfocus.pixmap`, `.pressed.pixmap`):
-    /// each as the vaht glyphs it draws.
+    /// `state`.
+    ///
+    /// They are `window.close.pixmap`, `.unfocus.pixmap` and
+    /// `.pressed.pixmap`, each as the vaht glyphs it draws.
     fn add_glyph_images(&mut self, cell: &mut Cell, state: WidgetState) {
         // Fluxbox's buttons, and the vaht glyphs each is the picture of.
         const BUTTONS: [(&str, &[&str]); 8] = [
@@ -1267,9 +1279,11 @@ impl StyleFile {
         }
     }
 
-    /// Adds to `cell` the pictures the style gives a menu item's submenu
-    /// bullet and check mark (`menu.submenu.pixmap`, `menu.selected.pixmap`;
-    /// `menu.hilite.…` for the highlighted item).
+    /// Adds to `cell` the pictures for a menu item's submenu bullet and check
+    /// mark.
+    ///
+    /// They are `menu.submenu.pixmap` and `menu.selected.pixmap`, and
+    /// `menu.hilite.…` for the highlighted item.
     fn add_menu_images(&mut self, cell: &mut Cell, state: WidgetState) {
         let prefix = match state {
             WidgetState::Focused => "menu",

@@ -42,8 +42,9 @@ const DROPPED: [(&str, &str); 14] = [
     ),
 ];
 
-/// The parts of a frame Fluxbox's `defaultDeco` keeps, which vaht can
-/// draw: a preset name or a mask of `DECORM_*` bits
+/// The parts of a frame Fluxbox's `defaultDeco` keeps, which vaht can draw.
+///
+/// It is a preset name or a mask of `DECORM_*` bits
 /// (`WindowState::getDecoMaskFromString`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Decoration {
@@ -100,9 +101,11 @@ pub(crate) struct InitConversion {
     pub(crate) settings: DocumentMut,
     /// `outputs.toml`.
     pub(crate) outputs: Option<DocumentMut>,
-    /// The vaht style's `alpha`s `init` sets, below fully opaque: each the
-    /// vaht style element's path (`taskbar`, `menu.frame`), the alpha, and the
-    /// line it came from. Fluxbox keeps them in `init`, vaht in the style.
+    /// The vaht style's `alpha`s `init` sets, below fully opaque.
+    ///
+    /// Each is the vaht style element's path (`taskbar`, `menu.frame`), the
+    /// alpha, and the line it came from. Fluxbox keeps them in `init`, vaht in
+    /// the style.
     pub(crate) alphas: Vec<(&'static str, i64, usize)>,
     /// `bindings.toml`'s `[switches]`, with the line of `init` each came
     /// from.
@@ -195,9 +198,10 @@ impl InitFile {
             .collect()
     }
 
-    /// Which X programs may emulate input:
-    /// `session.xwayland.inputEmulation` (`ask`, `allow`, `deny`) and its
-    /// `.allow` and `.deny` lists (names split by spaces or commas).
+    /// Which X programs may emulate input.
+    ///
+    /// That is `session.xwayland.inputEmulation` (`ask`, `allow`, `deny`) and
+    /// its `.allow` and `.deny` lists (names split by spaces or commas).
     fn convert_input_emulation(&mut self, report: &mut Report) {
         const PREFIX: &str = "session.xwayland.inputEmulation";
         if let Some(resource) = self.resources.claim(PREFIX).cloned() {
@@ -326,9 +330,10 @@ impl InitFile {
         }
     }
 
-    /// Returns `path`, written in fluxland's configuration: as it is if it
-    /// is absolute or from the home directory, otherwise from fluxland's
-    /// configuration directory.
+    /// Returns `path`, written in fluxland's configuration.
+    ///
+    /// It is as it is if absolute or from the home directory, otherwise from
+    /// fluxland's configuration directory.
     fn absolute(&self, path: &str) -> String {
         if path.starts_with("~/") || path.starts_with('/') {
             path.to_owned()
@@ -355,8 +360,10 @@ impl InitFile {
         self.set(&["xwayland", "resources"], Value::from(path));
     }
 
-    /// The toolbar's output: `onoutput` names it; `onhead` counts heads,
-    /// and head 1, or 0 for none, is vaht's primary output anyway.
+    /// The toolbar's output.
+    ///
+    /// `onoutput` names it; `onhead` counts heads, and head 1, or 0 for none,
+    /// is vaht's primary output anyway.
     fn convert_taskbar_output(&mut self, outputs: &OutputResources, report: &mut Report) {
         let path = ["taskbar", "output"];
         if let Some(name) = self
@@ -392,8 +399,9 @@ impl InitFile {
         }
     }
 
-    /// Resources whose value asks for what vaht does anyway, so there is
-    /// nothing to convert or report: each name, and that value.
+    /// Resources whose value asks for what vaht does anyway.
+    ///
+    /// There is nothing to convert or report: each is a name and that value.
     const WHAT_VAHT_DOES: [(&str, &str); 10] = [
         // No guard against focus moving while the user types.
         ("session.screen0.noFocusWhileTypingDelay", "0"),
@@ -424,8 +432,9 @@ impl InitFile {
         "workspacewarpingverticaloffset",
     ];
 
-    /// Marks used the resources that ask for what vaht does anyway, and
-    /// the details of workspace warping when it is off.
+    /// Marks used the resources that ask for what vaht does anyway.
+    ///
+    /// It also marks the details of workspace warping when it is off.
     fn accept_what_vaht_does(&mut self) {
         for (name, value) in Self::WHAT_VAHT_DOES {
             self.resources.accept_default(name, value);
@@ -664,9 +673,10 @@ impl InitFile {
         self.set(&["windows", "frame", "icon"], Value::from(shows_icon));
     }
 
-    /// The `[workspaces]` section: Fluxbox's count, with its names (a
-    /// comma-separated list, often with a trailing comma); unnamed
-    /// workspaces get vaht's default names.
+    /// The `[workspaces]` section: Fluxbox's count, with its names.
+    ///
+    /// The names are a comma-separated list, often with a trailing comma;
+    /// unnamed workspaces get vaht's default names.
     fn convert_workspaces(&mut self) {
         let count = self.number(&format!("{SCREEN}workspaces"));
         let listed: Vec<String> = self
@@ -861,9 +871,10 @@ impl InitFile {
         Some(layouts)
     }
 
-    /// The tray's pins, from `systray.pinLeft` and `systray.pinRight`
-    /// (item names, split at commas and spaces as Fluxbox splits them), and
-    /// fluxland's `systray.activationGrace`.
+    /// The tray's pins and fluxland's `systray.activationGrace`.
+    ///
+    /// The pins come from `systray.pinLeft` and `systray.pinRight` (item
+    /// names, split at commas and spaces as Fluxbox splits them).
     fn convert_tray_pins(&mut self) {
         for (side, key) in [("pinLeft", "pin_left"), ("pinRight", "pin_right")] {
             let Some(names) = self.resources.value(&format!("{SCREEN}systray.{side}")) else {

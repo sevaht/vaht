@@ -215,8 +215,10 @@ impl<'text> KeysFile<'text> {
         (modifiers.is_empty() && !chords.is_empty()).then(|| chords.join(" "))
     }
 
-    /// Adds the modifier `token` names to `modifiers`, if it names one,
-    /// and returns whether it did; `None` names none, and adds nothing.
+    /// Adds the modifier `token` names to `modifiers`, and returns whether it
+    /// named one.
+    ///
+    /// `None` names none, and adds nothing.
     fn modifier_token(
         token: &str,
         modifiers: &mut Vec<&'static str>,

@@ -89,8 +89,10 @@ impl StyleDatabase {
         self.lines.get(found).map(|line| line.value.as_str())
     }
 
-    /// Returns the position of the line that gives `name`: the one answering
-    /// it, else the style-wide size or color it falls back to.
+    /// Returns the position of the line that gives `name`.
+    ///
+    /// It is the line answering it, else the style-wide size or color it falls
+    /// back to.
     fn lookup(&self, name: &str) -> Option<usize> {
         self.find(name).or_else(|| {
             let suffix = ["borderWidth", "borderColor", "bevelWidth", "handleWidth"]
@@ -104,8 +106,10 @@ impl StyleDatabase {
         })
     }
 
-    /// Marks the line answering `name` used if it says `value` (in any
-    /// letter case): it asks for what vaht does anyway.
+    /// Marks the line answering `name` used if it says `value` (in any letter
+    /// case).
+    ///
+    /// That asks for what vaht does anyway.
     pub(crate) fn accept(&mut self, name: &str, value: &str) {
         let Some(found) = self.find(name) else {
             return;
@@ -162,8 +166,10 @@ impl StyleDatabase {
             .map(|(_, line)| line)
     }
 
-    /// Returns the position of the line answering `name`: one naming it
-    /// exactly, else the most specific match; the earlier of equals.
+    /// Returns the position of the line answering `name`.
+    ///
+    /// It is one naming it exactly, else the most specific match; the earlier
+    /// of equals.
     fn find(&self, name: &str) -> Option<usize> {
         if let Some(exact) = self
             .lines
@@ -216,8 +222,10 @@ impl StyleDatabase {
         matched.into_iter().chain(skipped).max()
     }
 
-    /// Splits a resource name into levels; `None` if it ends in a binding
-    /// or has no level, which can match nothing.
+    /// Splits a resource name into levels.
+    ///
+    /// It is `None` if the name ends in a binding or has no level, which can
+    /// match nothing.
     fn levels(name: &str) -> Option<Vec<Level>> {
         let mut levels = Vec::new();
         let mut is_loose = false;

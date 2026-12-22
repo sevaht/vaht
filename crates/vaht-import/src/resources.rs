@@ -70,8 +70,10 @@ impl Resources {
             .find(|resource| resource.name == name)
     }
 
-    /// Marks `name` used if its value is `default`, as when it asks for
-    /// what vaht does anyway; otherwise it stays to be reported.
+    /// Marks `name` used if its value is `default`.
+    ///
+    /// That asks for what vaht does anyway; any other value stays to be
+    /// reported.
     pub(crate) fn accept_default(&mut self, name: &str, default: &str) {
         let is_default = self
             .entries

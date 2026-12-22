@@ -22,9 +22,11 @@ impl FluxboxFont {
     /// Fluxbox's size when a font names none.
     pub(super) const DEFAULT_SIZE: u16 = 10;
 
-    /// Parses `spec`: Fluxbox's `family-size:options`, a `pango:` name, or an
-    /// X11 core font name (`-misc-fixed-…`), whose family, weight, slant and
-    /// size are kept.
+    /// Parses `spec`, a Fluxbox font: `family-size:options`, a `pango:` name,
+    /// or an X11 core font name.
+    ///
+    /// An X11 name (`-misc-fixed-…`) has its family, weight, slant and size
+    /// kept.
     pub(super) fn parse(spec: &str) -> Self {
         let first = spec.split('|').next().unwrap_or_default().trim();
         if first.starts_with('-') {

@@ -256,7 +256,9 @@ impl FluxboxSetup {
     }
 
     /// Puts the `alphas` `init` (at `init_path`) sets into the converted
-    /// `vaht_style`; without one, notes in `report` that they are left out.
+    /// `vaht_style`.
+    ///
+    /// Without one, `report` notes that they are left out.
     fn place_alphas(
         alphas: &[(&str, i64, usize)],
         vaht_style: Option<&mut toml_edit::DocumentMut>,
@@ -286,8 +288,9 @@ impl FluxboxSetup {
         }
     }
 
-    /// Expands a leading `~/` to the home directory, as Fluxbox does; a
-    /// relative result is then taken from the setup's directory.
+    /// Expands a leading `~/` to the home directory, as Fluxbox does.
+    ///
+    /// A relative result is then taken from the setup's directory.
     fn expand_home(path: &str) -> PathBuf {
         match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
             (Some(rest), Some(home)) => Path::new(&home).join(rest),
@@ -296,8 +299,9 @@ impl FluxboxSetup {
     }
 }
 
-/// Returns the menu file `session.menuFile` in `directory`'s `init` names,
-/// or `menu` there if it names none or there is no `init`.
+/// Returns the menu file `session.menuFile` in `directory`'s `init` names.
+///
+/// It is `menu` there if `init` names none or there is no `init`.
 #[must_use]
 pub fn default_menu_file(directory: &Path) -> PathBuf {
     let init = directory.join("init");
@@ -387,8 +391,10 @@ pub(crate) fn style_name(path: &Path) -> String {
     }
 }
 
-/// Returns whether `text` reads as a Fluxbox style: some line sets a
-/// `window.`, `toolbar.` or `menu.` resource (or the toolbar's own texture).
+/// Returns whether `text` reads as a Fluxbox style.
+///
+/// That is when some line sets a `window.`, `toolbar.` or `menu.` resource (or
+/// the toolbar's own texture).
 fn looks_like_style(text: &str) -> bool {
     text.lines().any(|line| {
         let line = line.trim_start();
@@ -459,8 +465,9 @@ pub struct ConvertedStyle {
     images: Vec<StyleImage>,
     /// What was not converted.
     report: Report,
-    /// How many variants of a style this folds into one with options: one if
-    /// it is a style as it was.
+    /// How many variants of a style this folds into one with options.
+    ///
+    /// It is one if the style is as it was.
     variants: usize,
 }
 
@@ -542,8 +549,10 @@ impl ConvertedStyle {
     }
 }
 
-/// Converts the Fluxbox style at `path` (a file, or a directory holding
-/// `theme.cfg`) to a vaht style, and nothing else of a setup.
+/// Converts the Fluxbox style at `path` to a vaht style, and nothing else of a
+/// setup.
+///
+/// `path` is a file, or a directory holding `theme.cfg`.
 ///
 /// Its colors, fonts, textures and sizes. Every line not converted is in the
 /// report.

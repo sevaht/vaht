@@ -16,8 +16,9 @@ const PREFIX: &str = "button.";
 const MOUSE_BUTTONS: [&str; 5] = ["Left", "Middle", "Right", "ScrollUp", "ScrollDown"];
 
 impl InitFile {
-    /// Converts the toolbar tool `tool`, on line `line`, if it is a button,
-    /// adding its widget to `widgets` if it has one to show.
+    /// Converts the toolbar tool `tool`, on line `line`, if it is a button.
+    ///
+    /// It adds the button's widget to `widgets` if it has one to show.
     ///
     /// Returns false for another tool, having done nothing.
     pub(super) fn convert_toolbar_button(
