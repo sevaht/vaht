@@ -169,8 +169,10 @@ impl<Content: PanelContent> Panel<Content> {
     }
 
     /// Changes the content with `change`, which returns whether it changed
-    /// anything; only then is the panel laid out and painted again. Returns
-    /// what `change` did.
+    /// anything.
+    ///
+    /// Only then is the panel laid out and painted again. It returns what
+    /// `change` did. Returns what `change` did.
     pub fn update_if(&mut self, change: impl FnOnce(&mut Content) -> bool) -> bool {
         let changed = change(&mut self.content);
         if changed {
@@ -235,7 +237,9 @@ impl<Content: PanelContent> Panel<Content> {
     }
 
     /// Draws the button `hit` pressed until it is given none, whatever the
-    /// pointer does; returns whether that changed what is drawn.
+    /// pointer does.
+    ///
+    /// It returns whether that changed what is drawn.
     pub fn hold(&mut self, hit: Option<Content::Hit>) -> bool {
         if hit == self.held {
             return false;
@@ -1499,7 +1503,9 @@ mod tests {
     }
 
     /// Returns where the icon's red starts and ends, and where the text's
-    /// white starts, across a 100 by 20 item with a 21 pixel margin.
+    /// white starts.
+    ///
+    /// It measures across a 100 by 20 item with a 21 pixel margin.
     fn icon_and_text_columns(placement: crate::icon::IconPlacement, has_mark: bool) -> [u32; 3] {
         let style = "[menu.item]\ntexture = { solid = \"black\" }\ntext_color = \"white\"\n\
                      glyph_color = \"white\"\npadding = [0, 0, 0, 21]\njustify = \"left\"\n";

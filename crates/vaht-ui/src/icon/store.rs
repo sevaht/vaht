@@ -106,8 +106,10 @@ enum Reply {
     App(u64, (String, u32), Option<Icon>),
 }
 
-/// Finds icons on a thread of its own, so that looking for one (reading
-/// themes and desktop entries, decoding pictures) never holds anything up.
+/// Finds icons on a thread of its own.
+///
+/// Looking for one (reading themes and desktop entries, decoding pictures)
+/// then never holds anything up.
 #[derive(Debug)]
 struct Background {
     /// Asks the thread.
@@ -213,9 +215,10 @@ impl IconStore {
         }
     }
 
-    /// Creates a store looking where the environment says: `XDG_DATA_HOME`
-    /// (or `~/.local/share`), then `XDG_DATA_DIRS`, and the icon theme the
-    /// GTK settings name.
+    /// Creates a store looking where the environment says.
+    ///
+    /// That is `XDG_DATA_HOME` (or `~/.local/share`), then `XDG_DATA_DIRS`,
+    /// and the icon theme the GTK settings name.
     #[must_use]
     pub fn from_environment() -> Self {
         let variable = |name| std::env::var_os(name).filter(|value| !value.is_empty());
@@ -321,9 +324,10 @@ impl IconStore {
         self.named_in(name, size, None)
     }
 
-    /// Returns the icon named `name`, `size` wide, looking first in
-    /// `own_directory`, the icons an application brings along (a tray item's
-    /// `IconThemePath`).
+    /// Returns the icon named `name`, `size` wide.
+    ///
+    /// It looks first in `own_directory`, the icons an application brings
+    /// along (a tray item's `IconThemePath`).
     ///
     /// Its own files, or a theme inside it.
     pub fn named_in(
@@ -480,8 +484,10 @@ impl IconStore {
         found
     }
 
-    /// Returns `name` without a picture's extension it was given (`foo.png`
-    /// is the icon `foo`), and in lower case: the names to look for.
+    /// Returns the names to look for: `name` in lower case, without a
+    /// picture's extension.
+    ///
+    /// `foo.png` is the icon `foo`.
     fn name_candidates(name: &str) -> Vec<String> {
         let stem = Path::new(name)
             .extension()
@@ -612,8 +618,10 @@ impl IconStore {
         })
     }
 
-    /// Returns the directories of the theme `name`, as its `index.theme`
-    /// lists them, or, for a theme without one, as `hicolor` is laid out.
+    /// Returns the directories of the theme `name`, as its `index.theme` lists
+    /// them.
+    ///
+    /// A theme without one is laid out as `hicolor` is.
     fn directories_of(&mut self, name: &str) -> Vec<ThemeDirectory> {
         if let Some(directories) = self.theme_directories.get(name) {
             return directories.clone();

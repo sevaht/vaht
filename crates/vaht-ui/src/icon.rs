@@ -31,8 +31,9 @@ type SizedPictures = Arc<Mutex<Vec<(u32, Arc<Pixmap>)>>>;
 pub struct Icon {
     /// The pixels, `size` × `size`.
     pixels: Arc<Pixmap>,
-    /// The picture resized to the sizes it was drawn at, each made once:
-    /// a big picture a program sent is drawn small again and again.
+    /// The picture resized to the sizes it was drawn at, each made once.
+    ///
+    /// A big picture a program sent is drawn small again and again.
     sized: SizedPictures,
 }
 
@@ -235,8 +236,9 @@ impl fmt::Debug for Icon {
     }
 }
 
-/// Where a widget's icon goes in relation to the room its element's style
-/// keeps free at the left of its text.
+/// Where a widget's icon goes in relation to the room left free.
+///
+/// That is the room its element's style keeps free at the left of its text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IconPlacement {
     /// At the widget's left edge, and the text after it and after the
@@ -298,7 +300,9 @@ impl WidgetIcon {
     /// Fluxbox's iconbar draws its icon one pixel in.
     const MARGIN: u32 = 1;
 
-    /// How far in from the edge of a menu item its icon, or a mark at the same end, is drawn.
+    /// How far in from the edge of a menu item its icon is drawn.
+    ///
+    /// A mark at the same end goes as far in.
     ///
     /// It is a little room, so neither touches the menu's edge or the
     /// highlight round the item.
@@ -320,8 +324,9 @@ impl WidgetIcon {
         )
     }
 
-    /// Returns where the icon of a widget covering `rect` goes: a square at
-    /// its left, a pixel in from the edges.
+    /// Returns where the icon of a widget covering `rect` goes.
+    ///
+    /// It is a square at its left, a pixel in from the edges.
     #[must_use]
     pub fn square_in(rect: crate::Rect) -> crate::Rect {
         let side = Self::side(rect.height);
@@ -340,7 +345,9 @@ impl WidgetIcon {
     }
 
     /// Returns how much of a widget `height` tall its icon takes from the
-    /// left, the margins on both sides of it included.
+    /// left.
+    ///
+    /// The margins on both sides of it are included.
     #[must_use]
     pub const fn span(height: u32) -> u32 {
         height

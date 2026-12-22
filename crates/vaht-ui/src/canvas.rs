@@ -51,8 +51,9 @@ impl<'pixmap> Canvas<'pixmap> {
         Self { pixmap, scale }
     }
 
-    /// Returns where `rect`, in logical pixels, is in the pixmap: each edge
-    /// is rounded to a pixel, so rectangles that met still do.
+    /// Returns where `rect`, in logical pixels, is in the pixmap.
+    ///
+    /// Each edge is rounded to a pixel, so rectangles that met still do.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_precision_loss,
@@ -86,8 +87,9 @@ impl<'pixmap> Canvas<'pixmap> {
         ((logical as f32 * self.scale).round() as u32).max(1)
     }
 
-    /// Paints every widget of `layout`, styled by `style` in the state
-    /// `state_of` gives for each placed widget, and whether the pointer is
+    /// Paints every widget of `layout`, styled by `style`.
+    ///
+    /// `state_of` gives each placed widget's state, and whether the pointer is
     /// on it.
     pub(crate) fn paint<Hit: Copy>(
         &mut self,
@@ -206,8 +208,10 @@ impl<'pixmap> Canvas<'pixmap> {
         }
     }
 
-    /// Draws `text` in `inner`, fainter than `style` says: halfway to mid gray,
-    /// so it is fainter whether it is light or dark, and with no outline.
+    /// Draws `text` in `inner`, fainter than `style` says, with no outline.
+    ///
+    /// It is halfway to mid gray, so it is fainter whether it is light or
+    /// dark.
     fn draw_dimmed_text(
         &mut self,
         text: &str,
@@ -261,8 +265,9 @@ impl<'pixmap> Canvas<'pixmap> {
         typesetter.draw((self.pixmap, self.scale), label, &letters, area);
     }
 
-    /// Draws the cap of a key in `rect`: rounded, in `color`, with a darker
-    /// edge under it as a key has.
+    /// Draws the cap of a key in `rect`: rounded, in `color`.
+    ///
+    /// A darker edge is under it, as a key has.
     fn draw_keycap(&mut self, rect: Rect, color: Color) {
         let rect = self.physical(rect);
         if rect.width == 0 || rect.height == 0 {
@@ -570,8 +575,10 @@ impl<'pixmap> Canvas<'pixmap> {
             .fill_rect(area, &paint, Transform::identity(), None);
     }
 
-    /// Returns how pictures are scaled to the pixmap: pixel for pixel at a
-    /// whole scale, which keeps a bevel's lines crisp, and smoothly between.
+    /// Returns how pictures are scaled to the pixmap.
+    ///
+    /// They go pixel for pixel at a whole scale, which keeps a bevel's lines
+    /// crisp, and smoothly between.
     fn scaling_filter(&self) -> FilterQuality {
         if (self.scale - self.scale.round()).abs() < f32::EPSILON {
             FilterQuality::Nearest

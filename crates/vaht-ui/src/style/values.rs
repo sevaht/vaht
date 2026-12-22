@@ -8,8 +8,10 @@ use crate::text::TextEffect;
 use crate::texture::Fill;
 
 impl Style {
-    /// Returns how every element looks, by element: what it is when focused,
-    /// and under the name of each other state what differs then.
+    /// Returns how every element looks, by element.
+    ///
+    /// It is what it is when focused, and under the name of each other state
+    /// what differs then.
     ///
     /// Images are not named, only said to be images.
     #[must_use]
@@ -97,8 +99,9 @@ fn values(style: &ElementStyle) -> Map<String, Value> {
     .collect()
 }
 
-/// Returns the name of a variant as a style file writes it: its words in
-/// lower case, a `-` between them.
+/// Returns the name of a variant as a style file writes it.
+///
+/// It is its words in lower case, a `-` between them.
 fn lowercase(variant: &impl std::fmt::Debug) -> String {
     let mut name = String::new();
     for letter in format!("{variant:?}").chars() {

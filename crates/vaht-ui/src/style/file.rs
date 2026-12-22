@@ -122,8 +122,10 @@ impl StyleLayers {
     }
 }
 
-/// What reading a value needs to know: where the images a style file names
-/// are (files in `directory`), and the variables its options give.
+/// What reading a value needs to know.
+///
+/// That is where the images a style file names are (files in `directory`), and
+/// the variables its options give.
 #[derive(Clone, Copy)]
 struct Context<'context> {
     /// The directory the names are relative to; none where there are no
@@ -331,8 +333,9 @@ impl<'de> DeserializeSeed<'de> for States<'_> {
     }
 }
 
-/// Returns the state `name` names, `None` if it names none, or why it is
-/// refused: it names one vaht does not have yet.
+/// Returns the state `name` names, `None` if it names none.
+///
+/// It is refused if it names one vaht does not have yet, and says why.
 fn state_named(name: &str) -> Result<Option<WidgetState>, String> {
     if PLANNED_STATES.contains(&name) {
         return Err(format!("the `{name}` state is not available in vaht yet"));
@@ -387,8 +390,10 @@ impl<'de> DeserializeSeed<'de> for Refusal {
 }
 
 impl ElementStylePatch {
-    /// Reads the property `key` from `map` into this patch, for `element` alone
-    /// (none: for several, as the default and states are).
+    /// Reads the property `key` from `map` into this patch, for `element`
+    /// alone.
+    ///
+    /// None means for several, as the default and states are.
     ///
     /// Returns whether `key` is a property at all.
     fn read_property<'de, A: MapAccess<'de>>(
@@ -926,8 +931,10 @@ impl BorderFile {
     }
 }
 
-/// A text effect as written: `"none"`, `{ halo = color }`, or
-/// `{ shadow = color, offset = [x, y] }`.
+/// A text effect as written.
+///
+/// It is `"none"`, `{ halo = color }`, or `{ shadow = color, offset = [x, y]
+/// }`.
 struct TextEffectFile(TextEffect);
 
 impl<'de> serde::Deserialize<'de> for TextEffectFile {
@@ -1177,8 +1184,10 @@ mod tests {
             .clone()
     }
 
-    /// A style whose button takes a texture, a text color, a padding and a
-    /// border from the variables of two options.
+    /// A style whose button takes its texture, text color, padding and border
+    /// from two options.
+    ///
+    /// They come from the variables of the options.
     const OPTIONAL_STYLE: &str = r#"
 [options.scheme]
 default = "graphite"

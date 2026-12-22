@@ -111,8 +111,10 @@ fn contrast(one: Color, other: Color) -> f32 {
     (one.max(other) + 0.05) / (one.min(other) + 0.05)
 }
 
-/// Returns `color`, moved towards white or black (whichever `ground` shows
-/// better) until it has the contrast `wanted` on it, or is that.
+/// Returns `color`, moved towards white or black until it has the contrast
+/// `wanted` on it, or is that.
+///
+/// It moves towards whichever `ground` shows better.
 fn readable(color: Color, ground: Color, wanted: f32) -> Color {
     let end = if contrast(Color::WHITE, ground) > contrast(Color::BLACK, ground) {
         Color::WHITE

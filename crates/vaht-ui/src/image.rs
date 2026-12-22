@@ -1,5 +1,6 @@
-//! Images a style draws with: an `XPM` (X `PixMap`) file's pixels, which is what
-//! Fluxbox styles use for textures and button pictures (02 §10.1).
+//! Images a style draws with: an `XPM` (X `PixMap`) file's pixels.
+//!
+//! Fluxbox styles use them for textures and button pictures (02 §10.1).
 
 use std::fmt;
 
@@ -63,7 +64,9 @@ impl Image {
     }
 
     /// Returns the average color of the pixels that are not clear, as an
-    /// opaque color; none if every pixel is clear.
+    /// opaque color.
+    ///
+    /// It is none if every pixel is clear.
     #[must_use]
     pub fn average_color(&self) -> Option<Color> {
         let mut total = [0_u64; 3];
@@ -150,8 +153,10 @@ impl Image {
         })
     }
 
-    /// Returns the color a color entry's words (`c #7C7C7C`, `m white c
-    /// None`) give: the `c` (color) visual's; clear for `None`.
+    /// Returns the color a color entry's words give.
+    ///
+    /// `c #7C7C7C` and `m white c None` give the `c` (color) visual's; `None`
+    /// is clear.
     fn color_of(words: &str) -> Result<Color, ImageError> {
         let mut words = words.split_whitespace();
         while let Some(word) = words.next() {

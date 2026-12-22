@@ -157,8 +157,9 @@ impl<'de> serde::Deserialize<'de> for Length {
     }
 }
 
-/// The four lengths round an element, top, right, bottom, left: written as
-/// one length for all four, or a list of the four.
+/// The four lengths round an element: top, right, bottom, left.
+///
+/// They are written as one length for all four, or a list of the four.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sides(pub [Length; 4]);
 

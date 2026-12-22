@@ -73,9 +73,10 @@ pub enum StyleElement {
     Wireframe,
     /// A tooltip: a title too long for its place, or a tray item's text.
     Tooltip,
-    /// vaht's warning about its own configuration. vaht draws it with the
-    /// built-in style whatever the user's says, so a broken style cannot hide
-    /// what is broken.
+    /// vaht's warning about its own configuration.
+    ///
+    /// vaht draws it with the built-in style whatever the user's says, so a
+    /// broken style cannot hide what is broken.
     Warning,
 }
 
@@ -187,8 +188,10 @@ pub struct BorderStyle {
     pub color: Color,
 }
 
-/// The pictures drawn in place of a button's own: an image for each glyph
-/// that has one (Fluxbox's `window.close.pixmap` and the like).
+/// The pictures drawn in place of a button's own.
+///
+/// It is an image for each glyph that has one (Fluxbox's `window.close.pixmap`
+/// and the like).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct GlyphImages(Vec<(Glyph, Arc<Image>)>);
 
@@ -233,13 +236,17 @@ pub struct ElementStyle {
     pub restore_glyph: bool,
     /// Space between the edges and the content.
     pub padding: Insets,
-    /// Space between one part of the content and the next, for an element
-    /// that holds a row or column of them (a titlebar, the taskbar).
+    /// Space between one part of the content and the next.
+    ///
+    /// It is for an element that holds a row or column of them (a titlebar,
+    /// the taskbar).
     pub spacing: u32,
     /// The line around it.
     pub border: BorderStyle,
-    /// The height of a bar, in pixels; `None` where the element is not a
-    /// bar, or the bar takes the default.
+    /// The height of a bar, in pixels.
+    ///
+    /// It is `None` where the element is not a bar, or the bar takes the
+    /// default.
     pub height: Option<u32>,
     /// How round its rounded corners are, in pixels; 0 for square.
     pub corner_radius: u32,
@@ -251,8 +258,9 @@ pub struct ElementStyle {
     pub bullet_side: MarkSide,
     /// The mark of a chosen menu item.
     pub check: CheckMark,
-    /// How opaque the whole of it is drawn, 0 (clear) to 255 (opaque): the
-    /// taskbar's, a menu's (its `menu.frame`) or a tooltip's.
+    /// How opaque the whole of it is drawn, 0 (clear) to 255 (opaque).
+    ///
+    /// It is the taskbar's, a menu's (its `menu.frame`) or a tooltip's.
     pub alpha: u8,
     /// The color of a menu's separators, where the style gives its
     /// `menu.frame` one; [`ElementStyle::separator`] decides.
@@ -588,8 +596,10 @@ impl Style {
     /// of built in, so it needs no file.
     pub const DEFAULT_NAME: &str = vaht_ipc::LookChoice::DEFAULT_STYLE;
 
-    /// The default style, as a style file: `data/styles/default.toml`, the one
-    /// file that is both built in and installed for people to read and copy.
+    /// The default style, as a style file: `data/styles/default.toml`.
+    ///
+    /// It is the one file that is both built in and installed for people to
+    /// read and copy.
     pub const BUILT_IN: &str = include_str!("../../../data/styles/default.toml");
 
     /// Resolves `layers`, applying them in cascade order. A length that is a
@@ -613,8 +623,10 @@ impl Style {
         })
     }
 
-    /// Resolves `layers` as [`Style::resolve`] does, `line_height` giving the
-    /// height of a line of a font, in pixels, for a length that needs one.
+    /// Resolves `layers` as [`Style::resolve`] does.
+    ///
+    /// `line_height` gives the height of a line of a font, in pixels, for a
+    /// length that needs one.
     #[must_use]
     pub fn resolve_with(layers: &StyleLayers, line_height: &mut dyn FnMut(&Font) -> f32) -> Self {
         let mut styles = HashMap::new();
@@ -761,7 +773,9 @@ impl Style {
     }
 
     /// Returns what was wrong with a choice made of the style's options, a
-    /// sentence each; the option's default is in effect for each.
+    /// sentence each.
+    ///
+    /// The option's default is in effect for each.
     #[must_use]
     pub fn option_problems(&self) -> &[String] {
         &self.option_problems
@@ -793,8 +807,9 @@ impl Style {
     }
 
     /// Returns how `element` looks in `state`, with the pointer on it if
-    /// `is_hovered`: its own look, with what its `hovered` section sets laid
-    /// over it.
+    /// `is_hovered`.
+    ///
+    /// It is its own look, with what its `hovered` section sets laid over it.
     #[must_use]
     pub fn element_style_under_pointer(
         &self,

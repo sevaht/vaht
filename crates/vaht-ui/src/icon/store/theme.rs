@@ -11,7 +11,9 @@ pub(super) struct ThemeDirectory {
     /// The size its pictures are drawn for.
     pub(super) size: u32,
     /// The sizes a scalable directory's pictures may be drawn at, if it is
-    /// one; none for a directory of pictures of one size.
+    /// one.
+    ///
+    /// It is none for a directory of pictures of one size.
     pub(super) scalable_range: Option<(u32, u32)>,
 }
 
@@ -37,9 +39,10 @@ impl ThemeDirectory {
 pub(super) struct ThemeIndex {
     /// The themes it inherits, in order.
     pub(super) inherits: Vec<String>,
-    /// Its directories: the path in the theme, and the size, and, for a
-    /// scalable one, the sizes it may be drawn at. Directories drawn for a
-    /// higher resolution screen (`Scale` above 1) are left out.
+    /// Its directories: the path in the theme, and the size.
+    ///
+    /// A scalable one also has the sizes it may be drawn at. Directories drawn
+    /// for a higher resolution screen (`Scale` above 1) are left out.
     pub(super) directories: Vec<IndexedDirectory>,
 }
 

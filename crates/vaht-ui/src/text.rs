@@ -157,9 +157,10 @@ pub struct Typesetter {
     cache: SwashCache,
     /// The screen resolution that turns points into pixels.
     dots_per_inch: u16,
-    /// How many pixels of what is painted make a logical one: the scale of
-    /// the screen the panels are shown on. Layout and measuring stay in
-    /// logical pixels, so only what is drawn is larger.
+    /// How many pixels of what is painted make a logical one.
+    ///
+    /// It is the scale of the screen the panels are shown on. Layout and
+    /// measuring stay in logical pixels, so only what is drawn is larger.
     scale: f64,
     /// Family names as asked for, and as the font database knows them.
     installed_families: HashMap<String, String>,
@@ -167,7 +168,9 @@ pub struct Typesetter {
 
 impl Font {
     /// Returns an em of this font, its size, in pixels at the default
-    /// resolution: what a length in `em` is in a style.
+    /// resolution.
+    ///
+    /// It is what a length in `em` is in a style.
     #[must_use]
     pub fn em_pixels(&self) -> f32 {
         f32::from(self.size_points) * f32::from(Typesetter::DEFAULT_DOTS_PER_INCH)
@@ -188,8 +191,10 @@ impl Typesetter {
     /// Points in an inch: a point is 1/72 inch.
     const POINTS_PER_INCH: f32 = 72.0;
 
-    /// Where a halo's copies of the letters go: one pixel away in every
-    /// direction, the 1-pixel outline Fluxbox and fluxland draw.
+    /// Where a halo's copies of the letters go.
+    ///
+    /// They are one pixel away in every direction, the 1-pixel outline Fluxbox
+    /// and fluxland draw.
     const HALO_DIRECTIONS: [(f32, f32); 8] = [
         (-1.0, -1.0),
         (0.0, -1.0),
@@ -599,8 +604,10 @@ mod tests {
         }
     }
 
-    /// Draws "I" in `area` of a gray canvas; returns the bounds of the
-    /// letter (nearly white pixels) and of its halo (nearly black ones).
+    /// Draws "I" in `area` of a gray canvas.
+    ///
+    /// It returns the bounds of the letter (nearly white pixels) and of its
+    /// halo (nearly black ones).
     fn draw_haloed_letter(typesetter: &mut Typesetter, area: Rect) -> (Bounds, Bounds) {
         let mut target = Pixmap::new(60, 30).expect("a small pixmap");
         target.fill(tiny_skia::Color::from_rgba8(128, 128, 128, 255));

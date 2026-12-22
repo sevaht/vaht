@@ -106,7 +106,9 @@ impl<Hit> Widget<Hit> {
     }
 
     /// Returns the widget reporting `hit` when clicked, without changing its
-    /// look while held: a region to drag or double-click, not a button.
+    /// look while held.
+    ///
+    /// It is a region to drag or double-click, not a button.
     #[must_use]
     pub fn with_hit(mut self, hit: Hit) -> Self {
         self.hit = Some(hit);
@@ -159,9 +161,10 @@ impl<Hit> Widget<Hit> {
         line
     }
 
-    /// Returns the widget without a background of its own: what it shows
-    /// (its text, icon or children) goes on what is behind it. A container's
-    /// children still paint theirs.
+    /// Returns the widget without a background of its own.
+    ///
+    /// What it shows (its text, icon or children) goes on what is behind it. A
+    /// container's children still paint theirs.
     #[must_use]
     pub const fn without_background(mut self) -> Self {
         self.has_background = false;
@@ -234,8 +237,10 @@ pub enum SizePolicy {
     Fit,
     /// As long as the parent's cross axis: a square in a row.
     Square,
-    /// An equal share, with the other sharing siblings, of the room the fixed,
-    /// fitted and square ones leave, but no more than `max` pixels.
+    /// An equal share of the room the fixed, fitted and square ones leave, but
+    /// no more than `max` pixels.
+    ///
+    /// It is shared with the other sharing siblings.
     ///
     /// A window list's entries.
     Share {
@@ -287,8 +292,9 @@ pub enum Glyph {
     ArrowRight,
     /// A filled square: a chosen menu item.
     Check,
-    /// A submenu item's mark when its bullet is none: nothing is drawn of
-    /// its own, so only a style's image for it shows.
+    /// A submenu item's mark when its bullet is none.
+    ///
+    /// Nothing is drawn of its own, so only a style's image for it shows.
     Submenu,
     /// A menu's submenu bullet: a triangle a third of its square, pointing
     /// right (Fluxbox's `triangle`, on the right).

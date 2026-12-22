@@ -165,7 +165,9 @@ impl CornerRadii {
     }
 
     /// Returns whether the pixel at `point` of a rectangle of `size` lies
-    /// outside its rounded corners, and so was cut away.
+    /// outside its rounded corners.
+    ///
+    /// It was then cut away.
     ///
     /// That is whether the pixel's center is further from a corner's circle
     /// than its radius.

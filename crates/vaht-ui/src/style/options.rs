@@ -1,5 +1,7 @@
-//! Options of a style (02 §10.5): named sets of values a style lets people
-//! choose between, such as a color scheme or a size.
+//! Options of a style (02 §10.5).
+//!
+//! They are named sets of values a style lets people choose between, such as a
+//! color scheme or a size.
 //!
 //! A style declares each option under `[options.<option>]`: a `default`
 //! choice, which is written inline, and any other choices of its own, each
@@ -102,7 +104,9 @@ pub struct StyleOption {
     /// sorted by name.
     pub choices: Vec<String>,
     /// The group each of those choices says it is in (`group = "Blues"`), by
-    /// choice, for a list that folds many choices into a few.
+    /// choice.
+    ///
+    /// A list that folds many choices into a few uses it.
     pub groups: BTreeMap<String, String>,
     /// The choice in effect: the one asked for, or the default where there
     /// is no such choice.
@@ -229,8 +233,9 @@ impl Variables {
     }
 }
 
-/// Returns whether `name` is a name an option, choice or variable may have: a
-/// letter or `_`, then letters, digits and `_`.
+/// Returns whether `name` is a name an option, choice or variable may have.
+///
+/// It is a letter or `_`, then letters, digits and `_`.
 fn is_name(name: &str) -> bool {
     let mut characters = name.chars();
     characters
@@ -444,7 +449,9 @@ fn with_prefixed_references(
 }
 
 /// Returns the names of the choices of the option `name`, in the order its
-/// table has them, and the group each says it is in.
+/// table has them.
+///
+/// It also returns the group each says it is in.
 fn choices_of(
     name: &str,
     option: &toml::Table,
@@ -666,7 +673,9 @@ fn own_variables(table: &toml::Table, directory: Option<&Path>) -> Result<toml::
 }
 
 /// Puts the variables of `above` over `variables`, for the ones `variables`
-/// has: a choice may set only what the default choice defines.
+/// has.
+///
+/// A choice may set only what the default choice defines.
 fn layer(variables: &mut toml::Table, above: &toml::Table) {
     for (key, value) in above {
         if CHOICE_KEYS.contains(&key.as_str()) {
