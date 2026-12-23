@@ -375,7 +375,7 @@ pub(crate) fn name(widget: &impl IsA<gtk::Widget>, name: &str) {
 /// after, a field with its cursor where it was. If the focus was in it and no
 /// such widget is made, its first widget that takes the focus has it, or else
 /// the window: GTK would leave it on a widget taken away, and no key would
-/// reach the window.
+/// reach the window (upstream.md, issue 22).
 pub(crate) fn rebuild(holder: &gtk::Box, build: impl FnOnce(&gtk::Box)) {
     let had_focus = has_focus_within(holder);
     let focused = focused_name(holder);

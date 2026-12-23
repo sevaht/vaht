@@ -441,7 +441,7 @@ impl BindingsWindow {
         // the row's trigger changed with the list, the row now selected is
         // the binding's; failing that, the list's first. GTK would otherwise
         // leave the focus on the fields taken away, and no key would reach
-        // the window.
+        // the window (upstream.md, issue 22).
         if had_focus && self.editor.borrow().is_none() {
             list_focus = list_focus
                 .or_else(|| self.focusable_of(&was_edited?))

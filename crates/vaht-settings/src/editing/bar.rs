@@ -142,11 +142,6 @@ pub(crate) fn confirm_restore(
 /// Calls `pressed` when `shortcut` (`<Control>s`...) is pressed anywhere in
 /// `window`.
 ///
-/// It is called once the key's event is handled: a shortcut can remove the
-/// widget with the focus (Escape closes the fields being edited), and GTK
-/// handles none of the keys already queued behind one whose handling did
-/// (upstream.md, issue 22).
-///
 /// # Panics
 ///
 /// Panics if `shortcut` is not one GTK can read, which is a mistake in the
@@ -177,15 +172,13 @@ pub(crate) fn on_shortcut_first(
     window.add_controller(controller);
 }
 
-/// Returns what calls `pressed`, once its key's event is handled, when
-/// `shortcut` is pressed.
+/// Returns what calls `pressed` when `shortcut` is pressed.
 fn shortcut_controller(shortcut: &str, pressed: impl Fn() + 'static) -> gtk::ShortcutController {
     let trigger = gtk::ShortcutTrigger::parse_string(shortcut)
         .unwrap_or_else(|| panic!("{shortcut} is not a shortcut GTK can read"));
     let pressed = Rc::new(pressed);
     let action = gtk::CallbackAction::new(move |_, _| {
-        let pressed = Rc::clone(&pressed);
-        glib::idle_add_local_once(move || pressed());
+        pressed();
         glib::Propagation::Stop
     });
     let controller = gtk::ShortcutController::new();

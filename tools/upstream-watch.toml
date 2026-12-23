@@ -239,7 +239,7 @@ manual = "download xwayland-<version>.tar.xz from www.x.org/releases/individual/
 
 [[issue]]
 id = 22
-title = "GTK: keys queued behind a shortcut that removes the focused widget are never handled"
-workaround = "on_shortcut (vaht-settings/src/editing/bar.rs) acts from an idle callback"
-if_fixed = "call pressed() at once in on_shortcut and drop its comment naming this issue"
-manual = "make on_shortcut call pressed() at once and run cargo nextest run -p vaht-settings --test windows escape_leaves: a pass means it is fixed"
+title = "GTK: a removed widget keeps the window's focus, and no key reaches the window"
+workaround = "the focus is moved off fields being taken away: RulesWindow::show, BindingsWindow::show, MenusWindow::focus_row and widgets::rebuild in vaht-settings"
+if_fixed = "keep the moves that put the focus where the person expects it; drop the comments naming this issue and the window-wide fallback in widgets::rebuild"
+manual = "take out the branch of RulesWindow::show that gives the list the focus when the fields close with it, then run cargo nextest run -p vaht-settings --test windows escape_leaves: a pass means it is fixed"

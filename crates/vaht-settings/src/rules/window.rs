@@ -316,7 +316,8 @@ impl RulesWindow {
             editor.focus();
         } else if had_focus && self.editor.borrow().is_none() {
             // The fields closed with the focus: GTK would leave it on the
-            // fields taken away, and no key would reach the window.
+            // fields taken away, and no key would reach the window
+            // (upstream.md, issue 22).
             let row = self.list.selected_row().or_else(|| self.row(0));
             if let Some(row) = row {
                 row.grab_focus();

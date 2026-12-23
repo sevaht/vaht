@@ -343,7 +343,9 @@ impl MenusWindow {
         self.is_showing.set(false);
         let is_closed = self.editor.borrow().is_none() && self.import.borrow().is_none();
         if had_focus && is_closed {
-            // The fields closed with the focus: their menu's row has it.
+            // The fields closed with the focus: their menu's row has it, or
+            // GTK would leave it on the fields taken away (upstream.md, issue
+            // 22).
             self.focus_row(edited.as_deref());
         }
         if let (Some(wanted), Some(editor)) = (focus.take(), &*self.editor.borrow()) {

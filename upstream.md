@@ -51,7 +51,7 @@ would make unnecessary, and what to do then.
 | 18 output off or on holds up the others | | | | change profiles with a video playing |
 | 19 pixels in trace logs | yes | | | the test `a_picture_uploaded_is_not_written_into_the_log` |
 | 21 X programs soft on scaled outputs | | | | `xrandr --listmonitors` from an X program on a scaled output: a size smaller than the output's mode is the problem |
-| 22 keys lost after a shortcut removes the focus | | | | the test `escape_leaves_the_rule_opened_unchanged` with `on_shortcut` acting at once |
+| 22 a removed widget keeps the focus | | | | the test `escape_leaves_the_rule_opened_unchanged` without the Rules window's focus branch |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -699,36 +699,39 @@ programs that do not scale, which the user sizes with `GDK_SCALE`
 **What vaht does.** Nothing: X windows are placed and sized in logical pixels
 and enlarged by the renderer. The README says so.
 
-## 22. GTK 4: keys queued behind a shortcut that removes the focused widget are never handled
+## 22. GTK 4: a removed widget keeps the window's focus, and no key reaches the window
 
 - **Project:** GTK (GNOME/gtk), 4.24.2.
 - **Status:** not filed
 
-**Symptom.** In vaht's Window rules window, Escape is a shortcut of the window
-that closes the fields being edited, which removes the text field that has the
-focus. When more keys are already waiting, typed quickly, GTK handles none of
-them: Alt+Down and Ctrl+W typed right after Escape did nothing, and the window
-stayed open. Keys typed later work.
+**Symptom.** In vaht's Window rules window, Escape closes the fields being
+edited, which removes the text field that has the focus. No key typed after it
+is handled: Alt+Down and Ctrl+W did nothing, and the window stayed open until
+it was clicked. The Bindings window lost every key the same way when Enter
+applied a binding and vaht's new list closed the fields in the same update.
 
-**See it.** Make `on_shortcut` (`crates/vaht-settings/src/editing/bar.rs`) call
-`pressed()` at once instead of from `glib::idle_add_local_once`, and run
-`cargo nextest run -p vaht-settings --test windows escape_leaves`: the window
-does not close. With `WAYLAND_DEBUG=client`, every key reaches the window's
-`wl_keyboard` in one batch. A key controller in the capture phase on the window
-sees the keys up to Escape and none after it. The main thread waits in `poll`,
-so nothing is stuck: GTK holds the events. A pause before Escape, or after it,
-makes the test pass. An idle callback of high priority (`glib::Priority::HIGH`,
-before the frame's) fails as acting at once does; one of the default idle
-priority, after the frame's, passes.
+**See it.** Take out the branch of `RulesWindow::show`
+(`crates/vaht-settings/src/rules/window.rs`) that gives the list the focus when
+the fields close with it, and run `cargo nextest run -p vaht-settings --test
+windows escape_leaves`: the window does not close (5 of 5 on 2026-12-23).
+`gtk::Window::focus()` right after the fields are removed is the field's
+`GtkText`, not mapped and with no root. With `WAYLAND_DEBUG=client` and
+`GDK_DEBUG=events`, every key reaches the window's `wl_keyboard` and GDK makes
+an event of each for the window's surface, but a key controller in the capture
+phase on the window sees none of them: GTK sends them towards the removed
+widget, whose ancestors no longer include the window.
 
-**Cause.** **Unverified:** GDK holds events back from a frame's flush-events
-phase to its resume-events phase, handing out only those flushed
-(`gdk_surface_flush_events` and `gdk_surface_resume_events`, `gdk/gdksurface.c`).
-The keys behind Escape look held that way with the hold never lifted. Where it
-is left on was not found.
+**Cause.** Removing a widget that holds the focus (here a `GtkEntry`, whose
+`GtkText` child has it) leaves the window's focus on it. Where GTK should clear
+it was not found. An earlier guess, that GDK holds the events back between a
+frame's flush and resume phases, was wrong: with the focus moved away, the
+same keys are all handled at once.
 
-**Fix, if filed.** Not known.
+**Fix, if filed.** GTK moves the focus off a widget, or clears it, when the
+widget leaves the window.
 
-**What vaht does.** A shortcut acts from an idle callback, once its key's event
-is handled (`on_shortcut`, `crates/vaht-settings/src/editing/bar.rs`). Keys
-typed within the same frame as the shortcut are handled before it acts.
+**What vaht does.** Every part of a window that takes fields away moves the
+focus first, or after: the Rules window gives the list the focus when the
+fields close with it, the Bindings window gives the binding's row (or the
+list's first), the Menus window the menu's row, and `widgets::rebuild` gives a
+rebuilt part's first field, or else the window itself.
