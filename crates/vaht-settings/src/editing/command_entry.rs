@@ -23,9 +23,6 @@ const RATE_CHARACTERS: i32 = 8;
 /// How many lines the field for another form of command shows.
 const WRITTEN_LINES: i32 = 3;
 
-/// How tall a line of that field is, in pixels, at GTK's own text size.
-const WRITTEN_LINE_PIXELS: i32 = 20;
-
 /// What differs between the places that take a command.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CommandFields<'text> {
@@ -47,7 +44,7 @@ pub(crate) enum CommandFocus {
 /// The window a command is edited in.
 pub(crate) trait CommandHost: 'static {
     /// Changes the command through `edit`, as typing does.
-    fn edit_command(&self, edit: &mut dyn FnMut(&mut CommandDraft));
+    fn edit_command(self: Rc<Self>, edit: &mut dyn FnMut(&mut CommandDraft));
 
     /// Changes the command's form through `edit` (a line added or taken
     /// away, repeating on or off): the fields are made anew, with `focus`
@@ -84,6 +81,8 @@ pub(crate) struct CommandEntry {
     root: gtk::Box,
     /// The fields of the command lines; none for the written form.
     lines: Vec<gtk::Entry>,
+    /// What names each command line.
+    names: Vec<gtk::Label>,
     /// The field of the written form, if it is written.
     written: Option<gtk::TextView>,
     /// The box that has it repeat, if it can.
@@ -111,6 +110,7 @@ impl CommandEntry {
         let mut made = Self {
             root,
             lines: Vec::new(),
+            names: Vec::new(),
             written: None,
             repeat: None,
             typing: Rc::default(),
@@ -132,6 +132,14 @@ impl CommandEntry {
     /// Returns what holds the fields, to place in a window.
     pub(crate) const fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    /// Has what names each command line as wide as the other names of
+    /// `names`, so the fields line up with theirs.
+    pub(crate) fn align_names(&self, names: &gtk::SizeGroup) {
+        for name in &self.names {
+            names.add_widget(name);
+        }
     }
 
     /// Returns the field that has the focus first.
@@ -204,14 +212,8 @@ impl CommandEntry {
     /// Adds the field of the written form, `text`.
     fn written<H: CommandHost>(&mut self, host: &Weak<H>, text: &str, fields: CommandFields<'_>) {
         let name = label(&format!("{} (as the file writes it):", fields.name));
-        let view = gtk::TextView::builder().monospace(true).build();
-        view.buffer().set_text(text);
-        labelled_by(&view, &name);
         let weak = Weak::clone(host);
-        view.buffer().connect_changed(move |buffer| {
-            let typed = buffer
-                .text(&buffer.start_iter(), &buffer.end_iter(), false)
-                .to_string();
+        let field = crate::widgets::written(text, WRITTEN_LINES, move |typed| {
             if let Some(host) = weak.upgrade() {
                 host.edit_command(&mut |draft| {
                     if let CommandDraft::Written(text) = draft {
@@ -220,15 +222,10 @@ impl CommandEntry {
                 });
             }
         });
+        labelled_by(&field.view, &name);
         self.root.append(&name);
-        self.root.append(
-            &gtk::ScrolledWindow::builder()
-                .child(&view)
-                .min_content_height(WRITTEN_LINES * WRITTEN_LINE_PIXELS)
-                .has_frame(true)
-                .build(),
-        );
-        self.written = Some(view);
+        self.root.append(&field.frame);
+        self.written = Some(field.view);
     }
 
     /// Adds the fields of the command lines `steps`.
@@ -269,6 +266,7 @@ impl CommandEntry {
             }
             self.root.append(&line);
             self.lines.push(typing);
+            self.names.push(name);
         }
         self.root.append(&self.offered);
         let add = gtk::Button::with_label("Add another command");
@@ -293,7 +291,7 @@ impl CommandEntry {
             let text = typing.text().to_string();
             typed_in.set(at);
             if let Some(host) = weak.upgrade() {
-                host.edit_command(&mut |draft| {
+                Rc::clone(&host).edit_command(&mut |draft| {
                     if let CommandDraft::Steps { steps, .. } = draft
                         && let Some(step) = steps.get_mut(at)
                     {

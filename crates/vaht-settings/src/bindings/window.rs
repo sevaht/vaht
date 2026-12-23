@@ -544,11 +544,10 @@ impl BindingsWindow {
 
     /// Returns whether a field of the binding being edited has the focus.
     fn is_focus_in_editor(&self) -> bool {
-        let focus = RootExt::focus(&self.window);
-        let editor = self.editor.borrow();
-        focus
-            .zip(editor.as_ref())
-            .is_some_and(|(focus, editor)| focus.is_ancestor(editor.widget()))
+        self.editor
+            .borrow()
+            .as_ref()
+            .is_some_and(|editor| crate::widgets::has_focus_within(editor.widget()))
     }
 
     /// Returns where the list's field with the focus is, if one has it.
@@ -904,7 +903,7 @@ impl BindingsWindow {
 }
 
 impl CommandHost for BindingsWindow {
-    fn edit_command(&self, edit: &mut dyn FnMut(&mut CommandDraft)) {
+    fn edit_command(self: Rc<Self>, edit: &mut dyn FnMut(&mut CommandDraft)) {
         self.edit_draft(|draft| edit(&mut draft.command));
     }
 

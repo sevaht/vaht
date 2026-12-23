@@ -218,8 +218,14 @@ entry, spinbutton, searchentry, passwordentry, textview > text, text {
   background-color: @vaht_field; color: @vaht_text; caret-color: @vaht_text;
   border-color: @vaht_resting_outline; box-shadow: none; }
 entry:focus-within, spinbutton:focus-within { border-color: @vaht_active_outline; }
+entry:disabled, entry:disabled text, spinbutton:disabled { color: @vaht_weak_text; }
 selection, *:selected, row:selected, row:selected label {
   background-color: @vaht_accent; color: @vaht_on_accent; }
+row:selected button { background-color: @vaht_resting; color: @vaht_text; }
+row:selected button:hover { background-color: @vaht_hovered; }
+row:selected button:active { background-color: @vaht_active; }
+row:selected button label { background-color: transparent; color: @vaht_text; }
+row:selected button:disabled label { color: @vaht_weak_text; }
 check, radio {
   background-color: @vaht_field; background-image: none; color: @vaht_on_accent;
   border-color: @vaht_active_outline; box-shadow: none; }

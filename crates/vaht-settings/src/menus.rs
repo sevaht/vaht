@@ -3,11 +3,16 @@
 //!
 //! vaht reads, checks, runs and saves the menus (`menus-read`, `menus-edit`);
 //! [`vaht_settings_model::menus`] decides what a menu's fields hold and what
-//! they become, and this module draws them ([`app`], with the `editor` of
-//! the item picked) and passes them on ([`link`]).
+//! they become. Here `state` holds what the window decides, and the GTK
+//! window shows it: the menu opened (`editor`), the item picked (`item`) and
+//! the import of a Fluxbox menu file (`import`), which [`link`] passes on to
+//! vaht.
 
-pub mod app;
 mod editor;
+mod import;
+mod item;
 pub mod link;
+mod state;
+mod window;
 
-pub use app::MenusApp;
+pub use window::MenusWindow;

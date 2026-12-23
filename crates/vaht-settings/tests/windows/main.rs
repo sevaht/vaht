@@ -6,6 +6,7 @@
 
 mod bindings;
 mod dialog;
+mod menus;
 mod rules;
 
 use std::io::{BufRead as _, BufReader};

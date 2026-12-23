@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 use vaht_settings::entry;
-use vaht_settings::menus::MenusApp;
+use vaht_settings::menus::MenusWindow;
 
 /// Shows and changes the menus of a running vaht.
 ///
@@ -17,5 +17,5 @@ struct Arguments;
 /// Runs the Menus window.
 pub(crate) fn main() -> ExitCode {
     Arguments::parse();
-    entry::run("vaht-menus", MenusApp::run)
+    entry::run("vaht-menus", MenusWindow::run)
 }
