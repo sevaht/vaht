@@ -63,6 +63,10 @@ pub mod keys {
     pub const ENTER: u32 = 28;
     /// The space bar.
     pub const SPACE: u32 = 57;
+    /// Page Up.
+    pub const PAGE_UP: u32 = 104;
+    /// Page Down.
+    pub const PAGE_DOWN: u32 = 109;
 
     /// Returns the key that types `character` on a US keyboard, and whether
     /// Shift must be held.

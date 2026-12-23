@@ -1,10 +1,11 @@
 //! Small GTK pieces vaht's windows build their fields from, so each looks
 //! and reads the same.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
+use gtk::{gio, glib};
 
 use crate::appearance::SPACING_PIXELS;
 
@@ -133,7 +134,7 @@ pub(crate) fn clear(holder: &gtk::Box) {
 }
 
 /// Has `widget` named by `label` for a screen reader.
-pub(crate) fn labelled_by(widget: &impl IsA<gtk::Accessible>, label: &impl IsA<gtk::Accessible>) {
+pub(crate) fn labeled_by(widget: &impl IsA<gtk::Accessible>, label: &impl IsA<gtk::Accessible>) {
     widget.update_relation(&[gtk::accessible::Relation::LabelledBy(&[label
         .upcast_ref::<gtk::Accessible>(
     )])]);
@@ -181,4 +182,324 @@ pub(crate) fn position(at: Option<usize>) -> u32 {
 /// Returns where in its list what a drop-down chose is.
 pub(crate) fn index(selected: u32) -> Option<usize> {
     usize::try_from(selected).ok()
+}
+
+/// One entry of a [`ChoiceList`].
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Choice<T> {
+    /// What choosing it chooses.
+    pub(crate) value: T,
+    /// What the list says of it.
+    pub(crate) title: String,
+    /// The heading it is listed under, in a list of headings; entries under
+    /// the same one are next to each other.
+    pub(crate) section: Option<String>,
+}
+
+impl<T> Choice<T> {
+    /// Returns an entry of `value`, saying `title`, under no heading.
+    pub(crate) fn of(value: T, title: impl Into<String>) -> Self {
+        Self {
+            value,
+            title: title.into(),
+            section: None,
+        }
+    }
+}
+
+/// What a [`ChoiceList`] lists, as shown, shared with the signal that tells
+/// what is chosen.
+type Listed<T> = Rc<RefCell<Vec<Choice<T>>>>;
+
+/// Where each heading of a list begins, with what it says.
+type Headings = Rc<RefCell<Vec<(u32, String)>>>;
+
+/// A drop-down of values, each with its title, which tells what the person
+/// chooses.
+///
+/// [`ChoiceList::show`] brings it up to date, making its entries anew only
+/// when they change, so it stays open and keeps its place otherwise.
+#[derive(Debug)]
+pub(crate) struct ChoiceList<T> {
+    /// The drop-down.
+    drop_down: gtk::DropDown,
+    /// What it lists.
+    listed: Listed<T>,
+    /// Where each heading begins, with what it says, for a list of headings.
+    headings: Option<Headings>,
+}
+
+impl<T: Clone + PartialEq + 'static> ChoiceList<T> {
+    /// Returns an empty list, which calls `chosen` with what the person
+    /// chooses.
+    pub(crate) fn new(chosen: impl Fn(T) + 'static) -> Self {
+        Self::made(chosen, false)
+    }
+
+    /// Returns an empty list whose entries are under headings, which calls
+    /// `chosen` with what the person chooses.
+    pub(crate) fn with_headings(chosen: impl Fn(T) + 'static) -> Self {
+        Self::made(chosen, true)
+    }
+
+    /// Returns an empty list, with headings if `has_headings`.
+    fn made(chosen: impl Fn(T) + 'static, has_headings: bool) -> Self {
+        let drop_down = gtk::DropDown::builder().build();
+        let listed: Listed<T> = Rc::default();
+        let shared = Rc::clone(&listed);
+        drop_down.connect_selected_notify(move |drop_down| {
+            let picked = index(drop_down.selected())
+                .and_then(|at| shared.borrow().get(at).map(|choice| choice.value.clone()));
+            if let Some(picked) = picked {
+                chosen(picked);
+            }
+        });
+        let headings = has_headings.then(|| {
+            let headings: Rc<RefCell<Vec<(u32, String)>>> = Rc::default();
+            drop_down.set_header_factory(Some(&heading_factory(&headings)));
+            headings
+        });
+        Self {
+            drop_down,
+            listed,
+            headings,
+        }
+    }
+
+    /// Returns the drop-down, to place in a window.
+    pub(crate) const fn widget(&self) -> &gtk::DropDown {
+        &self.drop_down
+    }
+
+    /// Lists `choices`, `selected` chosen; nothing is chosen if it is not
+    /// among them.
+    pub(crate) fn show(&self, choices: Vec<Choice<T>>, selected: &T) {
+        if *self.listed.borrow() != choices {
+            let titles = |choices: &[Choice<T>]| -> Vec<String> {
+                choices.iter().map(|choice| choice.title.clone()).collect()
+            };
+            // The new entries are known before the drop-down says one is
+            // chosen.
+            self.listed.replace(choices);
+            let listed = self.listed.borrow();
+            match &self.headings {
+                None => {
+                    let titles = titles(&listed);
+                    let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+                    self.drop_down
+                        .set_model(Some(&gtk::StringList::new(&titles)));
+                }
+                Some(headings) => {
+                    let sections = gio::ListStore::new::<gtk::StringList>();
+                    let mut starts = Vec::new();
+                    let mut start = 0;
+                    for run in listed.chunk_by(|one, other| one.section == other.section) {
+                        let titles = titles(run);
+                        let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+                        sections.append(&gtk::StringList::new(&titles));
+                        starts.push((start, run[0].section.clone().unwrap_or_default()));
+                        start += u32::try_from(run.len()).unwrap_or(u32::MAX);
+                    }
+                    headings.replace(starts);
+                    self.drop_down
+                        .set_model(Some(&gtk::FlattenListModel::new(Some(sections))));
+                }
+            }
+        }
+        let at = self
+            .listed
+            .borrow()
+            .iter()
+            .position(|choice| choice.value == *selected);
+        let at = at
+            .and_then(|at| u32::try_from(at).ok())
+            .unwrap_or(gtk::INVALID_LIST_POSITION);
+        if self.drop_down.selected() != at {
+            self.drop_down.set_selected(at);
+        }
+    }
+}
+
+/// Returns what makes the heading of each run of entries of a list, from
+/// where each begins and what it says in `headings`.
+fn heading_factory(headings: &Rc<RefCell<Vec<(u32, String)>>>) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, header| {
+        if let Some(header) = header.downcast_ref::<gtk::ListHeader>() {
+            let label = label("");
+            label.add_css_class("dim-label");
+            header.set_child(Some(&label));
+        }
+    });
+    let headings = Rc::clone(headings);
+    factory.connect_bind(move |_, header| {
+        let Some(header) = header.downcast_ref::<gtk::ListHeader>() else {
+            return;
+        };
+        let words = headings
+            .borrow()
+            .iter()
+            .find(|(start, _)| *start == header.start())
+            .map(|(_, words)| words.clone())
+            .unwrap_or_default();
+        if let Some(label) = header.child().and_downcast::<gtk::Label>() {
+            label.set_label(&words);
+        }
+    });
+    factory
+}
+
+/// The prefix of the names [`name`] gives, by which the focus is found
+/// again after its widget is made anew.
+const NAME_PREFIX: &str = "vaht-";
+
+/// Names `widget` `name`, so a rebuild by [`rebuild`] gives the focus back to
+/// the widget of the same name.
+pub(crate) fn name(widget: &impl IsA<gtk::Widget>, name: &str) {
+    widget.set_widget_name(&format!("{NAME_PREFIX}{name}"));
+}
+
+/// Makes what `holder` holds anew through `build`.
+///
+/// If a widget [`name`]d in it had the focus, the one of the same name has it
+/// after, a field with its cursor where it was. If the focus was in it and no
+/// such widget is made, its first widget that takes the focus has it, or else
+/// the window: GTK would leave it on a widget taken away, and no key would
+/// reach the window.
+pub(crate) fn rebuild(holder: &gtk::Box, build: impl FnOnce(&gtk::Box)) {
+    let had_focus = has_focus_within(holder);
+    let focused = focused_name(holder);
+    clear(holder);
+    build(holder);
+    let named = focused.and_then(|(name, cursor)| Some((named_within(holder, &name)?, cursor)));
+    let Some((widget, cursor)) = named else {
+        if had_focus
+            && !holder.child_focus(gtk::DirectionType::TabForward)
+            && let Some(root) = holder.root()
+        {
+            root.set_focus(None::<&gtk::Widget>);
+        }
+        return;
+    };
+    match widget.downcast_ref::<gtk::Entry>() {
+        Some(entry) => {
+            entry.grab_focus_without_selecting();
+            if let Some(cursor) = cursor {
+                entry.set_position(cursor);
+            }
+        }
+        None => {
+            widget.grab_focus();
+        }
+    }
+}
+
+/// Returns the name of the widget in `holder` that has the focus or holds
+/// it, with where a field's cursor is.
+fn focused_name(holder: &gtk::Box) -> Option<(glib::GString, Option<i32>)> {
+    let focus = holder.root().and_then(|root| RootExt::focus(&root))?;
+    let mut at = Some(focus);
+    while let Some(widget) = at {
+        if widget == *holder.upcast_ref::<gtk::Widget>() {
+            return None;
+        }
+        let name = widget.widget_name();
+        if name.starts_with(NAME_PREFIX) {
+            let cursor = widget
+                .downcast_ref::<gtk::Entry>()
+                .map(EditableExt::position);
+            return Some((name, cursor));
+        }
+        at = widget.parent();
+    }
+    None
+}
+
+/// Returns the widget in `holder` named `name`.
+fn named_within(holder: &impl IsA<gtk::Widget>, name: &str) -> Option<gtk::Widget> {
+    let mut child = holder.first_child();
+    while let Some(widget) = child {
+        if widget.widget_name() == name {
+            return Some(widget);
+        }
+        if let Some(found) = named_within(&widget, name) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
+/// Has `entry` call `left` with what it says when Enter is pressed in it or
+/// the focus leaves it: what is typed is taken then, not at each key.
+pub(crate) fn on_entered(entry: &gtk::Entry, left: impl Fn(String) + 'static) {
+    let left = Rc::new(left);
+    let entered = Rc::clone(&left);
+    entry.connect_activate(move |entry| entered(entry.text().to_string()));
+    let focus = gtk::EventControllerFocus::new();
+    let weak = entry.downgrade();
+    focus.connect_leave(move |_| {
+        if let Some(entry) = weak.upgrade() {
+            left(entry.text().to_string());
+        }
+    });
+    entry.add_controller(focus);
+}
+
+/// Sets the text of `entry` to `text` unless the person is typing in it.
+pub(crate) fn show_text(entry: &gtk::Entry, text: &str) {
+    if !has_focus_within(entry) {
+        set_text(entry, text);
+    }
+}
+
+/// Shows `label` with `words`, or hides it for none.
+pub(crate) fn show_words(label: &gtk::Label, words: Option<&str>) {
+    label.set_visible(words.is_some());
+    let words = words.unwrap_or_default();
+    if label.label() != words {
+        label.set_label(words);
+    }
+}
+
+/// How far a line that belongs to the one above it is set in, in pixels.
+pub(crate) const INDENT_PIXELS: i32 = SPACING_PIXELS * 3;
+
+/// Returns a row of a label of `name`, then `control`, which it names.
+pub(crate) fn labeled(name: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let line = row();
+    let label = label(name);
+    labeled_by(control.upcast_ref::<gtk::Widget>(), &label);
+    line.append(&label);
+    line.append(control);
+    line
+}
+
+/// Returns `color` as GTK draws it.
+pub(crate) fn rgba(color: vaht_ipc::Color) -> gtk::gdk::RGBA {
+    let channel = |byte: u8| f32::from(byte) / f32::from(u8::MAX);
+    gtk::gdk::RGBA::new(
+        channel(color.red),
+        channel(color.green),
+        channel(color.blue),
+        channel(color.alpha),
+    )
+}
+
+/// Returns the opaque color of `rgba`, as GTK chose it.
+pub(crate) fn opaque_color_of(rgba: &gtk::gdk::RGBA) -> vaht_ipc::Color {
+    let channel = |part: f32| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a channel is clamped between 0 and 1, so the byte is in range"
+        )]
+        let byte = (part.clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8;
+        byte
+    };
+    vaht_ipc::Color::rgb(
+        channel(rgba.red()),
+        channel(rgba.green()),
+        channel(rgba.blue()),
+    )
 }

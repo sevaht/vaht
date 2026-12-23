@@ -3,7 +3,7 @@
 use vaht_ipc::{MenuListing, Reply, Request};
 use vaht_test_support::keys;
 
-use crate::{Changes, Desktop};
+use crate::{Changes, Desktop, NOT_SAVED};
 
 /// A menu of two games.
 const MENUS: &str = r#"
@@ -63,6 +63,7 @@ fn a_built_in_menu_retitled_by_the_keyboard_is_applied_with_enter_and_saved_with
     changes.wait_until("the root menu has the title", || {
         own_menu(&desktop, "root").and_then(|menu| menu.title) == Some("Start".to_owned())
     });
+    window.wait_for_said(NOT_SAVED);
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_S]);
     let file = desktop.vaht.config_directory().join("menus.toml");
     changes.wait_until("menus.toml was saved", || {

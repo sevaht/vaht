@@ -25,7 +25,7 @@ use crate::editing::bar::{self, ActionsBar};
 use crate::editing::command_entry::{CommandFocus, CommandHost};
 use crate::toolkit::{Toolkit, Wakeups};
 use crate::widgets::{
-    clear, column, dim, entry, label, labelled_by, named, position, problem, row, set_margins,
+    clear, column, dim, entry, label, labeled_by, named, position, problem, row, set_margins,
     strong,
 };
 
@@ -268,7 +268,7 @@ impl BindingsWindow {
         top.append(&tabs);
         top.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         let search_name = label("Search:");
-        labelled_by(&self.search, &search_name);
+        labeled_by(&self.search, &search_name);
         top.append(&search_name);
         top.append(&self.search);
         root.append(&top);
@@ -437,9 +437,16 @@ impl BindingsWindow {
         self.show_rows(&bindings);
         let had_focus = self.is_focus_in_editor();
         let editor_focus = self.show_editor(&bindings);
-        // The fields closed with the focus: their binding's row has it.
+        // The fields closed with the focus: their binding's row has it. If
+        // the row's trigger changed with the list, the row now selected is
+        // the binding's; failing that, the list's first. GTK would otherwise
+        // leave the focus on the fields taken away, and no key would reach
+        // the window.
         if had_focus && self.editor.borrow().is_none() {
-            list_focus = list_focus.or_else(|| self.focusable_of(&was_edited?));
+            list_focus = list_focus
+                .or_else(|| self.focusable_of(&was_edited?))
+                .or_else(|| self.focusable_of(&self.edited_row()?))
+                .or_else(|| self.first_focusable());
         }
         self.show_templates(&bindings);
         drop(bindings);
@@ -539,6 +546,14 @@ impl BindingsWindow {
             .borrow()
             .iter()
             .find(|focusable| focusable.place == *place)
+            .map(|focusable| focusable.widget.clone())
+    }
+
+    /// Returns the list's first field, if it has one.
+    fn first_focusable(&self) -> Option<gtk::Widget> {
+        self.focusable
+            .borrow()
+            .first()
             .map(|focusable| focusable.widget.clone())
     }
 
@@ -727,7 +742,7 @@ impl BindingsWindow {
             POPUP_TITLE_CHARACTERS,
         );
         title.set_placeholder_text(Some("from the mode's keys"));
-        labelled_by(&title, &title_name);
+        labeled_by(&title, &title_name);
         let set_title = {
             let weak = self.weak();
             let mode = mode.to_owned();
@@ -751,7 +766,7 @@ impl BindingsWindow {
         show.set_selected(position(
             POPUP_SHOWS.iter().position(|each| *each == popup.show),
         ));
-        labelled_by(&show, &show_label);
+        labeled_by(&show, &show_label);
         let weak = self.weak();
         let shown_mode = mode.to_owned();
         show.connect_selected_notify(move |show| {
@@ -784,7 +799,7 @@ impl BindingsWindow {
         let name_label = label("New key mode:");
         let name = entry("", MODE_CHARACTERS);
         name.set_placeholder_text(Some("name"));
-        labelled_by(&name, &name_label);
+        labeled_by(&name, &name_label);
         let add = gtk::Button::builder()
             .label("Add key mode")
             .sensitive(false)

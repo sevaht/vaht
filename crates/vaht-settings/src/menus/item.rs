@@ -14,7 +14,7 @@ use super::editor::EditorFocus;
 use super::state::{Asked, Editing};
 use super::window::{MenusWindow, changed, edited_item, reshaped};
 use crate::editing::command_entry::{CommandEntry, CommandFields, CommandFocus};
-use crate::widgets::{dim, entry, index, label, labelled_by, position, strong};
+use crate::widgets::{dim, entry, index, label, labeled_by, position, strong};
 
 /// How wide a field for text is, in characters.
 const FIELD_CHARACTERS: i32 = 36;
@@ -263,7 +263,7 @@ fn kind(window: &Weak<MenusWindow>, rows: &Rows<'_>, form: ItemForm) -> gtk::Dro
     let kind = gtk::DropDown::from_strings(&titles);
     kind.set_selected(position(forms.iter().position(|each| *each == form)));
     let name = label("Kind of item:");
-    labelled_by(&kind, &name);
+    labeled_by(&kind, &name);
     let weak = Weak::clone(window);
     kind.connect_selected_notify(move |kind| {
         if let Some(chosen) = index(kind.selected()).and_then(|at| forms.get(at)) {
@@ -297,7 +297,7 @@ fn text_field(
 ) -> gtk::Entry {
     let name = label(name);
     let typed = entry(text, FIELD_CHARACTERS);
-    labelled_by(&typed, &name);
+    labeled_by(&typed, &name);
     let weak = Weak::clone(window);
     typed.connect_changed(move |typed| {
         let text = typed.text().to_string();
@@ -316,7 +316,7 @@ fn written(window: &Weak<MenusWindow>, rows: &Rows<'_>, text: &str) -> gtk::Text
     let field = crate::widgets::written(text, WRITTEN_LINES, move |typed| {
         edited_item(&weak, |item| item.written = typed);
     });
-    labelled_by(&field.view, &name);
+    labeled_by(&field.view, &name);
     rows.whole(&name);
     rows.whole(&field.frame);
     field.view
@@ -394,7 +394,7 @@ fn pick(window: &Weak<MenusWindow>, rows: &Rows<'_>, choice: Choice<'_>) {
         options.iter().position(|option| option.name == current),
     ));
     let name = label(name);
-    labelled_by(&chosen, &name);
+    labeled_by(&chosen, &name);
     let names: Vec<String> = options.into_iter().map(|option| option.name).collect();
     let weak = Weak::clone(window);
     chosen.connect_selected_notify(move |chosen| {

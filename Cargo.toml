@@ -42,8 +42,6 @@ egui_kittest = "0.38"
 # API they use is the color-scheme setting, which replaced the dark-theme preference;
 # the package depends on GTK 4.20 or later to match.
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
-# The Output settings window's file dialog for wallpapers, asked of the desktop portal.
-rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 # `StreamExt`, to read D-Bus signal streams; zbus already depends on it.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 # A queue of changes for a future serving on D-Bus; futures-util depends on it.

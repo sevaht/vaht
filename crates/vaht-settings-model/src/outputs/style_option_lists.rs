@@ -71,6 +71,15 @@ impl StyleOptionLists {
         }
     }
 
+    /// Returns the options of `style` shown, if vaht has said them.
+    #[must_use]
+    pub fn shown(&self, style: &str) -> Option<&OptionList> {
+        match self.by_style.get(style)? {
+            Known::Asked => None,
+            Known::Read { shown, .. } => Some(shown),
+        }
+    }
+
     /// Takes what vaht said of `style`'s options.
     ///
     /// They are shown if they are the first, kept aside if they differ from
@@ -153,6 +162,16 @@ mod tests {
             Wanted::Shown(&Ok(vec![option("size")]))
         );
         assert_eq!(lists.to_read_again(), ["dark"]);
+    }
+
+    #[test]
+    fn the_options_shown_are_looked_up_without_asking() {
+        let mut lists = StyleOptionLists::default();
+        assert_eq!(lists.shown("dark"), None);
+        assert_eq!(lists.wanted("dark"), Wanted::ToAsk, "not noted as asked");
+        assert_eq!(lists.shown("dark"), None, "asked, not answered");
+        lists.read("dark".to_owned(), Ok(vec![option("size")]));
+        assert_eq!(lists.shown("dark"), Some(&Ok(vec![option("size")])));
     }
 
     #[test]

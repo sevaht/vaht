@@ -29,6 +29,7 @@ mod notification_appearance;
 mod notification_panel;
 pub mod outputs;
 pub mod rules;
+mod setting_control;
 mod spinner;
 mod toolkit;
 mod widgets;

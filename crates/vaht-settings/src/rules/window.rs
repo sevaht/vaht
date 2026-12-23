@@ -308,11 +308,19 @@ impl RulesWindow {
         self.show_problems(rules.problems());
         self.show_list(&rules);
         self.remove_every.set_sensitive(rules.model().count() > 0);
+        let had_focus = crate::widgets::has_focus_within(&self.fields);
         let is_new = self.show_editor(&rules);
         drop(rules);
         self.is_showing.set(false);
         if is_new && let Some(editor) = &*self.editor.borrow() {
             editor.focus();
+        } else if had_focus && self.editor.borrow().is_none() {
+            // The fields closed with the focus: GTK would leave it on the
+            // fields taken away, and no key would reach the window.
+            let row = self.list.selected_row().or_else(|| self.row(0));
+            if let Some(row) = row {
+                row.grab_focus();
+            }
         }
     }
 

@@ -14,7 +14,7 @@ use vaht_settings_model::bindings::{BindingDraft, Gesture, MouseChord, heading, 
 use super::state::{Asked, Bindings, Editing};
 use super::window::{BindingsWindow, changed, edited};
 use crate::editing::command_entry::{CommandEntry, CommandFields, CommandFocus};
-use crate::widgets::{column, entry, index, label, labelled_by, position, problem, row, strong};
+use crate::widgets::{column, entry, index, label, labeled_by, position, problem, row, strong};
 
 /// How wide a trigger's field is, in characters.
 const TRIGGER_CHARACTERS: i32 = 32;
@@ -205,7 +205,7 @@ fn trigger(
         } else {
             "Super+T, or Super+X t"
         }));
-        labelled_by(&typed, &name);
+        labeled_by(&typed, &name);
         let weak = Weak::clone(window);
         typed.connect_changed(move |typed| {
             let text = typed.text().to_string();
@@ -324,7 +324,7 @@ fn mouse_chord(
     gesture_line.append(&label("Button"));
     gesture_line.append(&button);
     let first = first.unwrap_or_else(|| button.clone().upcast());
-    labelled_by(&first, name);
+    labeled_by(&first, name);
     Trigger {
         first,
         typed: None,
@@ -365,7 +365,7 @@ fn popup_label(window: &Weak<BindingsWindow>, text: &str) -> gtk::Box {
     let name = label("Popup label:");
     let typed = entry(text, LABEL_CHARACTERS);
     typed.set_placeholder_text(Some("from what it does"));
-    labelled_by(&typed, &name);
+    labeled_by(&typed, &name);
     let weak = Weak::clone(window);
     typed.connect_changed(move |typed| {
         let text = typed.text().to_string();

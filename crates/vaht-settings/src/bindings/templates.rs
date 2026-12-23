@@ -12,7 +12,7 @@ use super::state::{Bindings, Templates};
 use super::window::{BindingsWindow, changed};
 use crate::appearance::SPACING_PIXELS;
 use crate::editing::bar;
-use crate::widgets::{column, dim, entry, grid, label, labelled_by, named, problem, row, strong};
+use crate::widgets::{column, dim, entry, grid, label, labeled_by, named, problem, row, strong};
 
 /// How wide the window opens, in pixels: room for a key's three fields.
 const WIDTH_PIXELS: i32 = 760;
@@ -163,7 +163,7 @@ impl TemplatesWindow {
         let lines = grid();
         let mode_name = label("Key mode name:");
         let mode = entry(&draft.mode, SHORT_CHARACTERS);
-        labelled_by(&mode, &mode_name);
+        labeled_by(&mode, &mode_name);
         on_template_text(window, &mode, |draft, text| draft.mode = text);
         lines.attach(&mode_name, 0, 0, 1, 1);
         lines.attach(&mode, 1, 0, 1, 1);
@@ -171,7 +171,7 @@ impl TemplatesWindow {
         let hotkey_fields = row();
         let hotkey = entry(&draft.hotkey, SHORT_CHARACTERS);
         hotkey.set_placeholder_text(Some("Super+M, or leave empty"));
-        labelled_by(&hotkey, &hotkey_name);
+        labeled_by(&hotkey, &hotkey_name);
         on_template_text(window, &hotkey, |draft, text| draft.hotkey = text);
         let record = gtk::Button::with_label("Record");
         let weak = Weak::clone(window);

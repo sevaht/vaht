@@ -19,7 +19,7 @@ use super::state::Rules;
 use super::state::{Asked, Editing, Picking};
 use super::window::{RulesWindow, changed as change};
 use crate::appearance::SPACING_PIXELS;
-use crate::widgets::{entry, grid, index, label, labelled_by, position, set_text, strong};
+use crate::widgets::{entry, grid, index, label, labeled_by, position, set_text, strong};
 
 /// How wide a field for text is, in characters.
 const TEXT_CHARACTERS: i32 = 28;
@@ -208,7 +208,7 @@ impl MatcherWidgets {
         let workspace = entry(&fields.workspace, NUMBER_CHARACTERS * 2);
         workspace.set_halign(gtk::Align::Start);
         workspace.set_tooltip_text(Some("A number, or `current`; empty for any"));
-        labelled_by(&workspace, &workspace_label);
+        labeled_by(&workspace, &workspace_label);
         on_text(window, &workspace, |draft, typed| {
             if let Some(fields) = fields_of(draft) {
                 fields.workspace = typed;
@@ -327,7 +327,7 @@ fn text_row(
     let text = field(fields).clone();
     let label = label(name);
     let typing = entry(&text.text, TEXT_CHARACTERS);
-    labelled_by(&typing, &label);
+    labeled_by(&typing, &label);
     typing.set_hexpand(true);
     on_text(window, &typing, move |draft, typed| {
         if let Some(fields) = fields_of(draft) {
@@ -367,7 +367,7 @@ fn states(window: &Weak<RulesWindow>, fields: &MatcherFields) -> gtk::FlowBox {
         let label = label(name);
         let choosing = gtk::DropDown::from_strings(&titles);
         choosing.set_selected(position(State::ALL.iter().position(|each| *each == state)));
-        labelled_by(&choosing, &label);
+        labeled_by(&choosing, &label);
         let weak = Weak::clone(window);
         choosing.connect_selected_notify(move |choosing| {
             let chosen = index(choosing.selected()).and_then(|at| State::ALL.get(at).copied());
@@ -391,7 +391,7 @@ fn written(window: &Weak<RulesWindow>, text: &str) -> (gtk::Box, gtk::Widget) {
     let label = label("Match (as the file writes it):");
     let view = gtk::TextView::builder().monospace(true).build();
     view.buffer().set_text(text);
-    labelled_by(&view, &label);
+    labeled_by(&view, &label);
     let scrolled = gtk::ScrolledWindow::builder()
         .child(&view)
         .min_content_height(WRITTEN_LINES * WRITTEN_LINE_PIXELS)
@@ -528,7 +528,7 @@ impl KeyValue {
             }
             Field::Text(text) => {
                 let typing = entry(text, NUMBER_CHARACTERS * 2);
-                labelled_by(&typing, &self.named);
+                labeled_by(&typing, &self.named);
                 self.on_text(&typing, |field, typed| {
                     if let Field::Text(text) = field {
                         *text = typed;
@@ -584,7 +584,7 @@ impl KeyValue {
         let cell_label = label("x y width height:");
         let cell_typing = entry(cell, NUMBER_CHARACTERS * 3);
         cell_typing.set_tooltip_text(Some("In thousandths of the screen"));
-        labelled_by(&cell_typing, &cell_label);
+        labeled_by(&cell_typing, &cell_label);
         let is_tile = way == Field::TILE;
         cell_label.set_visible(is_tile);
         cell_typing.set_visible(is_tile);
@@ -620,7 +620,7 @@ impl KeyValue {
         for (at, Labeled { label: name, text }) in fields.into_iter().enumerate() {
             let label = label(name);
             let typing = entry(text, NUMBER_CHARACTERS);
-            labelled_by(&typing, &label);
+            labeled_by(&typing, &label);
             self.on_text(&typing, move |field, typed| match (field, at) {
                 (Field::Position { x, .. } | Field::Pair(x, _), 0) => *x = typed,
                 (Field::Position { y, .. } | Field::Pair(_, y), _) => *y = typed,
@@ -641,7 +641,7 @@ impl KeyValue {
         let Offered { words, current } = offered;
         let choosing = gtk::DropDown::from_strings(words);
         choosing.set_selected(position(words.iter().position(|word| *word == current)));
-        labelled_by(&choosing, &self.named);
+        labeled_by(&choosing, &self.named);
         let weak = Weak::clone(&self.window);
         let spec = self.spec;
         let words = words.to_vec();

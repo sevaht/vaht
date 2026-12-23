@@ -7,6 +7,7 @@
 mod bindings;
 mod dialog;
 mod menus;
+mod outputs;
 mod rules;
 
 use std::io::{BufRead as _, BufReader};
@@ -212,6 +213,10 @@ impl Drop for Window {
 
 /// vaht's configuration as it changes, to wait on.
 struct Changes(vaht_ipc::Client);
+
+/// What a window's status says once it has heard vaht say there are changes
+/// not saved: Ctrl+S saves only then.
+const NOT_SAVED: &str = "Changed, not saved yet.";
 
 impl Changes {
     /// Starts following the configuration of `desktop`'s vaht.

@@ -3,7 +3,7 @@
 use vaht_ipc::{Reply, Request};
 use vaht_test_support::keys;
 
-use crate::{Changes, Desktop};
+use crate::{Changes, Desktop, NOT_SAVED};
 
 /// Two rules, kitty's and then steam's.
 const RULES: &str = r#"
@@ -54,6 +54,7 @@ fn a_rule_opened_by_the_keyboard_moves_up_with_alt_and_saves_with_control_s() {
     changes.wait_until("the rule moved up", || {
         applications(&desktop) == ["steam", "kitty"]
     });
+    window.wait_for_said(NOT_SAVED);
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_S]);
     let file = desktop.vaht.config_directory().join("rules.toml");
     changes.wait_until("rules.toml was saved", || {

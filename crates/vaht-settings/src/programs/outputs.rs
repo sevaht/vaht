@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 use vaht_settings::entry;
-use vaht_settings::outputs::OutputsApp;
+use vaht_settings::outputs::OutputsWindow;
 
 /// Arranges the outputs of a running vaht and manages its output profiles.
 #[derive(Debug, clap::Parser)]
@@ -14,5 +14,5 @@ struct Arguments;
 /// Runs the Output settings window.
 pub(crate) fn main() -> ExitCode {
     Arguments::parse();
-    entry::run("vaht-outputs", OutputsApp::run)
+    entry::run("vaht-outputs", OutputsWindow::run)
 }

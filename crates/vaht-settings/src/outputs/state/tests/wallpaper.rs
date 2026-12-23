@@ -1,0 +1,281 @@
+//! The Wallpaper tab: what it changes, in the Default column and the
+//! selected output's, and where the change goes.
+
+use vaht_ipc::{GradientDirection, WallpaperFit};
+
+use super::*;
+
+/// Returns a window on the Wallpaper tab, the settings' wallpapers as
+/// `wallpaper` says.
+fn window_on_tab(wallpaper: &Value) -> (State, FakeLink) {
+    let (mut state, link) = window_of(reading(wallpaper));
+    act(&mut state, |state| state.show_tab(Tab::Wallpaper));
+    (state, link)
+}
+
+/// Returns workspace `number`.
+fn workspace(number: usize) -> WorkspaceNumber {
+    WorkspaceNumber::new(NonZeroUsize::new(number).expect("not zero"))
+}
+
+#[test]
+fn the_tab_says_where_a_change_goes() {
+    let (state, _link) = window_on_tab(&json!({}));
+    assert_eq!(
+        state.target(Part::Wallpaper),
+        Target::Shared("office".to_owned())
+    );
+    let columns = state.columns();
+    assert_eq!(columns.default, everywhere());
+    assert_eq!(columns.output, Some(on_output("HDMI-A-1")));
+}
+
+#[test]
+fn an_output_is_given_a_wallpaper_of_its_own_copying_the_shown() {
+    let (mut state, link) = window_on_tab(&json!({ "image": "sky.png", "fit": "tile" }));
+    act(&mut state, |state| state.select_output("DP-2"));
+    act(&mut state, |state| {
+        state.set_wallpaper_own(&on_output("DP-2"), true);
+    });
+    assert_eq!(
+        edits_sent(&link),
+        [set(
+            "wallpaper.outputs.DP-2",
+            json!({
+                "background": { "solid": "#1a1a1a" },
+                "image": "sky.png",
+                "fit": "tile",
+            })
+        )]
+    );
+}
+
+#[test]
+fn unticking_an_outputs_own_wallpaper_takes_it_away() {
+    let (mut state, link) = window_on_tab(&json!({
+        "outputs": { "DP-2": { "background": { "solid": "#102030" } } },
+    }));
+    act(&mut state, |state| {
+        state.set_wallpaper_own(&on_output("DP-2"), false);
+    });
+    assert_eq!(
+        edits_sent(&link),
+        [ConfigEdit::Unset {
+            path: key("wallpaper.outputs.DP-2"),
+        }]
+    );
+}
+
+#[test]
+fn a_workspace_is_chosen_from_the_list_and_given_its_own_wallpaper() {
+    let (mut state, link) = window_on_tab(&json!({}));
+    let titles: Vec<String> = state
+        .workspace_choices(&std::collections::BTreeSet::new())
+        .into_iter()
+        .map(|choice| choice.title)
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "All workspaces",
+            "Workspace 1",
+            "Workspace 2 (Games)",
+            "Workspace 3"
+        ]
+    );
+    act(&mut state, |state| {
+        state.choose_workspace(Some(workspace(2)));
+    });
+    let default = state.columns().default;
+    assert_eq!(default.workspace, Some(workspace(2)));
+    act(&mut state, |state| state.set_wallpaper_own(&default, true));
+    let sent = edits_sent(&link);
+    let [ConfigEdit::Set { path, .. }] = sent.as_slice() else {
+        panic!("one edit: {sent:?}");
+    };
+    assert_eq!(path, &key("wallpaper.workspaces.2"));
+}
+
+#[test]
+fn choosing_a_gradient_keeps_the_color_as_its_start() {
+    let (mut state, link) = window_on_tab(&json!({ "background": { "solid": "#203040" } }));
+    act(&mut state, |state| state.set_gradient(&everywhere(), true));
+    assert_eq!(
+        edits_sent(&link),
+        [set(
+            "wallpaper.background",
+            json!({ "gradient": "vertical", "from": "#203040", "to": "#000000" })
+        )]
+    );
+}
+
+#[test]
+fn a_gradients_direction_and_a_fit_are_chosen() {
+    let (mut state, link) = window_on_tab(&json!({ "image": "sky.png" }));
+    let from = Color::rgb(0x20, 0x30, 0x40);
+    act(&mut state, |state| {
+        state.set_background(
+            &everywhere(),
+            Background::Gradient {
+                direction: GradientDirection::Horizontal,
+                from,
+                to: from,
+            },
+        );
+    });
+    act(&mut state, |state| {
+        state.set_fit(&everywhere(), WallpaperFit::Center);
+    });
+    assert_eq!(
+        edits_sent(&link),
+        [
+            set(
+                "wallpaper.background",
+                json!({ "gradient": "horizontal", "from": "#203040", "to": "#203040" })
+            ),
+            set("wallpaper.fit", json!("center")),
+        ]
+    );
+}
+
+#[test]
+fn a_typed_path_is_sent_and_a_picked_one_is_written_from_home() {
+    let (mut state, link) = window_on_tab(&json!({}));
+    act(&mut state, |state| {
+        state.type_image(&everywhere(), "~/Pictures/sky.png");
+    });
+    assert_eq!(
+        edits_sent(&link),
+        [set("wallpaper.image", json!("~/Pictures/sky.png"))]
+    );
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if let Some(home) = home {
+        link.sent.borrow_mut().clear();
+        act(&mut state, |state| {
+            state.pick_image(&everywhere(), &home.join(Path::new("sea.png")));
+        });
+        assert_eq!(
+            edits_sent(&link),
+            [set("wallpaper.image", json!("~/sea.png"))]
+        );
+    }
+}
+
+#[test]
+fn clearing_the_image_takes_it_away() {
+    let (mut state, link) = window_on_tab(&json!({ "image": "sky.png" }));
+    act(&mut state, |state| state.clear_image(&everywhere()));
+    assert_eq!(
+        edits_sent(&link),
+        [ConfigEdit::Unset {
+            path: key("wallpaper.image"),
+        }]
+    );
+}
+
+#[test]
+fn an_image_not_there_is_said_to_be_missing() {
+    let (state, _link) = window_on_tab(&json!({ "image": "sky.png" }));
+    let (_, shown) = state.wallpaper_column(&everywhere());
+    assert!(state.is_image_missing(&shown), "/nonexistent/sky.png");
+}
+
+#[test]
+fn the_settings_wallpapers_changed_are_saved_or_reverted() {
+    let (mut state, link) = window_on_tab(&json!({}));
+    assert_eq!(state.unsaved_list(), "");
+    let mut changed = reading(&json!({}));
+    changed.settings.is_wallpaper_unsaved = true;
+    link.tell(Update::Reading(Box::new(changed)));
+    act(&mut state, |_| {});
+    assert_eq!(state.unsaved_list(), "wallpaper");
+    act(&mut state, Outputs::save);
+    assert!(link.sent.borrow().contains(&Command::SaveSettings));
+    assert!(
+        !link
+            .sent
+            .borrow()
+            .iter()
+            .any(|sent| matches!(sent, Command::Edit(_))),
+        "the profile, not changed, is left alone"
+    );
+    act(&mut state, Outputs::revert);
+    assert_eq!(link.sent.borrow().last(), Some(&Command::RevertSettings));
+}
+
+#[test]
+fn a_profile_not_in_use_keeps_its_wallpaper_changes_until_it_is_saved() {
+    let (mut state, link) = window_on_tab(&json!({ "background": { "solid": "#203040" } }));
+    act(&mut state, |state| state.choose_profile(Some("single")));
+    act(&mut state, |state| state.set_carried(Part::Wallpaper, true));
+    assert_eq!(
+        state.target(Part::Wallpaper),
+        Target::Profile("single".to_owned())
+    );
+    act(&mut state, |state| state.set_gradient(&everywhere(), true));
+    assert!(link.sent.borrow().is_empty(), "kept by the window");
+    assert_eq!(state.unsaved_list(), "wallpaper");
+    act(&mut state, Outputs::save);
+    let ProfileEdit::Save {
+        name,
+        fields,
+        layout,
+    } = last_profile_edit(&link)
+    else {
+        panic!("a save");
+    };
+    assert_eq!(name, "single");
+    assert_eq!(layout, ProfileLayout::Unchanged);
+    let background = fields
+        .wallpaper
+        .as_ref()
+        .map(|wallpaper| serde_json::to_value(wallpaper.background).expect("json"));
+    assert_eq!(
+        background,
+        Some(json!({ "gradient": "vertical", "from": "#203040", "to": "#000000" }))
+    );
+}
+
+#[test]
+fn other_scopes_with_their_own_are_listed_and_choosing_one_shows_it() {
+    let (mut state, _link) = window_on_tab(&json!({
+        "outputs": { "DP-2": { "workspaces": { "2": { "image": "games.png" } } } },
+    }));
+    let wallpapers = state.model().shown_wallpapers();
+    let others = state.columns().also_set(&wallpapers);
+    let dp_on_2 = Scope {
+        output: Some("DP-2".to_owned()),
+        workspace: Some(workspace(2)),
+    };
+    assert_eq!(others, std::slice::from_ref(&dp_on_2));
+    act(&mut state, |state| state.show_scope(&dp_on_2));
+    assert_eq!(state.columns().output, Some(dp_on_2.clone()));
+    let wallpapers = state.model().shown_wallpapers();
+    assert_eq!(state.columns().also_set(&wallpapers), []);
+    let (_, shown) = state.wallpaper_column(&dp_on_2);
+    assert_eq!(shown.image.as_deref(), Some("games.png"));
+}
+
+#[test]
+fn an_output_with_its_own_wallpaper_is_marked_in_the_picture_on_its_tab() {
+    let (mut state, _link) = window_on_tab(&json!({
+        "outputs": { "DP-2": { "image": "own.png" } },
+    }));
+    let has_own = |state: &State| -> Vec<bool> {
+        state.faces().into_iter().map(|face| face.has_own).collect()
+    };
+    assert_eq!(has_own(&state), [false, true]);
+    act(&mut state, |state| state.show_tab(Tab::Layout));
+    assert_eq!(has_own(&state), [false, false], "only on the Wallpaper tab");
+}
+
+#[test]
+fn reverting_the_settings_has_the_wallpapers_painted_again() {
+    let mut changed = reading(&json!({}));
+    changed.settings.is_wallpaper_unsaved = true;
+    let (mut state, _link) = window_of(changed);
+    let _ = state.take_thumbnail_news();
+    act(&mut state, Outputs::revert);
+    assert!(state.take_thumbnail_news().is_stale);
+    assert!(!state.take_thumbnail_news().is_stale, "told once");
+}

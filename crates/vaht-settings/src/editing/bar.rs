@@ -79,6 +79,7 @@ impl ActionsBar {
             Status::Disconnected(message) => (message.clone(), true),
         };
         if self.status.label() != words {
+            tracing::debug!(status = words, "the status is shown");
             self.status.set_label(&words);
         }
         if is_problem {

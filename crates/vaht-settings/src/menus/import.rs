@@ -13,7 +13,7 @@ use vaht_ipc::MenuImportPreview;
 
 use super::state::{Importing, Menus};
 use super::window::{MenusWindow, changed};
-use crate::widgets::{column, dim, entry, grid, label, labelled_by, problem, row, strong};
+use crate::widgets::{column, dim, entry, grid, label, labeled_by, problem, row, strong};
 
 /// How wide the field for the file is, in characters.
 const FILE_CHARACTERS: i32 = 44;
@@ -61,7 +61,7 @@ impl ImportPage {
             "the menu file Fluxbox's init names, or ~/.fluxbox/menu",
         ));
         file.set_hexpand(true);
-        labelled_by(&file, &file_name);
+        labeled_by(&file, &file_name);
         let weak = Weak::clone(window);
         file.connect_changed(move |file| {
             let typed = file.text().to_string();
@@ -78,7 +78,7 @@ impl ImportPage {
         let name_label = label("Name:");
         let name = entry(&importing.name, NAME_CHARACTERS);
         name.set_halign(gtk::Align::Start);
-        labelled_by(&name, &name_label);
+        labeled_by(&name, &name_label);
         let weak = Weak::clone(window);
         name.connect_changed(move |name| {
             let typed = name.text().to_string();

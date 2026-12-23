@@ -212,6 +212,9 @@ notebook > header > tabs > tab:checked {
   background-color: @vaht_active; border-color: @vaht_active_outline; }
 button label, tab label { color: @vaht_text; }
 button:disabled, button:disabled label { color: @vaht_weak_text; }
+modelbutton label { color: @vaht_text; }
+modelbutton:hover, modelbutton:focus { background-color: @vaht_hovered; }
+modelbutton:disabled label, checkbutton:disabled label { color: @vaht_weak_text; }
 notebook > header { background-color: @vaht_faint; border-color: @vaht_resting_outline; }
 notebook > stack { background-color: @vaht_background; }
 entry, spinbutton, searchentry, passwordentry, textview > text, text {

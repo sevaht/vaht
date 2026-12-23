@@ -12,7 +12,7 @@ use gtk::prelude::*;
 use vaht_settings_model::bindings::{CommandDraft, Repeat};
 
 use super::completion::Completion;
-use crate::widgets::{column, entry, label, labelled_by, row};
+use crate::widgets::{column, entry, label, labeled_by, row};
 
 /// How wide a command line's field is, in characters.
 const LINE_CHARACTERS: i32 = 40;
@@ -222,7 +222,7 @@ impl CommandEntry {
                 });
             }
         });
-        labelled_by(&field.view, &name);
+        labeled_by(&field.view, &name);
         self.root.append(&name);
         self.root.append(&field.frame);
         self.written = Some(field.view);
@@ -246,7 +246,7 @@ impl CommandEntry {
             let typing = entry(step, LINE_CHARACTERS);
             typing.set_placeholder_text(Some("close, or exec kitty"));
             typing.set_hexpand(true);
-            labelled_by(&typing, &name);
+            labeled_by(&typing, &name);
             self.connect_line(host, &typing, at);
             line.append(&name);
             line.append(&typing);
@@ -331,7 +331,7 @@ impl CommandEntry {
             let name = label("times a second:");
             let rate = entry(&repeat.rate, RATE_CHARACTERS);
             rate.set_placeholder_text(Some("keyboard's"));
-            labelled_by(&rate, &name);
+            labeled_by(&rate, &name);
             let weak = Weak::clone(host);
             rate.connect_changed(move |rate| {
                 let text = rate.text().to_string();

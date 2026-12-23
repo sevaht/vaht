@@ -64,37 +64,6 @@ impl ListItems {
         shown.response
     }
 
-    /// Draws a menu under a button saying `title`, with the entries `content`
-    /// draws.
-    ///
-    /// Each is told to [`ListItems::add_button`]; it is used by keyboard as
-    /// [`ListItems::drop_down`] is.
-    pub(crate) fn menu(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui, &mut Self)) {
-        let mut is_left = false;
-        let shown = ui.menu_button(title, |ui| {
-            let mut items = Self::default();
-            content(ui, &mut items);
-            is_left = items.take_keys(ui);
-        });
-        if is_left {
-            shown.response.request_focus();
-        }
-    }
-
-    /// Takes `response`, a button drawn in a menu, as one of its entries, and
-    /// returns it.
-    ///
-    /// It does not take it if it cannot be used now.
-    pub(crate) fn add_button(&mut self, response: Response) -> Response {
-        if response.enabled() {
-            self.entries.push(Entry {
-                response: response.clone(),
-                words: String::new(),
-            });
-        }
-        response
-    }
-
     /// Draws the entry `words`, marked if it is the one chosen.
     pub(crate) fn entry(
         &mut self,
@@ -245,18 +214,6 @@ pub(crate) fn is_just_opened(ui: &Ui, what: &str) -> bool {
     now <= first + 1
 }
 
-/// Puts the focus on `response` when the prompt `ui` draws it in opens.
-///
-/// It is then answered from the keyboard at once.
-///
-/// `what` tells it apart.
-pub(crate) fn start_at(ui: &Ui, response: &Response, what: &str) {
-    if is_just_opened(ui, what) {
-        response.request_focus();
-        ui.ctx().request_repaint();
-    }
-}
-
 /// Where the widget that uses Up and Down itself, having the focus, is noted.
 fn arrow_keeper() -> Id {
     Id::unique("widget keeping the arrows")
@@ -387,25 +344,6 @@ pub(crate) fn step_by_arrows(ui: &Ui) {
 /// Returns whether Ctrl and `key` were pressed, taking the press.
 pub(crate) fn is_shortcut(ui: &Ui, key: Key) -> bool {
     ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key))
-}
-
-/// Takes Ctrl+Tab or Ctrl+Page Down, which go to the next of `count` tabs.
-///
-/// Either with Shift, or Page Up, goes back.
-///
-/// Returns how many tabs on to go, going round.
-pub(crate) fn tab_steps(ui: &Ui, count: usize) -> Option<usize> {
-    let back = Modifiers::COMMAND | Modifiers::SHIFT;
-    ui.input_mut(|input| {
-        // Shift first: a press with it would be taken for one without.
-        if input.consume_key(back, Key::Tab) || input.consume_key(Modifiers::COMMAND, Key::PageUp) {
-            Some(count - 1)
-        } else {
-            (input.consume_key(Modifiers::COMMAND, Key::Tab)
-                || input.consume_key(Modifiers::COMMAND, Key::PageDown))
-            .then_some(1)
-        }
-    })
 }
 
 /// Asks the window to close on Ctrl+W.

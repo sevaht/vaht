@@ -6,7 +6,6 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
 
-use eframe::egui::ColorImage;
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::interface;
@@ -17,6 +16,7 @@ use vaht_ipc::{
 };
 use vaht_settings_model::outputs::{REVERT_AFTER_SECONDS, SettingsNow};
 
+use super::thumbnails::Pixels;
 use crate::link::{self, carry_out, unexpected};
 
 /// What the window asks to be done.
@@ -100,7 +100,7 @@ pub struct Preview {
     /// The size of the output it was painted for, in its pixels.
     pub output_pixels: [u32; 2],
     /// The picture.
-    pub image: ColorImage,
+    pub image: Pixels,
 }
 
 /// What the window is told.
@@ -158,7 +158,7 @@ impl VahtLink {
     /// # Errors
     ///
     /// Returns why vaht cannot be reached.
-    pub fn connect(wake: impl Fn() + Send + Clone + 'static) -> Result<Self, ClientError> {
+    pub fn connect(wake: impl Fn() + Send + 'static) -> Result<Self, ClientError> {
         let mut requests = Client::connect_from_environment()?;
         let mut events = Client::connect_from_environment()?;
         events.subscribe(vec![
@@ -292,13 +292,16 @@ impl VahtLink {
         let [width, height] = preview
             .preview_pixels
             .map(|side| usize::try_from(side).unwrap_or_default());
-        let pixels = std::fs::read(&preview.path)
+        let bytes = std::fs::read(&preview.path)
             .inspect_err(|error| tracing::debug!(%error, "a wallpaper preview cannot be read"))
             .ok()?;
-        (pixels.len() == width * height * 4).then(|| Preview {
+        (bytes.len() == width * height * 4).then_some(Preview {
             wallpaper: preview.wallpaper,
             output_pixels: preview.output_pixels,
-            image: ColorImage::from_rgba_premultiplied([width, height], &pixels),
+            image: Pixels {
+                size: preview.preview_pixels,
+                bytes,
+            },
         })
     }
 

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use vaht_ipc::{BindingTable, Reply, Request};
 use vaht_test_support::keys;
 
-use crate::{Changes, Desktop};
+use crate::{Changes, Desktop, NOT_SAVED};
 
 /// Two keys: Super+T runs kitty and Alt+F4 closes.
 const BINDINGS: &str = r#"
@@ -59,6 +59,7 @@ fn a_binding_opened_by_the_keyboard_is_moved_with_enter_and_saved_with_control_s
         command_of(&desktop, "F12") == Some(json!("close"))
     });
     assert_eq!(command_of(&desktop, "Alt+F4"), None);
+    window.wait_for_said(NOT_SAVED);
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_S]);
     let file = desktop.vaht.config_directory().join("bindings.toml");
     changes.wait_until("bindings.toml was saved", || {

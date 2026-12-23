@@ -9,62 +9,104 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
-use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
+use gtk::prelude::Cast as _;
+use gtk::{gdk, glib};
 use vaht_ipc::WallpaperChoice;
 use vaht_ui::{Pixmap, Size, Wallpaper};
+
+/// A picture's pixels, each red, green, blue and alpha, the colors
+/// premultiplied by the alpha, row by row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pixels {
+    /// How many across and down.
+    pub size: [u32; 2],
+    /// The bytes, four for each pixel.
+    pub bytes: Vec<u8>,
+}
+
+impl Pixels {
+    /// Returns the pixels of `pixmap`.
+    #[must_use]
+    pub fn of(pixmap: &Pixmap) -> Self {
+        Self {
+            size: [pixmap.width(), pixmap.height()],
+            bytes: pixmap.data().to_vec(),
+        }
+    }
+
+    /// Returns them as a texture GTK draws.
+    fn texture(&self) -> gdk::Texture {
+        let [width, height] = self
+            .size
+            .map(|side| i32::try_from(side).unwrap_or(i32::MAX));
+        let stride = self.size[0].saturating_mul(4);
+        gdk::MemoryTexture::new(
+            width,
+            height,
+            gdk::MemoryFormat::R8g8b8a8Premultiplied,
+            &glib::Bytes::from(&self.bytes),
+            usize::try_from(stride).unwrap_or(usize::MAX),
+        )
+        .upcast()
+    }
+}
 
 /// A thumbnail: a wallpaper painted for an output of this many pixels.
 type Key = (WallpaperChoice, [u32; 2]);
 
 /// What a thread made.
-type Made = (Key, Option<ColorImage>);
+type Made = (Key, Option<Pixels>);
 
 /// Each image decoded, by its file; none for one that could not be.
 type Decoded = Arc<Mutex<HashMap<PathBuf, Option<Arc<Wallpaper>>>>>;
 
+/// What is called from a thread when it has made a thumbnail.
+type Wake = Arc<dyn Fn() + Send + Sync>;
+
 /// Where a thumbnail is.
+#[derive(Debug)]
 enum Slot {
     /// A thread is painting it.
     Making,
     /// It is a texture.
-    Ready(TextureHandle),
+    Ready(gdk::Texture),
     /// It could not be painted.
     Failed,
 }
 
-impl std::fmt::Debug for Slot {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Making => "Making",
-            Self::Ready(_) => "Ready",
-            Self::Failed => "Failed",
-        })
-    }
-}
-
 /// The thumbnails asked for so far.
-#[derive(Debug)]
 pub(super) struct Thumbnails {
-    /// The window's context, to make textures and to repaint with.
-    context: egui::Context,
     /// What threads made.
     made: mpsc::Receiver<Made>,
     /// Where threads send what they make.
     maker: mpsc::Sender<Made>,
+    /// Called from a thread when it has made one, so the picture is drawn
+    /// again.
+    wake: Wake,
     /// Each thumbnail asked for.
     slots: HashMap<Key, Slot>,
     /// The images decoded.
     decoded: Decoded,
 }
 
+impl std::fmt::Debug for Thumbnails {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Thumbnails")
+            .field("slots", &self.slots)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Thumbnails {
-    /// Returns an empty set that makes textures in `context`.
-    pub(super) fn new(context: egui::Context) -> Self {
+    /// Returns an empty set, which calls `wake` from a thread whenever one is
+    /// made.
+    pub(super) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let (maker, made) = mpsc::channel();
         Self {
-            context,
             made,
             maker,
+            wake: Arc::new(wake),
             slots: HashMap::new(),
             decoded: Arc::default(),
         }
@@ -80,7 +122,7 @@ impl Thumbnails {
         choice: &WallpaperChoice,
         pixels: [u32; 2],
         directory: &Path,
-    ) -> Option<&TextureHandle> {
+    ) -> Option<gdk::Texture> {
         while let Ok(made) = self.made.try_recv() {
             self.keep(made);
         }
@@ -90,29 +132,19 @@ impl Thumbnails {
             self.make(key.clone(), directory.to_owned());
         }
         match self.slots.get(&key) {
-            Some(Slot::Ready(texture)) => Some(texture),
+            Some(Slot::Ready(texture)) => Some(texture.clone()),
             Some(Slot::Making | Slot::Failed) | None => None,
         }
     }
 
     /// Keeps what a thread made, as a texture.
     fn keep(&mut self, (key, image): Made) {
-        let slot = match image {
-            Some(image) => {
-                let [width, height] = key.1;
-                let name = format!("wallpaper {} {width}x{height}", self.slots.len());
-                Slot::Ready(
-                    self.context
-                        .load_texture(name, image, TextureOptions::LINEAR),
-                )
-            }
-            None => Slot::Failed,
-        };
+        let slot = image.map_or(Slot::Failed, |image| Slot::Ready(image.texture()));
         self.slots.insert(key, slot);
     }
 
     /// Takes a thumbnail made elsewhere, so it is not painted here.
-    pub(super) fn offer(&mut self, choice: WallpaperChoice, pixels: [u32; 2], image: ColorImage) {
+    pub(super) fn offer(&mut self, choice: WallpaperChoice, pixels: [u32; 2], image: Pixels) {
         self.keep(((choice, pixels), Some(image)));
     }
 
@@ -127,17 +159,17 @@ impl Thumbnails {
 
     /// Has a thread paint the thumbnail `key`.
     fn make(&self, key: Key, directory: PathBuf) {
-        let (maker, decoded, context) = (
+        let (maker, decoded, wake) = (
             self.maker.clone(),
             Arc::clone(&self.decoded),
-            self.context.clone(),
+            Arc::clone(&self.wake),
         );
         let spawned = thread::Builder::new()
             .name("vaht-outputs thumbnail".to_owned())
             .spawn(move || {
                 let image = Self::render(&key, &directory, &decoded);
                 if maker.send((key, image)).is_ok() {
-                    context.request_repaint();
+                    wake();
                 }
             });
         if let Err(error) = spawned {
@@ -147,7 +179,7 @@ impl Thumbnails {
 
     /// Returns the wallpaper in `key`, painted at its output's size and
     /// shrunk to a thumbnail.
-    fn render(key: &Key, directory: &Path, decoded: &Decoded) -> Option<ColorImage> {
+    fn render(key: &Key, directory: &Path, decoded: &Decoded) -> Option<Pixels> {
         let (choice, pixels) = key;
         let size = Size::new(pixels[0], pixels[1]);
         let image = choice
@@ -157,14 +189,7 @@ impl Thumbnails {
             Some(image) => image.paint(size, choice.fit, choice.background),
             None => Wallpaper::paint_background(choice.background, size),
         }?;
-        Wallpaper::preview(&full).map(|preview| Self::color_image(&preview))
-    }
-
-    /// Returns `preview` as an image of the window's.
-    pub(super) fn color_image(preview: &Pixmap) -> ColorImage {
-        let size = [preview.width(), preview.height()]
-            .map(|side| usize::try_from(side).unwrap_or_default());
-        ColorImage::from_rgba_premultiplied(size, preview.data())
+        Wallpaper::preview(&full).map(|preview| Pixels::of(&preview))
     }
 
     /// Returns the image at `path`, decoded now if it was not before; none if
@@ -200,6 +225,16 @@ mod tests {
         }
     }
 
+    /// Returns the red, green and blue of the pixel at `at` of `image`.
+    fn rgb(image: &Pixels, at: usize) -> [u8; 3] {
+        let start = at * 4;
+        [
+            image.bytes[start],
+            image.bytes[start + 1],
+            image.bytes[start + 2],
+        ]
+    }
+
     #[test]
     fn a_background_is_painted_and_shrunk_to_a_thumbnail() {
         let key = (
@@ -207,15 +242,18 @@ mod tests {
             [1920, 1080],
         );
         let image = Thumbnails::render(&key, Path::new("/"), &Decoded::default()).expect("painted");
-        assert_eq!(image.resolution(), [480, 270]);
-        assert_eq!(image.pixels()[0], egui::Color32::from_rgb(10, 20, 30));
+        assert_eq!(image.size, [480, 270]);
+        assert_eq!(rgb(&image, 0), [10, 20, 30]);
     }
 
     #[test]
     fn an_offered_thumbnail_is_there_the_first_time_it_is_drawn() {
-        let mut thumbnails = Thumbnails::new(egui::Context::default());
+        let mut thumbnails = Thumbnails::new(|| {});
         let choice = choice(Background::Solid(Color::BLACK));
-        let image = ColorImage::filled([2, 2], egui::Color32::BLACK);
+        let image = Pixels {
+            size: [2, 2],
+            bytes: [0, 0, 0, 255].repeat(4),
+        };
         thumbnails.offer(choice.clone(), [1920, 1080], image);
         assert!(
             thumbnails
@@ -233,8 +271,8 @@ mod tests {
         };
         let key = (choice(background), [960, 540]);
         let image = Thumbnails::render(&key, Path::new("/"), &Decoded::default()).expect("painted");
-        let across = image.resolution()[0];
-        assert!(image.pixels()[0].r() < 8);
-        assert!(image.pixels()[across - 1].r() > 240);
+        let across = usize::try_from(image.size[0]).expect("small");
+        assert!(rgb(&image, 0)[0] < 8);
+        assert!(rgb(&image, across - 1)[0] > 240);
     }
 }

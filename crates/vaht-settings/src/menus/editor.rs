@@ -16,7 +16,7 @@ use super::item::{ItemFields, ItemFocus};
 use super::state::{Asked, Editing, Menus, OfItem};
 use super::window::{MenusWindow, changed, edited, reshaped};
 use crate::widgets::{
-    column, dim, entry, grid, has_focus_within, label, labelled_by, named, problem, prompted,
+    column, dim, entry, grid, has_focus_within, label, labeled_by, named, problem, prompted,
     prompted_choice, row, strong,
 };
 
@@ -146,7 +146,7 @@ impl Editor {
         let add_name = label("Add an item:");
         let kinds: Vec<&str> = ItemForm::CHOICES.iter().map(|form| form.title()).collect();
         let add_item = prompted("choose its kind", &kinds);
-        labelled_by(&add_item, &add_name);
+        labeled_by(&add_item, &add_name);
         let weak = Weak::clone(window);
         add_item.connect_selected_notify(move |add_item| {
             let chosen =
@@ -318,7 +318,7 @@ impl Editor {
         let commands: Vec<String> = shown.others.iter().map(|action| action.command()).collect();
         let commands: Vec<&str> = commands.iter().map(String::as_str).collect();
         let open_with = prompted("choose an action", &commands);
-        labelled_by(&open_with, &name);
+        labeled_by(&open_with, &name);
         let others = shown.others.clone();
         let weak = Weak::clone(&self.window);
         open_with.connect_selected_notify(move |open_with| {
@@ -449,7 +449,7 @@ fn menu_field(
 ) -> gtk::Entry {
     let name = label(name);
     let typed = entry("", FIELD_CHARACTERS);
-    labelled_by(&typed, &name);
+    labeled_by(&typed, &name);
     let weak = Weak::clone(window);
     typed.connect_changed(move |typed| {
         let text = typed.text().to_string();
