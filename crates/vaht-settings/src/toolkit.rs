@@ -92,3 +92,48 @@ impl<T: 'static> MainLoopQueue<T> {
         self.sender.clone()
     }
 }
+
+/// Word from another thread that something waits for the main loop, as a
+/// line to vaht gives when an update arrives.
+///
+/// It is made before what it wakes, which needs the waking to be made.
+#[derive(Debug)]
+pub(crate) struct Wakeups {
+    /// Where the word goes in.
+    sender: UnboundedSender<()>,
+    /// Where it comes out, until [`Wakeups::follow`] takes it.
+    receiver: mpsc::UnboundedReceiver<()>,
+}
+
+impl Wakeups {
+    /// Returns wakeups no one follows yet.
+    pub(crate) fn new() -> Self {
+        let (sender, receiver) = mpsc::unbounded();
+        Self { sender, receiver }
+    }
+
+    /// Returns what wakes the main loop, from any thread.
+    pub(crate) fn waker(&self) -> impl Fn() + Send + Sync + 'static {
+        let sender = self.sender.clone();
+        move || {
+            // The window may have closed.
+            let _gone = sender.unbounded_send(());
+        }
+    }
+
+    /// Calls `woken` on the main loop of the thread GTK runs on, once for
+    /// each wakeup, from now on.
+    ///
+    /// It must be called on that thread.
+    pub(crate) fn follow(self, mut woken: impl FnMut() + 'static) {
+        let Self {
+            sender: _,
+            mut receiver,
+        } = self;
+        glib::spawn_future_local(async move {
+            while receiver.next().await.is_some() {
+                woken();
+            }
+        });
+    }
+}

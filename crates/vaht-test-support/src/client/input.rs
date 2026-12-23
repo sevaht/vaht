@@ -49,6 +49,10 @@ pub mod keys {
     pub const DOWN: u32 = 108;
     /// The T key.
     pub const LETTER_T: u32 = 20;
+    /// The S key.
+    pub const LETTER_S: u32 = 31;
+    /// The W key.
+    pub const LETTER_W: u32 = 17;
     /// The left Alt key.
     pub const LEFT_ALT: u32 = 56;
     /// F4.

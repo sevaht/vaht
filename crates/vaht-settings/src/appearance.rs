@@ -1,6 +1,7 @@
 //! What vaht's own windows are colored by, as vaht says (`dialog_colors`).
 //!
-//! GTK draws them. vaht's dark or light is the user's GTK theme in its dark or
+//! GTK draws them, at a size of vaht's in every case (tighter than GTK's own
+//! theme). vaht's dark or light is the user's GTK theme in its dark or
 //! light variant; a style's colors are a stylesheet laid over that theme. Both
 //! belong to this process alone: the stylesheet is added to this program's
 //! display, and the dark preference is set on its settings, so the user's own
@@ -15,6 +16,10 @@ use gtk::gdk;
 use vaht_ipc::{Client, ClientError, Color, DialogAppearance, DialogPalette, Event, EventKind};
 
 use crate::toolkit::MainLoopQueue;
+
+/// The room between controls, and round a window's edge, in pixels: the
+/// medium size the controls have.
+pub(crate) const SPACING_PIXELS: i32 = 6;
 
 /// The colors of a window of vaht's, and the stylesheet that gives them.
 ///
@@ -90,7 +95,11 @@ row { min-height: 22px; padding: 2px 6px; }
             DialogAppearance::Light => (false, None),
             DialogAppearance::Style { colors } => (colors.is_dark, Some(Stylesheet::of(&colors))),
         };
-        self.settings.set_gtk_application_prefer_dark_theme(is_dark);
+        self.settings.set_gtk_interface_color_scheme(if is_dark {
+            gtk::InterfaceColorScheme::Dark
+        } else {
+            gtk::InterfaceColorScheme::Light
+        });
         self.stylesheet
             .load_from_string(stylesheet.as_ref().map_or("", Stylesheet::text));
     }
@@ -189,7 +198,8 @@ headerbar, tooltip > contents, list, listview, columnview, .view, row {
 row:nth-child(even) { background-color: @vaht_faint; }
 label { color: @vaht_body_text; }
 .dim-label, label.dim-label, .caption, .subtitle { color: @vaht_weak_text; }
-.heading, .title, label.heading, label.title { color: @vaht_text; }
+.heading, .title, .title-1, .title-2, .title-3, .title-4, label.heading, label.title {
+  color: @vaht_text; }
 button, dropdown > button, menubutton > button, spinbutton > button, combobox button,
 notebook > header > tabs > tab {
   background-color: @vaht_resting; background-image: none; color: @vaht_text;
@@ -223,6 +233,8 @@ scale > trough > highlight, progressbar > trough > progress {
   background-color: @vaht_accent; border-color: @vaht_accent; }
 scale > trough > slider { background-color: @vaht_text; border-color: @vaht_active_outline; }
 separator { background-color: @vaht_resting_outline; }
+paned > separator {
+  background-color: transparent; background-image: image(@vaht_resting_outline); }
 link, button.link, label link { color: @vaht_link; }
 .error, label.error { color: @error_color; }
 ";
@@ -261,9 +273,11 @@ link, button.link, label link { color: @vaht_link; }
         }
         writeln!(text, "window {{ font-family: \"{}\"; }}", Self::TYPEFACE)
             .expect("writing to a String cannot fail");
+        // GTK marks every widget of a window used by the keyboard
+        // focus-visible; the one with the focus is also focused.
         writeln!(
             text,
-            "*:focus-visible {{ outline: {}px solid @vaht_text; outline-offset: -{}px; }}",
+            "*:focus:focus-visible {{ outline: {}px solid @vaht_text; outline-offset: -{}px; }}",
             Self::FOCUS_RING_PIXELS,
             Self::FOCUS_RING_PIXELS
         )
@@ -309,6 +323,15 @@ mod tests {
         ] {
             assert!(stylesheet.text().contains(line), "{line} in {stylesheet:?}");
         }
+    }
+
+    #[test]
+    fn only_the_widget_with_the_focus_is_ringed() {
+        let text = Stylesheet::of(&palette()).text;
+        // GTK marks every widget of a window used by the keyboard
+        // focus-visible, so a ring on that alone rings whole panes.
+        assert!(text.contains("*:focus:focus-visible {"), "{text}");
+        assert!(!text.contains("*:focus-visible {"), "{text}");
     }
 
     #[test]

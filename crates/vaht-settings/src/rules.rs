@@ -3,11 +3,13 @@
 //!
 //! vaht says the rules of a running vaht and checks and applies every change
 //! to them; [`vaht_settings_model::rules`] decides what each rule's fields
-//! hold and what they become, and this module draws them ([`app`], with the
-//! fields of the rule picked) and passes them on ([`link`]).
+//! hold and what they become. `state` holds the window's state and decides
+//! what each thing asked does, [`RulesWindow`] and its `editor` of one rule
+//! show it in GTK, and [`link`] passes it on to vaht.
 
-pub mod app;
 mod editor;
 pub mod link;
+mod state;
+mod window;
 
-pub use app::RulesApp;
+pub use window::RulesWindow;

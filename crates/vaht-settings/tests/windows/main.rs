@@ -5,11 +5,13 @@
 //! harness link once (R-TEST1). What the modules share is here (General T11).
 
 mod dialog;
+mod rules;
 
+use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus};
-use std::sync::mpsc;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Duration;
 
 use vaht_test_support::{HeadlessVaht, TestClient};
@@ -19,6 +21,13 @@ const GUI_EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht-gui");
 
 /// How long a window has to close once it is done.
 const CLOSING: Duration = Duration::from_secs(10);
+
+/// How long a window has to say something awaited.
+const SAYING: Duration = Duration::from_secs(10);
+
+/// What the windows log, as vaht's windows' crate logs it, which says when
+/// a window is ready.
+const WINDOW_LOG: &str = "vaht_settings=debug";
 
 /// A headless vaht to open windows on, with a keyboard to type into them.
 struct Desktop {
@@ -37,6 +46,16 @@ impl Desktop {
     /// Panics if vaht was not built beside `vaht-gui`, as the workspace's
     /// tests build it.
     fn start() -> Self {
+        Self::start_with_config(&[])
+    }
+
+    /// Starts a headless vaht whose configuration directory holds `files`,
+    /// each a name and what it says.
+    ///
+    /// # Panics
+    ///
+    /// Panics as [`Desktop::start`] does.
+    fn start_with_config(files: &[(&str, &str)]) -> Self {
         let vaht = Self::vaht_executable();
         assert!(
             vaht.exists(),
@@ -44,7 +63,7 @@ impl Desktop {
             vaht.display()
         );
         Self {
-            vaht: HeadlessVaht::start(&vaht),
+            vaht: HeadlessVaht::start_with_config(&vaht, files),
             home: tempfile::tempdir().expect("a temporary home"),
         }
     }
@@ -71,13 +90,18 @@ impl Desktop {
             .env("XDG_DATA_HOME", self.home.path().join("data"))
             // No screen reader to tell, and no bus to find one on.
             .env("GTK_A11Y", "none")
+            .env("VAHT_LOG", WINDOW_LOG)
             .env_remove("DISPLAY")
             .env_remove("GTK_THEME")
+            .stderr(Stdio::piped())
             .spawn()
             .expect("vaht-gui starts");
-        Window {
-            process: Some(process),
-        }
+        Window::of(process)
+    }
+
+    /// Returns a line to the vaht's IPC socket, as a script would have.
+    fn ipc(&self) -> vaht_ipc::Client {
+        vaht_ipc::Client::connect(&self.vaht.ipc_socket()).expect("vaht's IPC socket answers")
     }
 
     /// Returns a test client whose keyboard types into the focused window.
@@ -96,9 +120,55 @@ impl Desktop {
 struct Window {
     /// The program, until a test has waited for it to end.
     process: Option<Child>,
+    /// What it has logged, and word of each line added.
+    said: Arc<(Mutex<Vec<String>>, Condvar)>,
 }
 
 impl Window {
+    /// Returns the window of `process`, whose standard error it reads.
+    fn of(mut process: Child) -> Self {
+        let said: Arc<(Mutex<Vec<String>>, Condvar)> = Arc::default();
+        let error = process.stderr.take().expect("standard error is a pipe");
+        let heard = Arc::clone(&said);
+        std::thread::spawn(move || {
+            for line in BufReader::new(error).lines().map_while(Result::ok) {
+                #[expect(
+                    clippy::print_stderr,
+                    reason = "passed on to the test's output, for a test that fails"
+                )]
+                {
+                    eprintln!("vaht-gui: {line}");
+                }
+                let (lines, added) = &*heard;
+                lines.lock().expect("no reader panicked").push(line);
+                added.notify_all();
+            }
+        });
+        Self {
+            process: Some(process),
+            said,
+        }
+    }
+
+    /// Waits until the window has logged a line holding `text`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if it does not within [`SAYING`].
+    fn wait_for_said(&self, text: &str) {
+        let (lines, added) = &*self.said;
+        let lines = lines.lock().expect("no reader panicked");
+        let (_lines, waited) = added
+            .wait_timeout_while(lines, SAYING, |lines| {
+                !lines.iter().any(|line| line.contains(text))
+            })
+            .expect("no reader panicked");
+        assert!(
+            !waited.timed_out(),
+            "the window did not say {text:?} within {SAYING:?}"
+        );
+    }
+
     /// Waits until the window's program ends, and returns how it ended.
     ///
     /// # Panics

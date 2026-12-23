@@ -69,7 +69,7 @@ package_vaht() {
   depends=(
     'gcc-libs'
     'glibc'
-    'gtk4'      # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
+    'gtk4>=1:4.20'  # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
     'libdisplay-info'
     'libdrm'
     'libglvnd'
