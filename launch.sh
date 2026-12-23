@@ -13,6 +13,11 @@
 #                          with --build, also build and install the vaht-debug
 #                          package, which makes the backtraces in the log name
 #                          source lines (only the Arch package has it)
+#   ./launch.sh --no-defaults
+#                          with --build, install vaht alone: the vaht-defaults
+#                          package (the programs vaht's default keys, menus and
+#                          notifications use) is installed too unless this is
+#                          given
 #
 # The check: the installed vaht was built from the commit checked out, with no
 # changes since (`vaht --version` names its commit). If not, without --build
@@ -42,16 +47,19 @@ debug_journald=off
 
 installed=/usr/bin/vaht
 
-# --build, --debug and --debug-package are launch.sh's own; every other argument goes to vaht.
+# --build, --debug, --debug-package and --no-defaults are launch.sh's own; every other
+# argument goes to vaht.
 builds=no
 debugs=no
 debug_package=no
+defaults=yes
 vaht_arguments=()
 for argument in "${@}"; do
     case ${argument} in
         --build) builds=yes ;;
         --debug) debugs=yes ;;
         --debug-package) debug_package=yes ;;
+        --no-defaults) defaults=no ;;
         *) vaht_arguments+=("${argument}") ;;
     esac
 done
@@ -95,7 +103,8 @@ uninstalled_changes() {
 # Builds the package from this checkout and installs it. A vaht installed
 # before it was packaged (no package owns it) is removed first, since pacman
 # will not install over files it does not own. Without makepkg, install.sh
-# builds and installs it into /usr, over the last one.
+# builds and installs it into /usr, over the last one; vaht-defaults is a
+# package, so the programs it names are for that person to install.
 build_and_install() {
     if ! command -v makepkg >/dev/null; then
         echo "No makepkg here: building and installing with packaging/install.sh..."
@@ -108,11 +117,20 @@ build_and_install() {
     fi
     # --nocheck: the tests are ./checks's, run before each commit; run
     # again here they took most of the time an install took.
+    local package_environment=()
     if [[ ${debug_package} == yes ]]; then
-        (cd packaging/arch && VAHT_DEBUG_PACKAGE=1 makepkg -fi --nocheck)
-    else
-        (cd packaging/arch && makepkg -fi --nocheck)
+        package_environment=(VAHT_DEBUG_PACKAGE=1)
     fi
+    (cd packaging/arch && env "${package_environment[@]}" makepkg -f --nocheck)
+    # Every package built, but vaht-defaults when --no-defaults says not.
+    local files=() file
+    while IFS= read -r file; do
+        if [[ ${defaults} == no && ${file##*/} == vaht-defaults-* ]]; then
+            continue
+        fi
+        files+=("${file}")
+    done < <(cd packaging/arch && env "${package_environment[@]}" makepkg --packagelist)
+    sudo pacman -U "${files[@]}"
 }
 
 reasons=$(uninstalled_changes)

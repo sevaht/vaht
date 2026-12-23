@@ -1,34 +1,21 @@
-# Arch Linux package for vaht, built from the git checkout this file is in:
+# Arch Linux packages for vaht, built from the git checkout this file is in:
 #   cd packaging/arch && makepkg -si
+# That builds vaht, and vaht-defaults (the programs vaht's default keys and
+# menus use, as dependencies, so vaht itself forces none of them on a person
+# with their own); -s -i installs both. `makepkg --packagelist` names the files,
+# and `sudo pacman -U` on vaht's alone leaves the defaults out.
 # (VAHT_DEBUG_PACKAGE=1 makepkg -si also builds and installs vaht-debug.)
 # check() runs the whole test suite, as ./checks does before every commit;
 # `makepkg --nocheck` (what ../../launch.sh --build does) leaves it out.
 # The files installed, and where, are packaging/install.sh's.
-pkgname=vaht
+pkgbase=vaht
+pkgname=('vaht' 'vaht-defaults')
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='A stacking Wayland compositor that works the way Fluxbox does'
 arch=('x86_64' 'aarch64')
 url='https://github.com/sevaht/vaht'
 license=('MIT')
-depends=(
-  'gcc-libs'
-  'glibc'
-  'libdisplay-info'
-  'libdrm'
-  'libglvnd'
-  'libinput'
-  'libxkbcommon'
-  'mesa'      # GBM and EGL; NVIDIA's driver provides its own through egl-gbm
-  'pixman'
-  'seatd'     # libseat; logind is used when it runs, seatd otherwise
-  'systemd-libs'
-  'ttf-dejavu'  # DejaVu Sans, which the default style and vaht's own windows use
-  'wayland'
-  # Screen sharing and screenshots in programs (OBS, browsers): the portal
-  # backend vaht-portals.conf picks, which asks with vaht's own menu.
-  'xdg-desktop-portal-wlr'
-)
 makedepends=('cargo' 'git')
 # Stripped, which takes out the line tables the release build keeps (they make
 # the backtraces vaht logs when it panics name lines). With VAHT_DEBUG_PACKAGE
@@ -39,18 +26,6 @@ if [[ -n ${VAHT_DEBUG_PACKAGE:-} ]]; then
 else
   options=('strip' '!debug')
 fi
-# Kept, if edited, when the package is upgraded.
-backup=('etc/xdg/xdg-desktop-portal-wlr/vaht')
-optdepends=(
-  'notification-daemon: shows vaht'\''s notifications, such as where a screenshot went (mako recommended: it passes clicks on to programs)'
-  'xdg-desktop-portal-gtk: file chooser and other desktop portals'
-  'grim: screenshots'
-  'wl-clipboard: clipboard on the command line'
-  'libpulse: the default volume keys and vaht-audio use pactl (PulseAudio or PipeWire)'
-  'playerctl: the default media keys (play, next, previous, the player'\''s volume)'
-  'kitty: a terminal for Super+T (foot, alacritty and xterm work too; $TERMINAL chooses)'
-  'swaylock: a screen locker for Super+L (gtklock, hyprlock and waylock work too)'
-)
 source=()
 sha256sums=()
 
@@ -89,8 +64,64 @@ check() {
   cargo test --frozen --workspace
 }
 
-package() {
+package_vaht() {
+  pkgdesc='A stacking Wayland compositor that works the way Fluxbox does'
+  depends=(
+    'gcc-libs'
+    'glibc'
+    'libdisplay-info'
+    'libdrm'
+    'libglvnd'
+    'libinput'
+    'libxkbcommon'
+    'mesa'      # GBM and EGL; NVIDIA's driver provides its own through egl-gbm
+    'pixman'
+    'seatd'     # libseat; logind is used when it runs, seatd otherwise
+    'systemd-libs'
+    'ttf-dejavu'  # DejaVu Sans, which the default style and vaht's own windows use
+    'wayland'
+    # Screen sharing and screenshots in programs (OBS, browsers): the portal
+    # backend vaht-portals.conf picks, which asks with vaht's own menu.
+    'xdg-desktop-portal-wlr'
+  )
+
+  # Kept, if edited, when the package is upgraded.
+  backup=('etc/xdg/xdg-desktop-portal-wlr/vaht')
+  optdepends=(
+    'vaht-defaults: all of the programs below that the default keys and menus use'
+    'mako: shows notifications, such as where a screenshot went, and passes clicks on to programs'
+    'dunst: shows notifications, in place of mako'
+    'xdg-desktop-portal-gtk: file chooser and other desktop portals'
+    'grim: screenshots'
+    'wl-clipboard: clipboard on the command line'
+    'libpulse: the default volume keys and vaht-audio use pactl (PulseAudio or PipeWire)'
+    'playerctl: the default media keys (play, next, previous, the player'\''s volume)'
+    'kitty: a terminal for Super+T (foot, alacritty and xterm work too; $TERMINAL chooses)'
+    'swaylock: a screen locker for Super+L (gtklock, hyprlock and waylock work too)'
+  )
+
   cd "$(_source_directory)"
   _use_package_target
   packaging/install.sh --destdir "$pkgdir" --prefix /usr --no-build
+}
+
+# What vaht's default keys, menus and notifications run. Each can be replaced
+# by one's own choice (that is why vaht only suggests them); this package is
+# for a person who wants the defaults to work: install it, and remove it
+# again if their own take their place.
+package_vaht-defaults() {
+  pkgdesc="The programs vaht's default keys, menus and notifications use"
+  arch=('any')
+  options=('!debug')
+  depends=(
+    'vaht'
+    'grim'                    # screenshots of regions
+    'kitty'                   # Super+T
+    'libpulse'                # pactl, for the volume keys and vaht-audio
+    'mako'                    # notifications; it passes clicks on to programs
+    'playerctl'               # the media keys
+    'swaylock'                # Super+L
+    'wl-clipboard'            # the clipboard on the command line
+    'xdg-desktop-portal-gtk'  # the file chooser and other portals
+  )
 }

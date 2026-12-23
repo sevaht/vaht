@@ -26,7 +26,12 @@ $ ./launch.sh --build       # builds, installs and starts vaht from a virtual te
 Build it once as your own user (not root); it asks for your password to
 install. It needs the Rust toolchain (rustup installs the pinned one), and
 the libraries the package lists as `depends` in `packaging/arch/PKGBUILD`.
-After a change, commit it and run `./launch.sh --build` again: it tells you
+It installs two packages: `vaht`, and `vaht-defaults`, which depends on the
+programs the default keys, menus and notifications use (kitty, swaylock, mako,
+playerctl, libpulse, grim, wl-clipboard, xdg-desktop-portal-gtk). Add
+`--no-defaults` to install `vaht` alone and keep your own choices; the other
+programs are then suggested (`pacman -Qi vaht` lists them) and nothing forces
+them. After a change, commit it and run `./launch.sh --build` again: it tells you
 when the installed vaht is not the checkout.
 
 With no configuration, these keys work (change them in the Bindings window,
@@ -148,7 +153,7 @@ the logging it sets, after checking that the installed vaht was built from
 the commit checked out with no changes since (`vaht --version` names the
 commit). If not, it gives the commands to build and install it, and waits;
 `./launch.sh --build` builds and installs the package itself, then starts it.
-Add `--debug-package` to also build and install `vaht-debug`, which lets the
+`--no-defaults` leaves `vaht-defaults` out. Add `--debug-package` to also build and install `vaht-debug`, which lets the
 backtraces in the log name source lines; without it the binaries are stripped
 and that package is not made.
 
