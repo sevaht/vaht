@@ -4,14 +4,15 @@
 //! `set-title-dialog` actions.
 //!
 //! It lives in this crate, not in `vaht-dialog`, because the window is drawn
-//! with the toolkit this crate has; the `vaht-dialog` library stays free of it.
+//! with GTK, as this crate's windows are; the `vaht-dialog` library stays free
+//! of it.
 
 use std::process::ExitCode;
 
 use clap::{Parser as _, Subcommand};
 use vaht_dialog::{CommandDialog, Dialog, RunDialog, TitleDialog};
 use vaht_ipc::{Client, Reply, Request};
-use vaht_settings::dialog::DialogApp;
+use vaht_settings::dialog::DialogWindow;
 use vaht_settings::entry;
 
 /// One of vaht's dialogs.
@@ -42,7 +43,7 @@ enum DialogKind {
 pub(crate) fn main() -> ExitCode {
     let arguments = Arguments::parse();
     entry::run("vaht-dialog", || {
-        dialog(&arguments.dialog).and_then(DialogApp::run)
+        dialog(&arguments.dialog).and_then(DialogWindow::run)
     })
 }
 

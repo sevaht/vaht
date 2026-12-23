@@ -20,9 +20,13 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 eframe.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+gtk.workspace = true
 nix.workspace = true
 rfd.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 vaht-audio.workspace = true
@@ -33,6 +37,8 @@ vaht-ui.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true
+rstest.workspace = true
+vaht-test-support.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -62,6 +62,32 @@ impl Color {
             .map(|&(_, color)| color)
     }
 
+    /// Returns this color moved `fraction` of the way toward `other`, channel by
+    /// channel as written (not in linear light), its opacity kept.
+    ///
+    /// A fraction of 0 is this color and 1 is `other`; one outside is clamped.
+    #[must_use]
+    pub fn mixed_toward(self, other: Self, fraction: f32) -> Self {
+        let fraction = fraction.clamp(0.0, 1.0);
+        let channel = |from: u8, to: u8| {
+            let mixed = f32::from(from) + (f32::from(to) - f32::from(from)) * fraction;
+            // Within 0..=255, as both ends are.
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a value between two channels, rounded, is a channel"
+            )]
+            let mixed = mixed.round() as u8;
+            mixed
+        };
+        Self::rgba(
+            channel(self.red, other.red),
+            channel(self.green, other.green),
+            channel(self.blue, other.blue),
+            self.alpha,
+        )
+    }
+
     /// Reads X11's `rgb:R/G/B`, the text that follows `rgb:`.
     ///
     /// Each channel is one to four hex digits, scaled so all digits set is
@@ -190,6 +216,25 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::none_of_the_way(0.0, Color::rgb(10, 100, 200))]
+    #[case::half_way(0.5, Color::rgb(30, 75, 150))]
+    #[case::all_the_way(1.0, Color::rgb(50, 50, 100))]
+    #[case::past_the_end_is_the_end(3.0, Color::rgb(50, 50, 100))]
+    fn a_mix_moves_each_channel_toward_the_other_color(
+        #[case] fraction: f32,
+        #[case] expected: Color,
+    ) {
+        let mixed = Color::rgba(10, 100, 200, 128).mixed_toward(Color::rgb(50, 50, 100), fraction);
+        assert_eq!(
+            mixed,
+            Color {
+                alpha: 128,
+                ..expected
+            }
+        );
+    }
 
     #[test]
     fn hex_colors_parse_with_and_without_alpha() {

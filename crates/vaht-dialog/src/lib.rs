@@ -9,7 +9,7 @@
 //! [`LineDialog`] is what a dialog is: a line, and what its keys do.
 //! [`RunDialog`] runs a program, [`CommandDialog`] a vaht command, and
 //! [`TitleDialog`] retitles a window; each asks vaht through a
-//! [`Commander`]. The window (egui, in `vaht-settings`) draws the field and
+//! [`Commander`]. The window (GTK, in `vaht-settings`) draws the field and
 //! edits its text.
 
 mod command;

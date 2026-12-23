@@ -1,151 +1,257 @@
-//! What vaht's own windows are colored by, as vaht says.
+//! What vaht's own windows are colored by, as vaht says (`dialog_colors`).
 //!
-//! It is the style shown where the window is, or egui's own dark or light
-//! (`dialog_colors`). A window follows it while open.
+//! GTK draws them. vaht's dark or light is the user's GTK theme in its dark or
+//! light variant; a style's colors are a stylesheet laid over that theme. Both
+//! belong to this process alone: the stylesheet is added to this program's
+//! display, and the dark preference is set on its settings, so the user's own
+//! GTK settings and other programs never change. A window follows changes while
+//! it is open.
 
+use std::fmt::Write as _;
 use std::thread;
 
-use eframe::egui::{self, Color32, Stroke, Theme, Visuals};
+use futures_channel::mpsc::UnboundedSender;
+use gtk::gdk;
 use vaht_ipc::{Client, ClientError, Color, DialogAppearance, DialogPalette, Event, EventKind};
 
-/// How far from the background towards the text each part of a control is
-/// shaded: its fill, then its outline.
-struct Shading {
-    /// A thing that is only shown.
-    still: [f32; 2],
-    /// A control at rest.
-    resting: [f32; 2],
-    /// One under the pointer.
-    hovered: [f32; 2],
-    /// One being used.
-    active: [f32; 2],
-    /// One whose list is open.
-    open: [f32; 2],
-    /// Every other row of a list.
-    faint: f32,
+use crate::toolkit::MainLoopQueue;
+
+/// The colors of a window of vaht's, and the stylesheet that gives them.
+///
+/// A clone is the same stylesheet and settings: GTK's objects are shared.
+#[derive(Debug, Clone)]
+pub(crate) struct Appearance {
+    /// This program's stylesheet: empty, or a style's colors.
+    stylesheet: gtk::CssProvider,
+    /// This program's GTK settings, where dark or light is preferred.
+    settings: gtk::Settings,
 }
 
-/// How thick the ring round what has the focus is, in points.
-const FOCUS_RING: f32 = 2.0;
+impl Appearance {
+    /// Where the stylesheet stands: above the user's own `gtk.css`, which a
+    /// style's colors must win over.
+    const PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_USER + 1;
 
-/// The shading of every control.
-const SHADING: Shading = Shading {
-    still: [0.0, 0.2],
-    resting: [0.14, 0.0],
-    hovered: [0.22, 0.5],
-    active: [0.28, 0.7],
-    open: [0.1, 0.2],
-    faint: 0.05,
-};
-
-/// Colors the window of `context` as vaht says, from before its first frame
-/// and whenever that changes. Without a vaht that says, it stays dark.
-pub(crate) fn follow(context: &egui::Context) {
-    apply(context, DialogAppearance::Dark);
-    let (mut events, first) = match subscribe() {
-        Ok(subscribed) => subscribed,
-        Err(error) => {
-            tracing::warn!(%error, "vaht does not say what colors the window is to have");
-            return;
-        }
-    };
-    apply(context, first);
-    let context = context.clone();
-    let spawned = thread::Builder::new()
-        .name("vaht appearance".to_owned())
-        .spawn(move || {
-            while let Ok(event) = events.next_event() {
-                if let Event::DialogAppearance { appearance } = event {
-                    apply(&context, appearance);
-                    context.request_repaint();
-                }
+    /// Colors the windows of `display` as vaht says, from now on, and follows
+    /// what vaht says later.
+    ///
+    /// Without a vaht that says, the windows are the GTK theme's dark.
+    pub(crate) fn follow(display: &gdk::Display) -> Self {
+        let stylesheet = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(display, &stylesheet, Self::PRIORITY);
+        let appearance = Self {
+            stylesheet,
+            settings: gtk::Settings::for_display(display),
+        };
+        appearance.apply(DialogAppearance::Dark);
+        match Self::subscribe() {
+            Ok((events, first)) => {
+                appearance.apply(first);
+                appearance.hear(events);
             }
-        });
-    if let Err(error) = spawned {
-        tracing::warn!(%error, "the window's colors will not follow changes");
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "vaht does not say what colors the window is to have"
+                );
+            }
+        }
+        appearance
     }
-}
 
-/// Asks vaht to be told the colors, and returns the line it tells them on
-/// and what they are now.
-fn subscribe() -> Result<(Client, DialogAppearance), ClientError> {
-    let mut events = Client::connect_from_environment()?;
-    events.subscribe(vec![EventKind::DialogAppearance])?;
-    loop {
-        if let Event::DialogAppearance { appearance } = events.next_event()? {
-            return Ok((events, appearance));
+    /// Colors the windows by `appearance`.
+    fn apply(&self, appearance: DialogAppearance) {
+        let (is_dark, stylesheet) = match appearance {
+            DialogAppearance::Dark => (true, None),
+            DialogAppearance::Light => (false, None),
+            DialogAppearance::Style { colors } => (colors.is_dark, Some(Stylesheet::of(&colors))),
+        };
+        self.settings.set_gtk_application_prefer_dark_theme(is_dark);
+        self.stylesheet
+            .load_from_string(stylesheet.as_ref().map_or("", Stylesheet::text));
+    }
+
+    /// Applies each appearance `events` brings, on the main loop, while the
+    /// program runs.
+    fn hear(&self, mut events: Client) {
+        let applied = self.clone();
+        let sender: UnboundedSender<DialogAppearance> =
+            MainLoopQueue::new(move |appearance| applied.apply(appearance)).sender();
+        let spawned = thread::Builder::new()
+            .name("vaht appearance".to_owned())
+            .spawn(move || {
+                while let Ok(event) = events.next_event() {
+                    if let Event::DialogAppearance { appearance } = event
+                        && sender.unbounded_send(appearance).is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the window's colors will not follow changes"
+            );
+        }
+    }
+
+    /// Asks vaht to be told the colors, and returns the line it tells them on
+    /// and what they are now.
+    fn subscribe() -> Result<(Client, DialogAppearance), ClientError> {
+        let mut events = Client::connect_from_environment()?;
+        events.subscribe(vec![EventKind::DialogAppearance])?;
+        loop {
+            if let Event::DialogAppearance { appearance } = events.next_event()? {
+                return Ok((events, appearance));
+            }
         }
     }
 }
 
-/// Colors the window of `context` by `appearance`.
-fn apply(context: &egui::Context, appearance: DialogAppearance) {
-    let (theme, visuals) = match appearance {
-        DialogAppearance::Dark => (Theme::Dark, Visuals::dark()),
-        DialogAppearance::Light => (Theme::Light, Visuals::light()),
-        DialogAppearance::Style { colors } => {
-            let theme = if colors.is_dark {
-                Theme::Dark
-            } else {
-                Theme::Light
-            };
-            (theme, visuals_of(&colors))
+/// A GTK stylesheet that colors a window by a style's palette.
+///
+/// Each kind of control is shaded from the background toward the text, more as
+/// it is used, as the style's own menus are; what has the focus is ringed in
+/// the text's color, which reads on any ground.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Stylesheet {
+    /// The CSS.
+    text: String,
+}
+
+/// How far from the background toward the text a control's fill and outline
+/// are shaded, in one state.
+#[derive(Debug, Clone, Copy)]
+struct Shade {
+    /// The fill, as a fraction of the way.
+    fill: f32,
+    /// The outline, as a fraction of the way.
+    outline: f32,
+}
+
+impl Stylesheet {
+    /// A control at rest.
+    const RESTING: Shade = Shade {
+        fill: 0.14,
+        outline: 0.3,
+    };
+    /// One under the pointer.
+    const HOVERED: Shade = Shade {
+        fill: 0.22,
+        outline: 0.5,
+    };
+    /// One being pressed, or switched on.
+    const ACTIVE: Shade = Shade {
+        fill: 0.28,
+        outline: 0.7,
+    };
+    /// Every other row of a list, and the ground of a tab strip.
+    const FAINT: f32 = 0.05;
+    /// How far toward black (dark) or white (light) a field to type in is
+    /// from the background.
+    const FIELD: f32 = 0.5;
+    /// How thick the ring round what has the focus is, in pixels.
+    const FOCUS_RING_PIXELS: u8 = 2;
+    /// The typeface of text: the default style's (`data/styles/default.toml`),
+    /// so a window of a style's colors is of a piece with vaht's menus.
+    const TYPEFACE: &str = "DejaVu Sans";
+
+    /// What each kind of widget is colored with, by the names `of` defines.
+    const RULES: &str = "
+window, window.background, dialog, .background, popover > contents, popover > arrow,
+headerbar, tooltip > contents, list, listview, columnview, .view, row {
+  background-color: @vaht_background; color: @vaht_text; background-image: none; }
+row:nth-child(even) { background-color: @vaht_faint; }
+label { color: @vaht_body_text; }
+.dim-label, label.dim-label, .caption, .subtitle { color: @vaht_weak_text; }
+.heading, .title, label.heading, label.title { color: @vaht_text; }
+button, dropdown > button, menubutton > button, spinbutton > button, combobox button,
+notebook > header > tabs > tab {
+  background-color: @vaht_resting; background-image: none; color: @vaht_text;
+  border-color: @vaht_resting_outline; box-shadow: none; text-shadow: none; }
+button:hover, dropdown > button:hover, menubutton > button:hover, spinbutton > button:hover,
+notebook > header > tabs > tab:hover {
+  background-color: @vaht_hovered; border-color: @vaht_hovered_outline; }
+button:active, button:checked, dropdown > button:checked, menubutton > button:checked,
+notebook > header > tabs > tab:checked {
+  background-color: @vaht_active; border-color: @vaht_active_outline; }
+button label, tab label { color: @vaht_text; }
+button:disabled, button:disabled label { color: @vaht_weak_text; }
+notebook > header { background-color: @vaht_faint; border-color: @vaht_resting_outline; }
+notebook > stack { background-color: @vaht_background; }
+entry, spinbutton, searchentry, passwordentry, textview > text, text {
+  background-color: @vaht_field; color: @vaht_text; caret-color: @vaht_text;
+  border-color: @vaht_resting_outline; box-shadow: none; }
+entry:focus-within, spinbutton:focus-within { border-color: @vaht_active_outline; }
+selection, *:selected, row:selected, row:selected label {
+  background-color: @vaht_accent; color: @vaht_on_accent; }
+check, radio {
+  background-color: @vaht_field; background-image: none; color: @vaht_on_accent;
+  border-color: @vaht_active_outline; box-shadow: none; }
+check:checked, radio:checked { background-color: @vaht_accent; border-color: @vaht_accent; }
+switch { background-color: @vaht_resting; border-color: @vaht_resting_outline; }
+switch:checked { background-color: @vaht_accent; }
+switch > slider { background-color: @vaht_text; border-color: @vaht_active_outline; }
+scale > trough, progressbar > trough, levelbar > trough {
+  background-color: @vaht_resting; border-color: @vaht_resting_outline; }
+scale > trough > highlight, progressbar > trough > progress { background-color: @vaht_accent; }
+scale > trough > slider { background-color: @vaht_text; border-color: @vaht_active_outline; }
+separator { background-color: @vaht_resting_outline; }
+link, button.link, label link { color: @vaht_link; }
+.error, label.error { color: @error_color; }
+";
+
+    /// Returns the stylesheet of `palette`.
+    #[must_use]
+    pub(crate) fn of(palette: &DialogPalette) -> Self {
+        let background = palette.background;
+        let shade = |fraction: f32| background.mixed_toward(palette.text, fraction);
+        let away = if palette.is_dark {
+            Color::BLACK
+        } else {
+            Color::WHITE
+        };
+        let colors = [
+            ("vaht_background", background),
+            ("vaht_text", palette.text),
+            ("vaht_body_text", palette.body_text),
+            ("vaht_weak_text", palette.weak_text),
+            ("vaht_accent", palette.accent),
+            ("vaht_on_accent", palette.on_accent),
+            ("vaht_link", palette.link),
+            ("vaht_field", background.mixed_toward(away, Self::FIELD)),
+            ("vaht_faint", shade(Self::FAINT)),
+            ("vaht_resting", shade(Self::RESTING.fill)),
+            ("vaht_resting_outline", shade(Self::RESTING.outline)),
+            ("vaht_hovered", shade(Self::HOVERED.fill)),
+            ("vaht_hovered_outline", shade(Self::HOVERED.outline)),
+            ("vaht_active", shade(Self::ACTIVE.fill)),
+            ("vaht_active_outline", shade(Self::ACTIVE.outline)),
+        ];
+        let mut text = String::new();
+        for (name, color) in colors {
+            writeln!(text, "@define-color {name} {color};")
+                .expect("writing to a String cannot fail");
         }
-    };
-    context.set_visuals_of(theme, ringed(visuals));
-    context.set_theme(theme);
-}
-
-/// Returns `visuals` with what has the focus ringed, clearly.
-fn ringed(mut visuals: Visuals) -> Visuals {
-    // In the color of text, which reads on any ground; an accent may not.
-    visuals.widgets.active.bg_stroke =
-        Stroke::new(FOCUS_RING, visuals.widgets.active.fg_stroke.color);
-    visuals
-}
-
-/// Returns what egui draws a window of the colors `palette` with.
-fn visuals_of(palette: &DialogPalette) -> Visuals {
-    let color = |color: Color| Color32::from_rgb(color.red, color.green, color.blue);
-    let background = color(palette.background);
-    let text = color(palette.text);
-    let shade = |along: f32| background.lerp_to_gamma(text, along);
-    let mut visuals = if palette.is_dark {
-        Visuals::dark()
-    } else {
-        Visuals::light()
-    };
-    visuals.panel_fill = background;
-    visuals.window_fill = background;
-    visuals.faint_bg_color = shade(SHADING.faint);
-    // Behind what is typed: away from the text.
-    let away = if palette.is_dark {
-        Color32::BLACK
-    } else {
-        Color32::WHITE
-    };
-    visuals.extreme_bg_color = background.lerp_to_gamma(away, 0.5);
-    visuals.weak_text_color = Some(color(palette.weak_text));
-    visuals.hyperlink_color = color(palette.link);
-    visuals.selection.bg_fill = color(palette.accent);
-    visuals.selection.stroke = Stroke::new(1.0, color(palette.on_accent));
-    let widgets = &mut visuals.widgets;
-    // Only labels take the body's text. Headings (`strong`) take the active
-    // control's, and every control, at rest or not, has the full text.
-    let body = color(palette.body_text);
-    for (widget, [fill, outline], ink) in [
-        (&mut widgets.noninteractive, SHADING.still, body),
-        (&mut widgets.inactive, SHADING.resting, text),
-        (&mut widgets.hovered, SHADING.hovered, text),
-        (&mut widgets.active, SHADING.active, text),
-        (&mut widgets.open, SHADING.open, text),
-    ] {
-        widget.bg_fill = shade(fill);
-        widget.weak_bg_fill = shade(fill);
-        widget.bg_stroke.color = shade(outline);
-        widget.fg_stroke.color = ink;
+        writeln!(text, "window {{ font-family: \"{}\"; }}", Self::TYPEFACE)
+            .expect("writing to a String cannot fail");
+        writeln!(
+            text,
+            "*:focus-visible {{ outline: {}px solid @vaht_text; outline-offset: -{}px; }}",
+            Self::FOCUS_RING_PIXELS,
+            Self::FOCUS_RING_PIXELS
+        )
+        .expect("writing to a String cannot fail");
+        text.push_str(Self::RULES);
+        Self { text }
     }
-    visuals
+
+    /// Returns the CSS.
+    #[must_use]
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
 }
 
 #[cfg(test)]
@@ -167,24 +273,30 @@ mod tests {
     }
 
     #[test]
-    fn a_window_takes_each_choice_and_changes_from_one_to_another() {
-        let context = egui::Context::default();
-        let ground = |context: &egui::Context| context.global_style().visuals.panel_fill;
-        let ring = |context: &egui::Context| {
-            context
-                .global_style()
-                .visuals
-                .widgets
-                .active
-                .bg_stroke
-                .width
+    fn a_styles_colors_are_named_in_the_stylesheet() {
+        let stylesheet = Stylesheet::of(&palette());
+        for line in [
+            "@define-color vaht_background #0a141e;",
+            "@define-color vaht_accent #285078;",
+            "@define-color vaht_link #5aa0dc;",
+            // Half way from the ground to black.
+            "@define-color vaht_field #050a0f;",
+        ] {
+            assert!(stylesheet.text().contains(line), "{line} in {stylesheet:?}");
+        }
+    }
+
+    #[test]
+    fn a_light_palettes_fields_are_lighter_than_its_ground() {
+        let light = DialogPalette {
+            is_dark: false,
+            background: Color::rgb(200, 200, 200),
+            ..palette()
         };
-        apply(&context, DialogAppearance::Style { colors: palette() });
-        assert_eq!(ground(&context), Color32::from_rgb(10, 20, 30));
-        assert!((ring(&context) - FOCUS_RING).abs() < f32::EPSILON);
-        apply(&context, DialogAppearance::Light);
-        assert_eq!(ground(&context), Visuals::light().panel_fill);
-        apply(&context, DialogAppearance::Dark);
-        assert_eq!(ground(&context), Visuals::dark().panel_fill);
+        assert!(
+            Stylesheet::of(&light)
+                .text()
+                .contains("@define-color vaht_field #e4e4e4;")
+        );
     }
 }

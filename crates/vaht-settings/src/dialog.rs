@@ -1,329 +1,296 @@
-//! The dialogs' window: one line in an egui window, for a [`LineDialog`]
-//! (the run, command and title dialogs of `vaht-dialog`).
+//! The dialogs' window: one line to type in, for a [`LineDialog`] (the run,
+//! command and title dialogs of `vaht-dialog`).
 //!
-//! egui edits the text; the dialog says what Return, Escape, Tab, Up and Down
+//! GTK edits the text; the dialog says what Return, Escape, Tab, Up and Down
 //! do, and may change the line itself (a completion, a line from the history).
+//! The dialog counts the cursor in bytes and GTK in characters, so the window
+//! converts between them.
 
-use std::sync::{Arc, Mutex};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
-use eframe::egui::{self, Ui};
+use gtk::gdk;
+use gtk::glib;
+use gtk::prelude::*;
 use vaht_dialog::{Dialog, EditKey, LineDialog, Outcome};
 
+use crate::toolkit::Toolkit;
+
 /// The window of a dialog.
-pub struct DialogApp {
+#[derive(Debug)]
+pub struct DialogWindow {
+    /// The window.
+    window: gtk::Window,
+    /// The line.
+    field: gtk::Entry,
     /// What the dialog does.
-    dialog: Dialog,
-    /// The line, as the field shows it.
-    text: String,
-    /// The title last given the window.
-    shown_title: String,
-    /// Whether the field has been given the keyboard yet.
-    is_focused: bool,
+    dialog: RefCell<Dialog>,
+    /// Whether the window is putting the dialog's line into the field, so the
+    /// field's change is not news to the dialog.
+    is_showing_line: Cell<bool>,
     /// Why the dialog failed, once it has: the program then ends
     /// unsuccessfully, saying so.
-    failure: Arc<Mutex<Option<String>>>,
+    failure: RefCell<Option<String>>,
 }
 
-impl DialogApp {
-    /// The field's identity, for its cursor.
-    fn field_id() -> egui::Id {
-        egui::Id::NULL.with("dialog-line")
-    }
+impl DialogWindow {
+    /// The room kept free round the field, in pixels.
+    const MARGIN_PIXELS: i32 = 4;
 
-    /// The room kept free round the field, in points.
-    const MARGIN: i8 = 4;
-
-    /// The window's width, in points.
-    const WIDTH: f32 = 560.0;
+    /// The window's width, in pixels.
+    const WIDTH_PIXELS: i32 = 560;
 
     /// The keys the dialog owns, and what they ask of it.
-    const KEYS: [(egui::Key, EditKey); 5] = [
-        (egui::Key::Enter, EditKey::Accept),
-        (egui::Key::Escape, EditKey::Cancel),
-        (egui::Key::Tab, EditKey::Complete),
-        (egui::Key::ArrowUp, EditKey::Older),
-        (egui::Key::ArrowDown, EditKey::Newer),
+    const KEYS: [(gdk::Key, EditKey); 6] = [
+        (gdk::Key::Return, EditKey::Accept),
+        (gdk::Key::KP_Enter, EditKey::Accept),
+        (gdk::Key::Escape, EditKey::Cancel),
+        (gdk::Key::Tab, EditKey::Complete),
+        (gdk::Key::Up, EditKey::Older),
+        (gdk::Key::Down, EditKey::Newer),
     ];
 
-    /// Returns the window of `dialog`; `failure` is set to why, if the
-    /// dialog fails.
-    pub fn new(dialog: Dialog, failure: Arc<Mutex<Option<String>>>) -> Self {
-        Self {
-            text: dialog.text().to_owned(),
-            shown_title: dialog.title().to_owned(),
-            dialog,
-            is_focused: false,
-            failure,
-        }
+    /// Returns the window of `dialog`, not yet shown.
+    ///
+    /// GTK must have been started on this thread.
+    #[must_use]
+    pub fn new(dialog: Dialog) -> Rc<Self> {
+        let field = gtk::Entry::builder()
+            .text(dialog.text())
+            .margin_top(Self::MARGIN_PIXELS)
+            .margin_bottom(Self::MARGIN_PIXELS)
+            .margin_start(Self::MARGIN_PIXELS)
+            .margin_end(Self::MARGIN_PIXELS)
+            .hexpand(true)
+            .build();
+        let window = gtk::Window::builder()
+            .title(dialog.title())
+            .default_width(Self::WIDTH_PIXELS)
+            .resizable(false)
+            .child(&field)
+            .build();
+        let shown = Rc::new(Self {
+            window,
+            field,
+            dialog: RefCell::new(dialog),
+            is_showing_line: Cell::new(false),
+            failure: RefCell::new(None),
+        });
+        shown.name_field();
+        shown.listen();
+        shown
     }
 
-    /// Opens the window and runs until the dialog closes.
+    /// Opens the window of `dialog` and runs until the dialog closes.
     ///
     /// # Errors
     ///
     /// Returns why the window cannot open, or why the dialog failed.
     pub fn run(dialog: Dialog) -> anyhow::Result<()> {
-        let failure = Arc::new(Mutex::new(None));
-        let size = Self::window_size();
-        let options = eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default()
-                .with_title(dialog.title())
-                .with_app_id(dialog.app_id())
-                .with_inner_size(size)
-                .with_min_inner_size(size)
-                .with_max_inner_size(size)
-                .with_resizable(false),
-            ..eframe::NativeOptions::default()
-        };
-        let app = Self::new(dialog, Arc::clone(&failure));
-        eframe::run_native(
-            "vaht dialog",
-            options,
-            Box::new(|creation| {
-                crate::fonts::install(&creation.egui_ctx);
-                crate::appearance::follow(&creation.egui_ctx);
-                Ok(Box::new(app))
-            }),
-        )
-        .map_err(|error| anyhow::anyhow!("the dialog window failed: {error}"))?;
-        // A poisoned lock still holds what was stored.
-        let failure = failure
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        failure.map_or(Ok(()), |reason| Err(anyhow::anyhow!(reason)))
+        let toolkit = Toolkit::start(dialog.app_id())?;
+        let shown = Self::new(dialog);
+        toolkit.run(&shown.window);
+        shown
+            .failure
+            .take()
+            .map_or(Ok(()), |reason| Err(anyhow::anyhow!(reason)))
     }
 
-    /// Returns the cursor of the field as a byte offset into `text`, if the
-    /// field has one.
-    fn cursor_in(context: &egui::Context, text: &str) -> Option<usize> {
-        let state = egui::TextEdit::load_state(context, Self::field_id())?;
-        let chars: usize = state.cursor.char_range()?.primary.index.into();
-        Some(
-            text.char_indices()
-                .nth(chars)
-                .map_or(text.len(), |(at, _)| at),
-        )
+    /// Returns the window.
+    #[must_use]
+    pub const fn window(&self) -> &gtk::Window {
+        &self.window
     }
 
-    /// Puts the field's cursor at the byte offset `cursor` of `text`.
-    fn put_cursor(context: &egui::Context, text: &str, cursor: usize) {
-        let chars = text[..cursor.min(text.len())].chars().count();
-        let mut state = egui::TextEdit::load_state(context, Self::field_id()).unwrap_or_default();
-        state
-            .cursor
-            .set_char_range(Some(egui::text::CCursorRange::one(
-                egui::text::CCursor::new(chars),
-            )));
-        state.store(context, Self::field_id());
+    /// Returns the line as the field shows it.
+    #[must_use]
+    pub fn text(&self) -> String {
+        self.field.text().into()
     }
 
-    /// Returns the line's field, showing `text`.
-    fn field(text: &mut String) -> egui::TextEdit<'_> {
-        egui::TextEdit::singleline(text)
-            .id(Self::field_id())
-            .desired_width(f32::INFINITY)
-            .lock_focus(true)
+    /// Returns why the dialog failed, if it has.
+    #[must_use]
+    pub fn failure(&self) -> Option<String> {
+        self.failure.borrow().clone()
     }
 
-    /// Returns the window's size, in points.
-    ///
-    /// It is as wide as asked, and as tall as the field in vaht's typeface and
-    /// the margin round it.
-    ///
-    /// The field is laid out to measure it before there is a window, so the
-    /// window opens at its size instead of changing once it shows.
-    fn window_size() -> [f32; 2] {
-        let context = egui::Context::default();
-        crate::fonts::install(&context);
-        let mut field_height = 0.0;
-        let mut output = context.run_ui(egui::RawInput::default(), |ui| {
-            field_height = Self::field(&mut String::new())
-                .show(ui)
-                .response
-                .rect
-                .height();
-        });
-        // Nothing draws these, which egui must be told.
-        output.textures_delta.clear();
-        [Self::WIDTH, field_height + 2.0 * f32::from(Self::MARGIN)]
-    }
-
-    /// Draws the window in `ui` and does what the keys ask.
-    pub fn show(&mut self, ui: &mut Ui) {
-        let context = ui.ctx().clone();
-        // What the field has, as the dialog should know it before a key is
-        // pressed (Tab completes the word before the cursor).
-        if let Some(cursor) = Self::cursor_in(&context, &self.text) {
-            self.dialog.edit(&self.text, cursor);
+    /// Returns what a key of `key` with `modifiers` held asks of the dialog, if
+    /// it is one of the dialog's.
+    #[must_use]
+    pub fn edit_key(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<EditKey> {
+        // Only these make a different key of it: not Caps Lock, nor a mouse
+        // button held.
+        let held = modifiers
+            & (gdk::ModifierType::SHIFT_MASK
+                | gdk::ModifierType::CONTROL_MASK
+                | gdk::ModifierType::ALT_MASK
+                | gdk::ModifierType::SUPER_MASK
+                | gdk::ModifierType::HYPER_MASK
+                | gdk::ModifierType::META_MASK);
+        if !held.is_empty() {
+            return None;
         }
-        let pressed = ui.input_mut(|input| {
-            Self::KEYS
-                .into_iter()
-                .find(|(key, _)| input.consume_key(egui::Modifiers::NONE, *key))
-                .map(|(_, asked)| asked)
-        });
-        if let Some(asked) = pressed {
-            match self.dialog.press(asked) {
-                Ok(Outcome::Open) => {}
-                Ok(Outcome::Close) => context.send_viewport_cmd(egui::ViewportCommand::Close),
-                Err(message) => {
-                    // The program reports it once the window has closed.
-                    if let Ok(mut failure) = self.failure.lock() {
-                        *failure = Some(message);
-                    }
-                    context.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+        Self::KEYS
+            .into_iter()
+            .find(|(owned, _)| *owned == key)
+            .map(|(_, asked)| asked)
+    }
+
+    /// Does what `key` asks of the dialog, then shows what it made of the
+    /// line, or closes.
+    pub fn press(&self, key: EditKey) {
+        self.tell_dialog_the_line();
+        let outcome = self.dialog.borrow_mut().press(key);
+        match outcome {
+            Ok(Outcome::Open) => {}
+            Ok(Outcome::Close) => {
+                self.window.close();
+                return;
             }
-            // The dialog may have changed the line.
-            self.dialog.text().clone_into(&mut self.text);
-            Self::put_cursor(&context, &self.text, self.dialog.cursor());
+            Err(message) => {
+                // The program reports it once the window has closed.
+                *self.failure.borrow_mut() = Some(message);
+                self.window.close();
+                return;
+            }
         }
-        // The field fills the window's width, a few points in from its edges;
-        // the window is as tall as it (`window_size`).
-        // Filled as vaht's other windows are: what a window leaves unpainted
-        // is the toolkit's see-through clear color.
-        let filled = egui::Frame::central_panel(ui.style());
-        let output = egui::CentralPanel::default()
-            .frame(filled.inner_margin(egui::Margin::same(Self::MARGIN)))
-            .show(ui, |ui| Self::field(&mut self.text).show(ui))
-            .inner;
-        // The window's title names the field for a screen reader.
-        let response = egui::Response::clone(&output.response).accessible_name(self.dialog.title());
-        if !self.is_focused {
-            response.request_focus();
-            self.is_focused = true;
+        self.show_line();
+        self.show_title();
+    }
+
+    /// Listens to the field: its keys, and what is typed.
+    fn listen(self: &Rc<Self>) {
+        let keys = gtk::EventControllerKey::new();
+        // Before the field: Tab would move the focus, Return activate it.
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let pressed = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let Some(shown) = pressed.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            match Self::edit_key(key, modifiers) {
+                Some(asked) => {
+                    shown.press(asked);
+                    glib::Propagation::Stop
+                }
+                None => glib::Propagation::Proceed,
+            }
+        });
+        self.field.add_controller(keys);
+        let typed = Rc::downgrade(self);
+        self.field.connect_changed(move |_| {
+            if let Some(shown) = typed.upgrade()
+                && !shown.is_showing_line.get()
+            {
+                shown.tell_dialog_the_line();
+            }
+        });
+    }
+
+    /// Tells the dialog the line and the cursor, as the field has them: Tab
+    /// completes the word before the cursor.
+    fn tell_dialog_the_line(&self) {
+        let text = self.field.text();
+        let cursor = cursor::byte_offset(&text, self.field.position());
+        self.dialog.borrow_mut().edit(&text, cursor);
+    }
+
+    /// Puts the dialog's line and cursor into the field.
+    fn show_line(&self) {
+        let dialog = self.dialog.borrow();
+        self.is_showing_line.set(true);
+        if self.field.text() != dialog.text() {
+            self.field.set_text(dialog.text());
         }
-        if response.changed()
-            && let Some(cursor) = Self::cursor_in(&context, &self.text)
-        {
-            self.dialog.edit(&self.text, cursor);
+        self.field
+            .set_position(cursor::character_index(dialog.text(), dialog.cursor()));
+        self.is_showing_line.set(false);
+    }
+
+    /// Gives the window the dialog's title, which may have changed.
+    fn show_title(&self) {
+        if self.window.title().as_deref() != Some(self.dialog.borrow().title()) {
+            self.window.set_title(Some(self.dialog.borrow().title()));
+            self.name_field();
         }
-        if self.dialog.title() != self.shown_title {
-            self.dialog.title().clone_into(&mut self.shown_title);
-            context.send_viewport_cmd(egui::ViewportCommand::Title(self.shown_title.clone()));
-        }
+    }
+
+    /// Names the field for a screen reader by the window's title.
+    fn name_field(&self) {
+        self.field
+            .update_property(&[gtk::accessible::Property::Label(
+                self.dialog.borrow().title(),
+            )]);
     }
 }
 
-impl std::fmt::Debug for DialogApp {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("DialogApp")
-            .field("text", &self.text)
-            .finish_non_exhaustive()
+/// Where a cursor is in a line: a byte offset, as the dialog counts, or a
+/// character index, as GTK counts.
+mod cursor {
+    /// Returns the byte offset of the character at `index` in `text`; past the
+    /// end, the end.
+    pub(super) fn byte_offset(text: &str, index: i32) -> usize {
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| text.char_indices().nth(index))
+            .map_or(text.len(), |(offset, _)| offset)
     }
-}
 
-impl eframe::App for DialogApp {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        self.show(ui);
+    /// Returns how many characters come before the byte offset `offset` of
+    /// `text`.
+    pub(super) fn character_index(text: &str, offset: usize) -> i32 {
+        let before = text.get(..offset.min(text.len())).unwrap_or(text);
+        i32::try_from(before.chars().count()).unwrap_or(i32::MAX)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
-    use vaht_dialog::{CommandDialog, CommandError, Commander, RunDialog};
+    use rstest::rstest;
 
     use super::*;
 
-    /// Records the commands it is asked to run.
-    #[derive(Debug, Clone, Default)]
-    struct Recorder(Rc<RefCell<Vec<String>>>);
-
-    impl Commander for Recorder {
-        fn run(&mut self, command: &str, _: Option<u64>) -> Result<(), CommandError> {
-            self.0.borrow_mut().push(command.to_owned());
-            Ok(())
-        }
+    #[rstest]
+    #[case::return_accepts(gdk::Key::Return, gdk::ModifierType::empty(), Some(EditKey::Accept))]
+    #[case::keypad_enter_accepts(
+        gdk::Key::KP_Enter,
+        gdk::ModifierType::empty(),
+        Some(EditKey::Accept)
+    )]
+    #[case::escape_cancels(gdk::Key::Escape, gdk::ModifierType::empty(), Some(EditKey::Cancel))]
+    #[case::tab_completes(gdk::Key::Tab, gdk::ModifierType::empty(), Some(EditKey::Complete))]
+    #[case::up_is_older(gdk::Key::Up, gdk::ModifierType::empty(), Some(EditKey::Older))]
+    #[case::down_is_newer(gdk::Key::Down, gdk::ModifierType::empty(), Some(EditKey::Newer))]
+    #[case::caps_lock_changes_nothing(
+        gdk::Key::Return,
+        gdk::ModifierType::LOCK_MASK,
+        Some(EditKey::Accept)
+    )]
+    #[case::control_return_is_the_fields(gdk::Key::Return, gdk::ModifierType::CONTROL_MASK, None)]
+    #[case::a_letter_is_the_fields(gdk::Key::a, gdk::ModifierType::empty(), None)]
+    fn the_dialog_owns_its_keys_unmodified(
+        #[case] key: gdk::Key,
+        #[case] modifiers: gdk::ModifierType,
+        #[case] expected: Option<EditKey>,
+    ) {
+        assert_eq!(DialogWindow::edit_key(key, modifiers), expected);
     }
 
-    /// A window on `dialog`, in a harness.
-    fn harness_of(app: &mut DialogApp) -> Harness<'_> {
-        Harness::builder()
-            .with_size(DialogApp::window_size())
-            .build_ui(|ui| app.show(ui))
-    }
-
-    fn app_of(dialog: Dialog) -> DialogApp {
-        DialogApp::new(dialog, Arc::new(Mutex::new(None)))
-    }
-
-    #[test]
-    fn what_is_typed_is_run_when_return_is_pressed() {
-        let recorder = Recorder::default();
-        let mut app = app_of(RunDialog::detached(recorder.clone()).into());
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness
-            .get_by_role(egui::accesskit::Role::TextInput)
-            .type_text("kitty --hold");
-        harness.run();
-        harness.key_press(egui::Key::Enter);
-        harness.run();
-        assert_eq!(*recorder.0.borrow(), ["exec kitty --hold"]);
-    }
-
-    #[test]
-    fn escape_closes_without_running_anything() {
-        let recorder = Recorder::default();
-        let mut app = app_of(RunDialog::detached(recorder.clone()).into());
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness
-            .get_by_role(egui::accesskit::Role::TextInput)
-            .type_text("kitty");
-        harness.run();
-        harness.key_press(egui::Key::Escape);
-        harness.run();
-        assert!(recorder.0.borrow().is_empty());
-    }
-
-    #[test]
-    fn a_command_vaht_refuses_leaves_the_line_to_fix() {
-        /// Refuses everything, as vaht refuses an unknown action.
-        struct Refusing;
-        impl Commander for Refusing {
-            fn run(&mut self, _: &str, _: Option<u64>) -> Result<(), CommandError> {
-                Err(CommandError::Refused("unknown action `dance`".to_owned()))
-            }
-        }
-        let mut app = app_of(CommandDialog::with_commander(Refusing).into());
-        let mut harness = harness_of(&mut app);
-        harness.run();
-        harness
-            .get_by_role(egui::accesskit::Role::TextInput)
-            .type_text("dance");
-        harness.run();
-        harness.key_press(egui::Key::Enter);
-        harness.run();
-        drop(harness);
-        assert_eq!(app.text, "dance", "the line stays");
-        assert_eq!(app.dialog.title(), "vaht Command: unknown action `dance`");
-    }
-
-    #[test]
-    fn the_window_opens_as_tall_as_its_field_and_margins() {
-        let mut app = app_of(RunDialog::detached(Recorder::default()).into());
-        let [width, height] = DialogApp::window_size();
-        let mut harness = harness_of(&mut app);
-        crate::fonts::install(&harness.ctx);
-        harness.run();
-        let field = harness.get_by_role(egui::accesskit::Role::TextInput).rect();
-        let margin = f32::from(DialogApp::MARGIN);
-        assert!(
-            (field.height() + 2.0 * margin - height).abs() < 0.5,
-            "a line and the margins, nothing more: {field:?} in {height}"
-        );
-        // (The test harness adds a margin of its own to the window.)
-        assert!(
-            field.width() > width - 2.0 * (margin + 8.0) - 1.0,
-            "as wide as the window less its margins: {field:?}"
+    #[rstest]
+    #[case::at_the_start("héllo", 0, 0)]
+    #[case::after_a_wide_letter("héllo", 2, 3)]
+    #[case::at_the_end("héllo", 5, 6)]
+    #[case::past_the_end("héllo", 9, 6)]
+    fn a_character_index_is_a_byte_offset_and_back(
+        #[case] text: &str,
+        #[case] index: i32,
+        #[case] offset: usize,
+    ) {
+        assert_eq!(cursor::byte_offset(text, index), offset);
+        assert_eq!(
+            cursor::character_index(text, offset),
+            index.min(5),
+            "back again"
         );
     }
 }

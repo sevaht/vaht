@@ -38,6 +38,10 @@ cosmic-text = "0.19"
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "system_fonts", "wayland"] }
 # Tests the Global settings window without a display, through AccessKit's tree.
 egui_kittest = "0.38"
+# vaht's own windows' toolkit, the system's GTK 4 (`gtk` in code). v4_18: the newest
+# API they use (load_from_string, the dialogs) is older; checked against GTK 4.24
+# on 2026-12-22. Bump with the GTK the package depends on.
+gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
 # The Output settings window's file dialog for wallpapers, asked of the desktop portal.
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 # `StreamExt`, to read D-Bus signal streams; zbus already depends on it.

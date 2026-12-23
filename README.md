@@ -28,7 +28,7 @@ install. It needs the Rust toolchain (rustup installs the pinned one), and
 the libraries the package lists as `depends` in `packaging/arch/PKGBUILD`.
 It installs two packages: `vaht`, and `vaht-defaults`, which depends on the
 programs the default keys, menus and notifications use (kitty, swaylock, mako,
-playerctl, libpulse, grim, wl-clipboard, xdg-desktop-portal-gtk). Add
+playerctl, libpulse, grim, wl-clipboard). Add
 `--no-defaults` to install `vaht` alone and keep your own choices; the other
 programs are then suggested (`pacman -Qi vaht` lists them) and nothing forces
 them. After a change, commit it and run `./launch.sh --build` again: it tells you
@@ -145,9 +145,10 @@ $ sudo packaging/install.sh --uninstall     # removes what it installed
 ```
 
 On Arch Linux, `cd packaging/arch && makepkg -si` builds a package that
-installs the same files. vaht needs logind or seatd for the seat, and
-`xdg-desktop-portal-wlr` for screen sharing in programs (the package
-depends on it); `xdg-desktop-portal-gtk` gives programs file choosers. The
+installs the same files. vaht needs logind or seatd for the seat, GTK 4 for
+its own windows, and the desktop portals: `xdg-desktop-portal-wlr` for screen
+sharing in programs and `xdg-desktop-portal-gtk` for file choosers (the
+package depends on all of them). The
 default style, and vaht's own windows, use DejaVu Sans (`ttf-dejavu` on Arch,
 which the package depends on); without it another font stands in.
 
