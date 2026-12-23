@@ -5,6 +5,7 @@ use std::io;
 
 use super::{AUTOSTART_SCRIPT, Activation, Autostart, Compositor};
 use crate::backend::Backend;
+use crate::program_finder::ProgramFinder;
 use crate::session_environment;
 use crate::session_environment::{LiveSessionSettings, SeatOwner};
 use crate::xwayland::XwaylandServer;
@@ -114,7 +115,15 @@ impl Compositor {
     pub(crate) fn run_autostart(&mut self) {
         self.autostart = Autostart::Started;
         let update = self.activation_update(false);
-        let autostart: Vec<String> = self.autostart_command().into_iter().collect();
+        // The helpers come first, so the user's script finds them running. They
+        // belong to the session vaht runs, as the activation environment does:
+        // not to one it is nested in.
+        let mut autostart = if self.exports_activation_environment() {
+            ProgramFinder::from_environment().session_helper_commands()
+        } else {
+            Vec::new()
+        };
+        autostart.extend(self.autostart_command());
         if let Some(command) = update {
             self.launcher.run_in_order(&command, &autostart);
         } else {

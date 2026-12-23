@@ -112,6 +112,32 @@ fn the_autostart_script_runs_once_vaht_starts() {
 }
 
 #[test]
+fn playerctld_is_asked_to_run_when_vaht_runs_the_session_with_no_autostart_script() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let files = tempfile::tempdir().expect("a temporary directory");
+    let bin = files.path().join("bin");
+    std::fs::create_dir(&bin).expect("made");
+    let marker = files.path().join("asked");
+    let program = bin.join("playerctld");
+    std::fs::write(
+        &program,
+        format!("#!/bin/sh\necho \"$*\" > '{}'\n", marker.display()),
+    )
+    .expect("written");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("made executable");
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    // Headless is not a session vaht runs, unless the setting says so.
+    let settings = b"[session]\nupdate_activation_environment = \"always\"\n";
+    let _vaht = HeadlessVaht::start_with_environment(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", settings)],
+        &[("PATH", &path)],
+    );
+    wait_for_file(&marker, |text| text.trim() == "daemon");
+}
+
+#[test]
 fn a_program_vaht_starts_is_in_the_home_directory_wherever_vaht_was_started() {
     let files = tempfile::tempdir().expect("a temporary directory");
     let home = files

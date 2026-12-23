@@ -82,6 +82,15 @@ impl FoundProgram {
     }
 }
 
+/// The programs vaht runs at session start when they are installed: each with
+/// the command line that runs it.
+///
+/// `playerctld` makes the default media keys (plain `playerctl`) act on the
+/// player used last. `playerctld daemon` asks the bus for it and exits, so
+/// running it again, or beside one the user started, does nothing: the daemon
+/// owns its bus name without queuing and quits when it is taken.
+const SESSION_HELPERS: [(&str, &str); 1] = [("playerctld", "playerctld daemon")];
+
 /// Finds the programs that fill the roles.
 #[derive(Debug, Clone, Default)]
 pub struct ProgramFinder {
@@ -173,6 +182,20 @@ impl ProgramFinder {
             }),
             ProgramChoice::Auto => self.found(role),
         }
+    }
+
+    /// Returns the command lines of the helper programs installed, which vaht
+    /// runs at session start.
+    ///
+    /// A helper keeps a feature of vaht's defaults working: `playerctld` makes
+    /// the media keys act on the player used last.
+    #[must_use]
+    pub fn session_helper_commands(&self) -> Vec<String> {
+        SESSION_HELPERS
+            .iter()
+            .filter(|(program, _)| self.is_installed(program))
+            .map(|(_, command_line)| (*command_line).to_owned())
+            .collect()
     }
 
     /// Returns whether `program` is an executable file on `PATH`, or at the
@@ -391,6 +414,18 @@ mod tests {
             vec![root.path().join("data")],
         );
         (root, finder)
+    }
+
+    #[test]
+    fn an_installed_helper_is_run_at_session_start() {
+        let (_root, finder) = machine_with(&["playerctld", "kitty"]);
+        assert_eq!(finder.session_helper_commands(), ["playerctld daemon"]);
+    }
+
+    #[test]
+    fn no_helper_is_run_when_none_is_installed() {
+        let (_root, finder) = machine_with(&["kitty"]);
+        assert_eq!(finder.session_helper_commands(), Vec::<String>::new());
     }
 
     #[test]

@@ -53,7 +53,12 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
 - **`startup` becomes `autostart`.** It is not a setting: vaht runs the
   executable script named `autostart` in the configuration directory, once
   at start, if there is one, found as `settings.toml` is. My existing script
-  is just renamed.
+  is just renamed. Before it, in the session vaht runs (as the activation
+  environment is), vaht runs the helpers installed that its defaults need
+  (`playerctld daemon`, for the media keys); it starts no
+  notification daemon, leaving that to the bus, which hands the name to
+  whichever daemon asks first: the user's own from the script, else the
+  installed one when the first notification comes.
 - **vaht runs from `$HOME`,** wherever it was started: it runs itself again
   there, `$PWD` naming it, so programs it starts open in the home directory
   and a relative path it is given is from there.

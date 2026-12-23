@@ -496,6 +496,12 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
             Status::Note,
         );
         self.note_one_of(
+            &["playerctl"],
+            "playerctl, which the default media keys run (vaht starts playerctld with the session)",
+            "playerctl is not installed: the default media keys do nothing",
+            Status::Note,
+        );
+        self.note_one_of(
             &["grim"],
             "grim, which takes screenshots of regions",
             "grim is not installed: only vaht's own screenshot action takes screenshots",

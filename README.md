@@ -46,8 +46,12 @@ or in `~/.config/vaht/bindings.toml`):
 
 Which terminal, browser and locker the three Super keys start is found on the
 machine (`[programs]` in `settings.toml` names them instead); `vaht doctor`
-says which it found. Notifications need a daemon: mako starts by itself when
-the first one is sent. Coming from Fluxbox: `vaht import fluxbox --from
+says which it found. vaht starts `playerctld` with the session if it is
+installed, so the media keys act on the player used last. Notifications need a
+daemon: install mako, which starts by itself when the first one is sent (dunst
+and others do the same when they ship a D-Bus service), or start your own from
+an executable `autostart` script in `~/.config/vaht`, which vaht runs once at
+start. A daemon already running is used, never replaced. Coming from Fluxbox: `vaht import fluxbox --from
 ~/.fluxbox` converts your setup.
 
 `vaht config check` validates the configuration in `~/.config/vaht`, and
