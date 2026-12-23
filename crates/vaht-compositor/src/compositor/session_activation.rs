@@ -5,6 +5,7 @@ use std::io;
 
 use super::{AUTOSTART_SCRIPT, Activation, Autostart, Compositor};
 use crate::backend::Backend;
+use crate::config::NotificationDaemonChoice;
 use crate::program_finder::ProgramFinder;
 use crate::session_environment;
 use crate::session_environment::{LiveSessionSettings, SeatOwner};
@@ -115,14 +116,7 @@ impl Compositor {
     pub(crate) fn run_autostart(&mut self) {
         self.autostart = Autostart::Started;
         let update = self.activation_update(false);
-        // The helpers come first, so the user's script finds them running. They
-        // belong to the session vaht runs, as the activation environment does:
-        // not to one it is nested in.
-        let mut autostart = if self.exports_activation_environment() {
-            ProgramFinder::from_environment().session_helper_commands()
-        } else {
-            Vec::new()
-        };
+        let mut autostart = self.session_start_commands();
         autostart.extend(self.autostart_command());
         if let Some(command) = update {
             self.launcher.run_in_order(&command, &autostart);
@@ -131,6 +125,31 @@ impl Compositor {
                 self.launcher.run(command_line);
             }
         }
+    }
+
+    /// Returns the command lines of what vaht starts before the `autostart`
+    /// script: the helpers installed, and the notification daemon the settings
+    /// choose.
+    ///
+    /// They belong to the session vaht runs, as the activation environment
+    /// does: nothing starts in one it is nested in. They come first, so the
+    /// script finds them running.
+    fn session_start_commands(&self) -> Vec<String> {
+        if !self.exports_activation_environment() {
+            return Vec::new();
+        }
+        let finder = ProgramFinder::from_environment();
+        let mut commands = finder.session_helper_commands();
+        let choice = &self.config.settings.programs.notifications;
+        match finder.notification_daemon_command(choice) {
+            Some(command) => commands.push(command),
+            None if *choice == NotificationDaemonChoice::Auto => tracing::info!(
+                "mako is not installed, so vaht starts no notification daemon; the bus starts \
+                 an installed one when the first notification is sent"
+            ),
+            None => {}
+        }
+        commands
     }
 
     /// Returns the command line that runs the `autostart` script in the

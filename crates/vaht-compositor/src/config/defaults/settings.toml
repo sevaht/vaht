@@ -227,6 +227,13 @@ terminal = "auto"
 browser = "auto"
 # screen_locker: the first installed of swaylock, gtklock, hyprlock and waylock.
 screen_locker = "auto"
+# notifications: the notification daemon vaht starts with the session, before
+# the autostart script: "auto" (mako, if installed; it exits at once if a
+# daemon already owns notifications, so it never replaces yours), "none" (start
+# none: for when your autostart script starts your own, such as dunst), or a
+# command line. The bus starts an installed daemon when the first notification
+# is sent if none runs, whichever you choose.
+notifications = "auto"
 
 [ipc]
 # Whether programs other than vaht's own dialogs may run commands over the

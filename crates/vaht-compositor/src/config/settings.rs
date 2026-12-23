@@ -38,7 +38,7 @@ pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
 pub(crate) use self::notifications::NotificationSettings;
 pub(crate) use self::programs::ProgramSettings;
-pub use self::programs::{ProgramChoice, ProgramRole};
+pub use self::programs::{NotificationDaemonChoice, ProgramChoice, ProgramRole};
 pub(crate) use self::taskbar::{
     TaskbarAlign, TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget, WindowListScope,
 };

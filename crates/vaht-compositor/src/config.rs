@@ -77,7 +77,7 @@ pub(crate) use self::settings::{
     Settings, SnapSettings, TapButtonMap, TaskbarAlign, TaskbarButton, TaskbarEdge, TaskbarRows,
     TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope, XResources,
 };
-pub use self::settings::{ProgramChoice, ProgramRole};
+pub use self::settings::{NotificationDaemonChoice, ProgramChoice, ProgramRole};
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;
 
@@ -179,6 +179,12 @@ impl Config {
     #[must_use]
     pub fn program_choice(&self, role: ProgramRole) -> &ProgramChoice {
         self.settings.programs.choice(role)
+    }
+
+    /// Returns what the person chose for the notification daemon vaht starts.
+    #[must_use]
+    pub fn notification_daemon_choice(&self) -> &NotificationDaemonChoice {
+        &self.settings.programs.notifications
     }
 
     /// Returns the file clients call `which`.

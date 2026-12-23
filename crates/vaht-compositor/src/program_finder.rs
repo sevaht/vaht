@@ -10,7 +10,7 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::config::{ProgramChoice, ProgramRole};
+use crate::config::{NotificationDaemonChoice, ProgramChoice, ProgramRole};
 
 /// The desktop's name, which names its `<desktop>-mimeapps.list` files.
 const DESKTOP_NAME: &str = "vaht";
@@ -107,6 +107,13 @@ pub struct ProgramFinder {
 }
 
 impl ProgramFinder {
+    /// The notification daemon an automatic choice starts.
+    ///
+    /// It passes clicks on to the programs that sent a notification, and its
+    /// own request for the bus name fails, and it exits, when a daemon owns
+    /// it: starting it never replaces one.
+    const NOTIFICATION_DAEMON: &'static str = "mako";
+
     /// Creates a finder over these directories, the person's own first.
     ///
     /// Programs are looked for in `path_directories`, and the desktop's
@@ -181,6 +188,21 @@ impl ProgramFinder {
                 source: ProgramSource::Chosen,
             }),
             ProgramChoice::Auto => self.found(role),
+        }
+    }
+
+    /// Returns the command line that starts the notification daemon `choice`
+    /// names, if there is one to start.
+    ///
+    /// `Auto` is mako, if it is installed.
+    #[must_use]
+    pub fn notification_daemon_command(&self, choice: &NotificationDaemonChoice) -> Option<String> {
+        match choice {
+            NotificationDaemonChoice::Auto => self
+                .is_installed(Self::NOTIFICATION_DAEMON)
+                .then(|| Self::NOTIFICATION_DAEMON.to_owned()),
+            NotificationDaemonChoice::NoDaemon => None,
+            NotificationDaemonChoice::CommandLine(command_line) => Some(command_line.clone()),
         }
     }
 
@@ -414,6 +436,27 @@ mod tests {
             vec![root.path().join("data")],
         );
         (root, finder)
+    }
+
+    #[rstest::rstest]
+    #[case::auto_with_mako(&["mako", "dunst"], NotificationDaemonChoice::Auto, Some("mako"))]
+    #[case::auto_without_mako(&["dunst"], NotificationDaemonChoice::Auto, None)]
+    #[case::none(&["mako"], NotificationDaemonChoice::NoDaemon, None)]
+    #[case::a_command_line(
+        &[],
+        NotificationDaemonChoice::CommandLine("dunst -conf x".to_owned()),
+        Some("dunst -conf x")
+    )]
+    fn the_notification_daemon_started_follows_the_choice(
+        #[case] installed: &[&str],
+        #[case] choice: NotificationDaemonChoice,
+        #[case] expected: Option<&str>,
+    ) {
+        let (_root, finder) = machine_with(installed);
+        assert_eq!(
+            finder.notification_daemon_command(&choice).as_deref(),
+            expected
+        );
     }
 
     #[test]

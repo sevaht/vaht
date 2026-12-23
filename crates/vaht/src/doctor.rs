@@ -12,7 +12,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vaht_compositor::{Config, ProgramChoice, ProgramFinder, ProgramRole};
+use vaht_compositor::{
+    Config, NotificationDaemonChoice, ProgramChoice, ProgramFinder, ProgramRole,
+};
 use vaht_ipc::{OutputDescription, Reply};
 
 use crate::message::OutputFormat;
@@ -545,6 +547,67 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
         }
     }
 
+    /// Reports which notification daemon vaht starts with the session, as
+    /// `notifications` in `[programs]` chooses.
+    ///
+    /// With mako chosen, it notes another daemon installed: one the person
+    /// starts themselves from the autostart script would lose to mako.
+    pub fn check_notification_start(
+        &mut self,
+        finder: &ProgramFinder,
+        choice: &NotificationDaemonChoice,
+    ) {
+        match choice {
+            NotificationDaemonChoice::Auto => {
+                if finder.notification_daemon_command(choice).is_some() {
+                    let others: Vec<&str> = NOTIFICATION_DAEMONS
+                        .iter()
+                        .copied()
+                        .filter(|daemon| *daemon != "mako" && self.machine.has_program(daemon))
+                        .collect();
+                    if others.is_empty() {
+                        self.note(
+                            Section::Companions,
+                            Status::Ok,
+                            "vaht starts mako with the session",
+                        );
+                    } else {
+                        self.note(
+                            Section::Companions,
+                            Status::Note,
+                            format!(
+                                "vaht starts mako with the session, and {} is installed too: \
+                                 if the autostart script starts it, set notifications = \"none\" \
+                                 in [programs] of settings.toml, or it loses to mako",
+                                others.join(", ")
+                            ),
+                        );
+                    }
+                } else {
+                    self.note(
+                        Section::Companions,
+                        Status::Note,
+                        "mako is not installed, so vaht starts no notification daemon: the bus \
+                         starts an installed one when the first notification is sent",
+                    );
+                }
+            }
+            NotificationDaemonChoice::NoDaemon => self.note(
+                Section::Companions,
+                Status::Note,
+                "vaht starts no notification daemon (notifications = \"none\" in [programs]): \
+                 start your own from the autostart script, or the bus starts an installed one",
+            ),
+            NotificationDaemonChoice::CommandLine(command_line) => self.note(
+                Section::Companions,
+                Status::Ok,
+                format!(
+                    "vaht starts {command_line} with the session (notifications in [programs])"
+                ),
+            ),
+        }
+    }
+
     /// Checks that a notification daemon is installed, and whether the bus
     /// starts it, or the autostart script must.
     fn check_notification_daemon(&mut self) {
@@ -722,6 +785,10 @@ pub fn run(
     doctor.check_programs(&ProgramFinder::from_environment(), |role| {
         config.program_choice(role).clone()
     });
+    doctor.check_notification_start(
+        &ProgramFinder::from_environment(),
+        config.notification_daemon_choice(),
+    );
     doctor.check_log(log_file(log_directory).as_deref());
     if format == OutputFormat::Json {
         crate::terminal::print(&format!("{:#}\n", doctor.json()));
@@ -915,6 +982,47 @@ mod tests {
         let mut doctor = Doctor::new(&machine);
         doctor.check_notification_daemon();
         assert_eq!(statuses(&doctor, Section::Companions), [expected]);
+    }
+
+    #[rstest::rstest]
+    #[case::mako_alone(&["mako"], NotificationDaemonChoice::Auto, Status::Ok, "starts mako")]
+    #[case::mako_and_dunst(
+        &["mako", "dunst"],
+        NotificationDaemonChoice::Auto,
+        Status::Note,
+        "dunst is installed too"
+    )]
+    #[case::no_mako(&["dunst"], NotificationDaemonChoice::Auto, Status::Note, "mako is not installed")]
+    #[case::none(&["mako"], NotificationDaemonChoice::NoDaemon, Status::Note, "starts no notification daemon")]
+    #[case::command(
+        &[],
+        NotificationDaemonChoice::CommandLine("dunst".to_owned()),
+        Status::Ok,
+        "starts dunst"
+    )]
+    fn the_notification_daemon_vaht_starts_is_reported(
+        #[case] installed: &[&str],
+        #[case] choice: NotificationDaemonChoice,
+        #[case] status: Status,
+        #[case] words: &str,
+    ) {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        for program in installed {
+            let path = directory.path().join(program);
+            std::fs::write(&path, "#!/bin/sh\n").expect("a file to find");
+            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .expect("a file to run");
+        }
+        let finder = ProgramFinder::new(vec![directory.path().to_path_buf()], vec![], vec![]);
+        let mut machine = FakeMachine::default();
+        for program in installed {
+            machine.programs.insert((*program).to_owned());
+        }
+        let mut doctor = Doctor::new(&machine);
+        doctor.check_notification_start(&finder, &choice);
+        assert_eq!(statuses(&doctor, Section::Companions), [status]);
+        let text = doctor.text();
+        assert!(text.contains(words), "{text}");
     }
 
     #[test]

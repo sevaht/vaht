@@ -1,9 +1,10 @@
 //! The terminal, web browser and screen locker vaht starts for the person
-//! (02 §7).
+//! (02 §7), and the notification daemon it starts with the session.
 //!
 //! Each is [`ProgramChoice::Auto`], which vaht finds on the machine (see
 //! [`crate::program_finder::ProgramFinder`]), or a command line the person
-//! gives.
+//! gives. The notification daemon is a [`NotificationDaemonChoice`]: those two,
+//! or none.
 
 use schemars::JsonSchema;
 
@@ -114,6 +115,61 @@ impl From<ProgramChoice> for String {
     }
 }
 
+/// Which notification daemon vaht starts with the session, if any.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
+)]
+#[serde(try_from = "String", into = "String")]
+#[schemars(with = "String")]
+pub enum NotificationDaemonChoice {
+    /// mako, if it is installed (`"auto"`).
+    #[default]
+    Auto,
+    /// None: the person starts their own, or the bus starts one when needed
+    /// (`"none"`).
+    NoDaemon,
+    /// A command line, run with `sh -c`.
+    CommandLine(String),
+}
+
+impl NotificationDaemonChoice {
+    /// The word that asks vaht to start mako.
+    const AUTO: &str = "auto";
+    /// The word that asks vaht to start none.
+    const NONE: &str = "none";
+}
+
+impl TryFrom<String> for NotificationDaemonChoice {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        let text = text.trim();
+        if text.is_empty() {
+            Err(format!(
+                "the notification daemon is `\"{}\"`, `\"{}\"` or a command line, not nothing",
+                Self::AUTO,
+                Self::NONE
+            ))
+        } else if text == Self::AUTO {
+            Ok(Self::Auto)
+        } else if text == Self::NONE {
+            Ok(Self::NoDaemon)
+        } else {
+            Ok(Self::CommandLine(text.to_owned()))
+        }
+    }
+}
+
+impl From<NotificationDaemonChoice> for String {
+    fn from(choice: NotificationDaemonChoice) -> Self {
+        match choice {
+            NotificationDaemonChoice::Auto => NotificationDaemonChoice::AUTO.to_owned(),
+            NotificationDaemonChoice::NoDaemon => NotificationDaemonChoice::NONE.to_owned(),
+            NotificationDaemonChoice::CommandLine(command_line) => command_line,
+        }
+    }
+}
+
 /// The program for each role.
 #[derive(
     Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
@@ -139,6 +195,15 @@ pub(crate) struct ProgramSettings {
     /// waylock.
     #[schemars(title = "Screen locker")]
     pub(crate) screen_locker: ProgramChoice,
+    /// The notification daemon vaht starts with the session, before the
+    /// `autostart` script.
+    ///
+    /// `"auto"` is mako, if it is installed: it exits at once if a daemon
+    /// already owns notifications, so it never replaces one. `"none"` starts
+    /// nothing, for a person who starts their own. Either way, the bus starts
+    /// an installed daemon when the first notification is sent, if none runs.
+    #[schemars(title = "Notification daemon")]
+    pub(crate) notifications: NotificationDaemonChoice,
 }
 
 impl ProgramSettings {
@@ -168,6 +233,34 @@ mod tests {
                 "kitty --single-instance".to_owned()
             ))
         );
+    }
+
+    #[test]
+    fn a_notification_daemon_is_auto_none_or_a_command_line() {
+        for (text, expected) in [
+            (" auto ", NotificationDaemonChoice::Auto),
+            ("none", NotificationDaemonChoice::NoDaemon),
+            (
+                "dunst -conf x",
+                NotificationDaemonChoice::CommandLine("dunst -conf x".to_owned()),
+            ),
+        ] {
+            assert_eq!(
+                NotificationDaemonChoice::try_from(text.to_owned()),
+                Ok(expected)
+            );
+        }
+        let message = NotificationDaemonChoice::try_from(String::new())
+            .expect_err("nothing is no notification daemon");
+        assert!(message.contains("none"), "{message}");
+    }
+
+    #[test]
+    fn a_notification_daemon_is_written_as_it_was_read() {
+        for text in ["auto", "none", "swaync --style x"] {
+            let choice = NotificationDaemonChoice::try_from(text.to_owned()).expect("a choice");
+            assert_eq!(String::from(choice), text);
+        }
     }
 
     #[test]

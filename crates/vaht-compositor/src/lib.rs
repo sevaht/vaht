@@ -102,7 +102,10 @@ mod xwayland;
 pub use backend::{BackendChoice, BackendError, RenderError};
 pub use client::ListenError;
 pub use compositor::{Compositor, RunError, RunOptions};
-pub use config::{ACTION_NAMES, Config, ConfigError, ConfigFile, ProgramChoice, ProgramRole};
+pub use config::{
+    ACTION_NAMES, Config, ConfigError, ConfigFile, NotificationDaemonChoice, ProgramChoice,
+    ProgramRole,
+};
 pub use focus_target::FocusTarget;
 pub use key_mode_popup::{KEY_MODE_POPUP_HIDDEN, KEY_MODE_POPUP_SHOWN};
 pub use log_filter::{LogFilterControl, LogFilterHandle};

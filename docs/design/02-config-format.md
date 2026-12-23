@@ -55,10 +55,13 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
   at start, if there is one, found as `settings.toml` is. My existing script
   is just renamed. Before it, in the session vaht runs (as the activation
   environment is), vaht runs the helpers installed that its defaults need
-  (`playerctld daemon`, for the media keys); it starts no
-  notification daemon, leaving that to the bus, which hands the name to
-  whichever daemon asks first: the user's own from the script, else the
-  installed one when the first notification comes.
+  (`playerctld daemon`, for the media keys) and the notification daemon
+  `[programs] notifications` names: `"auto"` (the default) is mako, if it is
+  installed (when it is not, vaht logs that and goes on), `"none"` starts
+  none, and a command line starts that. mako exits at once when a daemon
+  owns the bus name, so it never replaces one; a person whose script starts
+  another daemon sets `"none"`. The bus starts an installed daemon when the
+  first notification comes whichever is chosen.
 - **vaht runs from `$HOME`,** wherever it was started: it runs itself again
   there, `$PWD` naming it, so programs it starts open in the home directory
   and a relative path it is given is from there.
@@ -363,6 +366,9 @@ rest by name, so a setting never silently does nothing:
     chromium and firefox. An entry that needs a terminal is skipped.
   - `screen_locker`: the first installed of swaylock, gtklock, hyprlock and
     waylock.
+  - `notifications`: the notification daemon vaht starts with the session
+    (see `autostart`): `"auto"`, `"none"` or a command line. `vaht doctor`
+    reports it, and notes another daemon installed beside mako.
   - With none found, the action logs a warning, and a notification says
     which key of `[programs]` to set. Each start is logged with how the
     program was found, and `vaht doctor` reports, for the terminal, the

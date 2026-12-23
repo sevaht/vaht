@@ -1,7 +1,7 @@
 //! Settings tests: `settings.toml` changing how vaht places, frames, focuses
 //! and starts, checked by screenshots and by the files programs write.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::common::EXECUTABLE;
 use vaht_test_support::{
@@ -111,30 +111,109 @@ fn the_autostart_script_runs_once_vaht_starts() {
     vaht.wait_for_logged("program exited", 1);
 }
 
+/// Fake programs on a `PATH`, each of which writes the arguments it got to a
+/// file of its name in the directory.
+struct FakePrograms {
+    /// Holds the programs and what they write.
+    directory: tempfile::TempDir,
+}
+
+impl FakePrograms {
+    /// Makes programs named `names`.
+    fn new(names: &[&str]) -> Self {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let bin = directory.path().join("bin");
+        std::fs::create_dir(&bin).expect("made");
+        // The shell vaht's own scripts start programs with, and nothing else
+        // of the machine's.
+        std::os::unix::fs::symlink("/bin/sh", bin.join("sh")).expect("linked");
+        for name in names {
+            let program = bin.join(name);
+            let marker = directory.path().join(format!("{name}.ran"));
+            std::fs::write(
+                &program,
+                format!("#!/bin/sh\necho \"$*\" > '{}'\n", marker.display()),
+            )
+            .expect("written");
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+                .expect("made executable");
+        }
+        Self { directory }
+    }
+
+    /// Returns the `PATH` that finds them and nothing else, so what is
+    /// installed on the machine does not matter.
+    fn path(&self) -> String {
+        self.directory.path().join("bin").display().to_string()
+    }
+
+    /// Returns the file the program `name` writes when it runs.
+    fn marker(&self, name: &str) -> PathBuf {
+        self.directory.path().join(format!("{name}.ran"))
+    }
+
+    /// Starts vaht as the session, `settings` being `[programs]` lines and
+    /// `files` more of the configuration, with these programs on its `PATH`.
+    fn start_session(&self, programs: &str, files: &[(&str, &[u8])]) -> HeadlessVaht {
+        // Headless is not a session vaht runs, unless the setting says so.
+        let settings = format!(
+            "[session]\nupdate_activation_environment = \"always\"\n[programs]\n{programs}\n"
+        );
+        let mut all: Vec<(&str, &[u8])> = vec![("settings.toml", settings.as_bytes())];
+        all.extend_from_slice(files);
+        HeadlessVaht::start_with_environment(Path::new(EXECUTABLE), &all, &[("PATH", &self.path())])
+    }
+}
+
 #[test]
-fn playerctld_is_asked_to_run_when_vaht_runs_the_session_with_no_autostart_script() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let files = tempfile::tempdir().expect("a temporary directory");
-    let bin = files.path().join("bin");
-    std::fs::create_dir(&bin).expect("made");
-    let marker = files.path().join("asked");
-    let program = bin.join("playerctld");
-    std::fs::write(
-        &program,
-        format!("#!/bin/sh\necho \"$*\" > '{}'\n", marker.display()),
-    )
-    .expect("written");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-        .expect("made executable");
-    let path = format!("{}:/usr/bin:/bin", bin.display());
-    // Headless is not a session vaht runs, unless the setting says so.
-    let settings = b"[session]\nupdate_activation_environment = \"always\"\n";
-    let _vaht = HeadlessVaht::start_with_environment(
-        Path::new(EXECUTABLE),
-        &[("settings.toml", settings)],
-        &[("PATH", &path)],
+fn playerctld_is_asked_to_run_when_vaht_runs_the_session() {
+    let programs = FakePrograms::new(&["playerctld"]);
+    let _vaht = programs.start_session("", &[]);
+    wait_for_file(&programs.marker("playerctld"), |text| {
+        text.trim() == "daemon"
+    });
+}
+
+#[test]
+fn mako_is_started_with_the_session_when_it_is_installed() {
+    let programs = FakePrograms::new(&["mako"]);
+    let _vaht = programs.start_session("", &[]);
+    wait_for_file(&programs.marker("mako"), |text| text.trim().is_empty());
+}
+
+#[test]
+fn a_notification_daemon_the_settings_name_starts_in_place_of_mako() {
+    let programs = FakePrograms::new(&["mako", "dunst"]);
+    let vaht = programs.start_session("notifications = \"dunst -conf x\"", &[]);
+    wait_for_file(&programs.marker("dunst"), |text| text.trim() == "-conf x");
+    assert_eq!(vaht.logged_count("what=\"mako\""), 0);
+}
+
+#[test]
+fn no_notification_daemon_starts_when_the_settings_say_none() {
+    let programs = FakePrograms::new(&["mako"]);
+    let proof = programs.directory.path().join("autostart.ran");
+    let script = format!("#!/bin/sh\necho ran > '{}'\n", proof.display());
+    let vaht = programs.start_session(
+        "notifications = \"none\"",
+        &[("autostart", script.as_bytes())],
     );
-    wait_for_file(&marker, |text| text.trim() == "daemon");
+    // The daemon's line comes before the script's in the order they are
+    // started in, so once the script has run, mako would have been started.
+    wait_for_file(&proof, |text| text.trim() == "ran");
+    assert_eq!(vaht.logged_count("what=\"mako\""), 0);
+    assert!(!programs.marker("mako").exists());
+}
+
+#[test]
+fn vaht_without_mako_still_starts_and_says_so() {
+    let programs = FakePrograms::new(&[]);
+    let vaht = programs.start_session("", &[]);
+    vaht.wait_for_logged(
+        "mako is not installed, so vaht starts no notification daemon",
+        1,
+    );
 }
 
 #[test]
