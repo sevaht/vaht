@@ -1845,10 +1845,11 @@ identity and sizes (`OutputArea::look`, `WorkspaceAreas`), which a window
 keeps while it is there.
 
 `dialog_colors` is part of a look, beside `style` and `style_options`: what
-colors vaht's own windows (egui's). `match_style`, the default, takes a few
+colors vaht's own windows (GTK 4). `match_style`, the default, takes a few
 colors from the style shown where the window is, each made to read on what it
-is drawn on; `match_system` is egui's own `dark` or `light` as `[session]
-color_scheme` says; `dark` and `light` are those whatever it says;
+is drawn on; `match_system` is the user's GTK theme in its `dark` or `light`
+variant as `[session] color_scheme` says; `dark` and `light` are those whatever
+it says;
 `palette:<name>` (`palette:crimson`) takes the colors of that palette of the
 default style, whatever style is shown, so a window may be colored apart from
 the look. A palette with no such file is the style shown, and is logged. A
@@ -2265,7 +2266,7 @@ ask the running vaht and the dialogs use too.
     settings, below it, win.
 - **`vaht-settings`** is the Global settings window (`vaht run global-settings`, the
   `global-settings` command, the root menu's *Global Settings*, or `vaht-settings` from a
-  launcher). It is a separate program (egui, Wayland only) and a client of
+  launcher). It is a separate program (GTK 4) and a client of
   `vaht config`: it draws the form from the schema vaht describes,
   sends each change as it is made, and so every change runs at once. Along
   its top, a line says the style, wallpaper, interface and layout are

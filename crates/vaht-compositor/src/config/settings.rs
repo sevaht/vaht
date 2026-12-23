@@ -63,10 +63,10 @@ pub(crate) struct Settings {
     ///
     /// An option left out has its default choice.
     pub(crate) style_options: BTreeMap<String, String>,
-    /// What vaht's own windows (egui's) are colored by.
+    /// What vaht's own windows (GTK 4) are colored by.
     ///
-    /// The style shown where the window is (`match_style`, the default), egui's
-    /// own `dark` or `light` as `[session] color_scheme` says (`match_system`),
+    /// The style shown where the window is (`match_style`, the default), the
+    /// GTK theme's `dark` or `light` as `[session] color_scheme` says (`match_system`),
     /// one of the two whatever it says, or a palette of the default style
     /// (`palette:crimson`).
     pub(crate) dialog_colors: Option<DialogColors>,

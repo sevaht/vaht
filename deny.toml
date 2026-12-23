@@ -5,12 +5,7 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC",
          "MPL-2.0", "Unicode-3.0", "Unlicense", "Zlib",
          # Apache-2.0 with an exception that only loosens it; target-lexicon,
          # a build-time dependency of libdisplay-info's bindings, uses it.
-         "Apache-2.0 WITH LLVM-exception",
-         # The Global settings window (egui): the clipboard crates (clipboard-win,
-         # error-code) are Boost-licensed, and egui bundles fonts under the SIL
-         # Open Font License and the Ubuntu font licence, which cover only the
-         # font files.
-         "BSL-1.0", "OFL-1.1", "Ubuntu-font-1.0"]
+         "Apache-2.0 WITH LLVM-exception"]
 unused-allowed-license = "allow"   # the list is policy, not an inventory
 
 [advisories]
@@ -23,12 +18,9 @@ yanked = "deny"
 #     software renderer.
 #   ttf-parser (RUSTSEC-2026-0192): via cosmic-text's fontdb 0.23; fontdb 0.24
 #     no longer uses it. vaht only parses installed fonts.
-#   zbus_names, zvariant, zvariant_derive (RUSTSEC-2026-0371, -0370, -0372):
-#     the Global settings window only, via AccessKit's AT-SPI adapter (accesskit_unix),
-#     which pins zbus 5; zbus 6 is one crate.
-# To hear of new ones, add `unmaintained = "all"` here and ignore these five by
-# id until the crates that bring them are updated (recheck when Smithay,
-# cosmic-text or eframe is bumped).
+# To hear of new ones, add `unmaintained = "all"` here and ignore these two by
+# id until the crates that bring them are updated (recheck when Smithay or
+# cosmic-text is bumped).
 
 [bans]
 wildcards = "deny"           # no `version = "*"` dependencies

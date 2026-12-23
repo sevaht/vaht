@@ -53,6 +53,8 @@ pub mod keys {
     pub const LETTER_S: u32 = 31;
     /// The W key.
     pub const LETTER_W: u32 = 17;
+    /// The F key.
+    pub const LETTER_F: u32 = 33;
     /// The left Alt key.
     pub const LEFT_ALT: u32 = 56;
     /// F4.

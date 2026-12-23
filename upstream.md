@@ -573,40 +573,6 @@ running Xwayland.
 
 ---
 
-## 16. Wayland client libraries print with `eprintln!`, which aborts a window whose standard error is a broken pipe
-
-- **Project:** calloop-wayland-source and wayland-backend (the `Io error: …`
-  lines are a `WaylandError` printed to standard error), with smithay-clipboard
-  0.7.3 (through egui-winit) turning the panic into an abort.
-- **Status:** not filed.
-
-**Symptom.** `vaht-outputs` (and `vaht-displays` before the rename) left a core
-dump, SIGABRT, each of the three times it was open when vaht exited (Dec 7,
-16:40, 20:47 and 21:15). The thread that aborted is the clipboard worker
-(`smithay-clipboa`), in `panic_in_cleanup` from the drop of
-`smithay_clipboard::state::ClipboardSeatState`.
-
-**Cause.** vaht reads its windows' standard error through a pipe. When vaht
-exits, the pipe loses its reader; the Wayland libraries in the window print the
-lost connection with `eprintln!`, which panics when standard error is a broken
-pipe (Rust ignores SIGPIPE, so the write fails instead). The clipboard worker
-panics again while unwinding, which Rust turns into an abort. Shown with a
-headless vaht: the window with standard error a pipe whose reader went first
-aborted three times of three (exit 134); with standard error a file it exited
-with status 1 every time, and so it did when started from a terminal.
-
-**Fix, if filed.** Libraries log through `log` or `tracing` (calloop-wayland-source
-has a `log` feature that does) rather than `eprintln!`, and smithay-clipboard's
-drop does nothing that can panic while unwinding.
-
-**What vaht does.** `entry::Relay` (vaht-settings, started by `entry::run`)
-makes each window's standard error a pipe that a thread of its own passes on
-to where it went, dropping what can no longer be delivered: writing to
-standard error then never fails. After it, the same headless test exits with
-status 1 three times of three.
-
----
-
 ## 17. mako: replacing a notification by number and tag at once crashes it
 
 - **Project:** mako (emersion/mako)

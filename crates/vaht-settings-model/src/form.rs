@@ -578,12 +578,13 @@ impl<'schema> SchemaReader<'schema> {
 
     /// Returns what `outer` or, failing that, `inner` says it is for.
     fn description_of(outer: &Value, inner: &Value) -> String {
-        outer
-            .get("description")
-            .or_else(|| inner.get("description"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
+        prose(
+            outer
+                .get("description")
+                .or_else(|| inner.get("description"))
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        )
     }
 
     /// Returns the schema of the values of a table by name: its
@@ -728,11 +729,12 @@ impl<'schema> SchemaReader<'schema> {
     /// two for a yes or no.
     fn alternative_of(&self, member: &'schema Value) -> Option<Vec<Alternative>> {
         let member = self.resolve(member).ok()?.schema;
-        let description = member
-            .get("description")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
+        let description = prose(
+            member
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        );
         let title = member.get("title").and_then(Value::as_str);
         let suggested = member.get("default").cloned();
         let alternative = |label: String, shape: Shape| Alternative {
@@ -815,15 +817,37 @@ impl<'schema> SchemaReader<'schema> {
             .map(|member| {
                 Some(Choice {
                     value: member.get("const")?.as_str()?.to_owned(),
-                    description: member
-                        .get("description")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
+                    description: prose(
+                        member
+                            .get("description")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default(),
+                    ),
                 })
             })
             .collect()
     }
+}
+
+/// Returns `text`, written as documentation is, as prose to wrap: the
+/// lines of each paragraph joined, paragraphs kept apart by an empty line,
+/// and each item of a list on a line of its own.
+fn prose(text: &str) -> String {
+    let mut joined = String::new();
+    for line in text.lines().map(str::trim) {
+        let is_item = line.starts_with("- ") || line.starts_with("* ");
+        if line.is_empty() {
+            if !joined.is_empty() && !joined.ends_with("\n\n") {
+                joined.push_str("\n\n");
+            }
+        } else {
+            if !joined.is_empty() && !joined.ends_with('\n') {
+                joined.push(if is_item { '\n' } else { ' ' });
+            }
+            joined.push_str(line);
+        }
+    }
+    joined.trim_end().to_owned()
 }
 
 #[cfg(test)]
@@ -1417,5 +1441,17 @@ mod tests {
     fn a_schema_with_no_settings_is_refused() {
         let error = Form::from_schema(&json!({ "type": "object" })).expect_err("refused");
         assert_eq!(error, FormError::NoSettings);
+    }
+
+    #[test]
+    fn documentation_is_read_as_paragraphs_with_lists_kept() {
+        assert_eq!(
+            prose(
+                "Entries narrower than a\npercent of the width.\n\nThe fewest rows:\n- one\n- two\nthen more."
+            ),
+            "Entries narrower than a percent of the width.\n\nThe fewest rows:\n- one\n- two then more."
+        );
+        assert_eq!(prose(""), "");
+        assert_eq!(prose("\n\nOne.\n\n\n"), "One.");
     }
 }

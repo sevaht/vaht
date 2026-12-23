@@ -153,24 +153,34 @@ pub(crate) fn set_margins(widget: &impl IsA<gtk::Widget>) {
     widget.set_margin_end(SPACING_PIXELS);
 }
 
-/// Logs `said` once `window` has drawn what it holds now: what was just added
-/// to it is laid out by then, so the keys that move the focus among the new
-/// fields reach the ones they are meant for.
-pub(crate) fn say_when_drawn(window: &gtk::Window, said: String) {
-    let Some(clock) = window.frame_clock() else {
-        tracing::debug!("{said}");
+/// Logs `said` once `drawn`, a window or a popover, has drawn what it holds
+/// now: what was just added to it is laid out by then, so the keys that move
+/// the focus among the new fields reach the ones they are meant for. One not
+/// shown yet says it once it is first drawn.
+pub(crate) fn say_when_drawn(drawn: &impl IsA<gtk::Widget>, said: String) {
+    let drawn = drawn.upcast_ref::<gtk::Widget>();
+    let Some(clock) = drawn.frame_clock() else {
+        let handler = Rc::new(Cell::new(None));
+        let once = Rc::clone(&handler);
+        let realized = drawn.connect_realize(move |drawn| {
+            if let Some(realized) = once.take() {
+                drawn.disconnect(realized);
+            }
+            say_when_drawn(drawn, said.clone());
+        });
+        handler.set(Some(realized));
         return;
     };
     let handler = Rc::new(Cell::new(None));
     let once = Rc::clone(&handler);
-    let drawn = clock.connect_after_paint(move |clock| {
+    let painted = clock.connect_after_paint(move |clock| {
         tracing::debug!("{said}");
-        if let Some(drawn) = once.take() {
-            clock.disconnect(drawn);
+        if let Some(painted) = once.take() {
+            clock.disconnect(painted);
         }
     });
-    handler.set(Some(drawn));
-    window.queue_draw();
+    handler.set(Some(painted));
+    drawn.queue_draw();
 }
 
 /// Returns the place in a drop-down of what is at `at` of its list; the

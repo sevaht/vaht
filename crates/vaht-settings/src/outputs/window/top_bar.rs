@@ -70,6 +70,11 @@ impl TopBar {
             .label("Profiles…")
             .menu_model(&ProfileActions::menu())
             .build();
+        if let Some(popover) = menu.popover() {
+            popover.connect_map(|popover| {
+                widgets::say_when_drawn(popover, "the Profiles menu is open".to_owned());
+            });
+        }
         line.append(&name);
         line.append(profiles.widget());
         line.append(&apply);
@@ -308,6 +313,7 @@ impl NamingRow {
         widgets::set_text(&self.field, naming.name());
         if !self.was_shown.replace(true) {
             self.field.grab_focus();
+            widgets::say_when_drawn(&self.field, "a profile's name is asked for".to_owned());
         }
     }
 }

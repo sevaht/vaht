@@ -32,12 +32,6 @@ clap_complete = "4"
 clap_mangen = "0.3"
 # Text shaping and layout for titles, menus and the taskbar.
 cosmic-text = "0.19"
-# The Global settings window's toolkit: Wayland only (no `x11`), OpenGL rather than
-# wgpu, AccessKit for screen readers, system fonts for the glyphs the bundled
-# ones lack.
-eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "system_fonts", "wayland"] }
-# Tests the Global settings window without a display, through AccessKit's tree.
-egui_kittest = "0.38"
 # vaht's own windows' toolkit, the system's GTK 4 (`gtk` in code). v4_20: the newest
 # API they use is the color-scheme setting, which replaced the dark-theme preference;
 # the package depends on GTK 4.20 or later to match.

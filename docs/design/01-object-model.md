@@ -51,10 +51,10 @@ standards.
 
 **One binary, several libraries.** There is one thing to install and one
 version to match, and the compositor's tools are subcommands (as niri does
-with `niri msg`). Its dialogs, Global settings window and Output settings window are one egui program,
+with `niri msg`). Its dialogs and settings windows are one GTK 4 program,
 `vaht-gui`, installed beside it under the names `vaht-dialog`,
-`vaht-settings` and `vaht-outputs` (it is the window its name says), so the
-compositor itself links no toolkit and the toolkit is linked once. The code stays separated by crate.
+`vaht-settings`, `vaht-outputs` and the others (it is the window its name
+says), so the compositor itself links no toolkit. The code stays separated by crate.
 
 **Dialogs are client windows (decided).**
 - They are framed and focused, appear in the taskbar, and follow rules like any

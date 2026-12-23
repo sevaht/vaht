@@ -30,7 +30,7 @@ pub struct DialogPalette {
     pub link: Color,
 }
 
-/// What vaht's own windows (egui's) are colored by.
+/// What vaht's own windows (GTK 4) are colored by.
 ///
 /// Written as a word (`match_style`) or, for a palette of the default style,
 /// `palette:` and its name (`palette:crimson`).
@@ -42,12 +42,12 @@ pub struct DialogPalette {
                    default style"
 )]
 pub enum DialogColors {
-    /// egui's own dark or light colors, as the session's preference
+    /// The user's GTK theme, dark or light as the session's preference
     /// (`[session] color_scheme`) says.
     MatchSystem,
-    /// egui's own dark colors, whatever the style.
+    /// The user's GTK theme in its dark variant, whatever the style.
     Dark,
-    /// egui's own light colors, whatever the style.
+    /// The user's GTK theme in its light variant, whatever the style.
     Light,
     /// The style shown where the window is.
     #[default]
@@ -113,9 +113,9 @@ impl TryFrom<String> for DialogColors {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "scheme", rename_all = "snake_case")]
 pub enum DialogAppearance {
-    /// egui's own dark colors.
+    /// The user's GTK theme in its dark variant.
     Dark,
-    /// egui's own light colors.
+    /// The user's GTK theme in its light variant.
     Light,
     /// These, from the style shown there.
     Style {

@@ -113,7 +113,7 @@ impl Wakeups {
     }
 
     /// Returns what wakes the main loop, from any thread.
-    pub(crate) fn waker(&self) -> impl Fn() + Send + Sync + 'static {
+    pub(crate) fn waker(&self) -> impl Fn() + Send + Sync + Clone + 'static {
         let sender = self.sender.clone();
         move || {
             // The window may have closed.

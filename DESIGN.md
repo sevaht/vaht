@@ -22,7 +22,7 @@ repeating them.
 | `crates/vaht-ui` | The panel toolkit; no Wayland |
 | `crates/vaht-ipc` | IPC message types |
 | `crates/vaht-settings-model` | The Global settings window's decisions (form from schema, editor state); no toolkit, no I/O |
-| `crates/vaht-settings` | The Global settings window: a thin egui shell and a client of vaht's IPC |
+| `crates/vaht-settings` | vaht's own windows (dialogs, Global settings, Output settings, Bindings, Menus, Window rules): thin GTK 4 shells and clients of vaht's IPC |
 | `crates/vaht-dialog` | What the run, command and title dialogs do (their line, completion, history); their GTK window is `vaht-dialog`, a name of the `vaht-gui` program of `vaht-settings` |
 | `crates/vaht-import` | `vaht import fluxbox`: Fluxbox (and fluxland) setups to vaht's TOML |
 | `crates/vaht-test-support` | Test-only: a headless vaht, a client that clicks and takes screenshots |

@@ -9,6 +9,7 @@ mod dialog;
 mod menus;
 mod outputs;
 mod rules;
+mod settings;
 
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::CommandExt as _;

@@ -82,8 +82,10 @@ fn a_new_profile_is_named_from_the_profiles_menu_by_the_keyboard() {
     // opens on its first item, New profile….
     keyboard.type_chord(&[keys::TAB]);
     keyboard.type_chord(&[keys::ENTER]);
+    window.wait_for_said("the Profiles menu is open");
     keyboard.type_chord(&[keys::ENTER]);
     // The field the name is typed in has the focus once it shows.
+    window.wait_for_said("a profile's name is asked for");
     keyboard.type_text("desk");
     keyboard.type_chord(&[keys::ENTER]);
     changes.wait_until("the profile desk was saved", || {
