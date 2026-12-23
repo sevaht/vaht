@@ -32,11 +32,35 @@ impl Appearance {
     /// style's colors must win over.
     const PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_USER + 1;
 
+    /// Where the sizes stand: above the GTK theme's, below the user's own
+    /// `gtk.css`, which may size them otherwise.
+    const SIZES_PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_APPLICATION;
+
+    /// How large controls are, whatever colors they have: tighter than GTK's
+    /// own theme, whose controls are made for touch, so a window of many
+    /// settings fits.
+    const SIZES: &str = "
+button { min-height: 24px; min-width: 20px; padding: 2px 10px; }
+entry { min-height: 26px; padding-left: 8px; padding-right: 8px; }
+spinbutton { min-height: 26px; padding: 0; }
+spinbutton > text { padding-left: 8px; padding-right: 8px; }
+spinbutton:not(.vertical) > button { min-height: 20px; min-width: 20px; padding: 0 6px; }
+dropdown > button { padding: 2px 8px; }
+checkbutton { min-height: 0; padding: 2px 0; }
+check, radio { min-width: 14px; min-height: 14px; margin: 0 6px 0 0; }
+switch > slider { min-width: 20px; min-height: 20px; margin: 1px; }
+notebook > header > tabs > tab { min-height: 22px; padding: 3px 12px; }
+row { min-height: 22px; padding: 2px 6px; }
+";
+
     /// Colors the windows of `display` as vaht says, from now on, and follows
     /// what vaht says later.
     ///
     /// Without a vaht that says, the windows are the GTK theme's dark.
     pub(crate) fn follow(display: &gdk::Display) -> Self {
+        let sizes = gtk::CssProvider::new();
+        sizes.load_from_string(Self::SIZES);
+        gtk::style_context_add_provider_for_display(display, &sizes, Self::SIZES_PRIORITY);
         let stylesheet = gtk::CssProvider::new();
         gtk::style_context_add_provider_for_display(display, &stylesheet, Self::PRIORITY);
         let appearance = Self {
@@ -190,12 +214,13 @@ check, radio {
   background-color: @vaht_field; background-image: none; color: @vaht_on_accent;
   border-color: @vaht_active_outline; box-shadow: none; }
 check:checked, radio:checked { background-color: @vaht_accent; border-color: @vaht_accent; }
-switch { background-color: @vaht_resting; border-color: @vaht_resting_outline; }
-switch:checked { background-color: @vaht_accent; }
-switch > slider { background-color: @vaht_text; border-color: @vaht_active_outline; }
+switch { background-color: @vaht_resting; background-image: none; border-color: @vaht_resting_outline; }
+switch:checked { background-color: @vaht_accent; background-image: none; }
+switch > slider { background-color: @vaht_text; background-image: none; border-color: @vaht_active_outline; }
 scale > trough, progressbar > trough, levelbar > trough {
   background-color: @vaht_resting; border-color: @vaht_resting_outline; }
-scale > trough > highlight, progressbar > trough > progress { background-color: @vaht_accent; }
+scale > trough > highlight, progressbar > trough > progress {
+  background-color: @vaht_accent; border-color: @vaht_accent; }
 scale > trough > slider { background-color: @vaht_text; border-color: @vaht_active_outline; }
 separator { background-color: @vaht_resting_outline; }
 link, button.link, label link { color: @vaht_link; }
