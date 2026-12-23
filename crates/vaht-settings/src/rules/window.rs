@@ -18,6 +18,7 @@ use super::state::{Asked, Rules};
 use crate::appearance::SPACING_PIXELS;
 use crate::editing::bar::{self, ActionsBar};
 use crate::toolkit::{Toolkit, Wakeups};
+use crate::widgets::{dim, set_margins};
 
 /// How wide the window opens, in pixels: the list beside the fields.
 const WIDTH_PIXELS: i32 = 1100;
@@ -470,19 +471,4 @@ pub(super) fn changed(window: &Weak<RulesWindow>, edit: impl FnOnce(&mut Rules<V
     if let Some(window) = window.upgrade() {
         window.change(edit);
     }
-}
-
-/// Returns a dim label of `words`.
-fn dim(words: &str) -> gtk::Label {
-    let label = gtk::Label::builder().label(words).xalign(0.0).build();
-    label.add_css_class("dim-label");
-    label
-}
-
-/// Gives `widget` the room round a window's edge.
-fn set_margins(widget: &impl IsA<gtk::Widget>) {
-    widget.set_margin_top(SPACING_PIXELS);
-    widget.set_margin_bottom(SPACING_PIXELS);
-    widget.set_margin_start(SPACING_PIXELS);
-    widget.set_margin_end(SPACING_PIXELS);
 }

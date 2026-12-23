@@ -4,6 +4,7 @@
 //! One test crate, with a module per window, so GTK and the compositor's
 //! harness link once (R-TEST1). What the modules share is here (General T11).
 
+mod bindings;
 mod dialog;
 mod rules;
 
@@ -21,6 +22,9 @@ const GUI_EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht-gui");
 
 /// How long a window has to close once it is done.
 const CLOSING: Duration = Duration::from_secs(10);
+
+/// How long vaht has to take an edit.
+const EDITING: Duration = Duration::from_secs(10);
 
 /// How long a window has to say something awaited.
 const SAYING: Duration = Duration::from_secs(10);
@@ -201,6 +205,36 @@ impl Drop for Window {
             // A test that failed early left it open.
             let _gone = process.kill();
             let _reaped = process.wait();
+        }
+    }
+}
+
+/// vaht's configuration as it changes, to wait on.
+struct Changes(vaht_ipc::Client);
+
+impl Changes {
+    /// Starts following the configuration of `desktop`'s vaht.
+    fn follow(desktop: &Desktop) -> Self {
+        let mut client = desktop.ipc();
+        client
+            .subscribe(vec![vaht_ipc::EventKind::Config])
+            .expect("vaht takes the subscription");
+        client
+            .set_read_timeout(Some(EDITING))
+            .expect("the line to vaht takes a deadline");
+        Self(client)
+    }
+
+    /// Waits, change by change, until `is_done`, which `what` names.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht says nothing for [`EDITING`] before then.
+    fn wait_until(&mut self, what: &str, is_done: impl Fn() -> bool) {
+        while !is_done() {
+            if let Err(error) = self.0.next_event() {
+                panic!("vaht changed nothing more before {what}: {error}");
+            }
         }
     }
 }

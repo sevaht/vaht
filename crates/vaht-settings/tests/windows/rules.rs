@@ -1,11 +1,9 @@
 //! The Window rules window.
 
-use std::time::Duration;
-
-use vaht_ipc::{Client, EventKind, Reply, Request};
+use vaht_ipc::{Reply, Request};
 use vaht_test_support::keys;
 
-use crate::Desktop;
+use crate::{Changes, Desktop};
 
 /// Two rules, kitty's and then steam's.
 const RULES: &str = r#"
@@ -20,9 +18,6 @@ workspace = 2
 
 /// What the window logs once it shows the rules vaht says.
 const SHOWN: &str = "the rules vaht says are shown";
-
-/// How long vaht has to take an edit.
-const EDITING: Duration = Duration::from_secs(10);
 
 /// Returns the applications the rules of `desktop`'s vaht match, in order.
 fn applications(desktop: &Desktop) -> Vec<String> {
@@ -42,36 +37,6 @@ fn applications(desktop: &Desktop) -> Vec<String> {
                 .to_owned()
         })
         .collect()
-}
-
-/// vaht's configuration as it changes, to wait on.
-struct Changes(Client);
-
-impl Changes {
-    /// Starts following the configuration of `desktop`'s vaht.
-    fn follow(desktop: &Desktop) -> Self {
-        let mut client = desktop.ipc();
-        client
-            .subscribe(vec![EventKind::Config])
-            .expect("vaht takes the subscription");
-        client
-            .set_read_timeout(Some(EDITING))
-            .expect("the line to vaht takes a deadline");
-        Self(client)
-    }
-
-    /// Waits, change by change, until `is_done`, which `what` names.
-    ///
-    /// # Panics
-    ///
-    /// Panics if vaht says nothing for [`EDITING`] before then.
-    fn wait_until(&mut self, what: &str, is_done: impl Fn() -> bool) {
-        while !is_done() {
-            if let Err(error) = self.0.next_event() {
-                panic!("vaht changed nothing more before {what}: {error}");
-            }
-        }
-    }
 }
 
 #[test]

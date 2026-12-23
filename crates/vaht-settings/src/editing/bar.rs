@@ -155,6 +155,30 @@ pub(crate) fn on_shortcut(
     shortcut: &str,
     pressed: impl Fn() + 'static,
 ) {
+    window.add_controller(shortcut_controller(shortcut, pressed));
+}
+
+/// Calls `pressed` when `shortcut` is pressed anywhere in `window`, as
+/// [`on_shortcut`] does, before GTK's own use of it: Ctrl+Tab moves the focus
+/// out of a field otherwise.
+///
+/// # Panics
+///
+/// Panics if `shortcut` is not one GTK can read, which is a mistake in the
+/// program.
+pub(crate) fn on_shortcut_first(
+    window: &impl IsA<gtk::Widget>,
+    shortcut: &str,
+    pressed: impl Fn() + 'static,
+) {
+    let controller = shortcut_controller(shortcut, pressed);
+    controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    window.add_controller(controller);
+}
+
+/// Returns what calls `pressed`, once its key's event is handled, when
+/// `shortcut` is pressed.
+fn shortcut_controller(shortcut: &str, pressed: impl Fn() + 'static) -> gtk::ShortcutController {
     let trigger = gtk::ShortcutTrigger::parse_string(shortcut)
         .unwrap_or_else(|| panic!("{shortcut} is not a shortcut GTK can read"));
     let pressed = Rc::new(pressed);
@@ -165,7 +189,7 @@ pub(crate) fn on_shortcut(
     });
     let controller = gtk::ShortcutController::new();
     controller.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(action)));
-    window.add_controller(controller);
+    controller
 }
 
 /// Closes `window` on Ctrl+W, as every one of vaht's windows does.

@@ -751,7 +751,9 @@ does not close. With `WAYLAND_DEBUG=client`, every key reaches the window's
 `wl_keyboard` in one batch. A key controller in the capture phase on the window
 sees the keys up to Escape and none after it. The main thread waits in `poll`,
 so nothing is stuck: GTK holds the events. A pause before Escape, or after it,
-makes the test pass.
+makes the test pass. An idle callback of high priority (`glib::Priority::HIGH`,
+before the frame's) fails as acting at once does; one of the default idle
+priority, after the frame's, passes.
 
 **Cause.** **Unverified:** GDK holds events back from a frame's flush-events
 phase to its resume-events phase, handing out only those flushed
@@ -762,4 +764,5 @@ is left on was not found.
 **Fix, if filed.** Not known.
 
 **What vaht does.** A shortcut acts from an idle callback, once its key's event
-is handled (`on_shortcut`, `crates/vaht-settings/src/editing/bar.rs`).
+is handled (`on_shortcut`, `crates/vaht-settings/src/editing/bar.rs`). Keys
+typed within the same frame as the shortcut are handled before it acts.

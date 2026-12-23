@@ -2,13 +2,15 @@
 //! search, change, add and remove.
 //!
 //! vaht reads, checks, runs and saves the bindings (`bindings-read`,
-//! `bindings-edit`); the window draws what [`vaht_settings_model::bindings`]
-//! decides. [`link`] is the line to vaht, [`app`] the window and `editor`
-//! the fields of the binding being changed.
+//! `bindings-edit`); the window shows what [`vaht_settings_model::bindings`]
+//! decides. [`link`] is the line to vaht, `state` what the window holds and
+//! decides, `window` the window, `editor` the fields of the binding being
+//! changed and `templates` the window that adds a key mode from a template.
 
-pub mod app;
 mod editor;
 pub mod link;
-mod template_window;
+mod state;
+mod templates;
+mod window;
 
-pub use app::BindingsApp;
+pub use window::BindingsWindow;

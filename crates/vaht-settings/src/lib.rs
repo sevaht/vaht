@@ -31,3 +31,4 @@ pub mod outputs;
 pub mod rules;
 mod spinner;
 mod toolkit;
+mod widgets;

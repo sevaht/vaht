@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 use clap::Parser as _;
-use vaht_settings::bindings::BindingsApp;
+use vaht_settings::bindings::BindingsWindow;
 use vaht_settings::entry;
 
 /// Shows and changes what the keys and mouse buttons of a running vaht do.
@@ -14,5 +14,5 @@ struct Arguments;
 /// Runs the Bindings window.
 pub(crate) fn main() -> ExitCode {
     Arguments::parse();
-    entry::run("vaht-bindings", BindingsApp::run)
+    entry::run("vaht-bindings", BindingsWindow::run)
 }

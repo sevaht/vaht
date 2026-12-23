@@ -4,7 +4,9 @@
 //! bar, and the question before built-ins are restored.
 
 pub(crate) mod bar;
+pub(crate) mod command_entry;
 pub(crate) mod command_field;
+pub(crate) mod completion;
 pub(crate) mod link;
 
 use eframe::egui::{self, Ui};

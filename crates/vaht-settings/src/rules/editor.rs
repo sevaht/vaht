@@ -19,6 +19,7 @@ use super::state::Rules;
 use super::state::{Asked, Editing, Picking};
 use super::window::{RulesWindow, changed as change};
 use crate::appearance::SPACING_PIXELS;
+use crate::widgets::{entry, grid, index, label, labelled_by, position, set_text, strong};
 
 /// How wide a field for text is, in characters.
 const TEXT_CHARACTERS: i32 = 28;
@@ -699,58 +700,4 @@ fn edit_draft(window: &Weak<RulesWindow>, edit: impl FnOnce(&mut RuleDraft)) {
     if let Some(window) = window.upgrade() {
         window.edit_draft(edit);
     }
-}
-
-/// Sets the text of `entry` to `text`, unless it says that already, which
-/// would move its cursor.
-fn set_text(entry: &gtk::Entry, text: &str) {
-    if entry.text() != text {
-        entry.set_text(text);
-    }
-}
-
-/// Returns a grid of labels and fields.
-fn grid() -> gtk::Grid {
-    gtk::Grid::builder()
-        .row_spacing(SPACING_PIXELS)
-        .column_spacing(SPACING_PIXELS * 2)
-        .build()
-}
-
-/// Returns a label of `words`, at the start of its place.
-fn label(words: &str) -> gtk::Label {
-    gtk::Label::builder().label(words).xalign(0.0).build()
-}
-
-/// Returns a heading of a part of the fields.
-fn strong(words: &str) -> gtk::Label {
-    let label = label(words);
-    label.add_css_class("heading");
-    label
-}
-
-/// Returns a one-line field of `text`, `characters` wide.
-fn entry(text: &str, characters: i32) -> gtk::Entry {
-    gtk::Entry::builder()
-        .text(text)
-        .width_chars(characters)
-        .build()
-}
-
-/// Has `widget` named by `label` for a screen reader.
-fn labelled_by(widget: &impl IsA<gtk::Accessible>, label: &impl IsA<gtk::Accessible>) {
-    widget.update_relation(&[gtk::accessible::Relation::LabelledBy(&[label
-        .upcast_ref::<gtk::Accessible>(
-    )])]);
-}
-
-/// Returns the place in a drop-down of what is at `at` of its list; the
-/// first if nothing is.
-fn position(at: Option<usize>) -> u32 {
-    at.and_then(|at| u32::try_from(at).ok()).unwrap_or(0)
-}
-
-/// Returns where in its list what a drop-down chose is.
-fn index(selected: u32) -> Option<usize> {
-    usize::try_from(selected).ok()
 }
