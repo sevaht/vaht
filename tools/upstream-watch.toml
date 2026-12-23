@@ -244,3 +244,10 @@ id = 20
 title = "smithay: an X event is dropped after the primary output is set"
 workaround = "none"
 if_fixed = "nothing: fixed by Smithay 908eee4889, in the pin since 2026-12-22"
+
+[[issue]]
+id = 21
+title = "xwayland: X programs on a scaled output are drawn at 1x and enlarged"
+workaround = "none: X geometry is logical pixels, and the renderer enlarges the windows"
+if_fixed = "convert X geometry by the scale, publish Gdk/WindowScalingFactor and a scaled Xft/DPI (xwayland/xsettings.rs), and take the line out of the README"
+manual = "the source cannot show it: on a scaled output, xrandr --listmonitors from an X program shows the logical size; native pixels would show the mode's size. Read Xwayland's release notes for rootless scaling when it updates"

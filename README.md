@@ -84,6 +84,11 @@ matched by the tag a program gives them, X windows are treated as the kind
 they say they are (splash, dock, notification), app menus close when you
 click elsewhere, and a fullscreen window's edges are fixed.
 
+X programs (through Xwayland) are drawn at 1× and enlarged to the output's
+scale, so on a scaled output they have the right size but look soft; Wayland
+programs are not affected. GTK's font settings follow the `Xft.*` lines of
+`~/.Xresources`.
+
 ## Installing
 
 `packaging/install.sh` builds vaht and installs it with the files it needs

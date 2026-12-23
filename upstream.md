@@ -50,6 +50,7 @@ would make unnecessary, and what to do then.
 | 17 mako replace crash | | | | read `dbus/xdg.c` on main; send an update with `notify-send -r` and the tag hint |
 | 18 output off or on holds up the others | | | | change profiles with a video playing |
 | 19 pixels in trace logs | yes | | | the test `a_picture_uploaded_is_not_written_into_the_log` |
+| 21 X programs soft on scaled outputs | | | | `xrandr --listmonitors` from an X program on a scaled output: a size smaller than the output's mode is the problem |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -700,3 +701,30 @@ notifications), or send a request after it that moves the number on.
 
 **What vaht does.** Nothing: it calls it once (`tell_primary_output` in
 `xwayland.rs`).
+
+## 21. Xwayland: X programs on a scaled output are drawn at 1× and enlarged
+
+- **Project:** Xwayland (xorg-server 26.1.0), seen with vaht's outputs.
+- **Status:** not filed; **Unverified** whether Xwayland has a way to do better.
+
+**Symptom.** On an output with a scale above 1 (vaht's `eDP-1` is 3.0), an X
+program has the right size but is soft: its pixels are enlarged by the scale.
+Wayland programs are sharp.
+
+**Cause.** Measured with a headless vaht: at scales 1, 1.5 and 2 on a
+1920x1080 output, Xwayland reports the monitor as 1920x1080, 1280x720 and
+960x540, the output's logical size. X programs draw in those pixels, so there
+are no more pixels to show. `-hidpi` changes nothing rootless (its manual says
+it is for rootful). I found no option or protocol that makes rootless
+Xwayland work in physical pixels; I could not read its source (the server
+refused the request). Other compositors have the same problem: Hyprland's
+`force_zero_scaling` gives sharp but unscaled programs, and KWin's "apply
+scaling themselves" is reported oversized on outputs of different scales.
+
+**Fix.** Unknown. If Xwayland reported physical pixels, vaht would divide X
+geometry by the scale and publish `Gdk/WindowScalingFactor` and a scaled
+`Xft/DPI` over XSETTINGS; one value serves every X program, so outputs of
+different scales would still disagree.
+
+**What vaht does.** Nothing: X windows are placed and sized in logical pixels
+and enlarged by the renderer. The README says so.
