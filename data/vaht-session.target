@@ -5,9 +5,14 @@
 # lifetime the services that declare PartOf=graphical-session.target: the
 # desktop portals among them, which then start afresh, pointed at the new
 # session, rather than outliving the vaht they were started for.
+#
+# It also wants the portal and the backends vaht-portals.conf picks, so they
+# are running when the first program asks for one, not started then. A unit
+# that is not installed is skipped.
 [Unit]
 Description=vaht graphical session
 Documentation=https://github.com/nacitar/vaht
 BindsTo=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
+Wants=xdg-desktop-portal.service xdg-desktop-portal-gtk.service xdg-desktop-portal-wlr.service

@@ -106,7 +106,7 @@ programs are not affected. GTK's font settings follow the `Xft.*` lines of
 `packaging/install.sh` builds vaht and installs it with the files it needs
 from the system: the login-screen entry (`wayland-sessions/vaht.desktop`),
 the choice of portals (`xdg-desktop-portal/vaht-portals.conf`), the session
-target that ties the portals to vaht's session
+target that ties the portals to vaht's session and starts them with it
 (`systemd/user/vaht-session.target`), vaht's own portal backend, which tells
 programs whether you prefer dark or light colors
 (`xdg-desktop-portal/portals/vaht.portal`; `[session] color_scheme`), and

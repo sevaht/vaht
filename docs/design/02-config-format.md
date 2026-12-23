@@ -280,7 +280,11 @@ rest by name, so a setting never silently does nothing:
   that target binds `graphical-session.target`, so services `PartOf` it,
   the desktop portals among them, live as long as the session instead of
   outliving the vaht they were started for (a dead screen-cast portal
-  left OBS and browsers no capture sources). `install.sh` installs it;
+  left OBS and browsers no capture sources). The target also wants the
+  portal and its GTK and wlroots backends, so they run before the
+  `autostart` script does and the first file chooser or screen share does
+  not wait for them to start (one not installed is skipped). `install.sh`
+  installs it;
   without it, vaht says so on stderr and carries on. Programs vaht starts are also told
   `QT_QPA_PLATFORM=wayland;xcb`, `SDL_VIDEODRIVER=wayland,x11` and
   `_JAVA_AWT_WM_NONREPARENTING=1`, unless vaht's own environment sets
