@@ -704,27 +704,30 @@ notifications), or send a request after it that moves the number on.
 
 ## 21. Xwayland: X programs on a scaled output are drawn at 1× and enlarged
 
-- **Project:** Xwayland (xorg-server 26.1.0), seen with vaht's outputs.
-- **Status:** not filed; **Unverified** whether Xwayland has a way to do better.
+- **Project:** Xwayland (xorg-server 26.1.0, `hw/xwayland`).
+- **Status:** not filed; rootless Xwayland has no scaling in this version, so it is a missing feature and not a bug.
 
 **Symptom.** On an output with a scale above 1 (vaht's `eDP-1` is 3.0), an X
 program has the right size but is soft: its pixels are enlarged by the scale.
 Wayland programs are sharp.
 
-**Cause.** Measured with a headless vaht: at scales 1, 1.5 and 2 on a
-1920x1080 output, Xwayland reports the monitor as 1920x1080, 1280x720 and
-960x540, the output's logical size. X programs draw in those pixels, so there
-are no more pixels to show. `-hidpi` changes nothing rootless (its manual says
-it is for rootful). I found no option or protocol that makes rootless
-Xwayland work in physical pixels; I could not read its source (the server
-refused the request). Other compositors have the same problem: Hyprland's
-`force_zero_scaling` gives sharp but unscaled programs, and KWin's "apply
-scaling themselves" is reported oversized on outputs of different scales.
+**Cause.** With a headless vaht at scales 1, 1.5 and 2 on a 1920x1080 output,
+Xwayland reports the monitor as 1920x1080, 1280x720 and 960x540, the output's
+logical size. In the source, X space is the xdg-output logical size
+(`output_get_logical_extents`, `xwayland-output.c`). The buffer scale and the
+input multiplier (`global_surface_scale`) only change when Xwayland is not
+rootless (`xwl_screen_update_global_surface_scale`), and fractional scale is
+off when rootless (`xwl_screen_should_use_fractional_scale`, both in
+`xwayland-screen.c`). `-hidpi` is accepted and does nothing rootless.
 
-**Fix.** Unknown. If Xwayland reported physical pixels, vaht would divide X
-geometry by the scale and publish `Gdk/WindowScalingFactor` and a scaled
-`Xft/DPI` over XSETTINGS; one value serves every X program, so outputs of
-different scales would still disagree.
+**Fix.** Rootless scaling in Xwayland. Without it, a compositor must tell
+Xwayland outputs whose xdg-output logical size is the physical size times a
+scale it picks (the one lever there is), convert X geometry and pointer
+coordinates itself, and publish `Gdk/WindowScalingFactor` and a scaled
+`Xft/DPI` over XSETTINGS. One scale then serves every X program, so outputs of
+different scales disagree. Hyprland's answer is `force_zero_scaling`: sharp
+programs that do not scale, which the user sizes with `GDK_SCALE`
+(wiki.hypr.land, Configuring, XWayland).
 
 **What vaht does.** Nothing: X windows are placed and sized in logical pixels
 and enlarged by the renderer. The README says so.

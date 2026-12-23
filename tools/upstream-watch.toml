@@ -250,4 +250,4 @@ id = 21
 title = "xwayland: X programs on a scaled output are drawn at 1x and enlarged"
 workaround = "none: X geometry is logical pixels, and the renderer enlarges the windows"
 if_fixed = "convert X geometry by the scale, publish Gdk/WindowScalingFactor and a scaled Xft/DPI (xwayland/xsettings.rs), and take the line out of the README"
-manual = "the source cannot show it: on a scaled output, xrandr --listmonitors from an X program shows the logical size; native pixels would show the mode's size. Read Xwayland's release notes for rootless scaling when it updates"
+manual = "download xwayland-<version>.tar.xz from www.x.org/releases/individual/xserver and read xwl_screen_update_global_surface_scale and xwl_screen_should_use_fractional_scale in hw/xwayland/xwayland-screen.c: while they return early when rootless there is no rootless scaling; on a scaled output, xrandr --listmonitors from an X program shows the logical size"
