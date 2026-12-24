@@ -110,6 +110,23 @@ fn a_pseudo_transparent_window_across_outputs_shows_the_wallpaper_on_each() {
 }
 
 #[test]
+fn each_output_draws_the_windows_on_it_and_none_that_left() {
+    let (vaht, mut client) = start_with("", "");
+    client.open_windows(1);
+    let shown_on = |client: &mut TestClient, connector: &str| {
+        client
+            .screenshot_of(connector)
+            .bounds_of(WINDOW_COLOR)
+            .is_some()
+    };
+    assert!(shown_on(&mut client, "HEADLESS-1"), "where it opened");
+    assert!(!shown_on(&mut client, "HEADLESS-2"));
+    run(&vaht, &["send-to-output", "2"]);
+    assert!(shown_on(&mut client, "HEADLESS-2"), "where it was sent");
+    assert!(!shown_on(&mut client, "HEADLESS-1"), "nothing left behind");
+}
+
+#[test]
 fn every_output_has_a_taskbar_unless_settings_say_otherwise() {
     let (_vaht, mut client) = start_with("", "");
     for connector in ["HEADLESS-1", "HEADLESS-2"] {

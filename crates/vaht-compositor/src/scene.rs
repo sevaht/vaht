@@ -9,6 +9,10 @@
 //! window contributes its client surfaces, then, if it is pseudo-transparent,
 //! the piece of wallpaper beneath them, then the frame vaht draws.
 //!
+//! An output's frame holds only the windows that reach it (their frames,
+//! surfaces and popups) and its own layer surfaces, so the windows on other
+//! outputs cost it nothing.
+//!
 //! The scene joins four sources: the window manager says which windows are
 //! shown and where, the [`Toplevels`] draw and hit-test their surfaces,
 //! [`FrameTextures`] draws their frames, and the [`Taskbar`] itself.
@@ -87,7 +91,7 @@ use crate::taskbar::{Taskbar, TaskbarHit};
 use crate::taskbars::Taskbars;
 use crate::tooltip::Tooltip;
 use crate::toplevels::{Toplevel, Toplevels};
-use crate::window_manager::{FramePart, Window, WindowId, WindowManager};
+use crate::window_manager::{Area, FramePart, Window, WindowId, WindowManager};
 use crate::xwayland::{WindowShape, XwaylandServer};
 
 /// What is drawn where nothing else is, the wallpaper included: a dark
@@ -490,7 +494,7 @@ impl<'state> Scene<'state> {
     /// Returns the root surfaces of the clients `output` may show, each with
     /// its subsurfaces beneath it.
     ///
-    /// They are the windows and X programs' menus, the output's layer
+    /// They are the windows that reach it and X programs' menus, the output's layer
     /// surfaces, their popups, and while locked only the output's lock
     /// surface.
     fn client_surfaces(&self, output: &Output) -> Vec<WlSurface> {
@@ -504,7 +508,7 @@ impl<'state> Scene<'state> {
                 .collect();
         }
         let mut roots: Vec<WlSurface> = self
-            .windows()
+            .windows_reaching(Outputs::geometry(output))
             .filter_map(|(_, toplevel)| toplevel.wl_surface())
             .collect();
         roots.extend(
@@ -530,7 +534,9 @@ impl<'state> Scene<'state> {
 
     /// Returns the items to draw at `scale`, topmost first, as damage
     /// tracking expects.
-    fn items(&self, scale: Scale<f64>) -> Vec<SceneItem> {
+    ///
+    /// Only what reaches `area`, the output drawn, is in it.
+    fn items(&self, scale: Scale<f64>, area: Area) -> Vec<SceneItem> {
         // The pointer is above everything; then the menus, above even the
         // overlay layer.
         let mut items = self
@@ -561,14 +567,15 @@ impl<'state> Scene<'state> {
                 .and_then(|server| server.shape_of(window));
             items.extend(Self::clipped(surfaces, shape, origin, scale));
         }
-        self.push_layers(&mut items, |whole| self.layers_above_windows(whole), scale);
-        self.push_windows(&mut items, scale, true);
+        let above = |whole| self.layers_above_windows(whole);
+        self.push_layers(&mut items, above, scale, area);
+        self.push_windows(&mut items, scale, true, area);
         items.extend(
             self.shown_taskbars()
                 .filter_map(|taskbar| taskbar.item(scale)),
         );
-        self.push_windows(&mut items, scale, false);
-        self.push_layers(&mut items, |_| &BELOW_WINDOWS, scale);
+        self.push_windows(&mut items, scale, false, area);
+        self.push_layers(&mut items, |_| &BELOW_WINDOWS, scale, area);
         items.extend(self.drawn.backdrop.render_elements(scale));
         items
     }
@@ -577,20 +584,19 @@ impl<'state> Scene<'state> {
     /// relative to its top left corner, in `target`'s colors.
     fn output_picture_of(&self, output: &Output, target: ImageDescription) -> Picture {
         let scale = output.current_scale().fractional_scale().into();
-        let corner: Point<i32, Physical> = Outputs::geometry(output)
-            .loc
-            .to_physical_precise_round(scale);
+        let area = Outputs::geometry(output);
+        let corner: Point<i32, Physical> = area.loc.to_physical_precise_round(scale);
         let toward_origin = Point::from((-corner.x, -corner.y));
         let items = if self.drawn.lock.is_locked() {
             self.lock_items(output, corner, scale)
         } else {
-            self.items(scale)
+            self.items(scale, area)
         };
-        self.picture(items, target, (toward_origin, scale))
+        self.picture(items, target, (toward_origin, scale), area)
     }
 
     /// Returns `items` moved by `offset` and drawn in `target`'s colors at
-    /// `scale`.
+    /// `scale`; they lie within `area`.
     ///
     /// Each surface's is from what it said its pixels mean, everything else
     /// from sRGB.
@@ -599,10 +605,11 @@ impl<'state> Scene<'state> {
         items: Vec<SceneItem>,
         target: ImageDescription,
         (offset, scale): (Point<i32, Physical>, Scale<f64>),
+        area: Area,
     ) -> Picture {
         Picture {
             items,
-            described: self.surface_descriptions(),
+            described: self.surface_descriptions(area),
             target,
             offset,
             scale,
@@ -612,8 +619,9 @@ impl<'state> Scene<'state> {
     /// Returns what the surfaces shown said their pixels mean, by their
     /// elements' ids.
     ///
-    /// Only those that said something other than sRGB are in it.
-    fn surface_descriptions(&self) -> HashMap<Id, ImageDescription> {
+    /// Only those that said something other than sRGB are in it, and only
+    /// of the windows and layer surfaces that reach `area`.
+    fn surface_descriptions(&self, area: Area) -> HashMap<Id, ImageDescription> {
         let mut described = HashMap::new();
         let mut gather = |root: &WlSurface| {
             let trees = std::iter::once(root.clone()).chain(
@@ -634,13 +642,16 @@ impl<'state> Scene<'state> {
                 );
             }
         };
-        for (_, toplevel) in self.windows() {
+        for (_, toplevel) in self.windows_reaching(area) {
             if let Some(surface) = toplevel.wl_surface() {
                 gather(&surface);
             }
         }
-        self.layers
-            .each(&ALL_LAYERS, |surface, _| gather(surface.wl_surface()));
+        self.layers.each_over(
+            area,
+            |_| &ALL_LAYERS,
+            |surface, _| gather(surface.wl_surface()),
+        );
         described
     }
 
@@ -657,6 +668,7 @@ impl<'state> Scene<'state> {
                 Vec::new(),
                 ImageDescription::SRGB,
                 (Point::default(), scale),
+                Area::default(),
             );
         };
         if part == WindowPart::Framed {
@@ -674,7 +686,12 @@ impl<'state> Scene<'state> {
             .map(SceneItem::Surface)
             .collect();
         // A shared window is shown in sRGB, as a stream's viewers see it.
-        self.picture(items, ImageDescription::SRGB, (Point::default(), scale))
+        self.picture(
+            items,
+            ImageDescription::SRGB,
+            (Point::default(), scale),
+            Self::reach(window, toplevel),
+        )
     }
 
     /// Returns `window` as it looks on screen, its frame included, in sRGB.
@@ -710,6 +727,7 @@ impl<'state> Scene<'state> {
             items,
             ImageDescription::SRGB,
             (Point::from((-corner.x, -corner.y)), scale),
+            Self::reach(window, toplevel),
         )
     }
 
@@ -741,11 +759,24 @@ impl<'state> Scene<'state> {
     ///
     /// With `is_above_dock` it is those in the above-dock layer, over the
     /// taskbar, else the rest.
-    fn push_windows(&self, items: &mut Vec<SceneItem>, scale: Scale<f64>, is_above_dock: bool) {
+    fn push_windows(
+        &self,
+        items: &mut Vec<SceneItem>,
+        scale: Scale<f64>,
+        is_above_dock: bool,
+        area: Area,
+    ) {
         let windows = self
             .windows()
             .filter(|(window, _)| self.window_manager.is_above_dock(window.id()) == is_above_dock);
         for (window, toplevel) in windows {
+            // Where a moved window would snap is just under it, and may be
+            // where the window is not.
+            let snap = self.drawn.snap.preview_elements(window.id(), scale);
+            if !Self::reach(window, toplevel).overlaps(area) {
+                items.extend(snap);
+                continue;
+            }
             if window.shows_content() {
                 let origin = window.surface_origin().to_physical_precise_round(scale);
                 // Popups show wherever they are; the window's own surfaces
@@ -788,9 +819,26 @@ impl<'state> Scene<'state> {
                         .render_elements(window.id(), &geometry, scale),
                 );
             }
-            // Where a moved window would snap is just under it.
-            items.extend(self.drawn.snap.preview_elements(window.id(), scale));
+            items.extend(snap);
         }
+    }
+
+    /// Returns the windows shown that reach `area`, from top to bottom,
+    /// with their toplevels.
+    fn windows_reaching(
+        &self,
+        area: Area,
+    ) -> impl Iterator<Item = (&'state Window, &'state Toplevel)> + '_ {
+        self.windows()
+            .filter(move |(window, toplevel)| Self::reach(window, toplevel).overlaps(area))
+    }
+
+    /// Returns where `window`, whose surfaces `toplevel` has, may draw: its
+    /// frame, and its surfaces and popups wherever they lie.
+    fn reach(window: &Window, toplevel: &Toplevel) -> Area {
+        let mut drawn = toplevel.drawn_extent();
+        drawn.loc += window.surface_origin();
+        window.outer_area().merge(drawn)
     }
 
     /// Returns `surfaces` as items, clipped to `shape` if the window is
@@ -953,14 +1001,16 @@ impl<'state> Scene<'state> {
             })
     }
 
-    /// Appends the items of the layer surfaces in `layers`.
+    /// Appends the items of the layer surfaces in the layers `layers_for`
+    /// chooses, on the outputs over `area`.
     fn push_layers(
         &self,
         items: &mut Vec<SceneItem>,
         layers_for: impl Fn(Rectangle<i32, Logical>) -> &'static [Layer],
         scale: Scale<f64>,
+        area: Area,
     ) {
-        self.layers.each_by_output(layers_for, |surface, at| {
+        self.layers.each_over(area, layers_for, |surface, at| {
             let blur = BlurSettings {
                 enabled: self.window_manager.blurs_at(at),
                 ..self.drawn.blur

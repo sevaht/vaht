@@ -323,29 +323,22 @@ impl<'outputs> LayerMaps<'outputs> {
         self.each_output().any(|output| output.commit(surface))
     }
 
-    /// Calls `visit` with each layer surface in `layers` on every output,
-    /// topmost first within each.
+    /// Calls `visit` with each layer surface on the outputs over `area`.
     ///
-    /// It also gives its origin in global coordinates.
-    pub(crate) fn each(
+    /// A layer surface lies within its output, so no other output's can be
+    /// in `area`. The layers are those `layers_for` chooses for the output
+    /// given the area it covers, topmost first within each, and each
+    /// surface's origin is in global coordinates.
+    pub(crate) fn each_over<'layers>(
         self,
-        layers: &[Layer],
-        mut visit: impl FnMut(&LayerSurface, Point<i32, Logical>),
-    ) {
-        self.each_by_output(|_| layers, &mut visit);
-    }
-
-    /// Calls `visit` with each layer surface on every output.
-    ///
-    /// The layers are those `layers_for` chooses for the output given the area
-    /// it covers, topmost first within each, and each surface's origin is in
-    /// global coordinates.
-    pub(crate) fn each_by_output<'layers>(
-        self,
+        area: Rectangle<i32, Logical>,
         layers_for: impl Fn(Rectangle<i32, Logical>) -> &'layers [Layer],
         mut visit: impl FnMut(&LayerSurface, Point<i32, Logical>),
     ) {
-        for output in self.each_output() {
+        for output in self
+            .each_output()
+            .filter(|output| output.whole.overlaps(area))
+        {
             output.each(layers_for(output.whole), &mut visit);
         }
     }

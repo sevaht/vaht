@@ -357,6 +357,12 @@ impl Toplevel {
         shape
     }
 
+    /// Returns what the window's surfaces and popups cover, relative to its
+    /// surface origin: where it may draw, its frame aside.
+    pub(crate) fn drawn_extent(&self) -> Rectangle<i32, Logical> {
+        self.window.bbox_with_popups()
+    }
+
     /// Returns whether `surface`, found under the pointer, is one the window
     /// shows at `point` (relative to the surface origin).
     ///
