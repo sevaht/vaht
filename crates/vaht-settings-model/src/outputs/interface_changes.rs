@@ -65,7 +65,7 @@ pub fn reset() -> Vec<ConfigEdit> {
 /// It starts as `shown` (what it shows now); none takes it away.
 #[must_use]
 pub fn own(scope: &Scope, key: &[&str], shown: Option<Value>) -> Option<ConfigEdit> {
-    let path = ConfigPath::from_parts(scope.interface_key(key))?;
+    let path = scope.interface_key(key)?;
     Some(match shown {
         Some(value) => ConfigEdit::Set { path, value },
         None => ConfigEdit::Unset { path },

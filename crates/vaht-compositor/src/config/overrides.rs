@@ -137,7 +137,7 @@ impl SettingOverrides {
         if let Some(layer) = layer.as_mut().filter(|layer| layer.takes(&change)) {
             layer
                 .changes
-                .retain(|made| !made.key.starts_with(&change.key));
+                .retain(|made| !made.key.is_within(&change.key));
             layer.changes.push(change);
             return Self {
                 changes: self.changes.clone(),
@@ -147,7 +147,7 @@ impl SettingOverrides {
         let mut changes = self.changes.clone();
         // A change of a table replaces the changes made inside it.
         changes.retain(|made| {
-            made.change.key == change.key || !made.change.key.starts_with(&change.key)
+            made.change.key == change.key || !made.change.key.is_within(&change.key)
         });
         let file_said = match changes
             .iter()
@@ -233,7 +233,7 @@ impl SettingOverrides {
     pub(crate) fn keys(&self) -> Vec<ConfigPath> {
         self.changes
             .iter()
-            .filter_map(|made| ConfigPath::from_parts(made.change.key.clone()))
+            .map(|made| made.change.key.clone())
             .collect()
     }
 
@@ -299,7 +299,7 @@ impl SettingOverrides {
         let settings: Vec<_> = self
             .changes
             .iter()
-            .map(|made| (made.change.key.as_slice(), made.change.value.as_deref()))
+            .map(|made| (&made.change.key, made.change.value.as_deref()))
             .collect();
         source.write_settings(&settings)?;
         self.changes.clear();
@@ -407,7 +407,7 @@ mod tests {
         assert_ne!(soft, carrying);
         // The window takes the choice out, the default being what it is.
         for back in [&["style_options", "shading"][..], &["style_options"]] {
-            let unset = SettingChange::unset(back.iter().map(|&part| part.to_owned()).collect());
+            let unset = SettingChange::unset(path(&back.join(".")));
             assert_eq!(
                 soft.with(unset, &bare).without_changes_back(&bare, unsaid),
                 carrying,
@@ -502,10 +502,7 @@ mod tests {
         // A key the file leaves out is back when it is unset.
         let bare = file("");
         let set = SettingOverrides::default().with(change("focus.model sloppy"), &bare);
-        let unset = set.with(
-            SettingChange::unset(vec!["focus".to_owned(), "model".to_owned()]),
-            &bare,
-        );
+        let unset = set.with(SettingChange::unset(path("focus.model")), &bare);
         assert!(unset.is_empty(), "unset where the file has none");
         // Changing it to what the file says at once is no change either.
         assert!(
@@ -540,8 +537,8 @@ mod tests {
     fn changing_a_table_replaces_the_changes_inside_it() {
         let original = file("");
         let inside = |key: &str, value: &str| {
-            SettingChange::new(
-                &["style_options", key],
+            SettingChange::set(
+                path(&format!("style_options.{key}")),
                 &toml::Value::String(value.to_owned()),
             )
         };
@@ -551,19 +548,13 @@ mod tests {
         assert_eq!(changed.keys().len(), 2);
         // Putting the whole table back to the default, which the file has none
         // of, leaves nothing changed.
-        let reset = changed.with(
-            SettingChange::unset(vec!["style_options".to_owned()]),
-            &original,
-        );
+        let reset = changed.with(SettingChange::unset(path("style_options")), &original);
         assert!(reset.is_empty());
         // Where the file has the table, the table's removal is the change.
         let saved = file("[style_options]\npalette = \"red\"\n");
         let reset = SettingOverrides::default()
             .with(inside("palette", "blue"), &saved)
-            .with(
-                SettingChange::unset(vec!["style_options".to_owned()]),
-                &saved,
-            );
+            .with(SettingChange::unset(path("style_options")), &saved);
         assert_eq!(reset.keys(), [path("style_options")]);
     }
 

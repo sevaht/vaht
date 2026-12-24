@@ -36,7 +36,9 @@ pub enum LookChange {
 
 /// Returns the path of the setting `rest` within the look of `scope`.
 fn path(scope: &Scope, rest: &[&str]) -> ConfigPath {
-    ConfigPath::from_parts(scope.look_key(rest)).expect("a look's settings have keys")
+    scope
+        .look_key(rest)
+        .expect("a look's settings are named, and a style's options too")
 }
 
 /// Returns the edits that make `change` to the look of `scope`, which has
@@ -142,6 +144,7 @@ pub fn says_option(look: &Look, scope: &Scope, name: &str) -> bool {
     scope
         .look_key(&["style_options", name])
         .iter()
+        .flat_map(ConfigPath::parts)
         .try_fold(&look, |table, part| table.get(part))
         .is_some()
 }

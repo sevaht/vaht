@@ -75,11 +75,10 @@ impl StyleChoices {
 
     /// Returns the choice of `option` that setting it to `choice` makes.
     fn option_choice(&self, option: &ListedOption, choice: &str) -> MenuChoice {
-        Self::change(SettingChange::of_style_option(
-            &self.scope,
-            &option.name,
-            choice,
-        ))
+        Self::change(
+            SettingChange::of_style_option(&self.scope, &option.name, choice)
+                .expect("the options listed are named"),
+        )
     }
 
     /// Returns the choice that makes `change`.
@@ -98,12 +97,14 @@ impl StyleChoices {
         let has_own = self.scope.output.is_some();
         let change = if has_own {
             SettingChange::taking_away(&Scope::output(connector))
+                .expect("an output's choice is its own")
         } else {
             let scope = Scope {
                 output: Some(connector.to_owned()),
                 workspace: self.scope.workspace,
             };
             SettingChange::giving(&scope, &self.look, &self.kept_workspaces)
+                .expect("an output's choice is its own")
         };
         Self::own_item(format!("Only this output ({connector})"), change, has_own)
     }
@@ -115,13 +116,14 @@ impl StyleChoices {
     fn own_workspace_item(&self, number: WorkspaceNumber) -> MenuItem {
         let has_own = self.scope.workspace.is_some();
         let change = if has_own {
-            SettingChange::taking_away(&self.scope)
+            SettingChange::taking_away(&self.scope).expect("a workspace's choice is its own")
         } else {
             let scope = Scope {
                 output: self.scope.output.clone(),
                 workspace: Some(number),
             };
             SettingChange::giving(&scope, &self.look, &self.kept_workspaces)
+                .expect("a workspace's choice is its own")
         };
         Self::own_item(format!("Only this workspace ({number})"), change, has_own)
     }
@@ -226,7 +228,8 @@ impl StyleChoices {
         let mut plain: Vec<MenuItem> = Vec::new();
         // The groups in the order their first options come in.
         let mut grouped: Vec<(&str, Vec<MenuItem>)> = Vec::new();
-        for option in &self.options {
+        // An option with no name has no key to set it by.
+        for option in self.options.iter().filter(|option| !option.name.is_empty()) {
             // A checkbox is in its group's submenu, if it has a group, else
             // loose at the top.
             match (self.option_checkbox(option), &option.group) {

@@ -158,10 +158,10 @@ impl Compositor {
     /// which `save-settings` writes.
     pub(crate) fn remember_emulation_answer(&mut self, program: &str, is_allowed: bool) {
         let settings = &self.config.settings.xwayland.input_emulation;
-        let (list, name) = if is_allowed {
-            (&settings.allow, "allow")
+        let (list, key): (_, &'static [&'static str]) = if is_allowed {
+            (&settings.allow, &["xwayland", "input_emulation", "allow"])
         } else {
-            (&settings.deny, "deny")
+            (&settings.deny, &["xwayland", "input_emulation", "deny"])
         };
         if list.iter().any(|known| known == program) {
             return;
@@ -172,10 +172,7 @@ impl Compositor {
             .chain(std::iter::once(program))
             .map(|known| toml::Value::String(known.to_owned()))
             .collect();
-        self.change_setting(SettingChange::new(
-            &["xwayland", "input_emulation", name],
-            &toml::Value::Array(programs),
-        ));
+        self.change_setting(SettingChange::new(key, &toml::Value::Array(programs)));
     }
 
     /// Shows the question about the next program waiting to emulate input,

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use smithay::reexports::calloop::LoopHandle;
+use vaht_ipc::ConfigPath;
 
 use super::watch::ConfigWatch;
 use super::{Config, ConfigError, ProfileList};
@@ -64,7 +65,7 @@ impl ConfigSource {
     /// written.
     pub(crate) fn write_settings(
         &self,
-        settings: &[(&[String], Option<&str>)],
+        settings: &[(&ConfigPath, Option<&str>)],
     ) -> Result<(), ConfigError> {
         let (path, mut document) = self.read_document("settings.toml")?;
         let invalid = |error: &toml_edit::TomlError, text: &str| Self::invalid(&path, error, text);
@@ -162,12 +163,10 @@ impl ConfigSource {
         written.map_err(|error| ConfigError::Write { path, error })
     }
 
-    /// Takes `key`, its parts, out of `document`, if it is there: the setting
-    /// is back to its default.
-    fn remove_setting(document: &mut toml_edit::DocumentMut, key: &[String]) {
-        let Some((last, path)) = key.split_last() else {
-            return;
-        };
+    /// Takes `key` out of `document`, if it is there: the setting is back to
+    /// its default.
+    fn remove_setting(document: &mut toml_edit::DocumentMut, key: &ConfigPath) {
+        let (last, path) = key.split_last();
         let mut table: Option<&mut dyn toml_edit::TableLike> = Some(document.as_table_mut());
         for part in path {
             table = table.and_then(|table| table.get_mut(part)?.as_table_like_mut());
@@ -181,12 +180,10 @@ impl ConfigSource {
     /// on the way.
     fn write_setting(
         document: &mut toml_edit::DocumentMut,
-        key: &[String],
+        key: &ConfigPath,
         value: toml_edit::Value,
     ) {
-        let Some((last, path)) = key.split_last() else {
-            return;
-        };
+        let (last, path) = key.split_last();
         if path.is_empty() {
             let is_new = !document.contains_key(last);
             Self::insert_keeping_comment(document.as_table_mut(), last, value);
@@ -376,17 +373,13 @@ mod tests {
         std::fs::write(&path, "# Mine.\n[focus]\nmodel = \"click\" # how\n")
             .expect("a test's temporary directory takes files");
         let source = ConfigSource::new(directory.path().to_path_buf());
-        let key = |text: &str| text.split('.').map(str::to_owned).collect::<Vec<_>>();
+        let key = |text: &str| ConfigPath::parse(text).expect("the test's key is well-formed");
         let (style, model, delay, speed) = (
             key("style"),
             key("focus.model"),
             key("taskbar.auto_hide_delay_milliseconds"),
-            vec![
-                "input".to_owned(),
-                "device".to_owned(),
-                "My Mouse".to_owned(),
-                "accel_speed".to_owned(),
-            ],
+            ConfigPath::parse(r#"input.device."My Mouse".accel_speed"#)
+                .expect("the test's key is well-formed"),
         );
         source
             .write_settings(&[
@@ -417,7 +410,7 @@ mod tests {
         )
         .expect("a test's temporary directory takes files");
         let source = ConfigSource::new(directory.path().to_path_buf());
-        let key = |text: &str| text.split('.').map(str::to_owned).collect::<Vec<_>>();
+        let key = |text: &str| ConfigPath::parse(text).expect("the test's key is well-formed");
         let (model, passes, missing) =
             (key("focus.model"), key("blur.passes"), key("taskbar.rows"));
         source

@@ -8,6 +8,7 @@
 //! keys are [`interface::KEYS`], shared with the Output settings window, from which
 //! "Reset All to Defaults" puts each back.
 
+use vaht_ipc::ConfigPath;
 use vaht_ipc::interface::{self, InterfaceKey as Key};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
@@ -300,7 +301,7 @@ impl<'settings> InterfaceList<'settings> {
             .iter()
             .map(|key| {
                 Command::Run(Action::UnsetSetting(SettingChange::unset(
-                    key.iter().map(|&part| part.to_owned()).collect(),
+                    ConfigPath::of_static(key),
                 )))
             })
             .collect();

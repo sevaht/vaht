@@ -319,7 +319,11 @@ impl Reading<'_> {
         let problems = &mut self.problems;
         let read = |scope: &Scope, choice: &LookChoice| {
             let name = Looks::style_name(choice);
-            let key = |setting: &str| scope.look_key(&[setting]).join(".");
+            let key = |setting: &str| {
+                scope
+                    .look_key(&[setting])
+                    .map_or_else(|| setting.to_owned(), |key| key.to_string())
+            };
             // No style chosen is the default style, which is a file like any
             // other and only falls back to the copy built in.
             let style =

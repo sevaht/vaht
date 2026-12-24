@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 use vaht_ipc::interface::{self, InterfaceKey};
-use vaht_ipc::{ConfigEdit, ConfigPath, Scope, WorkspaceNumber};
+use vaht_ipc::{ConfigEdit, Scope, WorkspaceNumber};
 use vaht_settings_model::Setting;
 use vaht_settings_model::outputs::interface_changes;
 
@@ -101,7 +101,7 @@ impl<L: Link> Outputs<L> {
 
     /// Returns `setting` as `scope` has it: at the key scoped to it.
     pub(crate) fn scoped_setting(scope: &Scope, setting: &Setting) -> Option<Setting> {
-        let path = ConfigPath::from_parts(scope.interface_key(setting.path.parts()))?;
+        let path = scope.interface_key(setting.path.parts())?;
         Some(Setting {
             path,
             ..setting.clone()

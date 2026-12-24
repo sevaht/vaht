@@ -27,7 +27,9 @@ pub enum Change {
 
 /// Returns the path of the setting `rest` within the wallpaper of `scope`.
 fn path(scope: &Scope, rest: &[&str]) -> ConfigPath {
-    ConfigPath::from_parts(scope.wallpaper_key(rest)).expect("a wallpaper's settings have keys")
+    scope
+        .wallpaper_key(rest)
+        .expect("a wallpaper's key begins with the wallpapers' table")
 }
 
 /// Returns the value a setting is written as: the wallpaper's part, as JSON.

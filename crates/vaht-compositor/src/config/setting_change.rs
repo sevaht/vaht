@@ -72,8 +72,8 @@ impl<'config> Unsaid<'config> {
 /// One setting changed: its key and value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SettingChange {
-    /// The key's parts: `["focus", "model"]` for `focus.model`.
-    pub(super) key: Vec<String>,
+    /// Where the setting is: `focus.model`.
+    pub(super) key: ConfigPath,
     /// The value, written as TOML.
     ///
     /// It is none for a key put back to its default (taken out of the file
@@ -112,17 +112,17 @@ impl SettingChange {
     /// Returns whether the change is of how outputs look: the style, its
     /// options, or an output's own.
     pub(crate) fn is_of_look(&self) -> bool {
-        Look::is_key(&self.key)
+        self.key.is_of_look()
     }
 
     /// Returns whether the change is of the wallpapers.
     pub(crate) fn is_of_wallpaper(&self) -> bool {
-        Wallpapers::is_key(&self.key)
+        self.key.is_of_wallpaper()
     }
 
     /// Returns whether the change is of an interface setting.
     pub(crate) fn is_of_interface(&self) -> bool {
-        vaht_ipc::interface::is_interface(&self.key)
+        self.key.is_of_interface()
     }
 
     /// Returns the changes that make the settings say `interface` and nothing
@@ -138,11 +138,11 @@ impl SettingChange {
             .iter()
             .chain(std::iter::once(&SCOPED))
             .map(|&key| {
-                let parts = key.iter().map(|&part| part.to_owned()).collect();
                 let said = key.iter().try_fold(&settings, |node, part| node.get(part));
+                let key = ConfigPath::of_static(key);
                 match said.and_then(|value| toml::Value::try_from(value).ok()) {
-                    Some(value) => Self::set(parts, &value),
-                    None => Self::unset(parts),
+                    Some(value) => Self::set(key, &value),
+                    None => Self::unset(key),
                 }
             })
             .collect()
@@ -152,14 +152,14 @@ impl SettingChange {
     /// nothing else of the wallpapers.
     pub(crate) fn of_whole_wallpaper(wallpapers: &Wallpapers) -> Self {
         let value = toml::Value::try_from(wallpapers).expect("wallpapers are tables of strings");
-        Self::set(vec![Wallpapers::KEY.to_owned()], &value)
+        Self::new(&[Wallpapers::KEY], &value)
     }
 
     /// Returns the changes that make the settings say `look` and nothing
     /// else of how outputs look.
     pub(crate) fn of_whole_look(look: &Look) -> [Self; 5] {
-        let change = |key: &str, value: Option<toml::Value>| {
-            let key = vec![key.to_owned()];
+        let change = |key: &'static [&'static str], value: Option<toml::Value>| {
+            let key = ConfigPath::of_static(key);
             match value {
                 Some(value) => Self::set(key, &value),
                 None => Self::unset(key),
@@ -169,37 +169,40 @@ impl SettingChange {
             Some(value.expect("a look is tables of strings"))
         };
         [
-            change("style", look.style.clone().map(toml::Value::String)),
+            change(&["style"], look.style.clone().map(toml::Value::String)),
             change(
-                "style_options",
+                &["style_options"],
                 table(toml::Value::try_from(&look.style_options)),
             ),
             change(
-                "dialog_colors",
+                &["dialog_colors"],
                 look.dialog_colors
                     .as_ref()
                     .and_then(|colors| table(toml::Value::try_from(colors))),
             ),
             change(
-                "workspace_styles",
+                &["workspace_styles"],
                 table(toml::Value::try_from(&look.workspace_styles)),
             ),
-            change("outputs", table(toml::Value::try_from(&look.outputs))),
+            change(&["outputs"], table(toml::Value::try_from(&look.outputs))),
         ]
     }
 
     /// Returns whether the change is of `key`, its parts.
     pub(crate) fn is_of(&self, key: &[&str]) -> bool {
-        self.key.iter().eq(key.iter())
+        self.key.parts().iter().eq(key.iter())
     }
 
     /// Returns the change giving `scope` a choice of its own, at first
     /// `look`. An output's choices for workspaces, `kept`, stay in its table.
+    ///
+    /// None for every output, whose choice is not one of its own: its
+    /// settings stand at the top of the file.
     pub(crate) fn giving(
         scope: &Scope,
         look: &LookChoice,
         kept: &BTreeMap<WorkspaceNumber, LookChoice>,
-    ) -> Self {
+    ) -> Option<Self> {
         let own = OutputLook {
             style: Some(Looks::style_name(look).to_owned()),
             style_options: look.style_options.clone(),
@@ -212,52 +215,54 @@ impl SettingChange {
             },
         };
         let value = toml::Value::try_from(own).expect("a look is tables of strings");
-        Self::set(scope.look_key(&[]), &value)
+        Some(Self::set(scope.look_key(&[])?, &value))
     }
 
-    /// Returns the change taking `scope`'s own choice away.
-    pub(crate) fn taking_away(scope: &Scope) -> Self {
-        Self::unset(scope.look_key(&[]))
+    /// Returns the change taking `scope`'s own choice away; none for every
+    /// output, whose choice is always there.
+    pub(crate) fn taking_away(scope: &Scope) -> Option<Self> {
+        Some(Self::unset(scope.look_key(&[])?))
     }
 
     /// Returns the change of `scope`'s style to `name`.
     pub(crate) fn of_style(scope: &Scope, name: &str) -> Self {
-        Self::set(
-            scope.look_key(&["style"]),
-            &toml::Value::String(name.to_owned()),
-        )
+        let key = scope
+            .look_key(&["style"])
+            .expect("`style` names a setting within any scope's choice");
+        Self::set(key, &toml::Value::String(name.to_owned()))
     }
 
     /// Returns the change of `scope`'s choice of the style's option `option`
-    /// to `choice`.
-    pub(crate) fn of_style_option(scope: &Scope, option: &str, choice: &str) -> Self {
-        Self::set(
-            scope.look_key(&["style_options", option]),
-            &toml::Value::String(choice.to_owned()),
-        )
+    /// to `choice`; none for an option with no name, which no key can say.
+    pub(crate) fn of_style_option(scope: &Scope, option: &str, choice: &str) -> Option<Self> {
+        let key = scope.look_key(&["style_options", option])?;
+        Some(Self::set(key, &toml::Value::String(choice.to_owned())))
     }
 
     /// Returns the change putting every option of `scope` back to its default.
     pub(crate) fn resetting_options(scope: &Scope) -> Self {
-        Self::unset(scope.look_key(&["style_options"]))
+        let key = scope
+            .look_key(&["style_options"])
+            .expect("`style_options` names a setting within any scope's choice");
+        Self::unset(key)
     }
 
-    /// Returns the change of `key`, its parts, to `value`.
-    pub(crate) fn new(key: &[&str], value: &toml::Value) -> Self {
-        Self::set(key.iter().map(|&part| part.to_owned()).collect(), value)
+    /// Returns the change of `key`, a key written in vaht's code, to `value`.
+    pub(crate) fn new(key: &'static [&'static str], value: &toml::Value) -> Self {
+        Self::set(ConfigPath::of_static(key), value)
     }
 
-    /// Returns the change of `key`, its parts, to `value`.
-    pub(crate) fn set(key: Vec<String>, value: &toml::Value) -> Self {
+    /// Returns the change of `key` to `value`.
+    pub(crate) fn set(key: ConfigPath, value: &toml::Value) -> Self {
         Self {
             key,
             value: Some(value.to_string()),
         }
     }
 
-    /// Returns the change putting `key`, its parts, back to its default:
-    /// the setting is left out of the file.
-    pub(crate) const fn unset(key: Vec<String>) -> Self {
+    /// Returns the change putting `key` back to its default: the setting is
+    /// left out of the file.
+    pub(crate) const fn unset(key: ConfigPath) -> Self {
         Self { key, value: None }
     }
 
@@ -272,9 +277,9 @@ impl SettingChange {
             ConfigEdit::Set { path, value } => {
                 let converted = schema::toml_from_json(value)
                     .map_err(|message| format!("`{path}`: {message}"))?;
-                Ok(Self::set(path.parts().to_vec(), &converted))
+                Ok(Self::set(path.clone(), &converted))
             }
-            ConfigEdit::Unset { path } => Ok(Self::unset(path.parts().to_vec())),
+            ConfigEdit::Unset { path } => Ok(Self::unset(path.clone())),
         }
     }
 
@@ -291,18 +296,17 @@ impl SettingChange {
         Ok(Self::unset(key))
     }
 
-    /// Reads the key `arguments` begins with, as its parts, and returns it
-    /// with the rest, the value.
-    fn split_key(arguments: &str) -> Result<(Vec<String>, &str), String> {
-        let (path, rest) = ConfigPath::parse_leading(arguments).map_err(|error| {
+    /// Reads the key `arguments` begins with, and returns it with the rest,
+    /// the value.
+    fn split_key(arguments: &str) -> Result<(ConfigPath, &str), String> {
+        ConfigPath::parse_leading(arguments).map_err(|error| {
             format!("`set-setting` needs a key, such as focus.model, then its value: {error}")
-        })?;
-        Ok((path.parts().to_vec(), rest))
+        })
     }
 
     /// Returns the key as written: `focus.model`.
     pub(super) fn key(&self) -> String {
-        ConfigPath::from_parts(self.key.clone()).map_or_else(String::new, |path| path.to_string())
+        self.key.to_string()
     }
 
     /// Returns the value, if the change gives one.
@@ -326,7 +330,7 @@ impl SettingChange {
         match self.read_from(table) {
             Some(said) => {
                 value.as_ref() == Some(said)
-                    || (value.is_none() && unsaid.is_style_default(&self.key, table, said))
+                    || (value.is_none() && unsaid.is_style_default(self.key.parts(), table, said))
             }
             None => value.is_none() || value.as_ref() == self.read_from(unsaid.built_in),
         }
@@ -337,7 +341,7 @@ impl SettingChange {
         &self,
         table: &'table toml::Table,
     ) -> Option<&'table toml::Value> {
-        let (last, path) = self.key.split_last()?;
+        let (last, path) = self.key.split_last();
         let mut table = table;
         for part in path {
             table = table.get(part)?.as_table()?;
@@ -354,9 +358,7 @@ impl SettingChange {
     ///
     /// Returns what is wrong if a part of the key is not a table there.
     pub(super) fn apply_to(&self, table: &mut toml::Table) -> Result<(), String> {
-        let Some((last, path)) = self.key.split_last() else {
-            return Err("a setting needs a key".to_owned());
-        };
+        let (last, path) = self.key.split_last();
         let Some(value) = self.value() else {
             // Nothing to take out where a table on the way is missing.
             let mut table = Some(table);

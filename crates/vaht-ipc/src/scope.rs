@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Wallpapers, WorkspaceNumber};
+use crate::{ConfigPath, Wallpapers, WorkspaceNumber};
 
 /// Where a choice applies: every output or one, on every workspace or one.
 /// The default is every output on every workspace.
@@ -40,32 +40,38 @@ impl Scope {
     }
 
     /// Returns the key of the setting `rest` within a style's choice
-    /// (`["style"]`), as its parts.
+    /// (`["style"]`).
     ///
-    /// With none, it is the key of the whole choice.
+    /// With none, it is the key of the scope's own choice, the table it is
+    /// in. Every output's choice has none: its settings stand at the top of
+    /// the file, among the others, so it is none then; and none if a part
+    /// is empty.
     #[must_use]
-    pub fn look_key(&self, rest: &[&str]) -> Vec<String> {
-        self.key(&[], "workspace_styles", rest)
+    pub fn look_key(&self, rest: &[&str]) -> Option<ConfigPath> {
+        ConfigPath::from_parts(self.key(&[], "workspace_styles", rest))
     }
 
     /// Returns the key of the setting `rest` within a wallpaper's choice, as
     /// [`Self::look_key`] does a style's.
     #[must_use]
-    pub fn wallpaper_key(&self, rest: &[&str]) -> Vec<String> {
-        self.key(&[Wallpapers::KEY], "workspaces", rest)
+    pub fn wallpaper_key(&self, rest: &[&str]) -> Option<ConfigPath> {
+        ConfigPath::from_parts(self.key(&[Wallpapers::KEY], "workspaces", rest))
     }
 
     /// Returns the key of the interface setting `rest` for the scope.
     ///
     /// As it is for every output on every workspace (`taskbar.edge`), else
-    /// within the `interface` table (`interface.outputs.DP-2.taskbar.edge`).
+    /// within the `interface` table (`interface.outputs.DP-2.taskbar.edge`);
+    /// none for no setting, as [`Self::look_key`] has it.
     #[must_use]
-    pub fn interface_key<Part: AsRef<str>>(&self, rest: &[Part]) -> Vec<String> {
+    pub fn interface_key<Part: AsRef<str>>(&self, rest: &[Part]) -> Option<ConfigPath> {
         let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
-        if self.is_everywhere() {
-            return rest.iter().map(|part| (*part).to_owned()).collect();
-        }
-        self.key(&["interface"], "workspaces", &rest)
+        let parts = if self.is_everywhere() {
+            rest.iter().map(|part| (*part).to_owned()).collect()
+        } else {
+            self.key(&["interface"], "workspaces", &rest)
+        };
+        ConfigPath::from_parts(parts)
     }
 
     /// Returns the parts that lead to the scope's own table of interface
@@ -329,7 +335,22 @@ mod tests {
                 WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
             }),
         };
-        assert_eq!(scope.wallpaper_key(&["image"]).join("."), wallpaper);
-        assert_eq!(scope.look_key(&["image"]).join("."), look);
+        let written = |key: Option<ConfigPath>| key.map(|key| key.to_string());
+        assert_eq!(
+            written(scope.wallpaper_key(&["image"])).as_deref(),
+            Some(wallpaper)
+        );
+        assert_eq!(written(scope.look_key(&["image"])).as_deref(), Some(look));
+    }
+
+    #[test]
+    fn every_outputs_choice_has_no_table_of_its_own() {
+        assert_eq!(Scope::default().look_key(&[]), None);
+        assert_eq!(
+            Scope::output("DP-2")
+                .look_key(&[])
+                .map(|key| key.to_string()),
+            Some("outputs.DP-2".to_owned())
+        );
     }
 }

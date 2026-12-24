@@ -608,14 +608,16 @@ mod tests {
             !all.has_own_on("HDMI-1", two),
             "workspace 2's is every output's"
         );
+        let key = |scope: &Scope| {
+            scope
+                .interface_key(&["taskbar", "edge"])
+                .map(|key| key.to_string())
+        };
         assert_eq!(
-            Scope::output("DP-2").interface_key(&["taskbar", "edge"]),
-            ["interface", "outputs", "DP-2", "taskbar", "edge"]
+            key(&Scope::output("DP-2")).as_deref(),
+            Some("interface.outputs.DP-2.taskbar.edge")
         );
-        assert_eq!(
-            Scope::default().interface_key(&["taskbar", "edge"]),
-            ["taskbar", "edge"]
-        );
+        assert_eq!(key(&Scope::default()).as_deref(), Some("taskbar.edge"));
     }
 
     #[test]

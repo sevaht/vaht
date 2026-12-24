@@ -45,10 +45,40 @@ impl ConfigPath {
         is_path.then_some(Self(parts))
     }
 
+    /// Returns the path through `parts`, written in vaht's own code.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are no parts, or one is empty: a key vaht's code
+    /// names is a path, which its tests keep so.
+    #[must_use]
+    pub fn of_static(parts: &'static [&'static str]) -> Self {
+        Self::from_parts(parts.iter().map(|&part| part.to_owned()).collect())
+            .expect("a key written in vaht's code has parts, none empty")
+    }
+
     /// Returns the keys to follow, from the top of the file.
     #[must_use]
     pub fn parts(&self) -> &[String] {
         &self.0
+    }
+
+    /// Returns the last key, and the tables that lead to it.
+    ///
+    /// # Panics
+    ///
+    /// Never: a path has at least one part.
+    #[must_use]
+    pub fn split_last(&self) -> (&String, &[String]) {
+        self.0
+            .split_last()
+            .expect("a path has at least one part, as from_parts makes sure")
+    }
+
+    /// Returns whether it is `other`, or a setting inside it.
+    #[must_use]
+    pub fn is_within(&self, other: &Self) -> bool {
+        self.0.starts_with(&other.0)
     }
 
     /// Reads the path `text` begins with, and returns it with what follows
