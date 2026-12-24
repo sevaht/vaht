@@ -656,7 +656,8 @@ mod tests {
 
     #[test]
     fn a_custom_menu_must_be_one_menus_toml_has() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(
             directory.path().join("bindings.toml"),
             "[keys]\nF1 = \"custom-menu games\"\n",
@@ -678,7 +679,8 @@ mod tests {
 
     #[test]
     fn click_button_must_name_a_button_settings_toml_describes() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let bindings = |button: &str| {
             std::fs::write(
                 directory.path().join("bindings.toml"),
@@ -703,7 +705,8 @@ mod tests {
 
     #[test]
     fn a_button_cannot_click_a_button() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(
             directory.path().join("settings.toml"),
             "[taskbar.buttons.root-menu]\nlabel = \"x\"\n\
@@ -731,7 +734,8 @@ mod tests {
         "[taskbar.buttons.menu]: `custom-menu games` names no menu in menus.toml"
     )]
     fn a_taskbar_button_that_cannot_work_is_reported(#[case] taskbar: &str, #[case] wrong: &str) {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(
             directory.path().join("settings.toml"),
             format!("[taskbar]\n{taskbar}"),

@@ -17,7 +17,7 @@ use crate::common::{EXECUTABLE, message, request};
 /// Runs `vaht --json` with `arguments` and returns the reply.
 fn ask(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {
     let output = message(vaht, &[&["--json"], arguments].concat());
-    serde_json::from_slice(&output.stdout).expect("one JSON reply")
+    serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply")
 }
 
 /// Returns the windows vaht lists.
@@ -68,7 +68,8 @@ fn a_command_changes_the_workspace_shown() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let output = message(&vaht, &["run", "workspace", "2"]);
     assert!(output.status.success(), "{output:?}");
-    let listed = String::from_utf8(message(&vaht, &["workspaces"]).stdout).expect("UTF-8");
+    let listed = String::from_utf8(message(&vaht, &["workspaces"]).stdout)
+        .expect("the output is UTF-8 text");
     assert!(listed.contains("* 2\tWorkspace 2"), "{listed}");
 }
 
@@ -120,7 +121,8 @@ fn an_invalid_log_filter_is_refused_and_the_filter_kept() {
 
 #[test]
 fn programs_vaht_starts_are_told_where_its_socket_is() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("socket");
     let script = format!(
         "#!/bin/sh\nprintf %s \"$VAHT_SOCKET\" > '{}'\n",
@@ -141,7 +143,9 @@ fn the_running_vaht_tells_what_it_knows_of_itself() {
         backend,
         is_lid_closed,
         ..
-    } = client.request(&Request::Diagnostics {}).expect("a reply")
+    } = client
+        .request(&Request::Diagnostics {})
+        .expect("a started test vaht answers requests")
     else {
         panic!("not diagnostics");
     };
@@ -156,14 +160,18 @@ fn the_running_vaht_tells_what_it_knows_of_itself() {
 #[test]
 fn a_screenshot_of_the_output_is_saved_as_a_png_of_its_size() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
-    let directory = tempfile::tempdir().expect("a temporary directory");
+    let directory =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let saved = message(
         &vaht,
         &[
             "run",
             "screenshot",
             "output",
-            directory.path().to_str().expect("a UTF-8 path"),
+            directory
+                .path()
+                .to_str()
+                .expect("the test's paths are UTF-8"),
         ],
     );
     assert!(saved.status.success(), "{saved:?}");
@@ -465,7 +473,7 @@ fn a_pick_prints_the_item_chosen_from_vahts_menu() {
     client.release_key(vaht_test_support::keys::ENTER);
     let output = pick.wait_with_output().expect("vaht pick ends");
     assert!(output.status.success(), "{output:?}");
-    let chosen = String::from_utf8(output.stdout).expect("UTF-8");
+    let chosen = String::from_utf8(output.stdout).expect("the output is UTF-8 text");
     assert!(
         items.contains(&chosen.trim_end()),
         "one of the items: {chosen:?}"
@@ -677,7 +685,8 @@ fn a_table_changed_and_changed_back_as_the_outputs_window_does_is_no_change() {
             &Request::ConfigEdit {
                 file: ConfigFile::Settings,
                 edits: vec![ConfigEdit::Set {
-                    path: ConfigPath::parse("windows.frame.titlebar_buttons").expect("a key"),
+                    path: ConfigPath::parse("windows.frame.titlebar_buttons")
+                        .expect("the test's key is well-formed"),
                     value: value.clone(),
                 }],
             },
@@ -714,7 +723,7 @@ fn what_msg_config_get_prints_is_a_line_per_setting() {
     );
     let output = message(&vaht, &["config", "get"]);
     assert!(output.status.success(), "{output:?}");
-    let text = String::from_utf8(output.stdout).expect("UTF-8");
+    let text = String::from_utf8(output.stdout).expect("the output is UTF-8 text");
     assert!(text.contains("  blur.passes = 5\n"), "{text}");
     assert!(
         text.contains("  logging.delete_after_days = unset\n"),

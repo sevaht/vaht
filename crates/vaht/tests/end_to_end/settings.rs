@@ -106,7 +106,8 @@ fn the_titlebar_has_the_buttons_settings_name() {
 
 #[test]
 fn the_autostart_script_runs_once_vaht_starts() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("started");
     let script = format!("#!/bin/sh\necho started > '{}'\n", marker.display());
     let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("autostart", &script)]);
@@ -126,7 +127,8 @@ impl FakePrograms {
     /// Makes programs named `names`.
     fn new(names: &[&str]) -> Self {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let bin = directory.path().join("bin");
         std::fs::create_dir(&bin).expect("a test's temporary directory takes directories");
         // The shell vaht's own scripts start programs with, and nothing else
@@ -223,7 +225,8 @@ fn vaht_without_mako_still_starts_and_says_so() {
 
 #[test]
 fn a_program_vaht_starts_is_in_the_home_directory_wherever_vaht_was_started() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let home = files
         .path()
         .canonicalize()
@@ -236,7 +239,7 @@ fn a_program_vaht_starts_is_in_the_home_directory_wherever_vaht_was_started() {
         "#!/bin/sh\n{{ pwd -P; tr '\\0' '\\n' </proc/$PPID/environ | grep '^PWD='; }} >'{}'\n",
         marker.display()
     );
-    let home_text = home.to_str().expect("a UTF-8 path");
+    let home_text = home.to_str().expect("the test's paths are UTF-8");
     // The tests run in their crate's directory, not in this home.
     let _vaht = HeadlessVaht::start_with_environment(
         Path::new(EXECUTABLE),
@@ -250,7 +253,8 @@ fn a_program_vaht_starts_is_in_the_home_directory_wherever_vaht_was_started() {
 
 #[test]
 fn an_autostart_script_that_is_not_executable_is_left_alone_with_a_warning() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("started");
     // Without a `#!` line the harness leaves the file as plain data.
     let script = format!("touch '{}'\n", marker.display());

@@ -80,7 +80,7 @@ mod tests {
 
     /// Returns the path written as `text`.
     fn path(text: &str) -> ConfigPath {
-        ConfigPath::parse(text).expect("a path")
+        ConfigPath::parse(text).expect("the test's key is well-formed")
     }
 
     #[test]

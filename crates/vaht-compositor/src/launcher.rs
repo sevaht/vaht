@@ -685,7 +685,8 @@ mod tests {
 
     #[test]
     fn a_window_is_run_by_its_own_name_when_installed_and_by_vaht_gui_otherwise() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let vaht = directory.path().join("vaht");
         assert_eq!(
             Launcher::window_executable(&vaht, "vaht-outputs"),

@@ -214,7 +214,8 @@ mod tests {
 
     #[test]
     fn the_history_is_saved_privately_and_read_back() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("state/vaht/run_history");
         let mut history = History::default();
         history.add("make -j8");
@@ -228,7 +229,7 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o600);
-        let leftovers = fs::read_dir(path.parent().expect("a directory"))
+        let leftovers = fs::read_dir(path.parent().expect("a file's path has a directory"))
             .expect("the directory was made before it is read")
             .count();
         assert_eq!(leftovers, 1, "no temporary file stays");

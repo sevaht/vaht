@@ -1011,7 +1011,7 @@ mod tests {
         let layers = StyleLayers::from_toml(
             "[window.border]\ncorner_radius = 8\ncorners = [\"top-left\", \"top-right\"]\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let style = crate::Style::resolve(&layers);
         assert_eq!(
             style.metrics().frame_corners,
@@ -1030,7 +1030,7 @@ mod tests {
              [taskbar.window-list.entry.focused]\n\
              texture = { solid = \"grey55\", bevel = \"raised\" }\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         assert_eq!(layers.default.text_color, Some(Color::rgb(255, 0, 0)));
         assert_eq!(
             layers.by_state[&WidgetState::Unfocused].text_color,
@@ -1114,7 +1114,8 @@ mod tests {
 
     #[test]
     fn an_image_texture_is_an_image_read_from_beside_the_style() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(directory.path().join("dot.xpm"), DOT)
             .expect("a test's temporary directory takes files");
         let layers = StyleLayers::from_toml_in(
@@ -1159,7 +1160,8 @@ mod tests {
 
     #[test]
     fn an_image_cannot_leave_the_styles_directory_or_be_missing() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         for (name, expected) in [
             ("../escape.xpm", "inside the style's directory"),
             ("/etc/passwd", "inside the style's directory"),

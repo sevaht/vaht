@@ -1004,7 +1004,8 @@ mod tests {
         #[case] status: Status,
         #[case] words: &str,
     ) {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         for program in installed {
             let path = directory.path().join(program);
             std::fs::write(&path, "#!/bin/sh\n").expect("a file to find");
@@ -1025,7 +1026,8 @@ mod tests {
 
     #[test]
     fn each_program_says_how_it_was_found_and_a_missing_one_says_how_to_name_it() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let kitty = directory.path().join("kitty");
         std::fs::write(&kitty, "#!/bin/sh\n").expect("a file to find");
         std::fs::set_permissions(&kitty, std::os::unix::fs::PermissionsExt::from_mode(0o755))

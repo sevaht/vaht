@@ -74,7 +74,7 @@ mod tests {
 
     /// A cell from its edges in thousandths.
     fn cell(x: u16, y: u16, width: u16, height: u16) -> TileCell {
-        TileCell::new(x, y, width, height).expect("a valid cell")
+        TileCell::new(x, y, width, height).expect("the test's cell is within the grid")
     }
 
     #[test]

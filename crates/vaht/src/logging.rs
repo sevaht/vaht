@@ -661,7 +661,8 @@ mod tests {
         use smithay::backend::renderer::pixman::PixmanRenderer;
         use smithay::utils::Transform;
 
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("log");
         let file = File::create(&path).expect("a test's temporary directory takes files");
         let subscriber = tracing_subscriber::registry()
@@ -736,7 +737,8 @@ mod tests {
 
     #[test]
     fn each_start_begins_a_new_file_and_keeps_the_previous_one() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         for session in ["first", "second"] {
             let (mut file, _) =
                 RotatingFile::open_in(directory.path(), defaults()).expect("the log file opens");
@@ -750,7 +752,8 @@ mod tests {
 
     #[test]
     fn an_empty_previous_file_is_reused_rather_than_rotated() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         drop(
             RotatingFile::open_in(directory.path(), defaults())
                 .expect("a test's temporary directory takes files"),
@@ -764,7 +767,8 @@ mod tests {
 
     #[test]
     fn rotation_keeps_at_most_file_count_files() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut file, _) = RotatingFile::open_in(directory.path(), LogRotation::new(16, 3))
             .expect("a test's temporary directory takes files");
         for line_number in 0..20 {
@@ -779,7 +783,8 @@ mod tests {
 
     #[test]
     fn the_newest_older_file_is_dot_one_and_lines_are_never_split() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut file, _) = RotatingFile::open_in(directory.path(), LogRotation::new(10, 3))
             .expect("a test's temporary directory takes files");
         for line in ["first line\n", "second line\n", "third line\n"] {
@@ -797,7 +802,8 @@ mod tests {
 
     #[test]
     fn with_one_file_kept_the_file_starts_over() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut file, _) = RotatingFile::open_in(directory.path(), LogRotation::new(10, 1))
             .expect("a test's temporary directory takes files");
         for line in ["first line\n", "second line\n"] {
@@ -812,7 +818,8 @@ mod tests {
 
     #[test]
     fn a_count_lowered_while_running_clears_the_older_files_at_the_next_rotation() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let limits = LogRotation::new(10, 4);
         let (mut file, _) = RotatingFile::open_in(directory.path(), limits.clone())
             .expect("a test's temporary directory takes files");
@@ -831,7 +838,8 @@ mod tests {
 
     #[test]
     fn older_files_not_written_for_too_long_are_deleted_but_never_the_current_one() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let written = |name: &str, days_ago: u64| {
             let file = File::create(directory.path().join(name))
                 .expect("a test's temporary directory takes files");
@@ -854,7 +862,8 @@ mod tests {
 
     #[test]
     fn without_an_age_older_files_are_kept() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let file = File::create(directory.path().join("vaht.log.1"))
             .expect("a test's temporary directory takes files");
         file.set_modified(SystemTime::UNIX_EPOCH)
@@ -870,7 +879,8 @@ mod tests {
     fn log_files_are_private_to_the_user() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let log_directory = directory.path().join("logs");
         let (_, path) = RotatingFile::open_in(&log_directory, defaults())
             .expect("a test's temporary directory takes files");

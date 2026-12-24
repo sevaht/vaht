@@ -23,8 +23,9 @@ const WARNING: &str = "Failed to unregister source from the polling system";
 )]
 fn a_source_that_disabled_itself_is_removed() {
     let (ran, lines) = capturing(|| {
-        let mut event_loop: EventLoop<()> = EventLoop::try_new().expect("an event loop");
-        let (mut writer, reader) = UnixStream::pair().expect("a socket pair");
+        let mut event_loop: EventLoop<()> =
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
+        let (mut writer, reader) = UnixStream::pair().expect("the system has descriptors to spare");
         let ran = Rc::new(Cell::new(false));
         let in_callback = Rc::clone(&ran);
         let token = event_loop

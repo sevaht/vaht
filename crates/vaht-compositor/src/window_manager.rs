@@ -1365,7 +1365,7 @@ mod tests {
         config.rules = toml::from_str(&format!(
             "[[rule]]\nmatch = {{ app_id = \"rude\" }}\nfocus_stealing = \"{policy}\"\n"
         ))
-        .expect("valid rules");
+        .expect("the test's TOML is well-formed");
         Desk::with_config(config)
     }
 
@@ -1881,7 +1881,7 @@ mod tests {
         config.rules = toml::from_str::<Rules>(
             "[[rule]]\nmatch = { app_id = \"vaht-run\" }\nposition = { anchor = \"top-left\" }\n",
         )
-        .expect("valid rules");
+        .expect("the test's TOML is well-formed");
         let mut desk = Desk::with_config(config);
         let run = desk.open_app("vaht-run", (400, 60));
         assert_eq!(desk.outer(run).loc, Point::from((0, 0)));
@@ -1894,7 +1894,7 @@ mod tests {
             "[[rule]]\nmatch = { app_id = \"steam\" }\nworkspace = 2\nsize = [800, 600]\n\
              position = { anchor = \"center\" }\n",
         )
-        .expect("valid rules");
+        .expect("the test's TOML is well-formed");
         let mut desk = Desk::with_config(config);
         let other = desk.open();
         let steam = desk.open_app("steam", (300, 200));
@@ -1916,7 +1916,7 @@ mod tests {
         let mut config = Config::built_in();
         config.rules =
             toml::from_str::<Rules>("[[rule]]\nmatch = { app_id = \"frosted\" }\nblur = false\n")
-                .expect("valid rules");
+                .expect("the test's TOML is well-formed");
         let mut desk = Desk::with_config(config);
         let plain = desk.open();
         let frosted = desk.open_app("frosted", (300, 200));
@@ -1939,7 +1939,7 @@ mod tests {
              frame = \"none\"\nshaded = true\nalpha = 128\nhidden_from_cycling = true\n\
              refuse_fullscreen = true\nhidden_from_window_list = true\n",
         )
-        .expect("valid rules");
+        .expect("the test's TOML is well-formed");
         let mut desk = Desk::with_config(config);
         let right = OutputArea {
             whole: Rectangle::new((1920, 0).into(), (1920, 1080).into()),

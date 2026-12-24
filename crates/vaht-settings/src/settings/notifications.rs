@@ -67,7 +67,8 @@ mod tests {
 
     #[test]
     fn each_daemons_button_installs_then_offers_to_remove() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let mut notifications = Notifications::new(vec![
             NotificationDaemon::Dunst(DunstAppearance::new(root.path(), [])),
             NotificationDaemon::Mako(MakoAppearance::new(root.path(), root.path())),
@@ -92,7 +93,8 @@ mod tests {
 
     #[test]
     fn the_buttons_are_shown_for_a_search_that_names_them() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let notifications = Notifications::new(vec![NotificationDaemon::Mako(
             MakoAppearance::new(root.path(), root.path()),
         )]);

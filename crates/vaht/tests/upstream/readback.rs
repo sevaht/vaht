@@ -74,6 +74,7 @@ fn draw(renderer: &mut GlesRenderer, target: &mut GlesTexture, shade: f32) {
             &[Rectangle::from_size(physical)],
         )
         .expect("the test's renderer can clear a frame");
+    // The frame's fence is not needed: the readback waits on its own.
     let _ = frame
         .finish()
         .expect("the test's renderer can finish a frame");
@@ -103,6 +104,7 @@ fn smithay_map(renderer: &mut GlesRenderer, target: &mut GlesTexture) -> Duratio
     };
     fence_after(renderer, target);
     let started = Instant::now();
+    // Only the time the mapping takes is measured, not what it holds.
     let _ = renderer
         .map_texture(&mapping)
         .expect("the test's renderer maps what it copied")

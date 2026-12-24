@@ -457,7 +457,8 @@ mod tests {
     impl World {
         /// A world with no clock yet, and no timedated.
         fn new() -> Self {
-            let event_loop: EventLoop<'static, Probe> = EventLoop::try_new().expect("a loop");
+            let event_loop: EventLoop<'static, Probe> =
+                EventLoop::try_new().expect("the system has an epoll descriptor to spare");
             let (executor, timedated) = calloop::futures::executor().expect("an executor");
             let executor = EventSource::insert(
                 &event_loop.handle(),
@@ -474,7 +475,8 @@ mod tests {
                 event_loop,
                 ledger: ResourceLedger::new(),
                 bus: PrivateBus::start(),
-                zone: tempfile::tempdir().expect("a temporary directory"),
+                zone: tempfile::tempdir()
+                    .expect("the system's temporary directory takes new directories"),
                 probe: Probe::default(),
                 timedated,
                 _executor: executor,

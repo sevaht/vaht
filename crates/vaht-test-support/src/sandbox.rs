@@ -44,13 +44,15 @@ impl Sandbox {
     /// Panics if vaht cannot be reached or offers no security contexts.
     #[must_use]
     pub fn create(socket: &Path, engine: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let listener =
             UnixListener::bind(directory.path().join(Self::SOCKET)).expect("a socket to listen on");
         let (close_read, close) =
             nix::unistd::pipe().expect("the operating system can make a pipe");
         let stream = UnixStream::connect(socket).expect("vaht's socket accepts");
-        let connection = Connection::from_socket(stream).expect("a Wayland connection");
+        let connection =
+            Connection::from_socket(stream).expect("a connected socket makes a Wayland connection");
         let (globals, mut queue) =
             registry_queue_init::<Registry>(&connection).expect("the registry is read");
         let manager: WpSecurityContextManagerV1 = globals
@@ -86,7 +88,8 @@ impl Sandbox {
     #[must_use]
     pub fn globals(socket: &Path) -> Vec<String> {
         let stream = UnixStream::connect(socket).expect("the socket accepts");
-        let connection = Connection::from_socket(stream).expect("a Wayland connection");
+        let connection =
+            Connection::from_socket(stream).expect("a connected socket makes a Wayland connection");
         let (globals, _queue) =
             registry_queue_init::<Registry>(&connection).expect("the registry is read");
         let mut names: Vec<String> = globals

@@ -422,7 +422,7 @@ mod tests {
 
     /// A red picture `width` by `height`.
     fn red(width: u32, height: u32) -> Pixmap {
-        let mut pixmap = Pixmap::new(width, height).expect("an area");
+        let mut pixmap = Pixmap::new(width, height).expect("the size is not empty");
         pixmap.fill(Color::rgb(255, 0, 0).to_skia());
         pixmap
     }
@@ -514,7 +514,8 @@ mod tests {
 
     #[test]
     fn an_svg_holding_a_picture_draws_it() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let png = directory.path().join("inner.png");
         red(8, 8)
             .save_png(&png)
@@ -541,7 +542,8 @@ mod tests {
 
     #[test]
     fn png_and_svg_files_load_at_the_size_asked() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let png = directory.path().join("app.png");
         red(64, 64)
             .save_png(&png)

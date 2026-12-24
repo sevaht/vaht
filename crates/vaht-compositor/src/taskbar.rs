@@ -1197,7 +1197,7 @@ mod tests {
     #[case::right(TaskbarAlign::Right, 960)]
     fn a_narrower_taskbar_sits_where_it_is_aligned(#[case] align: TaskbarAlign, #[case] left: i32) {
         let settings = TaskbarSettings {
-            width_percent: WidthPercent::new(50).expect("a width"),
+            width_percent: WidthPercent::new(50).expect("the test's width is within range"),
             align,
             ..TaskbarSettings::default()
         };
@@ -1220,7 +1220,7 @@ mod tests {
     #[test]
     fn touching_its_edge_shows_an_auto_hiding_taskbar() {
         let event_loop: calloop::EventLoop<'static, Compositor> =
-            calloop::EventLoop::try_new().expect("a loop");
+            calloop::EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let settings = TaskbarSettings {
             auto_hide: true,
@@ -1246,7 +1246,12 @@ mod tests {
     fn widths_outside_one_to_a_hundred_percent_are_refused() {
         assert!(WidthPercent::new(0).is_none());
         assert!(WidthPercent::new(101).is_none());
-        assert_eq!(WidthPercent::new(1).expect("a width").of(1920), 19);
+        assert_eq!(
+            WidthPercent::new(1)
+                .expect("the test's width is within range")
+                .of(1920),
+            19
+        );
     }
 
     #[test]
@@ -1387,10 +1392,12 @@ mod tests {
         let now = jiff::civil::date(2026, 11, 13)
             .at(9, 41, 42, 250_000_000)
             .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-            .expect("a valid time");
+            .expect("the test's time is well-formed");
         assert_eq!(
             Taskbar::next_clock_change(&now, shows_seconds),
-            expected.parse::<Timestamp>().expect("a timestamp")
+            expected
+                .parse::<Timestamp>()
+                .expect("the test's time is well-formed")
         );
     }
 }

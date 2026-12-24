@@ -114,7 +114,8 @@ mod tests {
 
     /// A home directory and the appearance in it.
     fn home() -> (tempfile::TempDir, MakoAppearance) {
-        let home = tempfile::tempdir().expect("a directory");
+        let home =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let appearance = MakoAppearance::new(home.path(), &home.path().join(".config"));
         (home, appearance)
     }

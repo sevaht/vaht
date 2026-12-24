@@ -191,8 +191,8 @@ mod tests {
     fn the_picker_is_centered_below_the_top_zone_and_finds_cells() {
         let layouts = vec![
             vec![
-                TileCell::new(0, 0, 500, 1000).expect("a cell"),
-                TileCell::new(500, 0, 500, 1000).expect("a cell"),
+                TileCell::new(0, 0, 500, 1000).expect("the test's cell is within the grid"),
+                TileCell::new(500, 0, 500, 1000).expect("the test's cell is within the grid"),
             ];
             8
         ];

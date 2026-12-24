@@ -538,7 +538,7 @@ mod tests {
             "[window.button]\ntexture = { solid = \"black\" }\n\
              [window.button.hovered]\ntexture = { solid = \"red\" }\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let style = Style::resolve(&layers);
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = painted_titlebar_in(&style, &mut typesetter);
@@ -591,7 +591,7 @@ mod tests {
         let layers = crate::style::StyleLayers::from_toml(
             "[window.titlebar]\npadding = [0, 6, 0, 0]\nspacing = 3\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let padded = painted_titlebar_in(&Style::resolve(&layers), &mut typesetter);
         assert_eq!(
             padded.hit_at(Point::new(199, 10)),
@@ -676,7 +676,7 @@ mod tests {
             "[state.focused]\ntexture = { solid = \"red\" }\n\
              [state.unfocused]\ntexture = { solid = \"blue\" }\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(Entries, Size::new(100, 10));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -712,7 +712,7 @@ mod tests {
         let layers = crate::style::StyleLayers::from_toml(
             "[default]\ntexture = { solid = \"black\" }\nglyph_color = \"red\"\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(Checked, Size::new(100, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -747,7 +747,7 @@ mod tests {
         let layers = crate::style::StyleLayers::from_toml(
             "[default]\ntexture = { solid = \"black\" }\nglyph_color = \"white\"\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(Arrow, Size::new(20, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -782,7 +782,8 @@ mod tests {
 
     #[test]
     fn a_button_picture_from_the_style_replaces_the_glyph_by_state() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         for (name, color) in [("up.xpm", "#ff0000"), ("down.xpm", "#0000ff")] {
             let xpm = format!("\"1 1 1 1\",\n\"a\tc {color}\",\n\"a\"");
             std::fs::write(directory.path().join(name), xpm)
@@ -794,7 +795,7 @@ mod tests {
              [window.button.pressed]\nglyph_images = { close = \"down.xpm\" }\n",
             Some(directory.path()),
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let style = Style::resolve(&layers);
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut center = |state| {
@@ -838,7 +839,8 @@ mod tests {
 
     #[test]
     fn a_tiled_image_repeats_at_its_own_size_and_a_stretched_one_scales() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(directory.path().join("two.xpm"), TWO_PIXELS)
             .expect("a test's temporary directory takes files");
         let paint = |fit: &str| {
@@ -849,7 +851,7 @@ mod tests {
                 ),
                 Some(directory.path()),
             )
-            .expect("a valid style");
+            .expect("the test's style is well-formed");
             let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
             let mut panel = Panel::new(Plain, Size::new(8, 2));
             assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -904,7 +906,8 @@ mod tests {
 
     #[test]
     fn a_style_of_images_without_a_restore_image_keeps_the_maximize_one() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(
             directory.path().join("max.xpm"),
             "\"1 1 1 1\",\n\"a\tc #00ff00\",\n\"a\"",
@@ -938,7 +941,8 @@ mod tests {
 
     #[test]
     fn a_menu_marks_image_replaces_its_drawing_and_shows_even_with_no_bullet() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(
             directory.path().join("mark.xpm"),
             "\"2 2 1 1\",\n\"a\tc #00ff00\",\n\"aa\",\n\"aa\"",
@@ -949,7 +953,7 @@ mod tests {
              glyph_images = { submenu = \"mark.xpm\", check = \"mark.xpm\" }\n",
             Some(directory.path()),
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         for glyph in [Glyph::Check, Glyph::Submenu] {
             let mut panel = Panel::new(Marked(glyph), Size::new(100, 20));
@@ -990,7 +994,8 @@ mod tests {
     /// The square is the right 20 of a 100 by 20 panel, and the glyph is
     /// painted in `state`.
     fn lit_mark(style: &str, glyph: Glyph, state: WidgetState) -> Vec<bool> {
-        let layers = crate::style::StyleLayers::from_toml(style).expect("a valid style");
+        let layers =
+            crate::style::StyleLayers::from_toml(style).expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(MarkedIn(glyph, state), Size::new(100, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -1082,7 +1087,7 @@ mod tests {
             "[taskbar.window-list.entry]\ntexture = { solid = \"black\" }\n\
              border = { width = 2, color = \"#ff0000\" }\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(Entry, Size::new(20, 10));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -1102,7 +1107,8 @@ mod tests {
 
     #[test]
     fn a_style_with_an_image_for_shade_or_stick_keeps_it_when_shaded_or_stuck() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(
             directory.path().join("one.xpm"),
             "\"1 1 1 1\",\n\"a\tc #00ff00\",\n\"a\"",
@@ -1185,7 +1191,7 @@ mod tests {
              border = { width = 1, color = \"#ff0000\" }\ntext_color = \"white\"\n\
              font = { family = \"sans\", size = 8 }\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let style = Style::resolve(&layers);
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let lit_rows = |scale: f64, typesetter: &mut Typesetter| {
@@ -1267,7 +1273,7 @@ mod tests {
             "[window.label]\ntexture = { solid = \"#ff0000\" }\n\
              [window.handle]\ntexture = { solid = \"#0000ff\" }\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let style = Style::resolve(&layers);
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(Halves, Size::new(21, 5));
@@ -1296,7 +1302,7 @@ mod tests {
         let layers = crate::style::StyleLayers::from_toml(
             "[default]\ntexture = { solid = \"black\" }\nglyph_color = \"white\"\n",
         )
-        .expect("a valid style");
+        .expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         for glyph in [Glyph::Stuck, Glyph::Menu] {
             struct One(Glyph);
@@ -1480,7 +1486,8 @@ mod tests {
 
     /// Returns how many pixels of the mark's square are the green of an outline.
     fn outline_pixels(style: &str, glyph: Glyph) -> usize {
-        let layers = crate::style::StyleLayers::from_toml(style).expect("a valid style");
+        let layers =
+            crate::style::StyleLayers::from_toml(style).expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(MarkedIn(glyph, WidgetState::Focused), Size::new(100, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -1552,7 +1559,8 @@ mod tests {
     fn icon_and_text_columns(placement: crate::icon::IconPlacement, has_mark: bool) -> [u32; 3] {
         let style = "[menu.item]\ntexture = { solid = \"black\" }\ntext_color = \"white\"\n\
                      glyph_color = \"white\"\npadding = [0, 0, 0, 21]\njustify = \"left\"\n";
-        let layers = crate::style::StyleLayers::from_toml(style).expect("a valid style");
+        let layers =
+            crate::style::StyleLayers::from_toml(style).expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(
             IconItem {

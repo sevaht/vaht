@@ -204,7 +204,8 @@ mod tests {
     use super::*;
 
     fn configuration(files: &[(&str, &str)]) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         for (name, text) in files {
             let path = directory.path().join(name);
             std::fs::create_dir_all(path.parent().expect("a parent"))

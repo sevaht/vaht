@@ -530,14 +530,16 @@ mod tests {
             WindowManagerAction::Minimize,
             WindowManagerAction::Fullscreen,
             WindowManagerAction::SnapStep(Direction::Left),
-            WindowManagerAction::Tile(TileCell::new(500, 0, 500, 500).expect("a valid cell")),
+            WindowManagerAction::Tile(
+                TileCell::new(500, 0, 500, 500).expect("the test's cell is within the grid"),
+            ),
             WindowManagerAction::Move((-10, 20).into()),
             WindowManagerAction::MoveTo((0, 0).into()),
             WindowManagerAction::Resize((-30, 5).into()),
             WindowManagerAction::ResizeTo((800, 600).into()),
             WindowManagerAction::Workspace(WorkspaceTarget::Last),
             WindowManagerAction::SendToWorkspace(WorkspaceTarget::Numbered(
-                NonZeroUsize::new(3).expect("not zero"),
+                NonZeroUsize::new(3).expect("the number is not zero"),
             )),
             WindowManagerAction::TakeToWorkspace(WorkspaceTarget::Next),
             WindowManagerAction::AddWorkspace,

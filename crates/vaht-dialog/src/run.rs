@@ -160,11 +160,12 @@ mod tests {
     /// programs `kitty`, `kill` and `brave` there, recording what it runs.
     fn dialog(directory: &tempfile::TempDir, lines: &[&str]) -> (RunDialog, Recorder) {
         let bin = directory.path().join("bin");
-        fs::create_dir_all(&bin).expect("a directory");
+        fs::create_dir_all(&bin).expect("a test's temporary directory takes directories");
         for name in ["kitty", "kill", "brave"] {
             let path = bin.join(name);
-            fs::write(&path, "").expect("a file");
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("a mode");
+            fs::write(&path, "").expect("a test's temporary directory takes files");
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+                .expect("the test owns the file it changes");
         }
         let mut history = History::default();
         for line in lines {
@@ -187,7 +188,8 @@ mod tests {
 
     #[test]
     fn return_runs_the_trimmed_line_remembers_it_and_closes() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut dialog, recorder) = dialog(&directory, &[]);
         type_text(&mut dialog, "  kitty --hold ");
         let outcome = dialog.press(EditKey::Accept);
@@ -199,7 +201,8 @@ mod tests {
 
     #[test]
     fn a_blank_line_closes_without_running_anything() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut dialog, recorder) = dialog(&directory, &[]);
         type_text(&mut dialog, "  ");
         let outcome = dialog.press(EditKey::Accept);
@@ -209,7 +212,8 @@ mod tests {
 
     #[test]
     fn tab_finishes_what_names_agree_on_then_goes_through_them() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut dialog, _) = dialog(&directory, &[]);
         type_text(&mut dialog, "k");
         let press_tab = |dialog: &mut RunDialog| {
@@ -239,7 +243,8 @@ mod tests {
 
     #[test]
     fn a_single_name_is_finished_at_once() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut dialog, _) = dialog(&directory, &[]);
         type_text(&mut dialog, "br");
         dialog
@@ -250,7 +255,8 @@ mod tests {
 
     #[test]
     fn up_and_down_go_through_the_history_and_back_to_the_draft() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let (mut dialog, _) = dialog(&directory, &["first", "second"]);
         type_text(&mut dialog, "draft");
         let press = |dialog: &mut RunDialog, key| {

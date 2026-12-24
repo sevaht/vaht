@@ -326,7 +326,7 @@ mod tests {
         ) -> u32 {
             let mut hints: Vec<String> = hints.into_keys().collect();
             hints.sort();
-            let mut shown = self.shown.lock().expect("not poisoned");
+            let mut shown = self.shown.lock().expect("no holder of the lock panics");
             shown.push(Shown {
                 replaces,
                 summary: summary.to_owned(),
@@ -382,7 +382,7 @@ mod tests {
                     .await
                     .expect("the test's daemon holds the name");
             });
-            let shown = shown.lock().expect("not poisoned");
+            let shown = shown.lock().expect("no holder of the lock panics");
             assert_eq!(shown[0].replaces, 7);
             assert_eq!(shown[0].summary, "Screenshot saved");
             assert_eq!(shown[0].body, body);

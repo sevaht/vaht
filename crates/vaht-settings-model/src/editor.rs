@@ -186,7 +186,7 @@ mod tests {
                 "style": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
             },
         }))
-        .expect("a form");
+        .expect("vaht's schema makes a form");
         let mut editor = SettingsEditor::new(form);
         editor.read(
             json!({ "focus": { "auto_raise": false, "model": "sloppy" }, "style": null }),
@@ -198,7 +198,7 @@ mod tests {
 
     /// Returns the path of the dotted `key`.
     fn path(key: &str) -> ConfigPath {
-        ConfigPath::parse(key).expect("a key")
+        ConfigPath::parse(key).expect("the test's key is well-formed")
     }
 
     #[test]

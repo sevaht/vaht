@@ -58,7 +58,8 @@ impl XDesktop {
             .env(vaht_ipc::SOCKET_VARIABLE, self.vaht.ipc_socket())
             .output()
             .expect("vaht runs");
-        let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+        let reply: Reply =
+            serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply");
         let Reply::Windows { windows } = reply else {
             panic!("not a window list: {reply:?}");
         };
@@ -494,7 +495,8 @@ fn an_x11_window_shows_the_icon_it_sets_on_its_titlebar() {
 
 #[test]
 fn autostart_programs_find_xwayland_in_display() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let seen = files.path().join("display");
     let script = format!(
         "#!/bin/sh\nprintf %s \"$DISPLAY\" > '{0}.part'; mv '{0}.part' '{0}'\n",

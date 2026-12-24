@@ -425,7 +425,8 @@ mod tests {
         assert_eq!(
             edits.settings,
             [ConfigEdit::Set {
-                path: ConfigPath::parse("taskbar.buttons.menu").expect("a path"),
+                path: ConfigPath::parse("taskbar.buttons.menu")
+                    .expect("the test's key is well-formed"),
                 value: json!({ "label": "Menu", "clicks": { "Left": "root-menu" } }),
             }]
         );

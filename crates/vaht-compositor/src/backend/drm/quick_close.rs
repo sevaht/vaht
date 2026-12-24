@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn the_device_is_closed_for_good_by_the_thread() {
-        let (device, mut peer) = UnixStream::pair().expect("a socket pair");
+        let (device, mut peer) = UnixStream::pair().expect("the system has descriptors to spare");
         peer.set_read_timeout(Some(Duration::from_secs(5)))
             .expect("a timeout");
         let mut interface = QuickClose::new(Dropping);

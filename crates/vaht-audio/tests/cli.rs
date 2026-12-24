@@ -29,7 +29,8 @@ impl Pretend {
     /// Makes the pretend `pactl`, whose default sink is `default`, and an
     /// `outputs.toml` with `outputs`.
     fn new(default: &str, outputs: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path();
         std::fs::write(path.join("sinks.json"), SINKS)
             .expect("a test's temporary directory takes files");
@@ -38,7 +39,7 @@ impl Pretend {
         std::fs::write(path.join("outputs.toml"), outputs)
             .expect("a test's temporary directory takes files");
         let script = path.join("bin/pactl");
-        std::fs::create_dir_all(script.parent().expect("a directory"))
+        std::fs::create_dir_all(script.parent().expect("a file's path has a directory"))
             .expect("a test's temporary directory takes directories");
         std::fs::write(
             &script,

@@ -1085,7 +1085,7 @@ mod tests {
 
     /// A file of `size` bytes, as an owned descriptor.
     fn file_of(size: usize) -> std::os::fd::OwnedFd {
-        let mut file = tempfile::tempfile().expect("a temporary file");
+        let mut file = tempfile::tempfile().expect("the system's temporary directory takes files");
         file.write_all(&vec![7; size]).expect("the file is written");
         file.into()
     }
@@ -1111,7 +1111,7 @@ mod tests {
 
     #[test]
     fn a_pipe_is_not_seekable() {
-        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        let (reader, _writer) = std::io::pipe().expect("the system has descriptors to spare");
         let error = IccFile::new(reader.into(), 0, 10).expect_err("it is refused");
         assert_eq!(error.0, Error::BadFd);
     }

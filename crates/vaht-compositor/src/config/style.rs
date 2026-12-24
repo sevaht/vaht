@@ -109,7 +109,8 @@ mod tests {
 
     #[test]
     fn a_style_in_the_configuration_directory_is_found_and_read() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let styles = directory.path().join(Library::STYLES.directory);
         std::fs::create_dir(&styles).expect("the styles directory");
         std::fs::write(styles.join("mine.toml"), "[taskbar]\nheight = 30\n")
@@ -124,14 +125,16 @@ mod tests {
     #[case::missing("nowhere", "no style `nowhere`")]
     #[case::a_path("../settings", "not a style name")]
     fn a_style_that_cannot_be_found_is_explained(#[case] name: &str, #[case] expected: &str) {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let error = StyleFile::find(directory.path(), name).expect_err(name);
         assert!(error.to_string().contains(expected), "{error}");
     }
 
     #[test]
     fn the_default_style_needs_no_file_and_is_always_listed() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let loaded = StyleFile::load(directory.path(), Style::DEFAULT_NAME, &BTreeMap::new())
             .expect("built in");
         assert_eq!(
@@ -151,9 +154,10 @@ mod tests {
 
     #[test]
     fn a_file_named_for_the_default_style_wins_over_the_copy_built_in() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let styles = directory.path().join(Library::STYLES.directory);
-        std::fs::create_dir(&styles).expect("a directory");
+        std::fs::create_dir(&styles).expect("a test's temporary directory takes directories");
         std::fs::write(
             styles.join("default.toml"),
             "[window.titlebar]\nheight = 33\n",

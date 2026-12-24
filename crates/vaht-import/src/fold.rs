@@ -566,13 +566,16 @@ mod tests {
             .map(|style| (style.name.clone(), style.text.clone()))
             .collect();
         let folded = fold_variants(styles, &["base".to_owned(), "accent".to_owned()]);
-        let document: DocumentMut = folded[0].text.parse().expect("a document");
+        let document: DocumentMut = folded[0]
+            .text
+            .parse()
+            .expect("the test's TOML is well-formed");
         for (name, text) in originals {
             let (base, accent) = name
                 .trim_start_matches("Pack-")
                 .split_once('_')
                 .expect("two parts");
-            let original: DocumentMut = text.parse().expect("a document");
+            let original: DocumentMut = text.parse().expect("the test's TOML is well-formed");
             let titlebar = original["window"]["titlebar"]["texture"]["solid"].as_str();
             let chosen = document["options"]["base"][base]["taskbar_texture_solid"].as_str();
             assert_eq!(chosen, titlebar, "{name}");

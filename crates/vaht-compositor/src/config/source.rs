@@ -318,7 +318,8 @@ mod tests {
 
     #[test]
     fn settings_are_written_into_their_tables_keeping_the_rest() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("settings.toml");
         std::fs::write(&path, "# Mine.\n[focus]\nmodel = \"click\" # how\n")
             .expect("a test's temporary directory takes files");
@@ -354,7 +355,8 @@ mod tests {
 
     #[test]
     fn a_setting_put_back_to_its_default_leaves_the_file_but_not_its_comments() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("settings.toml");
         std::fs::write(
             &path,
@@ -407,7 +409,8 @@ mod tests {
 
     #[test]
     fn a_profile_is_written_after_the_rest_and_replaces_one_of_its_name_in_place() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("outputs.toml");
         let source = ConfigSource::new(directory.path().to_path_buf());
         // No file yet: one is made.

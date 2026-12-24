@@ -497,7 +497,7 @@ mod tests {
 
     /// A machine with these programs on its `PATH` and nothing else.
     fn machine_with(programs: &[&str]) -> (TempDir, ProgramFinder) {
-        let root = TempDir::new().expect("a temporary directory");
+        let root = TempDir::new().expect("the system's temporary directory takes new directories");
         let bin = root.path().join("bin");
         for program in programs {
             install(&bin, program);

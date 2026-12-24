@@ -891,7 +891,7 @@ mod tests {
 
     #[rstest]
     #[case::fill("\"fill\"", EntryWidth::Fill)]
-    #[case::limit("{ max = 200 }", EntryWidth::AtMost(Length::pixels(200).expect("a length")))]
+    #[case::limit("{ max = 200 }", EntryWidth::AtMost(Length::pixels(200).expect("the test's length is within range")))]
     #[case::a_percent(
         "{ max = { percent = 20 } }",
         EntryWidth::AtMost(Length::Percent(WidthPercent::new(20).expect("a percent")))
@@ -940,7 +940,7 @@ mod tests {
         let time = date(2026, 3, 4)
             .at(7, 5, 0, 0)
             .to_zoned_datetime(TimeZone::UTC)
-            .expect("a valid time");
+            .expect("the test's time is well-formed");
         assert_eq!(format.format(&time), " 7:05");
     }
 
@@ -989,7 +989,8 @@ mod tests {
             "9% of a smaller one"
         );
         assert_eq!(
-            RowLimit::Narrower(Length::pixels(100).expect("a length")).narrowest_entry(1280, 24),
+            RowLimit::Narrower(Length::pixels(100).expect("the test's length is within range"))
+                .narrowest_entry(1280, 24),
             Some(100)
         );
     }

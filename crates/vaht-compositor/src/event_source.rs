@@ -658,7 +658,7 @@ mod tests {
     ///
     /// It also returns whether it has a descriptor to be waited for by.
     fn point(is_exportable: bool) -> (SyncPoint, impl FnOnce()) {
-        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let (reader, mut writer) = std::io::pipe().expect("the system has descriptors to spare");
         let fence = Arc::new(TestFence {
             is_signaled: std::sync::atomic::AtomicBool::new(false),
             reader: std::os::fd::OwnedFd::from(reader),
@@ -702,7 +702,7 @@ mod tests {
         #[values(false, true)] is_exportable: bool,
     ) {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let (point, reach) = point(is_exportable);
         let wait = GpuWait::until(
@@ -743,7 +743,7 @@ mod tests {
     #[test]
     fn work_waiting_for_a_point_already_reached_runs_on_the_next_turn() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let wait = GpuWait::until(
             &event_loop.handle(),
@@ -764,7 +764,7 @@ mod tests {
     #[test]
     fn work_waiting_for_the_gpu_does_not_run_once_dropped() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let (point, reach) = point(true);
         let wait = GpuWait::until(
@@ -789,7 +789,7 @@ mod tests {
     #[test]
     fn a_source_fires_while_held_and_is_removed_when_dropped() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let (ping, ping_source) = make_ping().expect("a ping source");
         let source = EventSource::insert(
@@ -824,9 +824,10 @@ mod tests {
         use std::io::Write as _;
 
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
-        let (mut writer, reader) = std::os::unix::net::UnixStream::pair().expect("a socket pair");
+        let (mut writer, reader) =
+            std::os::unix::net::UnixStream::pair().expect("the system has descriptors to spare");
         let generic =
             calloop::generic::Generic::new(reader, calloop::Interest::READ, calloop::Mode::Level);
         let source = EndingSource::insert(
@@ -860,7 +861,7 @@ mod tests {
     #[test]
     fn a_timer_fires_once() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let timer = Timer::once(
             &event_loop.handle(),
@@ -888,7 +889,7 @@ mod tests {
     #[test]
     fn a_timer_dropped_while_its_event_waits_never_fires() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let handle = event_loop.handle();
         let victim: Rc<std::cell::RefCell<Option<Timer<Events>>>> = Rc::default();
@@ -926,7 +927,7 @@ mod tests {
     #[test]
     fn dropping_a_timer_before_it_fires_cancels_it() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let timer = Timer::once(
             &event_loop.handle(),
@@ -948,7 +949,7 @@ mod tests {
     #[test]
     fn a_stream_source_hands_over_each_item_until_the_stream_ends() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let items = futures_util::stream::iter(["first", "second"]);
         let source = StreamSource::start(
@@ -972,7 +973,7 @@ mod tests {
     #[test]
     fn a_repeating_timer_fires_until_dropped() {
         let mut event_loop: EventLoop<'static, Events> =
-            EventLoop::try_new().expect("an event loop");
+            EventLoop::try_new().expect("the system has an epoll descriptor to spare");
         let ledger = ResourceLedger::new();
         let timer = RepeatingTimer::start(
             &event_loop.handle(),

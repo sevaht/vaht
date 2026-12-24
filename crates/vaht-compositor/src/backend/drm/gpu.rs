@@ -464,7 +464,10 @@ impl DrmGpu {
         let spawned = std::thread::Builder::new()
             .name("connectors".to_owned())
             .spawn(move || {
-                let found = scanner.lock().expect("not poisoned").scan_connectors(&fd);
+                let found = scanner
+                    .lock()
+                    .expect("no holder of the lock panics")
+                    .scan_connectors(&fd);
                 // The control thread is gone only while vaht stops, when no result is wanted.
                 let _ = requests.send(RenderRequest::Rescanned {
                     node,

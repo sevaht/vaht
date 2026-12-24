@@ -107,9 +107,10 @@ mod tests {
 
     #[test]
     fn a_file_in_the_users_directory_is_found_and_listed() {
-        let configuration = tempfile::tempdir().expect("a temporary directory");
+        let configuration =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let directory = configuration.path().join("styles");
-        std::fs::create_dir(&directory).expect("a directory");
+        std::fs::create_dir(&directory).expect("a test's temporary directory takes directories");
         std::fs::write(directory.join("flat.toml"), "")
             .expect("a test's temporary directory takes files");
         std::fs::write(directory.join("notes.txt"), "")
@@ -133,7 +134,8 @@ mod tests {
     #[case::a_path("../settings", "not a style name")]
     #[case::hidden(".secret", "not a style name")]
     fn a_name_that_cannot_be_found_is_explained(#[case] name: &str, #[case] expected: &str) {
-        let configuration = tempfile::tempdir().expect("a temporary directory");
+        let configuration =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let error = Library::STYLES
             .find(configuration.path(), name)
             .expect_err(name);
@@ -142,14 +144,15 @@ mod tests {
 
     #[test]
     fn the_default_is_always_listed_and_first() {
-        let configuration = tempfile::tempdir().expect("a temporary directory");
+        let configuration =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         assert_eq!(
             Library::STYLES.available(configuration.path())[0],
             "default",
             "listed with no files at all"
         );
         let styles = configuration.path().join("styles");
-        std::fs::create_dir(&styles).expect("a directory");
+        std::fs::create_dir(&styles).expect("a test's temporary directory takes directories");
         for name in ["zebra", "apple", "default"] {
             std::fs::write(styles.join(format!("{name}.toml")), "")
                 .expect("a test's temporary directory takes files");

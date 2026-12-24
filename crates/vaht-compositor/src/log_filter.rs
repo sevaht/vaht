@@ -100,19 +100,19 @@ mod tests {
 
     impl LogFilterControl for Remembering {
         fn directives(&self) -> String {
-            self.0.lock().expect("not poisoned").clone()
+            self.0.lock().expect("no holder of the lock panics").clone()
         }
 
         fn set(&self, directives: &str) -> Result<(), String> {
             if directives == "bad" {
                 return Err("not a filter".to_owned());
             }
-            directives.clone_into(&mut self.0.lock().expect("not poisoned"));
+            directives.clone_into(&mut self.0.lock().expect("no holder of the lock panics"));
             Ok(())
         }
 
         fn reset(&self) -> Result<(), String> {
-            "info".clone_into(&mut self.0.lock().expect("not poisoned"));
+            "info".clone_into(&mut self.0.lock().expect("no holder of the lock panics"));
             Ok(())
         }
     }

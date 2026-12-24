@@ -151,7 +151,8 @@ mod tests {
     /// A user's and a system's configuration directories, the system's with
     /// a `dunstrc`.
     fn directories() -> (tempfile::TempDir, DunstAppearance) {
-        let root = tempfile::tempdir().expect("a directory");
+        let root =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let system = root.path().join("etc");
         fs::create_dir_all(system.join("dunst"))
             .expect("a test's temporary directory takes directories");

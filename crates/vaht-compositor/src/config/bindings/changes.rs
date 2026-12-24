@@ -103,7 +103,8 @@ mod tests {
 
     #[test]
     fn the_first_save_writes_the_built_in_file_with_the_changes() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let source = ConfigSource::new(directory.path().to_path_buf());
         let changes = BindingChanges::default().with(set("Super+G", "exec foot"));
         changes
@@ -126,7 +127,8 @@ mod tests {
 
     #[test]
     fn changing_back_leaves_nothing_changed() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let changed = BindingChanges::default().with(set("Alt+F4", "kill"));
         assert!(
             !changed

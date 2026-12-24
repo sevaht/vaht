@@ -96,7 +96,8 @@ impl OutputConfigurator {
     pub fn connect(socket: &Path) -> Self {
         let stream =
             std::os::unix::net::UnixStream::connect(socket).expect("vaht's socket accepts");
-        let connection = Connection::from_socket(stream).expect("a Wayland connection");
+        let connection =
+            Connection::from_socket(stream).expect("a connected socket makes a Wayland connection");
         let (globals, mut queue) =
             registry_queue_init::<ConfiguratorState>(&connection).expect("the registry is read");
         let manager: ZwlrOutputManagerV1 = globals
@@ -211,6 +212,7 @@ impl OutputConfigurator {
             let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
             let millis = u16::try_from(left.as_millis().min(50)).unwrap_or(50);
             if poll(&mut fds, PollTimeout::from(millis)).unwrap_or(0) > 0 {
+                // A failed read leaves the events unread, and the caller waits again.
                 let _ = guard.read();
             }
         }

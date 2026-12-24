@@ -210,12 +210,12 @@ mod tests {
 
     /// Returns workspace `number`.
     fn workspace(number: usize) -> WorkspaceNumber {
-        WorkspaceNumber::new(NonZeroUsize::new(number).expect("from 1"))
+        WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
     }
 
     /// Returns the look written as `value`.
     fn look(value: serde_json::Value) -> Look {
-        serde_json::from_value(value).expect("a look")
+        serde_json::from_value(value).expect("the test's JSON has the type's shape")
     }
 
     #[test]
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn an_edit_of_another_setting_is_refused() {
         let edit = ConfigEdit::Unset {
-            path: ConfigPath::parse("wallpaper.image").expect("a key"),
+            path: ConfigPath::parse("wallpaper.image").expect("the test's key is well-formed"),
         };
         assert!(apply(&Look::default(), &[edit]).is_err());
     }

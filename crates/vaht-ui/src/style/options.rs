@@ -811,7 +811,8 @@ bar = "navy"
 
     #[test]
     fn a_choice_file_is_read_beside_the_style() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(directory.path().join("green.toml"), "bar = \"darkgreen\"\n")
             .expect("a test's temporary directory takes files");
         let text = format!("{STYLE}[options.scheme.green]\nfile = \"green.toml\"\n");
@@ -831,7 +832,8 @@ bar = "navy"
 
     #[test]
     fn a_choice_file_outside_the_styles_directory_is_refused() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let text = format!("{STYLE}[options.scheme.evil]\nfile = \"../x.toml\"\n");
         let chosen = BTreeMap::from([("scheme".to_owned(), "evil".to_owned())]);
         let resolved = resolve(

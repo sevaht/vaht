@@ -541,7 +541,7 @@ mod tests {
 
     /// Returns the settings `text` says.
     fn settings(text: &str) -> Settings {
-        toml::from_str(text).expect("valid settings")
+        toml::from_str(text).expect("the test's TOML is well-formed")
     }
 
     /// Returns workspace `number`.

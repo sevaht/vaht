@@ -286,7 +286,8 @@ mod tests {
         #[case] workspace: usize,
         #[case] image: &str,
     ) {
-        let number = WorkspaceNumber::new(NonZeroUsize::new(workspace).expect("from 1"));
+        let number =
+            WorkspaceNumber::new(NonZeroUsize::new(workspace).expect("the number is not zero"));
         let shown = wallpapers().shown_on(connector, Some(number)).choice;
         assert_eq!(shown.image.as_deref(), Some(image));
     }

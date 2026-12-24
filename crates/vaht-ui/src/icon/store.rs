@@ -763,15 +763,18 @@ mod tests {
     impl DataDirectory {
         /// An empty one.
         fn new() -> Self {
-            Self(tempfile::tempdir().expect("a temporary directory"))
+            Self(
+                tempfile::tempdir()
+                    .expect("the system's temporary directory takes new directories"),
+            )
         }
 
         /// Writes a PNG `pixels` wide at `relative`, colored `color`.
         fn picture(&self, relative: &str, pixels: u32, color: Color) {
             let path = self.0.path().join(relative);
-            std::fs::create_dir_all(path.parent().expect("in a directory"))
+            std::fs::create_dir_all(path.parent().expect("a file's path has a directory"))
                 .expect("a test's temporary directory takes directories");
-            let mut pixmap = Pixmap::new(pixels, pixels).expect("an area");
+            let mut pixmap = Pixmap::new(pixels, pixels).expect("the size is not empty");
             pixmap.fill(color.to_skia());
             pixmap
                 .save_png(&path)
@@ -781,7 +784,7 @@ mod tests {
         /// Writes `text` at `relative`.
         fn file(&self, relative: &str, text: &str) {
             let path = self.0.path().join(relative);
-            std::fs::create_dir_all(path.parent().expect("in a directory"))
+            std::fs::create_dir_all(path.parent().expect("a file's path has a directory"))
                 .expect("a test's temporary directory takes directories");
             std::fs::write(path, text).expect("a test's temporary directory takes files");
         }
@@ -976,7 +979,11 @@ mod tests {
         let (notify, notified) = std::sync::mpsc::channel();
         let notify = std::sync::Mutex::new(notify);
         let mut store = data.store().in_background(move || {
-            let _ = notify.lock().expect("not poisoned").send(());
+            // The test may have stopped listening; then no one needs telling.
+            let _ = notify
+                .lock()
+                .expect("no holder of the lock panics")
+                .send(());
         });
         assert!(store.named("late", 20).is_none(), "not found yet");
         assert!(await_icons(&mut store, &notified));
@@ -994,7 +1001,11 @@ mod tests {
         let (notify, notified) = std::sync::mpsc::channel();
         let notify = std::sync::Mutex::new(notify);
         let mut store = data.store().in_background(move || {
-            let _ = notify.lock().expect("not poisoned").send(());
+            // The test may have stopped listening; then no one needs telling.
+            let _ = notify
+                .lock()
+                .expect("no holder of the lock panics")
+                .send(());
         });
         assert!(store.app_icon("edit", 20).is_none());
         assert!(await_icons(&mut store, &notified));
@@ -1008,7 +1019,11 @@ mod tests {
         let (notify, notified) = std::sync::mpsc::channel();
         let notify = std::sync::Mutex::new(notify);
         let mut store = data.store().in_background(move || {
-            let _ = notify.lock().expect("not poisoned").send(());
+            // The test may have stopped listening; then no one needs telling.
+            let _ = notify
+                .lock()
+                .expect("no holder of the lock panics")
+                .send(());
         });
         assert!(store.named("late", 20).is_none());
         // The answer to the first asking is on its way when it is forgotten:
@@ -1034,7 +1049,11 @@ mod tests {
         let (notify, notified) = std::sync::mpsc::channel();
         let notify = std::sync::Mutex::new(notify);
         let mut store = data.store().in_background(move || {
-            let _ = notify.lock().expect("not poisoned").send(());
+            // The test may have stopped listening; then no one needs telling.
+            let _ = notify
+                .lock()
+                .expect("no holder of the lock panics")
+                .send(());
         });
         assert!(store.named("editor", 20).is_none());
         assert!(store.app_icon("edit", 20).is_none());
@@ -1058,7 +1077,11 @@ mod tests {
         let (notify, notified) = std::sync::mpsc::channel();
         let notify = std::sync::Mutex::new(notify);
         let mut store = data.store().in_background(move || {
-            let _ = notify.lock().expect("not poisoned").send(());
+            // The test may have stopped listening; then no one needs telling.
+            let _ = notify
+                .lock()
+                .expect("no holder of the lock panics")
+                .send(());
         });
         assert!(store.named("editor", 20).is_none());
         assert!(await_icons(&mut store, &notified));

@@ -545,7 +545,7 @@ mod tests {
     /// It returns the bounds of the letter (nearly white pixels) and of its
     /// halo (nearly black ones).
     fn draw_haloed_letter(typesetter: &mut Typesetter, area: Rect) -> (Bounds, Bounds) {
-        let mut target = Pixmap::new(60, 30).expect("a small pixmap");
+        let mut target = Pixmap::new(60, 30).expect("the size is not empty");
         target.fill(tiny_skia::Color::from_rgba8(128, 128, 128, 255));
         typesetter.draw((&mut target, 1.0), "I", &haloed_style(), area);
         (
@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn an_effect_reaching_past_its_area_is_not_clipped() {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
-        let mut target = Pixmap::new(60, 30).expect("a small pixmap");
+        let mut target = Pixmap::new(60, 30).expect("the size is not empty");
         target.fill(tiny_skia::Color::from_rgba8(128, 128, 128, 255));
         // A shadow four pixels left of left-justified text lies partly left
         // of the area, which is where clipping would cut it off.
@@ -623,7 +623,7 @@ mod tests {
             effect: TextEffect::None,
             justify: Justify::Left,
         };
-        let mut pixmap = Pixmap::new(60, 20).expect("a pixmap");
+        let mut pixmap = Pixmap::new(60, 20).expect("the size is not empty");
         typesetter.draw((&mut pixmap, 1.0), "23:15", &style, Rect::new(0, 0, 60, 20));
         let (_, top, _, bottom) = bounds(&pixmap, |pixel| pixel.alpha() > 128);
         let gap_above = top;
@@ -652,7 +652,7 @@ mod tests {
             justify: Justify::Left,
         };
         let height = typesetter.line_height(&style.font) + padding;
-        let mut pixmap = Pixmap::new(200, height + 8).expect("a pixmap");
+        let mut pixmap = Pixmap::new(200, height + 8).expect("the size is not empty");
         typesetter.draw(
             (&mut pixmap, 1.0),
             text,

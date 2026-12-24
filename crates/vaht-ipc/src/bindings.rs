@@ -374,7 +374,7 @@ mod tests {
     fn every_flip_is_named_as_it_is_written() {
         for flip in SwitchFlip::ALL {
             assert_eq!(
-                serde_json::to_value(flip).expect("a name"),
+                serde_json::to_value(flip).expect("plain data always converts to JSON"),
                 serde_json::Value::String(flip.name().to_owned())
             );
         }
@@ -384,7 +384,7 @@ mod tests {
     fn every_modifier_is_named_as_it_is_written() {
         for key in ModifierKey::ALL {
             assert_eq!(
-                serde_json::to_value(key).expect("a name"),
+                serde_json::to_value(key).expect("plain data always converts to JSON"),
                 serde_json::Value::String(key.name().to_owned())
             );
         }
@@ -394,7 +394,7 @@ mod tests {
     fn every_context_is_named_as_it_is_written() {
         for context in MouseContext::ALL {
             assert_eq!(
-                serde_json::to_value(context).expect("a name"),
+                serde_json::to_value(context).expect("plain data always converts to JSON"),
                 serde_json::Value::String(context.name().to_owned())
             );
         }

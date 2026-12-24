@@ -117,7 +117,7 @@ mod tests {
 
     /// Returns workspace `number`.
     fn workspace(number: usize) -> WorkspaceNumber {
-        WorkspaceNumber::new(NonZeroUsize::new(number).expect("from 1"))
+        WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
     }
 
     /// Returns the wallpapers `text` says.
@@ -127,7 +127,7 @@ mod tests {
 
     /// Returns the path written as `text`.
     fn key(text: &str) -> ConfigPath {
-        ConfigPath::parse(text).expect("a key")
+        ConfigPath::parse(text).expect("the test's key is well-formed")
     }
 
     #[test]

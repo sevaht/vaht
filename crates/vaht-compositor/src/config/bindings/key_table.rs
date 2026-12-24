@@ -189,7 +189,10 @@ mod tests {
 
     /// `key` pressed with Super held.
     fn with_super(key: Keysym) -> KeyChord {
-        KeyChord::new(Modifiers::named("Super").expect("a modifier"), key)
+        KeyChord::new(
+            Modifiers::named("Super").expect("the test names a known modifier"),
+            key,
+        )
     }
 
     /// Returns what `chords`, pressed in turn, are bound to.
@@ -209,7 +212,7 @@ mod tests {
     fn with(names: &[&str], key: Keysym) -> KeyChord {
         let mut held = Modifiers::default();
         for name in names {
-            held.insert(Modifiers::named(name).expect("a modifier"));
+            held.insert(Modifiers::named(name).expect("the test names a known modifier"));
         }
         KeyChord::new(held, key)
     }

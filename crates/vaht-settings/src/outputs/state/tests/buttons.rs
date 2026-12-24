@@ -63,7 +63,7 @@ fn click(state: &State, title: &str) -> usize {
 }
 
 fn path(text: &str) -> ConfigPath {
-    ConfigPath::parse(text).expect("a path")
+    ConfigPath::parse(text).expect("the test's key is well-formed")
 }
 
 #[test]

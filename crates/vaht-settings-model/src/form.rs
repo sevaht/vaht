@@ -863,12 +863,12 @@ mod tests {
             "type": "object",
             "properties": properties,
         }))
-        .expect("a form")
+        .expect("vaht's schema makes a form")
     }
 
     /// Returns the setting at the dotted `key` of `form`.
     fn setting<'form>(form: &'form Form, key: &str) -> &'form Setting {
-        form.setting(&ConfigPath::parse(key).expect("a key"))
+        form.setting(&ConfigPath::parse(key).expect("the test's key is well-formed"))
             .unwrap_or_else(|| panic!("no setting {key}"))
     }
 
@@ -1277,7 +1277,7 @@ mod tests {
             "properties": { "show": { "$ref": "#/$defs/Matcher" } },
             "$defs": { "Matcher": matcher },
         }))
-        .expect("a form");
+        .expect("vaht's schema makes a form");
         let paths: Vec<String> = form
             .settings()
             .into_iter()
@@ -1314,7 +1314,7 @@ mod tests {
             } }"#,
         )
         .expect("the test's JSON has the type's shape");
-        let form = Form::from_schema(&schema).expect("a form");
+        let form = Form::from_schema(&schema).expect("vaht's schema makes a form");
         let listed: Vec<(String, Option<String>)> = form
             .settings()
             .into_iter()

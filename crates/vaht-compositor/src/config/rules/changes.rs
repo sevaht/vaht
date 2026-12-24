@@ -34,7 +34,8 @@ mod tests {
 
     #[test]
     fn a_file_changed_meanwhile_drops_the_changes() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let changes = RuleChanges::default()
             .with(directory.path(), &add())
             .expect("the test's change suits the file");
@@ -47,7 +48,8 @@ mod tests {
 
     #[test]
     fn a_rule_vaht_cannot_apply_is_refused() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let edit = [RuleEdit::Insert {
             at: None,
             rule: json!({ "match": {}, "nope": true }),
@@ -60,7 +62,8 @@ mod tests {
 
     #[test]
     fn every_key_the_rules_window_offers_is_one_vaht_applies() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         for spec in KEYS {
             let mut draft = RuleDraft::new("kitty");
             draft.set(spec, true);
@@ -76,7 +79,8 @@ mod tests {
 
     #[test]
     fn changing_back_leaves_nothing_changed() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let added = RuleChanges::default()
             .with(directory.path(), &add())
             .expect("the test's change suits the file");

@@ -107,7 +107,7 @@ fn saved_fields(link: &FakeLink) -> (String, ProfileFields) {
 
 /// Returns the path written as `text`.
 fn key(text: &str) -> ConfigPath {
-    ConfigPath::parse(text).expect("a key")
+    ConfigPath::parse(text).expect("the test's key is well-formed")
 }
 
 /// Returns the edit that sets the setting at `text` to `value`.

@@ -313,7 +313,8 @@ fn showing(current: &str, general: &str, is_wallpaper_unsaved: bool) -> Settings
 /// Returns the edit that sets every output's image to `image`.
 fn image_edit(image: &str) -> ConfigEdit {
     ConfigEdit::Set {
-        path: vaht_ipc::ConfigPath::parse("wallpaper.image").expect("a key"),
+        path: vaht_ipc::ConfigPath::parse("wallpaper.image")
+            .expect("the test's key is well-formed"),
         value: serde_json::json!(image),
     }
 }
@@ -889,7 +890,8 @@ fn a_profile_not_in_use_keeps_its_interface_changes_and_starts_with_those_shown(
     outputs.select("single");
     let edge = |edge: &str| {
         vec![ConfigEdit::Set {
-            path: vaht_ipc::ConfigPath::parse("taskbar.edge").expect("a path"),
+            path: vaht_ipc::ConfigPath::parse("taskbar.edge")
+                .expect("the test's key is well-formed"),
             value: serde_json::json!(edge),
         }]
     };

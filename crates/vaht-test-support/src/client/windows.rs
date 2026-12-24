@@ -777,7 +777,7 @@ impl TestClient {
         use std::io::Write as _;
         use std::os::fd::AsFd as _;
         let handle = self.queue.handle();
-        let mut file = tempfile::tempfile().expect("a temporary file");
+        let mut file = tempfile::tempfile().expect("the system's temporary directory takes files");
         file.write_all(profile).expect("the profile is written");
         let length = u32::try_from(profile.len()).expect("a profile of under 4 GiB");
         let creator = self.color_manager.create_icc_creator(&handle, NoEvents);

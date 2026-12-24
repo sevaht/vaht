@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn cutting_clears_outside_the_corners_and_keeps_inside() {
-        let mut pixmap = Pixmap::new(40, 30).expect("an area");
+        let mut pixmap = Pixmap::new(40, 30).expect("the size is not empty");
         pixmap.fill(Color::rgb(255, 0, 0).to_skia());
         CornerRadii::of(8, [Corner::TopRight]).cut(&mut pixmap);
         let alpha = |x, y| pixmap.pixel(x, y).expect("in the pixmap").alpha();

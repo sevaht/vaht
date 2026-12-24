@@ -325,8 +325,9 @@ mod tests {
     ) {
         let scope = Scope {
             output: output.map(str::to_owned),
-            workspace: workspace
-                .map(|number| WorkspaceNumber::new(NonZeroUsize::new(number).expect("from 1"))),
+            workspace: workspace.map(|number| {
+                WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
+            }),
         };
         assert_eq!(scope.wallpaper_key(&["image"]).join("."), wallpaper);
         assert_eq!(scope.look_key(&["image"]).join("."), look);

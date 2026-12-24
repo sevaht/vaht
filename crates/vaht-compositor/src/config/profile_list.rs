@@ -419,7 +419,7 @@ profile_applied = \"true\"
     /// Returns [`FILE`] after `change`.
     fn changed(change: impl FnOnce(&mut ProfileList<'_>) -> Result<(), String>) -> String {
         let mut document: DocumentMut = FILE.parse().expect("the test's TOML is well-formed");
-        change(&mut ProfileList::of(&mut document).expect("a list"))
+        change(&mut ProfileList::of(&mut document).expect("the test's file has a profile list"))
             .expect("the test's change suits the list");
         document.to_string()
     }
@@ -572,7 +572,8 @@ profile_applied = \"true\"
     #[test]
     fn mistakes_are_explained() {
         let mut document: DocumentMut = FILE.parse().expect("the test's TOML is well-formed");
-        let mut profiles = ProfileList::of(&mut document).expect("a list");
+        let mut profiles =
+            ProfileList::of(&mut document).expect("the test's file has a profile list");
         for (result, expected) in [
             (profiles.rename("hdmi", "office"), "already"),
             (profiles.rename("hdmi", ""), "needs a name"),

@@ -194,7 +194,7 @@ mod tests {
 
     /// Workspace `number`.
     fn workspace(number: usize) -> WorkspaceNumber {
-        WorkspaceNumber::new(NonZeroUsize::new(number).expect("from 1"))
+        WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
     }
 
     #[rstest]

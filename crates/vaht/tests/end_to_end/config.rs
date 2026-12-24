@@ -23,7 +23,7 @@ fn start(settings: &str) -> HeadlessVaht {
 /// Returns the names of the workspaces vaht has.
 fn workspace_names(vaht: &HeadlessVaht) -> Vec<String> {
     let output = message(vaht, &["--json", "workspaces"]);
-    let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let reply: Reply = serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply");
     let Reply::Workspaces { workspaces } = reply else {
         panic!("not a workspace list: {reply:?}");
     };
@@ -80,7 +80,7 @@ fn a_batch_of_edits_is_made_whole_or_not_at_all() {
     let mut client =
         Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let edit = |key: &str, value: serde_json::Value| ConfigEdit::Set {
-        path: ConfigPath::parse(key).expect("a key"),
+        path: ConfigPath::parse(key).expect("the test's key is well-formed"),
         value,
     };
     let reply = client
@@ -236,7 +236,7 @@ fn the_form_built_from_vahts_schema_has_every_setting_vaht_has() {
     let vaht = start("");
     let json = |arguments: &[&str]| -> serde_json::Value {
         let output = message(&vaht, &[&["--json", "config"], arguments].concat());
-        serde_json::from_slice(&output.stdout).expect("one JSON reply")
+        serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply")
     };
     // Generated from vaht's code: it needs no running vaht, so it is what
     // `vaht config schema` prints, not a reply.
@@ -258,12 +258,13 @@ fn the_form_built_from_vahts_schema_has_every_setting_vaht_has() {
     leaf_paths(&reading["value"], &[], &mut paths);
     assert!(paths.len() > 60, "{} settings", paths.len());
     for path in paths {
-        let parts = ConfigPath::from_parts(path.clone()).expect("a key");
+        let parts = ConfigPath::from_parts(path.clone()).expect("the test's key is well-formed");
         let own = form.setting(&parts).is_some();
         // Or inside a setting that is a whole table or list, or one written
         // several ways (`{ percent = 15 }` is a way to write a width).
         let inside = (1..path.len()).any(|length| {
-            let outer = ConfigPath::from_parts(path[..length].to_vec()).expect("a key");
+            let outer = ConfigPath::from_parts(path[..length].to_vec())
+                .expect("the test's key is well-formed");
             form.setting(&outer).is_some_and(|setting| {
                 matches!(
                     setting.kind,

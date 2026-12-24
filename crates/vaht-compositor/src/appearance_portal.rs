@@ -273,7 +273,7 @@ mod tests {
                     .call("Read", &(NAMESPACE, KEY))
                     .await
                     .expect("the preference");
-                u32::try_from(value).expect("a number")
+                u32::try_from(value).expect("the test's numbers fit the type")
             };
             assert_eq!(read().await, 1);
             let all: All = portal
@@ -304,7 +304,10 @@ mod tests {
             let (namespace, key, value): (String, String, OwnedVariant) =
                 signal.body().deserialize().expect("its arguments");
             assert_eq!((namespace.as_str(), key.as_str()), (NAMESPACE, KEY));
-            assert_eq!(u32::try_from(value).expect("a number"), 2);
+            assert_eq!(
+                u32::try_from(value).expect("the test's numbers fit the type"),
+                2
+            );
             assert_eq!(read().await, 2);
             drop(changes);
             serving

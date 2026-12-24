@@ -102,7 +102,7 @@ fn settings_of(schema: Value, value: Value) -> (Settings<FakeLink>, FakeLink) {
 
 /// Returns the setting at `key`.
 fn setting(state: &Settings<FakeLink>, key: &str) -> Setting {
-    let path = ConfigPath::parse(key).expect("a key");
+    let path = ConfigPath::parse(key).expect("the test's key is well-formed");
     state
         .editor()
         .and_then(|editor| editor.form().setting(&path))
@@ -287,7 +287,7 @@ fn a_table_by_name_is_added_by_a_name_not_taken() {
         edits_sent(&link),
         [ConfigEdit::Set {
             path: ConfigPath::from_parts(vec!["device".to_owned(), "Trackball".to_owned()])
-                .expect("a key"),
+                .expect("the test's key is well-formed"),
             value: json!({}),
         }]
     );
@@ -304,7 +304,7 @@ fn a_table_by_name_is_removed() {
         edits_sent(&link),
         [ConfigEdit::Unset {
             path: ConfigPath::from_parts(vec!["device".to_owned(), "Mouse".to_owned()])
-                .expect("a key"),
+                .expect("the test's key is well-formed"),
         }]
     );
 }

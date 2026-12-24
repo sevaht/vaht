@@ -62,7 +62,7 @@ pub fn matrix_profile(colorants: [[f64; 3]; 3], gamma: f64) -> Vec<u8> {
         profile.extend(*name);
         profile.extend(
             u32::try_from(offset)
-                .expect("a small profile")
+                .expect("the test's numbers fit the type")
                 .to_be_bytes(),
         );
         profile.extend(
@@ -74,7 +74,7 @@ pub fn matrix_profile(colorants: [[f64; 3]; 3], gamma: f64) -> Vec<u8> {
         data.extend(bytes);
     }
     profile.extend(data);
-    let size = u32::try_from(profile.len()).expect("a small profile");
+    let size = u32::try_from(profile.len()).expect("the test's numbers fit the type");
     profile[0..4].copy_from_slice(&size.to_be_bytes());
     profile
 }

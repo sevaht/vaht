@@ -131,7 +131,8 @@ mod tests {
 
     #[test]
     fn the_limits_come_from_the_settings_file_or_the_defaults() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let defaults = LogRotation::configured(directory.path());
         assert_eq!(
             (defaults.file_size_bytes(), defaults.file_count()),
@@ -148,7 +149,8 @@ mod tests {
 
     #[test]
     fn a_wrong_logging_section_falls_back_to_the_defaults() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         std::fs::write(
             directory.path().join("settings.toml"),
             "[logging]\nfiles = 0\n",

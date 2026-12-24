@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn each_distinct_choice_is_read_once_and_follows_the_workspace_shown() {
-        let two = WorkspaceNumber::new(NonZeroUsize::new(2).expect("from 1"));
+        let two = WorkspaceNumber::new(NonZeroUsize::new(2).expect("the number is not zero"));
         let own = |name: &str| OutputLook::from(choice(name));
         let look = Look {
             style: Some("plain".to_owned()),

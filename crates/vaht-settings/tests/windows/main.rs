@@ -71,7 +71,8 @@ impl Desktop {
         );
         Self {
             vaht: HeadlessVaht::start_with_config(&vaht, files),
-            home: tempfile::tempdir().expect("a temporary home"),
+            home: tempfile::tempdir()
+                .expect("the system's temporary directory takes new directories"),
         }
     }
 

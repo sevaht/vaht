@@ -226,7 +226,8 @@ mod tests {
 
     #[test]
     fn a_request_gets_the_reply_written_back() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path).expect("the socket binds");
         let server = std::thread::spawn(move || {
@@ -241,7 +242,9 @@ mod tests {
             line
         });
         let mut client = Client::connect(&path).expect("a started test vaht takes IPC connections");
-        let reply = client.request(&Request::Version {}).expect("a reply");
+        let reply = client
+            .request(&Request::Version {})
+            .expect("a started test vaht answers requests");
         assert_eq!(
             reply,
             Reply::Version {
@@ -254,7 +257,8 @@ mod tests {
 
     #[test]
     fn a_reply_longer_than_vaht_sends_is_refused() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path).expect("the socket binds");
         let server = std::thread::spawn(move || {
@@ -275,7 +279,8 @@ mod tests {
 
     #[test]
     fn a_closed_connection_is_an_error() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path).expect("the socket binds");
         let server = std::thread::spawn(move || drop(listener.accept()));

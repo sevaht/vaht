@@ -44,7 +44,7 @@ mod tests {
 
     /// A `side` × `side` picture whose pixels `paint` colors.
     fn picture(side: u32, paint: impl Fn(u32, u32) -> PremultipliedColorU8) -> Pixmap {
-        let mut pixmap = Pixmap::new(side, side).expect("a size");
+        let mut pixmap = Pixmap::new(side, side).expect("the size is not empty");
         for y in 0..side {
             for x in 0..side {
                 let index = usize::try_from(y * side + x).expect("the test's numbers fit the type");

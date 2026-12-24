@@ -166,7 +166,7 @@ fn print(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
         .output()
         .expect("vaht runs");
     assert!(output.status.success(), "{output:?}");
-    String::from_utf8(output.stdout).expect("UTF-8")
+    String::from_utf8(output.stdout).expect("the output is UTF-8 text")
 }
 
 #[test]
@@ -561,7 +561,7 @@ fn the_options_of_a_style_not_in_use_are_told_with_the_choices_asked_about() {
         vaht_ipc::Client::connect(&vaht.ipc_socket())
             .expect("a started test vaht takes IPC connections")
             .request(request)
-            .expect("a reply")
+            .expect("a started test vaht answers requests")
     };
     let reply = ask(&vaht_ipc::Request::StyleOptions {
         style: "mine".to_owned(),

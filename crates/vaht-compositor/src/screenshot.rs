@@ -530,7 +530,9 @@ mod tests {
 
     #[test]
     fn the_file_is_named_for_when_it_was_taken() {
-        let time: jiff::ZonedDateTime = "2026-11-29T14:30:05[UTC]".parse().expect("a timestamp");
+        let time: jiff::ZonedDateTime = "2026-11-29T14:30:05[UTC]"
+            .parse()
+            .expect("the test's time is well-formed");
         assert_eq!(Screenshot::file_name(&time), "vaht-2026-11-29-143005.png");
     }
 

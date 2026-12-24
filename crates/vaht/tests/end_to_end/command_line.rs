@@ -44,7 +44,7 @@ fn path(path: &Path) -> String {
 
 /// A fresh directory for one test's logs.
 fn log_directory() -> tempfile::TempDir {
-    tempfile::tempdir().expect("a temporary directory")
+    tempfile::tempdir().expect("the system's temporary directory takes new directories")
 }
 
 #[test]
@@ -116,7 +116,8 @@ fn with_no_log_file_or_journal_messages_go_to_standard_error() {
 ///
 /// The directory holds `files`, each a path in it and its contents.
 fn check(files: &[(&str, &str)], extra: &[&str]) -> Output {
-    let config = tempfile::tempdir().expect("a temporary directory");
+    let config =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     for (name, contents) in files {
         let path = config.path().join(name);
         if let Some(parent) = path.parent() {
@@ -198,7 +199,8 @@ fn check_prints_the_built_in_files() {
 
 #[test]
 fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
-    let setup = tempfile::tempdir().expect("a temporary directory");
+    let setup =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     std::fs::write(
         setup.path().join("init"),
         "session.screen0.focusModel: MouseFocus\nsession.styleFile: styles/Night Sky\n\
@@ -218,7 +220,8 @@ fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
          Mod4 m :KeyMode moving\nmoving: Left :MoveLeft 10\n",
     )
     .expect("a test's temporary directory takes files");
-    let target = tempfile::tempdir().expect("a temporary directory");
+    let target =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let logs = log_directory();
     let path = |directory: &tempfile::TempDir| {
         directory
@@ -354,7 +357,7 @@ fn a_pixmap_a_style_gives_is_its_texture_whatever_the_texture_says() {
     // Fluxbox draws a `flat solid` toolbar with the `toolbar.pixmap` it names,
     // and `tiled` repeats the picture at its own size.
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let source = work.path().join("Textured");
     std::fs::create_dir_all(source.join("pixmaps"))
         .expect("a test's temporary directory takes directories");
@@ -398,7 +401,7 @@ fn a_pixmap_a_style_gives_is_its_texture_whatever_the_texture_says() {
 #[test]
 fn a_fluxbox_style_of_images_is_converted_with_its_images() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let source = work.path().join("Pictured");
     std::fs::create_dir_all(source.join("pixmaps"))
         .expect("a test's temporary directory takes directories");
@@ -418,9 +421,12 @@ fn a_fluxbox_style_of_images_is_converted_with_its_images() {
         &[
             "import",
             "fluxbox-style",
-            source.to_str().expect("UTF-8"),
+            source.to_str().expect("the test's paths are UTF-8"),
             "--to",
-            configuration.join("styles").to_str().expect("UTF-8"),
+            configuration
+                .join("styles")
+                .to_str()
+                .expect("the test's paths are UTF-8"),
         ],
         logs.path(),
     );
@@ -442,7 +448,7 @@ fn a_fluxbox_style_of_images_is_converted_with_its_images() {
             "config",
             "check",
             "--config-directory",
-            configuration.to_str().expect("UTF-8"),
+            configuration.to_str().expect("the test's paths are UTF-8"),
         ],
         logs.path(),
     );
@@ -464,7 +470,7 @@ fn two_colored_style(base: &str, accent: &str) -> String {
 #[test]
 fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let source = work.path().join("Pack");
     std::fs::create_dir_all(&source).expect("a test's temporary directory takes directories");
     for (name, base, accent) in [
@@ -482,9 +488,9 @@ fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
         &[
             "import",
             "fluxbox-style",
-            source.to_str().expect("UTF-8"),
+            source.to_str().expect("the test's paths are UTF-8"),
             "--to",
-            styles.to_str().expect("UTF-8"),
+            styles.to_str().expect("the test's paths are UTF-8"),
             "--options",
             "base,accent",
         ],
@@ -516,7 +522,7 @@ fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
             "config",
             "check",
             "--config-directory",
-            configuration.to_str().expect("UTF-8"),
+            configuration.to_str().expect("the test's paths are UTF-8"),
         ],
         logs.path(),
     );
@@ -526,7 +532,7 @@ fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
 #[test]
 fn variants_stay_separate_styles_when_asked() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let source = work.path().join("Pack");
     std::fs::create_dir_all(&source).expect("a test's temporary directory takes directories");
     for (name, base, accent) in [
@@ -541,9 +547,9 @@ fn variants_stay_separate_styles_when_asked() {
         &[
             "import",
             "fluxbox-style",
-            source.to_str().expect("UTF-8"),
+            source.to_str().expect("the test's paths are UTF-8"),
             "--to",
-            styles.to_str().expect("UTF-8"),
+            styles.to_str().expect("the test's paths are UTF-8"),
             "--separate",
         ],
         logs.path(),
@@ -561,7 +567,7 @@ fn variants_stay_separate_styles_when_asked() {
 #[test]
 fn a_fluxbox_style_converts_on_its_own_and_vaht_accepts_it() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let source = work.path().join("Mine");
     std::fs::write(&source, FLUXBOX_STYLE).expect("a test's temporary directory takes files");
     let configuration = work.path().join("config");
@@ -609,7 +615,7 @@ fn a_fluxbox_style_converts_on_its_own_and_vaht_accepts_it() {
 #[test]
 fn a_style_is_written_to_the_configuration_directorys_styles_unless_told_where() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let source = work.path().join("Mine");
     std::fs::write(&source, FLUXBOX_STYLE).expect("a test's temporary directory takes files");
     let configuration = work.path().join("config");
@@ -630,7 +636,7 @@ fn a_style_is_written_to_the_configuration_directorys_styles_unless_told_where()
 #[test]
 fn a_style_is_not_replaced_without_force() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let source = work.path().join("Mine");
     std::fs::write(&source, FLUXBOX_STYLE).expect("a test's temporary directory takes files");
     let styles = work.path().join("styles");
@@ -673,7 +679,7 @@ fn a_style_is_not_replaced_without_force() {
 #[test]
 fn a_directory_of_styles_converts_each_style_and_leaves_the_rest() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let collection = work.path().join("styles");
     std::fs::create_dir_all(collection.join("more"))
         .expect("a test's temporary directory takes directories");
@@ -711,7 +717,7 @@ fn a_directory_of_styles_converts_each_style_and_leaves_the_rest() {
 #[test]
 fn a_directory_with_no_styles_in_it_is_an_error() {
     let logs = log_directory();
-    let work = tempfile::tempdir().expect("a temporary directory");
+    let work = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     std::fs::write(work.path().join("README"), "Nothing to convert.\n")
         .expect("a test's temporary directory takes files");
     let output = run_executable(

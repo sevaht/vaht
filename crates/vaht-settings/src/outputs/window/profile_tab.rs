@@ -508,6 +508,7 @@ fn summary_line(line: &SummaryLine) -> gtk::Box {
                     let _ = cairo.fill_preserve();
                     cairo.set_source_rgba(SWATCH_OUTLINE, SWATCH_OUTLINE, SWATCH_OUTLINE, 1.0);
                     cairo.set_line_width(1.0);
+                    // A failed stroke leaves the swatch without its outline.
                     let _ = cairo.stroke();
                 });
                 shown.append(&swatch);

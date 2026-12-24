@@ -152,7 +152,8 @@ mod tests {
              [window.titlebar]\ntexture = {{ solid = \"{titlebar}\" }}\n\
              [window.label]\ntext_color = \"{text}\"\n"
         );
-        Style::resolve(&StyleLayers::from_toml(&style).expect("a style")).dialog_palette()
+        Style::resolve(&StyleLayers::from_toml(&style).expect("the test's style is well-formed"))
+            .dialog_palette()
     }
 
     #[rstest]
@@ -195,7 +196,9 @@ mod tests {
     fn the_typeface_is_the_menu_items() {
         let style = "[menu.title]\nfont = { family = \"DejaVu Serif\", size = 9 }\n\
                      [menu.item]\nfont = { family = \"Noto Sans\", size = 9 }\n";
-        let style = Style::resolve(&StyleLayers::from_toml(style).expect("a style"));
+        let style = Style::resolve(
+            &StyleLayers::from_toml(style).expect("the test's style is well-formed"),
+        );
         let DialogAppearance::Style { typeface, .. } = style.dialog_appearance() else {
             panic!("a style's look");
         };

@@ -212,11 +212,13 @@ impl RenderThread {
 
 impl Drop for RenderThread {
     fn drop(&mut self) {
+        // A render thread that already ended has no use for the request.
         let _ = self.requests.send(RenderRequest::Shutdown);
         let Some(thread) = self.thread.take() else {
             return;
         };
         if self.stopped.recv_timeout(Self::SHUTDOWN_WAIT).is_ok() {
+            // A thread that panicked has said so in the log already.
             let _ = thread.join();
         } else {
             tracing::warn!(
@@ -260,7 +262,8 @@ mod tests {
     fn spawn_fragile() -> (RenderThread, EventLoop<'static, Compositor>) {
         let event_loop = EventLoop::<Compositor>::try_new().expect("a loop");
         let ledger = ResourceLedger::new();
-        let (mailbox, source) = Mailbox::open(&event_loop.handle(), &ledger).expect("a mailbox");
+        let (mailbox, source) = Mailbox::open(&event_loop.handle(), &ledger)
+            .expect("the system has an event descriptor to spare");
         std::mem::forget(source);
         let thread = RenderThread::spawn(&ledger, &mailbox, |_, _, _, _| Ok(Fragile))
             .expect("the thread starts");

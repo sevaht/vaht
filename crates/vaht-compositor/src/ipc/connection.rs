@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn a_subscriber_is_sent_a_list_only_when_it_changed() {
-        let (stream, mut peer) = UnixStream::pair().expect("a socket pair");
+        let (stream, mut peer) = UnixStream::pair().expect("the system has descriptors to spare");
         stream.set_nonblocking(true).expect("non-blocking");
         let mut connection = Connection::new(0, None, &ResourceLedger::new());
         connection.receive(

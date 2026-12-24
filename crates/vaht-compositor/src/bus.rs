@@ -69,7 +69,8 @@ impl PrivateBus {
     pub(crate) fn start() -> Self {
         use std::io::BufRead;
 
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         #[expect(
             clippy::disallowed_methods,
             reason = "a test bus is no program Launcher starts for a user"

@@ -779,9 +779,12 @@ mod tests {
             recursion_depth: i32,
             property_names: &[&str],
         ) -> (u32, menu::Layout) {
-            self.calls.lock().expect("not poisoned").push(format!(
-                "layout {parent_id} {recursion_depth} {property_names:?}"
-            ));
+            self.calls
+                .lock()
+                .expect("no holder of the lock panics")
+                .push(format!(
+                    "layout {parent_id} {recursion_depth} {property_names:?}"
+                ));
             let entry = |id: i32, label: &str| {
                 let label = zbus::Variant::from(label)
                     .try_to_owned()
@@ -801,7 +804,7 @@ mod tests {
         fn about_to_show(&self, id: i32) -> bool {
             self.calls
                 .lock()
-                .expect("not poisoned")
+                .expect("no holder of the lock panics")
                 .push(format!("about-to-show {id}"));
             false
         }
@@ -810,7 +813,7 @@ mod tests {
             let data = i32::try_from(data).map_or_else(|_| "?".to_owned(), |data| data.to_string());
             self.calls
                 .lock()
-                .expect("not poisoned")
+                .expect("no holder of the lock panics")
                 .push(format!("{event_id} {id} {data} {timestamp}"));
         }
     }
@@ -856,7 +859,7 @@ mod tests {
             }
             self.calls
                 .lock()
-                .expect("not poisoned")
+                .expect("no holder of the lock panics")
                 .push(format!("activate {x} {y}"));
             Ok(())
         }
@@ -897,7 +900,8 @@ mod tests {
 
         /// A world on `bus`.
         fn on(bus: Bus, daemon: Option<PrivateBus>) -> Self {
-            let event_loop: EventLoop<'static, Probe> = EventLoop::try_new().expect("a loop");
+            let event_loop: EventLoop<'static, Probe> =
+                EventLoop::try_new().expect("the system has an epoll descriptor to spare");
             let (executor, scheduler) = executor().expect("an executor");
             let executor = EventSource::insert(
                 &event_loop.handle(),
@@ -1071,8 +1075,16 @@ mod tests {
         let key = tray.ordered(&[], &[])[0].key;
         tray.act(key, TrayAction::Activate, (5, 7).into());
         let calls = Arc::clone(&world.calls);
-        world.dispatch_until(|_| !calls.lock().expect("not poisoned").is_empty());
-        assert_eq!(*world.calls.lock().expect("not poisoned"), ["activate 5 7"]);
+        world.dispatch_until(|_| {
+            !calls
+                .lock()
+                .expect("no holder of the lock panics")
+                .is_empty()
+        });
+        assert_eq!(
+            *world.calls.lock().expect("no holder of the lock panics"),
+            ["activate 5 7"]
+        );
 
         world.probe.item = None;
         world.dispatch_until(|probe| World::titles(probe).is_empty());
@@ -1138,9 +1150,9 @@ mod tests {
             .expect("it was started at the beginning of the test");
         tray.choose_menu_entry(key, 2);
         let calls = Arc::clone(&world.calls);
-        world.dispatch_until(|_| calls.lock().expect("not poisoned").len() >= 3);
+        world.dispatch_until(|_| calls.lock().expect("no holder of the lock panics").len() >= 3);
         assert_eq!(
-            *world.calls.lock().expect("not poisoned"),
+            *world.calls.lock().expect("no holder of the lock panics"),
             ["about-to-show 0", "layout 0 -1 []", "clicked 2 0 0"],
             "told it opens, asked for the whole menu, then told what was chosen"
         );
@@ -1169,8 +1181,16 @@ mod tests {
             .expect("it was started at the beginning of the test");
         tray.act(key, TrayAction::Activate, (5, 7).into());
         let calls = Arc::clone(&world.calls);
-        world.dispatch_until(|_| !calls.lock().expect("not poisoned").is_empty());
-        assert_eq!(*world.calls.lock().expect("not poisoned"), ["activate 5 7"]);
+        world.dispatch_until(|_| {
+            !calls
+                .lock()
+                .expect("no holder of the lock panics")
+                .is_empty()
+        });
+        assert_eq!(
+            *world.calls.lock().expect("no holder of the lock panics"),
+            ["activate 5 7"]
+        );
         assert_eq!(world.probe.menus, Vec::<TrayMenu>::new());
     }
 

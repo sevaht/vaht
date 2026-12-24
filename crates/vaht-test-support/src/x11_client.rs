@@ -1051,6 +1051,7 @@ impl X11Client {
             target: request.target,
             property: if written { property } else { x11rb::NONE },
         };
+        // vaht may have gone with the requestor; the paste is then moot.
         let _ = self
             .connection
             .send_event(false, request.requestor, EventMask::NO_EVENT, notify);
@@ -1203,6 +1204,7 @@ impl X11Client {
             PollFlags::POLLIN,
         )];
         fds.extend(also.map(|fd| PollFd::new(fd, PollFlags::POLLIN)));
+        // An interrupted wait is a short one: what came is read below either way.
         let _ = poll(&mut fds, PollTimeout::from(millis));
         drop(fds);
         while let Some(event) = self

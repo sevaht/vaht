@@ -91,11 +91,11 @@ impl<S: tracing::Subscriber> Layer<S> for Record {
         let mut message = String::new();
         event.record(&mut Message(&mut message));
         let meta = event.metadata();
-        self.0.0.lock().expect("not poisoned").push(format!(
-            "{} {}: {message}",
-            meta.level(),
-            meta.target()
-        ));
+        self.0
+            .0
+            .lock()
+            .expect("no holder of the lock panics")
+            .push(format!("{} {}: {message}", meta.level(), meta.target()));
     }
 }
 
@@ -105,6 +105,6 @@ fn capturing<T>(run: impl FnOnce() -> T) -> (T, Vec<String>) {
     let seen = Seen::default();
     let subscriber = Registry::default().with(Record(seen.clone()));
     let result = tracing::subscriber::with_default(subscriber, run);
-    let lines = seen.0.lock().expect("not poisoned").clone();
+    let lines = seen.0.lock().expect("no holder of the lock panics").clone();
     (result, lines)
 }

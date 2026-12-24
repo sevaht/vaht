@@ -1458,8 +1458,9 @@ menu.bullet:\tsquare
     #[test]
     fn the_theme_gives_every_element_in_every_state_what_the_style_does() {
         let (cells, vaht_style, _) = convert(STYLE);
-        let vaht_style =
-            Style::resolve(&StyleLayers::from_toml(&vaht_style).expect("a valid style"));
+        let vaht_style = Style::resolve(
+            &StyleLayers::from_toml(&vaht_style).expect("the test's style is well-formed"),
+        );
         for (element, state, cell) in &cells {
             let expected = Style::resolve(
                 &StyleLayers::from_toml(&as_element_table(*element, cell)).expect("a valid cell"),
@@ -1501,8 +1502,9 @@ menu.bullet:\tsquare
     #[test]
     fn the_wireframe_looks_as_in_the_built_in_theme() {
         let (_, vaht_style, _) = convert(STYLE);
-        let vaht_style =
-            Style::resolve(&StyleLayers::from_toml(&vaht_style).expect("a valid style"));
+        let vaht_style = Style::resolve(
+            &StyleLayers::from_toml(&vaht_style).expect("the test's style is well-formed"),
+        );
         let built_in = Style::built_in();
         let wireframe = |vaht_style: &Style| {
             vaht_style
@@ -1622,7 +1624,9 @@ menu.bullet:\tsquare
         let (_, vaht_style, _) = convert(
             "menu.bullet: Triangle\nmenu.bullet.position: right\nmenu.hilite.color: #112233\n",
         );
-        let resolved = Style::resolve(&StyleLayers::from_toml(&vaht_style).expect("a valid style"));
+        let resolved = Style::resolve(
+            &StyleLayers::from_toml(&vaht_style).expect("the test's style is well-formed"),
+        );
         let metrics = resolved.metrics().menu;
         assert_eq!(
             metrics.bullet,
@@ -1633,7 +1637,9 @@ menu.bullet:\tsquare
         let item = resolved.element_style(StyleElement::MenuItem, WidgetState::Focused);
         assert_eq!(item.glyph_color, Color::rgb(0x11, 0x22, 0x33));
         let (_, plain, _) = convert("menu.frame.textColor: white\n");
-        let resolved = Style::resolve(&StyleLayers::from_toml(&plain).expect("a valid style"));
+        let resolved = Style::resolve(
+            &StyleLayers::from_toml(&plain).expect("the test's style is well-formed"),
+        );
         assert_eq!(
             resolved.metrics().menu.bullet,
             vaht_ui::style::Bullet::Empty,
@@ -1666,7 +1672,9 @@ menu.bullet:\tsquare
             expected_corners.map(str::to_owned),
             "all four go without saying"
         );
-        let resolved = Style::resolve(&StyleLayers::from_toml(&vaht_style).expect("a valid style"));
+        let resolved = Style::resolve(
+            &StyleLayers::from_toml(&vaht_style).expect("the test's style is well-formed"),
+        );
         assert!(
             !resolved.metrics().frame_corners.is_square(),
             "{vaht_style}"

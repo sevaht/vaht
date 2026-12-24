@@ -82,7 +82,8 @@ impl ClipboardManager {
     pub fn connect(socket: &Path) -> Self {
         let stream =
             std::os::unix::net::UnixStream::connect(socket).expect("vaht's socket accepts");
-        let connection = Connection::from_socket(stream).expect("a Wayland connection");
+        let connection =
+            Connection::from_socket(stream).expect("a connected socket makes a Wayland connection");
         let (globals, mut queue) =
             registry_queue_init::<ManagerState>(&connection).expect("the registry is read");
         let handle = queue.handle();
@@ -231,6 +232,7 @@ impl ClipboardManager {
             let is_ready = |fd: &PollFd<'_>| fd.revents().is_some_and(|events| !events.is_empty());
             let (is_event, is_text) = (is_ready(&fds[0]), is_ready(&fds[1]));
             if is_event {
+                // A failed read leaves the events unread, and the loop waits again.
                 let _ = guard.read();
             } else {
                 drop(guard);
@@ -258,6 +260,7 @@ impl ClipboardManager {
             let mut fds = [PollFd::new(guard.connection_fd(), PollFlags::POLLIN)];
             let millis = u16::try_from(patience.as_millis()).unwrap_or(u16::MAX);
             if poll(&mut fds, PollTimeout::from(millis)).unwrap_or(0) > 0 {
+                // A failed read leaves the events unread, and the caller waits again.
                 let _ = guard.read();
             }
         }

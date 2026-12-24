@@ -700,7 +700,7 @@ mod tests {
             &event_loop.handle(),
             &crate::resources::ResourceLedger::default(),
         )
-        .expect("a mailbox");
+        .expect("the system has an event descriptor to spare");
         let backdrop = Backdrop::new(&Wallpapers::default(), Path::new("/nonexistent"), mailbox);
         (backdrop, (event_loop, source))
     }
@@ -762,7 +762,8 @@ mod tests {
 
     #[test]
     fn an_image_file_is_read_again_only_when_it_is_not_the_file_it_was() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("picture.png");
         std::fs::write(&path, b"one").expect("a test's temporary directory takes files");
         let first = FileStamp::of(&path);

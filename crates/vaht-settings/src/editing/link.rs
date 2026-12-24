@@ -43,6 +43,7 @@ pub(crate) trait Service: 'static {
     /// Returns what is asked of vaht before the first command, on
     /// `connection`.
     async fn opening(&self, connection: &Connection) -> Vec<Self::Update> {
+        // By default nothing is asked, so the connection is not used.
         let _ = connection;
         Vec::new()
     }

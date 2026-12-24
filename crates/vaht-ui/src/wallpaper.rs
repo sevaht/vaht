@@ -215,13 +215,13 @@ mod tests {
 
     /// A 4 by 2 image: its left half red, its right half blue.
     fn halves() -> Wallpaper {
-        let mut image = Pixmap::new(4, 2).expect("a size");
+        let mut image = Pixmap::new(4, 2).expect("the size is not empty");
         let mut paint = tiny_skia::Paint::default();
         paint.set_color(Color::rgb(255, 0, 0).to_skia());
-        let left = SkiaRect::from_xywh(0.0, 0.0, 2.0, 2.0).expect("a rectangle");
+        let left = SkiaRect::from_xywh(0.0, 0.0, 2.0, 2.0).expect("the size is not empty");
         image.fill_rect(left, &paint, Transform::identity(), None);
         paint.set_color(Color::rgb(0, 0, 255).to_skia());
-        let right = SkiaRect::from_xywh(2.0, 0.0, 2.0, 2.0).expect("a rectangle");
+        let right = SkiaRect::from_xywh(2.0, 0.0, 2.0, 2.0).expect("the size is not empty");
         image.fill_rect(right, &paint, Transform::identity(), None);
         Wallpaper::from_pixmap(image)
     }

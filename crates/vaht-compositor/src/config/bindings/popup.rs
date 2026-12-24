@@ -178,7 +178,7 @@ mod tests {
 
     /// Returns the popup view of the key mode `name` in `text`.
     fn view(text: &str, name: &str) -> PopupView {
-        let bindings: Bindings = toml::from_str(text).expect("valid bindings");
+        let bindings: Bindings = toml::from_str(text).expect("the test's TOML is well-formed");
         let switch = KeyModeSwitch::parse(name).expect("a switch");
         bindings.popup_view(&switch).expect("a bound mode")
     }

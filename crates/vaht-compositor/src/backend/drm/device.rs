@@ -185,7 +185,7 @@ impl GpuDevice {
         let (scanner, device) = self.prober();
         let found = scanner
             .lock()
-            .expect("not poisoned")
+            .expect("no holder of the lock panics")
             .scan_connectors(&device);
         self.apply_scan(found, context)
     }

@@ -27,7 +27,10 @@ fn a_rule_made_over_the_socket_applies_and_is_written_when_saved() {
     let path = vaht.config_directory().join("rules.toml");
     let mut ipc =
         Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
-    let mut ask = |request: Request| ipc.request(&request).expect("a reply");
+    let mut ask = |request: Request| {
+        ipc.request(&request)
+            .expect("a started test vaht answers requests")
+    };
     let insert = |rule: serde_json::Value| Request::RulesEdit {
         edits: vec![RuleEdit::Insert { at: None, rule }],
     };
@@ -134,7 +137,7 @@ fn first_window_workspace(vaht: &HeadlessVaht) -> Option<usize> {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs");
-    let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let reply: Reply = serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply");
     let Reply::Windows { windows } = reply else {
         panic!("not a window list: {reply:?}");
     };
@@ -185,7 +188,7 @@ fn pick_window(
         let picked = Client::connect(&socket)
             .expect("a started test vaht takes IPC connections")
             .request(&Request::PickWindow {})
-            .expect("a reply");
+            .expect("a started test vaht answers requests");
         reply.send(picked).expect("the test still waits");
     });
     (asking, replies)

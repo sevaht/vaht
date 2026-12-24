@@ -90,7 +90,8 @@ fn a_wallpaper_is_below_windows_and_an_overlay_above_them() {
 
 #[test]
 fn desktop_bindings_work_over_a_wallpaper() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("clicked");
     let bindings = format!(
         "[mouse.desktop]\n\"Left\" = \"exec touch '{}'\"\n",

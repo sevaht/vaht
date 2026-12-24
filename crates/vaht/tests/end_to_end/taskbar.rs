@@ -147,7 +147,8 @@ fn activate_window_list_entry_does_what_clicking_the_entry_does() {
 #[test]
 fn right_clicking_an_entry_opens_its_windows_menu() {
     // A window menu of one item, which touches a file when chosen.
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("chosen");
     let menus = format!(
         "[menu.root]\nitems = []\n[menu.workspace]\nitems = []\n\
@@ -982,7 +983,8 @@ fn changed_off_the_taskbar(
 #[case::below_a_top_taskbar("top")]
 #[case::above_a_bottom_taskbar("bottom")]
 fn a_button_opens_its_menu_against_the_taskbar_and_again_closes_it(#[case] edge: &str) {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let (_vaht, mut client) = start_with_button(edge, &files.path().join("touched"));
     let closed = client.screenshot();
     let row = match edge {
@@ -1049,7 +1051,7 @@ fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
         "no button yet"
     );
     let edit = |key: &str, value: serde_json::Value| vaht_ipc::ConfigEdit::Set {
-        path: vaht_ipc::ConfigPath::parse(key).expect("a key"),
+        path: vaht_ipc::ConfigPath::parse(key).expect("the test's key is well-formed"),
         value,
     };
     let reply = vaht_ipc::Client::connect(&vaht.ipc_socket())
@@ -1081,7 +1083,8 @@ fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
 
 #[test]
 fn a_button_runs_what_each_mouse_button_and_the_wheel_are_given() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("touched");
     let (_vaht, mut client) = start_with_button("bottom", &marker);
     client.open_windows(1);

@@ -44,7 +44,7 @@ mod tests {
 
     #[test]
     fn a_new_file_is_made_in_a_new_directory() {
-        let root = TempDir::new().expect("a temporary directory");
+        let root = TempDir::new().expect("the system's temporary directory takes new directories");
         let path = root.path().join("mako/config");
         replace(&path, "font=Sans 10\n").expect("a test's temporary directory takes files");
         assert_eq!(
@@ -55,7 +55,7 @@ mod tests {
 
     #[test]
     fn a_file_keeps_its_permissions() {
-        let root = TempDir::new().expect("a temporary directory");
+        let root = TempDir::new().expect("the system's temporary directory takes new directories");
         let path = root.path().join("config");
         fs::write(&path, "old").expect("a test's temporary directory takes files");
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn a_linked_file_is_changed_where_it_is_kept() {
-        let root = TempDir::new().expect("a temporary directory");
+        let root = TempDir::new().expect("the system's temporary directory takes new directories");
         let kept = root.path().join("dotfiles-config");
         fs::write(&kept, "old").expect("a test's temporary directory takes files");
         let link = root.path().join("config");

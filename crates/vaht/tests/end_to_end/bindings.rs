@@ -27,7 +27,7 @@ struct WrittenFiles(tempfile::TempDir);
 impl WrittenFiles {
     /// Creates the directory.
     fn new() -> Self {
-        Self(tempfile::tempdir().expect("a temporary directory"))
+        Self(tempfile::tempdir().expect("the system's temporary directory takes new directories"))
     }
 
     /// Returns the path of the output file `name`.
@@ -235,7 +235,11 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
     let path = vaht.config_directory().join("bindings.toml");
     let mut client =
         Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
-    let mut ask = |request: Request| client.request(&request).expect("a reply");
+    let mut ask = |request: Request| {
+        client
+            .request(&request)
+            .expect("a started test vaht answers requests")
+    };
     let set = |trigger: &str, command: &str| Request::BindingsEdit {
         edits: vec![BindingEdit::Set {
             table: BindingTable::Keys,
@@ -286,7 +290,7 @@ fn a_bound_chord_is_recorded_instead_of_run() {
         let recorded = Client::connect(&socket)
             .expect("a started test vaht takes IPC connections")
             .request(&Request::RecordChord {})
-            .expect("a reply");
+            .expect("a started test vaht answers requests");
         reply.send(recorded).expect("the test still waits");
     });
     vaht.wait_for_logged("recording the next key chord", 1);
@@ -505,7 +509,7 @@ fn a_mode_that_passes_keys_on_shows_its_popup_a_moment() {
 fn a_popup_set_with_the_command_line_is_listed_and_written_when_saved() {
     let file = "[keys]\n\"Super+P\" = \"key-mode power\"\n\n[key_modes.power]\nL = \"exec true\"\n";
     let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("bindings.toml", file)]);
-    let logs = tempfile::tempdir().expect("a temporary directory");
+    let logs = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let run = |arguments: &[&str]| {
         let output = std::process::Command::new(EXECUTABLE)
             .args(arguments)
@@ -561,14 +565,16 @@ fn every_key_mode_template_is_added_in_one_request_and_makes_a_valid_file() {
             .expect("a template makes edits");
         let reply = client
             .request(&Request::BindingsEdit { edits })
-            .expect("a reply");
+            .expect("a started test vaht answers requests");
         assert_eq!(reply, Reply::Done {}, "{}", template.name);
     }
     assert_eq!(
-        client.request(&Request::ConfigSave {}).expect("a reply"),
+        client
+            .request(&Request::ConfigSave {})
+            .expect("a started test vaht answers requests"),
         Reply::Done {}
     );
-    let logs = tempfile::tempdir().expect("a temporary directory");
+    let logs = tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let checked = std::process::Command::new(EXECUTABLE)
         .args(["config", "check", "--config-directory"])
         .arg(vaht.config_directory())

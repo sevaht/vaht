@@ -285,7 +285,7 @@ mod tests {
     fn a_length_is_written_as_it_is_read() {
         for text in ["300", "{ percent = 20 }", "{ heights = 8 }"] {
             let value = length(text).expect("the test's input is well-formed");
-            let written = serde_json::to_value(value).expect("a value");
+            let written = serde_json::to_value(value).expect("plain data always converts to JSON");
             assert_eq!(
                 written,
                 serde_json::to_value(
@@ -293,7 +293,7 @@ mod tests {
                         .expect("the test's TOML is well-formed")["v"]
                         .clone()
                 )
-                .expect("a value"),
+                .expect("plain data always converts to JSON"),
                 "{text}"
             );
         }

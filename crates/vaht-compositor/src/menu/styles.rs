@@ -595,7 +595,8 @@ mod tests {
 
     #[test]
     fn the_check_boxes_give_the_output_and_the_workspace_looks_of_their_own() {
-        let two = WorkspaceNumber::new(std::num::NonZeroUsize::new(2).expect("from 1"));
+        let two =
+            WorkspaceNumber::new(std::num::NonZeroUsize::new(2).expect("the number is not zero"));
         let offered = |scope: Scope| StyleChoices {
             names: vec!["dark".to_owned()],
             scope,

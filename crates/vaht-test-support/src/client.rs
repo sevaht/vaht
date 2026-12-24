@@ -328,7 +328,8 @@ impl TestClient {
     #[must_use]
     pub fn connect(socket: &Path) -> Self {
         let stream = UnixStream::connect(socket).expect("vaht accepts connections");
-        let connection = Connection::from_socket(stream).expect("a Wayland connection");
+        let connection =
+            Connection::from_socket(stream).expect("a connected socket makes a Wayland connection");
         let (globals, mut queue) =
             registry_queue_init(&connection).expect("vaht lists its globals");
         let handle = queue.handle();

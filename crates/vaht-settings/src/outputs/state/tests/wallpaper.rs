@@ -15,7 +15,7 @@ fn window_on_tab(wallpaper: &Value) -> (State, FakeLink) {
 
 /// Returns workspace `number`.
 fn workspace(number: usize) -> WorkspaceNumber {
-    WorkspaceNumber::new(NonZeroUsize::new(number).expect("not zero"))
+    WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
 }
 
 #[test]

@@ -160,7 +160,7 @@ fn listed_outputs(vaht: &HeadlessVaht) -> Vec<OutputDescription> {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs");
-    let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let reply: Reply = serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply");
     let Reply::Outputs { outputs, .. } = reply else {
         panic!("not an output list: {reply:?}");
     };
@@ -169,13 +169,17 @@ fn listed_outputs(vaht: &HeadlessVaht) -> Vec<OutputDescription> {
 
 /// Has vaht take a `screenshot` of `target` and returns it.
 fn screenshot(vaht: &HeadlessVaht, target: &str) -> Screenshot {
-    let directory = tempfile::tempdir().expect("a temporary directory");
+    let directory =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     run(
         vaht,
         &[
             "screenshot",
             target,
-            directory.path().to_str().expect("a UTF-8 path"),
+            directory
+                .path()
+                .to_str()
+                .expect("the test's paths are UTF-8"),
         ],
     );
     Screenshot::saved_in(directory.path())
@@ -973,7 +977,7 @@ fn applied_profile(vaht: &HeadlessVaht) -> Option<String> {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs");
-    let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let reply: Reply = serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply");
     let Reply::Outputs { profile, .. } = reply else {
         panic!("not an output list: {reply:?}");
     };

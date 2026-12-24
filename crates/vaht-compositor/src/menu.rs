@@ -1698,7 +1698,8 @@ mod tests {
             Ok::<_, std::convert::Infallible>(match scope.output {
                 None => Style::built_in(),
                 Some(_) => Style::resolve(
-                    &StyleLayers::from_toml("[menu.item]\nheight = 40\n").expect("a valid style"),
+                    &StyleLayers::from_toml("[menu.item]\nheight = 40\n")
+                        .expect("the test's style is well-formed"),
                 ),
             })
         })

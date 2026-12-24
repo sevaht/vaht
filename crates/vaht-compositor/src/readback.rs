@@ -379,6 +379,7 @@ mod tests {
                         &[Rectangle::from_size(physical)],
                     )
                     .expect("the test's renderer can clear a frame");
+                // The frame's fence is not needed: the next readback waits on its own.
                 let _ = frame
                     .finish()
                     .expect("the test's renderer can finish a frame");

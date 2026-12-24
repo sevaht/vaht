@@ -185,7 +185,8 @@ fn a_client_leaving_after_its_windows_closed_and_were_redrawn_leaves_nothing_beh
 
 #[test]
 fn programs_are_told_to_prefer_wayland() {
-    let directory = tempfile::tempdir().expect("a temporary directory");
+    let directory =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let written = directory.path().join("toolkits");
     let script = format!(
         "#!/bin/sh\necho \"$QT_QPA_PLATFORM|$SDL_VIDEODRIVER\" > {}\n",
@@ -210,7 +211,8 @@ struct FakeSessionTools {
 impl FakeSessionTools {
     /// Makes the programs; `delay` is how long the first one sleeps.
     fn new(delay: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let calls = directory.path().join("calls");
         let tool = directory.path().join("dbus-update-activation-environment");
         std::fs::write(
@@ -229,7 +231,7 @@ impl FakeSessionTools {
         .expect("a test's temporary directory takes files");
         for program in [&tool, &service_manager] {
             std::fs::set_permissions(program, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-                .expect("made runnable");
+                .expect("the test owns the file it changes");
         }
         Self { directory, calls }
     }
@@ -334,7 +336,8 @@ fn the_activation_environment_follows_its_setting_while_vaht_runs() {
 
 #[test]
 fn a_headless_vaht_leaves_the_activation_environment_alone() {
-    let directory = tempfile::tempdir().expect("a temporary directory");
+    let directory =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = directory.path().join("started");
     let script = format!("#!/bin/sh\ntouch {}\n", marker.display());
     let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("autostart", &script)]);

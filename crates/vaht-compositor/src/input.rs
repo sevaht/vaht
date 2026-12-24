@@ -684,8 +684,9 @@ mod tests {
     /// The configuration with `bindings` and `settings`, as files hold them.
     fn config(bindings: &str, settings: &str) -> Config {
         let mut config = Config::built_in();
-        config.bindings = toml::from_str::<Bindings>(bindings).expect("valid bindings");
-        config.settings = toml::from_str(settings).expect("valid settings");
+        config.bindings =
+            toml::from_str::<Bindings>(bindings).expect("the test's TOML is well-formed");
+        config.settings = toml::from_str(settings).expect("the test's TOML is well-formed");
         config
     }
 

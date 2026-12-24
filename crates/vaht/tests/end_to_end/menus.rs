@@ -56,7 +56,8 @@ fn at(screenshot: &Screenshot, point: (u32, u32)) -> [u8; 3] {
 
 #[test]
 fn a_right_click_on_the_desktop_opens_the_root_menu_and_an_item_runs_its_command() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("touched");
     let (_vaht, mut client) = start(&marker);
     let before = client.screenshot();
@@ -149,7 +150,8 @@ fn super_right_click_opens_the_root_menu_at_the_pointer_over_a_window() {
 
 #[test]
 fn the_pointer_starts_in_the_middle_of_the_screen() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let (vaht, mut client) = start(&files.path().join("touched"));
     // A menu opens at the pointer, so where it opens is where the pointer is.
     run(&vaht, &["root-menu"]);
@@ -170,7 +172,8 @@ fn the_pointer_starts_in_the_middle_of_the_screen() {
 
 #[test]
 fn the_keyboard_moves_through_a_menu_and_escape_closes_it() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("touched");
     let (_vaht, mut client) = start(&marker);
     let before = client.screenshot();
@@ -194,7 +197,8 @@ fn the_keyboard_moves_through_a_menu_and_escape_closes_it() {
 
 #[test]
 fn a_click_elsewhere_closes_the_menu() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("touched");
     let (_vaht, mut client) = start(&marker);
     let before = client.screenshot();
@@ -236,7 +240,8 @@ fn has_a_focused_window(vaht: &HeadlessVaht) -> bool {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs");
-    let reply: vaht_ipc::Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let reply: vaht_ipc::Reply =
+        serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply");
     let vaht_ipc::Reply::Windows { windows } = reply else {
         panic!("not a window list: {reply:?}");
     };
@@ -366,7 +371,8 @@ fn a_menu_item_shows_the_icon_it_names_or_the_image_it_points_to() {
 
 #[test]
 fn a_pipe_menu_shows_what_its_command_prints() {
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let marker = files.path().join("chosen");
     let script = files.path().join("recent");
     std::fs::write(
@@ -378,7 +384,7 @@ fn a_pipe_menu_shows_what_its_command_prints() {
     )
     .expect("a test's temporary directory takes files");
     std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("made runnable");
+        .expect("the test owns the file it changes");
     let menus = format!(
         "[menu.root]\nitems = [{{ label = \"Recent\", pipe = \"{}\" }}]\n\
          [menu.window]\nitems = []\n[menu.workspace]\nitems = []\n",
@@ -518,7 +524,7 @@ fn start_with_late_program(files: &[(&str, &[u8])]) -> (HeadlessVaht, TestClient
 /// Writes the file `name` in `data`, making the directories it needs.
 fn install(data: &Path, name: &str, contents: &[u8]) {
     let path = data.join(name);
-    std::fs::create_dir_all(path.parent().expect("a directory"))
+    std::fs::create_dir_all(path.parent().expect("a file's path has a directory"))
         .expect("a test's temporary directory takes directories");
     std::fs::write(path, contents).expect("a test's temporary directory takes files");
 }
@@ -663,7 +669,10 @@ fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
     let path = vaht.config_directory().join("menus.toml");
     let mut ipc =
         Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
-    let mut ask = |request: Request| ipc.request(&request).expect("a reply");
+    let mut ask = |request: Request| {
+        ipc.request(&request)
+            .expect("a started test vaht answers requests")
+    };
     let set = |menu: &str, items: Vec<serde_json::Value>| Request::MenusEdit {
         edits: vec![MenuEdit::Set {
             menu: menu.to_owned(),
@@ -738,13 +747,13 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
                 menu: menu.map(str::to_owned),
             }],
         })
-        .expect("a reply")
+        .expect("a started test vaht answers requests")
     };
     let ipc_save = || {
         Client::connect(&vaht.ipc_socket())
             .expect("a started test vaht takes IPC connections")
             .request(&Request::ConfigSave {})
-            .expect("a reply")
+            .expect("a started test vaht answers requests")
     };
     let second = item_point(1);
     client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
@@ -784,7 +793,8 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
 fn a_fluxbox_menu_file_is_added_to_the_running_vaht_leaving_the_root_menu_alone() {
     use crate::common::message;
 
-    let directory = tempfile::tempdir().expect("a temporary directory");
+    let directory =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let file = directory.path().join("menu");
     std::fs::write(
         &file,
@@ -802,7 +812,7 @@ fn a_fluxbox_menu_file_is_added_to_the_running_vaht_leaving_the_root_menu_alone(
     );
     let said = |output: std::process::Output| {
         assert!(output.status.success(), "{output:?}");
-        String::from_utf8(output.stdout).expect("UTF-8")
+        String::from_utf8(output.stdout).expect("the output is UTF-8 text")
     };
     let preview = said(message(
         &vaht,
@@ -866,7 +876,10 @@ fn reverting_the_menus_drops_what_was_changed_in_place() {
     let vaht = start_with_files("# Mine.\n", "");
     let mut ipc =
         Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
-    let mut ask = |request: Request| ipc.request(&request).expect("a reply");
+    let mut ask = |request: Request| {
+        ipc.request(&request)
+            .expect("a started test vaht answers requests")
+    };
     let edit = MenuEdit::Set {
         menu: "games".to_owned(),
         title: None,

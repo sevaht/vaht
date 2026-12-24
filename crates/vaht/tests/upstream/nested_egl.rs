@@ -23,7 +23,8 @@ fn vaht_running_in_a_window_of_another_compositor() {
         );
         return;
     }
-    let directory = tempfile::tempdir().expect("a temporary directory");
+    let directory =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let (config, state) = (
         directory.path().join("config"),
         directory.path().join("state"),

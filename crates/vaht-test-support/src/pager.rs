@@ -50,7 +50,8 @@ impl Pager {
     pub fn connect(socket: &Path) -> Self {
         let stream =
             std::os::unix::net::UnixStream::connect(socket).expect("vaht's socket accepts");
-        let connection = Connection::from_socket(stream).expect("a Wayland connection");
+        let connection =
+            Connection::from_socket(stream).expect("a connected socket makes a Wayland connection");
         let (globals, mut queue) =
             registry_queue_init::<PagerState>(&connection).expect("the registry is read");
         let manager: ExtWorkspaceManagerV1 = globals

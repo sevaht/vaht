@@ -139,11 +139,13 @@ mod tests {
     impl Setup {
         /// Makes the files.
         fn new() -> Self {
-            let root = tempfile::tempdir().expect("a temporary directory");
+            let root = tempfile::tempdir()
+                .expect("the system's temporary directory takes new directories");
             let bin = root.path().join("bin");
             let home = root.path().join("home");
             for directory in [&bin, &home.join("scm")] {
-                fs::create_dir_all(directory).expect("a directory");
+                fs::create_dir_all(directory)
+                    .expect("a test's temporary directory takes directories");
             }
             for (path, mode) in [
                 (bin.join("kitty"), 0o755),
@@ -152,8 +154,9 @@ mod tests {
                 (home.join(".hidden"), 0o644),
                 (home.join("notes.txt"), 0o644),
             ] {
-                fs::write(&path, "").expect("a file");
-                fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("a mode");
+                fs::write(&path, "").expect("a test's temporary directory takes files");
+                fs::set_permissions(&path, fs::Permissions::from_mode(mode))
+                    .expect("the test owns the file it changes");
             }
             let completer = Completer::new(vec![bin.clone(), bin], Some(home));
             Self {

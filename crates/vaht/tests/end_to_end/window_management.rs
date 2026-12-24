@@ -537,7 +537,7 @@ fn listed_windows(vaht: &HeadlessVaht) -> Vec<WindowDescription> {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs");
-    let reply: Reply = serde_json::from_slice(&output.stdout).expect("one JSON reply");
+    let reply: Reply = serde_json::from_slice(&output.stdout).expect("vaht prints one JSON reply");
     let Reply::Windows { windows } = reply else {
         panic!("not a window list: {reply:?}");
     };

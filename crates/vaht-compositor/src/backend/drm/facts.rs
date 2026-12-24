@@ -49,7 +49,7 @@ impl DrmOutputFacts {
 
     /// Returns how the last frame that changed anything reached the output.
     pub(crate) fn scanout(&self) -> Scanout {
-        *self.scanout.lock().expect("not poisoned")
+        *self.scanout.lock().expect("no holder of the lock panics")
     }
 
     /// Returns whether a frame is on its way to the output.
@@ -59,7 +59,7 @@ impl DrmOutputFacts {
 
     /// Notes how the last changed frame reached the output.
     pub(super) fn set_scanout(&self, scanout: Scanout) {
-        *self.scanout.lock().expect("not poisoned") = scanout;
+        *self.scanout.lock().expect("no holder of the lock panics") = scanout;
     }
 
     /// Notes whether a frame is on its way to the output.

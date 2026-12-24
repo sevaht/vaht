@@ -145,7 +145,8 @@ mod tests {
     /// with `answers`' next one, as written.
     fn with_server(answers: &[&str], test: impl AsyncFnOnce(Connection)) {
         let answers: Vec<String> = answers.iter().map(|&answer| answer.to_owned()).collect();
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let path = directory.path().join("vaht.sock");
         let listener =
             UnixListener::bind(&path).expect("a test's temporary directory takes sockets");

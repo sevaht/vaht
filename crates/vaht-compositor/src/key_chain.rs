@@ -159,7 +159,7 @@ mod tests {
 
     /// The bindings of `text`.
     fn bindings(text: &str) -> Bindings {
-        toml::from_str(text).expect("valid bindings")
+        toml::from_str(text).expect("the test's TOML is well-formed")
     }
 
     /// `key` pressed alone.

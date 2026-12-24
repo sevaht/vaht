@@ -177,7 +177,8 @@ fn escape_empties_the_search() {
 fn installing_the_mako_appearance_has_mako_read_it() {
     let desktop = Desktop::start();
     // The mako there is: its control program, which says how it was run.
-    let programs = tempfile::tempdir().expect("a directory");
+    let programs =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
     let said = programs.path().join("said");
     let makoctl = programs.path().join("makoctl");
     std::fs::write(
@@ -189,7 +190,7 @@ fn installing_the_mako_appearance_has_mako_read_it() {
         &makoctl,
         std::os::unix::fs::PermissionsExt::from_mode(0o755),
     )
-    .expect("made runnable");
+    .expect("the test owns the file it changes");
     let window = desktop.open_with_environment(
         "vaht-settings",
         &[],

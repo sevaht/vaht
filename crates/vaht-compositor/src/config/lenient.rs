@@ -414,11 +414,13 @@ mod tests {
 
     /// Writes `files` into a new configuration directory.
     fn directory(files: &[(&str, &str)]) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         for (name, text) in files {
             let path = directory.path().join(name);
             if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).expect("a directory");
+                std::fs::create_dir_all(parent)
+                    .expect("a test's temporary directory takes directories");
             }
             std::fs::write(path, text).expect("a test's temporary directory takes files");
         }
@@ -599,7 +601,7 @@ mod tests {
     fn a_default_toml_of_the_users_is_the_default_style_when_none_is_chosen() {
         let configuration = directory(&[("settings.toml", "[taskbar]\nrows = 2\n")]);
         let styles = configuration.path().join("styles");
-        std::fs::create_dir(&styles).expect("a directory");
+        std::fs::create_dir(&styles).expect("a test's temporary directory takes directories");
         std::fs::write(
             styles.join("default.toml"),
             "[window.titlebar]\nheight = 33\n",

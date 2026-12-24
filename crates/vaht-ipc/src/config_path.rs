@@ -211,7 +211,12 @@ mod tests {
     #[case::plain("focus.model")]
     #[case::quoted(r#"input.device."My Mouse".accel_speed"#)]
     fn a_path_displays_as_it_parses(#[case] text: &str) {
-        assert_eq!(ConfigPath::parse(text).expect("a path").to_string(), text);
+        assert_eq!(
+            ConfigPath::parse(text)
+                .expect("the test's key is well-formed")
+                .to_string(),
+            text
+        );
     }
 
     #[test]

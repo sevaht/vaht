@@ -49,7 +49,8 @@ fn closing_with_settings_not_saved_asks_and_saves_them_before_it_closes() {
         .request(&Request::ConfigEdit {
             file: ConfigFile::Settings,
             edits: vec![ConfigEdit::Set {
-                path: ConfigPath::parse("taskbar.auto_hide").expect("a path"),
+                path: ConfigPath::parse("taskbar.auto_hide")
+                    .expect("the test's key is well-formed"),
                 value: json!(true),
             }],
         })

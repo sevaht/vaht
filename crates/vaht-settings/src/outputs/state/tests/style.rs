@@ -98,7 +98,8 @@ fn the_colors_of_vahts_windows_are_chosen_with_the_look() {
 #[test]
 fn choosing_the_colors_the_window_started_with_again_leaves_nothing_to_save() {
     let mut told = reading(&json!({}));
-    let written: Look = serde_json::from_value(json!({ "style": "dark" })).expect("a look");
+    let written: Look = serde_json::from_value(json!({ "style": "dark" }))
+        .expect("the test's JSON has the type's shape");
     for profile in &mut told.profiles {
         profile.fields.look = Some(written.clone());
     }
@@ -200,7 +201,8 @@ fn an_output_is_given_a_style_of_its_own_and_marked_in_the_picture() {
     let mut told = reading(&json!({}));
     told.settings.current_look.outputs = [(
         "HDMI-A-1".to_owned(),
-        serde_json::from_value(json!({ "style": "light" })).expect("a look"),
+        serde_json::from_value(json!({ "style": "light" }))
+            .expect("the test's JSON has the type's shape"),
     )]
     .into();
     link.tell(Update::Reading(Box::new(told)));
@@ -273,8 +275,8 @@ fn a_styles_options_read_again_after_its_file_changed_are_shown_when_reloaded() 
 #[test]
 fn an_options_default_is_written_out_where_the_profile_writes_it_out() {
     let mut told = reading(&json!({}));
-    let written: Look =
-        serde_json::from_value(json!({ "style_options": { "size": "small" } })).expect("a look");
+    let written: Look = serde_json::from_value(json!({ "style_options": { "size": "small" } }))
+        .expect("the test's JSON has the type's shape");
     for profile in &mut told.profiles {
         profile.fields.look = Some(written.clone());
     }

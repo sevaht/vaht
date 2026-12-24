@@ -40,7 +40,8 @@ mod tests {
 
     #[test]
     fn a_file_changed_meanwhile_drops_the_changes() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let changes = MenuChanges::default()
             .with(directory.path(), &add())
             .expect("the test's change suits the file");
@@ -53,7 +54,8 @@ mod tests {
 
     #[test]
     fn a_menu_vaht_cannot_apply_is_refused() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let edit = [MenuEdit::Set {
             menu: "games".to_owned(),
             title: None,
@@ -67,7 +69,8 @@ mod tests {
 
     #[test]
     fn a_menu_an_action_opens_cannot_be_removed_but_goes_back_to_its_own() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let opens = [
             add()[0].clone(),
             MenuEdit::Opens {
@@ -107,7 +110,8 @@ mod tests {
 
     #[test]
     fn a_submenu_of_no_menu_is_refused() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let edit = [MenuEdit::Set {
             menu: "games".to_owned(),
             title: None,
@@ -121,7 +125,8 @@ mod tests {
 
     #[test]
     fn changing_back_leaves_nothing_changed() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let added = MenuChanges::default()
             .with(directory.path(), &add())
             .expect("the test's change suits the file");
@@ -138,7 +143,8 @@ mod tests {
 
     #[test]
     fn a_built_in_menu_is_changed_by_putting_one_of_its_name() {
-        let directory = tempfile::tempdir().expect("a temporary directory");
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
         let edit = [MenuEdit::Set {
             menu: "window".to_owned(),
             title: None,

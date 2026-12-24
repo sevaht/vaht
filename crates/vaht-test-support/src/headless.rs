@@ -570,12 +570,16 @@ impl Drop for HeadlessVaht {
         }
         let (exited, exit) = mpsc::channel();
         let waiter = std::thread::spawn(move || {
+            // However vaht ended, it has ended: that is all the waiter reports.
             let _ = nix::sys::wait::waitpid(pid, None);
+            // The test may have stopped waiting; then no one needs telling.
             let _ = exited.send(());
         });
         if exit.recv_timeout(Self::STOP_PATIENCE).is_err() {
+            // It may have exited between the wait and the kill.
             let _ = kill(pid, Signal::SIGKILL);
         }
+        // The waiter only waits; it has nothing to report.
         let _ = waiter.join();
         self.save_log_if_failing();
     }
@@ -798,6 +802,8 @@ fn save_failure_log(failure: Option<&str>, log: &str) -> PathBuf {
         || log.to_owned(),
         |failure| format!("test failure: {failure}\n\nvaht's log:\n{log}"),
     );
+    // Keeping a log is a courtesy to whoever reads a failure; a test does not
+    // fail for want of it.
     let _ = std::fs::create_dir_all(&directory);
     let _ = std::fs::write(&path, contents);
     path
@@ -834,6 +840,7 @@ mod exit_report_tests {
         let line = |moment: &str, (total, kinds): (usize, &[(&str, usize)])| {
             let mut listed = String::new();
             for (kind, count) in kinds {
+                // Writing to a String cannot fail.
                 let _ = write!(listed, "\n  {kind}: {count}");
             }
             format!(
@@ -881,6 +888,7 @@ mod exit_report_tests {
         let line = |moment: &str, targets: &[&str]| {
             let mut census = format!("open descriptors: {}", targets.len());
             for (number, target) in targets.iter().enumerate() {
+                // Writing to a String cannot fail.
                 let _ = write!(census, "\n  fd {number}: {target}");
             }
             format!(
