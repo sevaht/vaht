@@ -5,17 +5,18 @@
 //! vaht describes color parametrically: named or given primaries, a
 //! named or power transfer function, luminances and mastering metadata; and
 //! Windows-scRGB, which games' Vulkan drivers use. ICC profiles of RGB
-//! colorants and curves are read (`color/icc.rs`); others are
-//! refused. A surface's description is double-buffered with its commits; the
-//! scene converts its pixels into its output's. A surface's feedback
+//! colorants and curves are read (`color/icc.rs`), on a thread of their
+//! own since a program's file may be slow to read; others are refused. A
+//! surface's description is double-buffered with its commits; the scene
+//! converts its pixels into its output's. A surface's feedback
 //! object is told the description of the output it shows on, the one it
 //! should draw in, whenever that changes.
 //!
 //! Smithay has no color management yet (Smithay#1143 is a draft of these
 //! protocols); `tools/smithay-watch` says when it does.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::wp::color_management::v1::server::{
@@ -39,6 +40,7 @@ use crate::Compositor;
 use crate::color::{
     Chromaticity, ImageDescription, Luminances, Primaries, TransferFunction, Unsupported,
 };
+use crate::mailbox::Mailbox;
 
 /// The protocol version vaht speaks.
 const VERSION: u32 = 1;
@@ -86,7 +88,12 @@ pub(crate) struct ColorManagement {
     /// Information objects asked for, and what to tell them, once the
     /// requests that made them are dispatched.
     undescribed: Vec<(WpImageDescriptionInfoV1, ImageDescription)>,
+    /// Where profiles go to be read, once a program has given one.
+    profile_reader: Option<std::sync::mpsc::Sender<ProfileJob>>,
 }
+
+/// An ICC profile to read, and the image description it is for.
+type ProfileJob = (IccFile, WpImageDescriptionV1);
 
 impl ColorManagement {
     /// Offers the manager on `display`.
@@ -103,6 +110,67 @@ impl ColorManagement {
                 describe(&info_object, &description);
             }
         }
+    }
+
+    /// Has the profile in `file` read off the compositor's thread, and
+    /// `object` told what it describes once it is.
+    ///
+    /// A program's file may be slow to read, or never finish (one served by
+    /// a FUSE file system): one thread reads every profile, in turn, so the
+    /// compositor waits for none and a program's many files cost one at a
+    /// time.
+    fn read_profile(&mut self, mailbox: &Mailbox, file: IccFile, object: WpImageDescriptionV1) {
+        let mut job = (file, object);
+        // A reader that ended (it panicked) is started anew, once.
+        for _ in 0..2 {
+            if self.profile_reader.is_none() {
+                self.profile_reader = Self::start_profile_reader(mailbox);
+            }
+            let Some(reader) = &self.profile_reader else {
+                break;
+            };
+            match reader.send(job) {
+                Ok(()) => return,
+                Err(std::sync::mpsc::SendError(unsent)) => {
+                    job = unsent;
+                    self.profile_reader = None;
+                }
+            }
+        }
+        ProfileDescription::settle(
+            &job.1,
+            Err((
+                wp_image_description_v1::Cause::OperatingSystem,
+                "vaht has no thread to read the profile on",
+            )),
+        );
+    }
+
+    /// Starts the thread that reads profiles, posting what each describes
+    /// to `mailbox`; none if it cannot start.
+    fn start_profile_reader(mailbox: &Mailbox) -> Option<std::sync::mpsc::Sender<ProfileJob>> {
+        let (reader, jobs) = std::sync::mpsc::channel::<ProfileJob>();
+        let mailbox = mailbox.clone();
+        let spawned = std::thread::Builder::new()
+            .name("profiles".to_owned())
+            .spawn(move || {
+                for (file, object) in jobs {
+                    let outcome = ProfileDescription::read(&file);
+                    let is_posted = mailbox.post("an ICC profile's description", move |_| {
+                        ProfileDescription::settle(&object, outcome);
+                    });
+                    if !is_posted {
+                        // vaht is stopping: no one waits for the rest.
+                        return;
+                    }
+                }
+            });
+        spawned
+            .inspect_err(|error| {
+                tracing::warn!(%error, "could not start the thread that reads ICC profiles");
+            })
+            .ok()
+            .map(|_thread| reader)
     }
 
     /// Tells programs watching `output` that what it shows changed (it
@@ -743,14 +811,22 @@ impl Dispatch<WpColorManagementSurfaceV1, SurfaceColorTarget> for Compositor {
                     );
                     return;
                 }
-                let Some(given) = image_description.data::<ImageDescriptionObject>() else {
+                let given = image_description
+                    .data::<ImageDescriptionObject>()
+                    .map(|object| object.description)
+                    .or_else(|| {
+                        image_description
+                            .data::<ProfileDescription>()
+                            .and_then(|object| object.description.get().copied())
+                    });
+                let Some(given) = given else {
                     resource.post_error(
                         wp_color_management_surface_v1::Error::ImageDescription,
                         "the image description is not ready",
                     );
                     return;
                 };
-                Some(given.description)
+                Some(given)
             }
             wp_color_management_surface_v1::Request::UnsetImageDescription
             | wp_color_management_surface_v1::Request::Destroy => None,
@@ -837,7 +913,7 @@ impl Dispatch<WpColorManagementSurfaceFeedbackV1, SurfaceFeedbackState> for Comp
 
 impl Dispatch<WpImageDescriptionCreatorIccV1, IccDraft> for Compositor {
     fn request(
-        _state: &mut Self,
+        state: &mut Self,
         _client: &Client,
         resource: &WpImageDescriptionCreatorIccV1,
         request: wp_image_description_creator_icc_v1::Request,
@@ -870,34 +946,11 @@ impl Dispatch<WpImageDescriptionCreatorIccV1, IccDraft> for Compositor {
                     resource.post_error(Error::IncompleteSet, "an ICC file is needed");
                     return;
                 };
-                match given
-                    .read()
-                    .map_err(|cause| (cause, "the file is unreadable"))
-                {
-                    Ok(profile) => match crate::color::describe_icc_profile(&profile) {
-                        Ok(description) => {
-                            let object = data_init.init(
-                                image_description,
-                                ImageDescriptionObject {
-                                    description,
-                                    is_informative: false,
-                                },
-                            );
-                            object.ready(description.identity());
-                        }
-                        Err(Unsupported(message)) => {
-                            let object = data_init.init(image_description, FailedDescription);
-                            object.failed(
-                                wp_image_description_v1::Cause::Unsupported,
-                                message.to_owned(),
-                            );
-                        }
-                    },
-                    Err((cause, message)) => {
-                        let object = data_init.init(image_description, FailedDescription);
-                        object.failed(cause, message.to_owned());
-                    }
-                }
+                let object = data_init.init(image_description, ProfileDescription::default());
+                state
+                    .protocols
+                    .color_management
+                    .read_profile(&state.mailbox, given, object);
             }
             _ => {}
         }
@@ -963,6 +1016,76 @@ impl IccFile {
             .read_exact_at(&mut profile, self.offset)
             .map_err(|_unreadable| wp_image_description_v1::Cause::OperatingSystem)?;
         Ok(profile)
+    }
+}
+
+/// An image description made from an ICC profile, not ready until the
+/// profile is read.
+#[derive(Debug, Default)]
+pub(crate) struct ProfileDescription {
+    /// What the profile describes, once it is read; never, if it cannot be.
+    description: OnceLock<ImageDescription>,
+}
+
+impl ProfileDescription {
+    /// Reads the profile in `file`; what it describes, or the cause and
+    /// words of failing.
+    fn read(
+        file: &IccFile,
+    ) -> Result<ImageDescription, (wp_image_description_v1::Cause, &'static str)> {
+        let profile = file
+            .read()
+            .map_err(|cause| (cause, "the file is unreadable"))?;
+        crate::color::describe_icc_profile(&profile)
+            .map_err(|Unsupported(message)| (wp_image_description_v1::Cause::Unsupported, message))
+    }
+
+    /// Tells `object` the `outcome` of reading its profile, if the program
+    /// still has it.
+    fn settle(
+        object: &WpImageDescriptionV1,
+        outcome: Result<ImageDescription, (wp_image_description_v1::Cause, &'static str)>,
+    ) {
+        if !object.is_alive() {
+            return;
+        }
+        match outcome {
+            Ok(description) => {
+                if let Some(data) = object.data::<Self>() {
+                    // Each object's profile is read once, so nothing was set.
+                    let _ = data.description.set(description);
+                }
+                object.ready(description.identity());
+            }
+            Err((cause, message)) => object.failed(cause, message.to_owned()),
+        }
+    }
+}
+
+impl Dispatch<WpImageDescriptionV1, ProfileDescription> for Compositor {
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        resource: &WpImageDescriptionV1,
+        request: wp_image_description_v1::Request,
+        data: &ProfileDescription,
+        _dhandle: &DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        if let wp_image_description_v1::Request::GetInformation { information } = request {
+            data_init.init(information, ());
+            if data.description.get().is_some() {
+                resource.post_error(
+                    wp_image_description_v1::Error::NoInformation,
+                    "a program's own description is not described back",
+                );
+            } else {
+                resource.post_error(
+                    wp_image_description_v1::Error::NotReady,
+                    "the image description is not ready",
+                );
+            }
+        }
     }
 }
 
