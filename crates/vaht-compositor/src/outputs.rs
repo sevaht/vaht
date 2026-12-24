@@ -579,6 +579,7 @@ impl Outputs {
         self.connected.retain(|connected| connected != output);
         self.found_while_held.retain(|found| found != output);
         self.turned_off_by_lid.retain(|off| off != output);
+        self.followed.retain(|(followed, _)| followed != output);
         self.others.retain(|other| other != output);
         if self.primary == *output && !self.others.is_empty() {
             self.primary = self.others.remove(0);
@@ -1285,6 +1286,22 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
         outputs.set_up_again(&settings, &mut backend);
         assert_eq!(backend.off, Vec::<String>::new(), "on once set up again");
         assert_eq!(outputs.iter().count(), 2);
+    }
+
+    #[test]
+    fn an_output_gone_while_held_no_longer_follows_its_entry() {
+        let (mut outputs, _, _) = laptop_with_television(
+            r#"
+[[profile]]
+name = "television"
+when_connected = [{ connector = "HDMI-A-1" }]
+outputs = [{ match = { connector = "HDMI-A-1" }, vrr = "on" }]
+"#,
+        );
+        let television = outputs.primary().clone();
+        assert_eq!(outputs.vrr_of(&television), Vrr::On);
+        outputs.disconnect_held(&television);
+        assert!(outputs.followed(&television).is_none());
     }
 
     #[test]
