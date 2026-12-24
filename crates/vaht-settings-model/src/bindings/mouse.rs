@@ -140,7 +140,9 @@ mod tests {
     #[case::any("AnyModifiers+Shift+Double+Middle")]
     #[case::wheel("ScrollDown")]
     fn a_trigger_reads_into_boxes_and_back(#[case] text: &str) {
-        assert_eq!(MouseChord::parse(text).expect(text).to_string(), text);
+        let chord = MouseChord::parse(text)
+            .unwrap_or_else(|| panic!("`{text}` is a well-formed chord in the test"));
+        assert_eq!(chord.to_string(), text);
     }
 
     #[rstest]

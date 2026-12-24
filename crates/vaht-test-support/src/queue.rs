@@ -9,6 +9,31 @@ use std::time::{Duration, Instant};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::EventQueue;
 
+/// Has `$state` ignore what the registry says after the start: a test's
+/// client binds the globals listed when it connects, and no others.
+macro_rules! ignore_registry_events {
+    ($state:ty) => {
+        impl
+            smithay_client_toolkit::reexports::client::Dispatch<
+                smithay_client_toolkit::reexports::client::protocol::wl_registry::WlRegistry,
+                smithay_client_toolkit::reexports::client::globals::GlobalListContents,
+            > for $state
+        {
+            fn event(
+                _: &mut Self,
+                _: &smithay_client_toolkit::reexports::client::protocol::wl_registry::WlRegistry,
+                _: smithay_client_toolkit::reexports::client::protocol::wl_registry::Event,
+                _: &smithay_client_toolkit::reexports::client::globals::GlobalListContents,
+                _: &smithay_client_toolkit::reexports::client::Connection,
+                _: &smithay_client_toolkit::reexports::client::QueueHandle<Self>,
+            ) {
+            }
+        }
+    };
+}
+
+pub(crate) use ignore_registry_events;
+
 /// Reads vaht's events into `state` until `is_done` holds of it, or
 /// `patience` runs out; returns whether `is_done` held.
 ///

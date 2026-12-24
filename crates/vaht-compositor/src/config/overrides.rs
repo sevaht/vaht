@@ -322,7 +322,9 @@ mod tests {
 
     /// The change `arguments` makes.
     fn change(arguments: &str) -> SettingChange {
-        SettingChange::parse(arguments).expect(arguments)
+        SettingChange::parse(arguments).unwrap_or_else(|error| {
+            panic!("`{arguments}` is a well-formed change in the test: {error}")
+        })
     }
 
     /// A `settings.toml` table.

@@ -14,12 +14,13 @@ use std::time::{Duration, Instant};
 
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use smithay_client_toolkit::reexports::client::backend::ObjectId;
+use smithay_client_toolkit::reexports::client::delegate_noop;
 use smithay_client_toolkit::reexports::client::{
     Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, event_created_child,
 };
 use smithay_client_toolkit::reexports::client::{
-    globals::{GlobalList, GlobalListContents, registry_queue_init},
-    protocol::{wl_registry, wl_seat},
+    globals::{GlobalList, registry_queue_init},
+    protocol::wl_seat,
 };
 use smithay_client_toolkit::reexports::protocols::ext::data_control::v1::client::{
     ext_data_control_device_v1::{self, ExtDataControlDeviceV1},
@@ -277,41 +278,11 @@ where
         .unwrap_or_else(|error| panic!("vaht offers {}: {error}", I::interface().name))
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ManagerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(ManagerState);
 
-impl Dispatch<wl_seat::WlSeat, ()> for ManagerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_seat::WlSeat,
-        _: wl_seat::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(ManagerState: ignore wl_seat::WlSeat);
 
-impl Dispatch<ExtDataControlManagerV1, ()> for ManagerState {
-    fn event(
-        _: &mut Self,
-        _: &ExtDataControlManagerV1,
-        _: <ExtDataControlManagerV1 as smithay_client_toolkit::reexports::client::Proxy>::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(ManagerState: ignore ExtDataControlManagerV1);
 
 impl Dispatch<ExtDataControlDeviceV1, ()> for ManagerState {
     fn event(

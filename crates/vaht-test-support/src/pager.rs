@@ -3,13 +3,13 @@
 
 use std::path::Path;
 
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::wl_registry;
+use smithay_client_toolkit::reexports::client::delegate_noop;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum, event_created_child,
 };
 use smithay_client_toolkit::reexports::protocols::ext::workspace::v1::client::{
-    ext_workspace_group_handle_v1::{self, ExtWorkspaceGroupHandleV1},
+    ext_workspace_group_handle_v1::ExtWorkspaceGroupHandleV1,
     ext_workspace_handle_v1::{self, ExtWorkspaceHandleV1},
     ext_workspace_manager_v1::{self, ExtWorkspaceManagerV1},
 };
@@ -122,17 +122,7 @@ impl Pager {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for PagerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(PagerState);
 
 impl Dispatch<ExtWorkspaceManagerV1, ()> for PagerState {
     fn event(
@@ -164,17 +154,7 @@ impl Dispatch<ExtWorkspaceManagerV1, ()> for PagerState {
     ]);
 }
 
-impl Dispatch<ExtWorkspaceGroupHandleV1, ()> for PagerState {
-    fn event(
-        _: &mut Self,
-        _: &ExtWorkspaceGroupHandleV1,
-        _: ext_workspace_group_handle_v1::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(PagerState: ignore ExtWorkspaceGroupHandleV1);
 
 impl Dispatch<ExtWorkspaceHandleV1, ()> for PagerState {
     fn event(

@@ -6,8 +6,9 @@
 
 use std::path::Path;
 
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_registry, wl_seat};
+use smithay_client_toolkit::reexports::client::delegate_noop;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
+use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_seat};
 use smithay_client_toolkit::reexports::client::{
     Connection, Dispatch, EventQueue, QueueHandle, event_created_child,
 };
@@ -159,41 +160,11 @@ impl ManagerState {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ManagerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(ManagerState);
 
-impl Dispatch<wl_seat::WlSeat, ()> for ManagerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_seat::WlSeat,
-        _: wl_seat::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(ManagerState: ignore wl_seat::WlSeat);
 
-impl Dispatch<wl_output::WlOutput, ()> for ManagerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_output::WlOutput,
-        _: wl_output::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(ManagerState: ignore wl_output::WlOutput);
 
 impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for ManagerState {
     fn event(

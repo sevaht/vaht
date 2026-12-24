@@ -5,8 +5,9 @@ use std::io::{Seek as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::path::Path;
 
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_registry};
+use smithay_client_toolkit::reexports::client::delegate_noop;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
+use smithay_client_toolkit::reexports::client::protocol::wl_output;
 use smithay_client_toolkit::reexports::client::{
     Connection, Dispatch, EventQueue, Proxy as _, QueueHandle,
 };
@@ -121,41 +122,11 @@ impl GammaControl {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for GammaState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(GammaState);
 
-impl Dispatch<wl_output::WlOutput, ()> for GammaState {
-    fn event(
-        _: &mut Self,
-        _: &wl_output::WlOutput,
-        _: wl_output::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(GammaState: ignore wl_output::WlOutput);
 
-impl Dispatch<ZwlrGammaControlManagerV1, ()> for GammaState {
-    fn event(
-        _: &mut Self,
-        _: &ZwlrGammaControlManagerV1,
-        _: <ZwlrGammaControlManagerV1 as smithay_client_toolkit::reexports::client::Proxy>::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(GammaState: ignore ZwlrGammaControlManagerV1);
 
 impl Dispatch<ZwlrGammaControlV1, ()> for GammaState {
     fn event(

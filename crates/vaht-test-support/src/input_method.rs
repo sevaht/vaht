@@ -6,8 +6,9 @@
 
 use std::path::Path;
 
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::{wl_registry, wl_seat};
+use smithay_client_toolkit::reexports::client::delegate_noop;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
+use smithay_client_toolkit::reexports::client::protocol::wl_seat;
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, EventQueue, QueueHandle};
 use smithay_client_toolkit::reexports::protocols_misc::zwp_input_method_v2::client::{
     zwp_input_method_manager_v2::ZwpInputMethodManagerV2,
@@ -100,41 +101,11 @@ impl InputMethod {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for MethodState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(MethodState);
 
-impl Dispatch<wl_seat::WlSeat, ()> for MethodState {
-    fn event(
-        _: &mut Self,
-        _: &wl_seat::WlSeat,
-        _: wl_seat::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(MethodState: ignore wl_seat::WlSeat);
 
-impl Dispatch<ZwpInputMethodManagerV2, ()> for MethodState {
-    fn event(
-        _: &mut Self,
-        _: &ZwpInputMethodManagerV2,
-        _: <ZwpInputMethodManagerV2 as smithay_client_toolkit::reexports::client::Proxy>::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(MethodState: ignore ZwpInputMethodManagerV2);
 
 impl Dispatch<ZwpInputMethodV2, ()> for MethodState {
     fn event(

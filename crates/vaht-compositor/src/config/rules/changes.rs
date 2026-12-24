@@ -64,10 +64,13 @@ mod tests {
         for spec in KEYS {
             let mut draft = RuleDraft::new("kitty");
             draft.set(spec, true);
-            let edit = draft.edit().expect(spec.key);
+            let key = spec.key;
+            let edit = draft
+                .edit()
+                .unwrap_or_else(|error| panic!("a draft with `{key}` set makes an edit: {error}"));
             RuleChanges::default()
                 .with(directory.path(), &[edit])
-                .expect(spec.key);
+                .unwrap_or_else(|error| panic!("vaht applies `{key}`, as offered: {error}"));
         }
     }
 

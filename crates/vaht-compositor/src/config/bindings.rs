@@ -715,7 +715,9 @@ mod tests {
     #[case::modified_drag("Ctrl+Drag+Middle")]
     #[case::wheel("ScrollDown")]
     fn triggers_write_what_they_read(#[case] text: &str) {
-        let trigger = MouseTrigger::parse(text).expect(text);
+        let trigger = MouseTrigger::parse(text).unwrap_or_else(|error| {
+            panic!("`{text}` is a well-formed trigger in the test: {error}")
+        });
         assert_eq!(trigger.to_string(), text);
     }
 }

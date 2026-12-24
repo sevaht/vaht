@@ -5,10 +5,10 @@ use std::path::Path;
 use std::time::Instant;
 
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::wl_registry;
+use smithay_client_toolkit::reexports::client::delegate_noop;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, event_created_child,
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum, event_created_child,
 };
 use smithay_client_toolkit::reexports::protocols_wlr::output_management::v1::client::{
     zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1,
@@ -220,17 +220,7 @@ impl OutputConfigurator {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ConfiguratorState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(ConfiguratorState);
 
 impl Dispatch<ZwlrOutputManagerV1, ()> for ConfiguratorState {
     fn event(
@@ -342,14 +332,4 @@ impl Dispatch<ZwlrOutputConfigurationV1, ()> for ConfiguratorState {
     }
 }
 
-impl Dispatch<ZwlrOutputConfigurationHeadV1, ()> for ConfiguratorState {
-    fn event(
-        _: &mut Self,
-        _: &ZwlrOutputConfigurationHeadV1,
-        _: <ZwlrOutputConfigurationHeadV1 as Proxy>::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(ConfiguratorState: ignore ZwlrOutputConfigurationHeadV1);

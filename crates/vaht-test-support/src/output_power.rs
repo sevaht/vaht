@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_registry};
+use smithay_client_toolkit::reexports::client::delegate_noop;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
+use smithay_client_toolkit::reexports::client::protocol::wl_output;
 use smithay_client_toolkit::reexports::client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum,
 };
@@ -92,41 +93,11 @@ impl OutputPowerControl {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for PowerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(PowerState);
 
-impl Dispatch<wl_output::WlOutput, ()> for PowerState {
-    fn event(
-        _: &mut Self,
-        _: &wl_output::WlOutput,
-        _: wl_output::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(PowerState: ignore wl_output::WlOutput);
 
-impl Dispatch<ZwlrOutputPowerManagerV1, ()> for PowerState {
-    fn event(
-        _: &mut Self,
-        _: &ZwlrOutputPowerManagerV1,
-        _: <ZwlrOutputPowerManagerV1 as smithay_client_toolkit::reexports::client::Proxy>::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+delegate_noop!(PowerState: ignore ZwlrOutputPowerManagerV1);
 
 impl Dispatch<ZwlrOutputPowerV1, ()> for PowerState {
     fn event(

@@ -7,8 +7,7 @@
 use std::path::Path;
 
 use smithay_client_toolkit::reexports::client::backend::ObjectId;
-use smithay_client_toolkit::reexports::client::globals::{GlobalListContents, registry_queue_init};
-use smithay_client_toolkit::reexports::client::protocol::wl_registry;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::{
     Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, event_created_child,
 };
@@ -124,17 +123,7 @@ impl ListState {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ListState {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+crate::queue::ignore_registry_events!(ListState);
 
 impl Dispatch<ExtForeignToplevelListV1, ()> for ListState {
     fn event(
