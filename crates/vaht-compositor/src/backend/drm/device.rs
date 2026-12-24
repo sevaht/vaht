@@ -347,18 +347,7 @@ impl GpuDevice {
         };
         let mode = connector.modes()[index];
         let display = display_info::for_connector(self.manager.device(), connector.handle());
-        let hdr_capability = display.as_ref().and_then(|edid| {
-            let metadata = edid.hdr_static_metadata();
-            let takes_hdr10 = metadata.pq && edid.supported_signal_colorimetry().bt2020_rgb;
-            HdrCapability::of(
-                takes_hdr10,
-                [
-                    metadata.desired_content_max_luminance,
-                    metadata.desired_content_max_frame_avg_luminance,
-                    metadata.desired_content_min_luminance,
-                ],
-            )
-        });
+        let hdr_capability = display.as_ref().and_then(HdrCapability::of_edid);
         let (make, display_model, serial_number) = display.map_or_else(Default::default, |edid| {
             (
                 edid.make().unwrap_or_default(),

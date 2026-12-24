@@ -10,6 +10,8 @@
 //! commits them itself, on the connector alone: the CRTC and planes keep
 //! what Smithay set.
 
+use libdisplay_info::cta::CTA;
+use libdisplay_info::info::Info;
 use smithay::reexports::drm::control::atomic::AtomicModeReq;
 use smithay::reexports::drm::control::{
     AtomicCommitFlags, Device as ControlDevice, connector, property,
@@ -30,6 +32,39 @@ impl HdrCapability {
     /// What an output that gives no luminances is assumed to reach: a
     /// modest HDR output's.
     const ASSUMED_PEAK: f64 = 400.0;
+
+    /// Returns what the output whose EDID is `edid` can show; none if it
+    /// cannot.
+    ///
+    /// Its CTA extension says: an HDR static metadata block (whether it takes
+    /// PQ, and how bright it gets) and a colorimetry block (whether it takes
+    /// BT.2020 RGB).
+    pub(crate) fn of_edid(edid: &Info) -> Option<Self> {
+        let mut takes_pq = false;
+        let mut takes_bt2020 = false;
+        let mut luminances = [0.0; 3];
+        let parsed = edid.edid()?;
+        for extension in parsed.extensions() {
+            let Some(cta) = CTA::from_extension(extension) else {
+                continue;
+            };
+            for block in cta.data_blocks() {
+                if let Some(metadata) = block.hdr_static_metadata() {
+                    takes_pq |= metadata.eotfs.is_some_and(|eotfs| eotfs.pq);
+                    luminances = [
+                        metadata.desired_content_max_luminance,
+                        metadata.desired_content_max_frame_avg_luminance,
+                        metadata.desired_content_min_luminance,
+                    ]
+                    .map(Option::unwrap_or_default);
+                }
+                if let Some(colorimetry) = block.colorimetry() {
+                    takes_bt2020 |= colorimetry.bt2020_rgb;
+                }
+            }
+        }
+        Self::of(takes_pq && takes_bt2020, luminances)
+    }
 
     /// Returns what an output whose EDID says `takes_hdr10` (PQ in BT.2020 RGB)
     /// can show; none if it cannot.
@@ -196,5 +231,91 @@ mod tests {
         assert_eq!(word(&bytes, 26), 497, "max CLL");
         assert_eq!(word(&bytes, 28), 300, "max FALL");
         assert_eq!(&bytes[30..], &[0; 2], "padding");
+    }
+
+    /// The CTA colorimetry block saying the output takes BT.2020 RGB.
+    const BT2020_RGB: [u8; 4] = [0xe3, 0x05, 0x80, 0x00];
+
+    /// The CTA HDR static metadata block saying the output takes PQ, with a
+    /// desired peak and frame average of 400 cd/m² (50 × 2^(96 / 32)) and no
+    /// black given.
+    const PQ_AT_400: [u8; 7] = [0xe6, 0x06, 0x05, 0x01, 96, 96, 0];
+
+    /// Sets the last byte of `block` so that its bytes add up to 0 (mod 256).
+    fn sum_to_zero(block: &mut [u8; 128]) {
+        let sum = block[..127]
+            .iter()
+            .fold(0_u8, |sum, byte| sum.wrapping_add(*byte));
+        block[127] = 0_u8.wrapping_sub(sum);
+    }
+
+    /// Returns an EDID 1.4 of a 1920x1080 output with a CTA extension of
+    /// `data_blocks`, or no extension if `data_blocks` is None.
+    fn edid(data_blocks: Option<&[&[u8]]>) -> Info {
+        let mut base = [0_u8; 128];
+        base[..8].copy_from_slice(&[0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]);
+        base[8..10].copy_from_slice(&[0x59, 0xa1]); // the maker "VAH"
+        base[17] = 34; // made in 2024
+        base[18..20].copy_from_slice(&[1, 4]);
+        base[20] = 0xa5; // digital, 8 bits a color, DisplayPort
+        base[21..23].copy_from_slice(&[53, 30]); // 53 × 30 centimeters
+        base[23] = 120; // gamma 2.2
+        base[24] = 0x0a; // RGB, sRGB by default, its first timing preferred
+        base[38..54].fill(0x01); // no standard timings
+        // 1920x1080 at 60 Hz, the preferred timing.
+        base[54..72].copy_from_slice(&[
+            0x02, 0x3a, 0x80, 0x18, 0x71, 0x38, 0x2d, 0x40, 0x58, 0x2c, 0x45, 0x00, 0x0f, 0x28,
+            0x21, 0x00, 0x00, 0x1e,
+        ]);
+        for descriptor in [72, 90, 108] {
+            base[descriptor + 3] = 0x10; // a dummy descriptor
+        }
+        let mut bytes = Vec::new();
+        if let Some(data_blocks) = data_blocks {
+            base[126] = 1;
+            let mut cta = [0_u8; 128];
+            cta[..2].copy_from_slice(&[0x02, 0x03]);
+            let mut at = 4;
+            for block in data_blocks {
+                cta[at..at + block.len()].copy_from_slice(block);
+                at += block.len();
+            }
+            cta[2] = u8::try_from(at).expect("the blocks fit in the extension");
+            sum_to_zero(&mut base);
+            sum_to_zero(&mut cta);
+            bytes.extend(base);
+            bytes.extend(cta);
+        } else {
+            sum_to_zero(&mut base);
+            bytes.extend(base);
+        }
+        Info::parse_edid(&bytes).expect("the EDID parses")
+    }
+
+    #[test]
+    fn an_output_taking_pq_and_bt2020_rgb_can_show_hdr_as_bright_as_its_edid_says() {
+        let capability = HdrCapability::of_edid(&edid(Some(&[&BT2020_RGB, &PQ_AT_400])))
+            .expect("it takes HDR10");
+        assert!((capability.peak - 400.0).abs() < 0.01, "{capability:?}");
+        assert!(
+            (capability.frame_average - 400.0).abs() < 0.01,
+            "{capability:?}"
+        );
+        assert!(capability.black.abs() < f64::EPSILON, "{capability:?}");
+    }
+
+    #[test]
+    fn an_output_taking_pq_without_bt2020_rgb_cannot_show_hdr() {
+        assert_eq!(HdrCapability::of_edid(&edid(Some(&[&PQ_AT_400]))), None);
+    }
+
+    #[test]
+    fn an_output_taking_bt2020_rgb_without_pq_cannot_show_hdr() {
+        assert_eq!(HdrCapability::of_edid(&edid(Some(&[&BT2020_RGB]))), None);
+    }
+
+    #[test]
+    fn an_output_without_a_cta_extension_cannot_show_hdr() {
+        assert_eq!(HdrCapability::of_edid(&edid(None)), None);
     }
 }

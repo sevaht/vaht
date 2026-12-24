@@ -70,7 +70,7 @@ package_vaht() {
     'gcc-libs'
     'glibc'
     'gtk4>=1:4.20'  # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
-    'libdisplay-info'
+    'libdisplay-info>=0.4'  # its 0.4 API, which vaht reads HDR metadata through
     'libdrm'
     'libglvnd'
     'libinput'

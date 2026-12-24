@@ -50,8 +50,3 @@ vaht-settings-model.workspace = true
 
 [lints]
 workspace = true
-
-# libdisplay-info is named only to turn on its 0.3 API (HDR metadata) for
-# smithay-drm-extras' copy; no code uses it by name.
-[package.metadata.cargo-machete]
-ignored = ["libdisplay-info"]

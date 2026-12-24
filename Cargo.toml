@@ -48,9 +48,10 @@ futures-channel = "0.3"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
 # Dates and time zones, for screenshot file names and logs.
 jiff = "1"
-# What smithay-drm-extras parses EDIDs with; named only to turn on the
-# libdisplay-info 0.3 API (HDR metadata, colorimetry) the system has.
-libdisplay-info = { version = "0.3.0", features = ["v0_3"] }
+# What smithay-drm-extras parses EDIDs with. vaht reads an output's HDR
+# metadata and colorimetry from the EDID's CTA blocks through it, which the
+# 0.4 API of the library the system has offers.
+libdisplay-info = { version = "0.4.0", features = ["v0_4"] }
 # What cosmic-text logs through; the upstream probes read it.
 log = "0.4"
 # Signals, inotify, poll, sockets and descriptors, as safe wrappers.
@@ -86,15 +87,12 @@ serde_path_to_error = "0.1"
 # files, and neither it nor 0.7.1 (a patch release 575 commits behind this
 # revision) has the `backend_libei` feature that input emulation needs
 # (checked 2026-12-22). Switch to a release when one has what vaht uses.
-# This is the newest master commit (2026-12-22) before smithay-drm-extras
-# moves to libdisplay-info 0.4, whose Rust crate offers no HDR metadata or
-# colorimetry with the 0.4 library the system has: move past it once it does.
-smithay = { version = "0.7.0", git = "https://github.com/Smithay/smithay", rev = "5470feec6e8120058fd754a543562c72264a6b8f", default-features = false, features = ["backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "renderer_multi", "renderer_pixman", "wayland_frontend", "xwayland", "backend_libei"] }
+smithay = { version = "0.7.0", git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false, features = ["backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "renderer_multi", "renderer_pixman", "wayland_frontend", "xwayland", "backend_libei"] }
 # Test clients and the dialogs. No default features here: the dialogs ask
 # for the event loop and keymap code they need, test clients need neither.
 smithay-client-toolkit = { version = "0.21", default-features = false }
 # Connectors appearing and going, and what their outputs' EDID says.
-smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "5470feec6e8120058fd754a543562c72264a6b8f" }
+smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12" }
 # Enumerating and naming variants of the closed sets of settings.
 strum = { version = "0.28", features = ["derive"] }
 # Temporary directories in tests, and atomic writes of files.
