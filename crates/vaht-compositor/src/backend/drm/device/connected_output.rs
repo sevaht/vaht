@@ -370,9 +370,10 @@ impl ConnectedOutput {
     ) -> Result<DrawnOutput, RenderError> {
         let started = Instant::now();
         let due_since = self.late_watch.take_due();
+        let clipped = picture.clipped_surfaces();
         let elements = picture.realize(&mut Realizer::new(renderer, &mut self.textures));
         let gathered = started.elapsed();
-        let result = self
+        let mut result = self
             .drm_output
             .render_frame(
                 renderer,
@@ -381,6 +382,7 @@ impl ConnectedOutput {
                 Self::FRAME_FLAGS,
             )
             .map_err(|error| RenderError::Hardware(error.to_string()))?;
+        clipped.add_to(&mut result.states);
         let is_changed = !result.is_empty;
         let drawn = started.elapsed();
         let mut queued = Duration::ZERO;

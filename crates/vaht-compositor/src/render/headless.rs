@@ -191,6 +191,7 @@ impl HeadlessRenderer {
         let mut framebuffer = renderer
             .bind(&mut output.target)
             .map_err(RenderError::BindSoftware)?;
+        let clipped = input.picture.clipped_surfaces();
         let elements = input
             .picture
             .realize(&mut Realizer::new(renderer, &mut output.caches));
@@ -205,7 +206,7 @@ impl HeadlessRenderer {
                 &mut slot.insert((fresh, view)).0
             }
         };
-        let drawn = tracker
+        let mut drawn = tracker
             .render_output(
                 renderer,
                 &mut framebuffer,
@@ -214,6 +215,7 @@ impl HeadlessRenderer {
                 scene::BACKGROUND_COLOR,
             )
             .map_err(RenderError::DrawSoftware)?;
+        clipped.add_to(&mut drawn.states);
         // The image is the screen: the frame shows as soon as it is drawn.
         let ticket = self.tickets.issue();
         let interval = presentation::interval_at(u64::try_from(output.refresh).unwrap_or(60_000));

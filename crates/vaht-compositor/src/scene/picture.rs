@@ -10,7 +10,7 @@
 
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement};
-use smithay::backend::renderer::element::{Id, Kind};
+use smithay::backend::renderer::element::{Id, Kind, RenderElementStates};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
 use vaht_ui::Color;
 
@@ -131,7 +131,46 @@ pub(crate) struct Picture {
     pub(crate) scale: Scale<f64>,
 }
 
+/// The client surfaces of a picture drawn clipped to their windows' shapes,
+/// each by what the renderer knows the clipped element by.
+///
+/// Smithay finds the output a surface shows on, for its presentation and
+/// buffer feedback, by the surface's own element in a frame's states; a
+/// clipped surface is drawn by an element of the shape's instead.
+#[derive(Debug, Default)]
+pub(crate) struct ClippedSurfaces(Vec<(Id, Id)>);
+
+impl ClippedSurfaces {
+    /// Gives each clipped surface, in `states`, the state of the element
+    /// that drew it.
+    pub(crate) fn add_to(&self, states: &mut RenderElementStates) {
+        for (clipped, surface) in &self.0 {
+            if let Some(state) = states.states.get(clipped).copied() {
+                states.states.insert(surface.clone(), state);
+            }
+        }
+    }
+}
+
 impl Picture {
+    /// Returns the surfaces it draws clipped to their windows' shapes.
+    pub(crate) fn clipped_surfaces(&self) -> ClippedSurfaces {
+        ClippedSurfaces(
+            self.items
+                .iter()
+                .filter_map(|item| match item {
+                    SceneItem::Shaped { surface, id, .. } => {
+                        Some((id.clone(), surface.id().clone()))
+                    }
+                    SceneItem::Surface(_)
+                    | SceneItem::Panel(_)
+                    | SceneItem::Solid(_)
+                    | SceneItem::Blur(_) => None,
+                })
+                .collect(),
+        )
+    }
+
     /// Returns the elements that draw it, moved by its offset and in its
     /// target's colors.
     ///

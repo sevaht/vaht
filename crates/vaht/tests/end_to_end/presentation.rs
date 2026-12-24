@@ -42,6 +42,19 @@ fn a_frame_is_reported_shown_by_the_monotonic_clock() {
 }
 
 #[test]
+fn a_frame_of_a_window_clipped_to_its_geometry_is_reported_shown() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    // Drawn past its geometry, as a GTK window's shadow is, so it is clipped.
+    client.open_window_drawing_outside_its_geometry(10);
+    let reported = client.redraw_reported(0, [0x20, 0x40, 0x80]);
+    assert!(
+        matches!(reported, Presentation::Shown { .. }),
+        "the frame was not shown: {reported:?}"
+    );
+}
+
+#[test]
 fn each_frame_shown_comes_later_in_the_outputs_count() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());

@@ -152,13 +152,13 @@ impl WinitBackend {
         let age = self.graphics.buffer_age().unwrap_or(0);
         let (damage, states) = {
             let (renderer, mut framebuffer) = self.graphics.bind().map_err(RenderError::Bind)?;
-            let elements = source
-                .output_picture(
-                    &self.output,
-                    crate::color::ImageDescription::of_output(&self.output),
-                )
-                .realize(&mut Realizer::new(renderer, &mut self.textures));
-            let drawn = self
+            let picture = source.output_picture(
+                &self.output,
+                crate::color::ImageDescription::of_output(&self.output),
+            );
+            let clipped = picture.clipped_surfaces();
+            let elements = picture.realize(&mut Realizer::new(renderer, &mut self.textures));
+            let mut drawn = self
                 .damage_tracker
                 .render_output(
                     renderer,
@@ -168,6 +168,7 @@ impl WinitBackend {
                     scene::BACKGROUND_COLOR,
                 )
                 .map_err(RenderError::Draw)?;
+            clipped.add_to(&mut drawn.states);
             (drawn.damage.cloned(), drawn.states)
         };
         // No damage means nothing changed: keep showing the last frame.
