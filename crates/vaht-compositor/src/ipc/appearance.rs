@@ -58,24 +58,21 @@ impl Compositor {
             },
             DialogColors::Dark => DialogAppearance::Dark,
             DialogColors::Light => DialogAppearance::Light,
-            DialogColors::MatchStyle => DialogAppearance::Style {
-                colors: self.config.looks.on(connector).dialog_palette(),
-            },
+            DialogColors::MatchStyle => self.config.looks.on(connector).dialog_appearance(),
             DialogColors::Palette(name) => self.palette_appearance(&name, connector),
         }
     }
 
-    /// Returns the colors of the palette `name` of the default style.
+    /// Returns the look of the palette `name` of the default style.
     ///
-    /// They are as that style has them whatever the style shown on `connector`
-    /// is.
+    /// It is as that style has it whatever the style shown on `connector` is.
     ///
-    /// Where there is no such palette, those of the style shown.
+    /// Where there is no such palette, that of the style shown.
     fn palette_appearance(&self, name: &str, connector: &str) -> DialogAppearance {
         let chosen = BTreeMap::from([("palette".to_owned(), name.to_owned())]);
         let directory = self.config_state.source.directory();
-        let colors = match StyleFile::load(directory, Style::DEFAULT_NAME, &chosen) {
-            Ok(style) if style.option_problems().is_empty() => style.dialog_palette(),
+        match StyleFile::load(directory, Style::DEFAULT_NAME, &chosen) {
+            Ok(style) if style.option_problems().is_empty() => style.dialog_appearance(),
             problem => {
                 tracing::warn!(
                     palette = name,
@@ -83,9 +80,8 @@ impl Compositor {
                     "the dialog colors name a palette the default style cannot use; the style \
                      shown is used"
                 );
-                self.config.looks.on(connector).dialog_palette()
+                self.config.looks.on(connector).dialog_appearance()
             }
-        };
-        DialogAppearance::Style { colors }
+        }
     }
 }

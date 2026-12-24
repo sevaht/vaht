@@ -833,10 +833,12 @@ fn a_window_is_told_the_styles_colors_unless_the_settings_say_otherwise() {
         let arguments = ["config", "set", key, value];
         assert!(message(&vaht, &arguments).status.success(), "{key} {value}");
     };
-    let DialogAppearance::Style { colors } = told() else {
+    let DialogAppearance::Style { colors, typeface } = told() else {
         panic!("the style's");
     };
     assert!(colors.is_dark);
+    // The default style's menu items'.
+    assert_eq!(typeface, "DejaVu Sans");
     set("dialog_colors", "match_system");
     assert_eq!(told(), DialogAppearance::Dark);
     set("session.color_scheme", "light");
@@ -877,8 +879,12 @@ fn a_window_may_be_colored_by_a_palette_whatever_the_style_shown() {
     };
     let graphite = told();
     set("palette:crimson");
-    let (DialogAppearance::Style { colors: crimson }, DialogAppearance::Style { colors: usual }) =
-        (told(), graphite)
+    let (
+        DialogAppearance::Style {
+            colors: crimson, ..
+        },
+        DialogAppearance::Style { colors: usual, .. },
+    ) = (told(), graphite.clone())
     else {
         panic!("a palette's colors");
     };
@@ -886,7 +892,7 @@ fn a_window_may_be_colored_by_a_palette_whatever_the_style_shown() {
     assert_ne!(crimson.accent, usual.accent);
     // A palette there is none of is the style shown, and is said so.
     set("palette:no-such-palette");
-    assert_eq!(told(), DialogAppearance::Style { colors: usual });
+    assert_eq!(told(), graphite);
     // The written form is checked.
     for refused in ["palette:", "palette", "blue"] {
         let arguments = ["config", "set", "dialog_colors", refused];

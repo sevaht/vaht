@@ -1,4 +1,5 @@
-//! What vaht's own windows are colored by, as vaht says (`dialog_colors`).
+//! What vaht's own windows are colored by, and in what typeface, as vaht
+//! says (`dialog_colors`).
 //!
 //! GTK draws them, at a size of vaht's in every case (tighter than GTK's own
 //! theme). vaht's dark or light is the user's GTK theme in its dark or
@@ -95,7 +96,9 @@ label.heading { margin-top: 4px; margin-bottom: 4px; }
         let (is_dark, stylesheet) = match appearance {
             DialogAppearance::Dark => (true, None),
             DialogAppearance::Light => (false, None),
-            DialogAppearance::Style { colors } => (colors.is_dark, Some(Stylesheet::of(&colors))),
+            DialogAppearance::Style { colors, typeface } => {
+                (colors.is_dark, Some(Stylesheet::of(&colors, &typeface)))
+            }
         };
         self.settings.set_gtk_interface_color_scheme(if is_dark {
             gtk::InterfaceColorScheme::Dark
@@ -144,7 +147,8 @@ label.heading { margin-top: 4px; margin-bottom: 4px; }
     }
 }
 
-/// A GTK stylesheet that colors a window by a style's palette.
+/// A GTK stylesheet that colors a window by a style's palette, in the style's
+/// typeface.
 ///
 /// Each kind of control is shaded from the background toward the text, more as
 /// it is used, as the style's own menus are; what has the focus is ringed in
@@ -188,9 +192,6 @@ impl Stylesheet {
     const FIELD: f32 = 0.5;
     /// How thick the ring round what has the focus is, in pixels.
     const FOCUS_RING_PIXELS: u8 = 2;
-    /// The typeface of text: the default style's (`data/styles/default.toml`),
-    /// so a window of a style's colors is of a piece with vaht's menus.
-    const TYPEFACE: &str = "DejaVu Sans";
 
     /// What each kind of widget is colored with, by the names `of` defines.
     const RULES: &str = "
@@ -254,9 +255,9 @@ link, button.link, label link { color: @vaht_link; }
 .error, label.error { color: @error_color; }
 ";
 
-    /// Returns the stylesheet of `palette`.
+    /// Returns the stylesheet of `palette` and `typeface`.
     #[must_use]
-    pub(crate) fn of(palette: &DialogPalette) -> Self {
+    pub(crate) fn of(palette: &DialogPalette, typeface: &str) -> Self {
         let background = palette.background;
         let shade = |fraction: f32| background.mixed_toward(palette.text, fraction);
         let away = if palette.is_dark {
@@ -286,7 +287,7 @@ link, button.link, label link { color: @vaht_link; }
             writeln!(text, "@define-color {name} {color};")
                 .expect("writing to a String cannot fail");
         }
-        writeln!(text, "window {{ font-family: \"{}\"; }}", Self::TYPEFACE)
+        writeln!(text, "window {{ font-family: {}; }}", css_string(typeface))
             .expect("writing to a String cannot fail");
         // GTK marks every widget of a window used by the keyboard
         // focus-visible; the one with the focus is also focused.
@@ -308,9 +309,35 @@ link, button.link, label link { color: @vaht_link; }
     }
 }
 
+/// Returns `text` as a CSS string: quoted, with what would end it or break
+/// its line escaped, so a style's typeface cannot write rules of its own.
+fn css_string(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for character in text.chars() {
+        match character {
+            '"' | '\\' => {
+                quoted.push('\\');
+                quoted.push(character);
+            }
+            // A code point in hexadecimal, ended by a space.
+            control if control.is_control() => {
+                write!(quoted, "\\{:x} ", u32::from(control))
+                    .expect("writing to a String cannot fail");
+            }
+            other => quoted.push(other),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A typeface a style may name.
+    const TYPEFACE: &str = "DejaVu Sans";
 
     /// A palette of light text on a dark ground.
     fn palette() -> DialogPalette {
@@ -328,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_styles_colors_are_named_in_the_stylesheet() {
-        let stylesheet = Stylesheet::of(&palette());
+        let stylesheet = Stylesheet::of(&palette(), TYPEFACE);
         for line in [
             "@define-color vaht_background #0a141e;",
             "@define-color vaht_accent #285078;",
@@ -342,7 +369,7 @@ mod tests {
 
     #[test]
     fn only_the_widget_with_the_focus_is_ringed() {
-        let text = Stylesheet::of(&palette()).text;
+        let text = Stylesheet::of(&palette(), TYPEFACE).text;
         // GTK marks every widget of a window used by the keyboard
         // focus-visible, so a ring on that alone rings whole panes.
         assert!(text.contains("*:focus:focus-visible {"), "{text}");
@@ -357,9 +384,26 @@ mod tests {
             ..palette()
         };
         assert!(
-            Stylesheet::of(&light)
+            Stylesheet::of(&light, TYPEFACE)
                 .text()
                 .contains("@define-color vaht_field #e4e4e4;")
+        );
+    }
+
+    #[test]
+    fn text_is_in_the_styles_typeface() {
+        let text = Stylesheet::of(&palette(), "Noto Sans").text;
+        assert!(
+            text.contains("window { font-family: \"Noto Sans\"; }"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_typeface_cannot_end_its_string() {
+        assert_eq!(
+            css_string("A\" } * { color: red; \\\nB"),
+            r#""A\" } * { color: red; \\\a B""#
         );
     }
 }

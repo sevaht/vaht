@@ -1,10 +1,10 @@
-//! The colors a window of controls takes from a style.
+//! The colors and typeface a window of controls takes from a style.
 //!
 //! Every style says how its menus and titlebars look, so these can be had of
 //! any style. What a style draws there may not read as text on a flat
 //! ground, so each color is moved towards white or black until it does.
 
-use vaht_ipc::DialogPalette;
+use vaht_ipc::{DialogAppearance, DialogPalette};
 
 use super::{Style, StyleElement, WidgetState};
 use crate::color::Color;
@@ -29,6 +29,17 @@ const BODY_TEXT: f32 = 0.6;
 const STEPS: u8 = 20;
 
 impl Style {
+    /// Returns what a window of controls takes from this style: its colors,
+    /// and the typeface of its menu items, the text most like a window's.
+    #[must_use]
+    pub fn dialog_appearance(&self) -> DialogAppearance {
+        let item = self.element_style(StyleElement::MenuItem, WidgetState::Focused);
+        DialogAppearance::Style {
+            colors: self.dialog_palette(),
+            typeface: item.text.font.family.clone(),
+        }
+    }
+
     /// Returns the colors a window of controls takes from this style.
     #[must_use]
     pub fn dialog_palette(&self) -> DialogPalette {
@@ -178,6 +189,17 @@ mod tests {
         let strength = |color| contrast(color, palette.background);
         assert!(strength(palette.text) > strength(palette.body_text));
         assert!(strength(palette.body_text) > strength(palette.weak_text));
+    }
+
+    #[test]
+    fn the_typeface_is_the_menu_items() {
+        let style = "[menu.title]\nfont = { family = \"DejaVu Serif\", size = 9 }\n\
+                     [menu.item]\nfont = { family = \"Noto Sans\", size = 9 }\n";
+        let style = Style::resolve(&StyleLayers::from_toml(style).expect("a style"));
+        let DialogAppearance::Style { typeface, .. } = style.dialog_appearance() else {
+            panic!("a style's look");
+        };
+        assert_eq!(typeface, "Noto Sans");
     }
 
     #[test]

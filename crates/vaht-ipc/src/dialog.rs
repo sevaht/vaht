@@ -109,8 +109,8 @@ impl TryFrom<String> for DialogColors {
     }
 }
 
-/// The colors a window of vaht's is to have where it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// What a window of vaht's is to look like where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "scheme", rename_all = "snake_case")]
 pub enum DialogAppearance {
     /// The user's GTK theme in its dark variant.
@@ -121,6 +121,9 @@ pub enum DialogAppearance {
     Style {
         /// The colors.
         colors: DialogPalette,
+        /// The family of the text's font, as fontconfig knows it: that of
+        /// the style's menu items.
+        typeface: String,
     },
 }
 
