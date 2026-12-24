@@ -3,11 +3,14 @@
 //! Fluxbox styles use them for textures and button pictures (02 §10.1).
 
 use std::fmt;
+use std::hash::{Hash, Hasher};
 
-use crate::color::Color;
+use tiny_skia::{Pixmap, PixmapRef};
+
+use crate::color::{self, Color};
 
 /// A picture: its pixels, straight (not premultiplied) alpha, row by row.
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone)]
 pub struct Image {
     /// How many pixels wide.
     width: u32,
@@ -15,6 +18,24 @@ pub struct Image {
     height: u32,
     /// Every pixel, left to right and top to bottom.
     pixels: Vec<Color>,
+    /// The same pixels as drawing takes them, made once when read so that no
+    /// paint converts them again.
+    pixmap: Pixmap,
+}
+
+/// Images are the same when their pixels are; the pixmap follows from them.
+impl PartialEq for Image {
+    fn eq(&self, other: &Self) -> bool {
+        (self.width, self.height, &self.pixels) == (other.width, other.height, &other.pixels)
+    }
+}
+
+impl Eq for Image {}
+
+impl Hash for Image {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        (self.width, self.height, &self.pixels).hash(state);
+    }
 }
 
 impl fmt::Debug for Image {
@@ -63,6 +84,12 @@ impl Image {
         &self.pixels
     }
 
+    /// Returns the pixels as tiny-skia draws them: premultiplied.
+    #[must_use]
+    pub fn as_pixmap(&self) -> PixmapRef<'_> {
+        self.pixmap.as_ref()
+    }
+
     /// Returns the average color of the pixels that are not clear, as an
     /// opaque color.
     ///
@@ -91,6 +118,11 @@ impl Image {
     ///
     /// Returns an error if the text is not a well-formed XPM, or has a
     /// color vaht cannot read.
+    ///
+    /// # Panics
+    ///
+    /// Never: an image read is at least a pixel, and has every pixel of its
+    /// size.
     pub fn from_xpm(text: &str) -> Result<Self, ImageError> {
         let mut strings = text
             .split('"')
@@ -146,10 +178,15 @@ impl Image {
                 pixels.push(color);
             }
         }
+        let width = u32::try_from(width).map_err(|_too_wide| ImageError::new("too wide"))?;
+        let height = u32::try_from(height).map_err(|_too_tall| ImageError::new("too tall"))?;
+        let pixmap = color::to_pixmap(width, height, &pixels)
+            .expect("an image is at least a pixel, and has every pixel it is wide and tall");
         Ok(Self {
-            width: u32::try_from(width).map_err(|_too_wide| ImageError::new("too wide"))?,
-            height: u32::try_from(height).map_err(|_too_tall| ImageError::new("too tall"))?,
+            width,
+            height,
             pixels,
+            pixmap,
         })
     }
 

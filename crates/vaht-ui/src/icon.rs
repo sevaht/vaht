@@ -19,7 +19,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use self::resample::resample;
-use crate::color::ToSkia;
 
 pub use self::store::IconStore;
 
@@ -188,12 +187,7 @@ impl Icon {
         let text = String::from_utf8_lossy(data);
         let image =
             crate::image::Image::from_xpm(&text).map_err(|error| decode_error(Box::new(error)))?;
-        let mut pixmap = Pixmap::new(image.width(), image.height())
-            .ok_or_else(|| IconError::Empty(path.to_path_buf()))?;
-        for (slot, color) in pixmap.pixels_mut().iter_mut().zip(image.pixels()) {
-            *slot = color.to_skia().premultiply().to_color_u8();
-        }
-        Ok(pixmap)
+        Ok(image.as_pixmap().to_owned())
     }
 
     /// Renders the SVG `data`, read from `path`, at `size` along its longer
@@ -424,6 +418,7 @@ fn pixels(count: u32) -> f32 {
 mod tests {
     use super::*;
     use crate::Color;
+    use crate::color::ToSkia;
 
     /// A red picture `width` by `height`.
     fn red(width: u32, height: u32) -> Pixmap {

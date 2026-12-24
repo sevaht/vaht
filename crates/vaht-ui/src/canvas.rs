@@ -4,12 +4,12 @@
 //! through it.
 
 use tiny_skia::{
-    ColorU8, FilterQuality, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint, Rect as SkiaRect,
-    SpreadMode, Stroke, Transform,
+    FilterQuality, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint, Rect as SkiaRect, SpreadMode,
+    Stroke, Transform,
 };
 
-use crate::color::Color;
 use crate::color::ToSkia;
+use crate::color::{self, Color};
 use crate::geometry::{Insets, Rect};
 use crate::icon::{IconPlacement, WidgetIcon};
 use crate::image::Image;
@@ -386,12 +386,7 @@ impl<'pixmap> Canvas<'pixmap> {
                 fit: ImageFit::Tile,
             } => self.draw_tiled(image, rect),
             &Fill::Solid(color) => {
-                if let Some(area) = self.physical(rect).to_skia() {
-                    let mut paint = Paint::default();
-                    paint.set_color(color.to_skia());
-                    self.pixmap
-                        .fill_rect(area, &paint, Transform::identity(), None);
-                }
+                self.fill_rect(rect, color);
                 self.draw_solid_bevel(texture.bevel, color, rect);
             }
             &Fill::Gradient {
@@ -467,14 +462,14 @@ impl<'pixmap> Canvas<'pixmap> {
         reason = "pictures are at most a few thousand pixels across, and so are panels"
     )]
     fn stretch_into(&mut self, picture: &Image, rect: Rect) {
-        let (Some(source), Some(area)) = (Self::pixmap_of(picture), rect.to_skia()) else {
+        let Some(area) = rect.to_skia() else {
             return;
         };
         let scale_x = rect.width as f32 / picture.width() as f32;
         let scale_y = rect.height as f32 / picture.height() as f32;
         let paint = Paint {
             shader: Pattern::new(
-                source.as_ref(),
+                picture.as_pixmap(),
                 SpreadMode::Pad,
                 FilterQuality::Bilinear,
                 1.0,
@@ -512,12 +507,12 @@ impl<'pixmap> Canvas<'pixmap> {
     )]
     fn draw_tiled(&mut self, picture: &Image, rect: Rect) {
         let rect = self.physical(rect);
-        let (Some(source), Some(area)) = (Self::pixmap_of(picture), rect.to_skia()) else {
+        let Some(area) = rect.to_skia() else {
             return;
         };
         let paint = Paint {
             shader: Pattern::new(
-                source.as_ref(),
+                picture.as_pixmap(),
                 SpreadMode::Repeat,
                 self.scaling_filter(),
                 1.0,
@@ -530,25 +525,11 @@ impl<'pixmap> Canvas<'pixmap> {
             .fill_rect(area, &paint, Transform::identity(), None);
     }
 
-    /// Returns `picture` as pixels to paint with; none if it is empty.
-    fn pixmap_of(picture: &Image) -> Option<Pixmap> {
-        let mut pixmap = Pixmap::new(picture.width(), picture.height())?;
-        for (target, color) in pixmap.pixels_mut().iter_mut().zip(picture.pixels()) {
-            *target =
-                ColorU8::from_rgba(color.red, color.green, color.blue, color.alpha).premultiply();
-        }
-        Some(pixmap)
-    }
-
     /// Draws `image` at `rect`'s top left corner.
     fn draw_image(&mut self, image: &GradientImage, rect: Rect) {
-        let Some(mut pixmap) = Pixmap::new(image.width, image.height) else {
+        let Some(pixmap) = color::to_pixmap(image.width, image.height, &image.pixels) else {
             return;
         };
-        for (target, color) in pixmap.pixels_mut().iter_mut().zip(&image.pixels) {
-            *target =
-                ColorU8::from_rgba(color.red, color.green, color.blue, color.alpha).premultiply();
-        }
         // Stretched to `rect`, which is the size of the image at scale 1.
         let (Some(area), true) = (rect.to_skia(), image.width > 0 && image.height > 0) else {
             return;

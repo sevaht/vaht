@@ -261,7 +261,18 @@ impl<Content: PanelContent> Panel<Content> {
         self.is_dirty = false;
         let layout = Self::lay_out(&self.content, self.size, style, typesetter);
         let image = self.pixel_size();
-        self.pixels = Pixmap::new(image.width, image.height);
+        // The last paint's pixels are reused when the size is the same, as it
+        // is for most repaints (hover, a new title), cleared to how a new
+        // pixmap starts.
+        self.pixels = match self.pixels.take() {
+            Some(mut pixels)
+                if (pixels.width(), pixels.height()) == (image.width, image.height) =>
+            {
+                pixels.fill(tiny_skia::Color::TRANSPARENT);
+                Some(pixels)
+            }
+            Some(_) | None => Pixmap::new(image.width, image.height),
+        };
         if let Some(pixels) = &mut self.pixels {
             let base = self.content.state();
             let (pressed, held, hovered) = (self.pressed, self.held, self.hovered);
