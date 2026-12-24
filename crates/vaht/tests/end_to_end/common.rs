@@ -2,6 +2,7 @@
 
 use std::process::Output;
 
+use vaht_ipc::{Client, Reply, Request};
 use vaht_test_support::HeadlessVaht;
 
 /// The executable cargo built for these tests.
@@ -14,6 +15,15 @@ pub(crate) fn message(vaht: &HeadlessVaht, arguments: &[&str]) -> Output {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs")
+}
+
+/// Sends `request` to `vaht` over its socket, as vaht's own windows do, and
+/// returns the reply.
+pub(crate) fn request(vaht: &HeadlessVaht, request: &Request) -> Reply {
+    Client::connect(&vaht.ipc_socket())
+        .expect("a test's vaht takes connections")
+        .request(request)
+        .expect("vaht replies to a request")
 }
 
 /// Runs `vaht config <arguments>`, which must succeed, and returns what it

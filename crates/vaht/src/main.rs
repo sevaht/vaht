@@ -64,14 +64,22 @@ fn main() -> ExitCode {
     // The tools run without the compositor's logging, which would rotate
     // its log file.
     match &arguments.command {
-        Some(Subcommand::Config { command }) => return run_config(command, &arguments),
-        Some(Subcommand::Import {
+        Some(command) => run_tool(command, &arguments),
+        None => run_compositor(&arguments),
+    }
+}
+
+/// Runs the tool `command` names.
+fn run_tool(command: &Subcommand, arguments: &Arguments) -> ExitCode {
+    match command {
+        Subcommand::Config { command } => run_config(command, arguments),
+        Subcommand::Import {
             source: ImportSource::Fluxbox { from, to, force },
-        }) => {
+        } => {
             let to = to.clone().unwrap_or_else(|| arguments.config_directory());
-            return vaht::import::fluxbox(from.as_deref(), &to, Overwrite::from_force_flag(*force));
+            vaht::import::fluxbox(from.as_deref(), &to, Overwrite::from_force_flag(*force))
         }
-        Some(Subcommand::Import {
+        Subcommand::Import {
             source:
                 ImportSource::FluxboxMenu {
                     file,
@@ -79,16 +87,14 @@ fn main() -> ExitCode {
                     name,
                     preview,
                 },
-        }) => {
-            return vaht::import::MenuImportAsk {
-                file: file.as_deref(),
-                from: from.as_deref(),
-                name,
-                is_preview: *preview,
-            }
-            .run();
+        } => vaht::import::MenuImportAsk {
+            file: file.as_deref(),
+            from: from.as_deref(),
+            name,
+            is_preview: *preview,
         }
-        Some(Subcommand::Import {
+        .run(),
+        Subcommand::Import {
             source:
                 ImportSource::FluxboxStyle {
                     paths,
@@ -98,7 +104,7 @@ fn main() -> ExitCode {
                     separate,
                     options,
                 },
-        }) => {
+        } => {
             let to = to
                 .clone()
                 .unwrap_or_else(|| arguments.config_directory().join("styles"));
@@ -110,29 +116,28 @@ fn main() -> ExitCode {
                 overwrite: Overwrite::from_force_flag(*force),
                 notes: NoteDetail::from_notes_flag(*notes),
             };
-            return vaht::import::fluxbox_styles(paths, &to, options, &folding);
+            vaht::import::fluxbox_styles(paths, &to, options, &folding)
         }
-        Some(Subcommand::Doctor) => {
-            return vaht::doctor::run(
-                &arguments.config_directory(),
-                arguments.logging.log_directory.clone(),
-                OutputFormat::from_json_flag(arguments.json),
-            );
+        Subcommand::Doctor => vaht::doctor::run(
+            &arguments.config_directory(),
+            arguments.logging.log_directory.clone(),
+            OutputFormat::from_json_flag(arguments.json),
+        ),
+        Subcommand::Generate { what } => match what {
+            GenerateCommand::Completions { shell, program } => {
+                vaht::generate::print_completions(*shell, *program)
+            }
+            GenerateCommand::Man { directory } => vaht::generate::write_man_pages(directory),
+        },
+        Subcommand::IpcSchema => vaht::message::print_schema(),
+        Subcommand::Live(command) => {
+            run_live(command, OutputFormat::from_json_flag(arguments.json))
         }
-        Some(Subcommand::Generate { what }) => {
-            return match what {
-                GenerateCommand::Completions { shell, program } => {
-                    vaht::generate::print_completions(*shell, *program)
-                }
-                GenerateCommand::Man { directory } => vaht::generate::write_man_pages(directory),
-            };
-        }
-        Some(Subcommand::IpcSchema) => return vaht::message::print_schema(),
-        Some(Subcommand::Live(command)) => {
-            return run_live(command, OutputFormat::from_json_flag(arguments.json));
-        }
-        None => {}
     }
+}
+
+/// Runs the compositor, with its logging.
+fn run_compositor(arguments: &Arguments) -> ExitCode {
     // First of all, as it runs vaht again. Failing it, vaht runs where it was
     // started.
     if let Err(error) = vaht::home::start_in_home() {
@@ -150,7 +155,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // Held until main returns: dropping it flushes the log file.
+    // Held until this returns: dropping it flushes the log file.
     // The log file opens with the settings' limits ([logging]).
     let limits = vaht_compositor::LogRotation::configured(&arguments.config_directory());
     let logging = match arguments.logging.install(limits) {
@@ -160,7 +165,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match vaht::run(&arguments, &logging, signals) {
+    match vaht::run(arguments, &logging, signals) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");

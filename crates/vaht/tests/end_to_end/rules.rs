@@ -12,7 +12,7 @@ use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 
-use crate::common::{EXECUTABLE, message};
+use crate::common::{EXECUTABLE, message, request};
 
 /// Starts vaht with `rules` as its `rules.toml`, and a client.
 fn start(rules: &str) -> (HeadlessVaht, TestClient) {
@@ -203,7 +203,7 @@ fn a_window_is_picked_by_a_click_that_does_not_reach_it() {
     };
     assert_eq!(window.app_id, "vaht.test");
     asking.join().expect("picked");
-    let Reply::Windows { windows } = ask_of(&vaht, &Request::Windows {}) else {
+    let Reply::Windows { windows } = request(&vaht, &Request::Windows {}) else {
         panic!("not the windows");
     };
     assert!(
@@ -212,7 +212,7 @@ fn a_window_is_picked_by_a_click_that_does_not_reach_it() {
     );
     // Not picking any more: the same click reaches the window.
     client.click(content.left + 2, content.top + 2, BUTTON_LEFT);
-    let Reply::Windows { windows } = ask_of(&vaht, &Request::Windows {}) else {
+    let Reply::Windows { windows } = request(&vaht, &Request::Windows {}) else {
         panic!("not the windows");
     };
     assert!(
@@ -245,14 +245,6 @@ fn picking_a_window_ends_with_none_on_escape_or_a_click_on_no_window() {
         Ok(Reply::PickedWindow { window: None })
     );
     asking.join().expect("answered");
-}
-
-/// Sends `request` to `vaht` and returns the reply.
-fn ask_of(vaht: &HeadlessVaht, request: &Request) -> Reply {
-    Client::connect(&vaht.ipc_socket())
-        .expect("connects")
-        .request(request)
-        .expect("a reply")
 }
 
 #[test]

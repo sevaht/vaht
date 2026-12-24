@@ -212,14 +212,9 @@ impl Sources {
     )]
     fn of(element: StyleElement, state: WidgetState) -> Self {
         use WidgetState::{Disabled, Focused, Hovered, Pressed, Unfocused, Urgent};
-        if matches!(
-            element,
-            StyleElement::MenuTitle | StyleElement::MenuFrame | StyleElement::MenuItem
-        ) {
-            return Self::of_menu(element, state);
-        }
-        // Only menus have these states in Fluxbox; elsewhere the focused one
-        // stands in.
+        // Only menus have these states in Fluxbox, so they are given the
+        // state asked for; elsewhere the focused one stands in.
+        let asked = state;
         let state = match state {
             Hovered | Disabled => Focused,
             Focused | Unfocused | Pressed => state,
@@ -416,7 +411,7 @@ impl Sources {
                 ..Self::texture(&[])
             },
             StyleElement::MenuTitle | StyleElement::MenuFrame | StyleElement::MenuItem => {
-                Self::of_menu(element, state)
+                Self::of_menu(element, asked)
             }
             StyleElement::Wireframe | StyleElement::Tooltip | StyleElement::Warning => Self {
                 is_built_in: true,

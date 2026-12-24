@@ -8,7 +8,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use vaht_ipc::{
-    Client, OutputArrangement, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
+    OutputArrangement, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
     ProfileFields, ProfileLayout, ProfileMode, ProfileOutput, Reply, Request,
 };
 use vaht_test_support::{
@@ -17,7 +17,7 @@ use vaht_test_support::{
     WINDOW_COLOR, WINDOW_SIZE, keys, solid_png, wait_for_file,
 };
 
-use crate::common::{EXECUTABLE, run};
+use crate::common::{EXECUTABLE, request, run};
 
 /// Two outputs of different sizes, side by side.
 const OUTPUTS: &str = "800x600,640x480";
@@ -493,7 +493,7 @@ fn turning_an_output_off_brings_its_windows_to_the_primary_one() {
         name: "first".to_owned(),
         revert_after_seconds: None,
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     let listed = listed_outputs(&vaht);
     assert!(!listed[1].is_enabled, "{listed:?}");
     assert!(
@@ -1034,17 +1034,9 @@ fn a_screen_copied_again_while_nothing_changed_is_the_picture_taken_before() {
     );
 }
 
-/// Returns `vaht`'s answer to `request`.
-fn ask(vaht: &HeadlessVaht, request: &Request) -> Reply {
-    Client::connect(&vaht.ipc_socket())
-        .expect("connected")
-        .request(request)
-        .expect("answered")
-}
-
 /// Returns the profiles `vaht` describes.
 fn described_profiles(vaht: &HeadlessVaht) -> Vec<ProfileDescription> {
-    let reply = ask(vaht, &Request::Profiles {});
+    let reply = request(vaht, &Request::Profiles {});
     let Reply::Profiles { profiles, .. } = reply else {
         panic!("not profiles: {reply:?}");
     };
@@ -1072,14 +1064,14 @@ fn turn_second_off(revert_after_seconds: Option<u32>) -> Request {
 fn an_arrangement_not_kept_in_time_goes_back_and_a_kept_one_stays() {
     let (vaht, _client) = start_with("", "");
     let both = outputs_on(&vaht);
-    assert_eq!(ask(&vaht, &turn_second_off(Some(1))), Reply::Done {});
+    assert_eq!(request(&vaht, &turn_second_off(Some(1))), Reply::Done {});
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
     vaht.wait_for_logged("the outputs go back to what they were", 1);
     assert_eq!(outputs_on(&vaht), both);
 
-    assert_eq!(ask(&vaht, &turn_second_off(Some(600))), Reply::Done {});
-    assert_eq!(ask(&vaht, &Request::KeepOutputs {}), Reply::Done {});
-    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(request(&vaht, &turn_second_off(Some(600))), Reply::Done {});
+    assert_eq!(request(&vaht, &Request::KeepOutputs {}), Reply::Done {});
+    assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"], "nothing to go back to");
 }
 
@@ -1091,8 +1083,8 @@ fn a_profile_stays_in_use_while_its_outputs_are_arranged_otherwise() {
         name: "both".to_owned(),
         revert_after_seconds: None,
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
-    assert_eq!(ask(&vaht, &turn_second_off(None)), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &turn_second_off(None)), Reply::Done {});
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
     assert_eq!(applied_profile(&vaht).as_deref(), Some("both"));
 
@@ -1107,8 +1099,8 @@ fn a_profile_stays_in_use_while_its_outputs_are_arranged_otherwise() {
         outputs,
         revert_after_seconds: Some(600),
     };
-    assert_eq!(ask(&vaht, &turn_on), Reply::Done {});
-    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(request(&vaht, &turn_on), Reply::Done {});
+    assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
     assert_eq!(applied_profile(&vaht).as_deref(), Some("both"));
 }
@@ -1120,7 +1112,7 @@ fn an_arrangement_that_cannot_be_made_is_refused_with_why() {
         panic!("an arrangement");
     };
     outputs[0].connector = "DP-9".to_owned();
-    let reply = ask(
+    let reply = request(
         &vaht,
         &Request::ArrangeOutputs {
             outputs,
@@ -1156,7 +1148,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
         name: "both".to_owned(),
         revert_after_seconds: None,
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1", "HEADLESS-2"]);
 
     let fields = ProfileFields {
@@ -1169,7 +1161,10 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
     };
     let edit = |edit: ProfileEdit| {
         let reloads = vaht.logged_count("configuration reloaded");
-        assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+        assert_eq!(
+            request(&vaht, &Request::EditProfiles { edit }),
+            Reply::Done {}
+        );
         vaht.wait_for_logged("configuration reloaded", reloads + 1);
     };
     edit(ProfileEdit::Rename {
@@ -1200,7 +1195,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
     );
 
     // An arrangement saved as a profile counts as that profile applied.
-    assert_eq!(ask(&vaht, &turn_second_off(None)), Reply::Done {});
+    assert_eq!(request(&vaht, &turn_second_off(None)), Reply::Done {});
     edit(ProfileEdit::Save {
         name: "left".to_owned(),
         fields: ProfileFields {
@@ -1251,7 +1246,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
     let (vaht, _client) = start_with("", outputs);
     // Twice: the second starts from an arrangement no file says.
     for _ in 0..2 {
-        assert_eq!(ask(&vaht, &turn_second_off(None)), Reply::Done {});
+        assert_eq!(request(&vaht, &turn_second_off(None)), Reply::Done {});
     }
     let edit = ProfileEdit::Save {
         name: "desk".to_owned(),
@@ -1265,7 +1260,10 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
         },
         layout: ProfileLayout::AsTheOutputsAre,
     };
-    assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+    assert_eq!(
+        request(&vaht, &Request::EditProfiles { edit }),
+        Reply::Done {}
+    );
     let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
         .expect("outputs.toml is there");
     assert!(text.contains("vrr = \"off\""), "{text}");
@@ -1293,7 +1291,7 @@ fn a_window_maximizes_to_the_size_an_output_has_after_it_changes() {
         }],
         revert_after_seconds: None,
     };
-    assert_eq!(ask(&vaht, &turned), Reply::Done {});
+    assert_eq!(request(&vaht, &turned), Reply::Done {});
     client.move_pointer_to(FIRST_WIDTH + 100, 100);
     client.open_windows(1);
     client.type_chord(&[keys::LEFT_SUPER, keys::UP]);
@@ -1313,7 +1311,7 @@ fn a_window_maximizes_to_the_size_an_output_has_after_it_changes() {
 
 /// Returns the style the outputs of `vaht` have now.
 fn current_style(vaht: &HeadlessVaht) -> Option<String> {
-    let reply = ask(vaht, &Request::Profiles {});
+    let reply = request(vaht, &Request::Profiles {});
     let Reply::Profiles { current_look, .. } = reply else {
         panic!("not profiles: {reply:?}");
     };
@@ -1331,9 +1329,9 @@ fn going_back_from_a_tried_profile_takes_its_style_back_too() {
         name: "styled".to_owned(),
         revert_after_seconds: Some(600),
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     assert_eq!(current_style(&vaht).as_deref(), Some("default"));
-    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(current_style(&vaht), None);
 }
 
@@ -1347,12 +1345,12 @@ fn the_outputs_window_is_told_the_settings_own_look_beneath_the_profile_in_uses(
         name: "styled".to_owned(),
         revert_after_seconds: Some(600),
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     run(
         &vaht,
         &["set-setting", "style_options.taskbar_size", "\"large\""],
     );
-    let reply = ask(&vaht, &Request::Profiles {});
+    let reply = request(&vaht, &Request::Profiles {});
     let Reply::Profiles {
         current_look,
         general_look,
@@ -1388,7 +1386,7 @@ fn a_profiles_wallpapers_replace_the_settings_while_it_is_in_use_and_are_never_s
         name: "tv".to_owned(),
         revert_after_seconds: Some(600),
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     assert_eq!(
         color(&mut client),
         [0x20, 0x40, 0xc0],
@@ -1403,7 +1401,7 @@ fn a_profiles_wallpapers_replace_the_settings_while_it_is_in_use_and_are_never_s
         ],
     );
     assert_eq!(color(&mut client), [0xff, 0x00, 0x00], "changed meanwhile");
-    let reply = ask(&vaht, &Request::Profiles {});
+    let reply = request(&vaht, &Request::Profiles {});
     let Reply::Profiles {
         current_wallpaper,
         general_wallpaper,
@@ -1427,7 +1425,7 @@ fn a_profiles_wallpapers_replace_the_settings_while_it_is_in_use_and_are_never_s
         !saved.contains("#ff0000") && !saved.contains("#2040c0"),
         "{saved}"
     );
-    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(
         color(&mut client),
         SKY,
@@ -1446,7 +1444,7 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
         name: "tv".to_owned(),
         revert_after_seconds: Some(600),
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     let red: vaht_ipc::Wallpapers =
         serde_json::from_value(serde_json::json!({ "background": { "solid": "#ff0000" } }))
             .expect("wallpapers");
@@ -1459,7 +1457,7 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
             layout: ProfileLayout::Unchanged,
         },
     };
-    assert_eq!(ask(&vaht, &save), Reply::Done {});
+    assert_eq!(request(&vaht, &save), Reply::Done {});
     assert_eq!(color(&mut client), [0xff, 0x00, 0x00], "at once");
     let written = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
         .expect("outputs.toml is there");
@@ -1467,8 +1465,8 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
         written.contains("#ff0000") && !written.contains("#2040c0"),
         "{written}"
     );
-    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     assert_eq!(color(&mut client), [0xff, 0x00, 0x00], "used again");
     let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("settings.toml is there");
@@ -1478,7 +1476,7 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
 /// Returns the interface settings `vaht` has now, and the settings' own
 /// beneath the profile in use's.
 fn interfaces(vaht: &HeadlessVaht) -> (serde_json::Value, serde_json::Value) {
-    let reply = ask(vaht, &Request::Profiles {});
+    let reply = request(vaht, &Request::Profiles {});
     let Reply::Profiles {
         current_interface,
         general_interface,
@@ -1502,7 +1500,7 @@ fn a_profiles_interface_settings_replace_the_settings_while_it_is_in_use_and_are
         name: "tv".to_owned(),
         revert_after_seconds: Some(600),
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     run(&vaht, &["set-setting", "blur.enabled", "false"]);
     assert_eq!(
         interfaces(&vaht),
@@ -1519,7 +1517,7 @@ fn a_profiles_interface_settings_replace_the_settings_while_it_is_in_use_and_are
     let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("settings.toml is there");
     assert!(!saved.contains("top") && !saved.contains("blur"), "{saved}");
-    assert_eq!(ask(&vaht, &Request::RevertOutputs {}), Reply::Done {});
+    assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(
         interfaces(&vaht),
         (own.clone(), own),
@@ -1537,7 +1535,7 @@ fn a_change_back_to_what_the_profile_in_use_says_leaves_its_interface_settings_a
         name: "tv".to_owned(),
         revert_after_seconds: Some(600),
     };
-    assert_eq!(ask(&vaht, &apply), Reply::Done {});
+    assert_eq!(request(&vaht, &apply), Reply::Done {});
     let carried = serde_json::json!({ "taskbar": { "edge": "top" } });
     // Changed and back: what the profile says, and what it leaves to vaht.
     for (key, changed, back) in [
@@ -1573,7 +1571,7 @@ fn interface_settings_saved_into_a_profile_are_written_to_it() {
             layout: ProfileLayout::Unchanged,
         },
     };
-    assert_eq!(ask(&vaht, &save), Reply::Done {});
+    assert_eq!(request(&vaht, &save), Reply::Done {});
     assert_eq!(described_profiles(&vaht)[0].fields, fields, "read again");
     let written = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
         .expect("outputs.toml is there");
@@ -1634,7 +1632,10 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
         fields: tv.fields.clone(),
         layout: ProfileLayout::Given(layout),
     };
-    assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+    assert_eq!(
+        request(&vaht, &Request::EditProfiles { edit }),
+        Reply::Done {}
+    );
     vaht.wait_for_logged("configuration reloaded", reloads + 1);
     assert_eq!(outputs_on(&vaht), before, "the outputs as they were");
     let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
@@ -1668,7 +1669,10 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
         fields: tv.fields.clone(),
         layout: ProfileLayout::Given(copied),
     };
-    assert_eq!(ask(&vaht, &Request::EditProfiles { edit }), Reply::Done {});
+    assert_eq!(
+        request(&vaht, &Request::EditProfiles { edit }),
+        Reply::Done {}
+    );
     vaht.wait_for_logged("configuration reloaded", reloads + 1);
     let copy = described_profiles(&vaht)
         .into_iter()

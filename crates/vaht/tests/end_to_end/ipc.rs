@@ -12,7 +12,7 @@ use vaht_ipc::{
 };
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
 
-use crate::common::{EXECUTABLE, message};
+use crate::common::{EXECUTABLE, message, request};
 
 /// Runs `vaht --json` with `arguments` and returns the reply.
 fn ask(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {
@@ -499,15 +499,6 @@ fn nothing_to_pick_fails_at_once() {
 /// Runs `vaht --json config <arguments>` and returns the reply.
 fn config(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {
     ask(vaht, &[&["config"], arguments].concat())
-}
-
-/// Sends `request` over the socket, as the Global settings window does, and returns
-/// the reply.
-fn request(vaht: &HeadlessVaht, request: &Request) -> Reply {
-    Client::connect(&vaht.ipc_socket())
-        .expect("connects")
-        .request(request)
-        .expect("a reply")
 }
 
 #[test]
