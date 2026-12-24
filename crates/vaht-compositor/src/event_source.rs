@@ -22,6 +22,7 @@ use calloop::futures::{Scheduler, executor};
 use calloop::timer::{TimeoutAction, Timer as LoopTimer};
 use calloop::{InsertError, LoopHandle, RegistrationToken};
 use futures_util::{Stream, StreamExt};
+use nix::sys::inotify::{Inotify, InotifyEvent};
 use smithay::backend::renderer::sync::SyncPoint;
 
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
@@ -210,6 +211,21 @@ impl<State: 'static> EventSource<State> {
     /// still be called until then.
     fn remove_after_events(&mut self) {
         self.deferred = true;
+    }
+}
+
+/// Returns the changes `inotify` holds, `what` naming them for the log.
+///
+/// None waiting is no changes, and a failed read is logged and taken as
+/// none: the next change wakes the source again.
+pub(crate) fn read_changes(inotify: &Inotify, what: &str) -> Vec<InotifyEvent> {
+    match inotify.read_events() {
+        Ok(events) => events,
+        Err(nix::errno::Errno::EAGAIN) => Vec::new(),
+        Err(error) => {
+            tracing::warn!(%error, what, "could not read the changes watched");
+            Vec::new()
+        }
     }
 }
 

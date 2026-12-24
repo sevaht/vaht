@@ -84,8 +84,7 @@ impl FramePacing {
     /// every `interval`, if one is.
     ///
     /// The deadline is monotonic time. It forgets any earlier wake, and is
-    /// never called from the wake's own callback. Never called from the wake's
-    /// own callback.
+    /// never called from the wake's own callback.
     pub(crate) fn wake_for(
         &mut self,
         deadline: Option<Duration>,

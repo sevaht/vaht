@@ -40,7 +40,7 @@ use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use zbus::fdo::{DBusProxy, PropertiesProxy};
 
 use crate::bus::Bus;
-use crate::event_source::{EventSource, StreamSource};
+use crate::event_source::{EventSource, StreamSource, read_changes};
 use crate::resources::ResourceLedger;
 
 /// Where a change of the system's time zone shows.
@@ -362,14 +362,7 @@ impl<State: 'static> WallClock<State> {
             ledger,
             Generic::new(inotify, Interest::READ, Mode::Level),
             move |_, inotify, state| {
-                let events = match inotify.read_events() {
-                    Ok(events) => events,
-                    Err(Errno::EAGAIN) => return Ok(PostAction::Continue),
-                    Err(error) => {
-                        tracing::warn!(%error, "could not read time zone changes");
-                        return Ok(PostAction::Continue);
-                    }
-                };
+                let events = read_changes(inotify, "time zone");
                 if events
                     .iter()
                     .any(|event| event.name.as_deref() == Some(name.as_os_str()))

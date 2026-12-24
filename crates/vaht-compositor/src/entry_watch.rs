@@ -21,7 +21,7 @@ use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 
 use crate::Compositor;
-use crate::event_source::{EventSource, Timer};
+use crate::event_source::{EventSource, Timer, read_changes};
 use crate::resources::ResourceLedger;
 
 /// The directory of desktop entries in a data directory.
@@ -98,14 +98,7 @@ impl EntryWatch {
             ledger,
             Generic::new(inotify, Interest::READ, Mode::Level),
             move |_, inotify, compositor| {
-                let events = match inotify.read_events() {
-                    Ok(events) => events,
-                    Err(nix::errno::Errno::EAGAIN) => return Ok(PostAction::Continue),
-                    Err(error) => {
-                        tracing::warn!(%error, "could not read desktop entry changes");
-                        return Ok(PostAction::Continue);
-                    }
-                };
+                let events = read_changes(inotify, "desktop entries");
                 let mut is_changed = false;
                 for event in events {
                     if event.mask.contains(AddWatchFlags::IN_IGNORED) {

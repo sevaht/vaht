@@ -684,6 +684,12 @@ impl DrmGpu {
                 }
             },
         )
+        .inspect_err(|error| {
+            tracing::warn!(
+                %error,
+                "could not set the wait for a frame's pictures; a lost answer would stop drawing"
+            );
+        })
         .ok();
     }
 

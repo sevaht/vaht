@@ -18,7 +18,7 @@ use super::ConfigFile;
 use super::library::Library;
 use super::options;
 use crate::Compositor;
-use crate::event_source::EventSource;
+use crate::event_source::{EventSource, read_changes};
 use crate::resources::ResourceLedger;
 
 /// A watch on the configuration directory; dropping it stops watching.
@@ -67,14 +67,7 @@ impl ConfigWatch {
             ledger,
             Generic::new(inotify, Interest::READ, Mode::Level),
             move |_, inotify, compositor| {
-                let events = match inotify.read_events() {
-                    Ok(events) => events,
-                    Err(nix::errno::Errno::EAGAIN) => return Ok(PostAction::Continue),
-                    Err(error) => {
-                        tracing::warn!(%error, "could not read configuration changes");
-                        return Ok(PostAction::Continue);
-                    }
-                };
+                let events = read_changes(inotify, "configuration");
                 if let Some(must_rewatch) = Self::change_in(&events, &libraries) {
                     compositor.config_state.source.note_change(
                         must_rewatch,

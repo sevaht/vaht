@@ -14,7 +14,7 @@ use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use smithay::utils::{Physical, Size};
 
 use crate::Compositor;
-use crate::event_source::EventSource;
+use crate::event_source::{EventSource, read_changes};
 use crate::resources::ResourceLedger;
 
 /// The outputs a file asks for, in order.
@@ -138,9 +138,7 @@ impl OutputFileWatch {
             ledger,
             Generic::new(inotify, Interest::READ, Mode::Level),
             move |_, inotify, compositor| {
-                let Ok(events) = inotify.read_events() else {
-                    return Ok(PostAction::Continue);
-                };
+                let events = read_changes(inotify, "headless outputs");
                 if events
                     .iter()
                     .any(|event| event.name.as_deref() == Some(name.as_os_str()))
