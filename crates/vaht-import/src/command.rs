@@ -175,7 +175,10 @@ impl FluxboxCommand<'_> {
             // A pattern choosing which windows ClientMenu lists is lost:
             // vaht's window-list menu lists every window.
             "clientmenu" if arguments.is_empty() => plain("window-list-menu"),
-            "setenv" | "export" => Ok(format!(
+            // As Fluxbox splits them: SetEnv's name ends at a space, Export's
+            // at the first `=`; the value may hold either.
+            "setenv" => with("set-environment"),
+            "export" => Ok(format!(
                 "set-environment {}",
                 arguments.replacen('=', " ", 1)
             )),
@@ -580,6 +583,18 @@ mod tests {
         assert_eq!(
             toml_of("If {Not {Matches (Class=xterm)}} {Exec xterm} {Raise}"),
             r#"{ if = { not = { app_id = "xterm" } }, then = "exec xterm", else = "raise" }"#
+        );
+    }
+
+    #[test]
+    fn setenv_and_export_split_the_name_where_fluxbox_does() {
+        assert_eq!(
+            toml_of("SetEnv FLAGS a=b"),
+            r#""set-environment FLAGS a=b""#
+        );
+        assert_eq!(
+            toml_of("Export FLAGS=a=b c"),
+            r#""set-environment FLAGS a=b c""#
         );
     }
 

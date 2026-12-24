@@ -577,6 +577,9 @@ fn read_option(
     // The followed option's own default is a choice with nothing to layer.
     let mut found =
         wanted == default || follow.is_some_and(|followed| followed.vocabulary_name == wanted);
+    // Whether a choice was there but unreadable, which is the more specific
+    // problem to note.
+    let mut is_unreadable = false;
     if wanted != default
         && let Some(own) = option.get(&wanted).and_then(toml::Value::as_table)
     {
@@ -585,7 +588,10 @@ fn read_option(
                 layer(&mut variables, &rename(own));
                 found = true;
             }
-            Err(message) => problems.push(format!("option `{name}`, choice `{wanted}`: {message}")),
+            Err(message) => {
+                problems.push(format!("option `{name}`, choice `{wanted}`: {message}"));
+                is_unreadable = true;
+            }
         }
     }
     match selection
@@ -597,17 +603,15 @@ fn read_option(
             found = true;
         }
         Ok(None) => {}
-        Err(message) => problems.push(format!("option `{name}`, choice `{wanted}`: {message}")),
+        Err(message) => {
+            problems.push(format!("option `{name}`, choice `{wanted}`: {message}"));
+            is_unreadable = true;
+        }
     }
     let chosen = if found {
         wanted
     } else {
-        // The problem noted is the more specific one, if a choice was there
-        // but unreadable; otherwise there is no such choice.
-        if !problems
-            .iter()
-            .any(|problem| problem.starts_with(&format!("option `{name}`, choice `{wanted}`")))
-        {
+        if !is_unreadable {
             problems.push(format!(
                 "option `{name}` has no choice `{wanted}`; the default, `{default}`, is used"
             ));

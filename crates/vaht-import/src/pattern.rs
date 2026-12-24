@@ -63,7 +63,12 @@ impl<'text> ClientPattern<'text> {
         if lowered == "iconhidden" && (value.eq_ignore_ascii_case("no") != is_negated) {
             return true;
         }
-        let vaht = match (key.trim().to_ascii_lowercase().as_str(), value) {
+        // vaht's `not` is one matcher, which all its keys must match: a
+        // second criterion left out could not be added to it.
+        if is_negated && matcher.contains_key("not") {
+            return false;
+        }
+        let vaht = match (lowered.as_str(), value) {
             ("workspace", "[current]") => Some(("workspace", Value::from("current"))),
             // The run window is vaht's run dialog now.
             ("class", "fbrun" | "fluxland-run") => Some(("app_id", Value::from(RUN_DIALOG_APP_ID))),
@@ -167,6 +172,14 @@ mod tests {
             losses,
             [(Reason::NotYetInVaht, "the pattern (layer=dock)".to_owned())]
         );
+    }
+
+    #[test]
+    fn a_second_negated_criterion_is_reported_as_lost() {
+        let (matcher, losses) = ClientPattern::new("(class!=steam) (title!=x)").matcher();
+        assert_eq!(matcher.to_string(), r#"{ not = { app_id = "steam" } }"#);
+        assert_eq!(losses.len(), 1, "{losses:?}");
+        assert!(losses[0].1.contains("title!=x"), "{losses:?}");
     }
 
     #[test]
