@@ -8,7 +8,7 @@
 //! shows it only for a moment on entry, and again when a key that `[keys]`
 //! binds is pressed in it.
 
-use smithay::utils::{Logical, Point, Rectangle, Scale};
+use smithay::utils::{Logical, Rectangle, Scale};
 use vaht_ui::{
     Panel, PanelContent, SizePolicy, Style, StyleElement, Typesetter, Widget, WidgetState,
 };
@@ -16,7 +16,7 @@ use vaht_ui::{
 use crate::Compositor;
 use crate::config::PopupView;
 use crate::event_source::Timer;
-use crate::scene::{Outline, PanelTexture, SceneItem};
+use crate::scene::{FramedPanel, SceneItem};
 use crate::typesetting::Typesetting;
 
 /// What vaht logs, at debug level, when the popup is shown; tests wait for it.
@@ -52,24 +52,9 @@ pub(crate) struct ModePopup {
     /// The key mode the popup follows, `None` for `[keys]`.
     pub(crate) mode: Option<String>,
     /// What is drawn, if anything.
-    pub(crate) shown: Option<Shown>,
+    pub(crate) shown: Option<FramedPanel>,
     /// Hides what is drawn when it runs out; held so another replaces it.
     pub(crate) hide_timer: Option<Timer<Compositor>>,
-}
-
-/// A popup drawn.
-#[derive(Debug)]
-pub(crate) struct Shown {
-    /// Where it is, its border included.
-    area: Rectangle<i32, Logical>,
-    /// How wide its border is.
-    border: i32,
-    /// Its pixels.
-    texture: PanelTexture,
-    /// Its border.
-    outline: Outline,
-    /// How opaque it is drawn.
-    opacity: f32,
 }
 
 /// One piece of a line: a cap, or the plus between a chord's caps.
@@ -403,13 +388,9 @@ impl ModePopup {
     /// Returns the elements that draw the popup, topmost first; none while
     /// none shows.
     pub(crate) fn render_elements(&self, scale: Scale<f64>) -> Vec<SceneItem> {
-        let Some(shown) = &self.shown else {
-            return Vec::new();
-        };
-        let mut elements = shown.outline.render_elements(scale, shown.opacity);
-        let inside = shown.area.loc + Point::from((shown.border, shown.border));
-        elements.extend(shown.texture.item(inside, scale, shown.opacity));
-        elements
+        self.shown
+            .as_ref()
+            .map_or_else(Vec::new, |shown| shown.render_elements(scale))
     }
 
     /// Draws `view` low on the output covering `bounds`, as `style` styles
@@ -482,25 +463,12 @@ impl ModePopup {
         let x = (bounds.loc.x + (bounds.size.w - outer_width) / 2).max(bounds.loc.x);
         let y = (bounds.loc.y + bounds.size.h - RISE - outer_height).max(bounds.loc.y);
         let area = Rectangle::new((x, y).into(), (outer_width, outer_height).into());
-        let corners = frame.corner_radii();
-        let mut panel = Panel::new(content, vaht_ui::Size::new(width, height));
-        panel.set_corners(corners.inset(frame.border.width));
-        panel.paint(style, measure.typesetter);
-        let mut texture = PanelTexture::new();
-        texture.upload(&panel);
-        let mut outline = Outline::default();
-        outline.update_as(
-            Some(area),
-            style,
-            StyleElement::MenuFrame,
-            (corners, panel.scale()),
-        );
-        self.shown = Some(Shown {
+        let panel = Panel::new(content, vaht_ui::Size::new(width, height));
+        self.shown = Some(FramedPanel::paint(
+            panel,
             area,
-            border,
-            texture,
-            outline,
-            opacity: frame.opacity(),
-        });
+            (style, StyleElement::MenuFrame),
+            measure.typesetter,
+        ));
     }
 }

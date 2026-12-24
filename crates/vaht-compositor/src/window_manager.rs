@@ -801,11 +801,10 @@ mod tests {
     use proptest::prelude::*;
     use rstest::rstest;
     use smithay::utils::Size;
-
-    use super::*;
     use vaht_ui::Style;
     use vaht_ui::style::Metrics;
 
+    use super::*;
     use crate::config::{Action, Rules};
 
     /// A 1920 × 1080 output, `panel` pixels of it at the bottom taken by a

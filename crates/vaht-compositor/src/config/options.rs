@@ -195,11 +195,12 @@ mod tests {
         assert_eq!(listed, files.len(), "every listed palette exists");
     }
 
-    use super::*;
     use vaht_ui::Color;
     use vaht_ui::text::TextEffect;
     use vaht_ui::texture::Fill;
     use vaht_ui::{StyleElement, WidgetState};
+
+    use super::*;
 
     fn configuration(files: &[(&str, &str)]) -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a temporary directory");

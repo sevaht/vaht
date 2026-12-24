@@ -116,6 +116,19 @@ impl MenuModel {
 }
 
 impl MenuItem {
+    /// Returns the item labeled `label` that runs `action`.
+    pub(crate) fn running(label: &str, action: Action) -> Self {
+        Self::Choice {
+            label: label.to_owned(),
+            choice: MenuChoice::Run {
+                command: Command::Run(action),
+                window: None,
+            },
+            mark: None,
+            icon: None,
+        }
+    }
+
     /// Returns what the item says; nothing for a separator.
     pub(crate) fn label(&self) -> Option<&str> {
         match self {
@@ -492,19 +505,6 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
-    /// Returns the item running `action`, labeled `label`.
-    fn action_item(label: &str, action: Action) -> MenuItem {
-        MenuItem::Choice {
-            label: label.to_owned(),
-            choice: MenuChoice::Run {
-                command: Command::Run(action),
-                window: None,
-            },
-            mark: None,
-            icon: None,
-        }
-    }
-
     /// Returns a menu item running `action`, which opens a window (one of
     /// vaht's, or a program's), with that window's icon.
     fn window_item(&self, label: &str, action: Action) -> MenuItem {
@@ -525,7 +525,7 @@ impl<'state> MenuBuilder<'state> {
     /// Returns a menu item running `action`, with a check mark when
     /// `is_checked`.
     fn checked_action_item(label: &str, action: Action, is_checked: bool) -> MenuItem {
-        let mut item = Self::action_item(label, action);
+        let mut item = MenuItem::running(label, action);
         if let MenuItem::Choice { mark, .. } = &mut item {
             *mark = Some(is_checked);
         }
@@ -575,10 +575,10 @@ impl<'state> MenuBuilder<'state> {
             items.push(MenuItem::Separator);
         }
         items.extend([
-            Self::action_item("Reload Config", Action::Reload),
-            Self::action_item("Save Config", Action::SaveSettings),
+            MenuItem::running("Reload Config", Action::Reload),
+            MenuItem::running("Save Config", Action::SaveSettings),
             MenuItem::Separator,
-            Self::action_item("Exit", Action::Exit),
+            MenuItem::running("Exit", Action::Exit),
         ]);
         items
     }
@@ -795,11 +795,11 @@ impl<'state> MenuBuilder<'state> {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::StyleAssignment;
     use smithay::utils::Point;
     use vaht_ipc::Scope;
 
     use super::*;
+    use crate::config::StyleAssignment;
 
     #[test]
     fn a_tray_menu_becomes_choices_inert_text_and_submenus() {

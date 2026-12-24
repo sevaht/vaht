@@ -931,13 +931,14 @@ mod tests {
 
     /// Scrolling as a backend with one touchpad sends it.
     mod scrolling {
-        use super::super::axis_frame;
-        use smithay::backend::input::{Axis, AxisSource, InputBackend};
         use std::path::PathBuf;
 
         use smithay::backend::input::{
-            AxisRelativeDirection, Device, DeviceCapability, Event, InputTime, UnusedEvent,
+            Axis, AxisRelativeDirection, AxisSource, Device, DeviceCapability, Event, InputBackend,
+            InputTime, UnusedEvent,
         };
+
+        use super::super::axis_frame;
 
         /// A backend of one scrolling device, with no other events.
         struct Scrolling;

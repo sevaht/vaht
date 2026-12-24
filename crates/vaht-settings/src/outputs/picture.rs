@@ -101,12 +101,13 @@ struct Pressed {
 /// The object behind [`OutputPicture`]: what it holds, and how GTK sizes
 /// and draws it.
 mod imp {
-    use super::{
-        Arrangement, Cell, Drag, Drawn, HEIGHT_PIXELS, Pressed, RefCell, Tile, Told, View,
-    };
     use gtk::glib;
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
+
+    use super::{
+        Arrangement, Cell, Drag, Drawn, HEIGHT_PIXELS, Pressed, RefCell, Tile, Told, View,
+    };
 
     /// What the picture holds.
     #[derive(Default)]

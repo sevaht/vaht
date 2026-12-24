@@ -917,35 +917,18 @@ fn to_i32(extent: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::StyleAssignment;
     use smithay::utils::Rectangle;
-    use vaht_ipc::Scope;
+    use vaht_ipc::{Look, LookChoice, MenuAction, Scope};
+    use vaht_ui::style::StyleLayers;
 
     use super::*;
-
     use crate::config::options::ListedOption;
-    use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition};
+    use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, StyleAssignment};
     use crate::window_manager::{OutputArea, OutputAreas, WindowManager};
-    use vaht_ipc::MenuAction;
-    use vaht_ipc::{Look, LookChoice};
-    use vaht_ui::style::StyleLayers;
 
     /// A 1920 × 1080 output.
     fn bounds() -> Area {
         Rectangle::from_size((1920, 1080).into())
-    }
-
-    /// An item choosing to run `action`.
-    fn choice(label: &str, action: Action) -> MenuItem {
-        MenuItem::Choice {
-            label: label.to_owned(),
-            choice: MenuChoice::Run {
-                command: Command::Run(action),
-                window: None,
-            },
-            mark: None,
-            icon: None,
-        }
     }
 
     /// A menu: reload, a separator, a submenu holding exit, and inert text.
@@ -961,13 +944,13 @@ mod tests {
         MenuModel {
             title: Some("vaht".to_owned()),
             items: vec![
-                choice("Reload", Action::Reload),
+                MenuItem::running("Reload", Action::Reload),
                 MenuItem::Separator,
                 MenuItem::Submenu {
                     label: "More".to_owned(),
                     menu: MenuModel {
                         title: None,
-                        items: vec![choice("Exit", Action::Exit)],
+                        items: vec![MenuItem::running("Exit", Action::Exit)],
                     },
                     icon: None,
                     pipe: None,
@@ -1189,7 +1172,7 @@ mod tests {
             let mut stack = MenuStack::default();
             let menu = MenuModel {
                 title: None,
-                items: vec![choice("Item", action.clone())],
+                items: vec![MenuItem::running("Item", action.clone())],
             };
             stack.open(
                 menu,
@@ -1731,11 +1714,14 @@ mod tests {
     /// submenu's item differ.
     fn model_elsewhere() -> MenuModel {
         let mut elsewhere = model();
-        elsewhere.items[0] = choice("Restart", Action::Reload);
+        elsewhere.items[0] = MenuItem::running("Restart", Action::Reload);
         let MenuItem::Submenu { menu, .. } = &mut elsewhere.items[2] else {
             panic!("the third item opens a submenu");
         };
-        menu.items = vec![choice("Leave", Action::Exit), MenuItem::Separator];
+        menu.items = vec![
+            MenuItem::running("Leave", Action::Exit),
+            MenuItem::Separator,
+        ];
         elsewhere
     }
 

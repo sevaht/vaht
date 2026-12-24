@@ -640,8 +640,9 @@ impl Row {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use rstest::rstest;
+
+    use super::*;
 
     /// The usable area of a 1920×1080 output.
     fn usable() -> Area {

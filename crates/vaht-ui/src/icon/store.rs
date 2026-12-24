@@ -763,9 +763,9 @@ impl IconStore {
 
 #[cfg(test)]
 mod tests {
-    use tiny_skia::Pixmap;
-
     use std::fmt::Write as _;
+
+    use tiny_skia::Pixmap;
 
     use super::*;
     use crate::Color;

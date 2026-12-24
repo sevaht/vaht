@@ -995,10 +995,10 @@ impl<'de> serde::Deserialize<'de> for TextEffectFile {
 
 #[cfg(test)]
 mod tests {
-    use crate::Typesetter;
     use rstest::rstest;
 
     use super::*;
+    use crate::Typesetter;
 
     #[test]
     fn the_built_in_style_reads() {

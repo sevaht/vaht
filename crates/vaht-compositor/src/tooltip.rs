@@ -16,7 +16,7 @@ use vaht_ui::{Panel, PanelContent, SizePolicy, Style, StyleElement, Widget, Widg
 use crate::Compositor;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::Timer;
-use crate::scene::{Outline, PanelTexture, SceneItem};
+use crate::scene::{FramedPanel, SceneItem};
 use crate::typesetting::Typesetting;
 use crate::window_manager::Area;
 
@@ -28,22 +28,7 @@ pub(crate) struct Tooltip {
     /// Shows the tooltip once the pointer has rested long enough.
     timer: Option<Timer<Compositor>>,
     /// The tooltip shown, if one is.
-    shown: Option<Shown>,
-}
-
-/// A tooltip shown.
-#[derive(Debug)]
-struct Shown {
-    /// Where it is, its border included.
-    area: Area,
-    /// How wide its border is.
-    border: i32,
-    /// Its text's pixels.
-    texture: PanelTexture,
-    /// Its border.
-    outline: Outline,
-    /// How opaque it is drawn, as the style says.
-    opacity: f32,
+    shown: Option<FramedPanel>,
 }
 
 /// What a panel of lines of text shows (a tooltip, the configuration
@@ -185,38 +170,21 @@ impl Tooltip {
             line_height: row_height,
             element: StyleElement::Tooltip,
         };
-        let corners = tooltip.corner_radii();
-        let mut panel = Panel::new(content, vaht_ui::Size::new(width, height));
-        panel.set_corners(corners.inset(tooltip.border.width));
-        panel.paint(style, typesetter);
-        let mut texture = PanelTexture::new();
-        texture.upload(&panel);
-        let mut outline = Outline::default();
-        outline.update_as(
-            Some(area),
-            style,
-            StyleElement::Tooltip,
-            (corners, panel.scale()),
-        );
-        self.shown = Some(Shown {
+        let panel = Panel::new(content, vaht_ui::Size::new(width, height));
+        self.shown = Some(FramedPanel::paint(
+            panel,
             area,
-            border,
-            texture,
-            outline,
-            opacity: tooltip.opacity(),
-        });
+            (style, StyleElement::Tooltip),
+            typesetter,
+        ));
     }
 
     /// Returns the elements that draw the tooltip, topmost first; none
     /// while none shows.
     pub(crate) fn render_elements(&self, scale: Scale<f64>) -> Vec<SceneItem> {
-        let Some(shown) = &self.shown else {
-            return Vec::new();
-        };
-        let mut elements = shown.outline.render_elements(scale, shown.opacity);
-        let inside = shown.area.loc + Point::from((shown.border, shown.border));
-        elements.extend(shown.texture.item(inside, scale, shown.opacity));
-        elements
+        self.shown
+            .as_ref()
+            .map_or_else(Vec::new, |shown| shown.render_elements(scale))
     }
 }
 
