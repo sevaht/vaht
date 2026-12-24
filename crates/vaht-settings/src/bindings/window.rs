@@ -25,8 +25,8 @@ use crate::editing::bar::{self, ActionsBar};
 use crate::editing::command_entry::{CommandFocus, CommandHost};
 use crate::toolkit::{Toolkit, Wakeups};
 use crate::widgets::{
-    clear, column, dim, entry, label, labeled_by, named, position, problem, row, set_margins,
-    strong,
+    clear, column, dim, entry, label, labeled_by, named, position, problem, row, search_field,
+    set_margins, strong,
 };
 
 /// How wide the window opens, in pixels: the list beside the fields.
@@ -81,7 +81,7 @@ pub struct BindingsWindow {
     /// A button for each tab, in the order of [`Tab::ALL`].
     tabs: Vec<gtk::ToggleButton>,
     /// The search.
-    search: gtk::Entry,
+    search: gtk::SearchEntry,
     /// What vaht could not use of its configuration files.
     problems: gtk::Box,
     /// What the problems say, as shown.
@@ -209,8 +209,7 @@ impl BindingsWindow {
         fields.set_margin_end(SPACING_PIXELS * 2);
         let nothing_edited = dim("Pick a binding to change it, or add one.");
         fields.append(&nothing_edited);
-        let search = entry("", SEARCH_CHARACTERS);
-        search.set_placeholder_text(Some("keys or command"));
+        let search = search_field("Search keys or commands", SEARCH_CHARACTERS);
         let list = column();
         list.set_margin_end(SPACING_PIXELS * 2);
         let this = Rc::new_cyclic(|weak: &Weak<Self>| {
@@ -267,9 +266,6 @@ impl BindingsWindow {
         }
         top.append(&tabs);
         top.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        let search_name = label("Search:");
-        labeled_by(&self.search, &search_name);
-        top.append(&search_name);
         top.append(&self.search);
         root.append(&top);
         root.append(&self.problems);
@@ -331,7 +327,7 @@ impl BindingsWindow {
             });
         }
         let weak = self.weak();
-        self.search.connect_changed(move |search| {
+        self.search.connect_search_changed(move |search| {
             let words = search.text().to_string();
             changed(&weak, |bindings| bindings.search_for(&words));
         });

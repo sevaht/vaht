@@ -291,11 +291,21 @@ link, button.link, label link { color: @vaht_link; }
             .expect("writing to a String cannot fail");
         // GTK marks every widget of a window used by the keyboard
         // focus-visible; the one with the focus is also focused.
-        writeln!(
-            text,
-            "*:focus:focus-visible {{ outline: {}px solid @vaht_text; outline-offset: -{}px; }}",
+        let ring = format!(
+            "outline: {}px solid @vaht_text; outline-offset: -{}px;",
             Self::FOCUS_RING_PIXELS,
             Self::FOCUS_RING_PIXELS
+        );
+        writeln!(text, "*:focus:focus-visible {{ {ring} }}")
+            .expect("writing to a String cannot fail");
+        // In a field, what has the focus is the text inside it: the field is
+        // ringed in its place, once, where the theme would ring it in its own
+        // color.
+        writeln!(
+            text,
+            "entry > text:focus:focus-visible, spinbutton > text:focus:focus-visible \
+             {{ outline: none; }}\n\
+             entry:focus-within, spinbutton:focus-within {{ {ring} }}"
         )
         .expect("writing to a String cannot fail");
         text.push_str(Self::RULES);
@@ -374,6 +384,16 @@ mod tests {
         // focus-visible, so a ring on that alone rings whole panes.
         assert!(text.contains("*:focus:focus-visible {"), "{text}");
         assert!(!text.contains("*:focus-visible {"), "{text}");
+    }
+
+    #[test]
+    fn a_field_is_ringed_once_not_round_its_text_too() {
+        let text = Stylesheet::of(&palette(), TYPEFACE).text;
+        assert!(text.contains("entry > text:focus:focus-visible"), "{text}");
+        assert!(
+            text.contains("entry:focus-within, spinbutton:focus-within { outline: 2px"),
+            "{text}"
+        );
     }
 
     #[test]

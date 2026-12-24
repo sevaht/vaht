@@ -92,6 +92,19 @@ pub(crate) fn problem(words: &str) -> gtk::Label {
     label
 }
 
+/// Returns a search field `characters` wide whose hint, `hint`, says what
+/// it searches, and which is its name for a screen reader too: the magnifier
+/// in it stands for a label.
+///
+/// Escape empties it.
+pub(crate) fn search_field(hint: &str, characters: i32) -> gtk::SearchEntry {
+    let field = gtk::SearchEntry::builder().placeholder_text(hint).build();
+    field.set_width_chars(characters);
+    named(&field, hint);
+    field.connect_stop_search(|field| field.set_text(""));
+    field
+}
+
 /// Returns a one-line field of `text`, `characters` wide.
 pub(crate) fn entry(text: &str, characters: i32) -> gtk::Entry {
     gtk::Entry::builder()
@@ -102,7 +115,7 @@ pub(crate) fn entry(text: &str, characters: i32) -> gtk::Entry {
 
 /// Sets the text of `entry` to `text`, unless it says that already, which
 /// would move its cursor.
-pub(crate) fn set_text(entry: &gtk::Entry, text: &str) {
+pub(crate) fn set_text(entry: &impl IsA<gtk::Editable>, text: &str) {
     if entry.text() != text {
         entry.set_text(text);
     }

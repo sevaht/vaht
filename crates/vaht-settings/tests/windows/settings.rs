@@ -39,6 +39,7 @@ fn control_f_searches_and_a_switch_turned_by_the_keyboard_is_saved_with_control_
     let mut keyboard = desktop.keyboard();
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_F]);
     keyboard.type_text("on every output");
+    window.wait_for_said(r#"the search for "on every output" is shown"#);
     // A search opens what it finds: the Taskbar's heading, then its first
     // setting found, the switch.
     keyboard.type_chord(&[keys::TAB]);
@@ -68,6 +69,7 @@ fn a_device_is_added_by_typing_its_name_and_enter() {
     let mut keyboard = desktop.keyboard();
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_F]);
     keyboard.type_text("device");
+    window.wait_for_said(r#"the search for "device" is shown"#);
     // Input's heading, Device's, then the field a device is named in: there
     // is none yet.
     keyboard.type_chord(&[keys::TAB]);
@@ -155,4 +157,18 @@ fn reset_leaves_the_focus_on_its_setting_where_space_adds_a_name() {
     });
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
     assert!(window.wait_for_exit().success());
+}
+
+#[test]
+fn escape_empties_the_search() {
+    let desktop = Desktop::start();
+    let window = desktop.open("vaht-settings", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(SHOWN);
+    let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_F]);
+    keyboard.type_text("device");
+    window.wait_for_said(r#"the search for "device" is shown"#);
+    keyboard.type_chord(&[keys::ESCAPE]);
+    window.wait_for_said(r#"the search for "" is shown"#);
 }

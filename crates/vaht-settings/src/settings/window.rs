@@ -52,7 +52,7 @@ pub struct SettingsWindow {
     /// The window.
     window: gtk::Window,
     /// The search box.
-    search: gtk::Entry,
+    search: gtk::SearchEntry,
     /// What vaht could not use of its configuration files.
     problems: gtk::Box,
     /// What the problems say, as shown.
@@ -111,8 +111,7 @@ impl SettingsWindow {
             .default_width(WIDTH_PIXELS)
             .default_height(HEIGHT_PIXELS)
             .build();
-        let search = widgets::entry("", SEARCH_CHARACTERS);
-        search.set_placeholder_text(Some("name or words"));
+        let search = widgets::search_field("Search names or words", SEARCH_CHARACTERS);
         let daemons = state.notifications().daemons().len();
         let this = Rc::new_cyclic(|weak: &Weak<Self>| {
             let saving = Weak::clone(weak);
@@ -166,9 +165,6 @@ impl SettingsWindow {
         elsewhere.append(&output_settings);
         root.append(&elsewhere);
         let searching = row();
-        let search_name = widgets::label("Search:");
-        widgets::labeled_by(&self.search, &search_name);
-        searching.append(&search_name);
         searching.append(&self.search);
         root.append(&searching);
         root.append(&self.problems);
@@ -194,9 +190,13 @@ impl SettingsWindow {
     /// Has the parts do what they say, and the window's keys.
     fn connect(self: &Rc<Self>) {
         let weak = self.weak();
-        self.search.connect_changed(move |search| {
+        // GTK says the search changed once typing pauses.
+        self.search.connect_search_changed(move |search| {
             let text = search.text();
             changed(&weak, |state| state.search(&text));
+            if let Some(this) = weak.upgrade() {
+                widgets::say_when_drawn(&this.window, format!("the search for {text:?} is shown"));
+            }
         });
         bar::close_on_shortcut(&self.window);
         let weak = self.weak();
