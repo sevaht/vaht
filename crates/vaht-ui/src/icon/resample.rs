@@ -47,7 +47,7 @@ mod tests {
         let mut pixmap = Pixmap::new(side, side).expect("a size");
         for y in 0..side {
             for x in 0..side {
-                let index = usize::try_from(y * side + x).expect("small");
+                let index = usize::try_from(y * side + x).expect("the test's numbers fit the type");
                 pixmap.pixels_mut()[index] = paint(x, y);
             }
         }
@@ -57,7 +57,8 @@ mod tests {
     /// Opaque white or black.
     fn white_or_black(is_white: bool) -> PremultipliedColorU8 {
         let value = if is_white { 255 } else { 0 };
-        PremultipliedColorU8::from_rgba(value, value, value, 255).expect("opaque")
+        PremultipliedColorU8::from_rgba(value, value, value, 255)
+            .expect("an opaque color is premultiplied as it is")
     }
 
     #[test]
@@ -65,7 +66,7 @@ mod tests {
         // One-pixel stripes, shrunk 16 times: every pixel of the result
         // takes in all of its stripes, so it is gray, not black or white.
         let stripes = picture(256, |x, _| white_or_black(x % 2 == 0));
-        let small = resample(&stripes, 16, 16).expect("resized");
+        let small = resample(&stripes, 16, 16).expect("the test's sizes are not empty");
         for pixel in small.pixels() {
             assert!(
                 (96..=160).contains(&pixel.red()),
@@ -86,7 +87,7 @@ mod tests {
                 PremultipliedColorU8::TRANSPARENT
             }
         });
-        let small = resample(&square, 8, 8).expect("resized");
+        let small = resample(&square, 8, 8).expect("the test's sizes are not empty");
         for pixel in small.pixels() {
             let color = pixel.demultiply();
             if color.alpha() > 16 {
@@ -109,7 +110,7 @@ mod tests {
                 PremultipliedColorU8::TRANSPARENT
             }
         });
-        let small = resample(&sharp, 13, 13).expect("resized");
+        let small = resample(&sharp, 13, 13).expect("the test's sizes are not empty");
         for pixel in small.pixels() {
             assert!(pixel.red() <= pixel.alpha() && pixel.blue() <= pixel.alpha());
         }
@@ -118,7 +119,12 @@ mod tests {
     #[test]
     fn the_same_size_is_the_same_picture_and_zero_is_none() {
         let one = picture(4, |_, _| white_or_black(true));
-        assert_eq!(resample(&one, 4, 4).expect("kept").data(), one.data());
+        assert_eq!(
+            resample(&one, 4, 4)
+                .expect("the test's sizes are not empty")
+                .data(),
+            one.data()
+        );
         assert!(resample(&one, 0, 4).is_none());
     }
 }

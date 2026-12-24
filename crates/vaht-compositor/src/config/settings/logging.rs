@@ -161,15 +161,20 @@ mod tests {
 
     #[test]
     fn the_defaults_keep_five_files_of_ten_megabytes() {
-        let settings = logging("").expect("valid");
+        let settings = logging("").expect("the test's input is well-formed");
         assert_eq!(settings.file_size_bytes(), 10 * 1024 * 1024);
         assert_eq!(settings.file_count(), 5);
     }
 
     #[test]
     fn old_files_are_kept_by_default_or_deleted_after_the_days_set() {
-        assert_eq!(logging("").expect("valid").delete_after(), None);
-        let set = logging("delete_after_days = 14\n").expect("valid");
+        assert_eq!(
+            logging("")
+                .expect("the test's input is well-formed")
+                .delete_after(),
+            None
+        );
+        let set = logging("delete_after_days = 14\n").expect("the test's input is well-formed");
         assert_eq!(
             set.delete_after(),
             Some(std::time::Duration::from_hours(14 * 24))
@@ -178,7 +183,8 @@ mod tests {
 
     #[test]
     fn a_size_and_a_count_are_read() {
-        let settings = logging("file_size_megabytes = 2\nfiles = 9\n").expect("valid");
+        let settings = logging("file_size_megabytes = 2\nfiles = 9\n")
+            .expect("the test's input is well-formed");
         assert_eq!(settings.file_size_bytes(), 2 * 1024 * 1024);
         assert_eq!(settings.file_count(), 9);
     }

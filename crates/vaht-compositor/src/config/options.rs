@@ -170,7 +170,8 @@ mod tests {
     #[test]
     fn the_install_script_installs_exactly_the_palette_files() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let install = std::fs::read_to_string(root.join("packaging/install.sh")).expect("read");
+        let install = std::fs::read_to_string(root.join("packaging/install.sh"))
+            .expect("the file was written before it is read");
         let mut files: Vec<String> = std::fs::read_dir(root.join("data/options/palette"))
             .expect("the palettes")
             .map(|entry| {
@@ -206,8 +207,9 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         for (name, text) in files {
             let path = directory.path().join(name);
-            std::fs::create_dir_all(path.parent().expect("a parent")).expect("directories");
-            std::fs::write(path, text).expect("written");
+            std::fs::create_dir_all(path.parent().expect("a parent"))
+                .expect("a test's temporary directory takes directories");
+            std::fs::write(path, text).expect("a test's temporary directory takes files");
         }
         directory
     }
@@ -223,8 +225,8 @@ mod tests {
         assert!(!library.choices("shade").contains(&"notes".to_owned()));
         let table = library
             .variables("shade", "dusk")
-            .expect("readable")
-            .expect("there");
+            .expect("the test's style is well-formed")
+            .expect("the test wrote the choice");
         assert_eq!(table["bar"].as_str(), Some("navy"));
         assert_eq!(library.variables("shade", "nowhere"), Ok(None));
     }
@@ -304,7 +306,8 @@ mod tests {
     fn every_shipped_palette_loads_with_the_default_style_and_looks_different() {
         let default = load(&[]);
         assert_eq!(default.option_problems(), Vec::<String>::new());
-        let vocabulary: toml::Table = toml::from_str(Style::BUILT_IN).expect("TOML");
+        let vocabulary: toml::Table =
+            toml::from_str(Style::BUILT_IN).expect("the test's TOML is well-formed");
         let vocabulary = vocabulary["options"]["palette"]["graphite"]
             .as_table()
             .expect("the default palette");
@@ -315,8 +318,10 @@ mod tests {
             shipped.len()
         );
         for (name, path) in shipped {
-            let table: toml::Table =
-                toml::from_str(&std::fs::read_to_string(&path).expect("readable")).expect("TOML");
+            let table: toml::Table = toml::from_str(
+                &std::fs::read_to_string(&path).expect("the file was written before it is read"),
+            )
+            .expect("the test's TOML is well-formed");
             let style = load(&[("palette", &name)]);
             assert_eq!(style.option_problems(), Vec::<String>::new(), "{name}");
             assert_ne!(style, default, "{name} changes the look");

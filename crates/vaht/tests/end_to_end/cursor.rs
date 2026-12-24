@@ -92,7 +92,7 @@ fn the_pointer_shows_resize_arrows_over_the_handle_and_each_grip() {
     let content = client
         .screenshot()
         .bounds_of(vaht_test_support::WINDOW_COLOR)
-        .expect("shown");
+        .expect("the test's window is on the output in its own color");
     // The handle's row, a few pixels inside it.
     let row = content.bottom + 4;
     let middle = u32::midpoint(content.left, content.right);
@@ -113,7 +113,7 @@ fn the_pointer_shows_resize_arrows_over_the_handle_and_each_grip() {
             .iter()
             .find(|(name, _)| *name == expected)
             .map(|(_, color)| *color)
-            .expect("listed");
+            .expect("GRIP_COLORS has every place's color");
         assert_eq!(shown.rgb(x, y), color, "over {place}");
     }
 }

@@ -305,7 +305,8 @@ mod tests {
              { match = { connector = \"DP-2\" }, mode = \"1920x1080@60\", position = [1920, 0] },\n\
              ]\n"
         );
-        let settings: super::super::OutputSettings = toml::from_str(&text).expect("valid");
+        let settings: super::super::OutputSettings =
+            toml::from_str(&text).expect("the test's TOML is well-formed");
         assert_eq!(settings.profile_names().collect::<Vec<_>>(), ["desk"]);
     }
 
@@ -323,7 +324,8 @@ mod tests {
         assert!(text.contains("mode = \"2560x1440@59.951\""), "{text}");
         assert!(text.contains("scale = 1.5"), "{text}");
         assert!(text.contains("transform = \"90\""), "{text}");
-        let settings: super::super::OutputSettings = toml::from_str(&text).expect("valid");
+        let settings: super::super::OutputSettings =
+            toml::from_str(&text).expect("the test's TOML is well-formed");
         assert_eq!(settings.profile_names().count(), 1);
     }
 
@@ -337,7 +339,8 @@ mod tests {
         let text = written(&[output]);
         assert!(text.contains("vrr = \"off\""), "{text}");
         assert!(text.contains("hdr = true"), "{text}");
-        let _: super::super::OutputSettings = toml::from_str(&text).expect("valid");
+        let _: super::super::OutputSettings =
+            toml::from_str(&text).expect("the test's TOML is well-formed");
     }
 
     /// An output of a given layout: on, at `position`, the profile's entry
@@ -372,14 +375,17 @@ mod tests {
             primary: &candidates,
         }
         .given(&[given(Some(0), "DP-2", [0, 0]), second])
-        .expect("written");
+        .expect("the test's layout suits the file");
         assert_eq!(
             layout.outputs.to_string(),
             "[\n    { match = { make = \"Dell\" }, vrr = \"off\", position = [0, 0] },\n    \
              { match = { connector = \"HDMI-A-1\" }, position = [2560, 0] },\n]"
         );
         assert_eq!(
-            layout.primary.expect("changed").to_string(),
+            layout
+                .primary
+                .expect("the test's layout changes the primary output")
+                .to_string(),
             "[\n    { connector = \"HDMI-A-1\" },\n    { make = \"Dell\" },\n]"
         );
     }

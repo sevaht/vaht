@@ -769,17 +769,21 @@ mod tests {
         /// Writes a PNG `pixels` wide at `relative`, colored `color`.
         fn picture(&self, relative: &str, pixels: u32, color: Color) {
             let path = self.0.path().join(relative);
-            std::fs::create_dir_all(path.parent().expect("in a directory")).expect("created");
+            std::fs::create_dir_all(path.parent().expect("in a directory"))
+                .expect("a test's temporary directory takes directories");
             let mut pixmap = Pixmap::new(pixels, pixels).expect("an area");
             pixmap.fill(color.to_skia());
-            pixmap.save_png(&path).expect("written");
+            pixmap
+                .save_png(&path)
+                .expect("a test's temporary directory takes files");
         }
 
         /// Writes `text` at `relative`.
         fn file(&self, relative: &str, text: &str) {
             let path = self.0.path().join(relative);
-            std::fs::create_dir_all(path.parent().expect("in a directory")).expect("created");
-            std::fs::write(path, text).expect("written");
+            std::fs::create_dir_all(path.parent().expect("in a directory"))
+                .expect("a test's temporary directory takes directories");
+            std::fs::write(path, text).expect("a test's temporary directory takes files");
         }
 
         /// A store looking only here.
@@ -794,7 +798,7 @@ mod tests {
         let pixel = icon
             .pixels()
             .pixel(size / 2, size / 2)
-            .expect("inside")
+            .expect("the point is within the picture")
             .demultiply();
         (pixel.red(), pixel.green(), pixel.blue())
     }
@@ -818,10 +822,14 @@ mod tests {
             Color::rgb(0, 0, 255),
         );
         let mut store = data.store();
-        let icon = store.named("editor", 18).expect("found");
+        let icon = store
+            .named("editor", 18)
+            .expect("the test installed the icon");
         assert_eq!(icon.size(), 18);
         assert_eq!(middle(&icon), (0, 255, 0), "32 is the closest above 18");
-        let big = store.named("editor", 100).expect("found");
+        let big = store
+            .named("editor", 100)
+            .expect("the test installed the icon");
         assert_eq!(middle(&big), (0, 0, 255), "none is that big: the biggest");
     }
 
@@ -844,10 +852,14 @@ mod tests {
              <rect width=\"10\" height=\"10\" fill=\"#0000ff\"/></svg>",
         );
         let mut store = data.store();
-        let drawn = store.named("editor", 18).expect("found");
+        let drawn = store
+            .named("editor", 18)
+            .expect("the test installed the icon");
         assert_eq!(drawn.size(), 18);
         assert_eq!(middle(&drawn), (0, 0, 255), "the SVG, drawn at 18");
-        let exact = store.named("editor", 16).expect("found");
+        let exact = store
+            .named("editor", 16)
+            .expect("the test installed the icon");
         assert_eq!(middle(&exact), (255, 0, 0), "a picture exactly 16");
     }
 
@@ -893,13 +905,19 @@ mod tests {
             .store()
             .app_icon("XTerm", 20)
             .expect("the XPM is found and read");
-        let pixel = icon.pixels().pixel(2, 2).expect("inside");
+        let pixel = icon
+            .pixels()
+            .pixel(2, 2)
+            .expect("the point is within the picture");
         assert_eq!(
             (pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()),
             (255, 0, 0, 255),
             "the red half, opaque"
         );
-        let corner = icon.pixels().pixel(17, 2).expect("inside");
+        let corner = icon
+            .pixels()
+            .pixel(17, 2)
+            .expect("the point is within the picture");
         assert_eq!(corner.alpha(), 0, "the None half is clear");
     }
 
@@ -1044,7 +1062,8 @@ mod tests {
         });
         assert!(store.named("editor", 20).is_none());
         assert!(await_icons(&mut store, &notified));
-        std::fs::remove_file(data.0.path().join("pixmaps/editor.png")).expect("removed");
+        std::fs::remove_file(data.0.path().join("pixmaps/editor.png"))
+            .expect("the file was made before it is removed");
         store.forget();
         assert!(store.named("editor", 20).is_some(), "not blank meanwhile");
         assert!(await_icons(&mut store, &notified), "its going is news");
@@ -1089,7 +1108,11 @@ mod tests {
             (0, 255, 0)
         );
         assert_eq!(
-            middle(&store.named("editor", 20).expect("inherited")),
+            middle(
+                &store
+                    .named("editor", 20)
+                    .expect("the test installed the icon")
+            ),
             (255, 0, 0)
         );
     }
@@ -1125,8 +1148,14 @@ mod tests {
         data.picture("icons/Odd/large/x.png", 64, Color::rgb(0, 255, 0));
         let mut store = data.store();
         store.set_theme(Some("Odd".to_owned()));
-        assert_eq!(middle(&store.named("x", 16).expect("found")), (255, 0, 0));
-        assert_eq!(middle(&store.named("x", 40).expect("found")), (0, 255, 0));
+        assert_eq!(
+            middle(&store.named("x", 16).expect("the test installed the icon")),
+            (255, 0, 0)
+        );
+        assert_eq!(
+            middle(&store.named("x", 40).expect("the test installed the icon")),
+            (0, 255, 0)
+        );
     }
 
     #[test]
@@ -1143,10 +1172,13 @@ mod tests {
     fn pictures_of_other_formats_are_read_from_pixmaps() {
         let data = DataDirectory::new();
         data.picture("pixmaps/a.png", 16, Color::rgb(255, 0, 0));
-        let png = std::fs::read(data.0.path().join("pixmaps/a.png")).expect("read");
+        let png = std::fs::read(data.0.path().join("pixmaps/a.png"))
+            .expect("the file was written before it is read");
         // The same picture in a format picked by its contents, not its name.
-        std::fs::write(data.0.path().join("pixmaps/b.ico"), &png).expect("written");
-        std::fs::write(data.0.path().join("pixmaps/c.jpeg"), &png).expect("written");
+        std::fs::write(data.0.path().join("pixmaps/b.ico"), &png)
+            .expect("a test's temporary directory takes files");
+        std::fs::write(data.0.path().join("pixmaps/c.jpeg"), &png)
+            .expect("a test's temporary directory takes files");
         let mut store = data.store();
         assert!(store.named("b", 16).is_some(), "an .ico");
         assert!(store.named("c", 16).is_some(), "a .jpeg");

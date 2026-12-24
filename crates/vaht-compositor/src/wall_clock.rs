@@ -469,7 +469,7 @@ mod tests {
                     }
                 },
             )
-            .expect("registered");
+            .expect("the test's event loop takes sources");
             Self {
                 event_loop,
                 ledger: ResourceLedger::new(),
@@ -493,7 +493,7 @@ mod tests {
                 bus: self.bus.bus(),
             };
             let clock = WallClock::start(&self.event_loop.handle(), &self.ledger, &sources, HOOKS)
-                .expect("started");
+                .expect("the test's private bus is running");
             self.probe.clock = Some(clock);
         }
 
@@ -502,14 +502,17 @@ mod tests {
             let bus = self.bus.bus();
             self.timedated
                 .schedule(async move {
-                    let connection = bus.connect().await.expect("connected");
+                    let connection = bus
+                        .connect()
+                        .await
+                        .expect("the test's private bus is running");
                     connection
                         .request_name(ZoneSources::TIMEDATED)
                         .await
-                        .expect("named");
+                        .expect("the test's private bus is running");
                     Some(connection)
                 })
-                .expect("scheduled");
+                .expect("the test's event loop is running");
             self.dispatch_until(|probe| probe.timedated.is_some());
         }
 
@@ -533,17 +536,18 @@ mod tests {
                             &(ZoneSources::TIMEDATED, changed, Vec::<&str>::new()),
                         )
                         .await
-                        .expect("announced");
+                        .expect("the test's private bus is running");
                     None
                 })
-                .expect("scheduled");
+                .expect("the test's event loop is running");
         }
 
         /// Replaces the zone file, as a new zone does.
         fn replace_zone_file(&self) {
             let staged = self.zone.path().join("new-zone");
-            std::fs::write(&staged, "x").expect("written");
-            std::fs::rename(&staged, self.zone_file()).expect("renamed");
+            std::fs::write(&staged, "x").expect("a test's temporary directory takes files");
+            std::fs::rename(&staged, self.zone_file())
+                .expect("a test's temporary directory takes files");
         }
 
         /// Returns whether the clock watches the zone file.
@@ -560,7 +564,7 @@ mod tests {
             while !done(&self.probe) && Instant::now() < deadline {
                 self.event_loop
                     .dispatch(WAIT, &mut self.probe)
-                    .expect("dispatch");
+                    .expect("the test's event sources do not fail");
             }
         }
 
@@ -569,7 +573,7 @@ mod tests {
             for _ in 0..4 {
                 self.event_loop
                     .dispatch(WAIT, &mut self.probe)
-                    .expect("dispatch");
+                    .expect("the test's event sources do not fail");
             }
         }
     }
@@ -593,9 +597,9 @@ mod tests {
             .probe
             .clock
             .as_ref()
-            .expect("started")
+            .expect("it was started at the beginning of the test")
             .ring_at(moment)
-            .expect("armed");
+            .expect("a time ahead can be set");
         world.dispatch_until(|probe| probe.calls > calls);
         assert_eq!(world.probe.calls, calls + 1);
         assert!(Timestamp::now() >= moment, "never early");
@@ -603,7 +607,7 @@ mod tests {
             .probe
             .clock
             .as_ref()
-            .expect("started")
+            .expect("it was started at the beginning of the test")
             .ring_at(Timestamp::now() + Duration::from_millis(5))
             .expect("armed again");
         world.dispatch_until(|probe| probe.calls > calls + 1);
@@ -645,7 +649,8 @@ mod tests {
         });
         assert!(world.watches_zone_file());
         let calls = world.probe.calls;
-        std::fs::write(world.zone.path().join("unrelated"), "x").expect("written");
+        std::fs::write(world.zone.path().join("unrelated"), "x")
+            .expect("a test's temporary directory takes files");
         world.settle();
         assert_eq!(world.probe.calls, calls, "other files are not the zone");
         world.replace_zone_file();

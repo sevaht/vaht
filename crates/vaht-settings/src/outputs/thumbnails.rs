@@ -241,7 +241,8 @@ mod tests {
             choice(Background::Solid(Color::rgb(10, 20, 30))),
             [1920, 1080],
         );
-        let image = Thumbnails::render(&key, Path::new("/"), &Decoded::default()).expect("painted");
+        let image = Thumbnails::render(&key, Path::new("/"), &Decoded::default())
+            .expect("a thumbnail of nothing is painted plain");
         assert_eq!(image.size, [480, 270]);
         assert_eq!(rgb(&image, 0), [10, 20, 30]);
     }
@@ -270,8 +271,9 @@ mod tests {
             to: Color::rgb(255, 255, 255),
         };
         let key = (choice(background), [960, 540]);
-        let image = Thumbnails::render(&key, Path::new("/"), &Decoded::default()).expect("painted");
-        let across = usize::try_from(image.size[0]).expect("small");
+        let image = Thumbnails::render(&key, Path::new("/"), &Decoded::default())
+            .expect("a thumbnail of nothing is painted plain");
+        let across = usize::try_from(image.size[0]).expect("the test's numbers fit the type");
         assert!(rgb(&image, 0)[0] < 8);
         assert!(rgb(&image, across - 1)[0] > 240);
     }

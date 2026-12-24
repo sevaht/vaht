@@ -87,11 +87,13 @@ fn a_click_hides_the_banner_until_the_problems_change() {
     assert!(!shows_banner(&mut client), "hidden by the click");
     // The same problems again (the file saved without a change): still hidden.
     let path = vaht.config_directory().join("settings.toml");
-    std::fs::write(&path, format!("{MOSTLY_VALID}\n")).expect("saved");
+    std::fs::write(&path, format!("{MOSTLY_VALID}\n"))
+        .expect("a test's temporary directory takes files");
     vaht.wait_for_logged("configuration reloaded", 1);
     assert!(!shows_banner(&mut client), "the same problems stay hidden");
     // A different problem is news.
-    std::fs::write(&path, "[blur]\npasses = 77\n").expect("changed");
+    std::fs::write(&path, "[blur]\npasses = 77\n")
+        .expect("a test's temporary directory takes files");
     vaht.wait_for_logged("configuration reloaded", 2);
     assert!(shows_banner(&mut client), "a new problem shows again");
 }
@@ -100,7 +102,8 @@ fn a_click_hides_the_banner_until_the_problems_change() {
 fn a_file_that_is_not_toml_keeps_what_was_in_effect_and_the_others_are_used() {
     let vaht = start("[workspaces]\nnames = [\"one\", \"two\"]\n");
     let path = vaht.config_directory().join("settings.toml");
-    std::fs::write(&path, "[workspaces\nnames = ").expect("broken");
+    std::fs::write(&path, "[workspaces\nnames = ")
+        .expect("a test's temporary directory takes files");
     vaht.wait_for_logged("the configuration has a problem", 1);
     assert!(
         config(&vaht, &["get"]).contains("workspaces.names = [\"one\",\"two\"]"),

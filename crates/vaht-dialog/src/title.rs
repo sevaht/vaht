@@ -148,7 +148,9 @@ mod tests {
         let recorder = Recorder::default();
         let mut dialog = TitleDialog::with_commander(7, "x", recorder.clone());
         dialog.edit("", 0);
-        dialog.press(EditKey::Accept).expect("set");
+        dialog
+            .press(EditKey::Accept)
+            .expect("the fake vaht accepts the title");
         assert_eq!(*recorder.0.borrow(), [("set-title".to_owned(), Some(7))]);
     }
 }

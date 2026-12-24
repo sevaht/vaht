@@ -661,7 +661,7 @@ fn an_output_plugged_in_joins_the_layout_on_the_right() {
     let third = listed
         .iter()
         .find(|output| output.connector == "THIRD")
-        .expect("listed");
+        .expect("the test's setup lists it");
     assert_eq!(third.position, [1440, 0]);
     let screenshot = desk.client.screenshot_of("THIRD");
     assert_eq!((screenshot.width(), screenshot.height()), (320, 240));
@@ -763,7 +763,7 @@ fn an_output_whose_mode_changes_is_laid_out_again() {
     let right = listed
         .iter()
         .find(|output| output.connector == "RIGHT")
-        .expect("listed");
+        .expect("the test's setup lists it");
     assert_eq!(right.position, [1024, 0], "moved over for the wider left");
 }
 
@@ -1007,7 +1007,7 @@ fn the_outputs_as_they_are_can_be_saved_as_a_profile_that_applies_itself() {
     // Saved again under the same name, it replaces itself.
     run(&vaht, &["save-profile", "desk"]);
     vaht.wait_for_logged("configuration reloaded", reloads + 2);
-    let again = std::fs::read_to_string(&path).expect("read");
+    let again = std::fs::read_to_string(&path).expect("the file was written before it is read");
     assert_eq!(again.matches("name = \"desk\"").count(), 1, "{again}");
 }
 
@@ -1284,7 +1284,10 @@ fn a_window_maximizes_to_the_size_an_output_has_after_it_changes() {
             connector: "HEADLESS-2".to_owned(),
             is_enabled: true,
             mode: None,
-            position: [i32::try_from(FIRST_WIDTH).expect("small"), 0],
+            position: [
+                i32::try_from(FIRST_WIDTH).expect("the test's numbers fit the type"),
+                0,
+            ],
             scale: 1.0,
             transform: OutputTransform::Turned90,
             is_primary: false,
@@ -1447,7 +1450,7 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
     assert_eq!(request(&vaht, &apply), Reply::Done {});
     let red: vaht_ipc::Wallpapers =
         serde_json::from_value(serde_json::json!({ "background": { "solid": "#ff0000" } }))
-            .expect("wallpapers");
+            .expect("the test's JSON has the type's shape");
     let mut fields = described_profiles(&vaht)[0].fields.clone();
     fields.wallpaper = Some(Box::new(red));
     let save = Request::EditProfiles {
@@ -1677,7 +1680,7 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
     let copy = described_profiles(&vaht)
         .into_iter()
         .find(|profile| profile.name == "tv 2")
-        .expect("made");
+        .expect("the test made it before looking");
     assert_eq!(copy.layout.len(), 2, "{:?}", copy.layout);
 }
 

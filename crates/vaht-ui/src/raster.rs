@@ -80,11 +80,11 @@ mod tests {
 
     #[test]
     fn a_png_decodes_premultiplied() {
-        let pixmap =
-            decode(&encoded(image::ImageFormat::Png), Path::new("x.jpg")).expect("decodes");
-        let red = pixmap.pixel(0, 0).expect("inside");
+        let pixmap = decode(&encoded(image::ImageFormat::Png), Path::new("x.jpg"))
+            .expect("the test encoded the picture");
+        let red = pixmap.pixel(0, 0).expect("the point is within the picture");
         assert_eq!((red.red(), red.alpha()), (255, 255));
-        let white = pixmap.pixel(1, 0).expect("inside");
+        let white = pixmap.pixel(1, 0).expect("the point is within the picture");
         assert_eq!((white.red(), white.alpha()), (128, 128));
     }
 
@@ -98,7 +98,8 @@ mod tests {
             (image::ImageFormat::Gif, "e"),
             (image::ImageFormat::WebP, "f"),
         ] {
-            let pixmap = decode(&encoded(format), Path::new(name)).expect("decodes");
+            let pixmap =
+                decode(&encoded(format), Path::new(name)).expect("the test encoded the picture");
             assert_eq!(pixmap.width(), 2, "{format:?}");
         }
         assert!(decode(b"not an image", Path::new("d.png")).is_err());

@@ -184,7 +184,7 @@ mod tests {
 
     /// Reads `toml` as `settings.toml`.
     fn settings(toml: &str) -> Result<Settings, String> {
-        Settings::from_table(toml::from_str(toml).expect("TOML"))
+        Settings::from_table(toml::from_str(toml).expect("the test's TOML is well-formed"))
     }
 
     #[test]
@@ -193,8 +193,9 @@ mod tests {
             "[taskbar]\nwidgets = [\"button:menu\"]\n[taskbar.buttons.menu]\nlabel = \"Menu\"\n\
              [taskbar.buttons.menu.clicks]\nleft = \"root-menu\"\nRight = [\"raise\", \"lower\"]\n",
         )
-        .expect("read");
-        let written = toml::Value::try_from(&read.taskbar).expect("written");
+        .expect("the test's settings are well-formed");
+        let written =
+            toml::Value::try_from(&read.taskbar).expect("settings always convert to TOML");
         assert_eq!(written["widgets"][0].as_str(), Some("button:menu"));
         assert_eq!(
             written["buttons"]["menu"]["clicks"]["Left"].as_str(),
@@ -211,7 +212,7 @@ mod tests {
     #[test]
     fn vahts_root_menu_button_is_there_unless_the_file_describes_one() {
         let has_root_menu = |read: &Settings| read.taskbar.buttons.get("root-menu").cloned();
-        let none = settings("").expect("valid");
+        let none = settings("").expect("the test's input is well-formed");
         assert_eq!(has_root_menu(&none), Some(TaskbarButton::root_menu()));
         assert_eq!(
             none.taskbar.buttons["root-menu"].label.as_deref(),
@@ -219,15 +220,15 @@ mod tests {
         );
         let beside =
             settings("[taskbar.buttons.games]\nlabel = \"G\"\nclicks = { Left = \"raise\" }\n")
-                .expect("valid");
+                .expect("the test's input is well-formed");
         assert_eq!(has_root_menu(&beside), Some(TaskbarButton::root_menu()));
         assert_eq!(beside.taskbar.buttons.len(), 2);
         let own = settings(
             "[taskbar.buttons.root-menu]\nicon = \"start-here\"\n\
              clicks = { Left = \"root-menu\" }\n",
         )
-        .expect("valid");
-        let own = has_root_menu(&own).expect("there");
+        .expect("the test's input is well-formed");
+        let own = has_root_menu(&own).expect("the test's settings name the menu");
         assert_eq!(own.label, None, "the file's replaces vaht's whole");
         assert_eq!(own.icon.as_deref(), Some("start-here"));
     }

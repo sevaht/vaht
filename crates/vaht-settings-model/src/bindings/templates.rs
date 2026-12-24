@@ -382,13 +382,17 @@ mod tests {
 
     #[test]
     fn a_one_shot_key_ends_the_mode_and_a_stepping_one_repeats() {
-        let power = draft("Power", &[]).edits(&[], &[]).expect("edits");
+        let power = draft("Power", &[])
+            .edits(&[], &[])
+            .expect("the test's draft is complete");
         assert!(power.contains(&BindingEdit::Set {
             table: BindingTable::KeyMode("power".to_owned()),
             trigger: "L".to_owned(),
             command: json!(["exec loginctl lock-session", "key-mode default"]),
         }));
-        let moving = draft("Move window", &[]).edits(&[], &[]).expect("edits");
+        let moving = draft("Move window", &[])
+            .edits(&[], &[])
+            .expect("the test's draft is complete");
         assert!(moving.contains(&BindingEdit::Set {
             table: BindingTable::KeyMode("moving".to_owned()),
             trigger: "Left".to_owned(),
@@ -398,7 +402,9 @@ mod tests {
 
     #[test]
     fn the_mode_is_added_first_and_entered_last_with_its_popup_between() {
-        let edits = draft("Power", &[]).edits(&[], &[]).expect("edits");
+        let edits = draft("Power", &[])
+            .edits(&[], &[])
+            .expect("the test's draft is complete");
         assert!(matches!(edits.first(), Some(BindingEdit::AddMode { mode }) if mode == "power"));
         let [
             ..,
@@ -421,7 +427,9 @@ mod tests {
 
     #[test]
     fn a_passthrough_mode_has_no_keys_and_its_hotkey_ends_it() {
-        let edits = draft("Passthrough", &[]).edits(&[], &[]).expect("edits");
+        let edits = draft("Passthrough", &[])
+            .edits(&[], &[])
+            .expect("the test's draft is complete");
         assert_eq!(
             edits.last(),
             Some(&BindingEdit::Set {
@@ -466,7 +474,7 @@ mod tests {
     fn an_empty_hotkey_binds_nothing() {
         let mut power = draft("Power", &[]);
         power.hotkey.clear();
-        let edits = power.edits(&[], &[]).expect("edits");
+        let edits = power.edits(&[], &[]).expect("the test's draft is complete");
         assert!(!edits.iter().any(|edit| matches!(
             edit,
             BindingEdit::Set {

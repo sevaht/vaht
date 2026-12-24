@@ -1187,7 +1187,7 @@ mod tests {
             reserve_space: false,
             ..TaskbarSettings::default()
         };
-        let bar = Taskbar::new(&settings, "OUT", true).expect("enabled");
+        let bar = Taskbar::new(&settings, "OUT", true).expect("the test's taskbar is on");
         assert_eq!(bar.reserve(whole(), whole(), 20), whole());
     }
 
@@ -1201,7 +1201,7 @@ mod tests {
             align,
             ..TaskbarSettings::default()
         };
-        let bar = Taskbar::new(&settings, "OUT", true).expect("enabled");
+        let bar = Taskbar::new(&settings, "OUT", true).expect("the test's taskbar is on");
         let area = bar.area_in(whole(), 20);
         assert_eq!((area.loc.x, area.size.w), (left, 960));
     }
@@ -1212,7 +1212,7 @@ mod tests {
             auto_hide: true,
             ..TaskbarSettings::default()
         };
-        let bar = Taskbar::new(&settings, "OUT", true).expect("enabled");
+        let bar = Taskbar::new(&settings, "OUT", true).expect("the test's taskbar is on");
         assert!(!bar.is_shown());
         assert_eq!(bar.reserve(whole(), whole(), 20), whole());
     }
@@ -1226,7 +1226,7 @@ mod tests {
             auto_hide: true,
             ..TaskbarSettings::default()
         };
-        let mut bar = Taskbar::new(&settings, "OUT", true).expect("enabled");
+        let mut bar = Taskbar::new(&settings, "OUT", true).expect("the test's taskbar is on");
         let handle = event_loop.handle();
         assert!(!bar.follow_pointer(
             (500.0, 1070.0).into(),

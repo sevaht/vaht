@@ -31,11 +31,15 @@ impl Pretend {
     fn new(default: &str, outputs: &str) -> Self {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let path = directory.path();
-        std::fs::write(path.join("sinks.json"), SINKS).expect("written");
-        std::fs::write(path.join("default"), default).expect("written");
-        std::fs::write(path.join("outputs.toml"), outputs).expect("written");
+        std::fs::write(path.join("sinks.json"), SINKS)
+            .expect("a test's temporary directory takes files");
+        std::fs::write(path.join("default"), default)
+            .expect("a test's temporary directory takes files");
+        std::fs::write(path.join("outputs.toml"), outputs)
+            .expect("a test's temporary directory takes files");
         let script = path.join("bin/pactl");
-        std::fs::create_dir_all(script.parent().expect("a directory")).expect("made");
+        std::fs::create_dir_all(script.parent().expect("a directory"))
+            .expect("a test's temporary directory takes directories");
         std::fs::write(
             &script,
             "#!/bin/sh\n\
@@ -46,8 +50,9 @@ impl Pretend {
              set-default-sink) printf '%s' \"$2\" > \"$PRETEND/default\" ;;\n\
              esac\n",
         )
-        .expect("written");
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("set");
+        .expect("a test's temporary directory takes files");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("the test owns the file it changes");
         Self { directory }
     }
 
@@ -77,7 +82,8 @@ impl Pretend {
 
     /// Returns the default sink now.
     fn default(&self) -> String {
-        std::fs::read_to_string(self.path().join("default")).expect("read")
+        std::fs::read_to_string(self.path().join("default"))
+            .expect("the file was written before it is read")
     }
 }
 
@@ -117,11 +123,13 @@ fn a_profile_sets_the_sink_it_prefers_and_one_without_audio_changes_nothing() {
     let output = pretend.run(&["for-profile", "office"]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(pretend.default(), "alsa_output.pci-0000_01.hdmi-stereo");
-    let calls_before = std::fs::read_to_string(pretend.path().join("calls")).expect("read");
+    let calls_before = std::fs::read_to_string(pretend.path().join("calls"))
+        .expect("the file was written before it is read");
     let output = pretend.run(&["for-profile", "no-such-profile"]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
-        std::fs::read_to_string(pretend.path().join("calls")).expect("read"),
+        std::fs::read_to_string(pretend.path().join("calls"))
+            .expect("the file was written before it is read"),
         calls_before,
         "pactl was not asked anything"
     );

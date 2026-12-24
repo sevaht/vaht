@@ -192,7 +192,9 @@ fn a_profile_not_in_use_keeps_its_interface_changes_until_it_is_saved() {
     set_edge(&mut state, &on_output("DP-2"), "top");
     assert_eq!(edits_sent(&link), [], "kept by the window");
     assert_eq!(state.unsaved_list(), "interface");
-    let lines = state.carried(Part::Interface).expect("carried");
+    let lines = state
+        .carried(Part::Interface)
+        .expect("the test's change is carried");
     assert!(
         lines.iter().any(|line| line.title == "DP-2: Taskbar: Edge"),
         "{lines:?}"

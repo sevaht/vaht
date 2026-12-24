@@ -617,7 +617,9 @@ texture = { solid = \"#00ff00\" }
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
     let screenshot = client.screenshot();
-    let content = screenshot.bounds_of(WINDOW_COLOR).expect("shown");
+    let content = screenshot
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     let middle = OneWindow::middle(content).0;
     assert_eq!(
         screenshot.rgb(middle, content.bottom + 1),
@@ -737,7 +739,9 @@ corners = [\"top-left\", \"top-right\"]
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
     let screenshot = client.screenshot();
-    let content = screenshot.bounds_of(WINDOW_COLOR).expect("shown");
+    let content = screenshot
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     let (left, top) = (
         content.left - BUILT_IN_METRICS.border_width,
         content.top - BUILT_IN_METRICS.above_content(),

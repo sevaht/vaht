@@ -37,10 +37,12 @@ fn a_source_that_disabled_itself_is_removed() {
                 },
             )
             .expect("the source registers");
-        writer.write_all(b"x").expect("written");
+        writer
+            .write_all(b"x")
+            .expect("a pipe's other end is open while the test writes");
         event_loop
             .dispatch(Duration::from_millis(200), &mut ())
-            .expect("dispatched");
+            .expect("the test's event sources do not fail");
         event_loop.handle().remove(token);
         ran.get()
     });

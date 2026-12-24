@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn one_value_sets_both_and_two_set_each() {
-        let both = AlphaChange::parse("200").expect("valid");
+        let both = AlphaChange::parse("200").expect("the test's input is well-formed");
         assert_eq!(
             both.applied(HALF),
             Some(WindowAlpha {
@@ -165,7 +165,7 @@ mod tests {
                 unfocused: 200
             })
         );
-        let each = AlphaChange::parse("255 +10").expect("valid");
+        let each = AlphaChange::parse("255 +10").expect("the test's input is well-formed");
         assert_eq!(
             each.applied(HALF),
             Some(WindowAlpha {
@@ -178,9 +178,14 @@ mod tests {
 
     #[test]
     fn changes_stay_within_a_byte_and_nothing_resets() {
-        let change = AlphaChange::parse("-200").expect("valid");
+        let change = AlphaChange::parse("-200").expect("the test's input is well-formed");
         assert_eq!(change.applied(HALF).map(|alpha| alpha.focused), Some(0));
-        assert_eq!(AlphaChange::parse("").expect("valid").applied(HALF), None);
+        assert_eq!(
+            AlphaChange::parse("")
+                .expect("the test's input is well-formed")
+                .applied(HALF),
+            None
+        );
         assert!(AlphaChange::parse("300").is_err());
         assert!(AlphaChange::parse("1 2 3").is_err());
     }

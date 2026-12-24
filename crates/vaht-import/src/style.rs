@@ -1721,7 +1721,7 @@ menu.bullet:\tsquare
              toolbar.label: flat solid\ntoolbar.label.color: yellow\n\
              toolbar.label.textColor: black\n",
         );
-        let document: DocumentMut = vaht_style.parse().expect("TOML");
+        let document: DocumentMut = vaht_style.parse().expect("the test's TOML is well-formed");
         assert_eq!(
             document["taskbar"]["workspace"]["text_color"].as_str(),
             Some("black"),
@@ -1736,7 +1736,7 @@ menu.bullet:\tsquare
              toolbar.button.picColor: white\ntoolbar.button.pressed: flat solid\n\
              toolbar.button.pressed.color: grey\ntoolbar.button.pressed.picColor: red\n",
         );
-        let document: DocumentMut = vaht_style.parse().expect("TOML");
+        let document: DocumentMut = vaht_style.parse().expect("the test's TOML is well-formed");
         assert_eq!(
             document["taskbar"]["button"]["pressed"]["glyph_color"].as_str(),
             Some("red"),
@@ -1750,7 +1750,7 @@ menu.bullet:\tsquare
             "window.bevelWidth: 3\ntoolbar.bevelWidth: 2\n\
              window.title.focus: flat solid\nwindow.title.focus.color: grey\n",
         );
-        let document: DocumentMut = vaht_style.parse().expect("TOML");
+        let document: DocumentMut = vaht_style.parse().expect("the test's TOML is well-formed");
         assert_eq!(
             document["window"]["titlebar"]["padding"].to_string().trim(),
             "3"
@@ -1771,7 +1771,7 @@ menu.bullet:\tsquare
              toolbar.iconbar.unfocused: flat solid\ntoolbar.iconbar.unfocused.color: grey\n\
              toolbar.iconbar.unfocused.borderWidth: 0\n",
         );
-        let document: DocumentMut = vaht_style.parse().expect("TOML");
+        let document: DocumentMut = vaht_style.parse().expect("the test's TOML is well-formed");
         let entry = &document["taskbar"]["window-list"]["entry"];
         assert_eq!(
             entry["border"]["width"].as_integer(),
@@ -1791,7 +1791,7 @@ menu.bullet:\tsquare
         // WinButton::drawType draws it 2 pixels inside the button.
         let padding = |style: &str| {
             let (_, vaht_style, _) = convert(style);
-            let document: DocumentMut = vaht_style.parse().expect("TOML");
+            let document: DocumentMut = vaht_style.parse().expect("the test's TOML is well-formed");
             document["window"]["button"]["padding"]
                 .to_string()
                 .trim()
@@ -1808,7 +1808,7 @@ menu.bullet:\tsquare
     fn a_bars_height_is_what_fluxbox_makes_it_and_reads_as_that_rule() {
         let item = |style: &str, path: [&str; 2], key: &str| {
             let (_, vaht_style, _) = convert(style);
-            let document: DocumentMut = vaht_style.parse().expect("TOML");
+            let document: DocumentMut = vaht_style.parse().expect("the test's TOML is well-formed");
             let table = document.get(path[0])?;
             let table = if path[1].is_empty() {
                 table
@@ -1864,7 +1864,7 @@ menu.bullet:\tsquare
         // The font may be the style's common one, left to the default layer;
         // what matters is the font the bar ends up with.
         let (_, vaht_style, _) = convert("window.font: serif-14\nwindow.bevelWidth: 3\n");
-        let layers = StyleLayers::from_toml(&vaht_style).expect("valid");
+        let layers = StyleLayers::from_toml(&vaht_style).expect("the test's style is well-formed");
         let style = Style::resolve(&layers);
         let font = &style
             .element_style(StyleElement::Titlebar, WidgetState::Focused)
@@ -1878,7 +1878,7 @@ menu.bullet:\tsquare
         // The converted style, read as vaht reads it, is as tall as Fluxbox
         // makes a titlebar: the font's height, 2, and the bevel at both ends.
         let (_, vaht_style, _) = convert("window.font: sans-10\nwindow.bevelWidth: 3\n");
-        let layers = StyleLayers::from_toml(&vaht_style).expect("valid");
+        let layers = StyleLayers::from_toml(&vaht_style).expect("the test's style is well-formed");
         let style = Style::resolve(&layers);
         let line = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH)
             .font_height(&FluxboxFont::parse("sans-10").vaht_font());
@@ -1890,7 +1890,7 @@ menu.bullet:\tsquare
         // `window.focus.borderWidth` is asked for first and given nowhere;
         // the style-wide `borderWidth` still answers for the window.
         let (_, vaht_style, _) = convert("borderWidth: 2\nborderColor: red\n");
-        let document: DocumentMut = vaht_style.parse().expect("TOML");
+        let document: DocumentMut = vaht_style.parse().expect("the test's TOML is well-formed");
         let border = &document["window"]["border"]["border"];
         assert_eq!(border["width"].as_integer(), Some(2), "{vaht_style}");
         assert_eq!(border["color"].as_str(), Some("red"));

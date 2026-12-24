@@ -169,7 +169,9 @@ mod tests {
 
     /// The command `text`.
     fn run(text: &str) -> ChordOutcome {
-        ChordOutcome::Run(Command::Run(Action::parse(text).expect("valid")))
+        ChordOutcome::Run(Command::Run(
+            Action::parse(text).expect("the test's input is well-formed"),
+        ))
     }
 
     /// The switch `text` writes after `key-mode`.

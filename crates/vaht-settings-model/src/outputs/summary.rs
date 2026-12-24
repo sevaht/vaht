@@ -202,7 +202,7 @@ mod tests {
                 "gradient": "diagonal", "from": "#402060", "to": "#101830",
             } } },
         }))
-        .expect("valid");
+        .expect("the test's JSON has the type's shape");
         let gray = Color::rgb(0x1a, 0x1a, 0x1a);
         assert_eq!(
             wallpaper_lines(&wallpapers),
@@ -234,7 +234,7 @@ mod tests {
             "style_options": { "accent": "blue", "size": "large" },
             "outputs": { "DP-2": { "style": "light" } },
         }))
-        .expect("valid");
+        .expect("the test's JSON has the type's shape");
         assert_eq!(
             look_lines(&look),
             [

@@ -626,7 +626,8 @@ mod tests {
 
     #[test]
     fn filter_changes_take_effect_and_reset_restores_the_startup_filter() {
-        let (layer, handle) = reload::Layer::new(parse_filter("info").expect("valid"));
+        let (layer, handle) =
+            reload::Layer::new(parse_filter("info").expect("the test's input is well-formed"));
         let filter = LogFilter {
             handle,
             startup_directives: "info".to_owned(),
@@ -662,9 +663,9 @@ mod tests {
 
         let directory = tempfile::tempdir().expect("a temporary directory");
         let path = directory.path().join("log");
-        let file = File::create(&path).expect("created");
+        let file = File::create(&path).expect("a test's temporary directory takes files");
         let subscriber = tracing_subscriber::registry()
-            .with(parse_filter("trace").expect("valid"))
+            .with(parse_filter("trace").expect("the test's input is well-formed"))
             .with(are_refused.then(PixelSpans::refusal))
             .with(
                 tracing_subscriber::fmt::layer()
@@ -690,9 +691,9 @@ mod tests {
                 None,
                 Kind::Unspecified,
             )
-            .expect("uploaded");
+            .expect("the test's renderer takes the buffer");
         });
-        fs::read_to_string(path).expect("readable")
+        fs::read_to_string(path).expect("the file was written before it is read")
     }
 
     #[test]
@@ -742,25 +743,33 @@ mod tests {
             writeln!(file, "{session}").expect("the log file is writable");
         }
         assert_eq!(file_names(directory.path()), ["vaht.log", "vaht.log.1"]);
-        let current = fs::read_to_string(directory.path().join("vaht.log")).expect("readable");
+        let current = fs::read_to_string(directory.path().join("vaht.log"))
+            .expect("the file was written before it is read");
         assert_eq!(current, "second\n");
     }
 
     #[test]
     fn an_empty_previous_file_is_reused_rather_than_rotated() {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        drop(RotatingFile::open_in(directory.path(), defaults()).expect("opens"));
-        drop(RotatingFile::open_in(directory.path(), defaults()).expect("opens"));
+        drop(
+            RotatingFile::open_in(directory.path(), defaults())
+                .expect("a test's temporary directory takes files"),
+        );
+        drop(
+            RotatingFile::open_in(directory.path(), defaults())
+                .expect("a test's temporary directory takes files"),
+        );
         assert_eq!(file_names(directory.path()), ["vaht.log"]);
     }
 
     #[test]
     fn rotation_keeps_at_most_file_count_files() {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        let (mut file, _) =
-            RotatingFile::open_in(directory.path(), LogRotation::new(16, 3)).expect("opens");
+        let (mut file, _) = RotatingFile::open_in(directory.path(), LogRotation::new(16, 3))
+            .expect("a test's temporary directory takes files");
         for line_number in 0..20 {
-            writeln!(file, "line {line_number:04} of the log").expect("writable");
+            writeln!(file, "line {line_number:04} of the log")
+                .expect("a test's temporary directory takes files");
         }
         assert_eq!(
             file_names(directory.path()),
@@ -771,12 +780,16 @@ mod tests {
     #[test]
     fn the_newest_older_file_is_dot_one_and_lines_are_never_split() {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        let (mut file, _) =
-            RotatingFile::open_in(directory.path(), LogRotation::new(10, 3)).expect("opens");
+        let (mut file, _) = RotatingFile::open_in(directory.path(), LogRotation::new(10, 3))
+            .expect("a test's temporary directory takes files");
         for line in ["first line\n", "second line\n", "third line\n"] {
-            file.write_all(line.as_bytes()).expect("writable");
+            file.write_all(line.as_bytes())
+                .expect("a test's temporary directory takes files");
         }
-        let read = |name: &str| fs::read_to_string(directory.path().join(name)).expect("readable");
+        let read = |name: &str| {
+            fs::read_to_string(directory.path().join(name))
+                .expect("the file was written before it is read")
+        };
         assert_eq!(read("vaht.log"), "third line\n");
         assert_eq!(read("vaht.log.1"), "second line\n", "the newest older file");
         assert_eq!(read("vaht.log.2"), "first line\n");
@@ -785,13 +798,15 @@ mod tests {
     #[test]
     fn with_one_file_kept_the_file_starts_over() {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        let (mut file, _) =
-            RotatingFile::open_in(directory.path(), LogRotation::new(10, 1)).expect("opens");
+        let (mut file, _) = RotatingFile::open_in(directory.path(), LogRotation::new(10, 1))
+            .expect("a test's temporary directory takes files");
         for line in ["first line\n", "second line\n"] {
-            file.write_all(line.as_bytes()).expect("writable");
+            file.write_all(line.as_bytes())
+                .expect("a test's temporary directory takes files");
         }
         assert_eq!(file_names(directory.path()), ["vaht.log"]);
-        let current = fs::read_to_string(directory.path().join("vaht.log")).expect("readable");
+        let current = fs::read_to_string(directory.path().join("vaht.log"))
+            .expect("the file was written before it is read");
         assert_eq!(current, "second line\n");
     }
 
@@ -799,16 +814,18 @@ mod tests {
     fn a_count_lowered_while_running_clears_the_older_files_at_the_next_rotation() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let limits = LogRotation::new(10, 4);
-        let (mut file, _) = RotatingFile::open_in(directory.path(), limits.clone()).expect("opens");
+        let (mut file, _) = RotatingFile::open_in(directory.path(), limits.clone())
+            .expect("a test's temporary directory takes files");
         for number in 0..5 {
-            writeln!(file, "line {number:04} of it").expect("writable");
+            writeln!(file, "line {number:04} of it")
+                .expect("a test's temporary directory takes files");
         }
         assert_eq!(
             file_names(directory.path()),
             ["vaht.log", "vaht.log.1", "vaht.log.2", "vaht.log.3"]
         );
         limits.set(10, 2);
-        writeln!(file, "after the change").expect("writable");
+        writeln!(file, "after the change").expect("a test's temporary directory takes files");
         assert_eq!(file_names(directory.path()), ["vaht.log", "vaht.log.1"]);
     }
 
@@ -816,9 +833,11 @@ mod tests {
     fn older_files_not_written_for_too_long_are_deleted_but_never_the_current_one() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let written = |name: &str, days_ago: u64| {
-            let file = File::create(directory.path().join(name)).expect("created");
+            let file = File::create(directory.path().join(name))
+                .expect("a test's temporary directory takes files");
             let when = SystemTime::now() - Duration::from_hours(days_ago * 24);
-            file.set_modified(when).expect("dated");
+            file.set_modified(when)
+                .expect("the test owns the file it dates");
         };
         // An empty current file: opening it rotates nothing.
         written("vaht.log", 30);
@@ -826,16 +845,24 @@ mod tests {
         written("vaht.log.2", 10);
         let limits = defaults();
         limits.set_delete_after(Some(Duration::from_hours(7 * 24)));
-        drop(RotatingFile::open_in(directory.path(), limits).expect("opens"));
+        drop(
+            RotatingFile::open_in(directory.path(), limits)
+                .expect("a test's temporary directory takes files"),
+        );
         assert_eq!(file_names(directory.path()), ["vaht.log", "vaht.log.1"]);
     }
 
     #[test]
     fn without_an_age_older_files_are_kept() {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        let file = File::create(directory.path().join("vaht.log.1")).expect("created");
-        file.set_modified(SystemTime::UNIX_EPOCH).expect("dated");
-        drop(RotatingFile::open_in(directory.path(), defaults()).expect("opens"));
+        let file = File::create(directory.path().join("vaht.log.1"))
+            .expect("a test's temporary directory takes files");
+        file.set_modified(SystemTime::UNIX_EPOCH)
+            .expect("the test owns the file it dates");
+        drop(
+            RotatingFile::open_in(directory.path(), defaults())
+                .expect("a test's temporary directory takes files"),
+        );
         assert_eq!(file_names(directory.path()), ["vaht.log", "vaht.log.1"]);
     }
 
@@ -845,8 +872,15 @@ mod tests {
 
         let directory = tempfile::tempdir().expect("a temporary directory");
         let log_directory = directory.path().join("logs");
-        let (_, path) = RotatingFile::open_in(&log_directory, defaults()).expect("opens");
-        let mode = |path: &Path| fs::metadata(path).expect("exists").permissions().mode() & 0o777;
+        let (_, path) = RotatingFile::open_in(&log_directory, defaults())
+            .expect("a test's temporary directory takes files");
+        let mode = |path: &Path| {
+            fs::metadata(path)
+                .expect("the file was made before it is looked at")
+                .permissions()
+                .mode()
+                & 0o777
+        };
         assert_eq!(mode(&log_directory), 0o700);
         assert_eq!(mode(&path), 0o600);
     }

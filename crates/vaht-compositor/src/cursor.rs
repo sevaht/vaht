@@ -440,14 +440,17 @@ mod tests {
             size: (side, side),
             hotspot: (0, 0),
             delay: Duration::from_millis(delay_milliseconds),
-            pixels: vec![0; usize::try_from(side * side * 4).expect("small")],
+            pixels: vec![
+                0;
+                usize::try_from(side * side * 4).expect("the test's numbers fit the type")
+            ],
         }
     }
 
     #[test]
     fn the_size_nearest_the_one_wanted_is_used() {
         let images = vec![(24, frame(24, 0)), (32, frame(32, 0)), (48, frame(48, 0))];
-        let frames = CursorFrames::nearest_size(images, 30).expect("some");
+        let frames = CursorFrames::nearest_size(images, 30).expect("the test gives cursor images");
         assert_eq!(frames.frame_at(Duration::ZERO).1.size, (32, 32));
         assert!(CursorFrames::nearest_size(Vec::new(), 24).is_none());
     }
@@ -455,7 +458,7 @@ mod tests {
     #[test]
     fn an_animation_steps_through_its_pictures_and_repeats() {
         let images = vec![(24, frame(24, 100)), (24, frame(24, 50))];
-        let frames = CursorFrames::nearest_size(images, 24).expect("some");
+        let frames = CursorFrames::nearest_size(images, 24).expect("the test gives cursor images");
         assert!(frames.is_animated());
         let index = |millis| frames.frame_at(Duration::from_millis(millis)).0;
         assert_eq!(
@@ -469,8 +472,10 @@ mod tests {
         let arrow = CursorFrames::arrow(24);
         let (_, frame) = arrow.frame_at(Duration::ZERO);
         assert_eq!(frame.size, (24, 24));
-        let alpha_at =
-            |x: u32, y: u32| frame.pixels[usize::try_from((y * 24 + x) * 4 + 3).expect("small")];
+        let alpha_at = |x: u32, y: u32| {
+            frame.pixels
+                [usize::try_from((y * 24 + x) * 4 + 3).expect("the test's numbers fit the type")]
+        };
         assert!(alpha_at(2, 4) > 0, "the arrow is drawn below its tip");
         assert_eq!(alpha_at(22, 2), 0, "and nowhere near the far corner");
     }

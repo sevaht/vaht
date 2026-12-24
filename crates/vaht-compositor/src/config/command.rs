@@ -486,11 +486,11 @@ mod tests {
         let copy = toggle.clone();
         assert_eq!(
             toggle.next(),
-            &Command::Run(Action::parse("raise").expect("valid"))
+            &Command::Run(Action::parse("raise").expect("the test's input is well-formed"))
         );
         assert_eq!(
             copy.next(),
-            &Command::Run(Action::parse("lower").expect("valid"))
+            &Command::Run(Action::parse("lower").expect("the test's input is well-formed"))
         );
     }
 
@@ -517,6 +517,7 @@ mod tests {
     }
 
     /// One of each action, with arguments where it takes them.
+    #[expect(clippy::too_many_lines, reason = "one list of every action")]
     fn every_action() -> Vec<Action> {
         let managed = [
             WindowManagerAction::Close,
@@ -601,9 +602,12 @@ mod tests {
             Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Connector(
                 "HDMI-A-1".to_owned(),
             ))),
-            Action::parse("click-button root-menu").expect("valid"),
-            Action::parse("click-button root-menu Right").expect("valid"),
-            Action::SetSetting(SettingChange::parse("focus.model sloppy").expect("valid")),
+            Action::parse("click-button root-menu").expect("the test's input is well-formed"),
+            Action::parse("click-button root-menu Right").expect("the test's input is well-formed"),
+            Action::SetSetting(
+                SettingChange::parse("focus.model sloppy")
+                    .expect("the test's input is well-formed"),
+            ),
             Action::KeyMode(match Action::parse("key-mode moving Super+m") {
                 Ok(Action::KeyMode(switch)) => switch,
                 other => panic!("a key mode switch: {other:?}"),
@@ -651,15 +655,15 @@ mod tests {
     #[test]
     fn an_action_table_carries_its_windows() {
         let parsed = command("{ action = \"next-window\", windows = { workspace = \"current\" } }")
-            .expect("valid");
+            .expect("the test's input is well-formed");
         let Command::Run(Action::WindowManager(WindowManagerAction::NextWindow(cycle))) = parsed
         else {
             panic!("next-window with a matcher");
         };
         assert_ne!(cycle.windows, WindowMatcher::default());
         assert_eq!(cycle.order, CycleOrder::Focus);
-        let parsed =
-            command("{ action = \"previous-window\", order = \"opening\" }").expect("valid");
+        let parsed = command("{ action = \"previous-window\", order = \"opening\" }")
+            .expect("the test's input is well-formed");
         let Command::Run(Action::WindowManager(WindowManagerAction::PreviousWindow(cycle))) =
             parsed
         else {

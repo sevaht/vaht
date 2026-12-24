@@ -153,8 +153,10 @@ mod tests {
     fn directories() -> (tempfile::TempDir, DunstAppearance) {
         let root = tempfile::tempdir().expect("a directory");
         let system = root.path().join("etc");
-        fs::create_dir_all(system.join("dunst")).expect("made");
-        fs::write(system.join("dunst/dunstrc"), "[global]\n").expect("written");
+        fs::create_dir_all(system.join("dunst"))
+            .expect("a test's temporary directory takes directories");
+        fs::write(system.join("dunst/dunstrc"), "[global]\n")
+            .expect("a test's temporary directory takes files");
         let appearance = DunstAppearance::new(&root.path().join("home"), [system]);
         (root, appearance)
     }
@@ -164,14 +166,18 @@ mod tests {
         let (root, appearance) = directories();
         let base = root.path().join("home/dunst/dunstrc");
         for _ in 0..2 {
-            appearance.install().expect("installed");
+            appearance
+                .install()
+                .expect("a test's temporary directory takes files");
             assert!(appearance.is_installed());
             assert_eq!(
                 fs::read_link(&base).expect("a link"),
                 root.path().join("etc/dunst/dunstrc")
             );
         }
-        appearance.remove().expect("removed");
+        appearance
+            .remove()
+            .expect("the test installed what it removes");
         assert!(!appearance.is_installed());
         assert!(base.symlink_metadata().is_err(), "the link is gone");
     }
@@ -180,28 +186,39 @@ mod tests {
     fn the_users_own_files_are_left_alone() {
         let (root, appearance) = directories();
         let base = root.path().join("home/dunst/dunstrc");
-        fs::create_dir_all(root.path().join("home/dunst")).expect("made");
-        fs::write(&base, "mine").expect("written");
-        appearance.install().expect("installed");
-        appearance.remove().expect("removed");
+        fs::create_dir_all(root.path().join("home/dunst"))
+            .expect("a test's temporary directory takes directories");
+        fs::write(&base, "mine").expect("a test's temporary directory takes files");
+        appearance
+            .install()
+            .expect("a test's temporary directory takes files");
+        appearance
+            .remove()
+            .expect("the test installed what it removes");
         assert_eq!(fs::read_to_string(&base).expect("still there"), "mine");
     }
 
     #[test]
     fn a_link_other_drop_ins_need_stays() {
         let (root, appearance) = directories();
-        appearance.install().expect("installed");
+        appearance
+            .install()
+            .expect("a test's temporary directory takes files");
         let own = root.path().join("home/dunst/dunstrc.d/50-own.conf");
-        fs::write(own, "[global]\n").expect("written");
-        appearance.remove().expect("removed");
+        fs::write(own, "[global]\n").expect("a test's temporary directory takes files");
+        appearance
+            .remove()
+            .expect("the test installed what it removes");
         assert!(fs::read_link(root.path().join("home/dunst/dunstrc")).is_ok());
     }
 
     #[test]
     fn system_drop_ins_that_would_be_lost_stop_the_installation() {
         let (root, appearance) = directories();
-        fs::create_dir_all(root.path().join("etc/dunst/dunstrc.d")).expect("made");
-        fs::write(root.path().join("etc/dunst/dunstrc.d/10-site.conf"), "").expect("written");
+        fs::create_dir_all(root.path().join("etc/dunst/dunstrc.d"))
+            .expect("a test's temporary directory takes directories");
+        fs::write(root.path().join("etc/dunst/dunstrc.d/10-site.conf"), "")
+            .expect("a test's temporary directory takes files");
         let error = appearance.install().expect_err("refused");
         assert!(error.to_string().contains("stop reading"), "{error}");
         assert!(!appearance.is_installed());

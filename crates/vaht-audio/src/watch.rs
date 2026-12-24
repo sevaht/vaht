@@ -85,7 +85,7 @@ mod tests {
         let _watch = SinkWatch::of(command, move || {
             heard.send(()).expect("the test listens");
         })
-        .expect("started");
+        .expect("the stand-in for pactl runs");
         let deadline = Duration::from_secs(5);
         events.recv_timeout(deadline).expect("the arrival");
         events.recv_timeout(deadline).expect("the departure");

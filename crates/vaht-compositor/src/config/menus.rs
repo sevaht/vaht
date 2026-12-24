@@ -810,7 +810,8 @@ mod tests {
     #[test]
     fn each_of_vahts_windows_has_an_installed_desktop_entry_naming_its_icon() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let install = std::fs::read_to_string(root.join("packaging/install.sh")).expect("read");
+        let install = std::fs::read_to_string(root.join("packaging/install.sh"))
+            .expect("the file was written before it is read");
         for action in [
             Action::GlobalSettings,
             Action::OutputSettings,
@@ -840,7 +841,8 @@ mod tests {
 
     #[test]
     fn the_built_in_menus_read() {
-        let menus = read(include_str!("defaults/menus.toml")).expect("valid");
+        let menus =
+            read(include_str!("defaults/menus.toml")).expect("the test's input is well-formed");
         for action in MenuAction::ALL {
             assert!(menus.get(action.name()).is_some(), "{}", action.name());
         }
@@ -852,7 +854,7 @@ mod tests {
             "[opens]\nroot = \"mine\"\n[menu.mine]\n\
              items = [{ label = \"a\", command = \"raise\" }]\n",
         )
-        .expect("valid");
+        .expect("the test's input is well-formed");
         assert_eq!(menus.opened_by(MenuAction::Root), "mine");
         assert_eq!(menus.opened_by(MenuAction::Window), "window");
         let opens: Vec<(MenuAction, bool)> = menus
@@ -910,8 +912,11 @@ mod tests {
              { label = \"e\", command = \"reload\" },\n\
              { label = \"f\", generate = \"styles\", icon = \"palette\" },\n]\n",
         )
-        .expect("valid");
-        let items = &menus.get("root").expect("read").items;
+        .expect("the test's input is well-formed");
+        let items = &menus
+            .get("root")
+            .expect("the test's menus include it")
+            .items;
         let names = |index: usize| {
             items[index]
                 .inferred_icon()
@@ -952,14 +957,15 @@ mod tests {
     fn a_menu_the_file_leaves_out_is_the_built_in_one() {
         let menus =
             read("[menu.root]\nitems = [{ label = \"kitty\", command = \"exec kitty\" }]\n")
-                .expect("valid");
+                .expect("the test's input is well-formed");
         assert_eq!(menus.get("root").map(|menu| menu.items.len()), Some(1));
-        let built_in = read(include_str!("defaults/menus.toml")).expect("valid");
+        let built_in =
+            read(include_str!("defaults/menus.toml")).expect("the test's input is well-formed");
         for name in [MenuAction::Window.name(), MenuAction::Workspace.name()] {
             assert_eq!(menus.get(name), built_in.get(name), "{name}");
         }
         // One the file defines is its own, even empty.
-        let own = read("[menu.window]\nitems = []\n").expect("valid");
+        let own = read("[menu.window]\nitems = []\n").expect("the test's input is well-formed");
         assert_eq!(
             own.get(MenuAction::Window.name())
                 .map(|menu| menu.items.len()),
@@ -973,13 +979,17 @@ mod tests {
             "[menu.window]\nitems = [{ label = \"Mine\", command = \"reload\" }, \
              { separator = true }, { builtin = \"window\" }]\n",
         )
-        .expect("valid");
-        let built_in = read(include_str!("defaults/menus.toml")).expect("valid");
+        .expect("the test's input is well-formed");
+        let built_in =
+            read(include_str!("defaults/menus.toml")).expect("the test's input is well-formed");
         let built_in = &built_in
             .get(MenuAction::Window.name())
             .expect("built in")
             .items;
-        let items = &menus.get(MenuAction::Window.name()).expect("read").items;
+        let items = &menus
+            .get(MenuAction::Window.name())
+            .expect("the test's menus include it")
+            .items;
         assert_eq!(items.len(), built_in.len() + 2);
         assert_eq!(&items[2..], built_in.as_slice());
     }
@@ -1011,8 +1021,8 @@ mod tests {
              { command = \"reload\" },\n]\n\
              [menu.more]\nitems = []\n",
         )
-        .expect("valid");
-        let root = menus.get("root").expect("read");
+        .expect("the test's input is well-formed");
+        let root = menus.get("root").expect("the test's menus include it");
         assert_eq!(root.title.as_deref(), Some("vaht"));
         assert_eq!(
             root.items,

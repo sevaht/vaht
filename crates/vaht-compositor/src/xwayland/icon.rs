@@ -379,7 +379,7 @@ mod tests {
 
     /// A `width` × `height` picture of `pixel`, as the property holds it.
     fn picture(width: u32, height: u32, pixel: u32) -> Vec<u32> {
-        let count = usize::try_from(width * height).expect("small");
+        let count = usize::try_from(width * height).expect("the test's numbers fit the type");
         [width, height]
             .into_iter()
             .chain(std::iter::repeat_n(pixel, count))
@@ -391,7 +391,7 @@ mod tests {
         let pixels = icon.pixels();
         let color = pixels
             .pixel(pixels.width() / 2, pixels.height() / 2)
-            .expect("inside")
+            .expect("the point is within the picture")
             .demultiply();
         [color.red(), color.green(), color.blue(), color.alpha()]
     }
@@ -431,13 +431,13 @@ mod tests {
     ///
     /// It is packed as the X server sends them: 32-bit padded rows.
     fn bitmap(rows: &[&str], is_most_significant_first: bool) -> Bitmap {
-        let width = u32::try_from(rows[0].len()).expect("small");
+        let width = u32::try_from(rows[0].len()).expect("the test's numbers fit the type");
         let mut data = Vec::new();
         for row in rows {
             let mut bytes = vec![0_u8; 4];
             for (x, character) in row.chars().enumerate() {
                 if character == '#' {
-                    let place = u32::try_from(x % 8).expect("small");
+                    let place = u32::try_from(x % 8).expect("the test's numbers fit the type");
                     let shift = if is_most_significant_first {
                         7 - place
                     } else {
@@ -450,7 +450,7 @@ mod tests {
         }
         Bitmap {
             width,
-            height: u32::try_from(rows.len()).expect("small"),
+            height: u32::try_from(rows.len()).expect("the test's numbers fit the type"),
             depth: 1,
             bits_per_pixel: 1,
             row_padding: 32,
@@ -463,7 +463,11 @@ mod tests {
     ///
     /// `icon` is the size of a 4 by 2 bitmap (unscaled).
     fn at(icon: &vaht_ui::Icon, x: u32, y: u32) -> [u8; 4] {
-        let color = icon.pixels().pixel(x, y).expect("inside").demultiply();
+        let color = icon
+            .pixels()
+            .pixel(x, y)
+            .expect("the point is within the picture")
+            .demultiply();
         [color.red(), color.green(), color.blue(), color.alpha()]
     }
 

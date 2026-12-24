@@ -219,12 +219,17 @@ mod tests {
         let mut history = History::default();
         history.add("make -j8");
         history.add("kitty");
-        history.save(&path).expect("saved");
+        history
+            .save(&path)
+            .expect("a test's temporary directory takes files");
         assert_eq!(History::load(&path), history);
-        let mode = fs::metadata(&path).expect("written").permissions().mode();
+        let mode = fs::metadata(&path)
+            .expect("the file was saved before it is looked at")
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600);
         let leftovers = fs::read_dir(path.parent().expect("a directory"))
-            .expect("readable")
+            .expect("the directory was made before it is read")
             .count();
         assert_eq!(leftovers, 1, "no temporary file stays");
     }

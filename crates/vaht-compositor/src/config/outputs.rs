@@ -657,7 +657,8 @@ enabled = false
 
     #[test]
     fn entries_match_by_connector_or_by_display() {
-        let settings: OutputSettings = toml::from_str(DESK).expect("valid");
+        let settings: OutputSettings =
+            toml::from_str(DESK).expect("the test's TOML is well-formed");
         let hdmi = settings
             .entry_for(identity("HDMI-A-1", "Acer", "XB1"))
             .expect("matched by connector");
@@ -679,7 +680,7 @@ enabled = false
         assert_eq!(dell.vrr, Vrr::Fullscreen);
         let panel = settings
             .entry_for(identity("eDP-1", "BOE", "0x0BCA"))
-            .expect("matched");
+            .expect("the test's outputs file has the entry");
         assert!(!panel.enabled);
         assert!(
             settings
@@ -715,7 +716,8 @@ profile_applied = "~/bin/on-profile"
 
     #[test]
     fn the_profile_naming_the_most_connected_outputs_applies_itself() {
-        let settings: OutputSettings = toml::from_str(PROFILES).expect("valid");
+        let settings: OutputSettings =
+            toml::from_str(PROFILES).expect("the test's TOML is well-formed");
         let dp = identity("DP-2", "", "");
         let hdmi = identity("HDMI-A-1", "", "");
         assert_eq!(
@@ -735,7 +737,8 @@ profile_applied = "~/bin/on-profile"
 
     #[test]
     fn a_profile_turns_off_what_it_does_not_list() {
-        let settings: OutputSettings = toml::from_str(PROFILES).expect("valid");
+        let settings: OutputSettings =
+            toml::from_str(PROFILES).expect("the test's TOML is well-formed");
         let single = settings.profile("single");
         assert!(matches!(
             settings.plan(single, identity("DP-2", "", "")),
@@ -753,7 +756,8 @@ profile_applied = "~/bin/on-profile"
 
     #[test]
     fn cycling_skips_profiles_whose_outputs_are_missing() {
-        let settings: OutputSettings = toml::from_str(PROFILES).expect("valid");
+        let settings: OutputSettings =
+            toml::from_str(PROFILES).expect("the test's TOML is well-formed");
         let both = [identity("DP-2", "", ""), identity("HDMI-A-1", "", "")];
         assert_eq!(
             profile_name(settings.profile_after(Some("single"), &both)),
@@ -780,7 +784,8 @@ profile_applied = "~/bin/on-profile"
             "{PROFILES}\n[[profile]]\nname = \"hdmi\"\ncycle = false\n\
              outputs = [{{ match = {{ connector = \"HDMI-A-1\" }} }}]\n"
         );
-        let settings: OutputSettings = toml::from_str(&text).expect("valid");
+        let settings: OutputSettings =
+            toml::from_str(&text).expect("the test's TOML is well-formed");
         let both = [identity("DP-2", "", ""), identity("HDMI-A-1", "", "")];
         for (from, to) in [
             (None, "single"),
@@ -799,7 +804,7 @@ profile_applied = "~/bin/on-profile"
             "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output\\\\.pci-.*\", \"hdmi\"]\n\
              outputs = []\n",
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         assert_eq!(settings.profile_names().collect::<Vec<_>>(), ["desk"]);
     }
 

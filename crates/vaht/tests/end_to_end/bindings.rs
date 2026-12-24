@@ -144,7 +144,7 @@ fn focus_or_exec_brings_the_applications_window_forward_or_else_runs_the_command
     // have started needs the time to show.
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(
-        std::fs::read_to_string(files.path("ran")).expect("written"),
+        std::fs::read_to_string(files.path("ran")).expect("the file was written before it is read"),
         "ran\n",
         "the command ran only the once"
     );
@@ -168,7 +168,8 @@ fn changing_the_bindings_file_takes_effect_and_a_broken_one_leaves_the_last_good
     assert_eq!(files.wait_for("result").trim(), "second");
 
     std::fs::remove_file(files.path("result")).expect("the output is removed");
-    std::fs::write(&bindings_file, "[keys]\n\"Super+T\" = \"explode\"\n").expect("written");
+    std::fs::write(&bindings_file, "[keys]\n\"Super+T\" = \"explode\"\n")
+        .expect("a test's temporary directory takes files");
     vaht.wait_for_logged("the configuration has a problem", 1);
     client.type_chord(&SUPER_T);
     assert_eq!(
@@ -232,7 +233,8 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
     let file = "# Mine.\n[keys]\n\"Super+A\" = \"reload\"\n";
     let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("bindings.toml", file)]);
     let path = vaht.config_directory().join("bindings.toml");
-    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut client =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let mut ask = |request: Request| client.request(&request).expect("a reply");
     let set = |trigger: &str, command: &str| Request::BindingsEdit {
         edits: vec![BindingEdit::Set {
@@ -246,7 +248,10 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
         panic!("one chord cannot be bound twice");
     };
     assert!(message.contains("bound twice"), "{message}");
-    assert_eq!(std::fs::read_to_string(&path).expect("read"), file);
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file was written before it is read"),
+        file
+    );
     let Reply::Bindings {
         tables,
         has_file,
@@ -261,7 +266,7 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
     assert_eq!(tables[0].bindings.len(), 2, "{tables:?}");
     assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
     assert_eq!(
-        std::fs::read_to_string(&path).expect("read"),
+        std::fs::read_to_string(&path).expect("the file was written before it is read"),
         format!("{file}\"Super+T\" = \"exit\"\n")
     );
     let mut keyboard = TestClient::connect(vaht.socket());
@@ -279,7 +284,7 @@ fn a_bound_chord_is_recorded_instead_of_run() {
     let (reply, replies) = std::sync::mpsc::channel();
     let recording = std::thread::spawn(move || {
         let recorded = Client::connect(&socket)
-            .expect("connects")
+            .expect("a started test vaht takes IPC connections")
             .request(&Request::RecordChord {})
             .expect("a reply");
         reply.send(recorded).expect("the test still waits");
@@ -293,7 +298,9 @@ fn a_bound_chord_is_recorded_instead_of_run() {
             name: Some("Super+t".to_owned())
         })
     );
-    recording.join().expect("recorded");
+    recording
+        .join()
+        .expect("the recording thread does not panic");
     // Not recording any more, so the same chord runs its binding.
     keyboard.press_key(keys::LEFT_SUPER);
     keyboard.press_key(keys::LETTER_T);
@@ -369,7 +376,7 @@ fn for_each_runs_on_every_window_matching() {
         .env(vaht_ipc::SOCKET_VARIABLE, vaht.ipc_socket())
         .output()
         .expect("vaht runs");
-    let windows = String::from_utf8(output.stdout).expect("JSON");
+    let windows = String::from_utf8(output.stdout).expect("the output is UTF-8 text");
     assert_eq!(
         windows.matches("\"is_minimized\":true").count(),
         2,
@@ -506,7 +513,7 @@ fn a_popup_set_with_the_command_line_is_listed_and_written_when_saved() {
             .env("VAHT_LOG_DIRECTORY", logs.path())
             .env("VAHT_JOURNALD", "off")
             .output()
-            .expect("runs");
+            .expect("the program built for the tests runs");
         assert!(output.status.success(), "{output:?}");
         String::from_utf8_lossy(&output.stdout).into_owned()
     };
@@ -529,8 +536,8 @@ fn a_popup_set_with_the_command_line_is_listed_and_written_when_saved() {
         "{listed}"
     );
     run(&["config", "save"]);
-    let written =
-        std::fs::read_to_string(vaht.config_directory().join("bindings.toml")).expect("read");
+    let written = std::fs::read_to_string(vaht.config_directory().join("bindings.toml"))
+        .expect("the file was written before it is read");
     assert!(written.contains("[key_mode_popups.power]"), "{written}");
     assert!(written.contains("title = \"Power\""), "{written}");
     // No flags removes it.
@@ -546,7 +553,8 @@ fn every_key_mode_template_is_added_in_one_request_and_makes_a_valid_file() {
         Path::new(EXECUTABLE),
         &[("bindings.toml", "[keys]\n\"Super+T\" = \"exec true\"\n")],
     );
-    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut client =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     for template in &TEMPLATES {
         let edits = TemplateDraft::of(template, &[])
             .edits(&[], &["Super+T"])
@@ -567,14 +575,14 @@ fn every_key_mode_template_is_added_in_one_request_and_makes_a_valid_file() {
         .env("VAHT_LOG_DIRECTORY", logs.path())
         .env("VAHT_JOURNALD", "off")
         .output()
-        .expect("runs");
+        .expect("the program built for the tests runs");
     assert!(
         checked.status.success(),
         "{}",
         String::from_utf8_lossy(&checked.stderr)
     );
-    let written =
-        std::fs::read_to_string(vaht.config_directory().join("bindings.toml")).expect("read");
+    let written = std::fs::read_to_string(vaht.config_directory().join("bindings.toml"))
+        .expect("the file was written before it is read");
     for template in &TEMPLATES {
         assert!(
             written.contains(&format!("[key_modes.{}]", template.mode)) || template.keys.is_empty(),

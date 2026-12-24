@@ -147,16 +147,21 @@ mod tests {
         let answers: Vec<String> = answers.iter().map(|&answer| answer.to_owned()).collect();
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("vaht.sock");
-        let listener = UnixListener::bind(&path).expect("listening");
+        let listener =
+            UnixListener::bind(&path).expect("a test's temporary directory takes sockets");
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("a connection");
-            let mut writer = stream.try_clone().expect("cloned");
+            let mut writer = stream
+                .try_clone()
+                .expect("a connected socket can be cloned");
             let mut lines = BufReader::new(stream).lines();
             for answer in answers {
                 if lines.next().is_none() {
                     return;
                 }
-                writer.write_all(answer.as_bytes()).expect("written");
+                writer
+                    .write_all(answer.as_bytes())
+                    .expect("a pipe's other end is open while the test writes");
             }
         });
         let address = gio::UnixSocketAddress::new(&path);
@@ -165,7 +170,7 @@ mod tests {
             &address,
             None::<&gio::Cancellable>,
         )
-        .expect("connected");
+        .expect("the test's listener is bound");
         let connection = Connection {
             input: socket.input_stream(),
             output: socket.output_stream(),

@@ -197,7 +197,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
 
 /// Returns the wallpapers `value` says.
 fn wallpapers(value: &Value) -> Wallpapers {
-    serde_json::from_value(value.clone()).expect("valid")
+    serde_json::from_value(value.clone()).expect("the test's JSON has the type's shape")
 }
 
 /// Returns the look of the style `dark` everywhere.
@@ -335,7 +335,9 @@ fn a_profile_is_given_the_wallpapers_shown_and_has_them_taken_away_again() {
     let (mut state, link) = window();
     assert_eq!(state.carried(Part::Wallpaper), None);
     act(&mut state, |state| state.set_carried(Part::Wallpaper, true));
-    let lines = state.carried(Part::Wallpaper).expect("carried");
+    let lines = state
+        .carried(Part::Wallpaper)
+        .expect("the test's change is carried");
     assert_eq!(
         lines.first().map(|line| line.title.as_str()),
         Some("Default")

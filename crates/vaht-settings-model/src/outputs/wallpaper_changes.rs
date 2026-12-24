@@ -122,7 +122,7 @@ mod tests {
 
     /// Returns the wallpapers `text` says.
     fn wallpapers(text: &str) -> Wallpapers {
-        serde_json::from_str(text).expect("valid")
+        serde_json::from_str(text).expect("the test's JSON has the type's shape")
     }
 
     /// Returns the path written as `text`.
@@ -230,7 +230,7 @@ mod tests {
         let shown = every.shown_on("DP-2", None).choice;
         let mut edits = give(&scope, &shown, &every);
         edits.push(edit(&scope, &Change::Image(Some("tv.png".to_owned()))));
-        let given = apply(&every, &edits).expect("applies");
+        let given = apply(&every, &edits).expect("the test's change suits the settings");
         assert_eq!(
             given,
             wallpapers(
@@ -240,7 +240,8 @@ mod tests {
             )
         );
         assert_eq!(
-            apply(&given, &take_away(&scope, &given)).expect("applies"),
+            apply(&given, &take_away(&scope, &given))
+                .expect("the test's change suits the settings"),
             every
         );
         let elsewhere = ConfigEdit::Unset {

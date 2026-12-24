@@ -261,7 +261,10 @@ mod tests {
             panic!("pictures become an icon: {:?}", item.icon);
         };
         assert_eq!(icon.size(), 2, "the largest whole one");
-        let pixel = icon.pixels().pixel(0, 0).expect("inside");
+        let pixel = icon
+            .pixels()
+            .pixel(0, 0)
+            .expect("the point is within the picture");
         assert_eq!((pixel.red(), pixel.alpha()), (255, 255));
         assert_eq!(item.id, ":1.5", "without an id, its bus name");
     }

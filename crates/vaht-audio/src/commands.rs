@@ -79,7 +79,10 @@ mod tests {
     #[test]
     fn the_default_is_marked_in_the_list() {
         let server = Server::new(&["a", "b"], "b");
-        assert_eq!(list(&server).expect("listed"), "  a\n* b\n");
+        assert_eq!(
+            list(&server).expect("the fake sound server answers"),
+            "  a\n* b\n"
+        );
     }
 
     #[test]
@@ -87,15 +90,24 @@ mod tests {
         let server = Server::new(&["a", "b", "c"], "a");
         let picked = rules(&["c", "a"]);
         assert_eq!(
-            cycle(&server, &picked).expect("cycled").as_deref(),
+            cycle(&server, &picked)
+                .expect("the fake sound server answers")
+                .as_deref(),
             Some("c")
         );
         assert_eq!(
-            cycle(&server, &picked).expect("cycled").as_deref(),
+            cycle(&server, &picked)
+                .expect("the fake sound server answers")
+                .as_deref(),
             Some("a")
         );
         // With no rules, every sink.
-        assert_eq!(cycle(&server, &[]).expect("cycled").as_deref(), Some("b"));
+        assert_eq!(
+            cycle(&server, &[])
+                .expect("the fake sound server answers")
+                .as_deref(),
+            Some("b")
+        );
         assert_eq!(server.default_name(), "b");
         let empty = Server::new(&[], "");
         assert_eq!(cycle(&empty, &[]).expect("nothing to do"), None);
@@ -104,11 +116,12 @@ mod tests {
     #[test]
     fn following_a_profile_sets_the_first_sink_a_rule_finds() {
         let server = Server::new(&["alsa_usb", "alsa_hdmi"], "alsa_usb");
-        let (set, unmatched) = follow(&server, &rules(&["bluez", "alsa_h"])).expect("followed");
+        let (set, unmatched) =
+            follow(&server, &rules(&["bluez", "alsa_h"])).expect("the fake sound server answers");
         assert_eq!(set.as_deref(), Some("alsa_hdmi"));
         assert_eq!(unmatched.len(), 1);
         assert_eq!(server.default_name(), "alsa_hdmi");
-        let (none, _) = follow(&server, &rules(&["jack"])).expect("followed");
+        let (none, _) = follow(&server, &rules(&["jack"])).expect("the fake sound server answers");
         assert_eq!(none, None);
         assert_eq!(server.default_name(), "alsa_hdmi", "left as it was");
     }

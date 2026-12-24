@@ -370,7 +370,7 @@ mod tests {
 
     /// Returns [`FILE`] with `edits` made.
     fn edited(edits: &[BindingEdit]) -> Result<String, String> {
-        let mut document = BindingsDocument::parse(FILE).expect("TOML");
+        let mut document = BindingsDocument::parse(FILE).expect("the test's TOML is well-formed");
         for edit in edits {
             document.apply(edit)?;
         }
@@ -387,7 +387,8 @@ mod tests {
 
     #[test]
     fn a_new_command_keeps_the_comment_beside_the_old_one() {
-        let written = edited(&[set("keys", "Super+T", json!("exec foot"))]).expect("edited");
+        let written = edited(&[set("keys", "Super+T", json!("exec foot"))])
+            .expect("the test's edits suit the document");
         assert_eq!(written, FILE.replace("exec kitty", "exec foot"));
     }
 
@@ -406,46 +407,65 @@ mod tests {
             mode: "moving".to_owned(),
             popup: popup(),
         };
-        let written = edited(std::slice::from_ref(&set_popup)).expect("edited");
+        let written =
+            edited(std::slice::from_ref(&set_popup)).expect("the test's edits suit the document");
         assert!(written.contains("[key_mode_popups.moving]"), "{written}");
-        let mut document = BindingsDocument::parse(&written).expect("TOML");
-        assert_eq!(document.popups().expect("read")["moving"], popup());
+        let mut document =
+            BindingsDocument::parse(&written).expect("the test's TOML is well-formed");
+        assert_eq!(
+            document
+                .popups()
+                .expect("the document the test edited is well-formed")["moving"],
+            popup()
+        );
         assert!(document.bindings().is_ok(), "the file is still valid");
         document
             .apply(&BindingEdit::RenameMode {
                 from: "moving".to_owned(),
                 to: "nudging".to_owned(),
             })
-            .expect("renamed");
-        assert_eq!(document.popups().expect("read")["nudging"], popup());
+            .expect("the test's change suits the document");
+        assert_eq!(
+            document
+                .popups()
+                .expect("the document the test edited is well-formed")["nudging"],
+            popup()
+        );
         assert!(document.bindings().is_ok(), "the popup went with its mode");
         document
             .apply(&BindingEdit::RemoveMode {
                 mode: "nudging".to_owned(),
             })
-            .expect("removed");
-        assert!(document.popups().expect("read").is_empty());
+            .expect("the test's change suits the document");
+        assert!(
+            document
+                .popups()
+                .expect("the document the test edited is well-formed")
+                .is_empty()
+        );
         assert!(document.bindings().is_ok());
     }
 
     #[test]
     fn a_label_follows_its_key_when_renamed_and_goes_when_it_is_removed() {
-        let mut document = BindingsDocument::parse(FILE).expect("TOML");
+        let mut document = BindingsDocument::parse(FILE).expect("the test's TOML is well-formed");
         document
             .apply(&BindingEdit::SetPopup {
                 mode: "moving".to_owned(),
                 popup: popup(),
             })
-            .expect("set");
+            .expect("the test's change suits the document");
         document
             .apply(&BindingEdit::Rename {
                 table: BindingTable::KeyMode("moving".to_owned()),
                 from: "Left".to_owned(),
                 to: "H".to_owned(),
             })
-            .expect("renamed");
+            .expect("the test's change suits the document");
         assert!(
-            document.popups().expect("read")["moving"]
+            document
+                .popups()
+                .expect("the document the test edited is well-formed")["moving"]
                 .labels
                 .contains_key("H")
         );
@@ -455,23 +475,36 @@ mod tests {
                 table: BindingTable::KeyMode("moving".to_owned()),
                 trigger: "H".to_owned(),
             })
-            .expect("removed");
-        assert!(document.popups().expect("read")["moving"].labels.is_empty());
+            .expect("the test's change suits the document");
+        assert!(
+            document
+                .popups()
+                .expect("the document the test edited is well-formed")["moving"]
+                .labels
+                .is_empty()
+        );
         assert!(document.bindings().is_ok());
     }
 
     #[test]
     fn a_popup_that_says_nothing_is_removed_and_one_of_no_mode_is_refused() {
-        let mut document = BindingsDocument::parse(FILE).expect("TOML");
+        let mut document = BindingsDocument::parse(FILE).expect("the test's TOML is well-formed");
         let say = |popup| BindingEdit::SetPopup {
             mode: "moving".to_owned(),
             popup,
         };
-        document.apply(&say(popup())).expect("set");
+        document
+            .apply(&say(popup()))
+            .expect("the test's change suits the document");
         document
             .apply(&say(KeyModePopup::default()))
-            .expect("cleared");
-        assert!(document.popups().expect("read").is_empty());
+            .expect("the test's change suits the document");
+        assert!(
+            document
+                .popups()
+                .expect("the document the test edited is well-formed")
+                .is_empty()
+        );
         let refused = document.apply(&BindingEdit::SetPopup {
             mode: "nothing".to_owned(),
             popup: popup(),
@@ -486,7 +519,7 @@ mod tests {
             from: "Super+T".to_owned(),
             to: "Super+Return".to_owned(),
         }])
-        .expect("edited");
+        .expect("the test's edits suit the document");
         assert_eq!(written, FILE.replace("Super+T", "Super+Return"));
     }
 
@@ -503,7 +536,7 @@ mod tests {
                 json!({ "repeat": "close", "rate": 20 }),
             ),
         ])
-        .expect("edited");
+        .expect("the test's edits suit the document");
         assert!(written.starts_with("# Mine.\n"), "{written}");
         assert!(
             written.contains("[mouse.titlebar]\n\"Double+Left\" = \"maximize\"\n"),
@@ -517,22 +550,22 @@ mod tests {
 
     #[test]
     fn a_switch_is_bound_in_a_table_of_its_own() {
-        let written =
-            edited(&[set("switches", "lid-close", json!("exec swaylock"))]).expect("edited");
+        let written = edited(&[set("switches", "lid-close", json!("exec swaylock"))])
+            .expect("the test's edits suit the document");
         assert!(
             written.ends_with("[switches]\nlid-close = \"exec swaylock\"\n"),
             "{written}"
         );
-        let document = BindingsDocument::parse(&written).expect("TOML");
+        let document = BindingsDocument::parse(&written).expect("the test's TOML is well-formed");
         assert!(document.bindings().is_ok());
     }
 
     #[test]
     fn tables_list_every_context_and_the_modes_in_the_files_order() {
         let tables = BindingsDocument::parse(FILE)
-            .expect("TOML")
+            .expect("the test's TOML is well-formed")
             .tables()
-            .expect("listed");
+            .expect("the document the test edited is well-formed");
         assert_eq!(tables.len(), 4 + MouseContext::ALL.len());
         let triggers: Vec<&str> = tables[0]
             .bindings

@@ -73,8 +73,10 @@ fn draw(renderer: &mut GlesRenderer, target: &mut GlesTexture, shade: f32) {
             Color32F::new(shade, 0.3, 0.6, 1.0),
             &[Rectangle::from_size(physical)],
         )
-        .expect("cleared");
-    let _ = frame.finish().expect("finished");
+        .expect("the test's renderer can clear a frame");
+    let _ = frame
+        .finish()
+        .expect("the test's renderer can finish a frame");
 }
 
 /// Returns a fence made after everything issued so far.
@@ -85,9 +87,9 @@ fn fence_after(renderer: &mut GlesRenderer, target: &mut GlesTexture) {
         .render(&mut framebuffer, physical, Transform::Normal)
         .expect("a frame")
         .finish()
-        .expect("finished")
+        .expect("the test's renderer can finish a frame")
         .wait()
-        .expect("reached");
+        .expect("a finished frame's fence signals");
 }
 
 /// Times mapping the pixels after Smithay's copy and a fence.
@@ -101,7 +103,10 @@ fn smithay_map(renderer: &mut GlesRenderer, target: &mut GlesTexture) -> Duratio
     };
     fence_after(renderer, target);
     let started = Instant::now();
-    let _ = renderer.map_texture(&mapping).expect("mapped").len();
+    let _ = renderer
+        .map_texture(&mapping)
+        .expect("the test's renderer maps what it copied")
+        .len();
     started.elapsed()
 }
 
@@ -109,7 +114,7 @@ fn smithay_map(renderer: &mut GlesRenderer, target: &mut GlesTexture) -> Duratio
 /// `usage` and a fence.
 fn by_hand_map(renderer: &mut GlesRenderer, target: &mut GlesTexture, usage: u32) -> Duration {
     let texture = target.tex_id();
-    let bytes = isize::try_from(SIZE.0 * SIZE.1 * 4).expect("fits");
+    let bytes = isize::try_from(SIZE.0 * SIZE.1 * 4).expect("the test's size fits the type");
     let buffer = renderer
         .with_context(|gl| {
             // SAFETY: the context is current; every pointer is to a local that
@@ -178,7 +183,7 @@ fn mapping_a_frame_after_a_fence_that_follows_the_copy() {
         .expect("a texture");
     let (mut smithay, mut draw_hint, mut read_hint) = (Vec::new(), Vec::new(), Vec::new());
     for round in 0..ROUNDS {
-        let shade = f32::from(u8::try_from(round).expect("few")) / 25.0;
+        let shade = f32::from(u8::try_from(round).expect("the test's numbers fit the type")) / 25.0;
         draw(&mut renderer, &mut target, shade);
         smithay.push(smithay_map(&mut renderer, &mut target));
         draw_hint.push(by_hand_map(&mut renderer, &mut target, ffi::STREAM_DRAW));

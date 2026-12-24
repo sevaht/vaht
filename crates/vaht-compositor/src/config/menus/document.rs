@@ -491,7 +491,7 @@ mod tests {
 
     /// Returns `file` with `edits` made.
     fn edited(file: &str, edits: &[MenuEdit]) -> Result<String, String> {
-        let mut document = MenusDocument::parse(file).expect("TOML");
+        let mut document = MenusDocument::parse(file).expect("the test's TOML is well-formed");
         for edit in edits {
             document.apply(edit)?;
         }
@@ -513,7 +513,8 @@ mod tests {
             json!({ "label": "More", "submenu": "more" }),
             json!({ "separator": true }),
         ];
-        let written = edited(FILE, &[set("root", Some("vaht"), items)]).expect("edited");
+        let written = edited(FILE, &[set("root", Some("vaht"), items)])
+            .expect("the test's edits suit the document");
         assert_eq!(
             written,
             FILE.replace(
@@ -526,7 +527,8 @@ mod tests {
     #[test]
     fn a_new_menu_goes_at_the_end_a_line_to_an_item() {
         let items = vec![json!({ "command": "exec foot", "label": "foot", "icon": "foot" })];
-        let written = edited("# None yet.\n", &[set("games", None, items)]).expect("edited");
+        let written = edited("# None yet.\n", &[set("games", None, items)])
+            .expect("the test's edits suit the document");
         assert_eq!(
             written,
             "# None yet.\n\n[menu.games]\n\
@@ -538,18 +540,20 @@ mod tests {
                 menu: "games".to_owned(),
             }],
         )
-        .expect("edited");
+        .expect("the test's edits suit the document");
         assert_eq!(removed, "# None yet.\n\n");
     }
 
     #[test]
     fn a_title_is_added_changed_and_taken_away() {
-        let titled = edited(FILE, &[set("more", Some("More"), vec![])]).expect("edited");
+        let titled = edited(FILE, &[set("more", Some("More"), vec![])])
+            .expect("the test's edits suit the document");
         assert!(
             titled.contains("[menu.more]\ntitle = \"More\"\nitems = []\n"),
             "{titled}"
         );
-        let bare = edited(&titled, &[set("more", None, vec![])]).expect("edited");
+        let bare = edited(&titled, &[set("more", None, vec![])])
+            .expect("the test's edits suit the document");
         assert!(!bare.contains("title = \"More\""), "{bare}");
     }
 
@@ -562,9 +566,14 @@ mod tests {
                 to: "extras".to_owned(),
             }],
         )
-        .expect("edited");
+        .expect("the test's edits suit the document");
         assert_eq!(written, FILE.replace("more", "extras"));
-        assert!(MenusDocument::parse(&written).expect("TOML").read().is_ok());
+        assert!(
+            MenusDocument::parse(&written)
+                .expect("the test's TOML is well-formed")
+                .read()
+                .is_ok()
+        );
     }
 
     #[test]
@@ -573,16 +582,19 @@ mod tests {
             action: vaht_ipc::MenuAction::Root,
             menu: menu.map(str::to_owned),
         };
-        let written = edited(FILE, &[opens(Some("more"))]).expect("edited");
+        let written =
+            edited(FILE, &[opens(Some("more"))]).expect("the test's edits suit the document");
         assert_eq!(written, format!("{FILE}\n[opens]\nroot = \"more\"\n"));
-        let changed = edited(&written, &[opens(Some("root"))]).expect("edited");
+        let changed =
+            edited(&written, &[opens(Some("root"))]).expect("the test's edits suit the document");
         assert_eq!(
             changed,
             written.replace("root = \"more\"", "root = \"root\"")
         );
-        let gone = edited(&written, &[opens(None)]).expect("edited");
+        let gone = edited(&written, &[opens(None)]).expect("the test's edits suit the document");
         assert_eq!(gone, FILE);
-        let alone = edited("# None yet.\n", &[opens(Some("more"))]).expect("edited");
+        let alone = edited("# None yet.\n", &[opens(Some("more"))])
+            .expect("the test's edits suit the document");
         assert_eq!(alone, "# None yet.\n\n[opens]\nroot = \"more\"\n");
     }
 
@@ -601,23 +613,29 @@ mod tests {
                 },
             ],
         )
-        .expect("edited");
+        .expect("the test's edits suit the document");
         assert!(written.contains("window = \"extras\""), "{written}");
-        assert!(MenusDocument::parse(&written).expect("TOML").read().is_ok());
+        assert!(
+            MenusDocument::parse(&written)
+                .expect("the test's TOML is well-formed")
+                .read()
+                .is_ok()
+        );
     }
 
     #[test]
     fn restoring_the_built_in_menus_leaves_no_menu_in_the_file() {
-        let written = edited(FILE, &[MenuEdit::RestoreBuiltIn {}]).expect("edited");
+        let written = edited(FILE, &[MenuEdit::RestoreBuiltIn {}])
+            .expect("the test's edits suit the document");
         assert_eq!(written, "");
     }
 
     #[test]
     fn the_listings_are_in_the_order_the_file_writes_them() {
         let listings = MenusDocument::parse(FILE)
-            .expect("TOML")
+            .expect("the test's TOML is well-formed")
             .listings()
-            .expect("read");
+            .expect("the document the test edited is well-formed");
         let names: Vec<&str> = listings
             .iter()
             .map(|listing| listing.menu.as_str())

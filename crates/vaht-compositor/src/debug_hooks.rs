@@ -109,7 +109,7 @@ mod tests {
         let mut hooks = DebugHooks::new(true);
         hooks
             .ask_for_stall(Duration::from_millis(300))
-            .expect("allowed");
+            .expect("the test's stall is within the limit");
         assert_eq!(hooks.take_stall(), Some(Duration::from_millis(300)));
         assert_eq!(hooks.take_stall(), None);
     }

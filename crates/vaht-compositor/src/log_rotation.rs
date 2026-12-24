@@ -141,7 +141,7 @@ mod tests {
             directory.path().join("settings.toml"),
             "style = \"x\"\n[logging]\nfile_size_megabytes = 3\nfiles = 2\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let set = LogRotation::configured(directory.path());
         assert_eq!((set.file_size_bytes(), set.file_count()), (3 << 20, 2));
     }
@@ -153,7 +153,7 @@ mod tests {
             directory.path().join("settings.toml"),
             "[logging]\nfiles = 0\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let limits = LogRotation::configured(directory.path());
         assert_eq!(limits.file_count(), 5);
     }

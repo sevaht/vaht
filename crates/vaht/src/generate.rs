@@ -164,14 +164,16 @@ mod tests {
 
     #[test]
     fn completions_offer_the_subcommands_of_each_program() {
-        let vaht = String::from_utf8(completions(Shell::Bash, Program::Vaht)).expect("text");
+        let vaht = String::from_utf8(completions(Shell::Bash, Program::Vaht))
+            .expect("the output is UTF-8 text");
         assert!(vaht.contains("doctor"), "{vaht}");
         // `vaht run` completes the names of actions.
         assert!(
             vaht.contains("screenshot") && vaht.contains("focus-or-exec"),
             "{vaht}"
         );
-        let audio = String::from_utf8(completions(Shell::Fish, Program::VahtAudio)).expect("text");
+        let audio = String::from_utf8(completions(Shell::Fish, Program::VahtAudio))
+            .expect("the output is UTF-8 text");
         assert!(audio.contains("for-profile"), "{audio}");
     }
 
@@ -180,7 +182,8 @@ mod tests {
     fn bash_completes(line: &str) -> Vec<String> {
         let script =
             std::env::temp_dir().join(format!("vaht-completion-{}.bash", std::process::id()));
-        std::fs::write(&script, completions(Shell::Bash, Program::Vaht)).expect("written");
+        std::fs::write(&script, completions(Shell::Bash, Program::Vaht))
+            .expect("a test's temporary directory takes files");
         let program = format!(
             r#"source '{}'
 read -ra COMP_WORDS <<<"$LINE"
@@ -202,7 +205,7 @@ printf '%s\n' "${{COMPREPLY[@]}}""#,
             .expect("bash runs");
         std::fs::remove_file(&script).expect("the script just written");
         String::from_utf8(output.stdout)
-            .expect("text")
+            .expect("the output is UTF-8 text")
             .lines()
             .map(str::to_owned)
             .collect()
@@ -233,7 +236,7 @@ printf '%s\n' "${{COMPREPLY[@]}}""#,
     #[test]
     fn every_program_and_subcommand_has_a_man_page() {
         let directory = std::env::temp_dir().join(format!("vaht-man-pages-{}", std::process::id()));
-        let pages = man_pages(&directory).expect("written");
+        let pages = man_pages(&directory).expect("a test's temporary directory takes files");
         let names: Vec<String> = pages
             .iter()
             .filter_map(|page| Some(page.file_name()?.to_str()?.to_owned()))

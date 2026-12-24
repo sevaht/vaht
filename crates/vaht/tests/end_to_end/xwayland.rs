@@ -165,8 +165,8 @@ fn an_x11_window_shows_framed_where_it_believes_it_is() {
     // Its content is where the X server says the window is, so an X
     // program's menus open where they should.
     let expected = (
-        i16::try_from(shown.left).expect("small"),
-        i16::try_from(shown.top).expect("small"),
+        i16::try_from(shown.left).expect("the test's numbers fit the type"),
+        i16::try_from(shown.top).expect("the test's numbers fit the type"),
     );
     assert_eq!(desktop.x11.wait_for_position(window, expected), expected);
     assert_eq!(
@@ -193,8 +193,8 @@ fn an_x11_menu_shows_over_the_windows() {
     let _window = desktop.open_window();
     let shown = desktop.wait_for_color(X_COLOR);
     let corner = (
-        i16::try_from(shown.left + 10).expect("small"),
-        i16::try_from(shown.top + 10).expect("small"),
+        i16::try_from(shown.left + 10).expect("the test's numbers fit the type"),
+        i16::try_from(shown.top + 10).expect("the test's numbers fit the type"),
     );
     let _menu = desktop.x11.open_menu((corner, (60, 40)), MENU_COLOR);
     let menu = desktop.wait_for_color(MENU_COLOR);
@@ -222,8 +222,8 @@ fn a_transparent_x11_menu_shows_what_is_under_it() {
     let _window = desktop.open_window();
     let shown = desktop.wait_for_color(X_COLOR);
     let corner = (
-        i16::try_from(shown.left + 10).expect("small"),
-        i16::try_from(shown.top + 10).expect("small"),
+        i16::try_from(shown.left + 10).expect("the test's numbers fit the type"),
+        i16::try_from(shown.top + 10).expect("the test's numbers fit the type"),
     );
     // Chromium's menus start out transparent: no black square.
     let _menu = desktop
@@ -409,7 +409,7 @@ fn an_x11_window_moving_itself_sees_the_pointer_where_it_is() {
     let window = desktop.open_window();
     let shown = desktop.wait_for_color(X_COLOR);
     let grip = (shown.left + 20, shown.top + 20);
-    let to_x = |value: u32| i16::try_from(value).expect("small");
+    let to_x = |value: u32| i16::try_from(value).expect("the test's numbers fit the type");
     desktop.wayland.move_pointer_to(grip.0, grip.1);
     desktop.wayland.press(BUTTON_LEFT);
     // Its own title bar dragged: the program asks vaht to move it.
@@ -443,7 +443,7 @@ fn an_x11_window_asking_twice_to_be_moved_is_still_moved() {
     let window = desktop.open_window();
     let shown = desktop.wait_for_color(X_COLOR);
     let grip = (shown.left + 20, shown.top + 20);
-    let to_x = |value: u32| i16::try_from(value).expect("small");
+    let to_x = |value: u32| i16::try_from(value).expect("the test's numbers fit the type");
     desktop.wayland.move_pointer_to(grip.0, grip.1);
     desktop.wayland.press(BUTTON_LEFT);
     // Steam asks twice for each drag of its title bar.

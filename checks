@@ -18,7 +18,7 @@ documentation_lints=(
 run_check() {
     local description=${1}
     shift
-    echo "Running ${1} ${2}... (${description})"
+    echo "Running ${*:1:2}... (${description})"
     "${@}"
     echo
 }
@@ -31,6 +31,16 @@ documentation_lint_arguments() {
     for lint in "${documentation_lints[@]}"; do
         printf '%s\n' "--${level}" "${lint}"
     done
+}
+
+# Fails, naming each place, if an expect message is a single word: it is to
+# say why the call cannot fail (R-E5), which one word cannot.
+check_expect_messages() {
+    if grep --recursive --line-number --extended-regexp --include='*.rs' \
+        '\.expect\("[A-Za-z]+"\)' crates; then
+        echo "Say why each call above cannot fail, not one word." >&2
+        return 1
+    fi
 }
 
 check_code() {
@@ -49,6 +59,7 @@ check_code() {
     run_check "executing doctests" cargo test --workspace --doc
     run_check "auditing dependencies" cargo deny check
     run_check "finding unused dependencies" cargo machete
+    run_check "checking expect messages" check_expect_messages
     run_check "linting shell scripts" shellcheck checks launch.sh packaging/install.sh
 }
 

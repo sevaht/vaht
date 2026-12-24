@@ -439,8 +439,12 @@ mod tests {
     #[test]
     fn network_order_pixels_become_an_icon() {
         let half_red = [128_u8, 255, 0, 0];
-        let icon = Icon::from_argb_bytes(2, 2, &half_red.repeat(4)).expect("whole");
-        let pixel = icon.pixels().pixel(0, 0).expect("inside");
+        let icon =
+            Icon::from_argb_bytes(2, 2, &half_red.repeat(4)).expect("the test gives every pixel");
+        let pixel = icon
+            .pixels()
+            .pixel(0, 0)
+            .expect("the point is within the picture");
         assert_eq!((pixel.alpha(), pixel.red()), (128, 128), "premultiplied");
         assert!(
             Icon::from_argb_bytes(2, 2, &half_red).is_none(),
@@ -452,8 +456,12 @@ mod tests {
     #[test]
     fn wayland_pixels_become_an_icon() {
         let half_blue = [128_u8, 0, 0, 128];
-        let icon = Icon::from_argb8888(2, 2, &half_blue.repeat(4)).expect("whole");
-        let pixel = icon.pixels().pixel(1, 1).expect("inside");
+        let icon =
+            Icon::from_argb8888(2, 2, &half_blue.repeat(4)).expect("the test gives every pixel");
+        let pixel = icon
+            .pixels()
+            .pixel(1, 1)
+            .expect("the point is within the picture");
         assert_eq!((pixel.blue(), pixel.alpha()), (128, 128));
         assert!(
             Icon::from_argb8888(2, 2, &half_blue).is_none(),
@@ -471,10 +479,13 @@ mod tests {
     #[test]
     fn an_icon_is_resized_once_for_each_size_it_is_drawn_at() {
         let icon = Icon::fitted(&red(64, 64), 64).expect("an icon");
-        let small = icon.pixels_at(18).expect("resized");
+        let small = icon.pixels_at(18).expect("the test's sizes are not empty");
         assert_eq!(small.width(), 18);
         assert!(
-            Arc::ptr_eq(&small, &icon.pixels_at(18).expect("kept")),
+            Arc::ptr_eq(
+                &small,
+                &icon.pixels_at(18).expect("the test's sizes are not empty")
+            ),
             "made once"
         );
         assert!(
@@ -505,7 +516,9 @@ mod tests {
     fn an_svg_holding_a_picture_draws_it() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let png = directory.path().join("inner.png");
-        red(8, 8).save_png(&png).expect("written");
+        red(8, 8)
+            .save_png(&png)
+            .expect("a test's temporary directory takes files");
         let svg = directory.path().join("app.svg");
         std::fs::write(
             &svg,
@@ -514,12 +527,15 @@ mod tests {
                  xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\">\
                  <image width=\"16\" height=\"16\" \
                  xlink:href=\"data:image/png;base64,{}\"/></svg>",
-                base64(&std::fs::read(&png).expect("read"))
+                base64(&std::fs::read(&png).expect("the file was written before it is read"))
             ),
         )
-        .expect("written");
-        let icon = Icon::load(&svg, 16).expect("loads");
-        let pixel = icon.pixels().pixel(8, 8).expect("inside");
+        .expect("a test's temporary directory takes files");
+        let icon = Icon::load(&svg, 16).expect("the test wrote a well-formed picture");
+        let pixel = icon
+            .pixels()
+            .pixel(8, 8)
+            .expect("the point is within the picture");
         assert_eq!((pixel.alpha(), pixel.red()), (255, 255), "the embedded red");
     }
 
@@ -527,19 +543,24 @@ mod tests {
     fn png_and_svg_files_load_at_the_size_asked() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let png = directory.path().join("app.png");
-        red(64, 64).save_png(&png).expect("written");
+        red(64, 64)
+            .save_png(&png)
+            .expect("a test's temporary directory takes files");
         let svg = directory.path().join("app.svg");
         std::fs::write(
             &svg,
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\">\
              <rect width=\"16\" height=\"16\" fill=\"#00f\"/></svg>",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         for path in [png, svg] {
-            let icon = Icon::load(&path, 18).expect("loads");
+            let icon = Icon::load(&path, 18).expect("the test wrote a well-formed picture");
             assert_eq!(icon.size(), 18);
             assert_eq!(
-                icon.pixels().pixel(9, 9).expect("inside").alpha(),
+                icon.pixels()
+                    .pixel(9, 9)
+                    .expect("the point is within the picture")
+                    .alpha(),
                 255,
                 "{}",
                 path.display()

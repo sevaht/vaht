@@ -420,7 +420,7 @@ mod tests {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent).expect("a directory");
             }
-            std::fs::write(path, text).expect("written");
+            std::fs::write(path, text).expect("a test's temporary directory takes files");
         }
         directory
     }
@@ -604,7 +604,7 @@ mod tests {
             styles.join("default.toml"),
             "[window.titlebar]\nheight = 33\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let loaded = load(&configuration);
         assert_eq!(loaded.problems, []);
         assert_eq!(

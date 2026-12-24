@@ -221,13 +221,13 @@ mod tests {
 
     #[test]
     fn a_popup_of_no_mode_or_a_label_of_no_key_is_refused() {
-        let no_mode: Bindings =
-            toml::from_str("[key_mode_popups.nothing]\ntitle = \"x\"\n").expect("parses");
+        let no_mode: Bindings = toml::from_str("[key_mode_popups.nothing]\ntitle = \"x\"\n")
+            .expect("the test's TOML is well-formed");
         assert!(no_mode.check_popups().is_err());
         let no_key: Bindings = toml::from_str(
             "[key_modes.m]\nA = \"exit\"\n[key_mode_popups.m]\nlabels = { B = \"b\" }\n",
         )
-        .expect("parses");
+        .expect("the test's TOML is well-formed");
         assert!(no_key.check_popups().is_err());
     }
 }

@@ -183,7 +183,7 @@ mod tests {
         let mut draft = model.draft("games").expect("a menu");
         draft.name = "play".to_owned();
         draft.title.clear();
-        let edits = draft.edits(&model).expect("edits");
+        let edits = draft.edits(&model).expect("the test's draft is complete");
         assert_eq!(
             edits[0],
             MenuEdit::Rename {
@@ -200,7 +200,7 @@ mod tests {
         let mut draft = model.draft("root").expect("a menu");
         assert!(draft.is_built_in());
         draft.name = "other".to_owned();
-        let edits = draft.edits(&model).expect("edits");
+        let edits = draft.edits(&model).expect("the test's draft is complete");
         assert!(matches!(edits.as_slice(), [MenuEdit::Set { menu, .. }] if menu == "root"));
     }
 

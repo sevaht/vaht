@@ -228,7 +228,7 @@ mod tests {
 
     /// Returns the color at `x`, `y` of `pixmap`.
     fn at(pixmap: &Pixmap, x: u32, y: u32) -> (u8, u8, u8) {
-        let pixel = pixmap.pixel(x, y).expect("inside");
+        let pixel = pixmap.pixel(x, y).expect("the point is within the picture");
         (pixel.red(), pixel.green(), pixel.blue())
     }
 
@@ -241,7 +241,7 @@ mod tests {
                 WallpaperFit::Fill,
                 Background::Solid(Color::BLACK),
             )
-            .expect("painted");
+            .expect("the test's wallpaper is painted");
         assert_eq!(at(&painted, 2, 20), (255, 0, 0));
         assert_eq!(at(&painted, 37, 20), (0, 0, 255));
         assert_eq!(at(&painted, 2, 1), (255, 0, 0), "no background shows");
@@ -255,7 +255,7 @@ mod tests {
                 WallpaperFit::Fit,
                 Background::Solid(Color::BLACK),
             )
-            .expect("painted");
+            .expect("the test's wallpaper is painted");
         assert_eq!(at(&painted, 20, 2), (0, 0, 0), "above the image");
         assert_eq!(at(&painted, 5, 20), (255, 0, 0));
     }
@@ -269,7 +269,7 @@ mod tests {
                 WallpaperFit::Center,
                 Background::Solid(Color::BLACK),
             )
-            .expect("painted");
+            .expect("the test's wallpaper is painted");
         assert_eq!(at(&centered, 0, 0), (0, 0, 0));
         assert_eq!(at(&centered, 2, 1), (255, 0, 0));
         assert_eq!(at(&centered, 5, 2), (0, 0, 255));
@@ -279,7 +279,7 @@ mod tests {
                 WallpaperFit::Tile,
                 Background::Solid(Color::BLACK),
             )
-            .expect("painted");
+            .expect("the test's wallpaper is painted");
         assert_eq!(at(&tiled, 4, 3), (255, 0, 0), "the second tile");
         assert_eq!(at(&tiled, 7, 3), (0, 0, 255));
     }
@@ -292,7 +292,7 @@ mod tests {
                 WallpaperFit::Stretch,
                 Background::Solid(Color::BLACK),
             )
-            .expect("painted");
+            .expect("the test's wallpaper is painted");
         assert_eq!(at(&painted, 1, 39), (255, 0, 0));
         assert_eq!(at(&painted, 9, 0), (0, 0, 255));
     }
@@ -305,7 +305,12 @@ mod tests {
             to: Color::rgb(0xff, 0xff, 0xff),
         };
         let pixels = Wallpaper::paint_background(background, Size::new(64, 2)).expect("a size");
-        let red = |x| pixels.pixel(x, 1).expect("inside").red();
+        let red = |x| {
+            pixels
+                .pixel(x, 1)
+                .expect("the point is within the picture")
+                .red()
+        };
         assert_eq!(red(0), 0);
         assert!(red(63) > 240, "{}", red(63));
     }

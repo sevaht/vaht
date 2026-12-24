@@ -670,7 +670,8 @@ mod tests {
             signal
                 .is_signaled
                 .store(true, std::sync::atomic::Ordering::SeqCst);
-            std::io::Write::write_all(&mut writer, b"x").expect("written");
+            std::io::Write::write_all(&mut writer, b"x")
+                .expect("a pipe's other end is open while the test writes");
         })
     }
 
@@ -718,7 +719,7 @@ mod tests {
 
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert!(events.is_empty(), "not before: {events:?}");
         assert!(!wait.is_done());
 
@@ -726,7 +727,7 @@ mod tests {
         for _ in 0..20 {
             event_loop
                 .dispatch(TIMER_WAIT, &mut events)
-                .expect("dispatch");
+                .expect("the test's event sources do not fail");
             if wait.is_done() {
                 break;
             }
@@ -735,7 +736,7 @@ mod tests {
         assert!(wait.is_done());
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, ["reached"], "once");
     }
 
@@ -755,7 +756,7 @@ mod tests {
         let mut events = Events::new();
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, ["reached"]);
         assert!(wait.is_done());
     }
@@ -781,7 +782,7 @@ mod tests {
         let mut events = Events::new();
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, Events::new());
     }
 
@@ -805,7 +806,7 @@ mod tests {
         ping.ping();
         event_loop
             .dispatch(Duration::ZERO, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, ["pinged"]);
         assert_eq!(ledger.count(ResourceKind::EventSource).live, 1);
 
@@ -813,7 +814,7 @@ mod tests {
         ping.ping();
         event_loop
             .dispatch(Duration::ZERO, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, ["pinged"], "a dropped source no longer fires");
         assert_eq!(ledger.count(ResourceKind::EventSource).live, 0);
     }
@@ -841,13 +842,15 @@ mod tests {
         let mut events = Events::new();
         event_loop
             .dispatch(Duration::ZERO, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert!(!source.has_ended());
 
-        writer.write_all(b"x").expect("written");
+        writer
+            .write_all(b"x")
+            .expect("a pipe's other end is open while the test writes");
         event_loop
             .dispatch(Duration::ZERO, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, ["hung up"]);
         assert!(source.has_ended());
         drop(source);
@@ -872,10 +875,10 @@ mod tests {
         assert!(!timer.has_fired());
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, ["fired"]);
         assert!(timer.has_fired());
         drop(timer);
@@ -910,7 +913,7 @@ mod tests {
         for _ in 0..3 {
             event_loop
                 .dispatch(TIMER_WAIT, &mut events)
-                .expect("dispatch");
+                .expect("the test's event sources do not fail");
         }
         // Whichever event the loop handles first, a timer dropped before
         // its own was handled does not run.
@@ -938,7 +941,7 @@ mod tests {
         let mut events = Events::new();
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events, Events::new(), "a canceled timer never fires");
     }
 
@@ -959,7 +962,7 @@ mod tests {
         for _ in 0..3 {
             event_loop
                 .dispatch(Duration::ZERO, &mut events)
-                .expect("dispatch");
+                .expect("the test's event sources do not fail");
         }
         assert_eq!(events, ["first", "second"]);
         drop(source);
@@ -985,14 +988,14 @@ mod tests {
         while events.len() < 3 {
             event_loop
                 .dispatch(TIMER_WAIT, &mut events)
-                .expect("dispatch");
+                .expect("the test's event sources do not fail");
         }
         drop(timer);
         assert_eq!(ledger.count(ResourceKind::EventSource).live, 0);
         let fired = events.len();
         event_loop
             .dispatch(TIMER_WAIT, &mut events)
-            .expect("dispatch");
+            .expect("the test's event sources do not fail");
         assert_eq!(events.len(), fired, "a dropped timer stops firing");
     }
 }

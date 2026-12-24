@@ -110,12 +110,14 @@ mod tests {
         let configuration = tempfile::tempdir().expect("a temporary directory");
         let directory = configuration.path().join("styles");
         std::fs::create_dir(&directory).expect("a directory");
-        std::fs::write(directory.join("flat.toml"), "").expect("written");
-        std::fs::write(directory.join("notes.txt"), "").expect("written");
+        std::fs::write(directory.join("flat.toml"), "")
+            .expect("a test's temporary directory takes files");
+        std::fs::write(directory.join("notes.txt"), "")
+            .expect("a test's temporary directory takes files");
         assert_eq!(
             Library::STYLES
                 .find(configuration.path(), "flat")
-                .expect("found"),
+                .expect("the test's setup lists it"),
             directory.join("flat.toml")
         );
         // What is installed on this machine may be listed too.
@@ -149,7 +151,8 @@ mod tests {
         let styles = configuration.path().join("styles");
         std::fs::create_dir(&styles).expect("a directory");
         for name in ["zebra", "apple", "default"] {
-            std::fs::write(styles.join(format!("{name}.toml")), "").expect("written");
+            std::fs::write(styles.join(format!("{name}.toml")), "")
+                .expect("a test's temporary directory takes files");
         }
         let names = Library::STYLES.available(configuration.path());
         // Whatever is installed on this machine is listed too.

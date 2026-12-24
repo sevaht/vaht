@@ -251,12 +251,16 @@ mod tests {
         let bus = PrivateBus::start();
         let (changes, received) = mpsc::unbounded();
         zbus::block_on(async {
-            let connection = bus.bus().connect().await.expect("connects");
+            let connection = bus
+                .bus()
+                .connect()
+                .await
+                .expect("the test's private bus is running");
             let names = DBusProxy::new(&connection).await.expect("the bus");
             let mut owners = names
                 .receive_name_owner_changed_with_args(&[(0, NAME)])
                 .await
-                .expect("subscribed");
+                .expect("the test's private bus is running");
             let served = bus.bus();
             let serving =
                 thread::spawn(move || zbus::block_on(serve(served, ColorScheme::Dark, received)));
@@ -275,12 +279,12 @@ mod tests {
             let all: All = portal
                 .call("ReadAll", &(vec!["org.freedesktop.*"],))
                 .await
-                .expect("all");
+                .expect("the portal serves ReadAll");
             assert!(all[NAMESPACE].contains_key(KEY), "{all:?}");
             let others: All = portal
                 .call("ReadAll", &(vec!["org.gnome.*"],))
                 .await
-                .expect("all");
+                .expect("the portal serves ReadAll");
             assert!(others.is_empty(), "{others:?}");
             let unknown: zbus::Result<OwnedVariant> =
                 portal.call("Read", &(NAMESPACE, "contrast")).await;
@@ -289,16 +293,24 @@ mod tests {
             let mut signals = portal
                 .receive_signal("SettingChanged")
                 .await
-                .expect("subscribed");
-            changes.unbounded_send(ColorScheme::Light).expect("serving");
-            let signal = signals.next().await.expect("told");
+                .expect("the test's private bus is running");
+            changes
+                .unbounded_send(ColorScheme::Light)
+                .expect("the portal is serving while the test runs");
+            let signal = signals
+                .next()
+                .await
+                .expect("a change of preference is signaled");
             let (namespace, key, value): (String, String, OwnedVariant) =
                 signal.body().deserialize().expect("its arguments");
             assert_eq!((namespace.as_str(), key.as_str()), (NAMESPACE, KEY));
             assert_eq!(u32::try_from(value).expect("a number"), 2);
             assert_eq!(read().await, 2);
             drop(changes);
-            serving.join().expect("no panic").expect("served");
+            serving
+                .join()
+                .expect("no panic")
+                .expect("the portal serves until the test ends");
         });
     }
 }

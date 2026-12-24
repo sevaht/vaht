@@ -164,7 +164,7 @@ mod tests {
             .iter()
             .flat_map(|value| value.to_ne_bytes())
             .collect();
-        let ramps = GammaRamps::read(bytes.as_slice(), 2).expect("enough");
+        let ramps = GammaRamps::read(bytes.as_slice(), 2).expect("the test gives every ramp");
         assert_eq!(ramps.red, [1, 2]);
         assert_eq!(ramps.green, [3, 4]);
         assert_eq!(ramps.blue, [5, 6]);

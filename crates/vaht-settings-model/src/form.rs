@@ -1313,7 +1313,7 @@ mod tests {
                 "none":  { "type": "boolean" }
             } }"#,
         )
-        .expect("JSON");
+        .expect("the test's JSON has the type's shape");
         let form = Form::from_schema(&schema).expect("a form");
         let listed: Vec<(String, Option<String>)> = form
             .settings()

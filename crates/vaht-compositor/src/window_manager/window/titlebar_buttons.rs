@@ -244,7 +244,8 @@ mod tests {
 
     #[test]
     fn a_settings_table_leaves_out_the_side_it_does_not_set() {
-        let buttons: TitlebarButtons = toml::from_str("left = [\"stick\"]").expect("valid");
+        let buttons: TitlebarButtons =
+            toml::from_str("left = [\"stick\"]").expect("the test's TOML is well-formed");
         assert_eq!(buttons.left, [Stick]);
         assert_eq!(buttons.right, TitlebarButtons::default().right);
     }

@@ -134,7 +134,8 @@ fn programs_vaht_starts_are_told_where_its_socket_is() {
 #[test]
 fn the_running_vaht_tells_what_it_knows_of_itself() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
-    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut client =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let Reply::Diagnostics {
         version,
         backend,
@@ -174,8 +175,8 @@ fn a_screenshot_of_the_output_is_saved_as_a_png_of_its_size() {
     assert_eq!(
         (shot.width(), shot.height()),
         (
-            u32::try_from(mode.width).expect("positive"),
-            u32::try_from(mode.height).expect("positive")
+            u32::try_from(mode.width).expect("the test's numbers fit the type"),
+            u32::try_from(mode.height).expect("the test's numbers fit the type")
         )
     );
     vaht.stop().assert_nothing_left_behind();
@@ -206,7 +207,8 @@ fn a_connection_is_open_while_any_copy_of_its_socket_is() {
     // sockets until it begins; here a program holds one on purpose, every
     // time, so the connection outlives the test dropping its own.
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
-    let socket = UnixStream::connect(vaht.ipc_socket()).expect("connects");
+    let socket =
+        UnixStream::connect(vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let copy = socket.try_clone().expect("the socket is copied");
     let mut holder = Command::new("sleep")
         .arg("60")
@@ -334,7 +336,10 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
         .spawn()
         .expect("vaht runs");
     let (lines, received) = std::sync::mpsc::channel();
-    let stdout = follower.stdout.take().expect("piped");
+    let stdout = follower
+        .stdout
+        .take()
+        .expect("the child's output was piped");
     std::thread::spawn(move || {
         for line in std::io::BufReader::new(stdout)
             .lines()
@@ -388,7 +393,9 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
         }
     };
     assert_eq!(opened[0].app_id, "vaht.test");
-    follower.kill().expect("stopped");
+    follower
+        .kill()
+        .expect("the child runs until the test stops it");
     // Reaps it; how a killed process exited says nothing here.
     let _ = follower.wait();
 }
@@ -715,20 +722,23 @@ fn what_msg_config_get_prints_is_a_line_per_setting() {
     );
 }
 
-/// Waits until vaht lists `count` windows.
+/// Waits until vaht lists `count` windows, as a subscriber hears of them.
 fn wait_for_windows(vaht: &HeadlessVaht, count: usize) -> Vec<WindowDescription> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut events =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
+    events
+        .set_read_timeout(Some(std::time::Duration::from_secs(20)))
+        .expect("a Unix socket takes a read timeout");
+    events
+        .subscribe(vec![EventKind::Windows])
+        .expect("a started test vaht takes subscriptions");
     loop {
-        let listed = windows(vaht);
-        if listed.len() == count {
-            return listed;
+        // The list comes at once, then whenever it changes.
+        match events.next_event() {
+            Ok(Event::Windows { windows }) if windows.len() == count => return windows,
+            Ok(_) => {}
+            Err(error) => panic!("vaht never listed {count} windows: {error}"),
         }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "vaht never listed {count} windows: {listed:?}"
-        );
-        // The IPC client has no event for a window opening: it is asked again.
-        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 
@@ -798,7 +808,7 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
     let (_, soft, _) = show(&["default", "--option", "focused_shading=soft"]);
     assert_ne!(soft.accent, graphite.accent);
     let readable = message(&vaht, &["style", "show"]);
-    let text = String::from_utf8(readable.stdout).expect("text");
+    let text = String::from_utf8(readable.stdout).expect("the output is UTF-8 text");
     assert!(
         text.contains("\nelements.menu.frame.corner_radius = 8\n"),
         "{text}"
@@ -815,10 +825,11 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
 #[test]
 fn a_window_is_told_the_styles_colors_unless_the_settings_say_otherwise() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
-    let mut events = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut events =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     events
         .subscribe(vec![EventKind::DialogAppearance])
-        .expect("subscribed");
+        .expect("a started test vaht takes subscriptions");
     let mut told = || loop {
         if let Event::DialogAppearance { appearance } = events.next_event().expect("an event") {
             return appearance;
@@ -859,10 +870,11 @@ fn a_window_may_be_colored_by_a_palette_whatever_the_style_shown() {
             ),
         ],
     );
-    let mut events = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut events =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     events
         .subscribe(vec![EventKind::DialogAppearance])
-        .expect("subscribed");
+        .expect("a started test vaht takes subscriptions");
     let mut told = || loop {
         if let Event::DialogAppearance { appearance } = events.next_event().expect("an event") {
             return appearance;

@@ -830,8 +830,8 @@ mod tests {
 
     #[test]
     fn messages_read_as_the_protocol_writes_them() {
-        let request: Request =
-            serde_json::from_str(r#"{"request":"run","command":"workspace 2"}"#).expect("valid");
+        let request: Request = serde_json::from_str(r#"{"request":"run","command":"workspace 2"}"#)
+            .expect("the test's JSON has the type's shape");
         assert_eq!(
             request,
             Request::Run {
@@ -839,7 +839,8 @@ mod tests {
                 window: None
             }
         );
-        let reply = serde_json::to_string(&Reply::Done {}).expect("serializable");
+        let reply =
+            serde_json::to_string(&Reply::Done {}).expect("plain data always converts to JSON");
         assert_eq!(reply, r#"{"reply":"done"}"#);
     }
 

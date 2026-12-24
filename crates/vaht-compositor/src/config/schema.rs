@@ -310,12 +310,18 @@ mod tests {
     #[test]
     fn a_setting_is_described_with_its_documentation_and_default() {
         let schema = settings_schema();
-        let model = setting_schema(&schema, &["focus", "model"]).expect("described");
+        let model = setting_schema(&schema, &["focus", "model"])
+            .expect("the schema describes every setting");
         assert!(
             model.get("enum").or_else(|| model.get("oneOf")).is_some(),
             "{model}"
         );
-        let focus = resolved(&schema, schema.pointer("/properties/focus").expect("focus"));
+        let focus = resolved(
+            &schema,
+            schema
+                .pointer("/properties/focus")
+                .expect("the schema describes every setting"),
+        );
         let model_entry = focus.pointer("/properties/model").expect("the property");
         assert!(
             model_entry.get("description").is_some()

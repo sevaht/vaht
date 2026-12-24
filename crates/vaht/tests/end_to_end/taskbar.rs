@@ -401,7 +401,9 @@ fn without_a_taskbar_windows_maximize_over_the_whole_output() {
         vaht_test_support::keys::UP,
     ]);
     let maximized = client.screenshot();
-    let content = maximized.bounds_of(WINDOW_COLOR).expect("shown");
+    let content = maximized
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     assert_eq!(
         content.bottom,
         maximized.height() - 1,
@@ -767,7 +769,9 @@ fn a_workspaces_own_interface_settings_move_the_taskbar_while_it_shows() {
     ]);
     let screenshot = client.screenshot();
     assert_eq!(taskbar_edges(&screenshot), (true, false), "workspace 2's");
-    let maximized = screenshot.bounds_of(WINDOW_COLOR).expect("shown");
+    let maximized = screenshot
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     assert!(
         maximized.top >= HEIGHT,
         "kept off the taskbar at the top: {maximized:?}"
@@ -1049,7 +1053,7 @@ fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
         value,
     };
     let reply = vaht_ipc::Client::connect(&vaht.ipc_socket())
-        .expect("connects")
+        .expect("a started test vaht takes IPC connections")
         .request(&vaht_ipc::Request::ConfigEdit {
             file: vaht_ipc::ConfigFile::Settings,
             edits: vec![
@@ -1063,7 +1067,7 @@ fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
                 ),
             ],
         })
-        .expect("answered");
+        .expect("a started test vaht answers requests");
     assert_eq!(reply, vaht_ipc::Reply::Done {});
     let closed = client.screenshot();
     assert_eq!(closed.rgb(5, row), BUTTON_FACE, "the button is at the left");

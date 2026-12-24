@@ -238,7 +238,7 @@ mod tests {
         let model = editor
             .form()
             .setting(&path("focus.model"))
-            .expect("there")
+            .expect("the form has every setting")
             .clone();
         assert_eq!(
             editor.set(&model, json!("click")),

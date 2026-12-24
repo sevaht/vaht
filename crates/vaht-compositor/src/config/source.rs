@@ -320,7 +320,8 @@ mod tests {
     fn settings_are_written_into_their_tables_keeping_the_rest() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let path = directory.path().join("settings.toml");
-        std::fs::write(&path, "# Mine.\n[focus]\nmodel = \"click\" # how\n").expect("written");
+        std::fs::write(&path, "# Mine.\n[focus]\nmodel = \"click\" # how\n")
+            .expect("a test's temporary directory takes files");
         let source = ConfigSource::new(directory.path().to_path_buf());
         let key = |text: &str| text.split('.').map(str::to_owned).collect::<Vec<_>>();
         let (style, model, delay, speed) = (
@@ -341,8 +342,9 @@ mod tests {
                 (&delay, Some("250")),
                 (&speed, Some("0.5")),
             ])
-            .expect("written");
-        let written = std::fs::read_to_string(&path).expect("read");
+            .expect("a test's temporary directory takes files");
+        let written =
+            std::fs::read_to_string(&path).expect("the file was written before it is read");
         assert_eq!(
             written,
             "# Mine.\nstyle = \"mine\"\n\n[focus]\nmodel = \"sloppy\" # how\n\n[taskbar]\n\
@@ -359,16 +361,16 @@ mod tests {
             "# Mine.\n[focus]\nmodel = \"click\" # how\nauto_raise = true # why\n\n[blur]\n\
              passes = 5\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let source = ConfigSource::new(directory.path().to_path_buf());
         let key = |text: &str| text.split('.').map(str::to_owned).collect::<Vec<_>>();
         let (model, passes, missing) =
             (key("focus.model"), key("blur.passes"), key("taskbar.rows"));
         source
             .write_settings(&[(&model, None), (&passes, None), (&missing, None)])
-            .expect("written");
+            .expect("a test's temporary directory takes files");
         assert_eq!(
-            std::fs::read_to_string(&path).expect("read"),
+            std::fs::read_to_string(&path).expect("the file was written before it is read"),
             "# Mine.\n[focus]\nauto_raise = true # why\n\n[blur]\n",
             "the keys are gone; the comment of the one kept, and the file's own, stay"
         );
@@ -411,10 +413,10 @@ mod tests {
         // No file yet: one is made.
         source
             .edit_profiles(put(profile("desk", "DP-2")))
-            .expect("written");
+            .expect("a test's temporary directory takes files");
         assert!(
             std::fs::read_to_string(&path)
-                .expect("made")
+                .expect("the file was written before it is read")
                 .contains("name = \"desk\"")
         );
 
@@ -424,14 +426,14 @@ mod tests {
              # The first.\n[[profile]]\nname = \"one\"\noutputs = []\n\n\
              # The second.\n[[profile]]\nname = \"two\"\noutputs = []\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         source
             .edit_profiles(put(profile("one", "HDMI-A-1")))
-            .expect("replaced");
+            .expect("a test's temporary directory takes files");
         source
             .edit_profiles(put(profile("three", "DP-1")))
-            .expect("added");
-        let text = std::fs::read_to_string(&path).expect("read");
+            .expect("a test's temporary directory takes files");
+        let text = std::fs::read_to_string(&path).expect("the file was written before it is read");
         assert!(
             text.contains("# Mine.") && text.contains("# the right one"),
             "{text}"
@@ -456,11 +458,11 @@ mod tests {
             "[[profile]]\nname = \"desk\"\naudio = [\"alsa_output.*\"]\ncycle = false\n\
              outputs = []\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         source
             .edit_profiles(put(profile("desk", "DP-2")))
-            .expect("replaced");
-        let kept = std::fs::read_to_string(&path).expect("read");
+            .expect("a test's temporary directory takes files");
+        let kept = std::fs::read_to_string(&path).expect("the file was written before it is read");
         assert!(
             kept.contains("audio = [\"alsa_output.*\"]")
                 && kept.contains("cycle = false")
@@ -468,8 +470,11 @@ mod tests {
             "{kept}"
         );
         // A file that is not TOML is left as it is, and the error says where.
-        std::fs::write(&path, "[[profile\n").expect("written");
+        std::fs::write(&path, "[[profile\n").expect("a test's temporary directory takes files");
         assert!(source.edit_profiles(put(profile("x", "y"))).is_err());
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), "[[profile\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("the file was written before it is read"),
+            "[[profile\n"
+        );
     }
 }

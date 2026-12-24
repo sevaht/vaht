@@ -233,9 +233,11 @@ command -v dunst &>/dev/null && dunst &>dunst.log &
 
     #[test]
     fn feh_and_fbsetbg_are_read_too() {
-        let feh = StartupWallpaper::find("feh --bg-tile '$HOME/tile.png' &\n").expect("found");
+        let feh = StartupWallpaper::find("feh --bg-tile '$HOME/tile.png' &\n")
+            .expect("the test's line sets a wallpaper");
         assert_eq!((feh.image.as_str(), feh.fit), ("~/tile.png", "tile"));
-        let fbsetbg = StartupWallpaper::find("fbsetbg -a /usr/share/sky.png\n").expect("found");
+        let fbsetbg = StartupWallpaper::find("fbsetbg -a /usr/share/sky.png\n")
+            .expect("the test's line sets a wallpaper");
         assert_eq!(
             (fbsetbg.image.as_str(), fbsetbg.fit),
             ("/usr/share/sky.png", "fit")

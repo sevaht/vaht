@@ -849,7 +849,8 @@ mod tests {
         #[case] text: &str,
         #[case] expected: XResources,
     ) {
-        let parsed: Settings = toml::from_str(&format!("[xwayland]\n{text}")).expect("valid");
+        let parsed: Settings =
+            toml::from_str(&format!("[xwayland]\n{text}")).expect("the test's TOML is well-formed");
         assert_eq!(parsed.xwayland.resources, expected);
     }
 

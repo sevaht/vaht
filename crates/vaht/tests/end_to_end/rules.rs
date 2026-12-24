@@ -25,7 +25,8 @@ fn start(rules: &str) -> (HeadlessVaht, TestClient) {
 fn a_rule_made_over_the_socket_applies_and_is_written_when_saved() {
     let (vaht, mut client) = start("# Mine.\n");
     let path = vaht.config_directory().join("rules.toml");
-    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ipc =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let mut ask = |request: Request| ipc.request(&request).expect("a reply");
     let insert = |rule: serde_json::Value| Request::RulesEdit {
         edits: vec![RuleEdit::Insert { at: None, rule }],
@@ -49,10 +50,13 @@ fn a_rule_made_over_the_socket_applies_and_is_written_when_saved() {
         panic!("not the windows");
     };
     assert_eq!(windows[0].workspace, Some(2));
-    assert_eq!(std::fs::read_to_string(&path).expect("read"), "# Mine.\n");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file was written before it is read"),
+        "# Mine.\n"
+    );
     assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
     assert_eq!(
-        std::fs::read_to_string(&path).expect("read"),
+        std::fs::read_to_string(&path).expect("the file was written before it is read"),
         "# Mine.\n\n[[rule]]\nmatch = { app_id = \"vaht.test\" }\nworkspace = 2\n"
     );
 }
@@ -63,7 +67,9 @@ fn a_position_rule_centers_the_frame() {
         start("[[rule]]\nmatch = { app_id = \"vaht.test\" }\nposition = { anchor = \"center\" }\n");
     client.open_windows(1);
     let screenshot = client.screenshot();
-    let content = screenshot.bounds_of(WINDOW_COLOR).expect("shown");
+    let content = screenshot
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     let frame_width = WINDOW_SIZE.0 + 2 * BUILT_IN_METRICS.border_width;
     let frame_height =
         WINDOW_SIZE.1 + BUILT_IN_METRICS.above_content() + BUILT_IN_METRICS.below_content();
@@ -89,7 +95,10 @@ fn a_size_rule_sizes_the_frame() {
          size = [{frame_width}, {frame_height}]\n"
     ));
     client.open_windows(1);
-    let content = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");
+    let content = client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     assert_eq!(
         (
             content.right - content.left + 1,
@@ -174,7 +183,7 @@ fn pick_window(
     let (reply, replies) = std::sync::mpsc::channel();
     let asking = std::thread::spawn(move || {
         let picked = Client::connect(&socket)
-            .expect("connects")
+            .expect("a started test vaht takes IPC connections")
             .request(&Request::PickWindow {})
             .expect("a reply");
         reply.send(picked).expect("the test still waits");
@@ -202,7 +211,7 @@ fn a_window_is_picked_by_a_click_that_does_not_reach_it() {
         panic!("no window was picked");
     };
     assert_eq!(window.app_id, "vaht.test");
-    asking.join().expect("picked");
+    asking.join().expect("the asking thread does not panic");
     let Reply::Windows { windows } = request(&vaht, &Request::Windows {}) else {
         panic!("not the windows");
     };
@@ -235,7 +244,7 @@ fn picking_a_window_ends_with_none_on_escape_or_a_click_on_no_window() {
         replies.recv_timeout(Duration::from_secs(10)),
         Ok(Reply::PickedWindow { window: None })
     );
-    asking.join().expect("answered");
+    asking.join().expect("the asking thread does not panic");
     let (asking, replies) = pick_window(&vaht);
     vaht.wait_for_logged("picking a window by a click", 2);
     let screen = client.screenshot();
@@ -244,7 +253,7 @@ fn picking_a_window_ends_with_none_on_escape_or_a_click_on_no_window() {
         replies.recv_timeout(Duration::from_secs(10)),
         Ok(Reply::PickedWindow { window: None })
     );
-    asking.join().expect("answered");
+    asking.join().expect("the asking thread does not panic");
 }
 
 #[test]

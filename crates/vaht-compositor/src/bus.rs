@@ -81,7 +81,7 @@ impl PrivateBus {
             .spawn()
             .expect("dbus-daemon is installed");
         let mut address = String::new();
-        std::io::BufReader::new(daemon.stdout.take().expect("piped"))
+        std::io::BufReader::new(daemon.stdout.take().expect("the child's output was piped"))
             .read_line(&mut address)
             .expect("dbus-daemon prints its address");
         Self {

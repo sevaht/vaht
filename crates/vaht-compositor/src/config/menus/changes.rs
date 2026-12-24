@@ -43,9 +43,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let changes = MenuChanges::default()
             .with(directory.path(), &add())
-            .expect("made");
+            .expect("the test's change suits the file");
         assert!(changes.read(directory.path()).is_ok());
-        std::fs::write(directory.path().join("menus.toml"), "# Other.\n").expect("written");
+        std::fs::write(directory.path().join("menus.toml"), "# Other.\n")
+            .expect("a test's temporary directory takes files");
         let error = changes.read(directory.path()).expect_err("stale");
         assert!(error.contains("changed on disk"), "{error}");
     }
@@ -76,8 +77,10 @@ mod tests {
         ];
         let changes = MenuChanges::default()
             .with(directory.path(), &opens)
-            .expect("made");
-        let menus = changes.read(directory.path()).expect("read");
+            .expect("the test's change suits the file");
+        let menus = changes
+            .read(directory.path())
+            .expect("the files the test wrote are well-formed");
         assert_eq!(menus.opened_by(MenuAction::Root), "games");
         let remove = [MenuEdit::Remove {
             menu: "games".to_owned(),
@@ -96,7 +99,9 @@ mod tests {
             )
             .and_then(|changes| changes.with(directory.path(), &remove))
             .expect("opens its own again, and then can go");
-        let menus = back.read(directory.path()).expect("read");
+        let menus = back
+            .read(directory.path())
+            .expect("the files the test wrote are well-formed");
         assert_eq!(menus.opened_by(MenuAction::Root), "root");
     }
 
@@ -119,7 +124,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let added = MenuChanges::default()
             .with(directory.path(), &add())
-            .expect("made");
+            .expect("the test's change suits the file");
         let back = added
             .with(
                 directory.path(),
@@ -127,7 +132,7 @@ mod tests {
                     menu: "games".to_owned(),
                 }],
             )
-            .expect("made");
+            .expect("the test's change suits the file");
         assert!(back.without_changes_back(directory.path()).is_empty());
     }
 
@@ -141,8 +146,10 @@ mod tests {
         }];
         let changes = MenuChanges::default()
             .with(directory.path(), &edit)
-            .expect("made");
-        let menus = changes.read(directory.path()).expect("read");
+            .expect("the test's change suits the file");
+        let menus = changes
+            .read(directory.path())
+            .expect("the files the test wrote are well-formed");
         assert_eq!(menus.get("window").expect("a menu").items.len(), 1);
         assert!(menus.get("root").is_some(), "the others stay");
     }

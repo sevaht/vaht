@@ -120,7 +120,9 @@ mod tests {
     #[test]
     fn the_schema_defines_every_message_and_kind() {
         let schema = schema();
-        let definitions = schema["$defs"].as_object().expect("definitions");
+        let definitions = schema["$defs"]
+            .as_object()
+            .expect("the schema has definitions");
         for name in [
             "Request",
             "Reply",

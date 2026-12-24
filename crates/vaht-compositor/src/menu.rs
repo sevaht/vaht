@@ -1100,7 +1100,8 @@ mod tests {
             "no room on the right: it opens on the left: {submenu:?} of {outer:?}"
         );
         let parent_row = stack.menus[0].geometry.panel.loc.y
-            + i32::try_from(stack.menus[0].panel.content().row_top(2)).expect("small");
+            + i32::try_from(stack.menus[0].panel.content().row_top(2))
+                .expect("the test's numbers fit the type");
         assert_eq!(
             stack.menus[1].geometry.panel.loc.y, parent_row,
             "its first item beside its item"

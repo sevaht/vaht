@@ -1115,12 +1115,13 @@ mod tests {
     #[test]
     fn an_image_texture_is_an_image_read_from_beside_the_style() {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        std::fs::write(directory.path().join("dot.xpm"), DOT).expect("written");
+        std::fs::write(directory.path().join("dot.xpm"), DOT)
+            .expect("a test's temporary directory takes files");
         let layers = StyleLayers::from_toml_in(
             "[window.titlebar]\ntexture = { image = \"dot.xpm\" }\n",
             Some(directory.path()),
         )
-        .expect("valid");
+        .expect("the test's style is well-formed");
         let texture = layers
             .by_element
             .get(&StyleElement::Titlebar)
@@ -1137,7 +1138,7 @@ mod tests {
             "[window.titlebar]\ntexture = { image = \"dot.xpm\", fit = \"tile\" }\n",
             Some(directory.path()),
         )
-        .expect("valid");
+        .expect("the test's style is well-formed");
         assert!(matches!(
             tiled.by_element[&StyleElement::Titlebar]
                 .texture
@@ -1178,7 +1179,7 @@ mod tests {
 
     /// The resolved style of `text` for the titlebar's button, focused.
     fn button(text: &str) -> crate::style::ElementStyle {
-        let layers = StyleLayers::from_toml(text).expect("valid");
+        let layers = StyleLayers::from_toml(text).expect("the test's style is well-formed");
         crate::Style::resolve(&layers)
             .element_style(StyleElement::Button, WidgetState::Focused)
             .clone()
@@ -1226,7 +1227,7 @@ border = "$edge"
                 library: &NoLibrary,
             },
         )
-        .expect("valid")
+        .expect("the test's input is well-formed")
     }
 
     fn button_of(layers: &StyleLayers) -> crate::style::ElementStyle {
@@ -1307,7 +1308,8 @@ border = "$edge"
 
     #[test]
     fn a_style_without_options_reads_as_before() {
-        let layers = StyleLayers::from_toml("[window.button]\npadding = 3\n").expect("valid");
+        let layers = StyleLayers::from_toml("[window.button]\npadding = 3\n")
+            .expect("the test's style is well-formed");
         assert_eq!(layers.options, options::StyleOptions::default());
         assert_eq!(layers.problems, Vec::<String>::new());
     }
@@ -1371,7 +1373,7 @@ border = "$edge"
             "[default]\nfont = { family = \"sans\", size = 12 }\n\
              [window.border]\ncorner_radius = \"0.5em\"\n",
         )
-        .expect("valid");
+        .expect("the test's style is well-formed");
         let frame = crate::Style::resolve(&layers)
             .element_style(StyleElement::Border, WidgetState::Focused)
             .clone();
@@ -1418,7 +1420,7 @@ border = "$edge"
              height = \"1lh + 2 + 6\"\npadding = [3, 3, 3, 3]\n\
              [window.titlebar.hovered]\nheight = \"1lh + 4\"\n",
         )
-        .expect("valid");
+        .expect("the test's style is well-formed");
         let style = crate::Style::resolve(&layers);
         let titlebar = style.element_style(StyleElement::Titlebar, WidgetState::Focused);
         assert_eq!(titlebar.height, Some(line + 8));

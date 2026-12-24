@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_buffer_that_fits_its_pool_exactly_is_accepted() {
-        let layout = RowLayout::of(DATA, 10, 4, EXACT_POOL).expect("fits");
+        let layout = RowLayout::of(DATA, 10, 4, EXACT_POOL).expect("the test's rows fit the pool");
         assert_eq!((layout.offset, layout.stride), (16, 48));
     }
 

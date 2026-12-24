@@ -1135,7 +1135,8 @@ mod tests {
             vec![output("TWO", 1280, 720), output("THREE", 800, 600)],
         );
         let mut backend = FakeBackend::default();
-        let settings: OutputSettings = toml::from_str(settings).expect("valid");
+        let settings: OutputSettings =
+            toml::from_str(settings).expect("the test's TOML is well-formed");
         outputs.configure(&settings, &mut backend);
         (outputs, backend)
     }
@@ -1146,7 +1147,8 @@ mod tests {
             output("eDP-1", 1920, 1080),
             vec![output("HDMI-A-1", 1920, 1080)],
         );
-        let settings: OutputSettings = toml::from_str(settings).expect("valid");
+        let settings: OutputSettings =
+            toml::from_str(settings).expect("the test's TOML is well-formed");
         let mut backend = FakeBackend::default();
         outputs.configure(&settings, &mut backend);
         (outputs, settings, backend)
@@ -1195,7 +1197,10 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
 "#,
         );
         assert_eq!(outputs.profile(), Some("both"));
-        let panel = outputs.named("eDP-1").map(Outputs::geometry).expect("on");
+        let panel = outputs
+            .named("eDP-1")
+            .map(Outputs::geometry)
+            .expect("the test's outputs include it");
         let changes = outputs.set_lid_closed(true, &settings, &mut backend);
         assert_eq!(outputs.profile(), Some("both"), "no profile is chosen");
         assert_eq!(changes.applied_profile, None);
@@ -1203,7 +1208,10 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
         outputs.set_lid_closed(false, &settings, &mut backend);
         assert_eq!(outputs.profile(), Some("both"));
         assert_eq!(backend.off, Vec::<String>::new());
-        let back = outputs.named("eDP-1").map(Outputs::geometry).expect("on");
+        let back = outputs
+            .named("eDP-1")
+            .map(Outputs::geometry)
+            .expect("the test's outputs include it");
         assert_eq!(back, panel, "where it was");
     }
 
@@ -1305,7 +1313,7 @@ when_connected = [{ connector = "HDMI-A-1" }]
 outputs = [{ match = { connector = "HDMI-A-1" }, mode = "1280x720" }]
 "#,
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         let identity = |connector: &str| OwnedIdentity {
             connector: connector.to_owned(),
             make: String::new(),
@@ -1350,7 +1358,7 @@ name = "one"
 outputs = [{ match = { connector = "ONE" } }]
 "#,
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         assert_eq!(
             outputs.profile_availability(&settings),
             (
@@ -1457,7 +1465,10 @@ position = [0, 0]
     #[test]
     fn unplugging_the_primary_output_makes_the_next_primary() {
         let (mut outputs, mut backend) = configured("");
-        let one = outputs.named("ONE").cloned().expect("on");
+        let one = outputs
+            .named("ONE")
+            .cloned()
+            .expect("the test's outputs include it");
         let changes = outputs.disconnect(&one, &OutputSettings::default(), &mut backend);
         assert_eq!(changes.primary.as_deref(), Some("TWO"));
         assert!(outputs.connected().all(|connected| *connected != one));
@@ -1486,12 +1497,15 @@ when_connected = [{ connector = "HDMI-A-1" }, { connector = "DP-2" }]
 outputs = [{ match = { connector = "HDMI-A-1" } }, { match = { connector = "DP-2" } }]
 "#,
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         let mut backend = FakeBackend::default();
         outputs.configure(&settings, &mut backend);
         assert_eq!(backend.off, ["eDP-1"]);
         assert_eq!(outputs.profile(), Some("both"));
-        let gone = outputs.named("DP-2").cloned().expect("on");
+        let gone = outputs
+            .named("DP-2")
+            .cloned()
+            .expect("the test's outputs include it");
         let changes = outputs.disconnect(&gone, &settings, &mut backend);
         assert_eq!(changes.applied_profile, None);
         assert_eq!(backend.off, ["eDP-1"], "the laptop's screen stays off");
@@ -1529,7 +1543,7 @@ outputs = [{ match = { connector = "HDMI-A-1" } }]
                 .connected()
                 .find(|output| output.name() == name)
                 .cloned()
-                .expect("connected");
+                .expect("the test's outputs include it");
             let _ = outputs.disconnect(&output, &settings, &mut backend);
         }
         assert_eq!(outputs.primary().name(), "ONE", "kept until another comes");
@@ -1582,7 +1596,10 @@ position = [5000, 0]
     fn an_output_plugged_in_again_is_as_it_was_last_set_up() {
         let (mut outputs, mut backend) = configured("");
         let settings = OutputSettings::default();
-        let two = outputs.named("TWO").cloned().expect("on");
+        let two = outputs
+            .named("TWO")
+            .cloned()
+            .expect("the test's outputs include it");
         let before = Outputs::geometry(&two);
         let _ = outputs.disconnect(&two, &settings, &mut backend);
         let _ = outputs.connect(two.clone(), &settings, &mut backend);
@@ -1594,11 +1611,20 @@ position = [5000, 0]
     fn a_returning_output_goes_right_of_the_others_if_its_place_is_taken() {
         let (mut outputs, mut backend) = configured("");
         let settings = OutputSettings::default();
-        let two = outputs.named("TWO").cloned().expect("on");
+        let two = outputs
+            .named("TWO")
+            .cloned()
+            .expect("the test's outputs include it");
         let _ = outputs.disconnect(&two, &settings, &mut backend);
-        let one = outputs.named("ONE").cloned().expect("on");
+        let one = outputs
+            .named("ONE")
+            .cloned()
+            .expect("the test's outputs include it");
         // Another output is now where TWO was.
-        let three = outputs.named("THREE").cloned().expect("on");
+        let three = outputs
+            .named("THREE")
+            .cloned()
+            .expect("the test's outputs include it");
         three.change_current_state(None, None, None, Some((1920, 0).into()));
         let _ = outputs.connect(two.clone(), &settings, &mut backend);
         assert_eq!(Outputs::geometry(&one).loc, Point::from((0, 0)));
@@ -1619,7 +1645,7 @@ outputs = [
 ]
 "#,
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         let mut backend = FakeBackend::default();
         outputs.configure(&settings, &mut backend);
         assert_eq!(outputs.profile(), None, "it needs TWO");
@@ -1650,7 +1676,7 @@ outputs = [
 ]
 "#,
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         let mut backend = FakeBackend::default();
         outputs.name_profile("wide");
         let two = output("TWO", 1280, 720);
@@ -1674,11 +1700,15 @@ match = { connector = "TWO" }
 enabled = false
 "#,
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         let mut backend = FakeBackend::default();
         outputs.configure(&settings, &mut backend);
         assert_eq!(backend.off, ["TWO"]);
-        let two = outputs.connected().nth(1).cloned().expect("connected");
+        let two = outputs
+            .connected()
+            .nth(1)
+            .cloned()
+            .expect("the test's outputs include it");
         let _ = outputs.disconnect(&two, &settings, &mut backend);
         let _ = outputs.connect(two, &settings, &mut backend);
         assert_eq!(backend.off, ["TWO"]);

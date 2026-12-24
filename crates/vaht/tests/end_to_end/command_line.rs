@@ -101,7 +101,7 @@ fn an_invalid_filter_fails_before_anything_runs() {
 fn with_no_log_file_or_journal_messages_go_to_standard_error() {
     let logs = log_directory();
     let blocker = logs.path().join("not-a-directory");
-    std::fs::write(&blocker, "").expect("writable");
+    std::fs::write(&blocker, "").expect("a test's temporary directory takes files");
     let output = run_executable(&[], &blocker.join("logs"));
     let errors = String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -122,7 +122,7 @@ fn check(files: &[(&str, &str)], extra: &[&str]) -> Output {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).expect("the file's directory is made");
         }
-        std::fs::write(path, contents).expect("written");
+        std::fs::write(path, contents).expect("a test's temporary directory takes files");
     }
     let logs = log_directory();
     let mut arguments = vec!["config", "check", "--config-directory"];
@@ -204,19 +204,20 @@ fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
         "session.screen0.focusModel: MouseFocus\nsession.styleFile: styles/Night Sky\n\
          session.screen0.toolbar.alpha: 200\nsession.screen0.toolbar.autoHide: true\n",
     )
-    .expect("written");
-    std::fs::create_dir_all(setup.path().join("styles/Night Sky")).expect("made");
+    .expect("a test's temporary directory takes files");
+    std::fs::create_dir_all(setup.path().join("styles/Night Sky"))
+        .expect("a test's temporary directory takes directories");
     std::fs::write(
         setup.path().join("styles/Night Sky/theme.cfg"),
         "*.color: SteelBlue\nwindow.title.height: 24\nslit.color: black\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     std::fs::write(
         setup.path().join("keys"),
         "Mod4 T :Exec kitty\nMod4 Tab :NextTab\nMod4 x Mod4 t :Exec xterm\n\
          Mod4 m :KeyMode moving\nmoving: Left :MoveLeft 10\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     let target = tempfile::tempdir().expect("a temporary directory");
     let logs = log_directory();
     let path = |directory: &tempfile::TempDir| {
@@ -240,7 +241,8 @@ fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
     assert!(output.status.success(), "{output:?}");
     let printed = String::from_utf8_lossy(&output.stdout);
     assert!(printed.contains("keys:2: dropped"), "{printed}");
-    let settings = std::fs::read_to_string(target.path().join("settings.toml")).expect("written");
+    let settings = std::fs::read_to_string(target.path().join("settings.toml"))
+        .expect("the file was written before it is read");
     assert!(settings.contains("model = \"sloppy\""), "{settings}");
     assert!(settings.contains("style = \"Night-Sky\""), "{settings}");
     assert!(settings.contains("auto_hide = true"), "{settings}");
@@ -248,8 +250,8 @@ fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
         !target.path().join("layouts").exists(),
         "there are no layouts"
     );
-    let style =
-        std::fs::read_to_string(target.path().join("styles/Night-Sky.toml")).expect("written");
+    let style = std::fs::read_to_string(target.path().join("styles/Night-Sky.toml"))
+        .expect("the file was written before it is read");
     assert!(style.contains("SteelBlue"), "{style}");
     assert!(style.contains("height = 24"), "{style}");
     assert!(
@@ -261,10 +263,14 @@ fn import_converts_a_fluxbox_setup_and_reports_what_it_left_out() {
         "{printed}"
     );
     assert!(
-        std::fs::read_dir(setup.path()).expect("readable").count() == 3,
+        std::fs::read_dir(setup.path())
+            .expect("the directory was made before it is read")
+            .count()
+            == 3,
         "the source is untouched"
     );
-    let bindings = std::fs::read_to_string(target.path().join("bindings.toml")).expect("written");
+    let bindings = std::fs::read_to_string(target.path().join("bindings.toml"))
+        .expect("the file was written before it is read");
     assert!(bindings.contains("[key_modes.moving]"), "{bindings}");
     let checked = run_executable(
         &["config", "check", "--config-directory", &path(&target)],
@@ -281,7 +287,7 @@ fn printed_schema(arguments: &[&str]) -> serde_json::Value {
     let logs = log_directory();
     let output = run_executable(arguments, logs.path());
     assert!(output.status.success(), "{output:?}");
-    serde_json::from_slice(&output.stdout).expect("JSON")
+    serde_json::from_slice(&output.stdout).expect("the test's JSON is well-formed")
 }
 
 #[rstest]
@@ -350,20 +356,21 @@ fn a_pixmap_a_style_gives_is_its_texture_whatever_the_texture_says() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let source = work.path().join("Textured");
-    std::fs::create_dir_all(source.join("pixmaps")).expect("made");
+    std::fs::create_dir_all(source.join("pixmaps"))
+        .expect("a test's temporary directory takes directories");
     std::fs::write(
         source.join("theme.cfg"),
         "toolbar: flat solid\ntoolbar.pixmap: bar.xpm\n\
          toolbar.iconbar.empty: flat tiled\ntoolbar.iconbar.empty.pixmap: bar.xpm\n\
          toolbar.clock.textColor: white\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     std::fs::write(
         source.join("pixmaps/bar.xpm"),
         "/* XPM */\nstatic char * bar[] = {\n\"1 2 2 1\",\n\".\tc #202020\",\n\"+\tc #101010\",\n\
          \".\",\n\"+\"};\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     let styles = work.path().join("styles");
     let output = run_executable(
         &[
@@ -376,7 +383,8 @@ fn a_pixmap_a_style_gives_is_its_texture_whatever_the_texture_says() {
         logs.path(),
     );
     assert!(output.status.success(), "{output:?}");
-    let style = std::fs::read_to_string(styles.join("Textured.toml")).expect("written");
+    let style = std::fs::read_to_string(styles.join("Textured.toml"))
+        .expect("the file was written before it is read");
     assert!(
         style.contains("[taskbar]\ntexture = { image = \"Textured/bar.xpm\" }"),
         "the solid toolbar draws its pixmap: {style}"
@@ -392,18 +400,19 @@ fn a_fluxbox_style_of_images_is_converted_with_its_images() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let source = work.path().join("Pictured");
-    std::fs::create_dir_all(source.join("pixmaps")).expect("made");
+    std::fs::create_dir_all(source.join("pixmaps"))
+        .expect("a test's temporary directory takes directories");
     std::fs::write(
         source.join("theme.cfg"),
         "toolbar:\ntoolbar.pixmap: bar.xpm\ntoolbar.clock.textColor: white\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     std::fs::write(
         source.join("pixmaps/bar.xpm"),
         "/* XPM */\nstatic char * bar[] = {\n\"1 2 2 1\",\n\".\tc #202020\",\n\"+\tc #101010\",\n\
          \".\",\n\"+\"};\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     let configuration = work.path().join("config");
     let output = run_executable(
         &[
@@ -416,8 +425,8 @@ fn a_fluxbox_style_of_images_is_converted_with_its_images() {
         logs.path(),
     );
     assert!(output.status.success(), "{output:?}");
-    let style =
-        std::fs::read_to_string(configuration.join("styles/Pictured.toml")).expect("written");
+    let style = std::fs::read_to_string(configuration.join("styles/Pictured.toml"))
+        .expect("the file was written before it is read");
     assert!(style.contains("image = \"Pictured/bar.xpm\""), "{style}");
     assert!(
         configuration.join("styles/Pictured/bar.xpm").is_file(),
@@ -427,7 +436,7 @@ fn a_fluxbox_style_of_images_is_converted_with_its_images() {
         configuration.join("settings.toml"),
         "style = \"Pictured\"\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     let checked = run_executable(
         &[
             "config",
@@ -457,14 +466,15 @@ fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let source = work.path().join("Pack");
-    std::fs::create_dir_all(&source).expect("made");
+    std::fs::create_dir_all(&source).expect("a test's temporary directory takes directories");
     for (name, base, accent) in [
         ("Pack-red_green", "#800000", "#008000"),
         ("Pack-red_blue", "#800000", "#000080"),
         ("Pack-dark-blue_green", "#000040", "#008000"),
         ("Pack-dark-blue_red", "#000040", "#ff0000"),
     ] {
-        std::fs::write(source.join(name), two_colored_style(base, accent)).expect("written");
+        std::fs::write(source.join(name), two_colored_style(base, accent))
+            .expect("a test's temporary directory takes files");
     }
     let configuration = work.path().join("config");
     let styles = configuration.join("styles");
@@ -486,12 +496,13 @@ fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
         "{output:?}"
     );
     let written: Vec<String> = std::fs::read_dir(&styles)
-        .expect("read")
+        .expect("the directory was made before it is read")
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(written, ["Pack.toml"], "one style, not four");
-    let style = std::fs::read_to_string(styles.join("Pack.toml")).expect("written");
+    let style = std::fs::read_to_string(styles.join("Pack.toml"))
+        .expect("the file was written before it is read");
     assert!(style.contains("[options.base.dark_blue]"), "{style}");
     assert!(style.contains("[options.accent.green]"), "{style}");
     // A pair that never was a file is a choice of two options.
@@ -499,7 +510,7 @@ fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
         configuration.join("settings.toml"),
         "style = \"Pack\"\nstyle_options = { base = \"red\", accent = \"red\" }\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     let checked = run_executable(
         &[
             "config",
@@ -517,12 +528,13 @@ fn variants_stay_separate_styles_when_asked() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let source = work.path().join("Pack");
-    std::fs::create_dir_all(&source).expect("made");
+    std::fs::create_dir_all(&source).expect("a test's temporary directory takes directories");
     for (name, base, accent) in [
         ("Pack-red_green", "#800000", "#008000"),
         ("Pack-red_blue", "#800000", "#000080"),
     ] {
-        std::fs::write(source.join(name), two_colored_style(base, accent)).expect("written");
+        std::fs::write(source.join(name), two_colored_style(base, accent))
+            .expect("a test's temporary directory takes files");
     }
     let styles = work.path().join("styles");
     let output = run_executable(
@@ -538,7 +550,7 @@ fn variants_stay_separate_styles_when_asked() {
     );
     assert!(output.status.success(), "{output:?}");
     let mut written: Vec<String> = std::fs::read_dir(&styles)
-        .expect("read")
+        .expect("the directory was made before it is read")
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
@@ -551,7 +563,7 @@ fn a_fluxbox_style_converts_on_its_own_and_vaht_accepts_it() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let source = work.path().join("Mine");
-    std::fs::write(&source, FLUXBOX_STYLE).expect("written");
+    std::fs::write(&source, FLUXBOX_STYLE).expect("a test's temporary directory takes files");
     let configuration = work.path().join("config");
     let styles = configuration.join("styles");
     let output = run_executable(
@@ -580,7 +592,8 @@ fn a_fluxbox_style_converts_on_its_own_and_vaht_accepts_it() {
         "only a style is written, no settings.toml or the like"
     );
     // vaht takes it as the style a configuration chooses.
-    std::fs::write(configuration.join("settings.toml"), "style = \"Mine\"\n").expect("written");
+    std::fs::write(configuration.join("settings.toml"), "style = \"Mine\"\n")
+        .expect("a test's temporary directory takes files");
     let checked = run_executable(
         &[
             "config",
@@ -598,7 +611,7 @@ fn a_style_is_written_to_the_configuration_directorys_styles_unless_told_where()
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let source = work.path().join("Mine");
-    std::fs::write(&source, FLUXBOX_STYLE).expect("written");
+    std::fs::write(&source, FLUXBOX_STYLE).expect("a test's temporary directory takes files");
     let configuration = work.path().join("config");
     let output = run_executable(
         &[
@@ -619,7 +632,7 @@ fn a_style_is_not_replaced_without_force() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let source = work.path().join("Mine");
-    std::fs::write(&source, FLUXBOX_STYLE).expect("written");
+    std::fs::write(&source, FLUXBOX_STYLE).expect("a test's temporary directory takes files");
     let styles = work.path().join("styles");
     let (source_argument, styles_argument) = (path(&source), path(&styles));
     let convert = |extra: &[&str]| {
@@ -634,7 +647,8 @@ fn a_style_is_not_replaced_without_force() {
         run_executable(&arguments, logs.path())
     };
     assert!(convert(&[]).status.success());
-    std::fs::write(styles.join("Mine.toml"), "# mine, edited\n").expect("edited");
+    std::fs::write(styles.join("Mine.toml"), "# mine, edited\n")
+        .expect("a test's temporary directory takes files");
     let refused = convert(&[]);
     assert!(!refused.status.success(), "{refused:?}");
     assert!(
@@ -642,14 +656,15 @@ fn a_style_is_not_replaced_without_force() {
         "{refused:?}"
     );
     assert_eq!(
-        std::fs::read_to_string(styles.join("Mine.toml")).expect("read"),
+        std::fs::read_to_string(styles.join("Mine.toml"))
+            .expect("the file was written before it is read"),
         "# mine, edited\n",
         "the edited style is untouched"
     );
     assert!(convert(&["--force"]).status.success());
     assert!(
         std::fs::read_to_string(styles.join("Mine.toml"))
-            .expect("read")
+            .expect("the file was written before it is read")
             .starts_with("# Converted from"),
         "replaced on request"
     );
@@ -660,10 +675,14 @@ fn a_directory_of_styles_converts_each_style_and_leaves_the_rest() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
     let collection = work.path().join("styles");
-    std::fs::create_dir_all(collection.join("more")).expect("directories");
-    std::fs::write(collection.join("One"), FLUXBOX_STYLE).expect("written");
-    std::fs::write(collection.join("more").join("Two.style"), FLUXBOX_STYLE).expect("written");
-    std::fs::write(collection.join("README"), "About these styles.\n").expect("written");
+    std::fs::create_dir_all(collection.join("more"))
+        .expect("a test's temporary directory takes directories");
+    std::fs::write(collection.join("One"), FLUXBOX_STYLE)
+        .expect("a test's temporary directory takes files");
+    std::fs::write(collection.join("more").join("Two.style"), FLUXBOX_STYLE)
+        .expect("a test's temporary directory takes files");
+    std::fs::write(collection.join("README"), "About these styles.\n")
+        .expect("a test's temporary directory takes files");
     let out = work.path().join("out");
     let output = run_executable(
         &[
@@ -693,7 +712,8 @@ fn a_directory_of_styles_converts_each_style_and_leaves_the_rest() {
 fn a_directory_with_no_styles_in_it_is_an_error() {
     let logs = log_directory();
     let work = tempfile::tempdir().expect("a temporary directory");
-    std::fs::write(work.path().join("README"), "Nothing to convert.\n").expect("written");
+    std::fs::write(work.path().join("README"), "Nothing to convert.\n")
+        .expect("a test's temporary directory takes files");
     let output = run_executable(
         &[
             "import",

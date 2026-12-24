@@ -256,16 +256,24 @@ mod tests {
     fn a_dragged_output_moves_by_the_pointer_in_logical_pixels_from_where_it_began() {
         let arrangement = side_by_side();
         let view = View::fitting(&arrangement, [1000.0, 300.0]);
-        let drag = Drag::begin("DP-2", &arrangement, view).expect("there");
+        let drag =
+            Drag::begin("DP-2", &arrangement, view).expect("the test's arrangement has the output");
         // Past the distance its edges catch at.
         let moved = drag.arrangement([0.0, 200.0 * view.zoom]);
         assert_eq!(
-            moved.output("DP-2").expect("there").setup.position,
+            moved
+                .output("DP-2")
+                .expect("the test's arrangement has the output")
+                .setup
+                .position,
             [1920, 200]
         );
         let back = drag.arrangement([0.0, 0.0]);
         assert_eq!(
-            back.output("DP-2").expect("there").setup.position,
+            back.output("DP-2")
+                .expect("the test's arrangement has the output")
+                .setup
+                .position,
             [1920, 0]
         );
     }
@@ -274,11 +282,14 @@ mod tests {
     fn while_dragged_the_other_output_stays_where_it_is_drawn() {
         let arrangement = side_by_side();
         let view = View::fitting(&arrangement, [1000.0, 300.0]);
-        let drag = Drag::begin("DP-2", &arrangement, view).expect("there");
+        let drag =
+            Drag::begin("DP-2", &arrangement, view).expect("the test's arrangement has the output");
         let moved = drag.arrangement([-600.0, 200.0]);
         let anchored = drag.view(&moved).expect("the anchor is there");
         let place = |view: View, arrangement: &Arrangement| {
-            let output = arrangement.output("DP-1").expect("there");
+            let output = arrangement
+                .output("DP-1")
+                .expect("the test's arrangement has the output");
             view.on_screen(View::layout_area(output, arrangement))
         };
         assert_eq!(place(anchored, &moved), place(view, &arrangement));

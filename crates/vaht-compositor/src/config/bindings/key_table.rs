@@ -216,13 +216,13 @@ mod tests {
 
     /// The command `text`.
     fn runs(text: &str) -> Command {
-        Command::Run(Action::parse(text).expect("valid"))
+        Command::Run(Action::parse(text).expect("the test's input is well-formed"))
     }
 
     #[test]
     fn a_chain_runs_once_every_chord_is_pressed() {
-        let parsed =
-            table("\"Super+X Super+T\" = \"exec kitty\"\n\"Super+R\" = \"reload\"").expect("valid");
+        let parsed = table("\"Super+X Super+T\" = \"exec kitty\"\n\"Super+R\" = \"reload\"")
+            .expect("the test's input is well-formed");
         let x = with_super(Keysym::x);
         assert!(matches!(pressed(&parsed, &[x]), KeyLookup::Chain(_)));
         assert_eq!(
@@ -258,7 +258,7 @@ mod tests {
             "\"AnyModifiers+X\" = \"exec loose\"\n\"Shift+X\" = \"exec exact\"\n\
              \"AnyModifiers+Super+X\" = \"exec super\"\n",
         )
-        .expect("valid");
+        .expect("the test's input is well-formed");
         assert_eq!(
             pressed(&parsed, &[with(held, Keysym::x)]),
             KeyLookup::Bound(&runs(expected))
@@ -269,7 +269,7 @@ mod tests {
     fn two_marked_bindings_naming_as_many_modifiers_tie() {
         let parsed =
             table("\"AnyModifiers+Shift+X\" = \"reload\"\n\"anymodifiers+Ctrl+X\" = \"exit\"\n")
-                .expect("valid");
+                .expect("the test's input is well-formed");
         assert_eq!(
             pressed(&parsed, &[with(&["Ctrl", "Shift"], Keysym::x)]),
             KeyLookup::Ambiguous(Ambiguity {
@@ -288,7 +288,8 @@ mod tests {
 
     #[test]
     fn a_chains_chords_are_each_matched_alike() {
-        let parsed = table("\"AnyModifiers+Super+X AnyModifiers+T\" = \"exit\"").expect("valid");
+        let parsed = table("\"AnyModifiers+Super+X AnyModifiers+T\" = \"exit\"")
+            .expect("the test's input is well-formed");
         let chords = [
             with(&["Super", "Shift"], Keysym::x),
             with(&["Ctrl"], Keysym::t),
@@ -306,7 +307,7 @@ mod tests {
 
     #[test]
     fn a_chain_writes_what_it_reads() {
-        let chain = KeyChain::parse("Super+x  t").expect("valid");
+        let chain = KeyChain::parse("Super+x  t").expect("the test's input is well-formed");
         assert_eq!(chain.to_string(), "Super+x t");
     }
 

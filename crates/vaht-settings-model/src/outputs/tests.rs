@@ -104,11 +104,19 @@ fn an_output_that_grows_keeps_the_others_on_the_side_they_were() {
 fn turning_an_output_off_moves_the_primary_place_and_the_last_stays_on() {
     let mut arrangement = pair();
     arrangement.set_enabled("A", false);
-    let right = arrangement.output("B").expect("B");
+    let right = arrangement
+        .output("B")
+        .expect("the test's arrangement has the output");
     assert!(right.setup.is_primary);
     assert_eq!(right.setup.position, [0, 0]);
     arrangement.set_enabled("B", false);
-    assert!(arrangement.output("B").expect("B").setup.is_enabled);
+    assert!(
+        arrangement
+            .output("B")
+            .expect("the test's arrangement has the output")
+            .setup
+            .is_enabled
+    );
     arrangement.set_enabled("A", true);
     assert_eq!(positions(&arrangement), [[1920, 0], [0, 0]]);
 }
@@ -151,7 +159,7 @@ fn layout(on: &[(&str, i32)], missing: &[&str]) -> Vec<ProfileOutput> {
         .map(|(entry, &(name, x))| output(entry, name, Some(name), x));
     let gone = missing.iter().enumerate().map(|(index, &name)| {
         let entry = on.len() + index;
-        let x = 1920 * i32::try_from(entry).expect("few");
+        let x = 1920 * i32::try_from(entry).expect("the test's numbers fit the type");
         output(entry, name, None, x)
     });
     connected.chain(gone).collect()
@@ -247,7 +255,13 @@ fn a_profile_not_in_use_shows_its_own_layout_with_its_outputs_not_connected() {
         .map(ArrangedOutput::connector)
         .collect();
     assert_eq!(names, ["A", "B", "Dell U2720Q"]);
-    assert!(!arrangement.output("B").expect("B").setup.is_enabled);
+    assert!(
+        !arrangement
+            .output("B")
+            .expect("the test's arrangement has the output")
+            .setup
+            .is_enabled
+    );
     let dell = arrangement.output("Dell U2720Q").expect("the stand-in");
     assert_eq!(
         dell.setup.mode,
@@ -281,7 +295,8 @@ const AWAY_MODE: ProfileMode = ProfileMode {
 
 /// Returns the wallpapers with `image` for every output.
 fn wallpapers(image: &str) -> Wallpapers {
-    serde_json::from_value(serde_json::json!({ "image": image })).expect("wallpapers")
+    serde_json::from_value(serde_json::json!({ "image": image }))
+        .expect("the test's JSON has the type's shape")
 }
 
 /// Returns what vaht says when the outputs show `current` wallpapers, the
@@ -601,7 +616,9 @@ fn a_new_resolution_keeps_the_rate_if_it_has_it_and_else_takes_the_fastest() {
         mode(800, 600, 75_000),
     ];
     let mut arrangement = Arrangement::of(&[many]);
-    let output = arrangement.output("A").expect("A");
+    let output = arrangement
+        .output("A")
+        .expect("the test's arrangement has the output");
     assert_eq!(
         output.resolutions(),
         [[1920, 1080], [1280, 720], [800, 600]]
@@ -609,7 +626,11 @@ fn a_new_resolution_keeps_the_rate_if_it_has_it_and_else_takes_the_fastest() {
     assert_eq!(output.refresh_rates([1920, 1080]), [60_000, 50_000]);
     let set = |arrangement: &mut Arrangement, resolution| {
         arrangement.set_resolution("A", resolution);
-        arrangement.output("A").expect("A").setup.mode
+        arrangement
+            .output("A")
+            .expect("the test's arrangement has the output")
+            .setup
+            .mode
     };
     assert_eq!(
         set(&mut arrangement, [1280, 720]),
@@ -624,7 +645,13 @@ fn a_new_resolution_keeps_the_rate_if_it_has_it_and_else_takes_the_fastest() {
 #[test]
 fn a_typed_place_is_taken_exactly_where_a_drag_would_catch_an_edge() {
     let mut arrangement = Arrangement::of(&[output("A", 0, true), output("B", 1920, false)]);
-    let place = |arrangement: &Arrangement| arrangement.output("B").expect("B").setup.position;
+    let place = |arrangement: &Arrangement| {
+        arrangement
+            .output("B")
+            .expect("the test's arrangement has the output")
+            .setup
+            .position
+    };
     arrangement.move_to("B", [1920, 40]);
     assert_eq!(place(&arrangement), [1920, 0]);
     arrangement.set_offset("B", [1920, 40]);
@@ -683,7 +710,9 @@ fn the_resolution_the_output_prefers_comes_first_though_a_larger_one_is_offered(
     ];
     television.preferred_mode = Some(mode(3840, 2160, 60_000));
     let arrangement = Arrangement::of(&[television]);
-    let output = arrangement.output("A").expect("A");
+    let output = arrangement
+        .output("A")
+        .expect("the test's arrangement has the output");
     assert_eq!(
         output.resolutions(),
         [[3840, 2160], [4096, 2160], [1920, 1080]]

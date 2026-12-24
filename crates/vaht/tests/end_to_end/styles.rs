@@ -559,7 +559,7 @@ fn the_options_of_a_style_not_in_use_are_told_with_the_choices_asked_about() {
         HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("styles/mine.toml", OPTIONAL)]);
     let ask = |request: &vaht_ipc::Request| {
         vaht_ipc::Client::connect(&vaht.ipc_socket())
-            .expect("connects")
+            .expect("a started test vaht takes IPC connections")
             .request(request)
             .expect("a reply")
     };

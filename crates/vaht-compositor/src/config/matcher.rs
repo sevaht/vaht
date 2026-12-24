@@ -422,7 +422,7 @@ mod tests {
             "{ workspace = \"current\", minimized = \"any\", not = { app_id = { \
              regex = \"steam.*\" } } }",
         )
-        .expect("valid");
+        .expect("the test's input is well-formed");
         assert!(parsed.admits_minimized());
         assert!(!WindowMatcher::default().admits_minimized());
     }

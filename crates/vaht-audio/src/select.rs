@@ -100,7 +100,7 @@ mod tests {
     fn rules(patterns: &[&str]) -> Vec<Regex> {
         patterns
             .iter()
-            .map(|pattern| rule(pattern).expect("valid"))
+            .map(|pattern| rule(pattern).expect("the test's input is well-formed"))
             .collect()
     }
 
@@ -116,7 +116,8 @@ mod tests {
 
     #[test]
     fn a_rule_matches_at_the_start_of_a_name_only() {
-        let rule = rule(r"alsa_output\.pci-.*\.analog-stereo").expect("valid");
+        let rule =
+            rule(r"alsa_output\.pci-.*\.analog-stereo").expect("the test's input is well-formed");
         assert!(rule.is_match("alsa_output.pci-0000_06.analog-stereo"));
         assert!(!rule.is_match("x.alsa_output.pci-0000_06.analog-stereo"));
     }

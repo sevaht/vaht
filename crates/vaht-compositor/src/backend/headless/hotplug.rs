@@ -166,8 +166,8 @@ mod tests {
 
     #[test]
     fn a_list_reads_one_output_a_line() {
-        let list =
-            OutputList::parse("# a desk\nLEFT 1920x1080\n\nRIGHT 1280x720\n").expect("valid");
+        let list = OutputList::parse("# a desk\nLEFT 1920x1080\n\nRIGHT 1280x720\n")
+            .expect("the test's input is well-formed");
         assert_eq!(
             list.outputs(),
             [entry("LEFT", 1920, 1080), entry("RIGHT", 1280, 720)]
@@ -184,7 +184,8 @@ mod tests {
     #[test]
     fn changes_say_what_was_plugged_unplugged_and_resized() {
         let current = [entry("A", 800, 600), entry("B", 640, 480)];
-        let wanted = OutputList::parse("B 1024x768\nC 320x240").expect("valid");
+        let wanted =
+            OutputList::parse("B 1024x768\nC 320x240").expect("the test's input is well-formed");
         assert_eq!(
             wanted.changes_from(&current),
             OutputListChanges {

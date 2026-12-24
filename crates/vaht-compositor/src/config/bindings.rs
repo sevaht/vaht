@@ -463,7 +463,8 @@ mod tests {
     #[test]
     fn a_modifier_tapped_on_its_own_runs_its_binding() {
         let bindings: Bindings =
-            toml::from_str("[modifiers]\nSuper = \"click-button root-menu\"\n").expect("valid");
+            toml::from_str("[modifiers]\nSuper = \"click-button root-menu\"\n")
+                .expect("the test's TOML is well-formed");
         assert!(bindings.modifier_tap(ModifierKey::Super).is_some());
         assert!(bindings.modifier_tap(ModifierKey::Alt).is_none());
         assert_eq!(bindings.commands().count(), 1);
@@ -480,8 +481,8 @@ mod tests {
 
     #[test]
     fn a_switch_flipping_runs_its_binding() {
-        let bindings: Bindings =
-            toml::from_str("[switches]\nlid-close = \"exec swaylock\"\n").expect("valid");
+        let bindings: Bindings = toml::from_str("[switches]\nlid-close = \"exec swaylock\"\n")
+            .expect("the test's TOML is well-formed");
         let closed = SwitchKind::Lid.flip(true);
         assert!(bindings.switch(closed).is_some(), "the lid closed");
         assert!(bindings.switch(SwitchKind::Lid.flip(false)).is_none());
@@ -534,8 +535,10 @@ mod tests {
             "[mouse.desktop]\n\"ScrollUp\" = \"workspace previous\"\n\
              \"ScrollDown\" = \"workspace next\"\n",
         )
-        .expect("valid");
-        let expected = expected.map(|text| Command::Run(Action::parse(text).expect("valid")));
+        .expect("the test's input is well-formed");
+        let expected = expected.map(|text| {
+            Command::Run(Action::parse(text).expect("the test's input is well-formed"))
+        });
         let expected = expected.as_ref().map_or(ButtonLookup::Unbound, |command| {
             ButtonLookup::Bound(ButtonBindings {
                 press: Some(command),
@@ -559,8 +562,9 @@ mod tests {
             "[mouse.titlebar]\n\"Shift+Left\" = \"raise\"\n\"AnyModifiers+Left\" = \"lower\"\n\
              [mouse.window]\n\"Super+Left\" = \"start-moving\"\n",
         )
-        .expect("valid");
-        let expected = Command::Run(Action::parse(expected).expect("valid"));
+        .expect("the test's input is well-formed");
+        let expected =
+            Command::Run(Action::parse(expected).expect("the test's input is well-formed"));
         let contexts = [MouseContext::Titlebar, MouseContext::Window];
         assert_eq!(
             parsed.button(&contexts, held(names), MouseButton::Left, false),
@@ -577,7 +581,7 @@ mod tests {
             "[mouse.desktop]\n\"AnyModifiers+Shift+ScrollUp\" = \"reload\"\n\
              \"AnyModifiers+Alt+ScrollUp\" = \"exit\"\n",
         )
-        .expect("valid");
+        .expect("the test's input is well-formed");
         assert_eq!(
             parsed.scroll(None, held(&["alt", "shift"]), -120.0),
             ButtonLookup::Ambiguous(Ambiguity {

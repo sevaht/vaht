@@ -389,7 +389,7 @@ mod tests {
         offer_buttons(&mut two, &["menu", "start"]);
         let ways = two["$defs"]["TaskbarWidget"]["oneOf"]
             .as_array()
-            .expect("ways");
+            .expect("the schema lists the ways");
         assert_eq!(ways.len(), 3);
         assert_eq!(ways[1]["const"], "button:menu");
         assert_eq!(ways[2]["const"], "button:start");
@@ -419,7 +419,9 @@ mod tests {
             ..ButtonDraft::default()
         };
         draft.clicks[0].command = CommandDraft::of(&json!("root-menu"));
-        let edits = draft.edits(&BTreeMap::new(), &widgets()).expect("edits");
+        let edits = draft
+            .edits(&BTreeMap::new(), &widgets())
+            .expect("the test's draft is complete");
         assert_eq!(
             edits.settings,
             [ConfigEdit::Set {
@@ -444,7 +446,9 @@ mod tests {
         draft.name = "start".to_owned();
         let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
         let listed = ["button:menu", "clock"].map(str::to_owned).to_vec();
-        let edits = draft.edits(&existing, &listed).expect("edits");
+        let edits = draft
+            .edits(&existing, &listed)
+            .expect("the test's draft is complete");
         assert_eq!(edits.settings.len(), 2);
         assert!(matches!(&edits.settings[0], ConfigEdit::Unset { .. }));
         assert_eq!(
@@ -462,7 +466,7 @@ mod tests {
         let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
         let error = draft.edits(&existing, &[]).expect_err("a rename");
         assert!(error.contains("keeps its name"), "{error}");
-        let edits = ButtonDraft::put_back("menu").expect("edits");
+        let edits = ButtonDraft::put_back("menu").expect("the button is one that can be put back");
         assert!(matches!(
             edits.settings.as_slice(),
             [ConfigEdit::Unset { .. }]
@@ -477,7 +481,10 @@ mod tests {
         let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
         let listed = ["button:menu", "clock"].map(str::to_owned).to_vec();
         assert_eq!(
-            draft.edits(&existing, &listed).expect("edits").widgets,
+            draft
+                .edits(&existing, &listed)
+                .expect("the test's draft is complete")
+                .widgets,
             None
         );
     }
@@ -485,7 +492,8 @@ mod tests {
     #[test]
     fn a_button_taken_away_is_taken_off_the_taskbar() {
         let listed = ["button:menu", "clock"].map(str::to_owned).to_vec();
-        let edits = ButtonDraft::removal("menu", &listed).expect("edits");
+        let edits =
+            ButtonDraft::removal("menu", &listed).expect("the test lists the button it removes");
         assert_eq!(edits.widgets, Some(vec!["clock".to_owned()]));
         assert!(matches!(&edits.settings[..], [ConfigEdit::Unset { .. }]));
     }

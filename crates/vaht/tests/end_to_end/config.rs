@@ -35,7 +35,8 @@ fn workspace_names(vaht: &HeadlessVaht) -> Vec<String> {
 
 /// Returns what `settings.toml` says now.
 fn settings_file(vaht: &HeadlessVaht) -> String {
-    std::fs::read_to_string(vaht.config_directory().join("settings.toml")).expect("read")
+    std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the file was written before it is read")
 }
 
 #[test]
@@ -76,7 +77,8 @@ fn an_invalid_edit_is_refused_and_changes_nothing() {
 #[test]
 fn a_batch_of_edits_is_made_whole_or_not_at_all() {
     let vaht = start("");
-    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut client =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let edit = |key: &str, value: serde_json::Value| ConfigEdit::Set {
         path: ConfigPath::parse(key).expect("a key"),
         value,
@@ -89,7 +91,7 @@ fn a_batch_of_edits_is_made_whole_or_not_at_all() {
                 edit("blur.passes", 99.into()),
             ],
         })
-        .expect("answered");
+        .expect("a started test vaht answers requests");
     assert!(matches!(reply, Reply::Error { .. }), "{reply:?}");
     assert!(
         config(&vaht, &["get"]).contains("  blur.spread = 3\n"),
@@ -100,7 +102,7 @@ fn a_batch_of_edits_is_made_whole_or_not_at_all() {
             file: ConfigFile::Settings,
             edits: vec![edit("blur.spread", 7.into()), edit("blur.passes", 4.into())],
         })
-        .expect("answered");
+        .expect("a started test vaht answers requests");
     assert_eq!(reply, Reply::Done {});
     let text = config(&vaht, &["get"]);
     assert!(
@@ -143,10 +145,11 @@ fn reverting_drops_the_changes_made_in_place() {
 #[test]
 fn a_program_following_the_configuration_hears_of_each_new_one() {
     let vaht = start("");
-    let mut client = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut client =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     client
         .subscribe(vec![EventKind::Config])
-        .expect("subscribed");
+        .expect("a started test vaht takes subscriptions");
     let generation = |client: &mut Client| {
         let event = client.next_event().expect("an event");
         let vaht_ipc::Event::Config { generation, .. } = event else {
@@ -162,7 +165,7 @@ fn a_program_following_the_configuration_hears_of_each_new_one() {
         vaht.config_directory().join("settings.toml"),
         "[blur]\npasses = 2\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     let third = generation(&mut client);
     assert!(third > second, "a file changed on disk is news too");
 }

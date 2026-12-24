@@ -560,10 +560,16 @@ mod tests {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let style = Style::built_in();
         let mut panel = painted_titlebar(&mut typesetter);
-        let before = panel.pixels().expect("painted").clone();
+        let before = panel
+            .pixels()
+            .expect("the panel was painted just before")
+            .clone();
         panel.hover(Some(Point::new(190, 10)));
         panel.paint(&style, &mut typesetter);
-        assert_eq!(panel.pixels().expect("painted"), &before);
+        assert_eq!(
+            panel.pixels().expect("the panel was painted just before"),
+            &before
+        );
     }
 
     #[test]
@@ -600,11 +606,18 @@ mod tests {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let style = Style::built_in();
         let mut panel = painted_titlebar(&mut typesetter);
-        let before = panel.pixels().expect("painted").clone();
+        let before = panel
+            .pixels()
+            .expect("the panel was painted just before")
+            .clone();
         assert_eq!(panel.press(Point::new(20, 10)), Some(TitlebarHit::Label));
         panel.paint(&style, &mut typesetter);
         assert!(
-            panel.pixels().expect("painted").data() == before.data(),
+            panel
+                .pixels()
+                .expect("the panel was painted just before")
+                .data()
+                == before.data(),
             "the title looks the same while held"
         );
     }
@@ -625,7 +638,7 @@ mod tests {
     fn the_title_is_drawn_white_with_a_dark_halo() {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let panel = painted_titlebar(&mut typesetter);
-        let pixels = panel.pixels().expect("painted");
+        let pixels = panel.pixels().expect("the panel was painted just before");
         let label_pixels = (40..140).flat_map(|x| (4..16).map(move |y| (x, y)));
         let colors: Vec<_> = label_pixels
             .filter_map(|(x, y)| pixels.pixel(x, y))
@@ -738,7 +751,7 @@ mod tests {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(Arrow, Size::new(20, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
-        let pixels = panel.pixels().expect("painted");
+        let pixels = panel.pixels().expect("the panel was painted just before");
         // Any coverage at all: the arrow is smoothed at its edges.
         let lit = |x, y| pixels.pixel(x, y).is_some_and(|pixel| pixel.red() > 0);
         let columns: Vec<u32> = (0..20).filter(|&x| (0..20).any(|y| lit(x, y))).collect();
@@ -772,7 +785,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         for (name, color) in [("up.xpm", "#ff0000"), ("down.xpm", "#0000ff")] {
             let xpm = format!("\"1 1 1 1\",\n\"a\tc {color}\",\n\"a\"");
-            std::fs::write(directory.path().join(name), xpm).expect("written");
+            std::fs::write(directory.path().join(name), xpm)
+                .expect("a test's temporary directory takes files");
         }
         let layers = crate::style::StyleLayers::from_toml_in(
             "[window.button]\ntexture = { solid = \"black\" }\n\
@@ -825,7 +839,8 @@ mod tests {
     #[test]
     fn a_tiled_image_repeats_at_its_own_size_and_a_stretched_one_scales() {
         let directory = tempfile::tempdir().expect("a temporary directory");
-        std::fs::write(directory.path().join("two.xpm"), TWO_PIXELS).expect("written");
+        std::fs::write(directory.path().join("two.xpm"), TWO_PIXELS)
+            .expect("a test's temporary directory takes files");
         let paint = |fit: &str| {
             let layers = crate::style::StyleLayers::from_toml_in(
                 &format!(
@@ -838,9 +853,14 @@ mod tests {
             let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
             let mut panel = Panel::new(Plain, Size::new(8, 2));
             assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
-            let pixels = panel.pixels().expect("painted");
+            let pixels = panel.pixels().expect("the panel was painted just before");
             (0..8)
-                .map(|x| pixels.pixel(x, 0).expect("inside").red())
+                .map(|x| {
+                    pixels
+                        .pixel(x, 0)
+                        .expect("the point is within the picture")
+                        .red()
+                })
                 .collect::<Vec<_>>()
         };
         assert_eq!(paint("tile"), [0, 255, 0, 255, 0, 255, 0, 255], "repeated");
@@ -857,7 +877,8 @@ mod tests {
         text: &str,
         directory: Option<&std::path::Path>,
     ) -> Panel<OneGlyph> {
-        let layers = crate::style::StyleLayers::from_toml_in(text, directory).expect("valid");
+        let layers = crate::style::StyleLayers::from_toml_in(text, directory)
+            .expect("the test's style is well-formed");
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(OneGlyph(glyph), Size::new(20, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
@@ -888,14 +909,14 @@ mod tests {
             directory.path().join("max.xpm"),
             "\"1 1 1 1\",\n\"a\tc #00ff00\",\n\"a\"",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let text = "[window.button]\ntexture = { solid = \"black\" }\n\
                     glyph_images = { maximize = \"max.xpm\" }\n";
         let panel = painted_glyph(Glyph::Restore, text, Some(directory.path()));
         let pixel = panel
             .pixels()
             .and_then(|pixels| pixels.pixel(10, 10))
-            .expect("inside");
+            .expect("the point is within the picture");
         assert_eq!((pixel.red(), pixel.green()), (0, 255), "the maximize image");
     }
 
@@ -922,7 +943,7 @@ mod tests {
             directory.path().join("mark.xpm"),
             "\"2 2 1 1\",\n\"a\tc #00ff00\",\n\"aa\",\n\"aa\"",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let layers = crate::style::StyleLayers::from_toml_in(
             "[menu.item]\ntexture = { solid = \"black\" }\nbullet = \"empty\"\n\
              glyph_images = { submenu = \"mark.xpm\", check = \"mark.xpm\" }\n",
@@ -938,7 +959,7 @@ mod tests {
             let pixel = panel
                 .pixels()
                 .and_then(|pixels| pixels.pixel(88, 10))
-                .expect("inside");
+                .expect("the point is within the picture");
             assert_eq!(
                 (pixel.red(), pixel.green()),
                 (0, 255),
@@ -973,10 +994,16 @@ mod tests {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(MarkedIn(glyph, state), Size::new(100, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
-        let pixels = panel.pixels().expect("painted");
+        let pixels = panel.pixels().expect("the panel was painted just before");
         (0..20)
             .flat_map(|y| (80..100).map(move |x| (x, y)))
-            .map(|(x, y)| pixels.pixel(x, y).expect("inside").red() > 128)
+            .map(|(x, y)| {
+                pixels
+                    .pixel(x, y)
+                    .expect("the point is within the picture")
+                    .red()
+                    > 128
+            })
             .collect()
     }
 
@@ -1063,7 +1090,7 @@ mod tests {
             let pixel = panel
                 .pixels()
                 .and_then(|pixels| pixels.pixel(x, y))
-                .expect("inside");
+                .expect("the point is within the picture");
             (pixel.red(), pixel.green())
         };
         assert_eq!(red(0, 5), (255, 0), "the left line");
@@ -1080,7 +1107,7 @@ mod tests {
             directory.path().join("one.xpm"),
             "\"1 1 1 1\",\n\"a\tc #00ff00\",\n\"a\"",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let text = "[window.button]\ntexture = { solid = \"black\" }\n\
                     glyph_images = { shade = \"one.xpm\", stick = \"one.xpm\" }\n";
         for glyph in [Glyph::Unshade, Glyph::Stuck] {
@@ -1088,7 +1115,7 @@ mod tests {
             let pixel = panel
                 .pixels()
                 .and_then(|pixels| pixels.pixel(10, 10))
-                .expect("inside");
+                .expect("the point is within the picture");
             assert_eq!((pixel.red(), pixel.green()), (0, 255), "{glyph:?}");
         }
     }
@@ -1117,7 +1144,7 @@ mod tests {
             "laid out in logical pixels"
         );
         assert_eq!(panel.pixel_size(), Size::new(400, 40));
-        let pixels = panel.pixels().expect("painted");
+        let pixels = panel.pixels().expect("the panel was painted just before");
         assert_eq!((pixels.width(), pixels.height()), (400, 40));
         // Hit-testing takes logical points, as at scale 1.
         assert_eq!(panel.hit_at(Point::new(190, 10)), Some(TitlebarHit::Close));
@@ -1165,9 +1192,9 @@ mod tests {
             let mut panel = Panel::new(EntryOf("Hg".to_owned()), Size::new(60, 20));
             typesetter.set_scale(scale);
             assert!(panel.paint(&style, typesetter));
-            let pixels = panel.pixels().expect("painted");
+            let pixels = panel.pixels().expect("the panel was painted just before");
             let is_red = |x, y| {
-                let pixel = pixels.pixel(x, y).expect("inside");
+                let pixel = pixels.pixel(x, y).expect("the point is within the picture");
                 (pixel.red(), pixel.green()) == (255, 0)
             };
             // The border: one logical pixel is `scale` pixels wide.
@@ -1246,10 +1273,10 @@ mod tests {
         let mut panel = Panel::new(Halves, Size::new(21, 5));
         typesetter.set_scale(1.5);
         assert!(panel.paint(&style, &mut typesetter));
-        let pixels = panel.pixels().expect("painted");
+        let pixels = panel.pixels().expect("the panel was painted just before");
         let row: Vec<(u8, u8)> = (0..pixels.width())
             .map(|x| {
-                let pixel = pixels.pixel(x, 2).expect("inside");
+                let pixel = pixels.pixel(x, 2).expect("the point is within the picture");
                 (pixel.red(), pixel.blue())
             })
             .collect();
@@ -1284,7 +1311,7 @@ mod tests {
             }
             let mut panel = Panel::new(One(glyph), Size::new(20, 20));
             assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
-            let pixels = panel.pixels().expect("painted");
+            let pixels = panel.pixels().expect("the panel was painted just before");
             let lit = (0..20)
                 .flat_map(|y| (0..20).map(move |x| (x, y)))
                 .any(|(x, y)| pixels.pixel(x, y).is_some_and(|pixel| pixel.red() > 128));
@@ -1378,7 +1405,7 @@ mod tests {
             .map(|y| {
                 (0..40)
                     .map(|x| {
-                        let pixel = pixels.pixel(x, y).expect("inside");
+                        let pixel = pixels.pixel(x, y).expect("the point is within the picture");
                         if pixel.red() > 200 { '#' } else { '.' }
                     })
                     .collect()
@@ -1407,16 +1434,24 @@ mod tests {
                 .iter()
                 .map(|&(column, _)| column)
                 .min()
-                .expect("marks"),
+                .expect("the test's panel shows marks"),
             marks
                 .iter()
                 .map(|&(column, _)| column)
                 .max()
-                .expect("marks"),
+                .expect("the test's panel shows marks"),
         );
         let (top, bottom) = (
-            marks.iter().map(|&(_, row)| row).min().expect("marks"),
-            marks.iter().map(|&(_, row)| row).max().expect("marks"),
+            marks
+                .iter()
+                .map(|&(_, row)| row)
+                .min()
+                .expect("the test's panel shows marks"),
+            marks
+                .iter()
+                .map(|&(_, row)| row)
+                .max()
+                .expect("the test's panel shows marks"),
         );
         let near = |corner_x: usize, corner_y: usize| {
             marks
@@ -1449,11 +1484,13 @@ mod tests {
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let mut panel = Panel::new(MarkedIn(glyph, WidgetState::Focused), Size::new(100, 20));
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
-        let pixels = panel.pixels().expect("painted");
+        let pixels = panel.pixels().expect("the panel was painted just before");
         (0..20)
             .flat_map(|y| (80..100).map(move |x| (x, y)))
             .filter(|(x, y)| {
-                let pixel = pixels.pixel(*x, *y).expect("inside");
+                let pixel = pixels
+                    .pixel(*x, *y)
+                    .expect("the point is within the picture");
                 pixel.green() > 150 && pixel.red() < 100
             })
             .count()
@@ -1525,11 +1562,13 @@ mod tests {
             Size::new(100, 20),
         );
         assert!(panel.paint(&Style::resolve(&layers), &mut typesetter));
-        let pixels = panel.pixels().expect("painted");
+        let pixels = panel.pixels().expect("the panel was painted just before");
         let column = |is_wanted: &dyn Fn(u8, u8, u8) -> bool, from_the_end: bool| {
             let mut columns = (0..100).filter(|x| {
                 (0..20).any(|y| {
-                    let pixel = pixels.pixel(*x, y).expect("inside");
+                    let pixel = pixels
+                        .pixel(*x, y)
+                        .expect("the point is within the picture");
                     is_wanted(pixel.red(), pixel.green(), pixel.blue())
                 })
             });
@@ -1538,7 +1577,7 @@ mod tests {
             } else {
                 columns.next()
             }
-            .expect("drawn")
+            .expect("the test's panel draws columns")
         };
         let is_red = |red: u8, green: u8, _: u8| red > 200 && green < 60;
         let is_white = |red: u8, green: u8, blue: u8| red > 200 && green > 200 && blue > 200;
@@ -1548,7 +1587,9 @@ mod tests {
         let text = (end + 1..100)
             .find(|x| {
                 (0..20).any(|y| {
-                    let pixel = pixels.pixel(*x, y).expect("inside");
+                    let pixel = pixels
+                        .pixel(*x, y)
+                        .expect("the point is within the picture");
                     is_white(pixel.red(), pixel.green(), pixel.blue())
                 })
             })

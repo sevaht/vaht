@@ -140,8 +140,12 @@ mod tests {
             ("match_style", DialogColors::MatchStyle),
             ("palette:crimson", DialogColors::Palette("crimson".into())),
         ] {
-            assert_eq!(serde_json::to_value(&colors).expect("written"), text);
-            let read: DialogColors = serde_json::from_value(text.into()).expect("read");
+            assert_eq!(
+                serde_json::to_value(&colors).expect("plain data always converts to JSON"),
+                text
+            );
+            let read: DialogColors =
+                serde_json::from_value(text.into()).expect("the test's JSON has the type's shape");
             assert_eq!(read, colors);
         }
         for refused in ["", "palette:", "palette", "blue"] {

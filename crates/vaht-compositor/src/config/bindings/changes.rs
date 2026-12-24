@@ -106,9 +106,11 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let source = ConfigSource::new(directory.path().to_path_buf());
         let changes = BindingChanges::default().with(set("Super+G", "exec foot"));
-        changes.save(&source).expect("written");
-        let written =
-            std::fs::read_to_string(directory.path().join("bindings.toml")).expect("made");
+        changes
+            .save(&source)
+            .expect("a test's temporary directory takes files");
+        let written = std::fs::read_to_string(directory.path().join("bindings.toml"))
+            .expect("the file was written before it is read");
         let [file, ..] = Config::FILES;
         assert!(
             written.starts_with("# vaht's built-in bindings"),

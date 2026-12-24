@@ -240,7 +240,7 @@ mod tests {
                 .expect("the reply is written");
             line
         });
-        let mut client = Client::connect(&path).expect("connected");
+        let mut client = Client::connect(&path).expect("a started test vaht takes IPC connections");
         let reply = client.request(&Request::Version {}).expect("a reply");
         assert_eq!(
             reply,
@@ -267,7 +267,7 @@ mod tests {
             // The client stops reading at the limit, so the write may fail.
             let _cut_short = (&stream).write_all(long.as_bytes());
         });
-        let mut client = Client::connect(&path).expect("connected");
+        let mut client = Client::connect(&path).expect("a started test vaht takes IPC connections");
         let reply = client.request(&Request::Version {});
         assert!(matches!(reply, Err(ClientError::TooLong)), "{reply:?}");
         server.join().expect("the server thread finishes");
@@ -279,7 +279,7 @@ mod tests {
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path).expect("the socket binds");
         let server = std::thread::spawn(move || drop(listener.accept()));
-        let mut client = Client::connect(&path).expect("connected");
+        let mut client = Client::connect(&path).expect("a started test vaht takes IPC connections");
         server.join().expect("the server thread finishes");
         assert!(matches!(
             client.request(&Request::Version {}),

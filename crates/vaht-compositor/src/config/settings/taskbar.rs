@@ -904,13 +904,14 @@ mod tests {
         #[case] given: &str,
         #[case] expected: EntryWidth,
     ) {
-        let parsed = taskbar(&format!("[window_list]\nentry_width = {given}\n")).expect("valid");
+        let parsed = taskbar(&format!("[window_list]\nentry_width = {given}\n"))
+            .expect("the test's input is well-formed");
         assert_eq!(parsed.window_list.entry_width, expected);
     }
 
     #[test]
     fn entries_fill_the_list_unless_told_otherwise() {
-        let parsed = taskbar("").expect("valid");
+        let parsed = taskbar("").expect("the test's input is well-formed");
         assert_eq!(parsed.window_list.entry_width.max(1920, 24), u32::MAX);
     }
 
@@ -928,7 +929,8 @@ mod tests {
     #[case::seconds("%H:%M:%S", true)]
     #[case::day("%a %d %b", false)]
     fn a_clock_knows_whether_it_shows_seconds(#[case] format: &str, #[case] seconds: bool) {
-        let parsed = taskbar(&format!("[clock]\nformat = \"{format}\"\n")).expect("valid");
+        let parsed = taskbar(&format!("[clock]\nformat = \"{format}\"\n"))
+            .expect("the test's input is well-formed");
         assert_eq!(parsed.clock.format.shows_seconds(), seconds);
     }
 
@@ -948,7 +950,12 @@ mod tests {
     #[case::one("rows = 1\n", (1, 1))]
     #[case::auto_to_five("rows = \"auto\"\nmax_rows = 5\n", (1, 5))]
     fn rows_are_fixed_or_grow_up_to_a_limit(#[case] text: &str, #[case] range: (u32, u32)) {
-        assert_eq!(taskbar(text).expect("valid").row_range(), range);
+        assert_eq!(
+            taskbar(text)
+                .expect("the test's input is well-formed")
+                .row_range(),
+            range
+        );
     }
 
     #[rstest]
@@ -962,7 +969,9 @@ mod tests {
         #[case] text: &str,
         #[case] pixels: Option<u32>,
     ) {
-        let limit = taskbar(text).expect("valid").row_limit;
+        let limit = taskbar(text)
+            .expect("the test's input is well-formed")
+            .row_limit;
         assert_eq!(limit.narrowest_entry(1920, 24), pixels);
     }
 
@@ -1078,8 +1087,8 @@ mod widget_tests {
             ("%l:%M %p", " 3:04 PM"),
             ("%l:%M:%S %p", " 3:04:05 PM"),
         ] {
-            let format: ClockFormat =
-                serde::Deserialize::deserialize(toml::Value::from(format)).expect("valid");
+            let format: ClockFormat = serde::Deserialize::deserialize(toml::Value::from(format))
+                .expect("the test's input is well-formed");
             assert_eq!(format.format(&time), shown);
         }
     }

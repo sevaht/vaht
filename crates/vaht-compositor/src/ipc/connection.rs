@@ -282,7 +282,8 @@ mod tests {
         connection.push(EventKind::Workspaces, b"not subscribed\n", &stream);
         drop(stream);
         let mut received = String::new();
-        peer.read_to_string(&mut received).expect("read");
+        peer.read_to_string(&mut received)
+            .expect("the peer writes UTF-8 and closes");
         assert_eq!(
             received, "{\"reply\":\"done\"}\n{\"event\":\"windows\",\"windows\":[]}\n",
             "the reply, then the list once"

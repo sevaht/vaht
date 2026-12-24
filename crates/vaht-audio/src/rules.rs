@@ -74,13 +74,22 @@ outputs = []
     #[test]
     fn a_profiles_patterns_are_read_and_a_profile_without_any_has_none() {
         assert_eq!(
-            audio_of(TEXT, "single").expect("read"),
+            audio_of(TEXT, "single").expect("the test's outputs file is well-formed"),
             [r"alsa_output\.pci-.*\.analog-stereo", "alsa_output.usb"]
         );
         let none: [&str; 0] = [];
-        assert_eq!(audio_of(TEXT, "bare").expect("read"), none);
-        assert_eq!(audio_of(TEXT, "nothing").expect("read"), none);
-        assert_eq!(audio_of("", "single").expect("read"), none);
+        assert_eq!(
+            audio_of(TEXT, "bare").expect("the test's outputs file is well-formed"),
+            none
+        );
+        assert_eq!(
+            audio_of(TEXT, "nothing").expect("the test's outputs file is well-formed"),
+            none
+        );
+        assert_eq!(
+            audio_of("", "single").expect("the test's outputs file is well-formed"),
+            none
+        );
     }
 
     #[test]
@@ -93,7 +102,8 @@ outputs = []
     #[test]
     fn the_directory_is_the_one_given() {
         assert_eq!(
-            configuration_directory(Some(Path::new("/tmp/x"))).expect("given"),
+            configuration_directory(Some(Path::new("/tmp/x")))
+                .expect("a directory given is used as it is"),
             Path::new("/tmp/x")
         );
     }

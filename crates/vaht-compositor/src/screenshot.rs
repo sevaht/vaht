@@ -489,7 +489,10 @@ mod tests {
 
     /// The color at `(x, y)` of `screenshot`, red first.
     fn rgb(screenshot: &Screenshot, x: u32, y: u32) -> (u8, u8, u8) {
-        let pixel = screenshot.pixmap.pixel(x, y).expect("inside");
+        let pixel = screenshot
+            .pixmap
+            .pixel(x, y)
+            .expect("the point is within the picture");
         (pixel.red(), pixel.green(), pixel.blue())
     }
 
@@ -582,9 +585,10 @@ mod tests {
     #[test]
     fn red_and_blue_are_the_right_way_round_in_the_png() {
         let shot = Screenshot::of(&image(&[&[RED, BLUE]])).expect("an image");
-        let decoded = Pixmap::decode_png(&shot.png().expect("encodes")).expect("decodes");
+        let decoded = Pixmap::decode_png(&shot.png().expect("a screenshot always encodes as PNG"))
+            .expect("a PNG vaht encoded decodes");
         let colors = [decoded.pixel(0, 0), decoded.pixel(1, 0)].map(|pixel| {
-            let pixel = pixel.expect("inside");
+            let pixel = pixel.expect("the point is within the picture");
             (pixel.red(), pixel.green(), pixel.blue())
         });
         assert_eq!(colors, [(255, 0, 0), (0, 0, 255)]);
@@ -644,8 +648,11 @@ mod tests {
     fn an_outputs_pixels_are_opaque_in_the_screenshot_as_on_the_screen() {
         let see_through = solid(2, 2, [8, 8, 8, 180]);
         let shots = [shot(see_through, (0, 0), 1.0, Transform::Normal)];
-        let screenshot = Screenshot::of_outputs(&shots).expect("composed");
-        let pixel = screenshot.pixmap.pixel(1, 1).expect("inside");
+        let screenshot = Screenshot::of_outputs(&shots).expect("the test gives outputs to compose");
+        let pixel = screenshot
+            .pixmap
+            .pixel(1, 1)
+            .expect("the point is within the picture");
         assert_eq!((pixel.red(), pixel.alpha()), (8, 255));
     }
 
@@ -659,7 +666,10 @@ mod tests {
         assert_eq!((both.pixmap.width(), both.pixmap.height()), (6, 3));
         assert_eq!(rgb(&both, 3, 2), (255, 0, 0));
         assert_eq!(rgb(&both, 5, 0), (0, 0, 255));
-        let uncovered = both.pixmap.pixel(5, 2).expect("inside");
+        let uncovered = both
+            .pixmap
+            .pixel(5, 2)
+            .expect("the point is within the picture");
         assert_eq!(uncovered.alpha(), 0, "what no output covers is transparent");
     }
 
@@ -680,7 +690,9 @@ mod tests {
         let root = std::env::temp_dir().join(format!("vaht-screenshot-{}", std::process::id()));
         let directory = root.join("new").join("Screenshots");
         let shot = Screenshot::of(&solid(1, 1, WHITE)).expect("an image");
-        let path = shot.save(&directory, "a.png").expect("saves");
+        let path = shot
+            .save(&directory, "a.png")
+            .expect("a test's temporary directory takes files");
         assert!(path.is_file());
         assert!(matches!(
             shot.save(&directory, "a.png"),

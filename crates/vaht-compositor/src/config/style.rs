@@ -112,7 +112,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let styles = directory.path().join(Library::STYLES.directory);
         std::fs::create_dir(&styles).expect("the styles directory");
-        std::fs::write(styles.join("mine.toml"), "[taskbar]\nheight = 30\n").expect("written");
+        std::fs::write(styles.join("mine.toml"), "[taskbar]\nheight = 30\n")
+            .expect("a test's temporary directory takes files");
         let style = StyleFile::find(directory.path(), "mine")
             .and_then(|file| file.read(directory.path(), &BTreeMap::new()))
             .expect("the style reads");
@@ -157,9 +158,9 @@ mod tests {
             styles.join("default.toml"),
             "[window.titlebar]\nheight = 33\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let loaded = StyleFile::load(directory.path(), Style::DEFAULT_NAME, &BTreeMap::new())
-            .expect("loads");
+            .expect("the test's style is well-formed");
         assert_eq!(
             loaded.metrics().titlebar_height,
             33,

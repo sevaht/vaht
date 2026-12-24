@@ -115,7 +115,7 @@ mod tests {
                 "DP-2": { "workspaces": { "3": { "image": "third.png" } } },
             },
         }))
-        .expect("valid")
+        .expect("the test's JSON has the type's shape")
     }
 
     #[test]

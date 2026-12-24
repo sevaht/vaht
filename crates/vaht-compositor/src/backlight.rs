@@ -214,7 +214,7 @@ mod tests {
     #[case("down 20", BrightnessChange::Down(20))]
     #[case("set 50", BrightnessChange::Set(50))]
     fn changes_are_parsed_and_written_back(#[case] text: &str, #[case] expected: BrightnessChange) {
-        let parsed = BrightnessChange::parse(text).expect("valid");
+        let parsed = BrightnessChange::parse(text).expect("the test's input is well-formed");
         assert_eq!(parsed, expected);
         assert_eq!(
             BrightnessChange::parse(

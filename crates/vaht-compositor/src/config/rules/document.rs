@@ -238,7 +238,7 @@ mod tests {
 
     /// Returns `file` with `edits` made.
     fn edited(file: &str, edits: &[RuleEdit]) -> Result<String, String> {
-        let mut document = RulesDocument::parse(file).expect("TOML");
+        let mut document = RulesDocument::parse(file).expect("the test's TOML is well-formed");
         for edit in edits {
             document.apply(edit)?;
         }
@@ -247,7 +247,8 @@ mod tests {
 
     #[test]
     fn a_moved_rule_takes_its_comments_and_leaves_the_files() {
-        let written = edited(FILE, &[RuleEdit::Move { from: 1, to: 0 }]).expect("edited");
+        let written = edited(FILE, &[RuleEdit::Move { from: 1, to: 0 }])
+            .expect("the test's edits suit the document");
         assert_eq!(
             written,
             "# Mine.\n\n# Games.\n[[rule]]\nmatch = { app_id = \"steam\" }\nworkspace = 2\n\n\
@@ -258,7 +259,8 @@ mod tests {
     #[test]
     fn a_replaced_rule_keeps_what_stays() {
         let rule = json!({ "match": { "app_id": "kitty" }, "sticky": false, "blur": false });
-        let written = edited(FILE, &[RuleEdit::Replace { at: 0, rule }]).expect("edited");
+        let written = edited(FILE, &[RuleEdit::Replace { at: 0, rule }])
+            .expect("the test's edits suit the document");
         assert_eq!(
             written,
             FILE.replace(
@@ -274,12 +276,14 @@ mod tests {
             at: None,
             rule: json!({ "sticky": true, "match": { "app_id": "foot" } }),
         };
-        let added = edited("# None yet.\n", std::slice::from_ref(&insert)).expect("edited");
+        let added = edited("# None yet.\n", std::slice::from_ref(&insert))
+            .expect("the test's edits suit the document");
         assert_eq!(
             added,
             "# None yet.\n\n[[rule]]\nmatch = { app_id = \"foot\" }\nsticky = true\n"
         );
-        let removed = edited(&added, &[RuleEdit::Remove { at: 0 }]).expect("edited");
+        let removed = edited(&added, &[RuleEdit::Remove { at: 0 }])
+            .expect("the test's edits suit the document");
         assert!(removed.starts_with("# None yet.\n"), "{removed}");
         assert!(!removed.contains("[[rule]]"), "{removed}");
     }

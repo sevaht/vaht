@@ -184,7 +184,7 @@ fn installing_the_mako_appearance_has_mako_read_it() {
         &makoctl,
         format!("#!/bin/sh\necho \"$@\" >> '{}'\n", said.display()),
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     std::fs::set_permissions(
         &makoctl,
         std::os::unix::fs::PermissionsExt::from_mode(0o755),

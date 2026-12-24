@@ -764,10 +764,10 @@ mod tests {
     fn an_image_file_is_read_again_only_when_it_is_not_the_file_it_was() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let path = directory.path().join("picture.png");
-        std::fs::write(&path, b"one").expect("written");
+        std::fs::write(&path, b"one").expect("a test's temporary directory takes files");
         let first = FileStamp::of(&path);
         assert_eq!(first, FileStamp::of(&path), "the same file");
-        std::fs::write(&path, b"another").expect("written");
+        std::fs::write(&path, b"another").expect("a test's temporary directory takes files");
         assert_ne!(first, FileStamp::of(&path), "a different length");
         assert_eq!(FileStamp::of(&directory.path().join("missing.png")), None);
     }

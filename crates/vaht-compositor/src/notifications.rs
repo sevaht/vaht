@@ -334,7 +334,7 @@ mod tests {
                 hints,
                 timeout,
             });
-            u32::try_from(shown.len()).expect("few")
+            u32::try_from(shown.len()).expect("the test's numbers fit the type")
         }
     }
 
@@ -371,13 +371,16 @@ mod tests {
                 let number = notification(NotificationKind::Screenshot, None)
                     .deliver(&bus.bus(), 7)
                     .await
-                    .expect("shown");
+                    .expect("the test's daemon is on the bus");
                 assert_eq!(number, 1);
                 notification(NotificationKind::Brightness, Some(40))
                     .deliver(&bus.bus(), number)
                     .await
-                    .expect("shown");
-                server.release_name(SERVER).await.expect("released");
+                    .expect("the test's daemon is on the bus");
+                server
+                    .release_name(SERVER)
+                    .await
+                    .expect("the test's daemon holds the name");
             });
             let shown = shown.lock().expect("not poisoned");
             assert_eq!(shown[0].replaces, 7);

@@ -272,10 +272,11 @@ fn a_painted_wallpaper_is_offered_small_in_a_file() {
     let mut client = TestClient::connect(vaht.socket());
     // A screenshot is answered once the wallpaper is painted.
     let _painted = client.screenshot();
-    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connected");
+    let mut ipc =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let reply = ipc
         .request(&Request::WallpaperPreviews {})
-        .expect("answered");
+        .expect("a started test vaht answers requests");
     let Reply::WallpaperPreviews { previews } = reply else {
         panic!("{reply:?}");
     };
@@ -284,7 +285,7 @@ fn a_painted_wallpaper_is_offered_small_in_a_file() {
     };
     assert_eq!(preview.output_pixels, [1920, 1080]);
     assert_eq!(preview.preview_pixels, [480, 270]);
-    let pixels = std::fs::read(&preview.path).expect("written");
+    let pixels = std::fs::read(&preview.path).expect("the file was written before it is read");
     assert_eq!(pixels.len(), 480 * 270 * 4);
     assert_eq!(pixels[..4], [0x10, 0x20, 0x30, 0xff]);
 }

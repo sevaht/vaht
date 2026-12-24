@@ -543,7 +543,7 @@ mod tests {
              [[rule]]\nmatch = {}\noutput = \"DP-1\"\nalpha = [255, 128]\n\
              hidden_from_cycling = false\n",
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         let merged = rules.rule[0]
             .settings()
             .overridden_by(&rules.rule[1].settings());
@@ -568,8 +568,8 @@ mod tests {
             assert!(!FocusStealing::Deny.honors(is_asked_for));
             assert_eq!(FocusStealing::Default.honors(is_asked_for), is_asked_for);
         }
-        let rules: Rules =
-            toml::from_str("[[rule]]\nmatch = {}\nfocus_stealing = \"allow\"\n").expect("valid");
+        let rules: Rules = toml::from_str("[[rule]]\nmatch = {}\nfocus_stealing = \"allow\"\n")
+            .expect("the test's TOML is well-formed");
         assert_eq!(rules.rule[0].focus_stealing, Some(FocusStealing::Allow));
     }
 }

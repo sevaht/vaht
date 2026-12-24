@@ -37,9 +37,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let changes = RuleChanges::default()
             .with(directory.path(), &add())
-            .expect("made");
+            .expect("the test's change suits the file");
         assert!(changes.read(directory.path()).is_ok());
-        std::fs::write(directory.path().join("rules.toml"), "# Other.\n").expect("written");
+        std::fs::write(directory.path().join("rules.toml"), "# Other.\n")
+            .expect("a test's temporary directory takes files");
         let error = changes.read(directory.path()).expect_err("stale");
         assert!(error.contains("changed on disk"), "{error}");
     }
@@ -75,10 +76,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let added = RuleChanges::default()
             .with(directory.path(), &add())
-            .expect("made");
+            .expect("the test's change suits the file");
         let back = added
             .with(directory.path(), &[RuleEdit::Remove { at: 0 }])
-            .expect("made");
+            .expect("the test's change suits the file");
         assert!(back.without_changes_back(directory.path()).is_empty());
     }
 }

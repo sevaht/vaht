@@ -251,15 +251,20 @@ mod tests {
         #[case] text: &str,
         #[case] pixels: u32,
     ) {
-        assert_eq!(length(text).expect("valid").in_pixels(1920, 24), pixels);
+        assert_eq!(
+            length(text)
+                .expect("the test's input is well-formed")
+                .in_pixels(1920, 24),
+            pixels
+        );
     }
 
     #[test]
     fn a_percent_follows_the_output_and_heights_follow_the_taskbar() {
-        let percent = length("{ percent = 10 }").expect("valid");
+        let percent = length("{ percent = 10 }").expect("the test's input is well-formed");
         assert_eq!(percent.in_pixels(1920, 24), 192);
         assert_eq!(percent.in_pixels(1280, 24), 128);
-        let heights = length("{ heights = 10 }").expect("valid");
+        let heights = length("{ heights = 10 }").expect("the test's input is well-formed");
         assert_eq!(heights.in_pixels(1920, 24), 240);
         assert_eq!(heights.in_pixels(1920, 48), 480);
     }
@@ -279,12 +284,13 @@ mod tests {
     #[test]
     fn a_length_is_written_as_it_is_read() {
         for text in ["300", "{ percent = 20 }", "{ heights = 8 }"] {
-            let value = length(text).expect("valid");
+            let value = length(text).expect("the test's input is well-formed");
             let written = serde_json::to_value(value).expect("a value");
             assert_eq!(
                 written,
                 serde_json::to_value(
-                    toml::from_str::<toml::Value>(&format!("v = {text}")).expect("valid")["v"]
+                    toml::from_str::<toml::Value>(&format!("v = {text}"))
+                        .expect("the test's TOML is well-formed")["v"]
                         .clone()
                 )
                 .expect("a value"),

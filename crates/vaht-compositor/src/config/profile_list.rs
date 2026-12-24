@@ -418,8 +418,9 @@ profile_applied = \"true\"
 
     /// Returns [`FILE`] after `change`.
     fn changed(change: impl FnOnce(&mut ProfileList<'_>) -> Result<(), String>) -> String {
-        let mut document: DocumentMut = FILE.parse().expect("TOML");
-        change(&mut ProfileList::of(&mut document).expect("a list")).expect("changed");
+        let mut document: DocumentMut = FILE.parse().expect("the test's TOML is well-formed");
+        change(&mut ProfileList::of(&mut document).expect("a list"))
+            .expect("the test's change suits the list");
         document.to_string()
     }
 
@@ -454,12 +455,12 @@ profile_applied = \"true\"
                 "outputs = [{ match = { make = \"Acme\", model = \"TV\" } }]",
             )
             .parse()
-            .expect("TOML");
+            .expect("the test's TOML is well-formed");
         ProfileList::of(&mut document)
             .and_then(|mut profiles| {
                 profiles.set_fields("office", &connected_when(&["Acme TV", "eDP-1"]))
             })
-            .expect("changed");
+            .expect("the test's change suits the list");
         let text = document.to_string();
         assert!(
             text.contains(
@@ -511,10 +512,10 @@ profile_applied = \"true\"
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("look = { style = \"red\" }"), "{text}");
         fields.look = None;
-        let mut document: DocumentMut = text.parse().expect("TOML");
+        let mut document: DocumentMut = text.parse().expect("the test's TOML is well-formed");
         ProfileList::of(&mut document)
             .and_then(|mut profiles| profiles.set_fields("hdmi", &fields))
-            .expect("changed");
+            .expect("the test's change suits the list");
         assert!(!document.to_string().contains("look"), "{document}");
     }
 
@@ -570,7 +571,7 @@ profile_applied = \"true\"
 
     #[test]
     fn mistakes_are_explained() {
-        let mut document: DocumentMut = FILE.parse().expect("TOML");
+        let mut document: DocumentMut = FILE.parse().expect("the test's TOML is well-formed");
         let mut profiles = ProfileList::of(&mut document).expect("a list");
         for (result, expected) in [
             (profiles.rename("hdmi", "office"), "already"),
@@ -580,7 +581,9 @@ profile_applied = \"true\"
             let error = result.expect_err(expected);
             assert!(error.contains(expected), "{error}");
         }
-        let mut inline: DocumentMut = "profile = []\n".parse().expect("TOML");
+        let mut inline: DocumentMut = "profile = []\n"
+            .parse()
+            .expect("the test's TOML is well-formed");
         assert!(ProfileList::of(&mut inline).is_err());
     }
 
@@ -588,7 +591,7 @@ profile_applied = \"true\"
     fn a_profiles_wallpapers_are_written_and_taken_away_like_its_look() {
         let wallpapers: Wallpapers =
             toml::from_str("image = \"tv.png\"\n[outputs.DP-2]\nimage = \"desk.png\"\n")
-                .expect("valid");
+                .expect("the test's TOML is well-formed");
         let mut fields = ProfileFields {
             is_cycled: true,
             when_connected: Vec::new(),
@@ -599,14 +602,14 @@ profile_applied = \"true\"
         };
         let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
         assert!(text.contains("wallpaper = {"), "{text}");
-        let table: toml::Table = toml::from_str(&text).expect("TOML");
+        let table: toml::Table = toml::from_str(&text).expect("the test's TOML is well-formed");
         let written = table["profile"][1]["wallpaper"].clone();
         assert_eq!(written.try_into::<Wallpapers>(), Ok(wallpapers));
         fields.wallpaper = None;
-        let mut document: DocumentMut = text.parse().expect("TOML");
+        let mut document: DocumentMut = text.parse().expect("the test's TOML is well-formed");
         ProfileList::of(&mut document)
             .and_then(|mut profiles| profiles.set_fields("hdmi", &fields))
-            .expect("changed");
+            .expect("the test's change suits the list");
         assert!(!document.to_string().contains("wallpaper"), "{document}");
     }
 }

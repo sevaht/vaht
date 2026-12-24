@@ -466,12 +466,13 @@ mod tests {
             height: 2,
         };
         let (pixels, width, height) =
-            cut(&image, Some(Rectangle::new((1, 0).into(), (2, 2).into()))).expect("inside");
+            cut(&image, Some(Rectangle::new((1, 0).into(), (2, 2).into())))
+                .expect("the area is within the image");
         let numbers: Vec<u8> = pixels.chunks(4).map(|pixel| pixel[0]).collect();
         assert_eq!((width, height), (2, 2));
         assert_eq!(numbers, [1, 2, 4, 5]);
         // All of it, without a region, is not copied.
-        let (all, ..) = cut(&image, None).expect("all");
+        let (all, ..) = cut(&image, None).expect("the whole image can be cut");
         assert!(matches!(all, Cow::Borrowed(_)));
     }
 

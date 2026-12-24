@@ -123,14 +123,20 @@ mod tests {
     fn installing_twice_includes_once_and_removing_leaves_nothing() {
         let (_home, appearance) = home();
         for _ in 0..2 {
-            appearance.install().expect("installed");
+            appearance
+                .install()
+                .expect("a test's temporary directory takes files");
             assert!(appearance.is_installed());
             assert_eq!(
-                appearance.config_text().expect("read"),
+                appearance
+                    .config_text()
+                    .expect("the test installed the file it reads"),
                 format!("{}\n", appearance.include())
             );
         }
-        appearance.remove().expect("removed");
+        appearance
+            .remove()
+            .expect("the test installed what it removes");
         assert!(!appearance.is_installed());
         assert!(!appearance.config.exists() && !appearance.style.exists());
     }
@@ -139,21 +145,32 @@ mod tests {
     fn the_users_settings_stay_below_the_include() {
         let (_home, appearance) = home();
         let own = "width=500\n[urgency=low]\ndefault-timeout=1";
-        files::replace(&appearance.config, own).expect("written");
-        appearance.install().expect("installed");
+        files::replace(&appearance.config, own).expect("a test's temporary directory takes files");
+        appearance
+            .install()
+            .expect("a test's temporary directory takes files");
         assert_eq!(
-            appearance.config_text().expect("read"),
+            appearance
+                .config_text()
+                .expect("the test installed the file it reads"),
             format!("{}\n{own}", appearance.include())
         );
-        appearance.remove().expect("removed");
-        assert_eq!(appearance.config_text().expect("read"), own);
+        appearance
+            .remove()
+            .expect("the test installed what it removes");
+        assert_eq!(
+            appearance
+                .config_text()
+                .expect("the test installed the file it reads"),
+            own
+        );
     }
 
     #[test]
     fn a_config_in_the_old_place_is_the_one_mako_reads() {
         let (home, _) = home();
         let legacy = home.path().join(".mako/config");
-        files::replace(&legacy, "width=500\n").expect("written");
+        files::replace(&legacy, "width=500\n").expect("a test's temporary directory takes files");
         let appearance = MakoAppearance::new(home.path(), &home.path().join(".config"));
         assert_eq!(appearance.config, legacy);
     }

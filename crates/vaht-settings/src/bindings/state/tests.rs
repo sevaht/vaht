@@ -304,7 +304,7 @@ fn a_keys_popup_label_is_sent_with_the_binding() {
     bindings.show_tab(Tab::Modes);
     let table = BindingTable::KeyMode("power".to_owned());
     bindings.open(&table, "L");
-    "Lock the screen".clone_into(&mut bindings.draft_mut().expect("edited").label);
+    "Lock the screen".clone_into(&mut bindings.draft_mut().expect("the test began editing").label);
     bindings.act(Asked::Apply);
     let edits = link.edits();
     let Some(BindingEdit::SetPopup { popup, .. }) = edits.last() else {
@@ -466,7 +466,7 @@ fn a_trigger_taken_away_ends_its_recording_and_reshapes_the_fields() {
     bindings.reshape(|draft| {
         draft.triggers.remove(1);
     });
-    let editing = bindings.editing().expect("edited");
+    let editing = bindings.editing().expect("the test began editing");
     assert_eq!(editing.recording, None);
     assert_eq!(editing.shape, 2);
 }

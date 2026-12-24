@@ -909,7 +909,7 @@ mod tests {
                     }
                 },
             )
-            .expect("registered");
+            .expect("the test's event loop takes sources");
             Self {
                 event_loop,
                 bus,
@@ -929,7 +929,7 @@ mod tests {
                 self.bus.clone(),
                 HOOKS,
             )
-            .expect("started");
+            .expect("the test's private bus is running");
             self.probe.tray = Some(tray);
             self.dispatch_until(|probe| {
                 probe.tray.as_ref().is_some_and(|tray| tray.role.is_some())
@@ -973,7 +973,7 @@ mod tests {
                         .serve_at(MENU_PATH, menu)
                         .build()
                         .await
-                        .expect("connected");
+                        .expect("the test's private bus is running");
                     connection
                         .call_method(
                             Some(WATCHER_NAME),
@@ -983,10 +983,10 @@ mod tests {
                             &(ItemAddress::DEFAULT_PATH,),
                         )
                         .await
-                        .expect("registered");
+                        .expect("the test's private bus is running");
                     Some(connection)
                 })
-                .expect("scheduled");
+                .expect("the test's event loop is running");
         }
 
         /// Retitles the item, announcing it.
@@ -999,14 +999,14 @@ mod tests {
                         .object_server()
                         .interface::<_, TestItem>(ItemAddress::DEFAULT_PATH)
                         .await
-                        .expect("served");
+                        .expect("the item was put on the bus at the start");
                     item.get_mut().await.title = title;
                     TestItem::new_title(item.signal_emitter())
                         .await
-                        .expect("announced");
+                        .expect("the test's private bus is running");
                     None
                 })
-                .expect("scheduled");
+                .expect("the test's event loop is running");
         }
 
         /// Returns the titles the tray shows.
@@ -1026,7 +1026,7 @@ mod tests {
             while !done(&self.probe) && Instant::now() < deadline {
                 self.event_loop
                     .dispatch(WAIT, &mut self.probe)
-                    .expect("dispatch");
+                    .expect("the test's event sources do not fail");
             }
         }
     }
@@ -1041,7 +1041,11 @@ mod tests {
         // connection: two events, in either order.
         world.dispatch_until(|probe| World::titles(probe) == ["Music"] && probe.item.is_some());
         assert_eq!(World::titles(&world.probe), ["Music"]);
-        let tray = world.probe.tray.as_ref().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_ref()
+            .expect("it was started at the beginning of the test");
         let item = tray.ordered(&[], &[])[0];
         assert_eq!(item.id, "test-item");
         assert!(matches!(&item.icon, ItemIcon::Named { name, .. } if name == "test-icon"));
@@ -1059,7 +1063,11 @@ mod tests {
             "the announcement was heard"
         );
 
-        let tray = world.probe.tray.as_ref().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_ref()
+            .expect("it was started at the beginning of the test");
         let key = tray.ordered(&[], &[])[0].key;
         tray.act(key, TrayAction::Activate, (5, 7).into());
         let calls = Arc::clone(&world.calls);
@@ -1089,7 +1097,11 @@ mod tests {
             },
         );
         world.dispatch_until(|probe| World::titles(probe) == ["Music"]);
-        let tray = world.probe.tray.as_ref().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_ref()
+            .expect("it was started at the beginning of the test");
         let key = tray.ordered(&[], &[])[0].key;
         (world, key)
     }
@@ -1097,7 +1109,11 @@ mod tests {
     #[test]
     fn a_right_click_reads_the_menu_and_a_choice_is_reported() {
         let (mut world, key) = world_with_a_menu_item(true);
-        let tray = world.probe.tray.as_ref().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_ref()
+            .expect("it was started at the beginning of the test");
         tray.act(key, TrayAction::ContextMenu, (5, 7).into());
         world.dispatch_until(|probe| !probe.menus.is_empty());
         let menu = world.probe.menus.first().expect("the menu was read");
@@ -1115,7 +1131,11 @@ mod tests {
             .collect();
         assert_eq!(labels, [(1, "Open".to_owned()), (2, "Quit".to_owned())]);
 
-        let tray = world.probe.tray.as_ref().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_ref()
+            .expect("it was started at the beginning of the test");
         tray.choose_menu_entry(key, 2);
         let calls = Arc::clone(&world.calls);
         world.dispatch_until(|_| calls.lock().expect("not poisoned").len() >= 3);
@@ -1129,7 +1149,11 @@ mod tests {
     #[test]
     fn a_left_click_on_an_item_without_an_action_shows_its_menu() {
         let (mut world, key) = world_with_a_menu_item(false);
-        let tray = world.probe.tray.as_ref().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_ref()
+            .expect("it was started at the beginning of the test");
         tray.act(key, TrayAction::Activate, (5, 7).into());
         world.dispatch_until(|probe| !probe.menus.is_empty());
         assert_eq!(world.probe.menus.len(), 1, "its menu, as fluxland showed");
@@ -1138,7 +1162,11 @@ mod tests {
     #[test]
     fn a_left_click_on_an_item_with_an_action_does_it_and_shows_no_menu() {
         let (mut world, key) = world_with_a_menu_item(true);
-        let tray = world.probe.tray.as_ref().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_ref()
+            .expect("it was started at the beginning of the test");
         tray.act(key, TrayAction::Activate, (5, 7).into());
         let calls = Arc::clone(&world.calls);
         world.dispatch_until(|_| !calls.lock().expect("not poisoned").is_empty());
@@ -1174,9 +1202,17 @@ mod tests {
     fn pinned_items_come_first_and_last() {
         let mut world = World::new();
         world.start_tray();
-        let tray = world.probe.tray.as_mut().expect("started");
+        let tray = world
+            .probe
+            .tray
+            .as_mut()
+            .expect("it was started at the beginning of the test");
         for id in ["a", "b", "c"] {
-            let text = |text: &str| zbus::Variant::from(text).try_to_owned().expect("plain");
+            let text = |text: &str| {
+                zbus::Variant::from(text)
+                    .try_to_owned()
+                    .expect("a text variant owns no file descriptors")
+            };
             let properties = HashMap::from([
                 ("Id".to_owned(), text(id)),
                 ("Title".to_owned(), text(&id.to_uppercase())),

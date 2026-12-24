@@ -85,7 +85,10 @@ fn the_titlebar_has_the_buttons_settings_name() {
          [windows.frame.titlebar_buttons]\nleft = [\"maximize\"]\nright = []\n",
     );
     client.open_windows(1);
-    let content = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");
+    let content = client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     let (x, y) = titlebar_at(content, content.left + BUILT_IN_METRICS.titlebar_height / 2);
     client.click(x, y, BUTTON_LEFT);
     let maximized = client.screenshot();
@@ -125,10 +128,11 @@ impl FakePrograms {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a temporary directory");
         let bin = directory.path().join("bin");
-        std::fs::create_dir(&bin).expect("made");
+        std::fs::create_dir(&bin).expect("a test's temporary directory takes directories");
         // The shell vaht's own scripts start programs with, and nothing else
         // of the machine's.
-        std::os::unix::fs::symlink("/bin/sh", bin.join("sh")).expect("linked");
+        std::os::unix::fs::symlink("/bin/sh", bin.join("sh"))
+            .expect("a test's temporary directory takes links");
         for name in names {
             let program = bin.join(name);
             let marker = directory.path().join(format!("{name}.ran"));
@@ -136,7 +140,7 @@ impl FakePrograms {
                 &program,
                 format!("#!/bin/sh\necho \"$*\" > '{}'\n", marker.display()),
             )
-            .expect("written");
+            .expect("a test's temporary directory takes files");
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
                 .expect("made executable");
         }
@@ -225,7 +229,7 @@ fn a_program_vaht_starts_is_in_the_home_directory_wherever_vaht_was_started() {
         .canonicalize()
         .expect("it is there")
         .join("home");
-    std::fs::create_dir(&home).expect("made");
+    std::fs::create_dir(&home).expect("a test's temporary directory takes directories");
     let marker = files.path().join("started");
     // vaht's own `$PWD`, as the script's shell corrects its own.
     let script = format!(
@@ -261,7 +265,9 @@ fn with_sloppy_focus_the_window_under_the_pointer_takes_focus() {
     let (_vaht, mut client) = start("[focus]\nmodel = \"sloppy\"\n");
     client.open_windows(2);
     let screenshot = client.screenshot();
-    let content = screenshot.bounds_of(WINDOW_COLOR).expect("shown");
+    let content = screenshot
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     let [first, second] = windows_along(&screenshot, content.top)[..] else {
         panic!("two windows side by side");
     };
@@ -286,13 +292,19 @@ fn with_sloppy_focus_the_window_under_the_pointer_takes_focus() {
 fn a_window_moved_near_the_output_edge_snaps_to_it() {
     let (_vaht, mut client) = start("[placement]\nstrategy = \"center\"\n");
     client.open_windows(1);
-    let content = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");
+    let content = client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     let grip = titlebar_at(content, content.left + 30);
     // Drag the frame's left edge to 6 pixels from the output's: within the
     // default 10 pixels, so it lands on the edge.
     let frame_left = content.left - BUILT_IN_METRICS.border_width;
     client.drag(grip, (grip.0 - frame_left + 6, grip.1), BUTTON_LEFT);
-    let moved = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");
+    let moved = client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     assert_eq!(
         moved.left, BUILT_IN_METRICS.border_width,
         "the frame's left edge is the output's"
@@ -305,7 +317,9 @@ fn with_strict_sloppy_focus_a_window_moved_under_the_pointer_does_not_take_focus
         let (vaht, mut client) = start(&format!("[focus]\nmodel = \"{model}\"\n"));
         client.open_windows(2);
         let screenshot = client.screenshot();
-        let content = screenshot.bounds_of(WINDOW_COLOR).expect("shown");
+        let content = screenshot
+            .bounds_of(WINDOW_COLOR)
+            .expect("the test's window is on the output in its own color");
         let [first, _] = windows_along(&screenshot, content.top)[..] else {
             panic!("two windows side by side");
         };
@@ -326,12 +340,12 @@ fn with_strict_sloppy_focus_a_window_moved_under_the_pointer_does_not_take_focus
         let entered = listed
             .iter()
             .find(|window| window.is_focused)
-            .expect("one")
+            .expect("the test's setup lists it")
             .id;
         let other = listed
             .iter()
             .find(|window| window.id != entered)
-            .expect("two")
+            .expect("the test's setup lists it")
             .id;
         // The other window comes over the pointer, without it moving.
         for command in ["tile 0 0 500 1000", "raise"] {
@@ -346,7 +360,7 @@ fn with_strict_sloppy_focus_a_window_moved_under_the_pointer_does_not_take_focus
         let focused = windows(&vaht)
             .iter()
             .find(|window| window.is_focused)
-            .expect("one")
+            .expect("the test's setup lists it")
             .id;
         assert_ne!(focused, 0);
         if focused == entered { 1 } else { 2 }

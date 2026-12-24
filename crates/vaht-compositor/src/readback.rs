@@ -269,7 +269,7 @@ mod tests {
             // at the bottom right, translucent white at the top right.
             frame
                 .clear(Color32F::new(1.0, 0.0, 0.0, 1.0), &[whole])
-                .expect("cleared");
+                .expect("the test's renderer can clear a frame");
             let rectangle = |left, top, across, down| {
                 Rectangle::<i32, Physical>::new((left, top).into(), (across, down).into())
             };
@@ -278,54 +278,61 @@ mod tests {
                     Color32F::new(0.0, 0.0, 1.0, 1.0),
                     &[rectangle(0, 0, width, 10)],
                 )
-                .expect("cleared");
+                .expect("the test's renderer can clear a frame");
             frame
                 .clear(
                     Color32F::new(0.0, 1.0, 0.0, 1.0),
                     &[rectangle(width - 40, height - 30, 40, 30)],
                 )
-                .expect("cleared");
+                .expect("the test's renderer can clear a frame");
             frame
                 .clear(
                     Color32F::new(0.5, 0.5, 0.5, 0.5),
                     &[rectangle(width - 40, 20, 40, 30)],
                 )
-                .expect("cleared");
-            frame.finish().expect("finished").wait().expect("waited");
+                .expect("the test's renderer can clear a frame");
+            frame
+                .finish()
+                .expect("the test's renderer can finish a frame")
+                .wait()
+                .expect("a finished frame's fence signals");
         }
         let old = {
             let framebuffer = renderer.bind(&mut target).expect("a framebuffer");
             let mapping = renderer
                 .copy_framebuffer(&framebuffer, Rectangle::from_size(size), Fourcc::Argb8888)
                 .expect("a mapping");
-            renderer.map_texture(&mapping).expect("mapped").to_vec()
+            renderer
+                .map_texture(&mapping)
+                .expect("the test's renderer maps what it copied")
+                .to_vec()
         };
         let started = Instant::now();
         let buffer = renderer
             .with_gl(|gl| PixelBuffer::start(gl, texture, (width, height)))
             .expect("OpenGL ES")
-            .expect("started");
+            .expect("the test's renderer has pixel buffers");
         let fence = {
             let mut framebuffer = renderer.bind(&mut target).expect("a framebuffer");
             renderer
                 .render(&mut framebuffer, physical, Transform::Normal)
                 .expect("a frame")
                 .finish()
-                .expect("finished")
+                .expect("the test's renderer can finish a frame")
         };
-        fence.wait().expect("reached");
+        fence.wait().expect("a finished frame's fence signals");
         let waited = started.elapsed();
         let taken = Instant::now();
         let new = renderer
             .with_gl(|gl| buffer.take(gl))
             .expect("OpenGL ES")
-            .expect("taken");
+            .expect("the fence was reached");
         println!("fence {waited:?}, take {:?}", taken.elapsed());
         assert_eq!(new.len(), old.len());
         assert_eq!(new, old, "the same bytes, in the same order");
         // And the bytes are what was drawn: a pixel in each place.
         let pixel = |x: i32, y: i32| {
-            let at = usize::try_from((y * width + x) * 4).expect("inside");
+            let at = usize::try_from((y * width + x) * 4).expect("the test's numbers fit the type");
             [new[at], new[at + 1], new[at + 2], new[at + 3]]
         };
         let distinct: std::collections::HashSet<[u8; 4]> = [
@@ -356,7 +363,7 @@ mod tests {
                 .render(&mut framebuffer, physical, Transform::Normal)
                 .expect("a frame")
                 .finish()
-                .expect("finished")
+                .expect("the test's renderer can finish a frame")
         };
         let (mut old_map, mut new_map) = (Vec::new(), Vec::new());
         for round in 0..30_u8 {
@@ -371,8 +378,10 @@ mod tests {
                         Color32F::new(shade, 0.3, 0.6, 1.0),
                         &[Rectangle::from_size(physical)],
                     )
-                    .expect("cleared");
-                let _ = frame.finish().expect("finished");
+                    .expect("the test's renderer can clear a frame");
+                let _ = frame
+                    .finish()
+                    .expect("the test's renderer can finish a frame");
             }
             // Smithay's way, with the fence made the way vaht did.
             let mapping = {
@@ -383,24 +392,27 @@ mod tests {
             };
             fence_after(&mut renderer, &mut target)
                 .wait()
-                .expect("reached");
+                .expect("a finished frame's fence signals");
             let started = Instant::now();
-            let old = renderer.map_texture(&mapping).expect("mapped").to_vec();
+            let old = renderer
+                .map_texture(&mapping)
+                .expect("the test's renderer maps what it copied")
+                .to_vec();
             old_map.push(started.elapsed());
             drop(mapping);
             // The buffer to read.
             let buffer = renderer
                 .with_gl(|gl| PixelBuffer::start(gl, texture, (width, height)))
                 .expect("OpenGL ES")
-                .expect("started");
+                .expect("the test's renderer has pixel buffers");
             fence_after(&mut renderer, &mut target)
                 .wait()
-                .expect("reached");
+                .expect("a finished frame's fence signals");
             let started = Instant::now();
             let new = renderer
                 .with_gl(|gl| buffer.take(gl))
                 .expect("OpenGL ES")
-                .expect("taken");
+                .expect("the fence was reached");
             new_map.push(started.elapsed());
             assert_eq!(old, new);
         }

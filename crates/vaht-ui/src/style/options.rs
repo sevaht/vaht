@@ -700,7 +700,7 @@ mod tests {
                 .0
                 .iter()
                 .find(|(known, kind, _)| *known == option && *kind == choice)
-                .map(|(.., text)| toml::from_str(text).expect("TOML")))
+                .map(|(.., text)| toml::from_str(text).expect("the test's TOML is well-formed")))
         }
     }
 
@@ -738,15 +738,15 @@ bar = "navy"
         resolved
             .variables
             .get(name, &mut Vec::new())
-            .expect("defined")
+            .expect("the test's style defines it")
             .as_str()
-            .expect("text")
+            .expect("the test's value is text")
             .to_owned()
     }
 
     #[test]
     fn the_default_choice_is_in_effect_when_none_is_made() {
-        let resolved = pick(STYLE, &[], &NoLibrary).expect("valid");
+        let resolved = pick(STYLE, &[], &NoLibrary).expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "bar"), "grey30");
         let option = &resolved.options.options[0];
         assert_eq!(
@@ -759,7 +759,8 @@ bar = "navy"
 
     #[test]
     fn a_choice_that_leaves_variables_out_keeps_the_defaults() {
-        let resolved = pick(STYLE, &[("scheme", "blue")], &NoLibrary).expect("valid");
+        let resolved = pick(STYLE, &[("scheme", "blue")], &NoLibrary)
+            .expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "bar"), "navy");
         assert_eq!(value(&resolved, "line"), "grey60", "the default's");
         assert_eq!(resolved.problems, Vec::<String>::new());
@@ -768,7 +769,8 @@ bar = "navy"
     #[test]
     fn a_library_choice_wins_over_the_styles_own() {
         let library = Library(vec![("scheme", "blue", "bar = \"teal\"\nextra = \"x\"")]);
-        let resolved = pick(STYLE, &[("scheme", "blue")], &library).expect("valid");
+        let resolved = pick(STYLE, &[("scheme", "blue")], &library)
+            .expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "bar"), "teal");
         assert!(
             resolved.variables.get("extra", &mut Vec::new()).is_err(),
@@ -779,7 +781,8 @@ bar = "navy"
     #[test]
     fn a_choice_only_the_library_has_can_be_made() {
         let library = Library(vec![("scheme", "mine", "line = \"red\"")]);
-        let resolved = pick(STYLE, &[("scheme", "mine")], &library).expect("valid");
+        let resolved = pick(STYLE, &[("scheme", "mine")], &library)
+            .expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "line"), "red");
         assert_eq!(value(&resolved, "bar"), "grey30");
         assert_eq!(resolved.options.options[0].chosen, "mine");
@@ -788,13 +791,14 @@ bar = "navy"
     #[test]
     fn a_library_choice_may_replace_the_default_choice_too() {
         let library = Library(vec![("scheme", "graphite", "bar = \"black\"")]);
-        let resolved = pick(STYLE, &[], &library).expect("valid");
+        let resolved = pick(STYLE, &[], &library).expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "bar"), "black");
     }
 
     #[test]
     fn a_choice_nothing_has_is_noted_and_the_default_used() {
-        let resolved = pick(STYLE, &[("scheme", "nowhere")], &NoLibrary).expect("valid");
+        let resolved = pick(STYLE, &[("scheme", "nowhere")], &NoLibrary)
+            .expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "bar"), "grey30");
         assert_eq!(resolved.options.options[0].chosen, "graphite");
         assert_eq!(resolved.problems.len(), 1);
@@ -809,7 +813,7 @@ bar = "navy"
     fn a_choice_file_is_read_beside_the_style() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         std::fs::write(directory.path().join("green.toml"), "bar = \"darkgreen\"\n")
-            .expect("written");
+            .expect("a test's temporary directory takes files");
         let text = format!("{STYLE}[options.scheme.green]\nfile = \"green.toml\"\n");
         let chosen = BTreeMap::from([("scheme".to_owned(), "green".to_owned())]);
         let resolved = resolve(
@@ -820,7 +824,7 @@ bar = "navy"
                 library: &NoLibrary,
             },
         )
-        .expect("valid");
+        .expect("the test's input is well-formed");
         assert_eq!(value(&resolved, "bar"), "darkgreen");
         assert_eq!(resolved.problems, Vec::<String>::new());
     }
@@ -838,7 +842,7 @@ bar = "navy"
                 library: &NoLibrary,
             },
         )
-        .expect("valid");
+        .expect("the test's input is well-formed");
         assert_eq!(resolved.problems.len(), 1, "{:?}", resolved.problems);
         assert_eq!(value(&resolved, "bar"), "grey30");
     }
@@ -874,7 +878,7 @@ bar = "navy"
             &[],
             &NoLibrary,
         )
-        .expect("valid");
+        .expect("the test's choices are the options'");
         let variables = &resolved.variables;
         assert_eq!(
             variables.substitute("$pad".into()),
@@ -888,7 +892,7 @@ bar = "navy"
         assert_eq!(
             variables.substitute("$texture".into()),
             Ok(toml::Value::Table(
-                toml::from_str("solid = \"red\"").expect("TOML")
+                toml::from_str("solid = \"red\"").expect("the test's TOML is well-formed")
             ))
         );
         assert!(
@@ -926,12 +930,12 @@ caption = "$face and $light"
 
     #[test]
     fn a_variable_may_be_made_of_others() {
-        let resolved = pick(NESTED, &[], &NoLibrary).expect("valid");
+        let resolved = pick(NESTED, &[], &NoLibrary).expect("the test's choices are the options'");
         assert_eq!(
             resolved.variables.substitute("$face".into()),
             Ok(toml::Value::Table(
                 toml::from_str("gradient = \"vertical\"\nfrom = \"grey55\"\nto = \"grey5\"")
-                    .expect("TOML")
+                    .expect("the test's TOML is well-formed")
             ))
         );
     }
@@ -939,11 +943,12 @@ caption = "$face and $light"
     #[test]
     fn a_choice_changing_an_inner_variable_changes_what_is_made_of_it() {
         let library = Library(vec![("scheme", "blue", "light = \"navy\"\n")]);
-        let resolved = pick(NESTED, &[("scheme", "blue")], &library).expect("valid");
+        let resolved = pick(NESTED, &[("scheme", "blue")], &library)
+            .expect("the test's choices are the options'");
         let face = resolved
             .variables
             .substitute("$face".into())
-            .expect("resolves");
+            .expect("the test's variables are defined");
         assert_eq!(face["from"].as_str(), Some("navy"));
     }
 
@@ -954,7 +959,7 @@ caption = "$face and $light"
             &[],
             &NoLibrary,
         )
-        .expect("valid");
+        .expect("the test's choices are the options'");
         let error = resolved
             .variables
             .substitute("$one".into())
@@ -969,7 +974,7 @@ caption = "$face and $light"
             &[],
             &NoLibrary,
         )
-        .expect("valid");
+        .expect("the test's choices are the options'");
         assert_eq!(
             resolved.variables.substitute("x: $bar".into()),
             Ok(toml::Value::String("x: 1lh + 4".to_owned()))
@@ -1001,10 +1006,12 @@ follows = "palette"
 
     #[test]
     fn a_follower_matching_copies_what_the_option_it_follows_chose() {
-        let resolved = pick(FOLLOWING, &[("palette", "blue")], &following_library()).expect("ok");
+        let resolved = pick(FOLLOWING, &[("palette", "blue")], &following_library())
+            .expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "fc_light"), "blue");
         assert_eq!(value(&resolved, "fc_accent"), "navy");
-        let plain = pick(FOLLOWING, &[], &following_library()).expect("ok");
+        let plain = pick(FOLLOWING, &[], &following_library())
+            .expect("the test's choices are the options'");
         assert_eq!(value(&plain, "fc_light"), "grey55");
     }
 
@@ -1014,20 +1021,24 @@ follows = "palette"
             "{FOLLOWING}[options.alert]\ndefault = \"red\"\nlibrary = \"palette\"\n\
              prefix = \"al_\"\nfollows = \"palette\"\n[options.alert.red]\nlight = \"red\"\n"
         );
-        let plain = pick(&fixed, &[], &following_library()).expect("ok");
+        let plain =
+            pick(&fixed, &[], &following_library()).expect("the test's choices are the options'");
         assert_eq!(value(&plain, "al_light"), "red");
         assert_eq!(value(&plain, "al_accent"), "red", "made of its own colors");
-        let followed = pick(&fixed, &[("palette", "blue")], &following_library()).expect("ok");
+        let followed = pick(&fixed, &[("palette", "blue")], &following_library())
+            .expect("the test's choices are the options'");
         assert_eq!(value(&followed, "al_light"), "red");
         assert_eq!(value(&followed, "al_accent"), "red");
         assert_eq!(value(&followed, "fc_light"), "blue");
-        let chosen = pick(&fixed, &[("alert", "blue")], &following_library()).expect("ok");
+        let chosen = pick(&fixed, &[("alert", "blue")], &following_library())
+            .expect("the test's choices are the options'");
         assert_eq!(value(&chosen, "al_light"), "blue");
     }
 
     #[test]
     fn a_follower_choice_file_is_named_and_made_of_its_own_prefixed_names() {
-        let resolved = pick(FOLLOWING, &[("focused", "blue")], &following_library()).expect("ok");
+        let resolved = pick(FOLLOWING, &[("focused", "blue")], &following_library())
+            .expect("the test's choices are the options'");
         assert_eq!(value(&resolved, "fc_light"), "blue");
         assert_eq!(value(&resolved, "fc_accent"), "navy");
         // The option it follows is not changed, and a name outside the
@@ -1039,7 +1050,7 @@ follows = "palette"
             .options
             .iter()
             .find(|option| option.name == "focused")
-            .expect("listed");
+            .expect("the test's setup lists it");
         assert_eq!(option.library.as_deref(), Some("palette"));
         assert_eq!(option.chosen, "blue");
     }

@@ -223,7 +223,8 @@ mod tests {
         let before = look(json!({ "style": "dark", "style_options": { "accent": "blue" } }));
         let dp2 = Scope::output("DP-2");
         let shown = before.shown_on("DP-2", None).choice;
-        let given = apply(&before, &give(&dp2, &shown, &before)).expect("applies");
+        let given = apply(&before, &give(&dp2, &shown, &before))
+            .expect("the test's change suits the settings");
         assert_eq!(
             given.outputs["DP-2"].usual(),
             Some(LookChoice {
@@ -233,7 +234,8 @@ mod tests {
             })
         );
         assert!(given.has_own(&dp2));
-        let taken = apply(&given, &take_away(&dp2, &given)).expect("applies");
+        let taken =
+            apply(&given, &take_away(&dp2, &given)).expect("the test's change suits the settings");
         assert_eq!(taken, before);
     }
 
@@ -244,10 +246,12 @@ mod tests {
         }));
         let dp2 = Scope::output("DP-2");
         let shown = before.shown_on("DP-2", None).choice;
-        let given = apply(&before, &give(&dp2, &shown, &before)).expect("applies");
+        let given = apply(&before, &give(&dp2, &shown, &before))
+            .expect("the test's change suits the settings");
         assert_eq!(given.outputs["DP-2"].style.as_deref(), Some("default"));
         assert_eq!(given.outputs["DP-2"].workspaces.len(), 1, "kept");
-        let taken = apply(&given, &take_away(&dp2, &given)).expect("applies");
+        let taken =
+            apply(&given, &take_away(&dp2, &given)).expect("the test's change suits the settings");
         assert_eq!(taken, before);
     }
 
@@ -264,7 +268,7 @@ mod tests {
             &before,
             &edits(&second, &LookChange::Style("light".to_owned())),
         )
-        .expect("applies");
+        .expect("the test's change suits the settings");
         assert_eq!(
             changed.workspace_styles[&workspace(2)],
             LookChoice {
@@ -277,12 +281,14 @@ mod tests {
             name: "size".to_owned(),
             choice: choice.map(str::to_owned),
         };
-        let chosen = apply(&changed, &edits(&second, &option(Some("large")))).expect("applies");
+        let chosen = apply(&changed, &edits(&second, &option(Some("large"))))
+            .expect("the test's change suits the settings");
         assert_eq!(
             chosen.workspace_styles[&workspace(2)].style_options["size"],
             "large"
         );
-        let back = apply(&chosen, &edits(&second, &option(None))).expect("applies");
+        let back = apply(&chosen, &edits(&second, &option(None)))
+            .expect("the test's change suits the settings");
         assert_eq!(back, changed);
         let reset = apply(
             &chosen,
@@ -333,10 +339,12 @@ mod tests {
         let before = Look::default();
         let everywhere = Scope::default();
         let other = LookChange::Style("dark".to_owned());
-        let chosen = apply(&before, &edits(&everywhere, &other)).expect("applies");
+        let chosen = apply(&before, &edits(&everywhere, &other))
+            .expect("the test's change suits the settings");
         assert_ne!(chosen, before);
         let default = LookChange::Style(LookChoice::DEFAULT_STYLE.to_owned());
-        let back = apply(&chosen, &edits(&everywhere, &default)).expect("applies");
+        let back = apply(&chosen, &edits(&everywhere, &default))
+            .expect("the test's change suits the settings");
         assert_eq!(back, before);
     }
 
@@ -345,14 +353,17 @@ mod tests {
         let before = Look::default();
         let everywhere = Scope::default();
         let dark = LookChange::DialogColors(Some(DialogColors::Dark));
-        let chosen = apply(&before, &edits(&everywhere, &dark)).expect("applies");
+        let chosen = apply(&before, &edits(&everywhere, &dark))
+            .expect("the test's change suits the settings");
         assert_ne!(chosen, before);
         let default = LookChange::DialogColors(Some(DialogColors::default()));
-        let back = apply(&chosen, &edits(&everywhere, &default)).expect("applies");
+        let back = apply(&chosen, &edits(&everywhere, &default))
+            .expect("the test's change suits the settings");
         assert_eq!(back, before);
         // An output's own look keeps the choice, which is then its own.
         let dp2 = Scope::output("DP-2");
-        let own = apply(&before, &edits(&dp2, &default)).expect("applies");
+        let own =
+            apply(&before, &edits(&dp2, &default)).expect("the test's change suits the settings");
         assert_eq!(
             own.outputs["DP-2"].dialog_colors,
             Some(DialogColors::default())
@@ -364,13 +375,16 @@ mod tests {
         let before = look(json!({ "dialog_colors": "light" }));
         let dp2 = Scope::output("DP-2");
         let shown = before.shown_on("DP-2", None).choice;
-        let given = apply(&before, &give(&dp2, &shown, &before)).expect("applies");
+        let given = apply(&before, &give(&dp2, &shown, &before))
+            .expect("the test's change suits the settings");
         assert_eq!(given.outputs["DP-2"].dialog_colors, None);
         let chosen = LookChange::DialogColors(Some(DialogColors::Dark));
-        let dark = apply(&given, &edits(&dp2, &chosen)).expect("applies");
+        let dark =
+            apply(&given, &edits(&dp2, &chosen)).expect("the test's change suits the settings");
         assert_eq!(dark.dialog_colors_on("DP-2", None), DialogColors::Dark);
         assert_eq!(dark.dialog_colors_on("DP-1", None), DialogColors::Light);
-        let matched = apply(&dark, &edits(&dp2, &LookChange::DialogColors(None))).expect("applies");
+        let matched = apply(&dark, &edits(&dp2, &LookChange::DialogColors(None)))
+            .expect("the test's change suits the settings");
         assert_eq!(matched, given);
     }
 }

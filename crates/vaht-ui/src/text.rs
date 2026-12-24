@@ -584,7 +584,7 @@ mod tests {
         typesetter.draw((&mut target, 1.0), "I", &style, area);
         let shadow = bounds(&target, |pixel| pixel.red() < 40);
         assert!(
-            i32::try_from(shadow.0).expect("small") < area.x,
+            i32::try_from(shadow.0).expect("the test's numbers fit the type") < area.x,
             "the shadow extends left of the area instead of being cut off"
         );
     }

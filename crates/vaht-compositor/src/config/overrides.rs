@@ -373,11 +373,15 @@ mod tests {
         let mut changed = overrides.with(SettingChange::of_style(&Scope::default(), "blue"), &own);
         assert!(!changed.has_unsaved(), "nothing for save-settings to write");
         let mut applied = own.clone();
-        changed.apply_to(&mut applied).expect("applies");
+        changed
+            .apply_to(&mut applied)
+            .expect("the test's change suits the settings");
         assert_eq!(applied["style"].as_str(), Some("blue"));
         assert!(changed.follow_profile(None), "the profile is left");
         let mut applied = own.clone();
-        changed.apply_to(&mut applied).expect("applies");
+        changed
+            .apply_to(&mut applied)
+            .expect("the test's change suits the settings");
         assert_eq!(applied["style"].as_str(), Some("mine"));
     }
 
@@ -452,8 +456,10 @@ mod tests {
             .with(change("focus.model sloppy"), &original)
             .with(SettingChange::of_style(&Scope::default(), "one"), &original);
         let mut table = original.clone();
-        overrides.apply_to(&mut table).expect("applies");
-        let settings = Settings::from_table(table).expect("valid");
+        overrides
+            .apply_to(&mut table)
+            .expect("the test's change suits the settings");
+        let settings = Settings::from_table(table).expect("the test's input is well-formed");
         assert_eq!(settings.style.as_deref(), Some("one"));
 
         let mut followed = overrides.clone();
@@ -562,7 +568,8 @@ mod tests {
     #[test]
     fn a_profile_carrying_only_one_part_leaves_changes_of_the_other_to_be_saved() {
         let own = file("");
-        let wallpapers: Wallpapers = toml::from_str("image = \"tv.png\"\n").expect("valid");
+        let wallpapers: Wallpapers =
+            toml::from_str("image = \"tv.png\"\n").expect("the test's TOML is well-formed");
         let mut overrides = SettingOverrides::default();
         overrides.follow_profile(Some(ProfileSettings {
             profile: "tv",
@@ -580,12 +587,15 @@ mod tests {
             "the style is the file's to save; the wallpaper lasts with the profile"
         );
         let mut applied = own.clone();
-        changed.apply_to(&mut applied).expect("applies");
+        changed
+            .apply_to(&mut applied)
+            .expect("the test's change suits the settings");
         assert_eq!(applied["wallpaper"]["image"].as_str(), Some("mine.png"));
         let mut left = changed;
         assert!(left.follow_profile(None));
         let mut applied = own.clone();
-        left.apply_to(&mut applied).expect("applies");
+        left.apply_to(&mut applied)
+            .expect("the test's change suits the settings");
         assert!(applied.get("wallpaper").is_none(), "gone with the profile");
     }
 
@@ -593,7 +603,8 @@ mod tests {
     fn a_profiles_interface_settings_of_outputs_and_workspaces_replace_the_settings_own() {
         let own = file("[interface.workspaces.2.taskbar]\nauto_hide = true\n");
         let interface: InterfaceSettings =
-            toml::from_str("[outputs.DP-2.taskbar]\nedge = \"top\"\n").expect("valid");
+            toml::from_str("[outputs.DP-2.taskbar]\nedge = \"top\"\n")
+                .expect("the test's TOML is well-formed");
         let mut overrides = SettingOverrides::default();
         overrides.follow_profile(Some(ProfileSettings {
             profile: "tv",
@@ -602,8 +613,10 @@ mod tests {
             interface: Some(&interface),
         }));
         let mut applied = own.clone();
-        overrides.apply_to(&mut applied).expect("applies");
-        let settings = Settings::from_table(applied).expect("valid");
+        overrides
+            .apply_to(&mut applied)
+            .expect("the test's change suits the settings");
+        let settings = Settings::from_table(applied).expect("the test's input is well-formed");
         let two = "2".parse().ok();
         assert_eq!(
             settings.taskbar_on("DP-2", None).edge,
@@ -615,8 +628,10 @@ mod tests {
         );
         assert!(overrides.follow_profile(None));
         let mut applied = own.clone();
-        overrides.apply_to(&mut applied).expect("applies");
-        let settings = Settings::from_table(applied).expect("valid");
+        overrides
+            .apply_to(&mut applied)
+            .expect("the test's change suits the settings");
+        let settings = Settings::from_table(applied).expect("the test's input is well-formed");
         assert!(
             settings.taskbar_on("HDMI-1", two).auto_hide,
             "the file's again"
@@ -627,7 +642,7 @@ mod tests {
     fn a_profiles_interface_settings_replace_all_of_the_settings_while_it_is_in_use() {
         let own = file("[taskbar]\nauto_hide = true\nedge = \"bottom\"\n");
         let interface: InterfaceSettings =
-            toml::from_str("[taskbar]\nedge = \"top\"\n").expect("valid");
+            toml::from_str("[taskbar]\nedge = \"top\"\n").expect("the test's TOML is well-formed");
         let mut overrides = SettingOverrides::default();
         assert!(overrides.follow_profile(Some(ProfileSettings {
             profile: "tv",
@@ -644,8 +659,10 @@ mod tests {
             "the interface setting lasts with the profile; the other is the file's"
         );
         let mut applied = own.clone();
-        changed.apply_to(&mut applied).expect("applies");
-        let settings = Settings::from_table(applied).expect("valid");
+        changed
+            .apply_to(&mut applied)
+            .expect("the test's change suits the settings");
+        let settings = Settings::from_table(applied).expect("the test's input is well-formed");
         assert_eq!(
             (
                 settings.taskbar.edge,
@@ -658,8 +675,9 @@ mod tests {
         let mut left = changed;
         assert!(left.follow_profile(None));
         let mut applied = own.clone();
-        left.apply_to(&mut applied).expect("applies");
-        let settings = Settings::from_table(applied).expect("valid");
+        left.apply_to(&mut applied)
+            .expect("the test's change suits the settings");
+        let settings = Settings::from_table(applied).expect("the test's input is well-formed");
         assert_eq!(
             (
                 settings.taskbar.edge,

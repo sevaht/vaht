@@ -244,7 +244,7 @@ mod tests {
         #[case] em: f64,
         #[case] line: f64,
     ) {
-        let length = read(text).expect("valid");
+        let length = read(text).expect("the test's input is well-formed");
         // With an em of 10 pixels and a line of 20, 1000s of each are 10 and 20.
         let expected = f64::from(pixels) + em * 10.0 + line * 20.0;
         let got = f64::from(length.to_pixels(10.0, 20.0));
@@ -271,19 +271,30 @@ mod tests {
 
     #[test]
     fn a_length_is_rounded_to_a_pixel_and_never_below_nothing() {
-        assert_eq!(read("\"1em\"").expect("valid").to_pixels(13.0, 0.0), 13);
         assert_eq!(
-            read("\"0.5em\"").expect("valid").to_pixels(13.0, 0.0),
+            read("\"1em\"")
+                .expect("the test's input is well-formed")
+                .to_pixels(13.0, 0.0),
+            13
+        );
+        assert_eq!(
+            read("\"0.5em\"")
+                .expect("the test's input is well-formed")
+                .to_pixels(13.0, 0.0),
             7,
             "6.5 rounds up"
         );
         assert_eq!(
-            read("5").expect("valid").to_pixels(13.0, 0.0),
+            read("5")
+                .expect("the test's input is well-formed")
+                .to_pixels(13.0, 0.0),
             5,
             "pixels ignore the font"
         );
         assert_eq!(
-            read("\"1lh - 30\"").expect("valid").to_pixels(10.0, 20.0),
+            read("\"1lh - 30\"")
+                .expect("the test's input is well-formed")
+                .to_pixels(10.0, 20.0),
             0,
             "less than nothing is nothing"
         );
@@ -291,8 +302,20 @@ mod tests {
 
     #[test]
     fn only_a_length_with_a_line_needs_one_measured() {
-        assert!(read("\"1lh + 2\"").expect("valid").uses_line());
-        assert!(!read("\"1.5em\"").expect("valid").uses_line());
-        assert!(!read("4").expect("valid").uses_line());
+        assert!(
+            read("\"1lh + 2\"")
+                .expect("the test's input is well-formed")
+                .uses_line()
+        );
+        assert!(
+            !read("\"1.5em\"")
+                .expect("the test's input is well-formed")
+                .uses_line()
+        );
+        assert!(
+            !read("4")
+                .expect("the test's input is well-formed")
+                .uses_line()
+        );
     }
 }

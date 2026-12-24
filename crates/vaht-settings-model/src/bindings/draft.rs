@@ -270,12 +270,15 @@ mod tests {
         };
         let mut draft = BindingDraft::of(mode.clone(), &binding("L")).with_popup(popup.clone());
         assert_eq!(
-            draft.edits(&["L"]).expect("edits").len(),
+            draft
+                .edits(&["L"])
+                .expect("the test's draft is complete")
+                .len(),
             1,
             "no label, no change"
         );
         draft.label = " Lock the screen ".to_owned();
-        let edits = draft.edits(&["L"]).expect("edits");
+        let edits = draft.edits(&["L"]).expect("the test's draft is complete");
         let [
             BindingEdit::Set { .. },
             BindingEdit::SetPopup {
@@ -294,7 +297,7 @@ mod tests {
         added.triggers = vec!["S".to_owned()];
         added.command = CommandDraft::of(&json!("close"));
         added.label = "Suspend".to_owned();
-        let edits = added.edits(&["L"]).expect("edits");
+        let edits = added.edits(&["L"]).expect("the test's draft is complete");
         assert!(
             matches!(edits.last(), Some(BindingEdit::SetPopup { .. })),
             "{edits:?}"

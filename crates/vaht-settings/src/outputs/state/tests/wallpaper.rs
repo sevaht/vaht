@@ -226,10 +226,9 @@ fn a_profile_not_in_use_keeps_its_wallpaper_changes_until_it_is_saved() {
     };
     assert_eq!(name, "single");
     assert_eq!(layout, ProfileLayout::Unchanged);
-    let background = fields
-        .wallpaper
-        .as_ref()
-        .map(|wallpaper| serde_json::to_value(wallpaper.background).expect("json"));
+    let background = fields.wallpaper.as_ref().map(|wallpaper| {
+        serde_json::to_value(wallpaper.background).expect("plain data always converts to JSON")
+    });
     assert_eq!(
         background,
         Some(json!({ "gradient": "vertical", "from": "#203040", "to": "#000000" }))

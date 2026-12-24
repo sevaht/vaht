@@ -446,7 +446,7 @@ mod tests {
         let first = widgets
             .iter()
             .position(|&label| label == "Button (root-menu)")
-            .expect("listed");
+            .expect("the menu lists the item");
         assert_eq!(widgets[first + 1], "Previous Workspace");
         assert!(!widgets.contains(&"vaht"), "{widgets:?}");
     }
@@ -456,7 +456,7 @@ mod tests {
         let settings: Settings = toml::from_str(
             "[taskbar.buttons.clock]\nlabel = \"Time\"\nclicks = { Left = \"exit\" }\n",
         )
-        .expect("valid");
+        .expect("the test's TOML is well-formed");
         let items = InterfaceList::new(&settings).items();
         let taskbar = submenu(&items, "Taskbar");
         assert_eq!(mark(taskbar, "Button (clock)"), Some(false));
@@ -492,7 +492,7 @@ mod tests {
     #[test]
     fn the_opacity_in_effect_is_checked() {
         let settings = Settings {
-            windows: toml::from_str("focused_alpha = 191").expect("valid"),
+            windows: toml::from_str("focused_alpha = 191").expect("the test's TOML is well-formed"),
             ..Settings::default()
         };
         let items = InterfaceList::new(&settings).items();

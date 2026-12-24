@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn blur_is_on_by_default_with_three_passes() {
-        let settings = blur("").expect("valid");
+        let settings = blur("").expect("the test's input is well-formed");
         assert!(settings.enabled);
         assert_eq!((settings.passes.get(), settings.spread.get()), (3, 3));
     }

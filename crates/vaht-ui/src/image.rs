@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn an_xpm_is_read_pixel_by_pixel_with_none_clear() {
-        let image = Image::from_xpm(SMALL).expect("valid");
+        let image = Image::from_xpm(SMALL).expect("the test's XPM is well-formed");
         assert_eq!((image.width(), image.height()), (2, 2));
         assert_eq!(
             image.pixels(),
@@ -246,14 +246,14 @@ mod tests {
 
     #[test]
     fn the_average_ignores_clear_pixels() {
-        let image = Image::from_xpm(SMALL).expect("valid");
+        let image = Image::from_xpm(SMALL).expect("the test's XPM is well-formed");
         assert_eq!(image.average_color(), Some(Color::rgb(127, 127, 127)));
     }
 
     #[test]
     fn sixteen_bit_and_named_colors_are_read() {
         let text = "\"2 1 2 1\",\n\"a\tc #ffff00000000\",\n\"b\tm black c SteelBlue\",\n\"ab\"";
-        let image = Image::from_xpm(text).expect("valid");
+        let image = Image::from_xpm(text).expect("the test's XPM is well-formed");
         assert_eq!(image.pixels()[0], Color::rgb(255, 0, 0));
         assert_eq!(image.pixels()[1], "SteelBlue".parse().expect("a color"));
     }
@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn two_characters_a_pixel_work() {
         let text = "\"2 1 2 2\",\n\"aa\tc #ff0000\",\n\"bb\tc #0000ff\",\n\"aabb\"";
-        let image = Image::from_xpm(text).expect("valid");
+        let image = Image::from_xpm(text).expect("the test's XPM is well-formed");
         assert_eq!(
             image.pixels(),
             [Color::rgb(255, 0, 0), Color::rgb(0, 0, 255)]

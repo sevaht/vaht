@@ -314,7 +314,7 @@ mod tests {
 
     /// A text measurer that makes every character 10 pixels wide.
     fn ten_per_character(text: &str, _: StyleElement) -> u32 {
-        u32::try_from(text.chars().count() * 10).expect("small")
+        u32::try_from(text.chars().count() * 10).expect("the test's numbers fit the type")
     }
 
     /// Lays out `root` in a 200 by 20 area.

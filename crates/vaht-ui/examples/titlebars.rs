@@ -86,7 +86,10 @@ fn main() -> ExitCode {
         panel.paint(&style, &mut typesetter);
     }
     // Hold the close button: its rectangle is the last 20 pixels.
-    let close = Point::new(i32::try_from(SIZE.width).expect("small") - 10, 10);
+    let close = Point::new(
+        i32::try_from(SIZE.width).expect("the example's sizes fit the type") - 10,
+        10,
+    );
     pressed.press(close);
     pressed.paint(&style, &mut typesetter);
 
@@ -100,8 +103,8 @@ fn main() -> ExitCode {
         let Some(pixels) = panel else {
             return ExitCode::FAILURE;
         };
-        let top =
-            i32::try_from(row).expect("three rows") * i32::try_from(SIZE.height).expect("small");
+        let top = i32::try_from(row).expect("three rows")
+            * i32::try_from(SIZE.height).expect("the example's sizes fit the type");
         sheet.draw_pixmap(
             0,
             top,

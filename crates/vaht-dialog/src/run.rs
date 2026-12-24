@@ -213,7 +213,9 @@ mod tests {
         let (mut dialog, _) = dialog(&directory, &[]);
         type_text(&mut dialog, "k");
         let press_tab = |dialog: &mut RunDialog| {
-            dialog.press(EditKey::Complete).expect("completes");
+            dialog
+                .press(EditKey::Complete)
+                .expect("completing a line needs no vaht");
             dialog.text().to_owned()
         };
         assert_eq!(
@@ -240,7 +242,9 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let (mut dialog, _) = dialog(&directory, &[]);
         type_text(&mut dialog, "br");
-        dialog.press(EditKey::Complete).expect("completes");
+        dialog
+            .press(EditKey::Complete)
+            .expect("completing a line needs no vaht");
         assert_eq!(dialog.text(), "brave");
     }
 
@@ -250,7 +254,9 @@ mod tests {
         let (mut dialog, _) = dialog(&directory, &["first", "second"]);
         type_text(&mut dialog, "draft");
         let press = |dialog: &mut RunDialog, key| {
-            dialog.press(key).expect("browses");
+            dialog
+                .press(key)
+                .expect("browsing the history needs no vaht");
             dialog.text().to_owned()
         };
         assert_eq!(press(&mut dialog, EditKey::Older), "second");

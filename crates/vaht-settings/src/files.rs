@@ -46,19 +46,29 @@ mod tests {
     fn a_new_file_is_made_in_a_new_directory() {
         let root = TempDir::new().expect("a temporary directory");
         let path = root.path().join("mako/config");
-        replace(&path, "font=Sans 10\n").expect("written");
-        assert_eq!(fs::read_to_string(&path).expect("read"), "font=Sans 10\n");
+        replace(&path, "font=Sans 10\n").expect("a test's temporary directory takes files");
+        assert_eq!(
+            fs::read_to_string(&path).expect("the file was written before it is read"),
+            "font=Sans 10\n"
+        );
     }
 
     #[test]
     fn a_file_keeps_its_permissions() {
         let root = TempDir::new().expect("a temporary directory");
         let path = root.path().join("config");
-        fs::write(&path, "old").expect("written");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("set");
-        replace(&path, "new").expect("written");
-        assert_eq!(fs::read_to_string(&path).expect("read"), "new");
-        let mode = fs::metadata(&path).expect("there").permissions().mode();
+        fs::write(&path, "old").expect("a test's temporary directory takes files");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+            .expect("the test owns the file it changes");
+        replace(&path, "new").expect("a test's temporary directory takes files");
+        assert_eq!(
+            fs::read_to_string(&path).expect("the file was written before it is read"),
+            "new"
+        );
+        let mode = fs::metadata(&path)
+            .expect("the file was made before it is looked at")
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
 
@@ -66,11 +76,18 @@ mod tests {
     fn a_linked_file_is_changed_where_it_is_kept() {
         let root = TempDir::new().expect("a temporary directory");
         let kept = root.path().join("dotfiles-config");
-        fs::write(&kept, "old").expect("written");
+        fs::write(&kept, "old").expect("a test's temporary directory takes files");
         let link = root.path().join("config");
-        std::os::unix::fs::symlink(&kept, &link).expect("linked");
-        replace(&link, "new").expect("written");
-        assert!(fs::symlink_metadata(&link).expect("there").is_symlink());
-        assert_eq!(fs::read_to_string(&kept).expect("read"), "new");
+        std::os::unix::fs::symlink(&kept, &link).expect("a test's temporary directory takes links");
+        replace(&link, "new").expect("a test's temporary directory takes files");
+        assert!(
+            fs::symlink_metadata(&link)
+                .expect("the link was made before it is looked at")
+                .is_symlink()
+        );
+        assert_eq!(
+            fs::read_to_string(&kept).expect("the file was written before it is read"),
+            "new"
+        );
     }
 }

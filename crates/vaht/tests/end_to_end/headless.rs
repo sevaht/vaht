@@ -220,13 +220,13 @@ impl FakeSessionTools {
                 calls.display()
             ),
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let service_manager = directory.path().join("systemctl");
         std::fs::write(
             &service_manager,
             format!("#!/bin/sh\necho \"systemctl $*\" >> {}\n", calls.display()),
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         for program in [&tool, &service_manager] {
             std::fs::set_permissions(program, std::os::unix::fs::PermissionsExt::from_mode(0o755))
                 .expect("made runnable");

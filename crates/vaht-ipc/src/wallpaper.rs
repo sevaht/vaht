@@ -271,7 +271,7 @@ mod tests {
              [outputs.DP-1.workspaces.3]\nimage = \"own-third.png\"\n\
              [outputs.DP-2.workspaces.3]\nimage = \"other-third.png\"\n",
         )
-        .expect("valid")
+        .expect("the test's TOML is well-formed")
     }
 
     #[rstest]
@@ -295,7 +295,7 @@ mod tests {
     fn a_background_is_a_color_or_a_gradient_and_reads_back_as_written() {
         let written = "background = { gradient = \"horizontal\", from = \"black\", \
                        to = \"#ffffff\" }\n";
-        let read: Wallpapers = toml::from_str(written).expect("valid");
+        let read: Wallpapers = toml::from_str(written).expect("the test's TOML is well-formed");
         let again = toml::to_string(&read).expect("tables of strings");
         assert_eq!(toml::from_str::<Wallpapers>(&again), Ok(read));
         let half = "background = { gradient = \"vertical\", from = \"red\" }\n";

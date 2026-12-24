@@ -669,7 +669,7 @@ mod tests {
     fn a_run_windows_options_are_noted() {
         let translated = FluxboxCommand("Exec fbrun -font sans")
             .to_vaht()
-            .expect("translated");
+            .expect("the test's command has a vaht form");
         assert_eq!(translated.losses.len(), 1);
         assert!(translated.losses[0].1.contains("-font sans"));
     }
@@ -678,7 +678,7 @@ mod tests {
     fn scrolling_the_toolbar_cycles_windows_in_opening_order_and_reports_what_it_drops() {
         let translated = FluxboxCommand("PrevWindow {static groups} (iconhidden=no)")
             .to_vaht()
-            .expect("translated");
+            .expect("the test's command has a vaht form");
         assert_eq!(
             translated.value.to_string().trim(),
             r#"{ action = "previous-window", order = "opening" }"#

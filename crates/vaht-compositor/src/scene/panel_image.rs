@@ -255,8 +255,10 @@ mod tests {
     fn a_pixmap_is_taken_as_premultiplied_blue_green_red_alpha() {
         let mut pixmap = Pixmap::new(2, 1).expect("a pixmap of two pixels");
         let pixels = pixmap.pixels_mut();
-        pixels[0] = PremultipliedColorU8::from_rgba(10, 20, 30, 255).expect("valid");
-        pixels[1] = PremultipliedColorU8::from_rgba(1, 2, 3, 4).expect("valid");
+        pixels[0] = PremultipliedColorU8::from_rgba(10, 20, 30, 255)
+            .expect("the test's input is well-formed");
+        pixels[1] =
+            PremultipliedColorU8::from_rgba(1, 2, 3, 4).expect("the test's input is well-formed");
         let image = PanelImage::from_pixmap(&Id::new(), 7, &pixmap);
         assert_eq!(image.size(), Size::from((2, 1)));
         assert_eq!(image.generation(), 7);

@@ -661,7 +661,7 @@ mod tests {
             directory.path().join("bindings.toml"),
             "[keys]\nF1 = \"custom-menu games\"\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let error = Config::load(directory.path()).expect_err("no such menu");
         assert_eq!(
             error.to_string(),
@@ -672,7 +672,7 @@ mod tests {
             "[menu.root]\nitems = []\n[menu.window]\nitems = []\n\
              [menu.workspace]\nitems = []\n[menu.games]\nitems = []\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         Config::load(directory.path()).expect("the menu is there now");
     }
 
@@ -684,7 +684,7 @@ mod tests {
                 directory.path().join("bindings.toml"),
                 format!("[keys]\nF1 = \"click-button {button}\"\n"),
             )
-            .expect("written");
+            .expect("a test's temporary directory takes files");
             Config::load(directory.path())
         };
         bindings("root-menu").expect("vaht's own button is always there");
@@ -696,7 +696,7 @@ mod tests {
             directory.path().join("settings.toml"),
             "[taskbar.buttons.games]\nlabel = \"Games\"\nclicks = { Left = \"raise\" }\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         bindings("games").expect("described now");
         bindings("root-menu").expect("and still there beside another");
     }
@@ -709,7 +709,7 @@ mod tests {
             "[taskbar.buttons.root-menu]\nlabel = \"x\"\n\
              clicks = { Left = \"click-button root-menu\" }\n",
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let error = Config::load(directory.path()).expect_err("it would click itself");
         assert!(
             error.to_string().contains("cannot run `click-button`"),
@@ -736,7 +736,7 @@ mod tests {
             directory.path().join("settings.toml"),
             format!("[taskbar]\n{taskbar}"),
         )
-        .expect("written");
+        .expect("a test's temporary directory takes files");
         let error = Config::load(directory.path()).expect_err("refused");
         assert_eq!(error.to_string(), format!("settings.toml: {wrong}"));
         // A running vaht keeps the rest of the settings, and says so.

@@ -209,7 +209,10 @@ fn the_window_menu_toggles_the_window_it_was_opened_on() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
-    let content = client.screenshot().bounds_of(WINDOW_COLOR).expect("shown");
+    let content = client
+        .screenshot()
+        .bounds_of(WINDOW_COLOR)
+        .expect("the test's window is on the output in its own color");
     let titlebar = (content.left + 30, content.top - BORDER - 10);
     client.click(titlebar.0, titlebar.1, BUTTON_RIGHT);
     // The built-in window menu has no title: its first item, Shade, is
@@ -373,7 +376,7 @@ fn a_pipe_menu_shows_what_its_command_prints() {
             marker.display()
         ),
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
         .expect("made runnable");
     let menus = format!(
@@ -515,8 +518,9 @@ fn start_with_late_program(files: &[(&str, &[u8])]) -> (HeadlessVaht, TestClient
 /// Writes the file `name` in `data`, making the directories it needs.
 fn install(data: &Path, name: &str, contents: &[u8]) {
     let path = data.join(name);
-    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-    std::fs::write(path, contents).expect("written");
+    std::fs::create_dir_all(path.parent().expect("a directory"))
+        .expect("a test's temporary directory takes directories");
+    std::fs::write(path, contents).expect("a test's temporary directory takes files");
 }
 
 /// Opens and closes the root menu until its first item's icon is `color`, or a
@@ -594,7 +598,8 @@ fn an_edited_desktop_entry_changes_the_icon_and_one_in_a_new_directory_counts() 
         "the edited entry's icon"
     );
     // Removed, and one made in a new subdirectory.
-    std::fs::remove_file(vaht.data_directory().join("applications/late.desktop")).expect("removed");
+    std::fs::remove_file(vaht.data_directory().join("applications/late.desktop"))
+        .expect("the file was made before it is removed");
     install(
         vaht.data_directory(),
         "applications/vendor/late.desktop",
@@ -656,7 +661,8 @@ fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
 
     let vaht = start_with_files("# Mine.\n", "");
     let path = vaht.config_directory().join("menus.toml");
-    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ipc =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let mut ask = |request: Request| ipc.request(&request).expect("a reply");
     let set = |menu: &str, items: Vec<serde_json::Value>| Request::MenusEdit {
         edits: vec![MenuEdit::Set {
@@ -697,10 +703,13 @@ fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
         opens.iter().all(|opening| !opening.is_set),
         "no action opens another menu yet"
     );
-    assert_eq!(std::fs::read_to_string(&path).expect("read"), "# Mine.\n");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file was written before it is read"),
+        "# Mine.\n"
+    );
     assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
     assert_eq!(
-        std::fs::read_to_string(&path).expect("read"),
+        std::fs::read_to_string(&path).expect("the file was written before it is read"),
         "# Mine.\n\n[menu.games]\ntitle = \"Games\"\nitems = [\n    \
          { label = \"steam\", command = \"exec steam\" },\n]\n"
     );
@@ -720,7 +729,8 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
         )],
     );
     let mut client = TestClient::connect(vaht.socket());
-    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ipc =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let mut opens = |menu: Option<&str>| {
         ipc.request(&Request::MenusEdit {
             edits: vec![MenuEdit::Opens {
@@ -732,7 +742,7 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
     };
     let ipc_save = || {
         Client::connect(&vaht.ipc_socket())
-            .expect("connects")
+            .expect("a started test vaht takes IPC connections")
             .request(&Request::ConfigSave {})
             .expect("a reply")
     };
@@ -762,8 +772,8 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
     // Saving is last: the file written is read again, which closes menus.
     assert_eq!(opens(Some("short")), Reply::Done {});
     assert_eq!(ipc_save(), Reply::Done {});
-    let written =
-        std::fs::read_to_string(vaht.config_directory().join("menus.toml")).expect("read");
+    let written = std::fs::read_to_string(vaht.config_directory().join("menus.toml"))
+        .expect("the file was written before it is read");
     assert!(
         written.ends_with("\n[opens]\nroot = \"short\"\n"),
         "{written}"
@@ -781,7 +791,7 @@ fn a_fluxbox_menu_file_is_added_to_the_running_vaht_leaving_the_root_menu_alone(
         "[begin] (Fluxbox)\n[exec] (One) {raise}\n[submenu] (Games)\n[exec] (Two) {raise}\n[end]\n\
          [nope] (Odd) {x}\n[end]\n",
     )
-    .expect("written");
+    .expect("a test's temporary directory takes files");
     let file_text = file.display().to_string();
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
@@ -830,7 +840,8 @@ fn a_menu_a_binding_opens_cannot_be_removed_or_renamed() {
         "[menu.games]\nitems = [{ label = \"steam\", command = \"exec steam\" }]\n",
         "[keys]\n\"Super+g\" = \"custom-menu games\"\n",
     );
-    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ipc =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let mut ask = |edit: MenuEdit| ipc.request(&Request::MenusEdit { edits: vec![edit] });
     for edit in [
         MenuEdit::Remove {
@@ -853,7 +864,8 @@ fn reverting_the_menus_drops_what_was_changed_in_place() {
     use vaht_ipc::{Client, ConfigFile, ConfigState, MenuEdit, Reply, Request};
 
     let vaht = start_with_files("# Mine.\n", "");
-    let mut ipc = Client::connect(&vaht.ipc_socket()).expect("connects");
+    let mut ipc =
+        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     let mut ask = |request: Request| ipc.request(&request).expect("a reply");
     let edit = MenuEdit::Set {
         menu: "games".to_owned(),
