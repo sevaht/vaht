@@ -5,6 +5,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result, bail};
 
+use crate::watch::SinkWatch;
+
 /// An audio sink.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sink {
@@ -16,6 +18,18 @@ pub struct Sink {
     ///
     /// It is the sink's name where the server says nothing else.
     pub description: String,
+}
+
+impl Sink {
+    /// Returns the sink called `name`, of which the server says nothing
+    /// else.
+    #[must_use]
+    pub fn named(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            description: name.to_owned(),
+        }
+    }
 }
 
 /// What `vaht-audio` needs of the sound server.
@@ -47,6 +61,23 @@ pub trait Backend {
 pub struct Pactl;
 
 impl Pactl {
+    /// Calls `changed` whenever a sink appears or goes away, until the watch
+    /// returned is dropped.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the watch cannot be started.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the output of pactl is read: it is no program Launcher starts for a user"
+    )]
+    pub fn watch_sinks(&self, changed: impl FnMut() + Send + 'static) -> Result<SinkWatch> {
+        let mut command = Command::new("pactl");
+        // The words are matched, so they are not to be translated.
+        command.arg("subscribe").env("LC_ALL", "C");
+        SinkWatch::of(command, changed)
+    }
+
     /// Runs `pactl` with `arguments` and returns what it printed.
     fn run(arguments: &[&str]) -> Result<String> {
         #[expect(
@@ -113,6 +144,55 @@ impl Backend for Pactl {
 
     fn set_default_sink(&self, name: &str) -> Result<()> {
         Self::run(&["set-default-sink", name]).map(drop)
+    }
+}
+
+/// A sound server for tests, which remembers the default sink.
+#[cfg(test)]
+pub(crate) mod fake {
+    use std::cell::RefCell;
+
+    use anyhow::Result;
+
+    use super::{Backend, Sink};
+
+    /// Sinks, and which one is the default.
+    #[derive(Debug)]
+    pub(crate) struct Server {
+        /// The sinks, in the order listed.
+        sinks: Vec<Sink>,
+        /// The default sink's name.
+        default: RefCell<String>,
+    }
+
+    impl Server {
+        /// Returns a server with the sinks `names`, `default` the default.
+        pub(crate) fn new(names: &[&str], default: &str) -> Self {
+            Self {
+                sinks: names.iter().map(|name| Sink::named(name)).collect(),
+                default: RefCell::new(default.to_owned()),
+            }
+        }
+
+        /// Returns the default sink's name.
+        pub(crate) fn default_name(&self) -> String {
+            self.default.borrow().clone()
+        }
+    }
+
+    impl Backend for Server {
+        fn sinks(&self) -> Result<Vec<Sink>> {
+            Ok(self.sinks.clone())
+        }
+
+        fn default_sink(&self) -> Result<String> {
+            Ok(self.default_name())
+        }
+
+        fn set_default_sink(&self, name: &str) -> Result<()> {
+            name.clone_into(&mut self.default.borrow_mut());
+            Ok(())
+        }
     }
 }
 

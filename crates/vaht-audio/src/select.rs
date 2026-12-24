@@ -94,13 +94,7 @@ mod tests {
     use super::*;
 
     fn sinks(names: &[&str]) -> Vec<Sink> {
-        names
-            .iter()
-            .map(|name| Sink {
-                name: (*name).to_owned(),
-                description: String::new(),
-            })
-            .collect()
+        names.iter().map(|name| Sink::named(name)).collect()
     }
 
     fn rules(patterns: &[&str]) -> Vec<Regex> {

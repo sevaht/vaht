@@ -88,42 +88,14 @@ fn applied_profile() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-
     use clap::Parser as _;
 
     use super::*;
-    use crate::Sink;
+    use crate::backend::fake::Server;
 
-    /// A sound server with two sinks that remembers which is the default.
-    struct Server {
-        default: RefCell<String>,
-    }
-
-    impl Backend for Server {
-        fn sinks(&self) -> Result<Vec<Sink>> {
-            Ok(["speakers", "headphones"]
-                .map(|name| Sink {
-                    name: name.to_owned(),
-                    description: String::new(),
-                })
-                .to_vec())
-        }
-
-        fn default_sink(&self) -> Result<String> {
-            Ok(self.default.borrow().clone())
-        }
-
-        fn set_default_sink(&self, name: &str) -> Result<()> {
-            name.clone_into(&mut self.default.borrow_mut());
-            Ok(())
-        }
-    }
-
+    /// Returns a server with speakers, the default, and headphones.
     fn server() -> Server {
-        Server {
-            default: RefCell::new("speakers".to_owned()),
-        }
+        Server::new(&["speakers", "headphones"], "speakers")
     }
 
     #[test]
@@ -131,7 +103,7 @@ mod tests {
         let server = server();
         let arguments = Arguments::parse_from(["vaht-audio", "set", "head"]);
         run(&arguments, &server).expect("a sink matches");
-        assert_eq!(server.default.borrow().as_str(), "headphones");
+        assert_eq!(server.default_name(), "headphones");
     }
 
     #[test]
@@ -140,6 +112,6 @@ mod tests {
         let arguments = Arguments::parse_from(["vaht-audio", "set", "hdmi"]);
         let error = run(&arguments, &server).expect_err("no sink matches");
         assert!(error.to_string().contains("no sink matches"), "{error}");
-        assert_eq!(server.default.borrow().as_str(), "speakers");
+        assert_eq!(server.default_name(), "speakers");
     }
 }

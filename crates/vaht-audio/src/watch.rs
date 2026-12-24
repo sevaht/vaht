@@ -6,37 +6,21 @@ use std::thread;
 
 use anyhow::{Context as _, Result};
 
-use crate::backend::Pactl;
-
 /// A watch on the sound server's sinks, which ends when dropped.
+///
+/// [`Pactl::watch_sinks`](crate::Pactl::watch_sinks) starts one.
 #[derive(Debug)]
 pub struct SinkWatch {
     /// The program that says what happens.
     child: Child,
 }
 
-impl Pactl {
-    /// Calls `changed` whenever a sink appears or goes away, until the watch
-    /// returned is dropped.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the watch cannot be started.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the output of pactl is read: it is no program Launcher starts for a user"
-    )]
-    pub fn watch_sinks(&self, changed: impl FnMut() + Send + 'static) -> Result<SinkWatch> {
-        let mut command = Command::new("pactl");
-        // The words are matched, so they are not to be translated.
-        command.arg("subscribe").env("LC_ALL", "C");
-        SinkWatch::of(command, changed)
-    }
-}
-
 impl SinkWatch {
     /// Watches the events `command` prints, a line each.
-    fn of(mut command: Command, mut changed: impl FnMut() + Send + 'static) -> Result<Self> {
+    pub(crate) fn of(
+        mut command: Command,
+        mut changed: impl FnMut() + Send + 'static,
+    ) -> Result<Self> {
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

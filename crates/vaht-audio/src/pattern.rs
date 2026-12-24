@@ -113,10 +113,7 @@ const TYPICAL_NAMES: [&str; 5] = [
 pub fn general_choices() -> Vec<PatternChoice> {
     let mut choices: Vec<PatternChoice> = Vec::new();
     for name in TYPICAL_NAMES {
-        let typical = Sink {
-            name: name.to_owned(),
-            description: String::new(),
-        };
+        let typical = Sink::named(name);
         for choice in typical.kind_choices() {
             if !choices.contains(&choice) {
                 choices.push(choice);
@@ -194,10 +191,7 @@ mod tests {
 
     /// Returns a sink called `name`.
     fn sink(name: &str) -> Sink {
-        Sink {
-            name: name.to_owned(),
-            description: String::new(),
-        }
+        Sink::named(name)
     }
 
     /// Returns the labels and patterns offered for `name`.

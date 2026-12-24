@@ -63,51 +63,16 @@ pub fn follow(backend: &dyn Backend, rules: &[Regex]) -> Result<(Option<String>,
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-
     use super::*;
-    use crate::backend::Sink;
+    use crate::backend::fake::Server;
 
-    /// A sound server with sinks, which remembers the default.
-    struct Server {
-        sinks: Vec<Sink>,
-        default: RefCell<String>,
-    }
-
-    impl Server {
-        fn new(names: &[&str], default: &str) -> Self {
-            Self {
-                sinks: names
-                    .iter()
-                    .map(|name| Sink {
-                        name: (*name).to_owned(),
-                        description: String::new(),
-                    })
-                    .collect(),
-                default: RefCell::new(default.to_owned()),
-            }
-        }
-    }
-
-    impl Backend for Server {
-        fn sinks(&self) -> Result<Vec<Sink>> {
-            Ok(self.sinks.clone())
-        }
-
-        fn default_sink(&self) -> Result<String> {
-            Ok(self.default.borrow().clone())
-        }
-
-        fn set_default_sink(&self, name: &str) -> Result<()> {
-            name.clone_into(&mut self.default.borrow_mut());
-            Ok(())
-        }
-    }
-
+    /// Returns `patterns` as rules.
     fn rules(patterns: &[&str]) -> Vec<Regex> {
         patterns
             .iter()
-            .map(|pattern| select::rule(pattern).expect("valid"))
+            .map(|pattern| {
+                select::rule(pattern).expect("each test pattern is a regular expression")
+            })
             .collect()
     }
 
@@ -131,7 +96,7 @@ mod tests {
         );
         // With no rules, every sink.
         assert_eq!(cycle(&server, &[]).expect("cycled").as_deref(), Some("b"));
-        assert_eq!(*server.default.borrow(), "b");
+        assert_eq!(server.default_name(), "b");
         let empty = Server::new(&[], "");
         assert_eq!(cycle(&empty, &[]).expect("nothing to do"), None);
     }
@@ -142,9 +107,9 @@ mod tests {
         let (set, unmatched) = follow(&server, &rules(&["bluez", "alsa_h"])).expect("followed");
         assert_eq!(set.as_deref(), Some("alsa_hdmi"));
         assert_eq!(unmatched.len(), 1);
-        assert_eq!(*server.default.borrow(), "alsa_hdmi");
+        assert_eq!(server.default_name(), "alsa_hdmi");
         let (none, _) = follow(&server, &rules(&["jack"])).expect("followed");
         assert_eq!(none, None);
-        assert_eq!(*server.default.borrow(), "alsa_hdmi", "left as it was");
+        assert_eq!(server.default_name(), "alsa_hdmi", "left as it was");
     }
 }
