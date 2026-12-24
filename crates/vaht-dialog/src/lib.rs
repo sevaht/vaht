@@ -12,6 +12,9 @@
 //! [`Commander`]. The window (GTK, in `vaht-settings`) draws the field and
 //! edits its text.
 
+use std::io;
+use std::path::PathBuf;
+
 mod command;
 mod commander;
 mod dialog;
@@ -54,7 +57,24 @@ pub trait LineDialog {
     ///
     /// Returns why the dialog could not do what was asked; the dialog then
     /// closes, and the window's program reports the error.
-    fn press(&mut self, key: EditKey) -> Result<Outcome, String>;
+    fn press(&mut self, key: EditKey) -> Result<Outcome, DialogError>;
+}
+
+/// Why a dialog could not do what a key asked.
+#[derive(Debug, thiserror::Error)]
+pub enum DialogError {
+    /// vaht could not run what the dialog asked.
+    #[error(transparent)]
+    Command(#[from] CommandError),
+    /// The line was run, and its history could not be kept.
+    #[error("could not save the history to {}", path.display())]
+    History {
+        /// The history's file.
+        path: PathBuf,
+        /// Why it could not be written.
+        #[source]
+        source: io::Error,
+    },
 }
 
 /// Whether a dialog stays open after a key.

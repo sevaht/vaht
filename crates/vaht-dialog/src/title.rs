@@ -3,7 +3,7 @@
 
 use crate::commander::{CommandError, Commander, IpcCommander};
 use crate::line::LineEditor;
-use crate::{EditKey, LineDialog, Outcome};
+use crate::{DialogError, EditKey, LineDialog, Outcome};
 
 /// The title dialog.
 pub struct TitleDialog {
@@ -47,7 +47,7 @@ impl TitleDialog {
 
     /// Sets the title to the line; an empty line gives the window its
     /// program's title again.
-    fn set(&mut self) -> Result<Outcome, String> {
+    fn set(&mut self) -> Result<Outcome, DialogError> {
         let title = self.line.text().trim();
         let command = if title.is_empty() {
             "set-title".to_owned()
@@ -60,7 +60,9 @@ impl TitleDialog {
                 self.title = format!("{}: {reason}", Self::TITLE);
                 Ok(Outcome::Open)
             }
-            Err(error @ CommandError::Unreachable(_)) => Err(error.to_string()),
+            Err(error @ (CommandError::Unreachable(_) | CommandError::Unexpected(_))) => {
+                Err(error.into())
+            }
         }
     }
 }
@@ -96,7 +98,7 @@ impl LineDialog for TitleDialog {
         self.line.edit(text, cursor);
     }
 
-    fn press(&mut self, key: EditKey) -> Result<Outcome, String> {
+    fn press(&mut self, key: EditKey) -> Result<Outcome, DialogError> {
         match key {
             EditKey::Accept => return self.set(),
             EditKey::Cancel => return Ok(Outcome::Close),
@@ -133,7 +135,8 @@ mod tests {
         let mut dialog = TitleDialog::with_commander(7, "kitty", recorder.clone());
         assert_eq!(dialog.text(), "kitty");
         dialog.edit("kitty logs", 10);
-        assert_eq!(dialog.press(EditKey::Accept), Ok(Outcome::Close));
+        let outcome = dialog.press(EditKey::Accept);
+        assert!(matches!(outcome, Ok(Outcome::Close)), "{outcome:?}");
         assert_eq!(
             *recorder.0.borrow(),
             [("set-title kitty logs".to_owned(), Some(7))]

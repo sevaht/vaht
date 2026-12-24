@@ -1,7 +1,7 @@
 //! Carrying out vaht commands for a dialog: over IPC, or anything a test
 //! puts in its place.
 
-use vaht_ipc::{Client, Reply, Request};
+use vaht_ipc::{Client, ClientError, Reply, Request};
 
 /// Carries out vaht commands.
 pub trait Commander {
@@ -24,14 +24,17 @@ pub trait Commander {
 }
 
 /// Why a command was not carried out.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum CommandError {
     /// vaht refused it, saying why: an unknown action, say.
-    #[error("{0}")]
+    #[error("vaht refused the command: {0}")]
     Refused(String),
     /// vaht could not be asked.
-    #[error("{0}")]
-    Unreachable(String),
+    #[error("could not ask vaht to run the command")]
+    Unreachable(#[source] ClientError),
+    /// vaht answered with something that is no answer to a command.
+    #[error("vaht answered the command with {0}")]
+    Unexpected(String),
 }
 
 /// Asks the vaht this program runs under, over IPC.
@@ -43,21 +46,11 @@ impl IpcCommander {
     ///
     /// # Errors
     ///
-    /// Returns why vaht could not be asked, with the causes.
+    /// Returns why vaht could not be asked.
     fn ask(request: &Request) -> Result<Reply, CommandError> {
         Client::connect_from_environment()
             .and_then(|mut client| client.request(request))
-            .map_err(|error| {
-                // The causes, as `{:#}` would show them.
-                let mut message = error.to_string();
-                let mut source = std::error::Error::source(&error);
-                while let Some(cause) = source {
-                    message.push_str(": ");
-                    message.push_str(&cause.to_string());
-                    source = cause.source();
-                }
-                CommandError::Unreachable(message)
-            })
+            .map_err(CommandError::Unreachable)
     }
 }
 
@@ -93,9 +86,7 @@ impl Commander for IpcCommander {
             | Reply::Menus { .. }
             | Reply::RuleSubject { .. }
             | Reply::Chord { .. }
-            | Reply::PickedWindow { .. }) => Err(CommandError::Unreachable(format!(
-                "vaht answered something else: {other:?}"
-            ))),
+            | Reply::PickedWindow { .. }) => Err(CommandError::Unexpected(format!("{other:?}"))),
         }
     }
 

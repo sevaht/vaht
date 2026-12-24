@@ -1,6 +1,6 @@
 //! The dialogs there are, as one type a window can hold.
 
-use crate::{CommandDialog, EditKey, LineDialog, Outcome, RunDialog, TitleDialog};
+use crate::{CommandDialog, DialogError, EditKey, LineDialog, Outcome, RunDialog, TitleDialog};
 
 /// One of vaht's dialogs.
 pub enum Dialog {
@@ -80,7 +80,7 @@ impl LineDialog for Dialog {
         self.as_line_mut().edit(text, cursor);
     }
 
-    fn press(&mut self, key: EditKey) -> Result<Outcome, String> {
+    fn press(&mut self, key: EditKey) -> Result<Outcome, DialogError> {
         self.as_line_mut().press(key)
     }
 }

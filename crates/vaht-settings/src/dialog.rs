@@ -12,7 +12,7 @@ use std::rc::Rc;
 use gtk::gdk;
 use gtk::glib;
 use gtk::prelude::*;
-use vaht_dialog::{Dialog, EditKey, LineDialog, Outcome};
+use vaht_dialog::{Dialog, DialogError, EditKey, LineDialog, Outcome};
 
 use crate::toolkit::Toolkit;
 
@@ -30,7 +30,7 @@ pub struct DialogWindow {
     is_showing_line: Cell<bool>,
     /// Why the dialog failed, once it has: the program then ends
     /// unsuccessfully, saying so.
-    failure: RefCell<Option<String>>,
+    failure: RefCell<Option<DialogError>>,
 }
 
 impl DialogWindow {
@@ -93,7 +93,7 @@ impl DialogWindow {
         shown
             .failure
             .take()
-            .map_or(Ok(()), |reason| Err(anyhow::anyhow!(reason)))
+            .map_or(Ok(()), |error| Err(error.into()))
     }
 
     /// Returns the window.
@@ -106,12 +106,6 @@ impl DialogWindow {
     #[must_use]
     pub fn text(&self) -> String {
         self.field.text().into()
-    }
-
-    /// Returns why the dialog failed, if it has.
-    #[must_use]
-    pub fn failure(&self) -> Option<String> {
-        self.failure.borrow().clone()
     }
 
     /// Returns what a key of `key` with `modifiers` held asks of the dialog, if
@@ -147,9 +141,9 @@ impl DialogWindow {
                 self.window.close();
                 return;
             }
-            Err(message) => {
+            Err(error) => {
                 // The program reports it once the window has closed.
-                *self.failure.borrow_mut() = Some(message);
+                *self.failure.borrow_mut() = Some(error);
                 self.window.close();
                 return;
             }

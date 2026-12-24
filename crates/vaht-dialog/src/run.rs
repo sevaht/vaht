@@ -8,7 +8,7 @@ use crate::commander::{Commander, IpcCommander};
 use crate::history::Recall;
 use crate::line::LineEditor;
 use crate::tab::TabCompletion;
-use crate::{EditKey, LineDialog, Outcome};
+use crate::{DialogError, EditKey, LineDialog, Outcome};
 
 /// The run dialog.
 pub struct RunDialog {
@@ -60,15 +60,13 @@ impl RunDialog {
     }
 
     /// Runs the line, unless it is blank, and remembers it.
-    fn run(&mut self) -> Result<Outcome, String> {
+    fn run(&mut self) -> Result<Outcome, DialogError> {
         let line = self.line.text().trim_matches([' ', '\t']).to_owned();
         if line.is_empty() {
             return Ok(Outcome::Close);
         }
         let saved = self.recall.remember(&line);
-        self.commander
-            .run(&format!("exec {line}"), None)
-            .map_err(|error| error.to_string())?;
+        self.commander.run(&format!("exec {line}"), None)?;
         saved.map(|()| Outcome::Close)
     }
 }
@@ -114,7 +112,7 @@ impl LineDialog for RunDialog {
         self.line.edit(text, cursor);
     }
 
-    fn press(&mut self, key: EditKey) -> Result<Outcome, String> {
+    fn press(&mut self, key: EditKey) -> Result<Outcome, DialogError> {
         if key != EditKey::Complete {
             self.tab.end();
         }
@@ -140,6 +138,8 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::rc::Rc;
+
+    use vaht_ipc::ClientError;
 
     use super::*;
     use crate::commander::CommandError;
@@ -190,7 +190,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let (mut dialog, recorder) = dialog(&directory, &[]);
         type_text(&mut dialog, "  kitty --hold ");
-        assert_eq!(dialog.press(EditKey::Accept), Ok(Outcome::Close));
+        let outcome = dialog.press(EditKey::Accept);
+        assert!(matches!(outcome, Ok(Outcome::Close)), "{outcome:?}");
         assert_eq!(*recorder.0.borrow(), ["exec kitty --hold"]);
         let saved = History::load(&directory.path().join("history"));
         assert_eq!(saved.lines(), ["kitty --hold"]);
@@ -201,7 +202,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let (mut dialog, recorder) = dialog(&directory, &[]);
         type_text(&mut dialog, "  ");
-        assert_eq!(dialog.press(EditKey::Accept), Ok(Outcome::Close));
+        let outcome = dialog.press(EditKey::Accept);
+        assert!(matches!(outcome, Ok(Outcome::Close)), "{outcome:?}");
         assert!(recorder.0.borrow().is_empty());
     }
 
@@ -265,12 +267,21 @@ mod tests {
         struct Failing;
         impl Commander for Failing {
             fn run(&mut self, _: &str, _: Option<u64>) -> Result<(), CommandError> {
-                Err(CommandError::Unreachable("no vaht".to_owned()))
+                Err(CommandError::Unreachable(ClientError::NoSocket))
             }
         }
         let mut dialog =
             RunDialog::with_parts(Recall::default(), Completer::new(Vec::new(), None), Failing);
         type_text(&mut dialog, "x");
-        assert_eq!(dialog.press(EditKey::Accept), Err("no vaht".to_owned()));
+        let outcome = dialog.press(EditKey::Accept);
+        assert!(
+            matches!(
+                outcome,
+                Err(DialogError::Command(CommandError::Unreachable(
+                    ClientError::NoSocket
+                )))
+            ),
+            "{outcome:?}"
+        );
     }
 }

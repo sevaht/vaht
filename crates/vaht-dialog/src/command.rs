@@ -5,7 +5,7 @@ use crate::commander::{CommandError, Commander, IpcCommander};
 use crate::history::Recall;
 use crate::line::LineEditor;
 use crate::tab::TabCompletion;
-use crate::{EditKey, LineDialog, Outcome};
+use crate::{DialogError, EditKey, LineDialog, Outcome};
 
 /// The command dialog.
 pub struct CommandDialog {
@@ -62,7 +62,7 @@ impl CommandDialog {
     /// Runs the line, unless it is blank, and remembers it once vaht has
     /// run it. A command vaht refuses leaves the dialog open, the line as it
     /// was, and the reason in the title.
-    fn run(&mut self) -> Result<Outcome, String> {
+    fn run(&mut self) -> Result<Outcome, DialogError> {
         let command = self.line.text().trim().to_owned();
         if command.is_empty() {
             return Ok(Outcome::Close);
@@ -73,7 +73,9 @@ impl CommandDialog {
                 self.title = format!("{}: {reason}", Self::TITLE);
                 Ok(Outcome::Open)
             }
-            Err(error @ CommandError::Unreachable(_)) => Err(error.to_string()),
+            Err(error @ (CommandError::Unreachable(_) | CommandError::Unexpected(_))) => {
+                Err(error.into())
+            }
         }
     }
 }
@@ -120,7 +122,7 @@ impl LineDialog for CommandDialog {
         self.line.edit(text, cursor);
     }
 
-    fn press(&mut self, key: EditKey) -> Result<Outcome, String> {
+    fn press(&mut self, key: EditKey) -> Result<Outcome, DialogError> {
         if key != EditKey::Complete {
             self.tab.end();
         }
@@ -172,21 +174,23 @@ mod tests {
     }
 
     /// Types `text` and presses Return.
-    fn enter(dialog: &mut CommandDialog, text: &str) -> Result<Outcome, String> {
+    fn enter(dialog: &mut CommandDialog, text: &str) -> Outcome {
         dialog.edit(text, text.len());
-        dialog.press(EditKey::Accept)
+        dialog
+            .press(EditKey::Accept)
+            .expect("Picky runs or refuses, and keeps no history")
     }
 
     #[test]
     fn a_command_vaht_runs_closes_the_dialog() {
         let mut dialog = CommandDialog::with_commander(Picky);
-        assert_eq!(enter(&mut dialog, "workspace 2"), Ok(Outcome::Close));
+        assert_eq!(enter(&mut dialog, "workspace 2"), Outcome::Close);
     }
 
     #[test]
     fn a_refused_command_keeps_the_dialog_open_and_says_why() {
         let mut dialog = CommandDialog::with_commander(Picky);
-        assert_eq!(enter(&mut dialog, "dance"), Ok(Outcome::Open));
+        assert_eq!(enter(&mut dialog, "dance"), Outcome::Open);
         assert_eq!(dialog.title(), "vaht Command: unknown action `dance`");
         assert_eq!(dialog.text(), "dance", "the line stays, to fix");
     }
@@ -218,8 +222,8 @@ mod tests {
     #[test]
     fn commands_vaht_ran_are_remembered_and_refused_ones_are_not() {
         let mut dialog = CommandDialog::with_commander(Picky);
-        assert_eq!(enter(&mut dialog, "workspace 2"), Ok(Outcome::Close));
-        assert_eq!(enter(&mut dialog, "dance"), Ok(Outcome::Open));
+        assert_eq!(enter(&mut dialog, "workspace 2"), Outcome::Close);
+        assert_eq!(enter(&mut dialog, "dance"), Outcome::Open);
         dialog.edit("", 0);
         assert_eq!(press(&mut dialog, EditKey::Older), "workspace 2");
         assert_eq!(

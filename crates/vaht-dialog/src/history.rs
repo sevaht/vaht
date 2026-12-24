@@ -6,6 +6,7 @@ use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
+use crate::DialogError;
 use crate::line::LineEditor;
 
 /// The lines run before, oldest first, each once.
@@ -142,12 +143,15 @@ impl Recall {
     /// # Errors
     ///
     /// Returns why the history could not be saved; it is kept while open.
-    pub(crate) fn remember(&mut self, line: &str) -> Result<(), String> {
+    pub(crate) fn remember(&mut self, line: &str) -> Result<(), DialogError> {
         self.history.add(line);
         self.path.as_deref().map_or(Ok(()), |path| {
-            self.history.save(path).map_err(|error| {
-                format!("could not save the history to {}: {error}", path.display())
-            })
+            self.history
+                .save(path)
+                .map_err(|source| DialogError::History {
+                    path: path.to_owned(),
+                    source,
+                })
         })
     }
 
