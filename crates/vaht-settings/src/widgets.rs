@@ -126,6 +126,22 @@ pub(crate) fn column() -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Vertical, SPACING_PIXELS)
 }
 
+/// How many widgets a [`flow`] puts in a line at most.
+///
+/// GTK's flow box does work for every place a line may have each time it is
+/// sized: with no bound, the taskbar buttons' list held the first showing of
+/// the Output settings window's Interface tab up for a second.
+const MOST_IN_A_LINE: u32 = 16;
+
+/// Returns a row of widgets that goes on in more lines when the window is
+/// narrow; none of them is picked by being clicked.
+pub(crate) fn flow() -> gtk::FlowBox {
+    gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .max_children_per_line(MOST_IN_A_LINE)
+        .build()
+}
+
 /// Takes every widget out of `holder`.
 pub(crate) fn clear(holder: &gtk::Box) {
     while let Some(child) = holder.first_child() {
@@ -237,6 +253,8 @@ pub(crate) struct ChoiceList<T> {
     listed: Listed<T>,
     /// Where each heading begins, with what it says, for a list of headings.
     headings: Option<Headings>,
+    /// The entry [`ChoiceList::show`] last chose.
+    shown: Rc<Cell<u32>>,
 }
 
 impl<T: Clone + PartialEq + 'static> ChoiceList<T> {
@@ -256,8 +274,16 @@ impl<T: Clone + PartialEq + 'static> ChoiceList<T> {
     fn made(chosen: impl Fn(T) + 'static, has_headings: bool) -> Self {
         let drop_down = gtk::DropDown::builder().build();
         let listed: Listed<T> = Rc::default();
+        let shown = Rc::new(Cell::new(gtk::INVALID_LIST_POSITION));
         let shared = Rc::clone(&listed);
+        let showing = Rc::clone(&shown);
         drop_down.connect_selected_notify(move |drop_down| {
+            // GTK can say so of the entry `show` chose after `show` is over,
+            // while what is shown still waits for vaht to confirm the
+            // person's choice: taken as theirs, that would undo it.
+            if drop_down.selected() == showing.get() {
+                return;
+            }
             let picked = index(drop_down.selected())
                 .and_then(|at| shared.borrow().get(at).map(|choice| choice.value.clone()));
             if let Some(picked) = picked {
@@ -273,6 +299,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceList<T> {
             drop_down,
             listed,
             headings,
+            shown,
         }
     }
 
@@ -284,6 +311,12 @@ impl<T: Clone + PartialEq + 'static> ChoiceList<T> {
     /// Lists `choices`, `selected` chosen; nothing is chosen if it is not
     /// among them.
     pub(crate) fn show(&self, choices: Vec<Choice<T>>, selected: &T) {
+        let at = choices
+            .iter()
+            .position(|choice| choice.value == *selected)
+            .and_then(|at| u32::try_from(at).ok())
+            .unwrap_or(gtk::INVALID_LIST_POSITION);
+        self.shown.set(at);
         if *self.listed.borrow() != choices {
             let titles = |choices: &[Choice<T>]| -> Vec<String> {
                 choices.iter().map(|choice| choice.title.clone()).collect()
@@ -316,14 +349,6 @@ impl<T: Clone + PartialEq + 'static> ChoiceList<T> {
                 }
             }
         }
-        let at = self
-            .listed
-            .borrow()
-            .iter()
-            .position(|choice| choice.value == *selected);
-        let at = at
-            .and_then(|at| u32::try_from(at).ok())
-            .unwrap_or(gtk::INVALID_LIST_POSITION);
         if self.drop_down.selected() != at {
             self.drop_down.set_selected(at);
         }

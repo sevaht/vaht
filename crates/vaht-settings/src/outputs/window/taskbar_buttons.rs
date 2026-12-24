@@ -149,10 +149,7 @@ impl TaskbarButtons {
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let about = widgets::dim(ABOUT);
         root.append(&about);
-        let list = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .max_children_per_line(u32::MAX)
-            .build();
+        let list = widgets::flow();
         root.append(&list);
         let none = widgets::dim("There are no buttons of your own.");
         root.append(&none);

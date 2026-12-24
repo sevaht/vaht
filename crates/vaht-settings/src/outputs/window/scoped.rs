@@ -205,11 +205,8 @@ impl AlsoSet {
     pub(super) fn new(window: &Weak<OutputsWindow>) -> Self {
         let root = row();
         root.append(&widgets::dim("Also set:"));
-        let links = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .max_children_per_line(u32::MAX)
-            .hexpand(true)
-            .build();
+        let links = widgets::flow();
+        links.set_hexpand(true);
         root.append(&links);
         root.set_visible(false);
         Self {

@@ -51,6 +51,7 @@ spinbutton { min-height: 26px; padding: 0; }
 spinbutton > text { padding-left: 8px; padding-right: 8px; }
 spinbutton:not(.vertical) > button { min-height: 20px; min-width: 20px; padding: 0 6px; }
 dropdown > button { padding: 2px 8px; }
+dropdown > button row { min-height: 0; padding: 0; }
 checkbutton { min-height: 0; padding: 2px 0; }
 check, radio { min-width: 14px; min-height: 14px; margin: 0 6px 0 0; }
 switch > slider { min-width: 20px; min-height: 20px; margin: 1px; }
@@ -196,6 +197,8 @@ window, window.background, dialog, .background, popover > contents, popover > ar
 headerbar, tooltip > contents, list, listview, columnview, .view, row {
   background-color: @vaht_background; color: @vaht_text; background-image: none; }
 row:nth-child(even) { background-color: @vaht_faint; }
+dropdown > button row, dropdown > button row:nth-child(even) {
+  background-color: transparent; }
 label { color: @vaht_body_text; }
 .dim-label, label.dim-label, .caption, .subtitle { color: @vaht_weak_text; }
 .heading, .title, .title-1, .title-2, .title-3, .title-4, label.heading, label.title {
@@ -220,6 +223,8 @@ notebook > stack { background-color: @vaht_background; }
 entry, spinbutton, searchentry, passwordentry, textview > text, text {
   background-color: @vaht_field; color: @vaht_text; caret-color: @vaht_text;
   border-color: @vaht_resting_outline; box-shadow: none; }
+entry > text, spinbutton > text, searchentry > text, passwordentry > text {
+  background-color: transparent; }
 entry:focus-within, spinbutton:focus-within { border-color: @vaht_active_outline; }
 entry:disabled, entry:disabled text, spinbutton:disabled { color: @vaht_weak_text; }
 selection, *:selected, row:selected, row:selected label {

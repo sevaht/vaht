@@ -12,7 +12,7 @@ use gtk::prelude::*;
 use vaht_settings_model::bindings::{CommandDraft, Repeat};
 
 use super::completion::Completion;
-use crate::widgets::{column, entry, label, labeled_by, row};
+use crate::widgets::{column, entry, flow, label, labeled_by, row};
 
 /// How wide a command line's field is, in characters.
 const LINE_CHARACTERS: i32 = 40;
@@ -103,10 +103,7 @@ impl CommandEntry {
         fields: CommandFields<'_>,
     ) -> Self {
         let root = column();
-        let offered = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .max_children_per_line(u32::MAX)
-            .build();
+        let offered = flow();
         let mut made = Self {
             root,
             lines: Vec::new(),

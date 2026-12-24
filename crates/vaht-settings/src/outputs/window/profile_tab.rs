@@ -135,10 +135,7 @@ impl ProfileTab {
         });
         let applies = widgets::label("Applies by itself when these are connected:");
         applies.set_tooltip_text(Some(AUTO_APPLY_RULE));
-        let connections = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .max_children_per_line(u32::MAX)
-            .build();
+        let connections = widgets::flow();
         let auto_note = widgets::dim("");
         some.append(&title);
         some.append(&cycled);
