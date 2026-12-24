@@ -249,11 +249,6 @@ impl<Content: PanelContent> Panel<Content> {
         true
     }
 
-    /// Lets go without clicking anything.
-    pub fn cancel_press(&mut self) {
-        self.set_pressed(None);
-    }
-
     /// Lays out and paints the panel if anything changed; returns whether it
     /// did.
     pub fn paint(&mut self, style: &Style, typesetter: &mut Typesetter) -> bool {

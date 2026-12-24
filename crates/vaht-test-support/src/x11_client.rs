@@ -855,22 +855,6 @@ impl X11Client {
         true
     }
 
-    /// Returns the X server's top-level windows from the bottom of its
-    /// stacking to the top.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the X server refuses the request.
-    #[must_use]
-    pub fn stacking_bottom_up(&self) -> Vec<Window> {
-        self.connection
-            .query_tree(self.root)
-            .expect("the request is sent")
-            .reply()
-            .expect("the X server answers")
-            .children
-    }
-
     /// Returns how many button presses `window` received so far.
     #[must_use]
     pub fn button_presses_of(&self, window: Window) -> usize {

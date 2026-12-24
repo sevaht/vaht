@@ -3598,7 +3598,6 @@ version = "0.1.0"
 dependencies = [
  "cosmic-text",
  "image",
- "proptest",
  "resvg",
  "rstest",
  "serde",

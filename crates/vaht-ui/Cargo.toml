@@ -26,7 +26,6 @@ tracing.workspace = true
 vaht-ipc.workspace = true
 
 [dev-dependencies]
-proptest.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
 

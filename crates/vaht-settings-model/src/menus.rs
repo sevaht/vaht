@@ -214,15 +214,6 @@ impl MenusModel {
         let origin = self.origin(name)?;
         self.menu(name).map(|menu| MenuDraft::of(menu, origin))
     }
-
-    /// Returns the draft of a menu as it is built in.
-    ///
-    /// The file's menu of that name can be put back to it.
-    #[must_use]
-    pub fn built_in_draft(&self, name: &str) -> Option<MenuDraft> {
-        self.built_in_menu(name)
-            .map(|menu| MenuDraft::of(menu, Origin::BuiltIn))
-    }
 }
 
 #[cfg(test)]

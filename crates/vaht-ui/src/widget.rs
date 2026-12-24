@@ -123,12 +123,6 @@ impl<Hit> Widget<Hit> {
         self
     }
 
-    /// Returns the widget showing `mark` at its right end.
-    #[must_use]
-    pub const fn with_mark(self, mark: Glyph) -> Self {
-        self.with_mark_on(mark, MarkSide::Right)
-    }
-
     /// Returns the widget showing `mark` at the end `side` says. A check
     /// is drawn in the style's glyph color, other marks in its text color.
     #[must_use]

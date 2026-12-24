@@ -44,17 +44,6 @@ impl RunDialog {
         )
     }
 
-    /// Returns a run dialog with no history or completion files, that runs
-    /// lines with `commander`: for tests of the window.
-    #[must_use]
-    pub fn detached(commander: impl Commander + 'static) -> Self {
-        Self::with_parts(
-            Recall::default(),
-            Completer::new(Vec::new(), None),
-            commander,
-        )
-    }
-
     /// Returns a run dialog of these parts.
     fn with_parts(
         recall: Recall,

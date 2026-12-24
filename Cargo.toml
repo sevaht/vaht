@@ -88,8 +88,7 @@ serde_path_to_error = "0.1"
 # revision) has the `backend_libei` feature that input emulation needs
 # (checked 2026-12-22). Switch to a release when one has what vaht uses.
 smithay = { version = "0.7.0", git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false, features = ["backend_drm", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "backend_winit", "desktop", "renderer_gl", "renderer_multi", "renderer_pixman", "wayland_frontend", "xwayland", "backend_libei"] }
-# Test clients and the dialogs. No default features here: the dialogs ask
-# for the event loop and keymap code they need, test clients need neither.
+# The test clients, which need neither its event loop nor its keymap code.
 smithay-client-toolkit = { version = "0.21", default-features = false }
 # Connectors appearing and going, and what their outputs' EDID says.
 smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12" }

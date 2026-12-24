@@ -55,9 +55,9 @@ pub struct HeadlessVaht {
     config: tempfile::TempDir,
     /// Its only XDG data directory; removed with the value.
     data: tempfile::TempDir,
-    /// Its XDG state directory, where its dialogs keep their history;
-    /// removed with the value.
-    state: tempfile::TempDir,
+    /// Its XDG state directory, where its dialogs keep their history: held
+    /// only to be removed with the value.
+    _state: tempfile::TempDir,
     /// Where it logs; removed with the value.
     logs: tempfile::TempDir,
     /// The socket clients connect to.
@@ -322,7 +322,7 @@ impl HeadlessVaht {
             runtime,
             config,
             data: data_directory,
-            state,
+            _state: state,
             logs,
         };
         let line = vaht.wait_for_log(|log| {
@@ -363,12 +363,6 @@ impl HeadlessVaht {
     pub fn ipc_socket(&self) -> PathBuf {
         let display = self.socket.file_name().expect("the socket has a name");
         vaht_ipc::socket_path(self.runtime.path(), display)
-    }
-
-    /// Returns vaht's XDG state directory.
-    #[must_use]
-    pub fn state_directory(&self) -> &Path {
-        self.state.path()
     }
 
     /// Returns vaht's data directory, where a test can install desktop
