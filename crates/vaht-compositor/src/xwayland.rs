@@ -14,12 +14,13 @@ mod shape;
 mod xsettings;
 
 use std::io;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::Path;
 use std::process::Stdio;
 
 use smithay::output::Output;
-use smithay::reexports::calloop::LoopHandle;
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Rectangle};
@@ -38,6 +39,7 @@ use smithay::xwayland::xwm::{Reorder, ResizeEdge, WmWindowProperty, XwmId};
 use smithay::xwayland::{X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, PropMode};
+use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 use self::icon::IconTracker;
@@ -132,6 +134,43 @@ pub(crate) struct XwaylandServer {
 }
 
 impl XwaylandServer {
+    /// Opens a connection of vaht's own to Xwayland on `display` (such as
+    /// `:1`), apart from the window manager's, and has `changed` called on
+    /// vaht whenever the server sends it something.
+    ///
+    /// # Errors
+    ///
+    /// Returns why not: the display cannot be reached, or its socket cannot
+    /// be watched.
+    fn connect_watched(
+        display: &str,
+        handle: &LoopHandle<'static, Compositor>,
+        ledger: &ResourceLedger,
+        changed: fn(&mut Compositor),
+    ) -> Result<(RustConnection, EventSource<Compositor>), XwaylandError> {
+        let (connection, _) =
+            x11rb::connect(Some(display)).map_err(|source| XwaylandError::Connect {
+                display: display.to_owned(),
+                source,
+            })?;
+        let readable: OwnedFd = connection
+            .stream()
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(XwaylandError::Watch)?;
+        let source = EventSource::insert(
+            handle,
+            ledger,
+            Generic::new(readable, Interest::READ, Mode::Level),
+            move |_, _, compositor| {
+                changed(compositor);
+                Ok(PostAction::Continue)
+            },
+        )
+        .map_err(|error| XwaylandError::Register(error.error))?;
+        Ok((connection, source))
+    }
+
     /// Starts Xwayland for `display`; it is ready a moment later, which
     /// [`Compositor::xwayland_ready`] hears.
     ///

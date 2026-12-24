@@ -9,10 +9,8 @@
 //! program's drawn one.
 
 use std::collections::HashMap;
-use std::os::fd::{AsFd as _, OwnedFd};
 
-use smithay::reexports::calloop::generic::Generic;
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
+use smithay::reexports::calloop::LoopHandle;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
@@ -23,7 +21,7 @@ use x11rb::rust_connection::RustConnection;
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
-use crate::xwayland::XwaylandError;
+use crate::xwayland::{XwaylandError, XwaylandServer};
 
 /// Each X11 window's icon, followed over vaht's own X connection.
 #[derive(Debug)]
@@ -55,32 +53,18 @@ impl IconTracker {
         handle: &LoopHandle<'static, Compositor>,
         ledger: &ResourceLedger,
     ) -> Result<Self, XwaylandError> {
-        let (connection, _) =
-            x11rb::connect(Some(display)).map_err(|source| XwaylandError::Connect {
-                display: display.to_owned(),
-                source,
-            })?;
+        let (connection, source) = XwaylandServer::connect_watched(
+            display,
+            handle,
+            ledger,
+            Compositor::xwayland_icons_changed,
+        )?;
         let net_wm_icon = connection
             .intern_atom(false, b"_NET_WM_ICON")
             .map_err(XwaylandError::Request)?
             .reply()
             .map_err(XwaylandError::Reply)?
             .atom;
-        let readable: OwnedFd = connection
-            .stream()
-            .as_fd()
-            .try_clone_to_owned()
-            .map_err(XwaylandError::Watch)?;
-        let source = EventSource::insert(
-            handle,
-            ledger,
-            Generic::new(readable, Interest::READ, Mode::Level),
-            |_, _, compositor| {
-                compositor.xwayland_icons_changed();
-                Ok(PostAction::Continue)
-            },
-        )
-        .map_err(|error| XwaylandError::Register(error.error))?;
         Ok(Self {
             connection,
             net_wm_icon,

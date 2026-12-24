@@ -9,11 +9,9 @@
 //! which drawing ([`crate::scene::ShapedElement`]) and hit-testing use.
 
 use std::collections::HashMap;
-use std::os::fd::{AsFd as _, OwnedFd};
 
 use smithay::backend::renderer::element::Id;
-use smithay::reexports::calloop::generic::Generic;
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
+use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
@@ -23,7 +21,7 @@ use x11rb::rust_connection::RustConnection;
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
-use crate::xwayland::XwaylandError;
+use crate::xwayland::{XwaylandError, XwaylandServer};
 
 /// The part of a window that shows: rectangles relative to its top left
 /// corner. Under each shape, the window's surfaces are new elements to the
@@ -123,31 +121,17 @@ impl ShapeTracker {
         handle: &LoopHandle<'static, Compositor>,
         ledger: &ResourceLedger,
     ) -> Result<Self, XwaylandError> {
-        let (connection, _) =
-            x11rb::connect(Some(display)).map_err(|source| XwaylandError::Connect {
-                display: display.to_owned(),
-                source,
-            })?;
+        let (connection, source) = XwaylandServer::connect_watched(
+            display,
+            handle,
+            ledger,
+            Compositor::xwayland_shapes_changed,
+        )?;
         connection
             .shape_query_version()
             .map_err(XwaylandError::Request)?
             .reply()
             .map_err(XwaylandError::NoShape)?;
-        let readable: OwnedFd = connection
-            .stream()
-            .as_fd()
-            .try_clone_to_owned()
-            .map_err(XwaylandError::Watch)?;
-        let source = EventSource::insert(
-            handle,
-            ledger,
-            Generic::new(readable, Interest::READ, Mode::Level),
-            |_, _, compositor| {
-                compositor.xwayland_shapes_changed();
-                Ok(PostAction::Continue)
-            },
-        )
-        .map_err(|error| XwaylandError::Register(error.error))?;
         Ok(Self {
             connection,
             shapes: HashMap::new(),
