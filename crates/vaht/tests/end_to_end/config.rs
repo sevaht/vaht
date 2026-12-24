@@ -291,3 +291,44 @@ fn the_form_built_from_vahts_schema_has_every_setting_vaht_has() {
         );
     }
 }
+
+#[test]
+fn a_settings_file_linked_from_elsewhere_is_followed_and_saved_through_the_link() {
+    let vaht = start(SETTINGS);
+    let dotfiles =
+        tempfile::tempdir().expect("the system's temporary directory takes new directories");
+    let kept = dotfiles.path().join("settings.toml");
+    std::fs::write(&kept, "[workspaces]\nnames = [\"kept\"]\n")
+        .expect("a test's temporary directory takes files");
+    let link = vaht.config_directory().join("settings.toml");
+    let reloads = vaht.logged_count("configuration reloaded");
+    std::fs::remove_file(&link).expect("the test made the file");
+    std::os::unix::fs::symlink(&kept, &link).expect("a test's temporary directory takes links");
+    vaht.wait_for_logged("configuration reloaded", reloads + 1);
+    assert_eq!(
+        workspace_names(&vaht),
+        ["kept"],
+        "the link's target is read"
+    );
+
+    // An edit of the target, where it is kept, is followed.
+    let reloads = vaht.logged_count("configuration reloaded");
+    std::fs::write(&kept, "[workspaces]\nnames = [\"edited\", \"there\"]\n")
+        .expect("a test's temporary directory takes files");
+    vaht.wait_for_logged("configuration reloaded", reloads + 1);
+    assert_eq!(workspace_names(&vaht), ["edited", "there"]);
+
+    // Saving writes the target, and the link stays.
+    config(&vaht, &["set", "workspaces.names", r#"["saved"]"#]);
+    config(&vaht, &["save"]);
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .expect("the link is there")
+            .is_symlink()
+    );
+    assert!(
+        std::fs::read_to_string(&kept)
+            .expect("the target is there")
+            .contains("names = [\"saved\"]")
+    );
+}

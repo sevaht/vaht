@@ -6,8 +6,13 @@
 //! loop. Directories are watched rather than files, because editors save by
 //! writing a new file and renaming it over the old one, which a watch on
 //! the old file would never see.
+//!
+//! A file that is a link to one kept elsewhere (in a repository of dotfiles)
+//! is followed: the directory of the file it leads to is watched too, for
+//! that file alone. Making or replacing a link starts the watch anew, so it
+//! follows the new target.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify, InotifyEvent, WatchDescriptor};
@@ -20,6 +25,17 @@ use super::options;
 use crate::Compositor;
 use crate::event_source::{EventSource, read_changes};
 use crate::resources::ResourceLedger;
+
+/// What each watch of the inotify instance is of.
+#[derive(Debug)]
+struct Watched {
+    /// The configuration directory's.
+    root: WatchDescriptor,
+    /// Those of the directories [`ConfigWatch::library_directories`] names.
+    libraries: Vec<WatchDescriptor>,
+    /// The file each linked file leads to, by the watch of its directory.
+    targets: Vec<(WatchDescriptor, OsString)>,
+}
 
 /// A watch on the configuration directory; dropping it stops watching.
 #[derive(Debug)]
@@ -55,20 +71,34 @@ impl ConfigWatch {
     ) -> Result<Self, WatchError> {
         let inotify = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC)
             .map_err(WatchError::Create)?;
-        inotify
+        let root = inotify
             .add_watch(directory, Self::EVENTS)
             .map_err(WatchError::Watch)?;
-        let libraries: Vec<WatchDescriptor> = Self::library_directories(directory)
+        let library_directories = Self::library_directories(directory);
+        let libraries = library_directories
             .iter()
             .filter_map(|path| inotify.add_watch(path, Self::EVENTS).ok())
             .collect();
+        // A target whose directory cannot be watched is not followed.
+        let targets = Self::link_targets(directory, &library_directories)
+            .iter()
+            .filter_map(|target| {
+                let watch = inotify.add_watch(target.parent()?, Self::EVENTS).ok()?;
+                Some((watch, target.file_name()?.to_owned()))
+            })
+            .collect();
+        let watched = Watched {
+            root,
+            libraries,
+            targets,
+        };
         let source = EventSource::insert(
             handle,
             ledger,
             Generic::new(inotify, Interest::READ, Mode::Level),
             move |_, inotify, compositor| {
                 let events = read_changes(inotify, "configuration");
-                if let Some(must_rewatch) = Self::change_in(&events, &libraries) {
+                if let Some(must_rewatch) = Self::change_in(&events, &watched) {
                     compositor.config_state.source.note_change(
                         must_rewatch,
                         &compositor.loop_handle,
@@ -109,12 +139,44 @@ impl ConfigWatch {
         watched
     }
 
-    /// Returns what `events` mean, `libraries` being the watches of the
-    /// directories [`Self::library_directories`] names: none if no
+    /// Returns the files that the configuration files in `directory`, and
+    /// the library files in `libraries`, lead to, for those that are links.
+    fn link_targets(directory: &Path, libraries: &[PathBuf]) -> Vec<PathBuf> {
+        let files_in = |directory: &Path, is_wanted: &dyn Fn(&Path) -> bool| {
+            std::fs::read_dir(directory)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| is_wanted(path))
+                .collect::<Vec<_>>()
+        };
+        let is_config_file = |path: &Path| path.file_name().is_some_and(ConfigFile::is_named);
+        let is_library_file = |path: &Path| path.extension() == Some("toml".as_ref());
+        files_in(directory, &is_config_file)
+            .into_iter()
+            .chain(
+                libraries
+                    .iter()
+                    .flat_map(|library| files_in(library, &is_library_file)),
+            )
+            .filter(|path| {
+                std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_symlink())
+            })
+            .filter_map(|link| std::fs::canonicalize(link).ok())
+            .collect()
+    }
+
+    /// Returns what `events` mean to the watches `watched`: none if no
     /// configuration file changed, else whether the directories must be
     /// watched anew (the directory itself, or one of the libraries, came or
-    /// went).
-    fn change_in(events: &[InotifyEvent], libraries: &[WatchDescriptor]) -> Option<bool> {
+    /// went, or a link was made or replaced).
+    fn change_in(events: &[InotifyEvent], watched: &Watched) -> Option<bool> {
+        let Watched {
+            root,
+            libraries,
+            targets,
+        } = watched;
         let directory_gone = events.iter().any(|event| {
             event
                 .mask
@@ -127,25 +189,45 @@ impl ConfigWatch {
                 .chain([options::DIRECTORY])
                 .any(|directory| name == Some(directory.as_ref()))
         };
+        let is_target = |event: &InotifyEvent| {
+            targets
+                .iter()
+                .any(|(watch, target)| *watch == event.wd && event.name.as_deref() == Some(target))
+        };
         let file_changed = events.iter().any(|event| {
             let name = event.name.as_deref();
-            if libraries.contains(&event.wd) {
+            if is_target(event) {
+                true
+            } else if libraries.contains(&event.wd) {
                 // A file of the library, or a directory in one (a new
                 // option's, or a style's own).
                 event.mask.contains(AddWatchFlags::IN_ISDIR)
                     || name.is_some_and(|name| Path::new(name).extension() == Some("toml".as_ref()))
-            } else {
+            } else if event.wd == *root {
                 is_library(name) || name.is_some_and(ConfigFile::is_named)
+            } else {
+                // Another file beside a link's target.
+                false
             }
         });
         let libraries_moved = events.iter().any(|event| {
             if libraries.contains(&event.wd) {
                 event.mask.contains(AddWatchFlags::IN_ISDIR)
             } else {
-                is_library(event.name.as_deref())
+                event.wd == *root && is_library(event.name.as_deref())
             }
         });
-        (directory_gone || file_changed).then_some(directory_gone || libraries_moved)
+        // A link is made where it is, and replaced the same way; a file
+        // saved by renaming over the old looks so too, and costs a new
+        // watch only.
+        let link_made = events.iter().any(|event| {
+            event
+                .mask
+                .intersects(AddWatchFlags::IN_CREATE | AddWatchFlags::IN_MOVED_TO)
+                && (event.wd == *root || libraries.contains(&event.wd))
+                && !event.mask.contains(AddWatchFlags::IN_ISDIR)
+        });
+        (directory_gone || file_changed).then_some(directory_gone || libraries_moved || link_made)
     }
 }
 
@@ -185,5 +267,35 @@ mod tests {
             .map(|path| root.join(path))
             .collect();
         assert_eq!(watched, expected);
+    }
+
+    #[test]
+    fn linked_configuration_and_library_files_lead_to_their_targets() {
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
+        let root = directory.path();
+        let kept = root.join("dotfiles");
+        std::fs::create_dir_all(root.join("styles"))
+            .expect("a test's temporary directory takes directories");
+        std::fs::create_dir(&kept).expect("a test's temporary directory takes directories");
+        for name in ["settings.toml", "mine.toml"] {
+            std::fs::write(kept.join(name), "").expect("a test's temporary directory takes files");
+        }
+        let link = |target: &str, link: &str| {
+            std::os::unix::fs::symlink(kept.join(target), root.join(link))
+                .expect("a test's temporary directory takes links");
+        };
+        link("settings.toml", "settings.toml");
+        link("mine.toml", "styles/mine.toml");
+        std::fs::write(root.join("bindings.toml"), "")
+            .expect("a test's temporary directory takes files");
+        let libraries = ConfigWatch::library_directories(root);
+        let mut targets = ConfigWatch::link_targets(root, &libraries);
+        targets.sort();
+        let kept = std::fs::canonicalize(&kept).expect("the directory is there");
+        assert_eq!(
+            targets,
+            [kept.join("mine.toml"), kept.join("settings.toml")]
+        );
     }
 }
