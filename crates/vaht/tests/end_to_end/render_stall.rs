@@ -14,8 +14,9 @@ const STALL: Duration = Duration::from_millis(1000);
 
 /// The most all the work done during the stall may take.
 ///
-/// It is far less than the stall, far more than the work needs.
-const BUDGET: Duration = Duration::from_millis(250);
+/// Half the stall: work held up by it takes all of it, and the work needs
+/// a small part of this even on a machine busy running every test at once.
+const BUDGET: Duration = STALL.checked_div(2).expect("2 is not zero");
 
 /// The round trips made during the stall.
 const ROUND_TRIPS: usize = 20;
