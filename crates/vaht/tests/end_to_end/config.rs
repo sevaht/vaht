@@ -7,9 +7,10 @@
 
 use std::path::Path;
 
-use crate::common::{EXECUTABLE, config, message};
 use vaht_ipc::{Client, ConfigEdit, ConfigFile, ConfigPath, EventKind, Reply, Request};
 use vaht_test_support::HeadlessVaht;
+
+use crate::common::{EXECUTABLE, config, message};
 
 /// What the settings file says at the start of most tests.
 const SETTINGS: &str = "# Mine.\n[workspaces]\nnames = [\"one\", \"two\"] # how many\n";

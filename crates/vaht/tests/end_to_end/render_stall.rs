@@ -5,8 +5,9 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient, keys};
+
+use crate::common::EXECUTABLE;
 
 /// How long the frame is stalled for: longer than any NVIDIA lock seen.
 const STALL: Duration = Duration::from_millis(1000);

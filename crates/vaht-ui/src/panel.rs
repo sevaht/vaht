@@ -172,7 +172,7 @@ impl<Content: PanelContent> Panel<Content> {
     /// anything.
     ///
     /// Only then is the panel laid out and painted again. It returns what
-    /// `change` did. Returns what `change` did.
+    /// `change` did.
     pub fn update_if(&mut self, change: impl FnOnce(&mut Content) -> bool) -> bool {
         let changed = change(&mut self.content);
         if changed {

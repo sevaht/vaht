@@ -6,8 +6,9 @@
 
 use std::path::Path;
 
-use crate::common::{EXECUTABLE, run};
 use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys};
+
+use crate::common::{EXECUTABLE, run};
 
 /// Settings that choose the style `mine`.
 const SETTINGS: &str = "style = \"mine\"\n";

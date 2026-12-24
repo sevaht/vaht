@@ -4,11 +4,12 @@
 
 use std::path::Path;
 
-use crate::common::{EXECUTABLE, run};
 use vaht_test_support::{
     BUTTON_LEFT, BUTTON_RIGHT, Bounds, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR,
     solid_png,
 };
+
+use crate::common::{EXECUTABLE, run};
 
 /// The taskbar's height in the test style, in pixels.
 const HEIGHT: u32 = 20;

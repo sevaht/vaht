@@ -8,12 +8,13 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::common::{EXECUTABLE, message};
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, BUTTON_RIGHT, Bounds, DragEnd, HeadlessVaht, KeyboardFocus,
     Screenshot, TestClient, TheToplevel, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
+
+use crate::common::{EXECUTABLE, message};
 
 /// How far each new window is placed from the one before, in pixels.
 const CASCADE_STEP: u32 = 32;

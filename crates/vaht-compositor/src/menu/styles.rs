@@ -7,11 +7,11 @@
 use std::collections::BTreeMap;
 
 use vaht_ipc::LookChoice;
+use vaht_ipc::{Scope, WorkspaceNumber};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
 use crate::config::{Action, Command, Looks, SettingChange, StyleAssignment};
-use vaht_ipc::{Scope, WorkspaceNumber};
 
 /// What the style lists show.
 #[derive(Debug, Clone, Default)]

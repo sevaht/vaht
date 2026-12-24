@@ -7,8 +7,9 @@
 //! off unless vaht starts with [`DebugHooks::VARIABLE`] set, so a stall
 //! cannot be asked for by accident or by a program that finds the socket.
 
-use crate::log_fields;
 use std::time::Duration;
+
+use crate::log_fields;
 
 /// Which deliberate misbehaviors are allowed, and which one is waiting.
 #[derive(Debug, Clone, PartialEq, Eq)]

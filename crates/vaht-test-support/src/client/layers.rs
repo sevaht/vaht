@@ -23,7 +23,7 @@ impl TestClient {
     /// `layer`, filled with `color`.
     ///
     /// With `is_exclusive`, windows are not maximized over it. Waits until
-    /// vaht has its first frame. Waits until vaht has its first frame.
+    /// vaht has its first frame.
     ///
     /// # Panics
     ///

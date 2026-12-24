@@ -5,8 +5,9 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient, WINDOW_COLOR};
+
+use crate::common::EXECUTABLE;
 
 /// Starts vaht with `settings`, and a client.
 fn start(settings: &str) -> (HeadlessVaht, TestClient) {

@@ -134,8 +134,7 @@ impl OutputConfigurator {
     /// said.
     ///
     /// It asks under the serial of the outputs as last told, or `serial` if
-    /// given. Outputs `changes` leaves out stay as they are. Outputs `changes`
-    /// leaves out stay as they are.
+    /// given. Outputs `changes` leaves out stay as they are.
     ///
     /// # Panics
     ///

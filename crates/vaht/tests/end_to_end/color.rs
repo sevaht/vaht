@@ -9,8 +9,9 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, Primaries, TestClient, TransferFunction, WINDOW_COLOR};
+
+use crate::common::EXECUTABLE;
 
 /// Starts vaht, and a client.
 fn start() -> (HeadlessVaht, TestClient) {

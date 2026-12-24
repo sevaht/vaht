@@ -12,7 +12,6 @@
 mod resample;
 mod store;
 
-use crate::color::ToSkia;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,6 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use self::resample::resample;
+use crate::color::ToSkia;
 
 pub use self::store::IconStore;
 

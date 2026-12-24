@@ -10,7 +10,6 @@
 
 mod connected_output;
 
-use self::connected_output::ConnectedOutput;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -33,6 +32,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay_drm_extras::display_info;
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanResult, DrmScanner};
 
+use self::connected_output::ConnectedOutput;
 use super::DrmRenderer;
 use super::facts::DrmOutputFacts;
 use super::gpu::DrmGpu;

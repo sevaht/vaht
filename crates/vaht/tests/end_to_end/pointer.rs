@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient, WINDOW_COLOR, solid_xcursor};
+
+use crate::common::EXECUTABLE;
 
 /// The cursor theme's color, so screenshots show where the pointer is.
 const CURSOR_COLOR: [u8; 3] = [0xe0, 0x30, 0x30];

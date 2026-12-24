@@ -129,9 +129,7 @@ impl Compositor {
     ///
     /// With `is_test` it only checks that it could. It returns whether it
     /// could: at least one output stays on, each mode asked for is one the
-    /// output has, and each scale is from 0.25 to 8. Returns whether it could:
-    /// at least one output stays on, each mode asked for is one the output
-    /// has, and each scale is from 0.25 to 8.
+    /// output has, and each scale is from 0.25 to 8.
     pub(crate) fn apply_output_configuration(
         &mut self,
         wanted: &[(Output, Option<HeadRequest>)],

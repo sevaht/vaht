@@ -10,20 +10,20 @@ pub(crate) mod drm;
 mod headless;
 mod winit;
 
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
+
 use smithay::backend::allocator::Format;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::element::RenderElementStates;
 use smithay::backend::renderer::gles::GlesTexture;
 use smithay::backend::renderer::sync::SyncPoint;
-use std::sync::{Arc, mpsc};
-
 use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::Transform;
 use smithay::wayland::dmabuf::{DmabufFeedback, ImportNotifier};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
-use std::time::Duration;
 
 pub(crate) use self::drm::plan::{TopWindow, virtual_terminal};
 pub(crate) use self::drm::{DrmBackend, DrmRenderer};

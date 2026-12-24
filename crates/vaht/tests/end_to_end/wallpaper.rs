@@ -3,11 +3,12 @@
 
 use std::path::Path;
 
-use crate::common::{EXECUTABLE, run};
 use vaht_ipc::{Client, Reply, Request};
 use vaht_test_support::{
     HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, halves_png, keys, solid_png,
 };
+
+use crate::common::{EXECUTABLE, run};
 
 /// The wallpaper's color.
 const SKY: [u8; 3] = [0x30, 0xa0, 0x50];

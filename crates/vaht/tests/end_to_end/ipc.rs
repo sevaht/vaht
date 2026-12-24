@@ -6,12 +6,13 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::common::{EXECUTABLE, message};
 use vaht_ipc::{
     Client, ConfigEdit, ConfigFile, ConfigPath, DialogAppearance, Event, EventKind, Reply, Request,
     WindowDescription,
 };
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
+
+use crate::common::{EXECUTABLE, message};
 
 /// Runs `vaht --json` with `arguments` and returns the reply.
 fn ask(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {

@@ -7,7 +7,6 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::common::{EXECUTABLE, run};
 use vaht_ipc::{
     Client, OutputArrangement, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
     ProfileFields, ProfileLayout, ProfileMode, ProfileOutput, Reply, Request,
@@ -17,6 +16,8 @@ use vaht_test_support::{
     HeadlessVaht, OutputConfigurator, OutputPowerControl, Screenshot, TestClient, TestLayer,
     WINDOW_COLOR, WINDOW_SIZE, keys, solid_png, wait_for_file,
 };
+
+use crate::common::{EXECUTABLE, run};
 
 /// Two outputs of different sizes, side by side.
 const OUTPUTS: &str = "800x600,640x480";

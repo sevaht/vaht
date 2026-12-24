@@ -17,12 +17,12 @@ mod programs;
 mod taskbar;
 mod taskbar_button;
 
-use schemars::JsonSchema;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use smithay::utils::{Logical, Point, Size};
 use vaht_ipc::Wallpapers;
 use vaht_ipc::{DialogColors, Look, LookChoice, OutputLook, WorkspaceNumber};

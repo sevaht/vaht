@@ -5,8 +5,9 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient, solid_xcursor};
+
+use crate::common::EXECUTABLE;
 
 /// Where the tests put the pointer.
 const POINTER: (u32, u32) = (400, 300);

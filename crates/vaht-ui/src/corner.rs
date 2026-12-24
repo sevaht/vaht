@@ -11,10 +11,10 @@
 //!
 //! [`Panel`]: crate::Panel
 
-use crate::color::ToSkia;
 use tiny_skia::{BlendMode, FillRule, Mask, Paint, PathBuilder, Pixmap, Transform};
 
 use crate::color::Color;
+use crate::color::ToSkia;
 use crate::geometry::{Point, Size};
 
 /// One corner of a rectangle.

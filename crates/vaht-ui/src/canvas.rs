@@ -3,13 +3,13 @@
 //! This is the only code that turns styles into pixels; every panel goes
 //! through it.
 
-use crate::color::ToSkia;
 use tiny_skia::{
     ColorU8, FilterQuality, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint, Rect as SkiaRect,
     SpreadMode, Stroke, Transform,
 };
 
 use crate::color::Color;
+use crate::color::ToSkia;
 use crate::geometry::{Insets, Rect};
 use crate::icon::{IconPlacement, WidgetIcon};
 use crate::image::Image;

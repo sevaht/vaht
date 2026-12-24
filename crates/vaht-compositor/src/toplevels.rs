@@ -8,12 +8,12 @@
 
 mod toplevel;
 
-use smithay::wayland::shell::xdg::ShellClient;
 use std::collections::HashMap;
 
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point};
+use smithay::wayland::shell::xdg::ShellClient;
 use smithay::xwayland::X11Surface;
 
 pub(crate) use self::toplevel::{ParentLink, Toplevel};

@@ -4,11 +4,11 @@
 //! The toolkit's handlers, and the protocol objects whose events the client
 //! records or ignores.
 
+use std::time::Duration;
+
 use smithay_client_toolkit::reexports::protocols::xdg::activation::v1::client::{
     xdg_activation_token_v1::{self, XdgActivationTokenV1},
 };
-use std::time::Duration;
-
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
@@ -101,7 +101,6 @@ use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::c
     ext_image_copy_capture_session_v1::{self, ExtImageCopyCaptureSessionV1},
 };
 use smithay_client_toolkit::reexports::protocols::xdg::toplevel_tag;
-use toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use smithay_client_toolkit::reexports::protocols::xdg::toplevel_icon::v1::client::{
     xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     xdg_toplevel_icon_v1::XdgToplevelIconV1,
@@ -157,6 +156,7 @@ use super::{
     BYTES_PER_PIXEL, KeyRepeat, OUTSIDE_COLOR, POPUP_COLOR, Presentation, Told, WINDOW_COLOR,
     WINDOW_SIZE,
 };
+use toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 
 /// Binds the global `name`, which vaht must offer.
 pub(super) fn bind<I>(globals: &GlobalList, handle: &QueueHandle<ClientState>, name: &str) -> I

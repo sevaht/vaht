@@ -306,7 +306,7 @@ impl Cursor {
     /// over part of a frame.
     ///
     /// None puts the client's back. It returns whether that changed what
-    /// shows. Returns whether that changed what shows.
+    /// shows.
     pub(crate) fn set_frame_icon(&mut self, icon: Option<CursorIcon>) -> bool {
         let changed = self.frame_icon != icon;
         self.frame_icon = icon;

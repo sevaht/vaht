@@ -208,8 +208,7 @@ impl HeadlessVaht {
     ///
     /// It has one `NAME WIDTHxHEIGHT` a line; rewriting the file plugs and
     /// unplugs them as outputs. `files` are configuration files, each a path
-    /// in its directory and its contents. `files` are configuration files,
-    /// each a path in its directory and its contents.
+    /// in its directory and its contents.
     ///
     /// # Panics
     ///

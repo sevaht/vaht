@@ -1,7 +1,6 @@
 //! `settings.toml`'s `[taskbar]`: whether there is a taskbar, where, and
 //! what it shows (02 §3.1).
 
-use schemars::JsonSchema;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::num::NonZeroU32;
@@ -10,6 +9,7 @@ use std::time::Duration;
 use jiff::ZonedDateTime;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
+use schemars::JsonSchema;
 use serde::de::{self, Deserializer};
 
 use super::{ButtonName, Length, TaskbarButton, WidthPercent};

@@ -8,9 +8,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::library::system_directory;
 use vaht_ui::Style;
 use vaht_ui::style::options::ChoiceLibrary;
+
+use super::library::system_directory;
 
 /// The directory of choice directories in the configuration directory.
 pub(crate) const DIRECTORY: &str = "options";

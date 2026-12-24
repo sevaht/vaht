@@ -11,7 +11,6 @@
 //! out exactly ([`HeadRequest`]); it lasts until `outputs.toml` is read
 //! again or outputs come or go, when the configuration applies again.
 
-use crate::config::Vrr;
 use std::sync::{Arc, Mutex};
 
 use smithay::output::{Mode, Output};
@@ -25,6 +24,7 @@ use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::utils::{Logical, Point, Transform};
 
 use crate::Compositor;
+use crate::config::Vrr;
 
 /// What a head tells of its output.
 #[derive(Debug, Clone, PartialEq)]

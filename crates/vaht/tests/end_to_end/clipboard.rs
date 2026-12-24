@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{ClipboardManager, HeadlessVaht, Selection};
+
+use crate::common::EXECUTABLE;
 
 #[test]
 fn what_one_program_copies_another_pastes() {

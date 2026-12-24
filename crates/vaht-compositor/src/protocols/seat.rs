@@ -1,15 +1,14 @@
 //! Input devices, the clipboard and drag and drop: `wl_seat` and
 //! `wl_data_device_manager`.
 
+use std::sync::Arc;
+
 use smithay::backend::input::TabletToolDescriptor;
 use smithay::input::dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source};
 use smithay::input::keyboard::LedState;
+use smithay::input::pointer::PointerHandle;
 use smithay::input::pointer::{CursorImageStatus, Focus};
 use smithay::input::tablet::TabletSeatHandler;
-
-use crate::backend::Backend;
-use crate::focus_target::FocusTarget;
-use smithay::input::pointer::PointerHandle;
 use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
@@ -29,9 +28,10 @@ use smithay::wayland::selection::data_device::{
 };
 
 use crate::Compositor;
+use crate::backend::Backend;
+use crate::focus_target::FocusTarget;
 use crate::protocols::toplevel_drag::DragEnd;
 use crate::protocols::toplevel_drag::{HeldCancel, HeldSource};
-use std::sync::Arc;
 
 /// A client moving the pointer within its own surface, as Xwayland does
 /// for an X program's warp.

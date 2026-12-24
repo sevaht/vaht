@@ -6,8 +6,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, Presentation, TestClient, monotonic_now};
+
+use crate::common::EXECUTABLE;
 
 /// `CLOCK_MONOTONIC`, as `clock_gettime` numbers it.
 const CLOCK_MONOTONIC: u32 = 1;

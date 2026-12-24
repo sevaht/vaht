@@ -6,8 +6,9 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, TestClient};
+
+use crate::common::EXECUTABLE;
 
 /// How long without input counts as idle, in the tests.
 const IDLE_AFTER: Duration = Duration::from_millis(100);

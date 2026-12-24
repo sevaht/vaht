@@ -4,8 +4,9 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, OutputPowerControl, TestClient, WINDOW_COLOR, keys};
+
+use crate::common::EXECUTABLE;
 
 /// The locker's color.
 const LOCK_COLOR: [u8; 3] = [0x30, 0x30, 0x90];

@@ -261,7 +261,7 @@ pub enum LiveCommand {
     /// input and clients keep up.
     ///
     /// An example is `vaht stall-render 300`. It needs vaht started with
-    /// `VAHT_DEBUG_HOOKS=1`. Needs vaht started with `VAHT_DEBUG_HOOKS=1`.
+    /// `VAHT_DEBUG_HOOKS=1`.
     StallRender {
         /// How long the frame stalls, in milliseconds.
         milliseconds: u32,
@@ -331,8 +331,7 @@ pub enum BindingsCommand {
     ///
     /// An example is `vaht bindings popup power --title Power --show on-entry
     /// --label "L=Lock the screen"`. What is left out is left unsaid, so none
-    /// removes the popup. What is left out is left unsaid, so none removes the
-    /// popup.
+    /// removes the popup.
     Popup {
         /// The key mode.
         mode: String,

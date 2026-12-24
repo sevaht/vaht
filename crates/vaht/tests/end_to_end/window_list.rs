@@ -7,11 +7,12 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{
     ForeignToplevelClient, HeadlessVaht, ManagedWindow, PagedWorkspace, Pager, TestClient,
     WINDOW_COLOR, WINDOW_SIZE, WindowCapturer, WindowList,
 };
+
+use crate::common::EXECUTABLE;
 
 #[test]
 fn a_dock_sees_windows_open_and_close() {

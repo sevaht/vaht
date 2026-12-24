@@ -8,13 +8,14 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use crate::common::EXECUTABLE;
 use rstest::rstest;
 use vaht_ipc::{Reply, WindowDescription};
 use vaht_test_support::{
     BUTTON_LEFT, BUTTON_RIGHT, Bounds, ClipboardManager, HeadlessVaht, Selection, StateChange,
     TestClient, WINDOW_COLOR, X11Client, XSetting, keys,
 };
+
+use crate::common::EXECUTABLE;
 
 /// The X window's color.
 const X_COLOR: [u8; 3] = [0x40, 0xb0, 0x60];

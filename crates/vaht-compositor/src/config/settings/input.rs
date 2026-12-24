@@ -9,8 +9,9 @@
 //! fluxland's `session.input.device.<Name>` named it).
 //! A setting set in no scope keeps libinput's default.
 
-use schemars::JsonSchema;
 use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
 
 /// Every scope's settings.
 #[derive(

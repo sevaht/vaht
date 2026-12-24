@@ -3,11 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, HeadlessVaht, KeyRepeat, Screenshot, TestClient,
     WINDOW_COLOR, WINDOW_SIZE, wait_for_file,
 };
+
+use crate::common::EXECUTABLE;
 
 /// Starts vaht with `settings` as its `settings.toml`, and a client.
 fn start(settings: &str) -> (HeadlessVaht, TestClient) {

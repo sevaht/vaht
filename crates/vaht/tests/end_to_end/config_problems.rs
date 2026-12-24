@@ -6,8 +6,9 @@
 
 use std::path::Path;
 
-use crate::common::{EXECUTABLE, config, message};
 use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Screenshot, TestClient};
+
+use crate::common::{EXECUTABLE, config, message};
 
 /// A settings file with a good setting, an out-of-range setting and an unknown
 /// key.

@@ -10,10 +10,10 @@
 //! workspace, then every output. [`ScopedInterfaces`] holds the scopes'
 //! own; [`Settings`]' `*_on` methods give what an output uses.
 
-use schemars::JsonSchema;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use vaht_ipc::{Scope, WorkspaceNumber};
 
 use super::taskbar::{ClockFormat, TaskbarEdge, TaskbarRows, TaskbarWidget};

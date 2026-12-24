@@ -9,10 +9,6 @@
 //! properties, and it is killed by the process its `_NET_WM_PID` names,
 //! never by its connection's, which is Xwayland's.
 
-use smithay::utils::Serial;
-use smithay::wayland::shell::PingError;
-use smithay::wayland::shell::xdg::ShellClient;
-use smithay::xwayland::xwm::PingError as X11PingError;
 use std::sync::PoisonError;
 use std::time::Duration;
 
@@ -27,9 +23,12 @@ use smithay::reexports::wayland_protocols::xdg::{
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource as _};
+use smithay::utils::Serial;
 use smithay::utils::{Logical, Physical, Point, Rectangle};
 use smithay::wayland::compositor::{get_parent, with_states};
 use smithay::wayland::seat::WaylandFocus as _;
+use smithay::wayland::shell::PingError;
+use smithay::wayland::shell::xdg::ShellClient;
 use smithay::wayland::shell::xdg::dialog::ToplevelDialogHint;
 use smithay::wayland::shell::xdg::{
     SurfaceCachedState, ToplevelCachedState, ToplevelSurface, XdgToplevelSurfaceData,
@@ -37,6 +36,7 @@ use smithay::wayland::shell::xdg::{
 use smithay::wayland::xdg_toplevel_icon::ToplevelIconCachedState;
 use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagSurfaceData;
 use smithay::xwayland::X11Surface;
+use smithay::xwayland::xwm::PingError as X11PingError;
 
 use crate::focus_target::FocusTarget;
 use crate::outputs::Outputs;

@@ -6,6 +6,7 @@ use std::time::Instant;
 use jiff::ZonedDateTime;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
+use vaht_ipc::WorkspaceNumber;
 
 use super::Compositor;
 use crate::config::{
@@ -22,7 +23,6 @@ use crate::tray::TrayAction;
 use crate::window_manager::{
     Area, FrameLook, OutputArea, OutputAreas, Workspace, WorkspaceAreas, WorkspaceTarget,
 };
-use vaht_ipc::WorkspaceNumber;
 
 impl Compositor {
     /// Returns the parts of each output windows can be placed in on the

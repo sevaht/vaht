@@ -22,8 +22,7 @@
 //! (R-X3). The event loop only watches a duplicate of the display's
 //! descriptor to wake up, and clients are dispatched after every wake-up.
 
-use crate::event_source::RepeatingTimer;
-use crate::hang_watch::HangWatch;
+use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -45,17 +44,14 @@ use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource as _};
 use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::compositor::get_parent;
 use smithay::wayland::dmabuf::DmabufGlobal;
+use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat as _;
+use smithay::xwayland::X11Surface;
 use vaht_ipc::WorkspaceNumber;
 use vaht_ui::Typesetter;
 
-use crate::backend::{Backend, BackendChoice, BackendError};
-use crate::log_fields;
-use crate::protocols::LayerClicks;
-use crate::render::RenderTicket;
-use std::collections::HashMap;
-
 use crate::appearance_portal::AppearancePortal;
+use crate::backend::{Backend, BackendChoice, BackendError};
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
 use crate::bus::Bus;
@@ -69,11 +65,13 @@ use crate::config::{Action, Command, Config, ConfigSource, Delay, WindowManagerA
 use crate::config_state::ConfigState;
 use crate::cursor::Cursor;
 use crate::debug_hooks::DebugHooks;
+use crate::event_source::RepeatingTimer;
 use crate::event_source::{self, EndingSource, EventSource, GpuWait, Timer};
 use crate::execution::ExecutionContext;
 use crate::focus_target::FocusTarget;
 use crate::frame_pacing::FramePacing;
 use crate::gestures;
+use crate::hang_watch::HangWatch;
 use crate::icon_reader::IconReader;
 use crate::idle::IdleInhibitors;
 use crate::input::Input;
@@ -87,6 +85,7 @@ use crate::layers::{LayerMaps, Layers};
 use crate::level_indicator::LevelIndicator;
 use crate::lock_requests::LockRequests;
 use crate::locked_screens::{LockedInput, LockedScreens};
+use crate::log_fields;
 use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
 use crate::mailbox::Mailbox;
@@ -95,7 +94,9 @@ use crate::notifications::Notifications;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
 use crate::presentation::PresentationQueue;
+use crate::protocols::LayerClicks;
 use crate::protocols::{OutputControls, ProtocolStates};
+use crate::render::RenderTicket;
 use crate::render_failures::RenderFailures;
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{Backdrop, Drawn, FrameTextures, Outline, Scene, SnapOverlay};
@@ -113,8 +114,6 @@ use crate::window_manager::{Window, WindowId, WindowManager, WorkspaceTarget};
 use crate::window_picking::WindowPicking;
 use crate::workspace_pager::{WorkspaceFacts, WorkspaceRequest};
 use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
-use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
-use smithay::xwayland::X11Surface;
 
 mod pointer_constraints;
 mod popup_flow;

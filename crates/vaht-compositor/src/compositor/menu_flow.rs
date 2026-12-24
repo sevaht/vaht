@@ -1,7 +1,6 @@
 //! Opening menus (root, window, tray, pipe and style-option menus) and carrying
 //! out what is chosen.
 
-use crate::window_manager::Ending;
 use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
@@ -22,6 +21,7 @@ use crate::program_finder::{GTK_SETTINGS_PROGRAM, ProgramFinder};
 use crate::taskbar::UserButton;
 use crate::tray::TrayMenu;
 use crate::typesetting::Typesetting;
+use crate::window_manager::Ending;
 use crate::window_manager::WindowId;
 
 impl Compositor {

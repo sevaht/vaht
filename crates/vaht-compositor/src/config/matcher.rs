@@ -11,11 +11,11 @@
 //! is read. Fluxbox patterns were always regular expressions, which made
 //! `firefox.desktop` match `firefox_desktop`.
 
-use schemars::JsonSchema;
 use std::fmt;
 use std::num::NonZeroUsize;
 
 use regex::Regex;
+use schemars::JsonSchema;
 use serde::de::{self, Deserializer, MapAccess, Visitor};
 
 use crate::window_manager::{Exemption, Window, Workspace};

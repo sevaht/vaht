@@ -16,7 +16,6 @@
 //! (`[notifications] activation_grace_milliseconds`, for one request); a rule
 //! saying `"deny"` refuses even a good token.
 
-use crate::window_manager::ClientRequest;
 use std::time::{Duration, Instant};
 
 use smithay::reexports::wayland_server::Resource as _;
@@ -30,6 +29,7 @@ use smithay::wayland::xdg_activation::{
 use crate::Compositor;
 use crate::config::FocusStealing;
 use crate::toplevels::Toplevel;
+use crate::window_manager::ClientRequest;
 use crate::window_manager::Window;
 
 /// How long after its making a token still activates a window.

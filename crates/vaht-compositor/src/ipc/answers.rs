@@ -1,19 +1,17 @@
 //! What the compositor answers each IPC request with.
 
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use smithay::output::Mode;
 use vaht_ipc::{
     ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
     OutputDescription, OutputTransform, Reply, Request, Scoped, StyleOptionChoice,
     WindowDescription, WorkspaceDescription, WorkspaceNumber,
 };
-
-use std::collections::BTreeMap;
-use std::time::Duration;
-
-use smithay::output::Mode;
-
-use super::{Answer, IpcClient, IpcResponder, IpcServer};
 use vaht_ui::Style;
 
+use super::{Answer, IpcClient, IpcResponder, IpcServer};
 use crate::Compositor;
 use crate::WindowId;
 use crate::backend::Backend;

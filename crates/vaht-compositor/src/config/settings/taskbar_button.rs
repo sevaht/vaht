@@ -4,10 +4,10 @@
 //! They are Fluxbox's `button.<name>` tool: each has a label, an icon or both,
 //! and a command for each mouse button.
 
-use schemars::JsonSchema;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::de::{self, Deserializer};
 
 use crate::config::{Action, Command, MouseButton};

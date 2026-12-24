@@ -7,10 +7,11 @@
 //! of that connector comes back the window goes home, unless the person has
 //! placed it since, which ends its home.
 
+use smithay::utils::Logical;
+
 use super::window::Home;
 use super::{Area, OutputArea, OutputAreas, Placement, Window, WindowId, WindowManager};
 use super::{Point, WorkspaceAreas};
-use smithay::utils::Logical;
 
 /// What becomes of the places on one output when the outputs change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

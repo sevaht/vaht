@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use crate::common::EXECUTABLE;
 use vaht_test_support::{HeadlessVaht, InputMethod, TestClient};
+
+use crate::common::EXECUTABLE;
 
 #[test]
 fn an_input_method_types_into_the_focused_window() {

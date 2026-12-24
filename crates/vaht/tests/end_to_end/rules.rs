@@ -6,12 +6,13 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::common::{EXECUTABLE, message};
 use serde_json::json;
 use vaht_ipc::{Client, ConfigState, Reply, Request, RuleEdit};
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
+
+use crate::common::{EXECUTABLE, message};
 
 /// Starts vaht with `rules` as its `rules.toml`, and a client.
 fn start(rules: &str) -> (HeadlessVaht, TestClient) {

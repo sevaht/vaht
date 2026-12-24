@@ -20,89 +20,84 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
+use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
+use smithay_client_toolkit::data_device_manager::data_source::DragSource;
+use smithay_client_toolkit::reexports::client::{Connection, EventQueue};
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat},
 };
-use smithay_client_toolkit::reexports::protocols::wp::pointer_constraints::zv1::client::{
-    zwp_pointer_constraints_v1::{self, ZwpPointerConstraintsV1},
+use smithay_client_toolkit::reexports::protocols::ext::background_effect::v1::client::{
+    ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1,
 };
 use smithay_client_toolkit::reexports::protocols::ext::idle_notify::v1::client::{
     ext_idle_notifier_v1::ExtIdleNotifierV1,
 };
-use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::{
-    org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager,
+use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_manager_v1::Options,
 };
 use smithay_client_toolkit::reexports::protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1::ExtSessionLockManagerV1,
     ext_session_lock_v1::ExtSessionLockV1,
 };
-use smithay_client_toolkit::reexports::protocols::wp::idle_inhibit::zv1::client::{
-    zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1,
-};
-use smithay_client_toolkit::reexports::protocols::xdg::activation::v1::client::{
-    xdg_activation_v1::XdgActivationV1,
-};
-use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
-use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
-use smithay_client_toolkit::reexports::protocols::xdg::toplevel_drag::v1::client::{
-    xdg_toplevel_drag_manager_v1::XdgToplevelDragManagerV1,
-    xdg_toplevel_drag_v1::XdgToplevelDragV1,
-};
-use smithay_client_toolkit::reexports::protocols_wlr::screencopy::v1::client::{
-    zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
-};
-use smithay_client_toolkit::reexports::protocols::ext::background_effect::v1::client::{
-    ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1,
-};
 use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::{
     wp_color_manager_v1::WpColorManagerV1,
-};
-use smithay_client_toolkit::data_device_manager::data_source::DragSource;
-use smithay_client_toolkit::reexports::protocols::wp::fractional_scale::v1::client::{
-    wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
-};
-use smithay_client_toolkit::reexports::protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
-    zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1,
-};
-use smithay_client_toolkit::reexports::protocols::wp::relative_pointer::zv1::client::{
-    zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1,
-    zwp_relative_pointer_v1::ZwpRelativePointerV1,
-};
-use smithay_client_toolkit::reexports::client::{Connection, EventQueue};
-use smithay_client_toolkit::reexports::protocols::wp::presentation_time::client::{
-    wp_presentation::WpPresentation,
-};
-use smithay_client_toolkit::reexports::protocols::wp::pointer_warp::v1::client::{
-    wp_pointer_warp_v1::WpPointerWarpV1,
-};
-use smithay_client_toolkit::reexports::protocols::wp::fifo::v1::client::{
-    wp_fifo_manager_v1::WpFifoManagerV1,
-    wp_fifo_v1::WpFifoV1,
 };
 use smithay_client_toolkit::reexports::protocols::wp::commit_timing::v1::client::{
     wp_commit_timing_manager_v1::WpCommitTimingManagerV1,
     wp_commit_timer_v1::WpCommitTimerV1,
 };
-use smithay_client_toolkit::reexports::protocols::ext::image_copy_capture::v1::client::{
-    ext_image_copy_capture_manager_v1::Options,
+use smithay_client_toolkit::reexports::protocols::wp::fifo::v1::client::{
+    wp_fifo_manager_v1::WpFifoManagerV1,
+    wp_fifo_v1::WpFifoV1,
+};
+use smithay_client_toolkit::reexports::protocols::wp::fractional_scale::v1::client::{
+    wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+};
+use smithay_client_toolkit::reexports::protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1,
+};
+use smithay_client_toolkit::reexports::protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
+    zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1,
+};
+use smithay_client_toolkit::reexports::protocols::wp::pointer_constraints::zv1::client::{
+    zwp_pointer_constraints_v1::{self, ZwpPointerConstraintsV1},
+};
+use smithay_client_toolkit::reexports::protocols::wp::pointer_warp::v1::client::{
+    wp_pointer_warp_v1::WpPointerWarpV1,
+};
+use smithay_client_toolkit::reexports::protocols::wp::presentation_time::client::{
+    wp_presentation::WpPresentation,
+};
+use smithay_client_toolkit::reexports::protocols::wp::relative_pointer::zv1::client::{
+    zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1,
+    zwp_relative_pointer_v1::ZwpRelativePointerV1,
+};
+use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::{
+    zwp_text_input_manager_v3::ZwpTextInputManagerV3, zwp_text_input_v3::ZwpTextInputV3,
+};
+use smithay_client_toolkit::reexports::protocols::xdg::activation::v1::client::{
+    xdg_activation_token_v1::XdgActivationTokenV1, xdg_activation_v1::XdgActivationV1,
+};
+use smithay_client_toolkit::reexports::protocols::xdg::toplevel_drag::v1::client::{
+    xdg_toplevel_drag_manager_v1::XdgToplevelDragManagerV1,
+    xdg_toplevel_drag_v1::XdgToplevelDragV1,
+};
+use smithay_client_toolkit::reexports::protocols_misc::server_decoration::client::{
+    org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager,
+};
+use smithay_client_toolkit::reexports::protocols_wlr::screencopy::v1::client::{
+    zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
 };
 use smithay_client_toolkit::shell::WaylandSurface as _;
 use smithay_client_toolkit::shell::wlr_layer::Layer;
 
 pub use self::input::keys;
 use self::input::{KeyMotion, VirtualInput};
-use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::{
-    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
-    zwp_text_input_v3::ZwpTextInputV3,
-};
 use self::state::{
-    ClientState, IdleEvents,
-    ActivationEvents, KeyboardEvents, LockEvents, NoEvents, PointerEvents,
+    ActivationEvents, ClientState, IdleEvents, KeyboardEvents, LockEvents, NoEvents, PointerEvents,
     PresentationEvents, RelativeMotionEvents, TextFieldEvents, bind,
-};
-use smithay_client_toolkit::reexports::protocols::xdg::activation::v1::client::{
-    xdg_activation_token_v1::XdgActivationTokenV1,
 };
 use crate::queue::dispatch_until;
 
