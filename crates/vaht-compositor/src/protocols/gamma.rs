@@ -3,6 +3,7 @@
 
 use std::fs::File;
 
+use nix::fcntl::{FcntlArg, OFlag, fcntl};
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::{
     zwlr_gamma_control_manager_v1::{self, ZwlrGammaControlManagerV1},
@@ -73,7 +74,20 @@ impl Dispatch<ZwlrGammaControlV1, ()> for Compositor {
         let Some((output, size)) = state.output_controls.gamma.output_of(resource) else {
             return;
         };
-        match GammaRamps::read(File::from(fd), size) {
+        // A pipe the program has not written to would hold vaht up for good:
+        // as wlroots does, ramps not there yet are not waited for, and fail.
+        let is_nonblocking = fcntl(&fd, FcntlArg::F_GETFL).is_ok_and(|flags| {
+            let flags = OFlag::from_bits_retain(flags) | OFlag::O_NONBLOCK;
+            fcntl(&fd, FcntlArg::F_SETFL(flags)).is_ok()
+        });
+        let ramps = if is_nonblocking {
+            GammaRamps::read(File::from(fd), size)
+        } else {
+            Err(std::io::Error::other(
+                "the file cannot be read without waiting",
+            ))
+        };
+        match ramps {
             Ok(ramps) => state.backend.set_gamma(&output, Some(&ramps)),
             Err(error) => {
                 tracing::warn!(

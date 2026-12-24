@@ -109,6 +109,21 @@ impl GammaControl {
             .expect("vaht answers the request, or the test has found a bug");
     }
 
+    /// Sends a pipe in place of the ramps, and writes nothing into it until
+    /// vaht has answered: a program that would hold vaht up.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no pipe can be made or the connection fails.
+    pub fn send_unwritten_pipe(&mut self) {
+        let (reader, writer) = std::io::pipe().expect("the system has descriptors to spare");
+        self.control.set_gamma(reader.as_fd());
+        self.queue
+            .roundtrip(&mut self.state)
+            .expect("vaht answers the request, or the test has found a bug");
+        drop(writer);
+    }
+
     /// Lets the control go, as a night-light tool does when it quits.
     ///
     /// # Panics

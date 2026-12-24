@@ -857,6 +857,14 @@ fn one_night_light_at_a_time_changes_an_outputs_colors() {
 }
 
 #[test]
+fn ramps_never_written_fail_without_holding_vaht_up() {
+    let (vaht, _client) = two_outputs();
+    let mut control = GammaControl::connect(vaht.socket());
+    control.send_unwritten_pipe();
+    assert!(control.has_failed());
+}
+
+#[test]
 fn a_program_arranging_outputs_sees_them_and_moves_them() {
     let (vaht, _client) = two_outputs();
     let mut randr = OutputConfigurator::connect(vaht.socket());
