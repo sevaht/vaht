@@ -294,23 +294,17 @@ impl ColumnHead {
     /// Shows `scope`'s head, whose state is `state`.
     pub(super) fn show(&self, scope: &Scope, state: &ColumnState) {
         let name = scoped::scope_name(scope);
-        if self.name.label() != name {
-            self.name.set_label(&name);
-        }
+        self.name.set_label(&name);
         let is_default = *scope == Scope::default();
         self.own.set_visible(!is_default);
         self.default_says.set_visible(is_default);
         let is_own = *state == ColumnState::Own;
-        if self.own.is_active() != is_own {
-            self.own.set_active(is_own);
-        }
+        self.own.set_active(is_own);
         let shows = match state {
             ColumnState::FallsBack(found) => format!("Shows {}.", scoped::scope_name(found)),
             ColumnState::Own => " ".to_owned(),
         };
-        if self.shows.label() != shows {
-            self.shows.set_label(&shows);
-        }
+        self.shows.set_label(&shows);
     }
 }
 

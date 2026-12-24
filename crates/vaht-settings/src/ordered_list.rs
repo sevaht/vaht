@@ -224,9 +224,7 @@ impl OrderedList {
         self.chosen.set(chosen);
         for (at, chooser) in choosers.iter().enumerate() {
             let is_chosen = chosen == Some(at);
-            if chooser.is_active() != is_chosen {
-                chooser.set_active(is_chosen);
-            }
+            chooser.set_active(is_chosen);
         }
         self.up.set_sensitive(chosen.is_some_and(|at| at > 0));
         self.down

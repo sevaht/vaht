@@ -181,9 +181,7 @@ impl Editor {
             .draft
             .at
             .map_or_else(|| "New rule".to_owned(), |at| format!("Rule {}", at + 1));
-        if self.heading.label() != heading {
-            self.heading.set_label(&heading);
-        }
+        self.heading.set_label(&heading);
         if let (Some(matcher), MatcherDraft::Fields(fields)) =
             (&self.matcher, &editing.draft.matcher)
         {

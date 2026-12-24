@@ -207,9 +207,7 @@ impl ProfileTab {
         self.title
             .set_label(&format!("Profile \"{}\"", profile.name));
         let fields = state.model().fields();
-        if self.cycled.is_active() != fields.is_cycled {
-            self.cycled.set_active(fields.is_cycled);
-        }
+        self.cycled.set_active(fields.is_cycled);
         self.show_connections(state);
         self.show_patterns(state, &fields.audio);
         self.show_menu(state.sinks());
@@ -250,9 +248,7 @@ impl ProfileTab {
         }
         for (name, check) in &*self.connection_boxes.borrow() {
             let (is_listed, is_required) = state.connection(name);
-            if check.is_active() != is_listed {
-                check.set_active(is_listed);
-            }
+            check.set_active(is_listed);
             check.set_sensitive(!is_required);
             check.set_tooltip_text(Some(if is_required {
                 REQUIRED

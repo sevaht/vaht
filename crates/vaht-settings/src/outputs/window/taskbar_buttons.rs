@@ -224,9 +224,7 @@ impl TaskbarButtons {
             .and_then(|editing| editing.draft.original.as_deref());
         for (name, button) in &*self.row_buttons.borrow() {
             let is_chosen = chosen == Some(name.as_str());
-            if button.is_active() != is_chosen {
-                button.set_active(is_chosen);
-            }
+            button.set_active(is_chosen);
         }
     }
 
@@ -332,9 +330,7 @@ impl Editor {
     /// Shows what `editing` says, of `state`.
     fn show(&self, state: &Outputs<VahtLink>, editing: &ButtonEditing) {
         let draft = &editing.draft;
-        if self.is_shown.is_active() != draft.is_shown {
-            self.is_shown.set_active(draft.is_shown);
-        }
+        self.is_shown.set_active(draft.is_shown);
         for ((expander, entry), click) in self.clicks.iter().zip(&draft.clicks) {
             let summary = if click.is_unset() {
                 "does nothing".to_owned()

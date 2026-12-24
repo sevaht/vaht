@@ -165,9 +165,7 @@ impl LayoutTab {
         self.root.set_visible(true);
         let setup = &output.setup;
         self.title.set_label(&output.title());
-        if self.on.is_active() != setup.is_enabled {
-            self.on.set_active(setup.is_enabled);
-        }
+        self.on.set_active(setup.is_enabled);
         self.settings.set_sensitive(setup.is_enabled);
         self.show_modes(output);
         let now = percent(setup.scale);
@@ -195,9 +193,7 @@ impl LayoutTab {
                 .as_deref(),
         );
         self.show_position(state, output);
-        if self.primary.is_active() != setup.is_primary {
-            self.primary.set_active(setup.is_primary);
-        }
+        self.primary.set_active(setup.is_primary);
     }
 
     /// Shows the resolutions `output` has, and its refresh rates at the one

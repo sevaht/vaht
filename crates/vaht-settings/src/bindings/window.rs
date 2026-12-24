@@ -477,9 +477,7 @@ impl BindingsWindow {
     /// Shows which tab is shown, and what the search holds.
     fn show_tabs(&self, bindings: &Bindings<VahtLink>) {
         for (button, tab) in self.tabs.iter().zip(Tab::ALL) {
-            if button.is_active() != (tab == bindings.tab()) {
-                button.set_active(tab == bindings.tab());
-            }
+            button.set_active(tab == bindings.tab());
         }
         crate::widgets::set_text(&self.search, bindings.search());
     }

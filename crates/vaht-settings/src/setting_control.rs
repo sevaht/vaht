@@ -162,9 +162,7 @@ impl SettingControl {
         let names_a_file = matches!(kind, SettingKind::Name(_));
         self.set
             .set_visible(self.setting.is_optional && !names_a_file);
-        if self.set.is_active() != value.is_some() {
-            self.set.set_active(value.is_some());
-        }
+        self.set.set_active(value.is_some());
         names.clone_into(&mut self.names.borrow_mut());
         let is_shown = value.is_some() || names_a_file;
         let mut control = self.control.borrow_mut();
@@ -400,12 +398,15 @@ impl Control {
         match self {
             Self::Toggle(switch) => {
                 let is_on = current.as_bool().unwrap_or(false);
+                // Setting a switch ends its slide, even to what it is.
                 if switch.is_active() != is_on {
                     switch.set_active(is_on);
                 }
             }
             Self::Number(_, spin) => {
                 let number = current.as_f64().unwrap_or(0.0);
+                // Setting a spin button writes its text anew, even to what
+                // it is, which would undo what is being typed.
                 if (spin.value() - number).abs() > f64::EPSILON {
                     spin.set_value(number);
                 }

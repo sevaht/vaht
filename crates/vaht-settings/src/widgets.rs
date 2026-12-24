@@ -362,9 +362,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceList<T> {
                 }
             }
         }
-        if self.drop_down.selected() != at {
-            self.drop_down.set_selected(at);
-        }
+        self.drop_down.set_selected(at);
     }
 }
 
@@ -555,10 +553,7 @@ pub(crate) fn show_text(entry: &gtk::Entry, text: &str) {
 /// Shows `label` with `words`, or hides it for none.
 pub(crate) fn show_words(label: &gtk::Label, words: Option<&str>) {
     label.set_visible(words.is_some());
-    let words = words.unwrap_or_default();
-    if label.label() != words {
-        label.set_label(words);
-    }
+    label.set_label(words.unwrap_or_default());
 }
 
 /// How far a line that belongs to the one above it is set in, in pixels.

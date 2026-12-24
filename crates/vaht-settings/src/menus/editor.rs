@@ -230,9 +230,7 @@ impl Editor {
             Some(name) => format!("Menu {name}"),
             None => "New menu".to_owned(),
         };
-        if self.heading.label() != heading {
-            self.heading.set_label(&heading);
-        }
+        self.heading.set_label(&heading);
         self.built_in.set_visible(draft.is_built_in());
         crate::widgets::set_text(&self.name, &draft.name);
         self.name.set_sensitive(!draft.is_built_in());
@@ -334,9 +332,7 @@ impl Editor {
         }
         for (at, (shown, item)) in self.rows.borrow().iter().zip(items).enumerate() {
             let words = format!("{}. {}", at + 1, item.summary());
-            if shown.words.label() != words {
-                shown.words.set_label(&words);
-            }
+            shown.words.set_label(&words);
         }
         self.up.set_sensitive(editing.item.is_some_and(|at| at > 0));
         self.down

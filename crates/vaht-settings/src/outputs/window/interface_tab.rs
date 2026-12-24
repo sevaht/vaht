@@ -311,9 +311,7 @@ impl CellView {
     /// Shows what `state` says of the setting at `key` for the cell's scope.
     fn show(&self, state: &Outputs<VahtLink>, key: InterfaceKey) {
         let cell = state.interface_cell(&self.scope, key);
-        if let Some(own) = &self.own
-            && own.is_active() != cell.is_own
-        {
+        if let Some(own) = &self.own {
             own.set_active(cell.is_own);
         }
         let shows = if cell.is_own {
@@ -321,9 +319,7 @@ impl CellView {
         } else {
             format!("Shows {}.", scoped::scope_name(&cell.from))
         };
-        if self.shows.label() != shows {
-            self.shows.set_label(&shows);
-        }
+        self.shows.set_label(&shows);
         self.controls.set_sensitive(cell.is_own);
         for (setting, control) in &self.settings {
             let (value, is_default) = state.interface_value(&self.scope, setting);

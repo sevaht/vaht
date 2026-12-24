@@ -203,9 +203,7 @@ impl ItemFields {
     pub(super) fn show(&self, editing: &Editing) {
         if let Some(at) = editing.item {
             let heading = heading_of(at);
-            if self.heading.label() != heading {
-                self.heading.set_label(&heading);
-            }
+            self.heading.set_label(&heading);
         }
         if let Some(command) = &self.command {
             command.offer(&editing.completion);
