@@ -4,7 +4,6 @@
 //! Programs it starts open there, as they do from a login screen.
 
 use std::os::unix::process::CommandExt as _;
-use std::path::PathBuf;
 use std::process::Command;
 use std::{env, io};
 
@@ -27,7 +26,7 @@ use std::{env, io};
     reason = "vaht itself, run again before there is a launcher or anything to launch"
 )]
 pub fn start_in_home() -> io::Result<()> {
-    let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
+    let Some(home) = vaht_ipc::places::home() else {
         return Ok(());
     };
     // The same directory by another path (a link) is being there already.

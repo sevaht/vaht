@@ -148,7 +148,7 @@ impl LoggingArguments {
     fn log_directory(&self) -> Option<PathBuf> {
         self.log_directory
             .clone()
-            .or_else(|| xdg::BaseDirectories::with_prefix(PROGRAM_NAME).get_state_home())
+            .or_else(|| vaht_ipc::places::vaht_directories().get_state_home())
     }
 }
 

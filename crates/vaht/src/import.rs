@@ -371,10 +371,7 @@ impl StyleWriter<'_> {
 
 /// Returns `~/.fluxbox`, Fluxbox's own directory.
 fn default_fluxbox_directory() -> PathBuf {
-    std::env::var_os("HOME").map_or_else(
-        || PathBuf::from(".fluxbox"),
-        |home| Path::new(&home).join(".fluxbox"),
-    )
+    vaht_ipc::places::home().map_or_else(|| PathBuf::from(".fluxbox"), |home| home.join(".fluxbox"))
 }
 
 #[cfg(test)]

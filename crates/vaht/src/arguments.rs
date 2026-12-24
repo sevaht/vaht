@@ -74,7 +74,7 @@ impl Arguments {
     #[must_use]
     pub fn config_directory(&self) -> PathBuf {
         self.config_directory.clone().unwrap_or_else(|| {
-            xdg::BaseDirectories::with_prefix(PROGRAM_NAME)
+            vaht_ipc::places::vaht_directories()
                 .get_config_home()
                 .unwrap_or_else(|| PathBuf::from(PROGRAM_NAME))
         })

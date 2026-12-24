@@ -3202,7 +3202,6 @@ dependencies = [
  "vaht-settings-model",
  "vaht-test-support",
  "vaht-ui",
- "xdg",
 ]
 
 [[package]]
@@ -3216,7 +3215,6 @@ dependencies = [
  "tempfile",
  "toml",
  "vaht-ipc",
- "xdg",
 ]
 
 [[package]]
@@ -3253,7 +3251,6 @@ dependencies = [
  "vaht-ui",
  "x11rb",
  "xcursor",
- "xdg",
  "zbus",
 ]
 
@@ -3294,6 +3291,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "toml",
+ "xdg",
 ]
 
 [[package]]

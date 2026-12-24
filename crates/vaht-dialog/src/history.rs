@@ -24,14 +24,11 @@ impl History {
     /// `$XDG_STATE_HOME/vaht/<name>`, normally `~/.local/state/vaht/<name>`;
     /// none without a home.
     pub(crate) fn default_path(name: &str) -> Option<PathBuf> {
-        let state = std::env::var_os("XDG_STATE_HOME")
-            .filter(|state| !state.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                let home = std::env::var_os("HOME").filter(|home| !home.is_empty())?;
-                Some(Path::new(&home).join(".local/state"))
-            })?;
-        Some(state.join("vaht").join(name))
+        Some(
+            vaht_ipc::places::vaht_directories()
+                .get_state_home()?
+                .join(name),
+        )
     }
 
     /// Reads the history at `path`; empty if there is none yet, or it

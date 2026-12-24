@@ -135,9 +135,9 @@ pub fn socket_from_environment() -> Result<PathBuf, ClientError> {
     let named = std::env::var_os(SOCKET_VARIABLE).map(PathBuf::from);
     named
         .or_else(|| {
-            let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
+            let runtime = crate::places::runtime_directory()?;
             let display = std::env::var_os("WAYLAND_DISPLAY")?;
-            Some(crate::socket_path(Path::new(&runtime), &display))
+            Some(crate::socket_path(&runtime, &display))
         })
         .ok_or(ClientError::NoSocket)
 }

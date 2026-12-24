@@ -25,7 +25,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -842,8 +842,8 @@ impl Compositor {
         listener: &ClientListener,
         ledger: &ResourceLedger,
     ) -> Option<IpcServer> {
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
-        let path = vaht_ipc::socket_path(Path::new(&runtime), listener.socket_name());
+        let runtime = vaht_ipc::places::runtime_directory()?;
+        let path = vaht_ipc::socket_path(&runtime, listener.socket_name());
         match IpcServer::open(path.clone(), handle, ledger) {
             Ok(server) => {
                 tracing::info!(socket = %path.display(), "accepting IPC clients");

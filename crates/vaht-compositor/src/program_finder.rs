@@ -197,7 +197,7 @@ impl ProgramFinder {
                 .ok()
                 .filter(|value| !value.trim().is_empty())
         };
-        let base = xdg::BaseDirectories::new();
+        let base = vaht_ipc::places::base_directories();
         let path_directories = std::env::var_os("PATH")
             .map(|path| std::env::split_paths(&path).collect())
             .unwrap_or_default();

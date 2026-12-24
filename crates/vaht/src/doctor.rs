@@ -807,9 +807,7 @@ pub fn run(
 #[must_use]
 pub fn log_file(directory: Option<PathBuf>) -> Option<PathBuf> {
     directory
-        .or_else(|| {
-            xdg::BaseDirectories::with_prefix(crate::logging::PROGRAM_NAME).get_state_home()
-        })
+        .or_else(|| vaht_ipc::places::vaht_directories().get_state_home())
         .map(|directory| directory.join(crate::logging::RotatingFile::FILE_NAME))
 }
 

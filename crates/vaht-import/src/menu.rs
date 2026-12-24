@@ -245,15 +245,7 @@ impl MenuFiles {
     /// `~/` is the home directory, and a relative path is taken from the
     /// file's directory.
     fn resolve(path: &Path, included: &str) -> PathBuf {
-        let expanded = match (included.strip_prefix("~/"), std::env::var_os("HOME")) {
-            (Some(rest), Some(home)) => Path::new(&home).join(rest),
-            (Some(_) | None, _) => PathBuf::from(included),
-        };
-        if expanded.is_absolute() {
-            expanded
-        } else {
-            path.parent().unwrap_or(Path::new(".")).join(expanded)
-        }
+        crate::fluxbox_path(path.parent().unwrap_or(Path::new(".")), included)
     }
 
     /// Converts the menu `reading` is at (its `[begin]`, or a `[submenu]`'s

@@ -62,11 +62,12 @@ impl Compositor {
                 return;
             }
         };
-        let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
+        let home = vaht_ipc::places::home().unwrap_or_default();
         let pictures = std::env::var_os(screenshot::PICTURES_VARIABLE)
             .map(PathBuf::from)
             .or_else(|| {
-                let user_dirs = xdg::BaseDirectories::new().get_config_file("user-dirs.dirs")?;
+                let user_dirs =
+                    vaht_ipc::places::base_directories().get_config_file("user-dirs.dirs")?;
                 let text = std::fs::read_to_string(user_dirs).ok()?;
                 Screenshot::pictures_in_user_dirs(&text, &home)
             });

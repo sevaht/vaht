@@ -135,7 +135,7 @@ impl Menus {
     /// home directory and a relative path taken from `config_directory`.
     pub(crate) fn icon_lookup(icon: &str, config_directory: &Path) -> Option<String> {
         if icon.contains('/') {
-            super::settings::file_path(icon, config_directory)
+            vaht_ipc::places::file_path(icon, config_directory)
                 .map(|path| path.display().to_string())
         } else {
             Some(icon.to_owned())

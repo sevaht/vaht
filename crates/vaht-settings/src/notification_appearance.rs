@@ -21,23 +21,19 @@ pub(crate) enum NotificationDaemon {
 impl NotificationDaemon {
     /// Returns those installed, found by the program that controls each.
     pub(crate) fn from_environment() -> Vec<Self> {
-        let variable = |name| {
-            std::env::var_os(name)
-                .filter(|value| !value.is_empty())
-                .map(PathBuf::from)
-        };
-        let Some(home) = variable("HOME") else {
+        let base = vaht_ipc::places::base_directories();
+        let (Some(home), Some(config_home)) = (vaht_ipc::places::home(), base.get_config_home())
+        else {
             return Vec::new();
         };
-        let config_home = variable("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
-        let system = std::env::var_os("XDG_CONFIG_DIRS")
-            .filter(|directories| !directories.is_empty())
-            .unwrap_or_else(|| "/etc".into());
+        // dunst reads the XDG configuration directories; `/etc`, where a
+        // distribution may put the system's `dunstrc`, is looked in last.
+        let system = base
+            .get_config_dirs()
+            .into_iter()
+            .chain([PathBuf::from("/etc")]);
         let daemons = [
-            Self::Dunst(DunstAppearance::new(
-                &config_home,
-                std::env::split_paths(&system),
-            )),
+            Self::Dunst(DunstAppearance::new(&config_home, system)),
             Self::Mako(MakoAppearance::new(&home, &config_home)),
         ];
         let path = std::env::var_os("PATH").unwrap_or_default();

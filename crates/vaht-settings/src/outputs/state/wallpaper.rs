@@ -98,7 +98,10 @@ impl<L: Link> Outputs<L> {
     /// Takes the file `path`, picked to browse, as the image of `scope`'s
     /// wallpaper.
     pub(crate) fn pick_image(&mut self, scope: &Scope, path: &Path) {
-        self.change_wallpaper(scope, &Change::Image(Some(as_written(path))));
+        self.change_wallpaper(
+            scope,
+            &Change::Image(Some(vaht_ipc::places::as_written(path))),
+        );
     }
 
     /// Takes the image away from `scope`'s wallpaper.
@@ -121,14 +124,4 @@ impl<L: Link> Outputs<L> {
                 .image_path(&self.directory)
                 .is_none_or(|path| !path.exists())
     }
-}
-
-/// Returns `path` as a setting writes a file: `~/` for the home directory.
-fn as_written(path: &Path) -> String {
-    std::env::var_os("HOME")
-        .and_then(|home| path.strip_prefix(home).ok())
-        .map_or_else(
-            || path.display().to_string(),
-            |rest| format!("~/{}", rest.display()),
-        )
 }

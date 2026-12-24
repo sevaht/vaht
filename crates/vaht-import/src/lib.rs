@@ -92,7 +92,7 @@ impl FluxboxSetup {
         // A style is a file, or a directory holding theme.cfg.
         let style_path = init
             .value("session.styleFile")
-            .map(|path| directory.join(Self::expand_home(path)))
+            .map(|path| fluxbox_path(directory, path))
             .map(|path| {
                 if path.is_dir() {
                     path.join("theme.cfg")
@@ -103,7 +103,7 @@ impl FluxboxSetup {
         let mut file = |resource: &str, default: &str| {
             init.value(resource).map_or_else(
                 || directory.join(default),
-                |path| directory.join(Self::expand_home(path)),
+                |path| fluxbox_path(directory, path),
             )
         };
         let keys_path = file("session.keyFile", "keys");
@@ -287,16 +287,14 @@ impl FluxboxSetup {
             table["alpha"] = toml_edit::value(*alpha);
         }
     }
+}
 
-    /// Expands a leading `~/` to the home directory, as Fluxbox does.
-    ///
-    /// A relative result is then taken from the setup's directory.
-    fn expand_home(path: &str) -> PathBuf {
-        match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
-            (Some(rest), Some(home)) => Path::new(&home).join(rest),
-            (Some(_) | None, _) => PathBuf::from(path),
-        }
-    }
+/// Returns the file `path` names, as Fluxbox reads it: `~/` from the home
+/// directory, a relative path from `directory`.
+///
+/// Without a home, `~/` is a directory named `~`.
+pub(crate) fn fluxbox_path(directory: &Path, path: &str) -> PathBuf {
+    vaht_ipc::places::file_path(path, directory).unwrap_or_else(|| directory.join(path))
 }
 
 /// Returns the menu file `session.menuFile` in `directory`'s `init` names.
@@ -312,7 +310,7 @@ pub fn default_menu_file(directory: &Path) -> PathBuf {
     });
     named.map_or_else(
         || directory.join("menu"),
-        |path| directory.join(FluxboxSetup::expand_home(&path)),
+        |path| fluxbox_path(directory, &path),
     )
 }
 

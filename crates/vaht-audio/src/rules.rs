@@ -14,7 +14,7 @@ pub fn configuration_directory(directory: Option<&Path>) -> Result<PathBuf> {
     if let Some(directory) = directory {
         return Ok(directory.to_path_buf());
     }
-    xdg::BaseDirectories::with_prefix("vaht")
+    vaht_ipc::places::vaht_directories()
         .get_config_home()
         .context("neither XDG_CONFIG_HOME nor HOME says where the configuration is")
 }

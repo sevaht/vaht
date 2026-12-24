@@ -691,7 +691,7 @@ impl XwaylandSettings {
     pub(crate) fn resources_path(&self, config_directory: &Path) -> Option<PathBuf> {
         match &self.resources {
             XResources::Off => None,
-            XResources::File(path) => file_path(path, config_directory),
+            XResources::File(path) => vaht_ipc::places::file_path(path, config_directory),
         }
     }
 }
@@ -776,17 +776,6 @@ impl JsonSchema for XResources {
                 },
             ],
         })
-    }
-}
-
-/// Returns the file `path` a setting names.
-///
-/// `~/` read as the home directory, and a relative path taken from
-/// `config_directory`; none for `~/` with no home.
-pub(super) fn file_path(path: &str, config_directory: &Path) -> Option<PathBuf> {
-    match path.strip_prefix("~/") {
-        Some(rest) => Some(PathBuf::from(std::env::var_os("HOME")?).join(rest)),
-        None => Some(config_directory.join(path)),
     }
 }
 
@@ -885,20 +874,6 @@ mod tests {
         assert_eq!(parsed.focus.model, FocusModel::Sloppy);
         assert!(parsed.focus.raise_on_click, "the rest stays default");
         assert_eq!(parsed.windows, WindowSettings::default());
-    }
-
-    #[test]
-    fn a_files_path_is_from_home_or_the_configuration_directory() {
-        let config = Path::new("/etc/vaht");
-        let home = std::env::var_os("HOME").expect("a home directory");
-        assert_eq!(
-            file_path("~/sky.png", config),
-            Some(PathBuf::from(home).join("sky.png"))
-        );
-        assert_eq!(
-            file_path("sky.png", config),
-            Some(PathBuf::from("/etc/vaht/sky.png"))
-        );
     }
 
     #[test]

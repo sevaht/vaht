@@ -29,7 +29,6 @@ vaht-dialog.workspace = true
 vaht-import.workspace = true
 vaht-ipc.workspace = true
 vaht-ui.workspace = true
-xdg.workspace = true
 
 [dev-dependencies]
 # The upstream probes (tests/upstream) reproduce problems in these.

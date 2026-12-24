@@ -185,10 +185,6 @@ impl IconStore {
     /// the status icons tray items show.
     const CONTEXTS: [&str; 4] = ["apps", "status", "devices", "panel"];
 
-    /// The data directories when `XDG_DATA_DIRS` names none, as the XDG
-    /// base directory specification says.
-    const DEFAULT_DATA_DIRECTORIES: [&str; 2] = ["/usr/local/share", "/usr/share"];
-
     /// Where Flatpak and Snap put the entries and icons they export, which a
     /// session's `XDG_DATA_DIRS` does not always name.
     const EXTRA_DATA_DIRECTORIES: [&str; 2] =
@@ -221,20 +217,10 @@ impl IconStore {
     /// and the icon theme the GTK settings name.
     #[must_use]
     pub fn from_environment() -> Self {
-        let variable = |name| std::env::var_os(name).filter(|value| !value.is_empty());
-        let user_home = variable("HOME").map(PathBuf::from);
-        let home = variable("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| user_home.as_ref().map(|home| home.join(".local/share")));
-        let shared: Vec<PathBuf> = variable("XDG_DATA_DIRS").map_or_else(
-            || {
-                Self::DEFAULT_DATA_DIRECTORIES
-                    .iter()
-                    .map(PathBuf::from)
-                    .collect()
-            },
-            |directories| std::env::split_paths(&directories).collect(),
-        );
+        let base = vaht_ipc::places::base_directories();
+        let user_home = vaht_ipc::places::home();
+        let home = base.get_data_home();
+        let shared = base.get_data_dirs();
         let mut directories: Vec<PathBuf> = Vec::new();
         let flatpak = user_home
             .iter()
@@ -250,10 +236,10 @@ impl IconStore {
         if let Some(home) = &user_home {
             store.theme_roots.insert(0, home.join(".icons"));
         }
-        let config = variable("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| user_home.map(|home| home.join(".config")));
-        store.theme = config.as_deref().and_then(Self::gtk_icon_theme);
+        store.theme = base
+            .get_config_home()
+            .as_deref()
+            .and_then(Self::gtk_icon_theme);
         store
     }
 

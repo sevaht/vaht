@@ -20,6 +20,7 @@ mod look;
 mod menus;
 mod message;
 mod output_setup;
+pub mod places;
 mod rules;
 mod scope;
 mod wallpaper;

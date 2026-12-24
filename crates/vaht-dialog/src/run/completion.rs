@@ -23,7 +23,7 @@ impl Completer {
         let program_directories = std::env::var_os("PATH")
             .map(|path| std::env::split_paths(&path).collect())
             .unwrap_or_default();
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = vaht_ipc::places::home();
         Self::new(program_directories, home)
     }
 
