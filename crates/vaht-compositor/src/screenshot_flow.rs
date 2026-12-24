@@ -21,7 +21,7 @@ use crate::log_fields;
 use crate::notifications::{Notification, NotificationKind};
 use crate::outputs::Outputs;
 use crate::scene::WindowPart;
-use crate::screenshot::{OutputShot, Screenshot, ScreenshotError, ScreenshotTarget, Shots};
+use crate::screenshot::{self, OutputShot, Screenshot, ScreenshotError, ScreenshotTarget, Shots};
 use crate::window_manager::WindowId;
 
 /// Why a screenshot could not be drawn or read.
@@ -63,10 +63,17 @@ impl Compositor {
             }
         };
         let home = std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from);
+        let pictures = std::env::var_os(screenshot::PICTURES_VARIABLE)
+            .map(PathBuf::from)
+            .or_else(|| {
+                let user_dirs = xdg::BaseDirectories::new().get_config_file("user-dirs.dirs")?;
+                let text = std::fs::read_to_string(user_dirs).ok()?;
+                Screenshot::pictures_in_user_dirs(&text, &home)
+            });
         let directory = Screenshot::directory(
             directory,
             self.config.settings.screenshots.directory.as_deref(),
-            std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from),
+            pictures,
             &home,
         );
         let file_name = Screenshot::file_name(&ZonedDateTime::now());

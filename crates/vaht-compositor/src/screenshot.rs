@@ -20,6 +20,10 @@ use crate::capture::CapturedImage;
 /// The directory under the pictures directory that screenshots go in.
 const SCREENSHOT_SUBDIRECTORY: &str = "Screenshots";
 
+/// The name of the user's pictures directory, in the environment and in
+/// `user-dirs.dirs`.
+pub(crate) const PICTURES_VARIABLE: &str = "XDG_PICTURES_DIR";
+
 /// What a screenshot is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ScreenshotTarget {
@@ -329,11 +333,30 @@ impl Screenshot {
     /// Returns the directory screenshots go in unless one is asked for.
     ///
     /// `Screenshots` in the pictures directory, which `pictures` says (the
-    /// user's `XDG_PICTURES_DIR`), else `Pictures` in `home`.
+    /// user's `XDG_PICTURES_DIR`), else in `Pictures` in `home`.
     pub(crate) fn default_directory(pictures: Option<PathBuf>, home: &Path) -> PathBuf {
         pictures
             .unwrap_or_else(|| home.join("Pictures"))
             .join(SCREENSHOT_SUBDIRECTORY)
+    }
+
+    /// Returns the pictures directory the user's directories file says
+    /// (`user-dirs.dirs`, whose text is `user_dirs`), with `$HOME` in it as
+    /// `home`.
+    ///
+    /// None if it names none, or names one that is neither absolute nor in
+    /// `$HOME`, which xdg-user-dirs does not write.
+    pub(crate) fn pictures_in_user_dirs(user_dirs: &str, home: &Path) -> Option<PathBuf> {
+        let value = user_dirs.lines().rev().find_map(|line| {
+            line.trim()
+                .strip_prefix(PICTURES_VARIABLE)?
+                .strip_prefix('=')
+        })?;
+        let path = value.strip_prefix('"')?.strip_suffix('"')?;
+        if let Some(rest) = path.strip_prefix("$HOME") {
+            return Some(home.join(rest.trim_start_matches('/')));
+        }
+        path.starts_with('/').then(|| PathBuf::from(path))
     }
 
     /// Returns where a screenshot goes.
@@ -518,6 +541,28 @@ mod tests {
         assert_eq!(
             Screenshot::default_directory(None, home),
             Path::new("/home/someone/Pictures/Screenshots")
+        );
+    }
+
+    #[rstest]
+    #[case::in_home("XDG_PICTURES_DIR=\"$HOME/Bilder\"\n", Some("/home/someone/Bilder"))]
+    #[case::home_itself("XDG_PICTURES_DIR=\"$HOME/\"\n", Some("/home/someone"))]
+    #[case::absolute("XDG_PICTURES_DIR=\"/data/Pics\"\n", Some("/data/Pics"))]
+    #[case::among_others(
+        "# written by xdg-user-dirs-update\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\n\
+         XDG_PICTURES_DIR=\"$HOME/Pictures\"\n",
+        Some("/home/someone/Pictures")
+    )]
+    #[case::relative("XDG_PICTURES_DIR=\"Pictures\"\n", None)]
+    #[case::unquoted("XDG_PICTURES_DIR=$HOME/Pictures\n", None)]
+    #[case::absent("XDG_MUSIC_DIR=\"$HOME/Music\"\n", None)]
+    fn the_user_dirs_file_names_the_pictures_directory(
+        #[case] user_dirs: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        assert_eq!(
+            Screenshot::pictures_in_user_dirs(user_dirs, Path::new("/home/someone")),
+            expected.map(PathBuf::from)
         );
     }
 

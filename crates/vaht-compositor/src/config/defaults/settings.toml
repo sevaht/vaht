@@ -339,7 +339,8 @@ files = 5
 
 [screenshots]
 # Where the `screenshot` action saves, for a binding that names no directory:
-# unset, Screenshots in $XDG_PICTURES_DIR, else in ~/Pictures. `~/` is the home
+# unset, Screenshots in the pictures directory (XDG_PICTURES_DIR, from the
+# environment or user-dirs.dirs), else in ~/Pictures. `~/` is the home
 # directory.
 # directory = "~/Pictures/Screenshots"
 

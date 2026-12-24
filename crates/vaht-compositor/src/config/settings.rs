@@ -651,8 +651,9 @@ impl Default for KeyboardSettings {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ScreenshotSettings {
     /// Where they are saved, `~/` being the home directory, for a binding
-    /// that names no directory of its own. Unset, `Screenshots` in
-    /// `$XDG_PICTURES_DIR`, else in `~/Pictures`.
+    /// that names no directory of its own. Unset, `Screenshots` in the
+    /// pictures directory (`XDG_PICTURES_DIR`, from the environment or
+    /// `user-dirs.dirs`), else in `~/Pictures`.
     #[schemars(title = "Folder")]
     pub(crate) directory: Option<String>,
 }
