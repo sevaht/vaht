@@ -3,21 +3,16 @@
 
 use crate::commander::{CommandError, Commander, IpcCommander};
 use crate::history::Recall;
-use crate::line::LineEditor;
-use crate::tab::TabCompletion;
+use crate::prompt::{Finish, Prompt};
 use crate::{DialogError, EditKey, LineDialog, Outcome};
 
 /// The command dialog.
 pub struct CommandDialog {
-    /// The command being typed.
-    line: LineEditor,
+    /// The command being typed, and those run before; vaht completes it.
+    prompt: Prompt,
     /// The window's title: what the dialog is, or why vaht refused the
     /// last command.
     title: String,
-    /// The commands run before, and Up and Down through them.
-    recall: Recall,
-    /// Tab, which vaht completes.
-    tab: TabCompletion,
     /// Runs what is typed.
     commander: Box<dyn Commander>,
 }
@@ -51,10 +46,8 @@ impl CommandDialog {
     /// Returns a command dialog of these parts.
     fn with_parts(recall: Recall, commander: impl Commander + 'static) -> Self {
         Self {
-            line: LineEditor::default(),
+            prompt: Prompt::new(recall),
             title: Self::TITLE.to_owned(),
-            recall,
-            tab: TabCompletion::default(),
             commander: Box::new(commander),
         }
     }
@@ -63,12 +56,12 @@ impl CommandDialog {
     /// run it. A command vaht refuses leaves the dialog open, the line as it
     /// was, and the reason in the title.
     fn run(&mut self) -> Result<Outcome, DialogError> {
-        let command = self.line.text().trim().to_owned();
+        let command = self.prompt.text().trim().to_owned();
         if command.is_empty() {
             return Ok(Outcome::Close);
         }
         match self.commander.run(&command, None) {
-            Ok(()) => self.recall.remember(&command).map(|()| Outcome::Close),
+            Ok(()) => self.prompt.remember(&command).map(|()| Outcome::Close),
             Err(CommandError::Refused(reason)) => {
                 self.title = format!("{}: {reason}", Self::TITLE);
                 Ok(Outcome::Open)
@@ -90,9 +83,8 @@ impl std::fmt::Debug for CommandDialog {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("CommandDialog")
-            .field("line", &self.line)
+            .field("prompt", &self.prompt)
             .field("title", &self.title)
-            .field("recall", &self.recall)
             .finish_non_exhaustive()
     }
 }
@@ -107,38 +99,27 @@ impl LineDialog for CommandDialog {
     }
 
     fn text(&self) -> &str {
-        self.line.text()
+        self.prompt.text()
     }
 
     fn cursor(&self) -> usize {
-        self.line.cursor()
+        self.prompt.cursor()
     }
 
     fn edit(&mut self, text: &str, cursor: usize) {
-        // Typing, or moving the cursor, ends a run of Tab presses.
-        if text != self.line.text() || cursor != self.line.cursor() {
-            self.tab.end();
-        }
-        self.line.edit(text, cursor);
+        self.prompt.edit(text, cursor);
     }
 
     fn press(&mut self, key: EditKey) -> Result<Outcome, DialogError> {
-        if key != EditKey::Complete {
-            self.tab.end();
+        let commander = &mut self.commander;
+        let finish = self.prompt.press(key, |before, word| {
+            commander.complete(&format!("{before}{word}"))
+        });
+        match finish {
+            Some(Finish::Accept) => self.run(),
+            Some(Finish::Cancel) => Ok(Outcome::Close),
+            None => Ok(Outcome::Open),
         }
-        match key {
-            EditKey::Accept => return self.run(),
-            EditKey::Cancel => return Ok(Outcome::Close),
-            EditKey::Complete => {
-                let commander = &mut self.commander;
-                self.tab.complete(&mut self.line, |before, word| {
-                    commander.complete(&format!("{before}{word}"))
-                });
-            }
-            EditKey::Older => self.recall.show_older(&mut self.line),
-            EditKey::Newer => self.recall.show_newer(&mut self.line),
-        }
-        Ok(Outcome::Open)
     }
 }
 

@@ -21,6 +21,7 @@ mod dialog;
 mod history;
 mod key;
 mod line;
+mod prompt;
 mod run;
 mod tab;
 mod title;

@@ -6,18 +6,13 @@ mod completion;
 use self::completion::Completer;
 use crate::commander::{Commander, IpcCommander};
 use crate::history::Recall;
-use crate::line::LineEditor;
-use crate::tab::TabCompletion;
+use crate::prompt::{Finish, Prompt};
 use crate::{DialogError, EditKey, LineDialog, Outcome};
 
 /// The run dialog.
 pub struct RunDialog {
-    /// The command being typed.
-    line: LineEditor,
-    /// The lines run before, and Up and Down through them.
-    recall: Recall,
-    /// Tab.
-    tab: TabCompletion,
+    /// The command being typed, and those run before.
+    prompt: Prompt,
     /// Where names to complete come from.
     completer: Completer,
     /// Runs what is typed, as an `exec` command.
@@ -51,9 +46,7 @@ impl RunDialog {
         commander: impl Commander + 'static,
     ) -> Self {
         Self {
-            line: LineEditor::default(),
-            recall,
-            tab: TabCompletion::default(),
+            prompt: Prompt::new(recall),
             completer,
             commander: Box::new(commander),
         }
@@ -61,11 +54,11 @@ impl RunDialog {
 
     /// Runs the line, unless it is blank, and remembers it.
     fn run(&mut self) -> Result<Outcome, DialogError> {
-        let line = self.line.text().trim_matches([' ', '\t']).to_owned();
+        let line = self.prompt.text().trim_matches([' ', '\t']).to_owned();
         if line.is_empty() {
             return Ok(Outcome::Close);
         }
-        let saved = self.recall.remember(&line);
+        let saved = self.prompt.remember(&line);
         self.commander.run(&format!("exec {line}"), None)?;
         saved.map(|()| Outcome::Close)
     }
@@ -81,8 +74,7 @@ impl std::fmt::Debug for RunDialog {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("RunDialog")
-            .field("line", &self.line)
-            .field("recall", &self.recall)
+            .field("prompt", &self.prompt)
             .finish_non_exhaustive()
     }
 }
@@ -97,38 +89,27 @@ impl LineDialog for RunDialog {
     }
 
     fn text(&self) -> &str {
-        self.line.text()
+        self.prompt.text()
     }
 
     fn cursor(&self) -> usize {
-        self.line.cursor()
+        self.prompt.cursor()
     }
 
     fn edit(&mut self, text: &str, cursor: usize) {
-        // Typing, or moving the cursor, ends a run of Tab presses.
-        if text != self.line.text() || cursor != self.line.cursor() {
-            self.tab.end();
-        }
-        self.line.edit(text, cursor);
+        self.prompt.edit(text, cursor);
     }
 
     fn press(&mut self, key: EditKey) -> Result<Outcome, DialogError> {
-        if key != EditKey::Complete {
-            self.tab.end();
+        let completer = &self.completer;
+        let finish = self.prompt.press(key, |before, word| {
+            completer.complete(word, before.trim_matches([' ', '\t']).is_empty())
+        });
+        match finish {
+            Some(Finish::Accept) => self.run(),
+            Some(Finish::Cancel) => Ok(Outcome::Close),
+            None => Ok(Outcome::Open),
         }
-        match key {
-            EditKey::Accept => return self.run(),
-            EditKey::Cancel => return Ok(Outcome::Close),
-            EditKey::Complete => {
-                let completer = &self.completer;
-                self.tab.complete(&mut self.line, |before, word| {
-                    completer.complete(word, before.trim_matches([' ', '\t']).is_empty())
-                });
-            }
-            EditKey::Older => self.recall.show_older(&mut self.line),
-            EditKey::Newer => self.recall.show_newer(&mut self.line),
-        }
-        Ok(Outcome::Open)
     }
 }
 
