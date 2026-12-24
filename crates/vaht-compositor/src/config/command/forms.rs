@@ -17,8 +17,8 @@ use crate::window_manager::{Window, Workspace};
 /// Commands run in turn, one each time (`{ toggle = [a, b] }`).
 #[derive(Debug, Clone)]
 pub(crate) struct Toggle {
-    /// The commands, at least one.
-    pub(crate) commands: Vec<Command>,
+    /// The commands, at least one: [`Toggle::new`] refuses none.
+    commands: Vec<Command>,
     /// How many times it has run; shared by its copies.
     turns: Arc<AtomicUsize>,
 }
@@ -30,6 +30,11 @@ impl Toggle {
             commands,
             turns: Arc::default(),
         })
+    }
+
+    /// Returns the commands, in the order they take turns.
+    pub(crate) fn commands(&self) -> &[Command] {
+        &self.commands
     }
 
     /// Returns the command whose turn it is, and passes the turn on.

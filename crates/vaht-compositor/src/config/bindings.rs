@@ -634,8 +634,8 @@ mod tests {
         let KeyLookup::Bound(Command::Toggle(second)) = parsed.key(None, &[], super_p) else {
             panic!("Super+P is bound");
         };
-        assert_eq!(first.next(), &first.commands[0]);
-        assert_eq!(second.next(), &second.commands[1], "one toggle's turns");
+        assert_eq!(first.next(), &first.commands()[0]);
+        assert_eq!(second.next(), &second.commands()[1], "one toggle's turns");
         let x = KeyChord::new(Modifiers::default(), Keysym::x);
         assert!(matches!(parsed.key(None, &[], x), KeyLookup::Chain(_)));
         let desktop = |names: &[&str], button| {

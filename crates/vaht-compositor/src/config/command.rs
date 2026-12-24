@@ -125,7 +125,7 @@ impl Command {
         match self {
             Self::Run(action) => vec![action],
             Self::Sequence(commands) => commands.iter().flat_map(Self::actions).collect(),
-            Self::Toggle(toggle) => toggle.commands.iter().flat_map(Self::actions).collect(),
+            Self::Toggle(toggle) => toggle.commands().iter().flat_map(Self::actions).collect(),
             Self::If {
                 then, otherwise, ..
             } => then
