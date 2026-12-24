@@ -5,9 +5,9 @@
 use std::fmt::{self, Write as _};
 
 use vaht_ipc::{
-    BindingList, ConfigFileStatus, ConfigState, DialogPalette, KeyModePopup, MenuListing,
-    MenuOpening, OutputDescription, ProfileDescription, Reply, StyleOptionChoice, WallpaperPreview,
-    WindowDescription, WorkspaceDescription,
+    BindingList, ConfigFileStatus, ConfigPath, ConfigState, DialogPalette, KeyModePopup,
+    MenuListing, MenuOpening, OutputDescription, ProfileDescription, Reply, StyleOptionChoice,
+    WallpaperPreview, WindowDescription, WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -139,7 +139,7 @@ impl Readable {
 
     /// Appends a `key = value` line for each setting in `value`, `*` marking
     /// those in `changed`, changed in place.
-    fn settings(&mut self, value: &serde_json::Value, changed: &[Vec<String>]) {
+    fn settings(&mut self, value: &serde_json::Value, changed: &[ConfigPath]) {
         Settings {
             readable: self,
             changed,
@@ -412,7 +412,7 @@ struct Settings<'readable, 'changed> {
     /// Where the lines go.
     readable: &'readable mut Readable,
     /// The keys changed in place.
-    changed: &'changed [Vec<String>],
+    changed: &'changed [ConfigPath],
 }
 
 impl Settings<'_, '_> {
@@ -438,7 +438,7 @@ impl Settings<'_, '_> {
 
     /// Appends the line of the setting at `path`, whose value is `shown`.
     fn setting(&mut self, path: &[String], shown: &str) {
-        let mark = if self.changed.iter().any(|key| key == path) {
+        let mark = if self.changed.iter().any(|key| key.parts() == path) {
             '*'
         } else {
             ' '

@@ -7,9 +7,8 @@ use std::time::Instant;
 use gtk::gio;
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
-use vaht_ipc::interface;
 use vaht_ipc::{
-    ClientError, ConfigEdit, ConfigFile, Event, EventKind, Look, OutputArrangement,
+    ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, OutputArrangement,
     OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice,
     WallpaperChoice, WallpaperPreview, WorkspaceDescription,
 };
@@ -412,16 +411,11 @@ async fn read(connection: &Connection) -> Result<Update, String> {
             general_look: *general_look,
             current_wallpaper: *current_wallpaper,
             general_wallpaper: *general_wallpaper,
-            is_look_unsaved: changed.iter().any(|key| {
-                key.first()
-                    .is_some_and(|part| Look::KEYS.contains(&part.as_str()))
-            }),
-            is_wallpaper_unsaved: changed
-                .iter()
-                .any(|key| key.first().is_some_and(|part| part == "wallpaper")),
+            is_look_unsaved: changed.iter().any(ConfigPath::is_of_look),
+            is_wallpaper_unsaved: changed.iter().any(ConfigPath::is_of_wallpaper),
             current_interface: *current_interface,
             general_interface: *general_interface,
-            is_interface_unsaved: changed.iter().any(|key| interface::is_interface(key)),
+            is_interface_unsaved: changed.iter().any(ConfigPath::is_of_interface),
         },
         styles,
         workspaces,

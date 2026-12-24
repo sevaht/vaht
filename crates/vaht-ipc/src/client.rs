@@ -115,10 +115,11 @@ impl Client {
             .take(limit)
             .read_until(b'\n', &mut line)
             .map_err(ClientError::Io)?;
-        if line.last() != Some(&b'\n') {
-            return Err(ClientError::Closed);
+        match line.last() {
+            Some(b'\n') => Ok(line),
+            _ if line.len() == MAX_MESSAGE_BYTES => Err(ClientError::TooLong),
+            _ => Err(ClientError::Closed),
         }
-        Ok(line)
     }
 }
 
@@ -200,6 +201,9 @@ pub enum ClientError {
     /// vaht closed the connection before replying in full.
     #[error("vaht closed the connection without replying")]
     Closed,
+    /// vaht sent a line longer than [`MAX_MESSAGE_BYTES`].
+    #[error("vaht sent a message longer than {MAX_MESSAGE_BYTES} bytes")]
+    TooLong,
     /// The request could not be written as JSON.
     #[error("could not encode the request")]
     Encode(#[source] serde_json::Error),
@@ -246,6 +250,27 @@ mod tests {
         );
         let request = server.join().expect("the server thread finishes");
         assert_eq!(request, "{\"request\":\"version\"}\n");
+    }
+
+    #[test]
+    fn a_reply_longer_than_vaht_sends_is_refused() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("socket");
+        let listener = UnixListener::bind(&path).expect("the socket binds");
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("a client connects");
+            let mut line = String::new();
+            BufReader::new(&stream)
+                .read_line(&mut line)
+                .expect("a request arrives");
+            let long = format!("{}\n", "x".repeat(MAX_MESSAGE_BYTES));
+            // The client stops reading at the limit, so the write may fail.
+            let _cut_short = (&stream).write_all(long.as_bytes());
+        });
+        let mut client = Client::connect(&path).expect("connected");
+        let reply = client.request(&Request::Version {});
+        assert!(matches!(reply, Err(ClientError::TooLong)), "{reply:?}");
+        server.join().expect("the server thread finishes");
     }
 
     #[test]

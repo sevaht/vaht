@@ -6,16 +6,20 @@
 //! One grammar for everything that names a setting: the `set-setting`
 //! action, `vaht config set`, and the edits the Global settings window sends.
 
+use std::borrow::Cow;
 use std::fmt;
 
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
+use crate::{Look, Wallpapers, interface};
+
 /// The address of a setting: the keys to follow from the top of its file.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(transparent)]
+///
+/// It has at least one part, and no part is empty. In JSON it is the list of
+/// its parts.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "Vec<String>", into = "Vec<String>")]
 pub struct ConfigPath(Vec<String>);
 
 /// Why text is not a [`ConfigPath`].
@@ -33,10 +37,12 @@ pub enum ConfigPathError {
 }
 
 impl ConfigPath {
-    /// Returns the path through `parts`; none if there are none.
+    /// Returns the path through `parts`; none if there are none, or one is
+    /// empty.
     #[must_use]
     pub fn from_parts(parts: Vec<String>) -> Option<Self> {
-        (!parts.is_empty()).then_some(Self(parts))
+        let is_path = !parts.is_empty() && parts.iter().all(|part| !part.is_empty());
+        is_path.then_some(Self(parts))
     }
 
     /// Returns the keys to follow, from the top of the file.
@@ -96,6 +102,26 @@ impl ConfigPath {
         }
     }
 
+    /// Returns whether it is the address of part of a look: a style, its
+    /// options, or a scope's own.
+    #[must_use]
+    pub fn is_of_look(&self) -> bool {
+        Look::is_key(&self.0)
+    }
+
+    /// Returns whether it is the address of part of the wallpapers.
+    #[must_use]
+    pub fn is_of_wallpaper(&self) -> bool {
+        Wallpapers::is_key(&self.0)
+    }
+
+    /// Returns whether it is the address of an interface setting, or of
+    /// part of one.
+    #[must_use]
+    pub fn is_of_interface(&self) -> bool {
+        interface::is_interface(&self.0)
+    }
+
     /// Returns whether `character` may be in a part written without quotes.
     const fn is_plain(character: char) -> bool {
         character.is_ascii_alphanumeric() || character == '_' || character == '-'
@@ -108,13 +134,41 @@ impl fmt::Display for ConfigPath {
             if index > 0 {
                 formatter.write_str(".")?;
             }
-            if !part.is_empty() && part.chars().all(Self::is_plain) {
+            if part.chars().all(Self::is_plain) {
                 formatter.write_str(part)?;
             } else {
                 write!(formatter, "\"{part}\"")?;
             }
         }
         Ok(())
+    }
+}
+
+impl TryFrom<Vec<String>> for ConfigPath {
+    type Error = ConfigPathError;
+
+    fn try_from(parts: Vec<String>) -> Result<Self, Self::Error> {
+        Self::from_parts(parts).ok_or(ConfigPathError::Missing)
+    }
+}
+
+impl From<ConfigPath> for Vec<String> {
+    fn from(path: ConfigPath) -> Self {
+        path.0
+    }
+}
+
+impl JsonSchema for ConfigPath {
+    fn schema_name() -> Cow<'static, str> {
+        "ConfigPath".into()
+    }
+
+    fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+        })
     }
 }
 
@@ -162,10 +216,16 @@ mod tests {
 
     #[test]
     fn a_path_is_its_parts_in_json() {
-        let path = ConfigPath::parse("blur.spread").expect("a path");
-        assert_eq!(
-            serde_json::to_string(&path).expect("encodes"),
-            r#"["blur","spread"]"#
-        );
+        let path = ConfigPath::parse("blur.spread").expect("blur.spread is a path");
+        let json = serde_json::to_string(&path).expect("a list of strings encodes");
+        assert_eq!(json, r#"["blur","spread"]"#);
+        assert_eq!(serde_json::from_str::<ConfigPath>(&json).ok(), Some(path));
+    }
+
+    #[rstest]
+    #[case::no_parts("[]")]
+    #[case::an_empty_part(r#"["blur",""]"#)]
+    fn json_that_is_no_path_is_refused(#[case] json: &str) {
+        assert!(serde_json::from_str::<ConfigPath>(json).is_err(), "{json}");
     }
 }

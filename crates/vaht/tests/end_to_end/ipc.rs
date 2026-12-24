@@ -648,7 +648,10 @@ fn what_the_settings_say_now_is_read_with_what_is_changed_in_place() {
         panic!("not a reading");
     };
     assert_eq!(value["blur"]["spread"], 7, "a change made in place shows");
-    assert_eq!(changed, [["blur".to_owned(), "spread".to_owned()]]);
+    assert_eq!(
+        changed,
+        [ConfigPath::parse("blur.spread").expect("blur.spread is a path")]
+    );
     run("blur.spread 3");
     let Reply::ConfigRead { changed, .. } = config(&vaht, &["get", "settings"]) else {
         panic!("not a reading");

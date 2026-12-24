@@ -7,7 +7,7 @@
 use std::cell::Cell;
 
 use serde_json::Value;
-use vaht_ipc::{ClientError, ConfigEdit, ConfigFile, Event, EventKind, Reply, Request};
+use vaht_ipc::{ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, Reply, Request};
 
 use crate::connection::Connection;
 use crate::editing::link::{Heard, Line, Service};
@@ -77,7 +77,7 @@ pub enum Update {
         /// What vaht defaults to.
         defaults: Value,
         /// The keys changed in place and not written.
-        changed: Vec<Vec<String>>,
+        changed: Vec<ConfigPath>,
         /// The styles that can be chosen.
         styles: Vec<String>,
         /// What vaht could not use of the configuration files and left

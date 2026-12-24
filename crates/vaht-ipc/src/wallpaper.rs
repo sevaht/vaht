@@ -217,6 +217,15 @@ pub struct Wallpapers {
 }
 
 impl Wallpapers {
+    /// The table of `settings.toml` the wallpapers are in.
+    pub const KEY: &str = "wallpaper";
+
+    /// Returns whether the setting at `key`, its parts, is of the wallpapers.
+    #[must_use]
+    pub fn is_key<Part: AsRef<str>>(key: &[Part]) -> bool {
+        key.first().is_some_and(|first| first.as_ref() == Self::KEY)
+    }
+
     /// Returns the wallpaper of every output on every workspace.
     #[must_use]
     pub fn common(&self) -> WallpaperChoice {

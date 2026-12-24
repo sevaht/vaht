@@ -8,7 +8,7 @@
 //! edits the same setting in its file, the file wins and the change is
 //! dropped.
 
-use vaht_ipc::{InterfaceSettings, Look, Wallpapers};
+use vaht_ipc::{ConfigPath, InterfaceSettings, Look, Wallpapers};
 
 use super::{ConfigError, ConfigSource, SettingChange, Unsaid};
 
@@ -229,12 +229,11 @@ impl SettingOverrides {
         });
     }
 
-    /// Returns the key of each change, as its parts (`["focus", "model"]`),
-    /// oldest first.
-    pub(crate) fn keys(&self) -> Vec<Vec<String>> {
+    /// Returns the key of each change, oldest first.
+    pub(crate) fn keys(&self) -> Vec<ConfigPath> {
         self.changes
             .iter()
-            .map(|made| made.change.key.clone())
+            .filter_map(|made| ConfigPath::from_parts(made.change.key.clone()))
             .collect()
     }
 
@@ -310,11 +309,16 @@ impl SettingOverrides {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::Settings;
     use rstest::rstest;
     use vaht_ipc::Scope;
 
     use super::*;
+    use crate::config::Settings;
+
+    /// The path of the dotted `key`.
+    fn path(key: &str) -> ConfigPath {
+        ConfigPath::parse(key).expect("each key named in these tests is a path")
+    }
 
     /// The change `arguments` makes.
     fn change(arguments: &str) -> SettingChange {
@@ -552,7 +556,7 @@ mod tests {
                 SettingChange::unset(vec!["style_options".to_owned()]),
                 &saved,
             );
-        assert_eq!(reset.keys(), [vec!["style_options".to_owned()]]);
+        assert_eq!(reset.keys(), [path("style_options")]);
     }
 
     #[test]
@@ -572,7 +576,7 @@ mod tests {
             .with(SettingChange::of_style(&Scope::default(), "blue"), &own);
         assert_eq!(
             changed.keys(),
-            [vec!["style".to_owned()]],
+            [path("style")],
             "the style is the file's to save; the wallpaper lasts with the profile"
         );
         let mut applied = own.clone();
@@ -636,7 +640,7 @@ mod tests {
             .with(change("focus.model sloppy"), &own);
         assert_eq!(
             changed.keys(),
-            [vec!["focus".to_owned(), "model".to_owned()]],
+            [path("focus.model")],
             "the interface setting lasts with the profile; the other is the file's"
         );
         let mut applied = own.clone();

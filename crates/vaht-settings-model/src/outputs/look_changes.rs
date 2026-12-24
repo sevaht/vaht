@@ -109,12 +109,7 @@ pub fn edits(scope: &Scope, change: &LookChange) -> Vec<ConfigEdit> {
 /// unreadable.
 pub fn apply(look: &Look, edits: &[ConfigEdit]) -> Result<Look, String> {
     // A look's keys are the file's own.
-    edit_value::apply(look, edits, |parts| {
-        parts
-            .first()
-            .is_some_and(|first| Look::KEYS.contains(&first.as_str()))
-            .then_some(parts)
-    })
+    edit_value::apply(look, edits, |parts| Look::is_key(parts).then_some(parts))
 }
 
 /// Returns the options of a style, `options`, each with the choice `choice`

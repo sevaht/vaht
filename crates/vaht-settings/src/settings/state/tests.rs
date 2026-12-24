@@ -76,7 +76,7 @@ fn reading(value: Value, defaults: Value, changed: &[&str]) -> Update {
         defaults,
         changed: changed
             .iter()
-            .map(|key| key.split('.').map(str::to_owned).collect())
+            .map(|key| ConfigPath::parse(key).expect("each changed key is a path"))
             .collect(),
         styles: Vec::new(),
         problems: Vec::new(),

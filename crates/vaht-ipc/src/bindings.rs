@@ -6,6 +6,7 @@
 //! A trigger and a command are passed as the file writes them; what they
 //! mean is vaht's to check.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -264,8 +265,8 @@ pub struct KeyModePopup {
     pub show: Option<PopupShow>,
     /// What each key does, in words, by the key as `[key_modes.<mode>]`
     /// writes it; the action's own phrase if absent.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub labels: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub labels: BTreeMap<String, String>,
 }
 
 /// One binding, as its file writes it.

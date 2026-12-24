@@ -111,7 +111,7 @@ impl<L: Link> Settings<L> {
                 problems,
             } => {
                 if let Some(editor) = &mut self.editor {
-                    editor.read(value, defaults, &changed);
+                    editor.read(value, defaults, changed);
                 }
                 self.names.insert("styles".to_owned(), styles);
                 self.problems = problems;

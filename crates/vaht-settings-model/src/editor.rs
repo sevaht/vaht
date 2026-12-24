@@ -10,8 +10,7 @@
 //! the next reading back.
 
 use serde_json::Value;
-use vaht_ipc::interface;
-use vaht_ipc::{ConfigEdit, ConfigPath, Look};
+use vaht_ipc::{ConfigEdit, ConfigPath};
 
 use crate::form::{Form, Section, Setting};
 
@@ -47,13 +46,10 @@ impl SettingsEditor {
 
     /// Takes a reading of the settings: `value` (what they say now),
     /// `defaults`, and `changed`, the keys changed in place.
-    pub fn read(&mut self, value: Value, defaults: Value, changed: &[Vec<String>]) {
+    pub fn read(&mut self, value: Value, defaults: Value, changed: Vec<ConfigPath>) {
         self.value = value;
         self.defaults = defaults;
-        self.changed = changed
-            .iter()
-            .filter_map(|parts| ConfigPath::from_parts(parts.clone()))
-            .collect();
+        self.changed = changed;
     }
 
     /// Returns the form.
@@ -123,11 +119,8 @@ impl SettingsEditor {
     /// interface settings.
     #[must_use]
     pub fn is_chosen_elsewhere(setting: &Setting) -> bool {
-        let parts = setting.path.parts();
-        let is_of_look = parts
-            .first()
-            .is_some_and(|first| Look::KEYS.contains(&first.as_str()) || first == "wallpaper");
-        is_of_look || interface::is_interface(parts)
+        let path = &setting.path;
+        path.is_of_look() || path.is_of_wallpaper() || path.is_of_interface()
     }
 
     /// Returns whether `setting` is shown: it is not chosen elsewhere, and
@@ -198,7 +191,7 @@ mod tests {
         editor.read(
             json!({ "focus": { "auto_raise": false, "model": "sloppy" }, "style": null }),
             json!({ "focus": { "auto_raise": false, "model": "click" }, "style": null }),
-            &[vec!["focus".to_owned(), "model".to_owned()]],
+            vec![path("focus.model")],
         );
         editor
     }

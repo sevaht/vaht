@@ -11,19 +11,17 @@
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
 //! whole of each list it subscribed to, at once and whenever it changes.
 
-use crate::{KeyModePopup, WallpaperChoice};
 use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::menus::{MenuChoice, MenuEdit, MenuListing, MenuOpening};
 use crate::rules::RuleEdit;
 use crate::{
-    BindingEdit, BindingList, InterfaceSettings, Look, OutputArrangement, OutputTransform,
-    ProfileDescription, ProfileEdit, Wallpapers,
+    BindingEdit, BindingList, ConfigPath, InterfaceSettings, KeyModePopup, Look, OutputArrangement,
+    OutputTransform, ProfileDescription, ProfileEdit, WallpaperChoice, Wallpapers,
 };
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-
-use crate::ConfigPath;
 
 /// What a client asks of vaht.
 ///
@@ -119,7 +117,7 @@ pub enum Request {
     ///
     /// It changes to `directives` if given, back to the filter vaht started
     /// with if `reset`, else just tells. It is answered with the filter in
-    /// effect. Answered with the filter in effect.
+    /// effect.
     LogFilter {
         /// The new filter, such as `info,vaht_compositor::input=trace`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -471,7 +469,7 @@ pub struct StyleOptionChoice {
 }
 
 /// A small copy of a painted wallpaper, in a file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WallpaperPreview {
     /// The wallpaper painted.
     pub wallpaper: WallpaperChoice,
@@ -642,9 +640,9 @@ pub enum Reply {
         value: serde_json::Value,
         /// What vaht defaults to, in the same shape.
         defaults: serde_json::Value,
-        /// The keys changed in place and not written, each as a path
-        /// (`["focus", "model"]`).
-        changed: Vec<Vec<String>>,
+        /// The keys changed in place and not written, each written as its
+        /// parts (`["focus", "model"]`).
+        changed: Vec<ConfigPath>,
     },
     /// The bindings, for [`Request::BindingsRead`].
     Bindings {
@@ -817,6 +815,15 @@ pub struct ModeDescription {
     pub refresh_millihertz: i32,
 }
 
+/// A window the user clicked to choose it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PickedWindow {
+    /// Its application id (an X11 window's class), which window rules match.
+    pub app_id: String,
+    /// Its title when clicked.
+    pub title: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -841,13 +848,4 @@ mod tests {
         assert!(serde_json::from_str::<Request>(r#"{"request":"dance"}"#).is_err());
         assert!(serde_json::from_str::<Request>(r#"{"request":"version","extra":1}"#).is_err());
     }
-}
-
-/// A window the user clicked to choose it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct PickedWindow {
-    /// Its application id (an X11 window's class), which window rules match.
-    pub app_id: String,
-    /// Its title when clicked.
-    pub title: String,
 }

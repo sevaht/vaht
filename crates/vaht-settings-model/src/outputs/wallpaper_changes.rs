@@ -58,10 +58,6 @@ pub fn edit(scope: &Scope, change: &Change) -> ConfigEdit {
     }
 }
 
-/// The key the wallpapers are under in `settings.toml`, which every edit's
-/// path starts with.
-const KEY: &str = "wallpaper";
-
 /// Returns `wallpapers` with `edits` made, as `settings.toml` would have them.
 ///
 /// # Errors
@@ -70,7 +66,7 @@ const KEY: &str = "wallpaper";
 /// unreadable.
 pub fn apply(wallpapers: &Wallpapers, edits: &[ConfigEdit]) -> Result<Wallpapers, String> {
     edit_value::apply(wallpapers, edits, |parts| match parts.split_first() {
-        Some((first, inner)) if first == KEY => Some(inner),
+        Some((first, inner)) if first == Wallpapers::KEY => Some(inner),
         Some(_) | None => None,
     })
 }

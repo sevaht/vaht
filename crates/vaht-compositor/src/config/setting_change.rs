@@ -108,18 +108,16 @@ impl SettingChange {
         Settings::from_table(table).map_err(|error| format!("`{}`: {error}", change.key()))?;
         Ok(change)
     }
+
     /// Returns whether the change is of how outputs look: the style, its
     /// options, or an output's own.
     pub(crate) fn is_of_look(&self) -> bool {
-        let look_keys = Look::KEYS;
-        self.key
-            .first()
-            .is_some_and(|part| look_keys.contains(&part.as_str()))
+        Look::is_key(&self.key)
     }
 
     /// Returns whether the change is of the wallpapers.
     pub(crate) fn is_of_wallpaper(&self) -> bool {
-        self.key.first().is_some_and(|part| part == "wallpaper")
+        Wallpapers::is_key(&self.key)
     }
 
     /// Returns whether the change is of an interface setting.
@@ -154,7 +152,7 @@ impl SettingChange {
     /// nothing else of the wallpapers.
     pub(crate) fn of_whole_wallpaper(wallpapers: &Wallpapers) -> Self {
         let value = toml::Value::try_from(wallpapers).expect("wallpapers are tables of strings");
-        Self::set(vec!["wallpaper".to_owned()], &value)
+        Self::set(vec![Wallpapers::KEY.to_owned()], &value)
     }
 
     /// Returns the changes that make the settings say `look` and nothing

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::WorkspaceNumber;
+use crate::{Wallpapers, WorkspaceNumber};
 
 /// Where a choice applies: every output or one, on every workspace or one.
 /// The default is every output on every workspace.
@@ -52,7 +52,7 @@ impl Scope {
     /// [`Self::look_key`] does a style's.
     #[must_use]
     pub fn wallpaper_key(&self, rest: &[&str]) -> Vec<String> {
-        self.key(&["wallpaper"], "workspaces", rest)
+        self.key(&[Wallpapers::KEY], "workspaces", rest)
     }
 
     /// Returns the key of the interface setting `rest` for the scope.

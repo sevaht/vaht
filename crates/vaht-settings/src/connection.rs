@@ -103,8 +103,8 @@ impl Connection {
 
     /// Reads one line vaht sent, its newline included.
     ///
-    /// A line longer than [`MAX_MESSAGE_BYTES`] is no line vaht sends: the
-    /// connection is taken as closed, as [`vaht_ipc::Client`] takes it.
+    /// A line longer than [`MAX_MESSAGE_BYTES`] is no line vaht sends, and is
+    /// refused as [`vaht_ipc::Client`] refuses it.
     async fn read_line(&self) -> Result<Vec<u8>, ClientError> {
         loop {
             {
@@ -113,7 +113,7 @@ impl Connection {
                     return Ok(unread.drain(..=end).collect());
                 }
                 if unread.len() >= MAX_MESSAGE_BYTES {
-                    return Err(ClientError::Closed);
+                    return Err(ClientError::TooLong);
                 }
             }
             let read = self
@@ -199,11 +199,11 @@ mod tests {
     }
 
     #[test]
-    fn a_line_longer_than_vaht_sends_is_taken_as_closed() {
+    fn a_line_longer_than_vaht_sends_is_refused() {
         let long = format!("{}\n", "x".repeat(MAX_MESSAGE_BYTES + 1));
         with_server(&[&long], async |connection| {
             let reply = connection.request(&Request::ConfigSave {}).await;
-            assert!(matches!(reply, Err(ClientError::Closed)), "{reply:?}");
+            assert!(matches!(reply, Err(ClientError::TooLong)), "{reply:?}");
         });
     }
 

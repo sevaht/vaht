@@ -122,6 +122,13 @@ impl Look {
         "outputs",
     ];
 
+    /// Returns whether the setting at `key`, its parts, is part of a look.
+    #[must_use]
+    pub fn is_key<Part: AsRef<str>>(key: &[Part]) -> bool {
+        key.first()
+            .is_some_and(|first| Self::KEYS.contains(&first.as_ref()))
+    }
+
     /// Returns the choice of every output on every workspace.
     #[must_use]
     pub fn common(&self) -> LookChoice {
