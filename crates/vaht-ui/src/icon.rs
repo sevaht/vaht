@@ -98,6 +98,17 @@ impl Icon {
         Some(pixels)
     }
 
+    /// Returns `bytes` as the four bytes of each pixel of a picture `width` by
+    /// `height`; none if they are not exactly that.
+    ///
+    /// The size is checked before any picture is made, so a client claiming
+    /// a huge one costs nothing.
+    fn pixels_of(width: u32, height: u32, bytes: &[u8]) -> Option<&[[u8; 4]]> {
+        let (pixels, rest) = bytes.as_chunks::<4>();
+        let count = u64::from(width) * u64::from(height);
+        (rest.is_empty() && u64::try_from(pixels.len()).ok() == Some(count)).then_some(pixels)
+    }
+
     /// Returns the picture `width` by `height` whose pixels `bytes` holds, four
     /// bytes each in network byte order.
     ///
@@ -105,11 +116,8 @@ impl Icon {
     /// if the bytes are not exactly that.
     #[must_use]
     pub fn from_argb_bytes(width: u32, height: u32, bytes: &[u8]) -> Option<Self> {
+        let pixels = Self::pixels_of(width, height, bytes)?;
         let mut pixmap = Pixmap::new(width, height)?;
-        let (pixels, rest) = bytes.as_chunks::<4>();
-        if pixels.len() != pixmap.pixels().len() || !rest.is_empty() {
-            return None;
-        }
         for (target, [alpha, red, green, blue]) in pixmap.pixels_mut().iter_mut().zip(pixels) {
             *target = tiny_skia::ColorU8::from_rgba(*red, *green, *blue, *alpha).premultiply();
         }
@@ -123,11 +131,8 @@ impl Icon {
     /// the bytes are not exactly that.
     #[must_use]
     pub fn from_argb8888(width: u32, height: u32, bytes: &[u8]) -> Option<Self> {
+        let pixels = Self::pixels_of(width, height, bytes)?;
         let mut pixmap = Pixmap::new(width, height)?;
-        let (pixels, rest) = bytes.as_chunks::<4>();
-        if pixels.len() != pixmap.pixels().len() || !rest.is_empty() {
-            return None;
-        }
         for (target, [blue, green, red, alpha]) in pixmap.pixels_mut().iter_mut().zip(pixels) {
             // A client's premultiplied color may exceed its alpha; clamped,
             // it is always a premultiplied color.
@@ -434,6 +439,12 @@ mod tests {
         let alpha = |x, y| icon.pixels().pixel(x, y).expect("in the icon").alpha();
         assert_eq!(alpha(10, 2), 0, "above the picture, which is half as tall");
         assert_eq!(alpha(10, 10), 255, "the picture, centered");
+    }
+
+    #[test]
+    fn a_size_the_bytes_do_not_fill_is_refused_before_a_picture_is_made() {
+        assert!(Icon::from_argb_bytes(60_000, 60_000, &[0; 16]).is_none());
+        assert!(Icon::from_argb8888(u32::MAX, u32::MAX, &[0; 16]).is_none());
     }
 
     #[test]
