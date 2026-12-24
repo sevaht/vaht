@@ -77,6 +77,7 @@ package_vaht() {
     'libxkbcommon'
     'mesa'      # GBM and EGL; NVIDIA's driver provides its own through egl-gbm
     'pixman'
+    'polkit-gnome'  # the polkit agent vaht's session starts: it asks for passwords programs need
     'seatd'     # libseat; logind is used when it runs, seatd otherwise
     'systemd-libs'
     'ttf-dejavu'  # DejaVu Sans, which the default style and vaht's own windows use

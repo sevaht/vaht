@@ -55,7 +55,9 @@ Everything lives under `$XDG_CONFIG_HOME/vaht/` (normally `~/.config/vaht/`):
   at start, if there is one, found as `settings.toml` is. My existing script
   is just renamed. Before it, in the session vaht runs (as the activation
   environment is), vaht runs the helpers installed that its defaults need
-  (`playerctld daemon`, for the media keys) and the notification daemon
+  (`playerctld daemon`, for the media keys; polkit-gnome's agent, which asks
+  for the passwords programs need through polkit, found where Arch, Debian or
+  Fedora put it, and refused, so exiting, when the session has an agent) and the notification daemon
   `[programs] notifications` names: `"auto"` (the default) is mako, if it is
   installed (when it is not, vaht logs that and goes on), `"none"` starts
   none, and a command line starts that. mako exits at once when a daemon

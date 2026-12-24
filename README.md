@@ -52,7 +52,10 @@ or in `~/.config/vaht/bindings.toml`):
 Which terminal, browser and locker the three Super keys start is found on the
 machine (`[programs]` in `settings.toml` names them instead); `vaht doctor`
 says which it found. vaht starts `playerctld` with the session if it is
-installed, so the media keys act on the player used last. It also starts mako
+installed, so the media keys act on the player used last, and polkit-gnome's
+agent, which asks for your password when a program needs it to do something
+(mount a disk, change a system setting); a session has one agent, so if you
+start another, the one vaht starts exits. It also starts mako
 with the session if it is installed, before your `autostart` script; mako
 exits at once if a daemon already owns notifications, so it never replaces
 one. If your own `autostart` script starts another daemon (dunst, say), set

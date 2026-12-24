@@ -82,14 +82,50 @@ impl FoundProgram {
     }
 }
 
-/// The programs vaht runs at session start when they are installed: each with
-/// the command line that runs it.
+/// Where a helper program is installed.
+#[derive(Debug, Clone, Copy)]
+enum HelperPlace {
+    /// On `PATH`, by this name.
+    OnPath(&'static str),
+    /// At the first of these full paths there is a program at: one outside
+    /// `PATH`, which each distribution puts somewhere of its own.
+    AtOneOf(&'static [&'static str]),
+}
+
+/// A program vaht runs at session start when it is installed.
+#[derive(Debug, Clone, Copy)]
+struct SessionHelper {
+    /// Where it is.
+    place: HelperPlace,
+    /// What its command line has after the program, if anything.
+    arguments: Option<&'static str>,
+}
+
+/// The programs vaht runs at session start when they are installed.
 ///
 /// `playerctld` makes the default media keys (plain `playerctl`) act on the
 /// player used last. `playerctld daemon` asks the bus for it and exits, so
 /// running it again, or beside one the user started, does nothing: the daemon
 /// owns its bus name without queuing and quits when it is taken.
-const SESSION_HELPERS: [(&str, &str); 1] = [("playerctld", "playerctld daemon")];
+///
+/// polkit-gnome's agent asks for a password when a program wants to do what
+/// needs one (mount a disk, change a system setting) through polkit; without
+/// an agent the request fails. A session has one agent: a second, beside one
+/// the user started, is refused and exits (Arch, Debian and Fedora's paths).
+const SESSION_HELPERS: [SessionHelper; 2] = [
+    SessionHelper {
+        place: HelperPlace::OnPath("playerctld"),
+        arguments: Some("daemon"),
+    },
+    SessionHelper {
+        place: HelperPlace::AtOneOf(&[
+            "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1",
+            "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
+            "/usr/libexec/polkit-gnome-authentication-agent-1",
+        ]),
+        arguments: None,
+    },
+];
 
 /// Finds the programs that fill the roles.
 #[derive(Debug, Clone, Default)]
@@ -104,6 +140,9 @@ pub struct ProgramFinder {
     config_directories: Vec<PathBuf>,
     /// The data directories, the person's first.
     data_directories: Vec<PathBuf>,
+    /// The directory the full paths of helpers are under: `/`, or a test's
+    /// stand-in for it.
+    root: PathBuf,
 }
 
 impl ProgramFinder {
@@ -119,7 +158,7 @@ impl ProgramFinder {
     /// Programs are looked for in `path_directories`, and the desktop's
     /// default applications in `config_directories` and `data_directories`.
     #[must_use]
-    pub const fn new(
+    pub fn new(
         path_directories: Vec<PathBuf>,
         config_directories: Vec<PathBuf>,
         data_directories: Vec<PathBuf>,
@@ -130,7 +169,15 @@ impl ProgramFinder {
             browser_variable: None,
             config_directories,
             data_directories,
+            root: PathBuf::from("/"),
         }
+    }
+
+    /// Returns this finder with helpers' full paths looked for under `root`
+    /// in place of `/`.
+    #[cfg(test)]
+    fn with_root(self, root: PathBuf) -> Self {
+        Self { root, ..self }
     }
 
     /// Creates a finder for the machine vaht runs on, as its environment
@@ -210,14 +257,31 @@ impl ProgramFinder {
     /// runs at session start.
     ///
     /// A helper keeps a feature of vaht's defaults working: `playerctld` makes
-    /// the media keys act on the player used last.
+    /// the media keys act on the player used last, and polkit-gnome's agent
+    /// asks for the passwords programs need.
     #[must_use]
     pub fn session_helper_commands(&self) -> Vec<String> {
         SESSION_HELPERS
             .iter()
-            .filter(|(program, _)| self.is_installed(program))
-            .map(|(_, command_line)| (*command_line).to_owned())
+            .filter_map(|helper| {
+                let program = self.helper_program(helper.place)?;
+                Some(helper.arguments.map_or_else(
+                    || program.to_owned(),
+                    |arguments| format!("{program} {arguments}"),
+                ))
+            })
             .collect()
+    }
+
+    /// Returns the program a helper at `place` is run as, if it is installed.
+    fn helper_program(&self, place: HelperPlace) -> Option<&'static str> {
+        match place {
+            HelperPlace::OnPath(program) => self.is_installed(program).then_some(program),
+            HelperPlace::AtOneOf(paths) => paths
+                .iter()
+                .copied()
+                .find(|path| Self::is_executable(&self.root.join(path.trim_start_matches('/')))),
+        }
     }
 
     /// Returns whether `program` is an executable file on `PATH`, or at the
@@ -434,7 +498,8 @@ mod tests {
             vec![bin],
             vec![root.path().join("config")],
             vec![root.path().join("data")],
-        );
+        )
+        .with_root(root.path().to_path_buf());
         (root, finder)
     }
 
@@ -463,6 +528,17 @@ mod tests {
     fn an_installed_helper_is_run_at_session_start() {
         let (_root, finder) = machine_with(&["playerctld", "kitty"]);
         assert_eq!(finder.session_helper_commands(), ["playerctld daemon"]);
+    }
+
+    #[test]
+    fn the_polkit_agent_is_run_from_where_the_distribution_put_it() {
+        let (root, finder) = machine_with(&[]);
+        let agent = "usr/libexec/polkit-gnome-authentication-agent-1";
+        install(
+            &root.path().join("usr/libexec"),
+            "polkit-gnome-authentication-agent-1",
+        );
+        assert_eq!(finder.session_helper_commands(), [format!("/{agent}")]);
     }
 
     #[test]
