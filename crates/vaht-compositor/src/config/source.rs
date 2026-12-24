@@ -133,14 +133,33 @@ impl ConfigSource {
 
     /// Writes `document` to `path`, beside and renamed over, so a reader never
     /// sees half.
+    ///
+    /// A file linked to from `path` (one kept in a repository of dotfiles) is
+    /// written where it is, and stays linked; the file keeps its permissions.
     pub(super) fn write_document(
         path: PathBuf,
         document: &toml_edit::DocumentMut,
     ) -> Result<(), ConfigError> {
-        let temporary = path.with_extension("toml.vaht-new");
-        std::fs::write(&temporary, document.to_string())
-            .and_then(|()| std::fs::rename(&temporary, &path))
-            .map_err(|error| ConfigError::Write { path, error })
+        let is_link = std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_symlink());
+        // A link to nothing is replaced, as a missing file would be made.
+        let target = is_link
+            .then(|| std::fs::canonicalize(&path).ok())
+            .flatten()
+            .unwrap_or_else(|| path.clone());
+        let temporary = target.with_extension("toml.vaht-new");
+        let written = std::fs::write(&temporary, document.to_string())
+            .and_then(|()| match std::fs::metadata(&target) {
+                Ok(metadata) => std::fs::set_permissions(&temporary, metadata.permissions()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(error) => Err(error),
+            })
+            .and_then(|()| std::fs::rename(&temporary, &target));
+        if written.is_err() {
+            // The temporary file, if made, is of no use; its own error
+            // matters less than the one returned.
+            let _ = std::fs::remove_file(&temporary);
+        }
+        written.map_err(|error| ConfigError::Write { path, error })
     }
 
     /// Takes `key`, its parts, out of `document`, if it is there: the setting
@@ -314,7 +333,40 @@ impl ConfigSource {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::*;
+
+    #[test]
+    fn a_linked_file_is_written_where_it_is_and_keeps_its_permissions() {
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
+        let kept = directory.path().join("dotfiles");
+        std::fs::create_dir(&kept).expect("a test's temporary directory takes directories");
+        let file = kept.join("settings.toml");
+        std::fs::write(&file, "").expect("a test's temporary directory takes files");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
+            .expect("the test owns the file it changes");
+        let link = directory.path().join("settings.toml");
+        std::os::unix::fs::symlink(&file, &link).expect("a test's temporary directory takes links");
+        let document: toml_edit::DocumentMut =
+            "a = 1\n".parse().expect("the test's TOML is well-formed");
+        ConfigSource::write_document(link.clone(), &document).expect("the file is writable");
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .expect("the link is there")
+                .is_symlink()
+        );
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("the file is there"),
+            "a = 1\n"
+        );
+        let mode = std::fs::metadata(&file)
+            .expect("the file is there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
 
     #[test]
     fn settings_are_written_into_their_tables_keeping_the_rest() {
