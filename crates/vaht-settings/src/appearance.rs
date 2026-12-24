@@ -10,13 +10,11 @@
 //! it is open.
 
 use std::fmt::Write as _;
-use std::thread;
 
-use futures_channel::mpsc::UnboundedSender;
-use gtk::gdk;
-use vaht_ipc::{Client, ClientError, Color, DialogAppearance, DialogPalette, Event, EventKind};
+use gtk::{gdk, glib};
+use vaht_ipc::{ClientError, Color, DialogAppearance, DialogPalette, Event, EventKind};
 
-use crate::toolkit::MainLoopQueue;
+use crate::connection::Connection;
 
 /// The room between controls, and round a window's edge, in pixels: as tight
 /// as the controls' sizes.
@@ -111,39 +109,34 @@ label.heading { margin-top: 4px; margin-bottom: 4px; }
 
     /// Applies each appearance `events` brings, on the main loop, while the
     /// program runs.
-    fn hear(&self, mut events: Client) {
+    fn hear(&self, events: Connection) {
         let applied = self.clone();
-        let sender: UnboundedSender<DialogAppearance> =
-            MainLoopQueue::new(move |appearance| applied.apply(appearance)).sender();
-        let spawned = thread::Builder::new()
-            .name("vaht appearance".to_owned())
-            .spawn(move || {
-                while let Ok(event) = events.next_event() {
-                    if let Event::DialogAppearance { appearance } = event
-                        && sender.unbounded_send(appearance).is_err()
-                    {
-                        return;
-                    }
+        glib::spawn_future_local(async move {
+            while let Ok(event) = events.next_event().await {
+                if let Event::DialogAppearance { appearance } = event {
+                    applied.apply(appearance);
                 }
-            });
-        if let Err(error) = spawned {
-            tracing::warn!(
-                error = &error as &dyn std::error::Error,
-                "the window's colors will not follow changes"
-            );
-        }
+            }
+        });
     }
 
     /// Asks vaht to be told the colors, and returns the line it tells them on
     /// and what they are now.
-    fn subscribe() -> Result<(Client, DialogAppearance), ClientError> {
-        let mut events = Client::connect_from_environment()?;
-        events.subscribe(vec![EventKind::DialogAppearance])?;
-        loop {
-            if let Event::DialogAppearance { appearance } = events.next_event()? {
-                return Ok((events, appearance));
-            }
-        }
+    ///
+    /// It waits for them, so the window's first frame has them: it must be
+    /// called before the main loop runs.
+    fn subscribe() -> Result<(Connection, DialogAppearance), ClientError> {
+        let events = Connection::open()?;
+        glib::MainContext::default()
+            .block_on(async {
+                events.subscribe(vec![EventKind::DialogAppearance]).await?;
+                loop {
+                    if let Event::DialogAppearance { appearance } = events.next_event().await? {
+                        return Ok(appearance);
+                    }
+                }
+            })
+            .map(|appearance| (events, appearance))
     }
 }
 

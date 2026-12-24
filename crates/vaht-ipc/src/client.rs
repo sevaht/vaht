@@ -60,15 +60,7 @@ impl Client {
     /// Returns an error if neither says where vaht is, or nothing listens
     /// there.
     pub fn connect_from_environment() -> Result<Self, ClientError> {
-        let named = std::env::var_os(SOCKET_VARIABLE).map(PathBuf::from);
-        let path = named
-            .or_else(|| {
-                let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
-                let display = std::env::var_os("WAYLAND_DISPLAY")?;
-                Some(crate::socket_path(Path::new(&runtime), &display))
-            })
-            .ok_or(ClientError::NoSocket)?;
-        Self::connect(&path)
+        Self::connect(&socket_from_environment()?)
     }
 
     /// Sends `request` and returns vaht's reply.
@@ -97,34 +89,7 @@ impl Client {
     ///
     /// Returns an error if the connection fails, or vaht refuses.
     pub fn subscribe(&mut self, events: Vec<EventKind>) -> Result<(), ClientError> {
-        match self.request(&Request::Subscribe { events })? {
-            Reply::Done {} => Ok(()),
-            Reply::Error { message } => Err(ClientError::Refused(message)),
-            other @ (Reply::Version { .. }
-            | Reply::Diagnostics { .. }
-            | Reply::Brightness { .. }
-            | Reply::BackgroundWork { .. }
-            | Reply::DialogAppearance { .. }
-            | Reply::Style { .. }
-            | Reply::WallpaperPreviews { .. }
-            | Reply::Windows { .. }
-            | Reply::Workspaces { .. }
-            | Reply::Outputs { .. }
-            | Reply::Profiles { .. }
-            | Reply::Completions { .. }
-            | Reply::LogFilter { .. }
-            | Reply::Picked { .. }
-            | Reply::ConfigFiles { .. }
-            | Reply::StyleOptions { .. }
-            | Reply::ConfigSchema { .. }
-            | Reply::ConfigRead { .. }
-            | Reply::Bindings { .. }
-            | Reply::Rules { .. }
-            | Reply::Menus { .. }
-            | Reply::RuleSubject { .. }
-            | Reply::Chord { .. }
-            | Reply::PickedWindow { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
-        }
+        subscribed(self.request(&Request::Subscribe { events })?)
     }
 
     /// Waits for the next list subscribed to.
@@ -154,6 +119,62 @@ impl Client {
             return Err(ClientError::Closed);
         }
         Ok(line)
+    }
+}
+
+/// Returns where the vaht this program runs under listens.
+///
+/// The socket [`SOCKET_VARIABLE`] names (vaht sets it for the programs it
+/// starts), or else the one serving `WAYLAND_DISPLAY`.
+///
+/// # Errors
+///
+/// Returns an error if neither says where vaht is.
+pub fn socket_from_environment() -> Result<PathBuf, ClientError> {
+    let named = std::env::var_os(SOCKET_VARIABLE).map(PathBuf::from);
+    named
+        .or_else(|| {
+            let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
+            let display = std::env::var_os("WAYLAND_DISPLAY")?;
+            Some(crate::socket_path(Path::new(&runtime), &display))
+        })
+        .ok_or(ClientError::NoSocket)
+}
+
+/// Returns whether `reply`, the reply to [`Request::Subscribe`], says the
+/// subscription was made.
+///
+/// # Errors
+///
+/// Returns an error if vaht refused, or replied with something else.
+pub fn subscribed(reply: Reply) -> Result<(), ClientError> {
+    match reply {
+        Reply::Done {} => Ok(()),
+        Reply::Error { message } => Err(ClientError::Refused(message)),
+        other @ (Reply::Version { .. }
+        | Reply::Diagnostics { .. }
+        | Reply::Brightness { .. }
+        | Reply::BackgroundWork { .. }
+        | Reply::DialogAppearance { .. }
+        | Reply::Style { .. }
+        | Reply::WallpaperPreviews { .. }
+        | Reply::Windows { .. }
+        | Reply::Workspaces { .. }
+        | Reply::Outputs { .. }
+        | Reply::Profiles { .. }
+        | Reply::Completions { .. }
+        | Reply::LogFilter { .. }
+        | Reply::Picked { .. }
+        | Reply::ConfigFiles { .. }
+        | Reply::StyleOptions { .. }
+        | Reply::ConfigSchema { .. }
+        | Reply::ConfigRead { .. }
+        | Reply::Bindings { .. }
+        | Reply::Rules { .. }
+        | Reply::Menus { .. }
+        | Reply::RuleSubject { .. }
+        | Reply::Chord { .. }
+        | Reply::PickedWindow { .. }) => Err(ClientError::Unexpected(format!("{other:?}"))),
     }
 }
 

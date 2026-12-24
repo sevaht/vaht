@@ -12,6 +12,7 @@
 
 mod appearance;
 pub mod bindings;
+mod connection;
 pub mod dialog;
 mod dunst;
 mod editing;

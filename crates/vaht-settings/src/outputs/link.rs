@@ -2,21 +2,22 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::mpsc;
-use std::thread;
 use std::time::Instant;
 
+use gtk::gio;
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::interface;
 use vaht_ipc::{
-    Client, ClientError, ConfigEdit, ConfigFile, EventKind, Look, OutputArrangement,
+    ClientError, ConfigEdit, ConfigFile, Event, EventKind, Look, OutputArrangement,
     OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice,
     WallpaperChoice, WallpaperPreview, WorkspaceDescription,
 };
 use vaht_settings_model::outputs::{REVERT_AFTER_SECONDS, SettingsNow};
 
 use super::thumbnails::Pixels;
+use crate::connection::Connection;
+use crate::editing::link::{Heard, Line, Service, completions};
 use crate::link::{self, carry_out, unexpected};
 
 /// What the window asks to be done.
@@ -140,13 +141,11 @@ pub trait Link {
     fn receive(&self) -> Option<Update>;
 }
 
-/// The real line: vaht's IPC socket and `pactl`, served by threads.
+/// The real line: vaht's IPC socket and `pactl`.
 #[derive(Debug)]
 pub struct VahtLink {
-    /// Commands to the thread that carries them out.
-    commands: mpsc::Sender<Command>,
-    /// Updates from it.
-    updates: mpsc::Receiver<Update>,
+    /// The line to vaht.
+    line: Line<OutputsService>,
     /// Hears of sinks coming and going, where it can.
     _sinks: Option<SinkWatch>,
 }
@@ -158,63 +157,51 @@ impl VahtLink {
     /// # Errors
     ///
     /// Returns why vaht cannot be reached.
-    pub fn connect(wake: impl Fn() + Send + 'static) -> Result<Self, ClientError> {
-        let mut requests = Client::connect_from_environment()?;
-        let mut events = Client::connect_from_environment()?;
-        events.subscribe(vec![
-            EventKind::Outputs,
-            EventKind::Config,
-            EventKind::Workspaces,
-        ])?;
-        let (commands, command_queue) = mpsc::channel();
-        let (update_sender, updates) = mpsc::channel();
-        let reload = commands.clone();
-        let heard = commands.clone();
+    pub fn connect(wake: impl Fn() + 'static) -> Result<Self, ClientError> {
+        let line = Line::connect(OutputsService, wake)?;
+        let heard = line.commands();
         let sinks = Pactl
             .watch_sinks(move || {
                 // The window is closing if nothing takes it.
-                let _is_closing = heard.send(Command::Reload);
+                let _is_closing = heard.unbounded_send(Command::Reload);
             })
             .inspect_err(|error| {
                 tracing::warn!(error = %error, "audio devices are not followed");
             })
             .ok();
-        let _events = thread::Builder::new()
-            .name("vaht-outputs events".to_owned())
-            .spawn(move || {
-                while events.next_event().is_ok() {
-                    if reload.send(Command::Reload).is_err() {
-                        return;
-                    }
-                }
-            });
-        let _requests = thread::Builder::new()
-            .name("vaht-outputs requests".to_owned())
-            .spawn(move || {
-                if update_sender.send(Self::previews(&mut requests)).is_err()
-                    || update_sender.send(Self::schema(&mut requests)).is_err()
-                {
-                    return;
-                }
-                for command in command_queue {
-                    let sent = Self::serve(&mut requests, command)
-                        .into_iter()
-                        .all(|update| update_sender.send(update).is_ok());
-                    wake();
-                    if !sent {
-                        return;
-                    }
-                }
-            });
         Ok(Self {
-            commands,
-            updates,
+            line,
             _sinks: sinks,
         })
     }
 
-    /// Carries out `command` and returns what the window should be told.
-    fn serve(client: &mut Client, command: Command) -> Vec<Update> {
+    /// Returns the next update, waiting until `deadline` for one.
+    pub(super) fn wait(&self, deadline: Instant) -> Option<Update> {
+        self.line.wait(deadline)
+    }
+}
+
+/// What the Output settings window's line does.
+#[derive(Debug)]
+pub(crate) struct OutputsService;
+
+impl Service for OutputsService {
+    type Command = Command;
+    type Update = Update;
+
+    fn events(&self) -> Vec<EventKind> {
+        vec![EventKind::Outputs, EventKind::Config, EventKind::Workspaces]
+    }
+
+    fn heard(&self, _event: Event) -> Heard<Command, Update> {
+        Heard::Command(Command::Reload)
+    }
+
+    async fn opening(&self, connection: &Connection) -> Vec<Update> {
+        vec![previews(connection).await, schema(connection).await]
+    }
+
+    async fn serve(&self, connection: &Connection, command: Command) -> Vec<Update> {
         let is_tried = matches!(command, Command::Apply(_) | Command::Arrange(_));
         let request = match command {
             Command::Reload => None,
@@ -230,26 +217,35 @@ impl VahtLink {
             Command::Revert => Some(Request::RevertOutputs {}),
             Command::Edit(edit) => Some(Request::EditProfiles { edit: *edit }),
             Command::UseSink(name) => {
-                return Pactl
-                    .set_default_sink(&name)
+                return off_the_main_loop(move || Pactl.set_default_sink(&name))
+                    .await
+                    .and_then(|result| result.map_err(|error| format!("{error:#}")))
                     .err()
-                    .map(|error| Update::Refused(format!("{error:#}")))
+                    .map(Update::Refused)
                     .into_iter()
                     .collect();
             }
             Command::EditSettings(edits) => {
-                return Self::serve_settings(client, &link::Command::Edit(edits));
+                return serve_settings(connection, &link::Command::Edit(edits)).await;
             }
-            Command::Complete(line) => return Self::completions(client, line),
-            Command::SaveSettings => return Self::serve_settings(client, &link::Command::Save),
-            Command::StyleOptions(style) => return vec![Self::style_options(client, style)],
+            Command::Complete(line) => {
+                return completions(connection, &line)
+                    .await
+                    .map(|names| Update::Completions { line, names })
+                    .into_iter()
+                    .collect();
+            }
+            Command::SaveSettings => {
+                return serve_settings(connection, &link::Command::Save).await;
+            }
+            Command::StyleOptions(style) => return vec![style_options(connection, style).await],
             Command::RevertSettings => {
-                return Self::serve_settings(client, &link::Command::Revert);
+                return serve_settings(connection, &link::Command::Revert).await;
             }
         };
         let mut updates = Vec::new();
         if let Some(request) = request {
-            match client.request(&request) {
+            match connection.request(&request).await {
                 Ok(Reply::Done {}) if is_tried => updates.push(Update::Tried),
                 Ok(Reply::Done {}) => {}
                 Ok(Reply::Error { message }) => updates.push(Update::Refused(message)),
@@ -257,207 +253,229 @@ impl VahtLink {
                 Err(error) => updates.push(Update::Disconnected(error.to_string())),
             }
         }
-        updates.push(Self::read(client).unwrap_or_else(Update::Disconnected));
+        updates.push(read(connection).await.unwrap_or_else(Update::Disconnected));
         updates
-    }
-
-    /// Asks what could finish the last word of `line`; without an answer the
-    /// field is still typed in.
-    fn completions(client: &mut Client, line: String) -> Vec<Update> {
-        match client.request(&Request::Complete { line: line.clone() }) {
-            Ok(Reply::Completions { names }) => vec![Update::Completions { line, names }],
-            Ok(_) | Err(_) => Vec::new(),
-        }
-    }
-
-    /// Asks for the wallpapers vaht has painted; without them the window
-    /// paints its own.
-    fn previews(client: &mut Client) -> Update {
-        let previews = match client.request(&Request::WallpaperPreviews {}) {
-            Ok(Reply::WallpaperPreviews { previews }) => previews,
-            Ok(other) => {
-                tracing::debug!(reply = ?other, "vaht gave no wallpaper previews");
-                Vec::new()
-            }
-            Err(error) => {
-                tracing::debug!(%error, "vaht gave no wallpaper previews");
-                Vec::new()
-            }
-        };
-        Update::Previews(previews.into_iter().filter_map(Self::preview).collect())
-    }
-
-    /// Reads the file of `preview`; none if it is not what it says.
-    fn preview(preview: WallpaperPreview) -> Option<Preview> {
-        let [width, height] = preview
-            .preview_pixels
-            .map(|side| usize::try_from(side).unwrap_or_default());
-        let bytes = std::fs::read(&preview.path)
-            .inspect_err(|error| tracing::debug!(%error, "a wallpaper preview cannot be read"))
-            .ok()?;
-        (bytes.len() == width * height * 4).then_some(Preview {
-            wallpaper: preview.wallpaper,
-            output_pixels: preview.output_pixels,
-            image: Pixels {
-                size: preview.preview_pixels,
-                bytes,
-            },
-        })
-    }
-
-    /// Asks for the settings' schema.
-    fn schema(client: &mut Client) -> Update {
-        match client.request(&Request::ConfigSchema {
-            file: ConfigFile::Settings,
-        }) {
-            Ok(Reply::ConfigSchema { schema }) => Update::Schema(schema),
-            Ok(Reply::Error { message }) => Update::Refused(message),
-            Ok(other) => Update::Disconnected(unexpected(&other)),
-            Err(error) => Update::Disconnected(error.to_string()),
-        }
-    }
-
-    /// Asks for the options of the style `style`, none of them chosen.
-    fn style_options(client: &mut Client, style: String) -> Update {
-        let request = Request::StyleOptions {
-            style: style.clone(),
-            style_options: BTreeMap::new(),
-        };
-        let options = match client.request(&request) {
-            Ok(Reply::StyleOptions { style_options }) => Ok(style_options),
-            Ok(Reply::Error { message }) => Err(message),
-            Ok(other) => Err(unexpected(&other)),
-            Err(error) => Err(error.to_string()),
-        };
-        Update::StyleOptions(style, options)
-    }
-
-    /// Carries out `command`, a change of the settings, and returns what the
-    /// window should be told.
-    fn serve_settings(client: &mut Client, command: &link::Command) -> Vec<Update> {
-        let mut updates = Vec::new();
-        if let Err(message) = carry_out(client, command) {
-            updates.push(Update::Refused(message));
-        }
-        updates.push(Self::read(client).unwrap_or_else(Update::Disconnected));
-        updates
-    }
-
-    /// Reads the outputs, profiles, wallpapers, workspaces and sinks.
-    fn read(client: &mut Client) -> Result<Update, String> {
-        let mut ask = |request| client.request(&request).map_err(|error| error.to_string());
-        let reply = ask(Request::Outputs {})?;
-        let Reply::Outputs { outputs, .. } = reply else {
-            return Err(unexpected(&reply));
-        };
-        let reply = ask(Request::Profiles {})?;
-        let Reply::Profiles {
-            profiles,
-            current_look,
-            current_wallpaper,
-            general_wallpaper,
-            general_look,
-            current_interface,
-            general_interface,
-        } = reply
-        else {
-            return Err(unexpected(&reply));
-        };
-        let reply = ask(Request::ConfigRead {
-            file: ConfigFile::Settings,
-        })?;
-        let Reply::ConfigRead {
-            changed,
-            value,
-            defaults,
-        } = reply
-        else {
-            return Err(unexpected(&reply));
-        };
-        let buttons_at = |settings: &Value| -> BTreeMap<String, Value> {
-            settings
-                .pointer("/taskbar/buttons")
-                .and_then(Value::as_object)
-                .map(|buttons| {
-                    buttons
-                        .iter()
-                        .map(|(name, button)| (name.clone(), button.clone()))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        let (buttons, built_in_buttons) = (buttons_at(&value), buttons_at(&defaults));
-        let reply = ask(Request::MenusRead {})?;
-        let Reply::Menus {
-            menus, built_in, ..
-        } = reply
-        else {
-            return Err(unexpected(&reply));
-        };
-        // A menu in the file replaces vaht's of its name.
-        let mut menus: Vec<String> = menus.iter().map(|menu| menu.menu.clone()).collect();
-        for menu in &built_in {
-            if !menus.contains(&menu.menu) {
-                menus.push(menu.menu.clone());
-            }
-        }
-        let reply = ask(Request::ConfigFiles {})?;
-        let Reply::ConfigFiles {
-            directory, styles, ..
-        } = reply
-        else {
-            return Err(unexpected(&reply));
-        };
-        let reply = ask(Request::Workspaces {})?;
-        let Reply::Workspaces { workspaces } = reply else {
-            return Err(unexpected(&reply));
-        };
-        Ok(Update::Reading(Box::new(Reading {
-            outputs,
-            profiles,
-            settings: SettingsNow {
-                current_look,
-                general_look: *general_look,
-                current_wallpaper: *current_wallpaper,
-                general_wallpaper: *general_wallpaper,
-                is_look_unsaved: changed.iter().any(|key| {
-                    key.first()
-                        .is_some_and(|part| Look::KEYS.contains(&part.as_str()))
-                }),
-                is_wallpaper_unsaved: changed
-                    .iter()
-                    .any(|key| key.first().is_some_and(|part| part == "wallpaper")),
-                current_interface: *current_interface,
-                general_interface: *general_interface,
-                is_interface_unsaved: changed.iter().any(|key| interface::is_interface(key)),
-            },
-            styles,
-            workspaces,
-            directory: PathBuf::from(directory),
-            sinks: Pactl.sinks().map_err(|error| format!("{error:#}")),
-            buttons,
-            built_in_buttons,
-            menus,
-        })))
     }
 }
 
-impl VahtLink {
-    /// Returns the next update, waiting until `deadline` for one.
-    pub(super) fn wait(&self, deadline: Instant) -> Option<Update> {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        self.updates.recv_timeout(remaining).ok()
+/// Runs `work`, which waits on a program or a file, on GIO's threads for
+/// such work, so the window does not wait; returns what it returns.
+///
+/// # Errors
+///
+/// Returns why it did not run to its end.
+async fn off_the_main_loop<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    gio::spawn_blocking(work)
+        .await
+        .map_err(|_panic| "the work stopped part way".to_owned())
+}
+
+/// Asks for the wallpapers vaht has painted; without them the window paints
+/// its own.
+async fn previews(connection: &Connection) -> Update {
+    let previews = match connection.request(&Request::WallpaperPreviews {}).await {
+        Ok(Reply::WallpaperPreviews { previews }) => previews,
+        Ok(other) => {
+            tracing::debug!(reply = ?other, "vaht gave no wallpaper previews");
+            Vec::new()
+        }
+        Err(error) => {
+            tracing::debug!(%error, "vaht gave no wallpaper previews");
+            Vec::new()
+        }
+    };
+    let read =
+        off_the_main_loop(move || previews.into_iter().filter_map(preview).collect::<Vec<_>>())
+            .await;
+    Update::Previews(read.unwrap_or_default())
+}
+
+/// Reads the file of `preview`; none if it is not what it says.
+fn preview(preview: WallpaperPreview) -> Option<Preview> {
+    let [width, height] = preview
+        .preview_pixels
+        .map(|side| usize::try_from(side).unwrap_or_default());
+    let bytes = std::fs::read(&preview.path)
+        .inspect_err(|error| tracing::debug!(%error, "a wallpaper preview cannot be read"))
+        .ok()?;
+    (bytes.len() == width * height * 4).then_some(Preview {
+        wallpaper: preview.wallpaper,
+        output_pixels: preview.output_pixels,
+        image: Pixels {
+            size: preview.preview_pixels,
+            bytes,
+        },
+    })
+}
+
+/// Asks for the settings' schema.
+async fn schema(connection: &Connection) -> Update {
+    match connection
+        .request(&Request::ConfigSchema {
+            file: ConfigFile::Settings,
+        })
+        .await
+    {
+        Ok(Reply::ConfigSchema { schema }) => Update::Schema(schema),
+        Ok(Reply::Error { message }) => Update::Refused(message),
+        Ok(other) => Update::Disconnected(unexpected(&other)),
+        Err(error) => Update::Disconnected(error.to_string()),
     }
+}
+
+/// Asks for the options of the style `style`, none of them chosen.
+async fn style_options(connection: &Connection, style: String) -> Update {
+    let request = Request::StyleOptions {
+        style: style.clone(),
+        style_options: BTreeMap::new(),
+    };
+    let options = match connection.request(&request).await {
+        Ok(Reply::StyleOptions { style_options }) => Ok(style_options),
+        Ok(Reply::Error { message }) => Err(message),
+        Ok(other) => Err(unexpected(&other)),
+        Err(error) => Err(error.to_string()),
+    };
+    Update::StyleOptions(style, options)
+}
+
+/// Carries out `command`, a change of the settings, and returns what the
+/// window should be told.
+async fn serve_settings(connection: &Connection, command: &link::Command) -> Vec<Update> {
+    let mut updates = Vec::new();
+    if let Err(message) = carry_out(connection, command).await {
+        updates.push(Update::Refused(message));
+    }
+    updates.push(read(connection).await.unwrap_or_else(Update::Disconnected));
+    updates
+}
+
+/// Reads the outputs, profiles, wallpapers, workspaces and sinks.
+async fn read(connection: &Connection) -> Result<Update, String> {
+    let ask = async |request| {
+        connection
+            .request(&request)
+            .await
+            .map_err(|error| error.to_string())
+    };
+    let reply = ask(Request::Outputs {}).await?;
+    let Reply::Outputs { outputs, .. } = reply else {
+        return Err(unexpected(&reply));
+    };
+    let reply = ask(Request::Profiles {}).await?;
+    let Reply::Profiles {
+        profiles,
+        current_look,
+        current_wallpaper,
+        general_wallpaper,
+        general_look,
+        current_interface,
+        general_interface,
+    } = reply
+    else {
+        return Err(unexpected(&reply));
+    };
+    let reply = ask(Request::ConfigRead {
+        file: ConfigFile::Settings,
+    })
+    .await?;
+    let Reply::ConfigRead {
+        changed,
+        value,
+        defaults,
+    } = reply
+    else {
+        return Err(unexpected(&reply));
+    };
+    let (buttons, built_in_buttons) = (buttons_at(&value), buttons_at(&defaults));
+    let menus = menu_names(connection).await?;
+    let reply = ask(Request::ConfigFiles {}).await?;
+    let Reply::ConfigFiles {
+        directory, styles, ..
+    } = reply
+    else {
+        return Err(unexpected(&reply));
+    };
+    let reply = ask(Request::Workspaces {}).await?;
+    let Reply::Workspaces { workspaces } = reply else {
+        return Err(unexpected(&reply));
+    };
+    let sinks = off_the_main_loop(|| Pactl.sinks())
+        .await
+        .and_then(|sinks| sinks.map_err(|error| format!("{error:#}")));
+    Ok(Update::Reading(Box::new(Reading {
+        outputs,
+        profiles,
+        settings: SettingsNow {
+            current_look,
+            general_look: *general_look,
+            current_wallpaper: *current_wallpaper,
+            general_wallpaper: *general_wallpaper,
+            is_look_unsaved: changed.iter().any(|key| {
+                key.first()
+                    .is_some_and(|part| Look::KEYS.contains(&part.as_str()))
+            }),
+            is_wallpaper_unsaved: changed
+                .iter()
+                .any(|key| key.first().is_some_and(|part| part == "wallpaper")),
+            current_interface: *current_interface,
+            general_interface: *general_interface,
+            is_interface_unsaved: changed.iter().any(|key| interface::is_interface(key)),
+        },
+        styles,
+        workspaces,
+        directory: PathBuf::from(directory),
+        sinks,
+        buttons,
+        built_in_buttons,
+        menus,
+    })))
+}
+
+/// Returns the taskbar buttons `settings` describe, by name.
+fn buttons_at(settings: &Value) -> BTreeMap<String, Value> {
+    settings
+        .pointer("/taskbar/buttons")
+        .and_then(Value::as_object)
+        .map(|buttons| {
+            buttons
+                .iter()
+                .map(|(name, button)| (name.clone(), button.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Returns the names of the menus there are: the file's, then vaht's own
+/// that the file does not replace.
+async fn menu_names(connection: &Connection) -> Result<Vec<String>, String> {
+    let reply = connection
+        .request(&Request::MenusRead {})
+        .await
+        .map_err(|error| error.to_string())?;
+    let Reply::Menus {
+        menus, built_in, ..
+    } = reply
+    else {
+        return Err(unexpected(&reply));
+    };
+    // A menu in the file replaces vaht's of its name.
+    let mut names: Vec<String> = menus.iter().map(|menu| menu.menu.clone()).collect();
+    for menu in &built_in {
+        if !names.contains(&menu.menu) {
+            names.push(menu.menu.clone());
+        }
+    }
+    Ok(names)
 }
 
 impl Link for VahtLink {
     fn send(&self, command: Command) {
-        if self.commands.send(command).is_err() {
-            tracing::warn!("the line to vaht is gone");
-        }
+        self.line.send(command);
     }
 
     fn receive(&self) -> Option<Update> {
-        self.updates.try_recv().ok()
+        self.line.receive()
     }
 }

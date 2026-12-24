@@ -1,12 +1,13 @@
-//! The Bindings window's line to vaht, served by threads so that the window
-//! never waits.
+//! The Bindings window's line to vaht, served on the main loop so that the
+//! window never waits.
 
 use vaht_ipc::{
-    BindingEdit, BindingList, Client, ClientError, ConfigFile, ConfigState, EventKind, Reply,
+    BindingEdit, BindingList, ClientError, ConfigFile, ConfigState, Event, EventKind, Reply,
     Request,
 };
 
-use crate::editing::link::{Threads, change, problems, refusal};
+use crate::connection::Connection;
+use crate::editing::link::{Heard, Line, Service, change, completions, problems, refusal};
 
 /// What the window asks of vaht.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,13 +67,8 @@ pub trait Link {
 }
 
 /// The real line: vaht's IPC socket.
-pub struct VahtLink(Threads<Command, Update>);
-
-impl std::fmt::Debug for VahtLink {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("VahtLink").finish_non_exhaustive()
-    }
-}
+#[derive(Debug)]
+pub struct VahtLink(Line<BindingsService>);
 
 impl VahtLink {
     /// Connects to the vaht this runs under, and has `wake` called whenever
@@ -81,16 +77,8 @@ impl VahtLink {
     /// # Errors
     ///
     /// Returns why vaht cannot be reached.
-    pub fn connect(wake: impl Fn() + Send + Sync + 'static) -> Result<Self, ClientError> {
-        Threads::connect(
-            "vaht-bindings",
-            vec![EventKind::Config],
-            wake,
-            // A new configuration is news to follow, whoever made it.
-            |_event| Some(Command::Reload),
-            Self::serve,
-        )
-        .map(Self)
+    pub fn connect(wake: impl Fn() + 'static) -> Result<Self, ClientError> {
+        Line::connect(BindingsService, wake).map(Self)
     }
 
     /// Returns what a recording's reply tells the window.
@@ -101,10 +89,27 @@ impl VahtLink {
             Err(message) => Update::Refused(message),
         }
     }
+}
 
-    /// Carries out `command` and returns what the window should be told.
-    fn serve(client: &mut Client, command: &Command) -> Vec<Update> {
-        let request = match command {
+/// What the Bindings window's line does.
+#[derive(Debug)]
+pub(crate) struct BindingsService;
+
+impl Service for BindingsService {
+    type Command = Command;
+    type Update = Update;
+
+    fn events(&self) -> Vec<EventKind> {
+        vec![EventKind::Config]
+    }
+
+    /// A new configuration is news to follow, whoever made it.
+    fn heard(&self, _event: Event) -> Heard<Command, Update> {
+        Heard::Command(Command::Reload)
+    }
+
+    async fn serve(&self, connection: &Connection, command: Command) -> Vec<Update> {
+        let request = match &command {
             Command::Reload | Command::Record => None,
             Command::Edit(edits) => Some(Request::BindingsEdit {
                 edits: edits.clone(),
@@ -114,55 +119,55 @@ impl VahtLink {
                 file: ConfigFile::Bindings,
             }),
             Command::Complete(line) => {
-                return match client.request(&Request::Complete { line: line.clone() }) {
-                    Ok(Reply::Completions { names }) => vec![Update::Completions {
+                return completions(connection, line)
+                    .await
+                    .map(|names| Update::Completions {
                         line: line.clone(),
                         names,
-                    }],
-                    // Without them the field is still typed in.
-                    Ok(_) | Err(_) => Vec::new(),
-                };
+                    })
+                    .into_iter()
+                    .collect();
             }
         };
-        let answer = request.and_then(|request| match change(client, &request) {
-            Ok(()) => matches!(command, Command::Edit(_)).then_some(Update::Edited),
-            Err(message) => Some(Update::Refused(message)),
-        });
-        let reading = Self::read(client).unwrap_or_else(Update::Disconnected);
+        let answer = match request {
+            Some(request) => match change(connection, &request).await {
+                Ok(()) => matches!(command, Command::Edit(_)).then_some(Update::Edited),
+                Err(message) => Some(Update::Refused(message)),
+            },
+            None => None,
+        };
+        let reading = read(connection).await.unwrap_or_else(Update::Disconnected);
         std::iter::once(reading).chain(answer).collect()
     }
+}
 
-    /// Reads the bindings and the configuration's problems.
-    fn read(client: &mut Client) -> Result<Update, String> {
-        let reply = client
-            .request(&Request::BindingsRead {})
-            .map_err(|error| error.to_string())?;
-        let Reply::Bindings {
-            tables,
-            popups,
-            state,
-            ..
-        } = reply
-        else {
-            return Err(refusal(&reply));
-        };
-        Ok(Update::Reading {
-            tables,
-            popups,
-            is_changed: state == ConfigState::Changed,
-            problems: problems(client)?,
-        })
-    }
+/// Reads the bindings and the configuration's problems.
+async fn read(connection: &Connection) -> Result<Update, String> {
+    let reply = connection
+        .request(&Request::BindingsRead {})
+        .await
+        .map_err(|error| error.to_string())?;
+    let Reply::Bindings {
+        tables,
+        popups,
+        state,
+        ..
+    } = reply
+    else {
+        return Err(refusal(&reply));
+    };
+    Ok(Update::Reading {
+        tables,
+        popups,
+        is_changed: state == ConfigState::Changed,
+        problems: problems(connection).await?,
+    })
 }
 
 impl Link for VahtLink {
     fn send(&self, command: Command) {
         if command == Command::Record {
-            self.0.wait_for(
-                Request::RecordChord {},
-                Self::recorded,
-                Update::Recorded(None),
-            );
+            self.0.wait_for(Request::RecordChord {}, VahtLink::recorded);
             return;
         }
         self.0.send(command);

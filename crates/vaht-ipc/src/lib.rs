@@ -32,7 +32,7 @@ pub use bindings::{
     Binding, BindingEdit, BindingList, BindingTable, KeyModePopup, ModifierKey, MouseContext,
     NotABindingTable, PopupShow, SwitchFlip,
 };
-pub use client::{Client, ClientError};
+pub use client::{Client, ClientError, socket_from_environment, subscribed};
 pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};
 pub use dialog::{DialogAppearance, DialogColors, DialogPalette};

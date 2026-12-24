@@ -1,12 +1,17 @@
-//! The Menus window's line to vaht, served by threads so that the window
-//! never waits.
+//! The Menus window's line to vaht, served on the main loop so that the
+//! window never waits.
 
+use std::ffi::OsStr;
+use std::path::PathBuf;
+
+use gtk::{gio, glib};
 use vaht_ipc::{
-    Client, ClientError, ConfigFile, ConfigState, EventKind, MenuChoice, MenuEdit,
+    ClientError, ConfigFile, ConfigState, Event, EventKind, MenuChoice, MenuEdit,
     MenuImportPreview, MenuListing, MenuOpening, Reply, Request,
 };
 
-use crate::editing::link::{Threads, change, problems, refusal};
+use crate::connection::Connection;
+use crate::editing::link::{Heard, Line, Service, change, completions, problems, refusal};
 
 /// What the window asks of vaht.
 #[derive(Debug, Clone, PartialEq)]
@@ -82,13 +87,8 @@ pub trait Link {
 }
 
 /// The real line: vaht's IPC socket.
-pub struct VahtLink(Threads<Command, Update>);
-
-impl std::fmt::Debug for VahtLink {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("VahtLink").finish_non_exhaustive()
-    }
-}
+#[derive(Debug)]
+pub struct VahtLink(Line<MenusService>);
 
 impl VahtLink {
     /// Connects to the vaht this runs under, and has `wake` called whenever
@@ -97,21 +97,30 @@ impl VahtLink {
     /// # Errors
     ///
     /// Returns why vaht cannot be reached.
-    pub fn connect(wake: impl Fn() + Send + Sync + 'static) -> Result<Self, ClientError> {
-        Threads::connect(
-            "vaht-menus",
-            vec![EventKind::Config],
-            wake,
-            // A new configuration is news to follow, whoever made it.
-            |_event| Some(Command::Reload),
-            Self::serve,
-        )
-        .map(Self)
+    pub fn connect(wake: impl Fn() + 'static) -> Result<Self, ClientError> {
+        Line::connect(MenusService, wake).map(Self)
+    }
+}
+
+/// What the Menus window's line does.
+#[derive(Debug)]
+pub(crate) struct MenusService;
+
+impl Service for MenusService {
+    type Command = Command;
+    type Update = Update;
+
+    fn events(&self) -> Vec<EventKind> {
+        vec![EventKind::Config]
     }
 
-    /// Carries out `command` and returns what the window should be told.
-    fn serve(client: &mut Client, command: &Command) -> Vec<Update> {
-        let request = match command {
+    /// A new configuration is news to follow, whoever made it.
+    fn heard(&self, _event: Event) -> Heard<Command, Update> {
+        Heard::Command(Command::Reload)
+    }
+
+    async fn serve(&self, connection: &Connection, command: Command) -> Vec<Update> {
+        let request = match &command {
             Command::Reload => None,
             Command::Edit(edits) => Some(Request::MenusEdit {
                 edits: edits.clone(),
@@ -121,87 +130,102 @@ impl VahtLink {
                 file: ConfigFile::Menus,
             }),
             Command::PreviewImport { file, name } => {
-                return vec![Update::ImportPreview(Self::preview_import(file, name))];
+                return vec![Update::ImportPreview(preview_import(file, name).await)];
             }
             Command::Complete(line) => {
-                return match client.request(&Request::Complete { line: line.clone() }) {
-                    Ok(Reply::Completions { names }) => vec![Update::Completions {
+                return completions(connection, line)
+                    .await
+                    .map(|names| Update::Completions {
                         line: line.clone(),
                         names,
-                    }],
-                    // Without them the field is still typed in.
-                    Ok(_) | Err(_) => Vec::new(),
-                };
+                    })
+                    .into_iter()
+                    .collect();
             }
         };
-        let answer = request.and_then(|request| match change(client, &request) {
-            Ok(()) => matches!(command, Command::Edit(_)).then_some(Update::Edited),
-            Err(message) => Some(Update::Refused(message)),
-        });
-        let reading = Self::read(client).unwrap_or_else(Update::Disconnected);
+        let answer = match request {
+            Some(request) => match change(connection, &request).await {
+                Ok(()) => matches!(command, Command::Edit(_)).then_some(Update::Edited),
+                Err(message) => Some(Update::Refused(message)),
+            },
+            None => None,
+        };
+        let reading = read(connection).await.unwrap_or_else(Update::Disconnected);
         std::iter::once(reading).chain(answer).collect()
     }
+}
 
-    /// Has `vaht import fluxbox-menu --preview` read the menu file `file`
-    /// (the default one if empty), as the command line would.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a tool waited for at once, not a program of the user's"
-    )]
-    fn preview_import(file: &str, name: &str) -> Result<MenuImportPreview, String> {
-        let mut command = std::process::Command::new(Self::vaht_program());
-        command.args(["import", "fluxbox-menu", "--preview", "--name", name]);
-        if !file.trim().is_empty() {
-            command.arg(file.trim());
-        }
-        let output = command
-            .output()
-            .map_err(|error| format!("vaht cannot be run: {error}"))?;
-        if !output.status.success() {
-            let said = String::from_utf8_lossy(&output.stderr);
-            return Err(said.trim().trim_start_matches("error: ").to_owned());
-        }
-        serde_json::from_slice(&output.stdout)
-            .map_err(|error| format!("vaht said something else than a preview: {error}"))
+/// Has `vaht import fluxbox-menu --preview` read the menu file `file` (the
+/// default one if empty), as the command line would.
+async fn preview_import(file: &str, name: &str) -> Result<MenuImportPreview, String> {
+    let program = vaht_program();
+    let mut arguments: Vec<&OsStr> = vec![
+        program.as_os_str(),
+        OsStr::new("import"),
+        OsStr::new("fluxbox-menu"),
+        OsStr::new("--preview"),
+        OsStr::new("--name"),
+        OsStr::new(name),
+    ];
+    if !file.trim().is_empty() {
+        arguments.push(OsStr::new(file.trim()));
     }
+    let process = gio::Subprocess::newv(
+        &arguments,
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE,
+    )
+    .map_err(|error| format!("vaht cannot be run: {error}"))?;
+    let (output, said) = process
+        .communicate_future(None)
+        .await
+        .map_err(|error| format!("vaht cannot be run: {error}"))?;
+    let bytes =
+        |output: Option<glib::Bytes>| output.map(|bytes| bytes.to_vec()).unwrap_or_default();
+    if !process.is_successful() {
+        let said = String::from_utf8_lossy(&bytes(said)).into_owned();
+        return Err(said.trim().trim_start_matches("error: ").to_owned());
+    }
+    serde_json::from_slice(&bytes(output))
+        .map_err(|error| format!("vaht said something else than a preview: {error}"))
+}
 
-    /// Returns the `vaht` program: the one beside this, else the one found
-    /// on the path.
-    fn vaht_program() -> std::path::PathBuf {
-        std::env::current_exe()
-            .ok()
-            .and_then(|own| own.parent().map(|directory| directory.join("vaht")))
-            .filter(|program| program.exists())
-            .unwrap_or_else(|| std::path::PathBuf::from("vaht"))
-    }
+/// Returns the `vaht` program: the one beside this, else the one found on
+/// the path.
+fn vaht_program() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|own| own.parent().map(|directory| directory.join("vaht")))
+        .filter(|program| program.exists())
+        .unwrap_or_else(|| PathBuf::from("vaht"))
+}
 
-    /// Reads the menus and the configuration's problems.
-    fn read(client: &mut Client) -> Result<Update, String> {
-        let reply = client
-            .request(&Request::MenusRead {})
-            .map_err(|error| error.to_string())?;
-        let Reply::Menus {
-            menus,
-            built_in,
-            generators,
-            toggles,
-            opens,
-            state,
-            ..
-        } = reply
-        else {
-            return Err(refusal(&reply));
-        };
-        Ok(Update::Reading(Box::new(Reading {
-            menus,
-            built_in,
-            generators,
-            toggles,
-            opens,
-            is_changed: state == ConfigState::Changed,
-            problems: problems(client)?,
-        })))
-    }
+/// Reads the menus and the configuration's problems.
+async fn read(connection: &Connection) -> Result<Update, String> {
+    let reply = connection
+        .request(&Request::MenusRead {})
+        .await
+        .map_err(|error| error.to_string())?;
+    let Reply::Menus {
+        menus,
+        built_in,
+        generators,
+        toggles,
+        opens,
+        state,
+        ..
+    } = reply
+    else {
+        return Err(refusal(&reply));
+    };
+    Ok(Update::Reading(Box::new(Reading {
+        menus,
+        built_in,
+        generators,
+        toggles,
+        opens,
+        is_changed: state == ConfigState::Changed,
+        problems: problems(connection).await?,
+    })))
 }
 
 impl Link for VahtLink {

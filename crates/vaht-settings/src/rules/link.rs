@@ -2,7 +2,8 @@
 
 use vaht_ipc::{ClientError, ConfigFile, ConfigState, Event, EventKind, Reply, Request, RuleEdit};
 
-use crate::editing::link::{Threads, change, problems, refusal};
+use crate::connection::Connection;
+use crate::editing::link::{Heard, Line, Service, change, problems, refusal};
 
 /// What the window asks of vaht.
 #[derive(Debug, Clone, PartialEq)]
@@ -68,13 +69,8 @@ pub trait Link {
 }
 
 /// The real line: vaht's IPC socket.
-pub struct VahtLink(Threads<Command, Update>);
-
-impl std::fmt::Debug for VahtLink {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("VahtLink").finish_non_exhaustive()
-    }
-}
+#[derive(Debug)]
+pub struct VahtLink(Line<RulesService>);
 
 impl VahtLink {
     /// Connects to the vaht this runs under, and has `wake` called whenever
@@ -83,31 +79,51 @@ impl VahtLink {
     /// # Errors
     ///
     /// Returns why vaht cannot be reached.
-    pub fn connect(wake: impl Fn() + Send + Sync + 'static) -> Result<Self, ClientError> {
-        Threads::connect(
-            "vaht-rules",
-            vec![EventKind::Config, EventKind::Windows],
-            wake,
-            // vaht brings this window forward when a rule is asked for, so
-            // the windows changing is when to look.
-            |event| {
-                Some(if matches!(event, Event::Windows { .. }) {
-                    Command::Look
-                } else {
-                    Command::Reload
-                })
-            },
-            Self::serve,
-        )
-        .map(Self)
+    pub fn connect(wake: impl Fn() + 'static) -> Result<Self, ClientError> {
+        Line::connect(RulesService, wake).map(Self)
     }
 
-    /// Carries out `command` and returns what the window should be told.
-    fn serve(client: &mut vaht_ipc::Client, command: &Command) -> Vec<Update> {
-        let request = match command {
+    /// Makes the update of the reply to a pick.
+    fn picked(reply: Result<Reply, String>) -> Update {
+        match reply {
+            Ok(Reply::PickedWindow { window }) => Update::Picked(window.map(|window| OpenWindow {
+                app_id: window.app_id,
+                title: window.title,
+            })),
+            Ok(reply) => Update::Refused(refusal(&reply)),
+            Err(message) => Update::Refused(message),
+        }
+    }
+}
+
+/// What the Window rules window's line does.
+#[derive(Debug)]
+pub(crate) struct RulesService;
+
+impl Service for RulesService {
+    type Command = Command;
+    type Update = Update;
+
+    fn events(&self) -> Vec<EventKind> {
+        vec![EventKind::Config, EventKind::Windows]
+    }
+
+    /// vaht brings this window forward when a rule is asked for, so the
+    /// windows changing is when to look.
+    fn heard(&self, event: Event) -> Heard<Command, Update> {
+        Heard::Command(if matches!(event, Event::Windows { .. }) {
+            Command::Look
+        } else {
+            Command::Reload
+        })
+    }
+
+    async fn serve(&self, connection: &Connection, command: Command) -> Vec<Update> {
+        let request = match &command {
             Command::Reload | Command::Pick => None,
             Command::Look => {
-                return Self::look(client)
+                return look(connection)
+                    .await
                     .unwrap_or_else(|message| vec![Update::Disconnected(message)]);
             }
             Command::Edit(edits) => Some(Request::RulesEdit {
@@ -122,72 +138,65 @@ impl VahtLink {
                 window: None,
             }),
         };
-        let answer = request.and_then(|request| match change(client, &request) {
-            Ok(()) => matches!(command, Command::Edit(_)).then_some(Update::Edited),
-            Err(message) => Some(Update::Refused(message)),
-        });
-        let reading = Self::read(client).unwrap_or_else(Update::Disconnected);
+        let answer = match request {
+            Some(request) => match change(connection, &request).await {
+                Ok(()) => matches!(command, Command::Edit(_)).then_some(Update::Edited),
+                Err(message) => Some(Update::Refused(message)),
+            },
+            None => None,
+        };
+        let reading = read(connection).await.unwrap_or_else(Update::Disconnected);
         std::iter::once(reading).chain(answer).collect()
     }
+}
 
-    /// Makes `request` and returns the reply.
-    fn ask(client: &mut vaht_ipc::Client, request: &Request) -> Result<Reply, String> {
-        client.request(request).map_err(|error| error.to_string())
-    }
+/// Makes `request` and returns the reply.
+async fn ask(connection: &Connection, request: &Request) -> Result<Reply, String> {
+    connection
+        .request(request)
+        .await
+        .map_err(|error| error.to_string())
+}
 
-    /// Reads the windows open, and takes any rule asked for.
-    fn look(client: &mut vaht_ipc::Client) -> Result<Vec<Update>, String> {
-        let reply = Self::ask(client, &Request::Windows {})?;
-        let Reply::Windows { windows } = reply else {
-            return Err(refusal(&reply));
-        };
-        let reply = Self::ask(client, &Request::TakeRuleSubject {})?;
-        let Reply::RuleSubject { app_id } = reply else {
-            return Err(refusal(&reply));
-        };
-        let windows = windows
-            .into_iter()
-            .map(|window| OpenWindow {
-                app_id: window.app_id,
-                title: window.title,
-            })
-            .collect();
-        Ok(std::iter::once(Update::Windows(windows))
-            .chain(app_id.map(Update::Asked))
-            .collect())
-    }
-
-    /// Makes the update of the reply to a pick.
-    fn picked(reply: Result<Reply, String>) -> Update {
-        match reply {
-            Ok(Reply::PickedWindow { window }) => Update::Picked(window.map(|window| OpenWindow {
-                app_id: window.app_id,
-                title: window.title,
-            })),
-            Ok(reply) => Update::Refused(refusal(&reply)),
-            Err(message) => Update::Refused(message),
-        }
-    }
-
-    /// Reads the rules and the configuration's problems.
-    fn read(client: &mut vaht_ipc::Client) -> Result<Update, String> {
-        let reply = Self::ask(client, &Request::RulesRead {})?;
-        let Reply::Rules { rules, state, .. } = reply else {
-            return Err(refusal(&reply));
-        };
-        Ok(Update::Reading {
-            rules,
-            is_changed: state == ConfigState::Changed,
-            problems: problems(client)?,
+/// Reads the windows open, and takes any rule asked for.
+async fn look(connection: &Connection) -> Result<Vec<Update>, String> {
+    let reply = ask(connection, &Request::Windows {}).await?;
+    let Reply::Windows { windows } = reply else {
+        return Err(refusal(&reply));
+    };
+    let reply = ask(connection, &Request::TakeRuleSubject {}).await?;
+    let Reply::RuleSubject { app_id } = reply else {
+        return Err(refusal(&reply));
+    };
+    let windows = windows
+        .into_iter()
+        .map(|window| OpenWindow {
+            app_id: window.app_id,
+            title: window.title,
         })
-    }
+        .collect();
+    Ok(std::iter::once(Update::Windows(windows))
+        .chain(app_id.map(Update::Asked))
+        .collect())
+}
+
+/// Reads the rules and the configuration's problems.
+async fn read(connection: &Connection) -> Result<Update, String> {
+    let reply = ask(connection, &Request::RulesRead {}).await?;
+    let Reply::Rules { rules, state, .. } = reply else {
+        return Err(refusal(&reply));
+    };
+    Ok(Update::Reading {
+        rules,
+        is_changed: state == ConfigState::Changed,
+        problems: problems(connection).await?,
+    })
 }
 
 impl Link for VahtLink {
     fn send(&self, command: Command) {
         if command == Command::Pick {
-            self.0
-                .wait_for(Request::PickWindow {}, Self::picked, Update::Picked(None));
+            self.0.wait_for(Request::PickWindow {}, VahtLink::picked);
             return;
         }
         self.0.send(command);

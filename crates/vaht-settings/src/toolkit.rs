@@ -3,8 +3,9 @@
 //!
 //! [`Toolkit`] names the program for the compositor, starts GTK, colors the
 //! windows as vaht says ([`Appearance`]), and runs the main loop until the
-//! window closes. GTK is used from the thread that started it alone, so a
-//! thread that talks to vaht hands what it learns to a [`MainLoopQueue`].
+//! window closes. GTK is used from the thread that started it alone, so work
+//! done elsewhere (a line to vaht's update, a thumbnail painted on a thread
+//! of its own) says so through [`Wakeups`].
 
 use futures_channel::mpsc::{self, UnboundedSender};
 use futures_util::StreamExt as _;
@@ -63,38 +64,8 @@ pub(crate) enum ToolkitError {
     NoDisplay,
 }
 
-/// Values sent from any thread to a function run on the main loop, where GTK
-/// may be used.
-#[derive(Debug)]
-pub(crate) struct MainLoopQueue<T> {
-    /// Where the values go in.
-    sender: UnboundedSender<T>,
-}
-
-impl<T: 'static> MainLoopQueue<T> {
-    /// Returns a queue whose values `receive` is given, one at a time and in
-    /// order, on the main loop of the thread GTK runs on.
-    ///
-    /// It must be made on that thread. It ends when every sender is gone.
-    pub(crate) fn new(mut receive: impl FnMut(T) + 'static) -> Self {
-        let (sender, mut values) = mpsc::unbounded();
-        glib::spawn_future_local(async move {
-            while let Some(value) = values.next().await {
-                receive(value);
-            }
-        });
-        Self { sender }
-    }
-
-    /// Returns a way in, for another thread.
-    #[must_use]
-    pub(crate) fn sender(&self) -> UnboundedSender<T> {
-        self.sender.clone()
-    }
-}
-
-/// Word from another thread that something waits for the main loop, as a
-/// line to vaht gives when an update arrives.
+/// Word, from the main loop or another thread, that something waits for the
+/// window, as a line to vaht gives when an update arrives.
 ///
 /// It is made before what it wakes, which needs the waking to be made.
 #[derive(Debug)]

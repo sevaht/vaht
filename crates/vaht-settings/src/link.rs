@@ -1,14 +1,16 @@
 //! The line to vaht: commands the window sends, updates it receives.
 //!
-//! Talking to vaht blocks, so [`VahtLink`] does it on threads of its own and
-//! the window only ever sends a [`Command`] and polls for an [`Update`];
-//! [`Link`] is that small interface, so the window is tested against a fake.
+//! [`VahtLink`] talks to vaht on the main loop, and the window only ever
+//! sends a [`Command`] and reads an [`Update`] when woken; [`Link`] is that
+//! small interface, so the window is tested against a fake.
 
-use std::sync::mpsc;
-use std::thread;
+use std::cell::Cell;
 
 use serde_json::Value;
-use vaht_ipc::{Client, ClientError, ConfigEdit, ConfigFile, Event, EventKind, Reply, Request};
+use vaht_ipc::{ClientError, ConfigEdit, ConfigFile, Event, EventKind, Reply, Request};
+
+use crate::connection::Connection;
+use crate::editing::link::{Heard, Line, Service};
 
 /// What the window asks of vaht.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,27 +32,27 @@ pub enum Command {
 
 /// Carries out `command` in vaht: what the windows that edit the settings
 /// all send. Returns the reason if vaht would not.
-pub(crate) fn carry_out(client: &mut Client, command: &Command) -> Result<(), String> {
-    let reply = match command {
+pub(crate) async fn carry_out(connection: &Connection, command: &Command) -> Result<(), String> {
+    let request = match command {
         Command::Reload => return Ok(()),
-        Command::Edit(edits) => client.request(&Request::ConfigEdit {
+        Command::Edit(edits) => Request::ConfigEdit {
             file: ConfigFile::Settings,
             edits: edits.clone(),
-        }),
-        Command::Save => client.request(&Request::ConfigSave {}),
-        Command::Revert => client.request(&Request::ConfigRevert {
+        },
+        Command::Save => Request::ConfigSave {},
+        Command::Revert => Request::ConfigRevert {
             file: ConfigFile::Settings,
-        }),
-        Command::Run(command) => client.request(&Request::Run {
+        },
+        Command::Run(command) => Request::Run {
             command: command.clone(),
             window: None,
-        }),
-        Command::SetBrightness(percent) => client.request(&Request::Run {
+        },
+        Command::SetBrightness(percent) => Request::Run {
             command: format!("brightness set {percent}"),
             window: None,
-        }),
+        },
     };
-    match reply {
+    match connection.request(&request).await {
         Ok(Reply::Done {}) => Ok(()),
         Ok(Reply::Error { message }) => Err(message),
         Ok(other) => Err(unexpected(&other)),
@@ -102,14 +104,9 @@ pub trait Link {
     fn receive(&self) -> Option<Update>;
 }
 
-/// The real line: vaht's IPC socket, served by threads.
+/// The real line: vaht's IPC socket.
 #[derive(Debug)]
-pub struct VahtLink {
-    /// Commands to the thread that talks to vaht.
-    commands: mpsc::Sender<Command>,
-    /// Updates from it.
-    updates: mpsc::Receiver<Update>,
-}
+pub struct VahtLink(Line<SettingsService>);
 
 impl VahtLink {
     /// Connects to the vaht this runs under, and has `wake` called whenever
@@ -118,54 +115,41 @@ impl VahtLink {
     /// # Errors
     ///
     /// Returns why vaht cannot be reached.
-    pub fn connect(wake: impl Fn() + Send + Clone + 'static) -> Result<Self, ClientError> {
-        let mut requests = Client::connect_from_environment()?;
-        let mut events = Client::connect_from_environment()?;
-        events.subscribe(vec![EventKind::Config, EventKind::Brightness])?;
-        let (commands, command_queue) = mpsc::channel();
-        let (update_sender, updates) = mpsc::channel();
-        // A new configuration is news to follow, whoever made it.
-        let reload = commands.clone();
-        let hears = wake.clone();
-        let told = update_sender.clone();
-        let _events = thread::Builder::new()
-            .name("vaht-settings events".to_owned())
-            .spawn(move || {
-                while let Ok(event) = events.next_event() {
-                    let is_heard = if let Event::Brightness { percent } = event {
-                        told.send(Update::Brightness(percent)).is_ok()
-                    } else {
-                        reload.send(Command::Reload).is_ok()
-                    };
-                    if !is_heard {
-                        return;
-                    }
-                    hears();
-                }
-            });
-        let _requests = thread::Builder::new()
-            .name("vaht-settings requests".to_owned())
-            .spawn(move || {
-                let mut has_schema = false;
-                for command in command_queue {
-                    let sent = Self::serve(&mut requests, &command, &mut has_schema)
-                        .into_iter()
-                        .all(|update| update_sender.send(update).is_ok());
-                    wake();
-                    if !sent {
-                        return;
-                    }
-                }
-            });
-        Ok(Self { commands, updates })
+    pub fn connect(wake: impl Fn() + 'static) -> Result<Self, ClientError> {
+        Line::connect(SettingsService::default(), wake).map(Self)
+    }
+}
+
+/// What the Global settings window's line does.
+#[derive(Debug, Default)]
+pub(crate) struct SettingsService {
+    /// Whether the schema was read: it is read once, first.
+    has_schema: Cell<bool>,
+}
+
+impl Service for SettingsService {
+    type Command = Command;
+    type Update = Update;
+
+    fn events(&self) -> Vec<EventKind> {
+        vec![EventKind::Config, EventKind::Brightness]
     }
 
-    /// Carries out `command` and returns what the window should be told.
-    fn serve(client: &mut Client, command: &Command, has_schema: &mut bool) -> Vec<Update> {
+    /// A new configuration is news to follow, whoever made it; the
+    /// brightness is told as it is.
+    fn heard(&self, event: Event) -> Heard<Command, Update> {
+        if let Event::Brightness { percent } = event {
+            Heard::Update(Update::Brightness(percent))
+        } else {
+            Heard::Command(Command::Reload)
+        }
+    }
+
+    async fn serve(&self, connection: &Connection, command: Command) -> Vec<Update> {
         let mut updates = Vec::new();
-        match carry_out(client, command) {
+        match carry_out(connection, &command).await {
             Ok(()) => {
-                if *command == Command::Save {
+                if command == Command::Save {
                     updates.push(Update::Saved);
                 }
             }
@@ -176,7 +160,7 @@ impl VahtLink {
         if matches!(command, Command::SetBrightness(_)) {
             return updates;
         }
-        match Self::read(client, has_schema) {
+        match self.read(connection).await {
             Ok(read) => updates.splice(0..0, read),
             Err(message) => {
                 updates.push(Update::Disconnected(message));
@@ -185,26 +169,33 @@ impl VahtLink {
         };
         updates
     }
+}
 
+impl SettingsService {
     /// Reads the settings (and the schema, the first time).
-    fn read(client: &mut Client, has_schema: &mut bool) -> Result<Vec<Update>, String> {
+    async fn read(&self, connection: &Connection) -> Result<Vec<Update>, String> {
         let mut updates = Vec::new();
-        if !*has_schema {
-            match client.request(&Request::ConfigSchema {
-                file: ConfigFile::Settings,
-            }) {
+        if !self.has_schema.get() {
+            match connection
+                .request(&Request::ConfigSchema {
+                    file: ConfigFile::Settings,
+                })
+                .await
+            {
                 Ok(Reply::ConfigSchema { schema }) => {
-                    *has_schema = true;
+                    self.has_schema.set(true);
                     updates.push(Update::Schema(schema));
                 }
                 Ok(other) => return Err(format!("vaht answered something else: {other:?}")),
                 Err(error) => return Err(error.to_string()),
             }
         }
-        let reading = client.request(&Request::ConfigRead {
-            file: ConfigFile::Settings,
-        });
-        let styles = client.request(&Request::ConfigFiles {});
+        let reading = connection
+            .request(&Request::ConfigRead {
+                file: ConfigFile::Settings,
+            })
+            .await;
+        let styles = connection.request(&Request::ConfigFiles {}).await;
         match (reading, styles) {
             (
                 Ok(Reply::ConfigRead {
@@ -231,12 +222,10 @@ impl VahtLink {
 
 impl Link for VahtLink {
     fn send(&self, command: Command) {
-        // The thread ends only when vaht does, which the window learns of
-        // from an update; a command sent meanwhile has nowhere to go.
-        let _ = self.commands.send(command);
+        self.0.send(command);
     }
 
     fn receive(&self) -> Option<Update> {
-        self.updates.try_recv().ok()
+        self.0.receive()
     }
 }
