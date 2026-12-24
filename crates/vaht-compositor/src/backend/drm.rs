@@ -56,9 +56,9 @@ use self::lease::{Leases, Leasing};
 pub(crate) use self::plan::TopWindow;
 use self::quick_close::QuickClose;
 use self::scanout::Scanout;
-use super::{BackendError, OutputEvent, PendingCapture, RenderPass};
+use super::{BackendError, OutputEvent, PendingCapture, RemoteCaptures, RenderPass};
 use crate::Compositor;
-use crate::capture::{CaptureError, CaptureView, CapturedImage};
+use crate::capture::{CaptureError, CaptureView};
 use crate::config::{HdrRequest, InputSettings, OutputMode, OutputSettings, Vrr};
 use crate::event_source::EventSource;
 use crate::gamma::GammaRamps;
@@ -117,7 +117,7 @@ pub(crate) struct DrmBackend {
     /// The number of the next capture or buffer import.
     next_ticket: RenderTicket,
     /// The captures the render thread drew, until they are taken.
-    finished_captures: HashMap<RenderTicket, Result<CapturedImage, CaptureError>>,
+    pub(super) captures: RemoteCaptures,
     /// The captures into GPU buffers the render thread drew, until they are
     /// taken.
     finished_into: HashMap<RenderTicket, Result<(), CaptureError>>,
@@ -193,7 +193,7 @@ impl DrmBackend {
             wanted: None,
             is_change_sent: false,
             next_ticket: RenderTicket::default(),
-            finished_captures: HashMap::new(),
+            captures: RemoteCaptures::default(),
             finished_into: HashMap::new(),
             pending_imports: HashMap::new(),
             _sources: sources,
@@ -760,36 +760,8 @@ impl DrmBackend {
         source: &dyn PictureSource,
         view: &CaptureView,
     ) -> Result<PendingCapture, CaptureError> {
-        let (picture, shape) = super::Backend::captured(source, view)?;
         let ticket = self.ticket();
-        let request = CaptureRequest {
-            ticket,
-            picture,
-            shape,
-        };
-        if !self.thread.send(RenderRequest::Capture(Box::new(request))) {
-            return Err(CaptureError::RenderThreadGone);
-        }
-        Ok(PendingCapture::remote(ticket))
-    }
-
-    /// Keeps the image of capture `ticket`, drawn by the render thread.
-    pub(crate) fn capture_done(
-        &mut self,
-        ticket: RenderTicket,
-        result: Result<CapturedImage, CaptureError>,
-    ) {
-        self.finished_captures.insert(ticket, result);
-    }
-
-    /// Returns the image of capture `ticket`, if it is done.
-    pub(crate) fn take_capture(
-        &mut self,
-        ticket: RenderTicket,
-    ) -> Result<CapturedImage, CaptureError> {
-        self.finished_captures
-            .remove(&ticket)
-            .unwrap_or_else(|| Err(CaptureError::NotDrawn))
+        RemoteCaptures::begin(&self.thread, ticket, source, view)
     }
 
     /// Follows the render thread's news of GPU `node`'s headsets.

@@ -10,7 +10,6 @@
 
 mod hotplug;
 
-use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -22,16 +21,14 @@ use smithay::utils::{Physical, Size, Transform};
 
 use self::hotplug::{OutputFileWatch, OutputList};
 use super::OutputEvent;
-use super::{BackendError, PendingCapture, RenderPass};
+use super::{BackendError, PendingCapture, RemoteCaptures, RenderPass};
 use crate::Compositor;
-use crate::capture::{CaptureError, CaptureView, CapturedImage};
+use crate::capture::{CaptureError, CaptureView};
 use crate::config::OutputMode;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::render::RenderTicket;
-use crate::render::{
-    CaptureRequest, FrameDone, FrameId, HeadlessRenderer, OutputKey, RenderRequest, RenderThread,
-};
+use crate::render::{FrameDone, FrameId, HeadlessRenderer, OutputKey, RenderRequest, RenderThread};
 use crate::resources::ResourceLedger;
 use crate::scene::PictureSource;
 
@@ -56,7 +53,7 @@ pub(crate) struct HeadlessBackend {
     /// The number of the next capture.
     next_capture: RenderTicket,
     /// The captures the render thread drew, until they are taken.
-    finished_captures: HashMap<RenderTicket, Result<CapturedImage, CaptureError>>,
+    pub(super) captures: RemoteCaptures,
 }
 
 /// One in-memory output.
@@ -130,7 +127,7 @@ impl HeadlessBackend {
             wanted: None,
             is_change_sent: false,
             next_capture: RenderTicket::default(),
-            finished_captures: HashMap::new(),
+            captures: RemoteCaptures::default(),
         };
         for (name, size) in list.outputs() {
             backend.add_screen(name.clone(), *size);
@@ -319,36 +316,8 @@ impl HeadlessBackend {
         source: &dyn PictureSource,
         view: &CaptureView,
     ) -> Result<PendingCapture, CaptureError> {
-        let shape = view.shape().ok_or(CaptureError::EmptyOutput)?;
         let ticket = self.next_capture.next();
-        let request = CaptureRequest {
-            ticket,
-            picture: view.picture(source),
-            shape,
-        };
-        if !self.thread.send(RenderRequest::Capture(Box::new(request))) {
-            return Err(CaptureError::RenderThreadGone);
-        }
-        Ok(PendingCapture::remote(ticket))
-    }
-
-    /// Keeps the image of capture `ticket`, drawn by the render thread.
-    pub(crate) fn capture_done(
-        &mut self,
-        ticket: RenderTicket,
-        result: Result<CapturedImage, CaptureError>,
-    ) {
-        self.finished_captures.insert(ticket, result);
-    }
-
-    /// Returns the image of capture `ticket`, if it is done.
-    pub(crate) fn take_capture(
-        &mut self,
-        ticket: RenderTicket,
-    ) -> Result<CapturedImage, CaptureError> {
-        self.finished_captures
-            .remove(&ticket)
-            .unwrap_or_else(|| Err(CaptureError::NotDrawn))
+        RemoteCaptures::begin(&self.thread, ticket, source, view)
     }
 
     /// Puts the pretend `output` to sleep (`is_on` false) or wakes it.

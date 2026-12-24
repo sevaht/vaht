@@ -10,6 +10,7 @@ pub(crate) mod drm;
 mod headless;
 mod winit;
 
+use std::collections::HashMap;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -36,7 +37,7 @@ use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameShown, PresentationTicket};
-use crate::render::RenderTicket;
+use crate::render::{CaptureRequest, RenderRequest, RenderThread, RenderTicket};
 use crate::render::{FrameDone, FrameId, OutputKey};
 use crate::resources::ResourceLedger;
 use crate::scene::{Picture, PictureSource, SurfaceDmabufFeedback};
@@ -179,6 +180,52 @@ pub(crate) enum PendingCapture {
     },
     /// Drawn by the render thread, which says when it is done.
     Remote(RenderTicket),
+}
+
+/// The captures a backend's render thread draws, each kept once drawn
+/// until it is taken.
+#[derive(Debug, Default)]
+pub(crate) struct RemoteCaptures {
+    /// The images drawn and not yet taken, by capture.
+    finished: HashMap<RenderTicket, Result<CapturedImage, CaptureError>>,
+}
+
+impl RemoteCaptures {
+    /// Has `thread` draw `view` as capture `ticket`, and tell the
+    /// compositor when its image is ready.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the view has no size, or the thread is gone.
+    fn begin(
+        thread: &RenderThread,
+        ticket: RenderTicket,
+        source: &dyn PictureSource,
+        view: &CaptureView,
+    ) -> Result<PendingCapture, CaptureError> {
+        let (picture, shape) = Backend::captured(source, view)?;
+        let request = CaptureRequest {
+            ticket,
+            picture,
+            shape,
+        };
+        if !thread.send(RenderRequest::Capture(Box::new(request))) {
+            return Err(CaptureError::RenderThreadGone);
+        }
+        Ok(PendingCapture::remote(ticket))
+    }
+
+    /// Keeps the image of capture `ticket`, drawn by the render thread.
+    fn keep(&mut self, ticket: RenderTicket, result: Result<CapturedImage, CaptureError>) {
+        self.finished.insert(ticket, result);
+    }
+
+    /// Returns the image of capture `ticket`, if it is done.
+    fn take(&mut self, ticket: RenderTicket) -> Result<CapturedImage, CaptureError> {
+        self.finished
+            .remove(&ticket)
+            .unwrap_or(Err(CaptureError::NotDrawn))
+    }
 }
 
 impl PendingCapture {
@@ -407,8 +454,8 @@ impl Backend {
         result: Result<CapturedImage, CaptureError>,
     ) {
         match self {
-            Self::Headless(backend) => backend.capture_done(ticket, result),
-            Self::Drm(backend) => backend.capture_done(ticket, result),
+            Self::Headless(backend) => backend.captures.keep(ticket, result),
+            Self::Drm(backend) => backend.captures.keep(ticket, result),
             Self::Winit(_) => {}
         }
     }
@@ -478,8 +525,8 @@ impl Backend {
         match pending {
             PendingCapture::Local { finish, .. } => finish(self),
             PendingCapture::Remote(ticket) => match self {
-                Self::Headless(backend) => backend.take_capture(ticket),
-                Self::Drm(backend) => backend.take_capture(ticket),
+                Self::Headless(backend) => backend.captures.take(ticket),
+                Self::Drm(backend) => backend.captures.take(ticket),
                 Self::Winit(_) => Err(CaptureError::BackendChanged),
             },
         }
