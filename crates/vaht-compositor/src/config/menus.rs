@@ -25,6 +25,7 @@ use crate::launcher::{
     BINDINGS_PROGRAM, COMMAND_DIALOG_APP_ID, MENUS_PROGRAM, OUTPUTS_PROGRAM, RULES_PROGRAM,
     RUN_DIALOG_APP_ID, SETTINGS_PROGRAM, TITLE_DIALOG_APP_ID,
 };
+use crate::program_finder::GTK_SETTINGS_PROGRAM;
 use crate::window_manager::Axes;
 
 /// Every menu, by name.
@@ -555,8 +556,8 @@ impl InferredIcon {
         (!names.is_empty()).then_some(Self(names))
     }
 
-    /// Returns what the items of vaht's own menu that open its windows are
-    /// looked up by.
+    /// Returns what the items of vaht's own menu that open windows (its
+    /// own, and GTK's settings) are looked up by.
     pub(crate) fn of_vaht_menu() -> Vec<Self> {
         [
             Action::GlobalSettings,
@@ -566,6 +567,7 @@ impl InferredIcon {
             Action::RuleSettings,
             Action::RunDialog,
             Action::CommandDialog,
+            Action::Exec(GTK_SETTINGS_PROGRAM.to_owned()),
         ]
         .into_iter()
         .filter_map(|action| Self::of(&Command::Run(action)))

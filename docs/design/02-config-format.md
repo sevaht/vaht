@@ -1087,7 +1087,9 @@ items = [
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
     backlight), and `vaht`, vaht's own menu (Output Settings..., Global Settings..., Bindings..., Window Rules..., Run...
-    and vaht Command..., the windows; Styles and Interface as submenus;
+    and vaht Command..., the windows, and GTK Settings (nwg-look)... when
+    nwg-look is installed, for the theme, icons, cursor and fonts of GTK
+    programs; Styles and Interface as submenus;
     Output Profiles (once there are any) and Brightness (with a backlight);
     Reload Config and Save Config; and Exit, each group under a line),
     the same wherever it is put;

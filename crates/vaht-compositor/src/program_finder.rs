@@ -145,6 +145,14 @@ pub struct ProgramFinder {
     root: PathBuf,
 }
 
+/// The program vaht's menu offers for GTK's settings (the theme, icons,
+/// cursor and fonts of GTK programs), when it is installed.
+///
+/// It writes them where GTK on Wayland reads them (`GSettings`, which the
+/// GTK portal passes on, and GTK's `settings.ini`), with no desktop's
+/// settings daemon.
+pub(crate) const GTK_SETTINGS_PROGRAM: &str = "nwg-look";
+
 impl ProgramFinder {
     /// The notification daemon an automatic choice starts.
     ///

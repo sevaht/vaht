@@ -18,6 +18,7 @@ use crate::menu::{
     MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuSnapshot, OutputChoices,
     PipeRead, StyleChoices, parse_printed,
 };
+use crate::program_finder::{GTK_SETTINGS_PROGRAM, ProgramFinder};
 use crate::taskbar::UserButton;
 use crate::tray::TrayMenu;
 use crate::typesetting::Typesetting;
@@ -246,6 +247,7 @@ impl Compositor {
             window,
         )
         .with_named_icons(named_icons)
+        .with_gtk_settings(ProgramFinder::from_environment().is_installed(GTK_SETTINGS_PROGRAM))
         .with_styles(styles)
         .with_window_icons(icons)
         .with_outputs({

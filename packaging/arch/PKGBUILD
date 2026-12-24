@@ -106,6 +106,7 @@ package_vaht() {
     'playerctl: the default media keys (play, next, previous, the player'\''s volume)'
     'kitty: a terminal for Super+T (foot, alacritty and xterm work too; $TERMINAL chooses)'
     'swaylock: a screen locker for Super+L (gtklock, hyprlock and waylock work too)'
+    'nwg-look: GTK Settings in vaht'\''s menu: the theme, icons, cursor and fonts of GTK programs'
   )
 
   cd "$(_source_directory)"
@@ -127,6 +128,7 @@ package_vaht-defaults() {
     'kitty'                   # Super+T
     'libpulse'                # pactl, for the volume keys and vaht-audio
     'mako'                    # notifications; it passes clicks on to programs
+    'nwg-look'                # GTK Settings in vaht's menu
     'playerctl'               # the media keys
     'swaylock'                # Super+L
     'wl-clipboard'            # the clipboard on the command line

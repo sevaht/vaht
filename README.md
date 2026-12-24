@@ -28,7 +28,7 @@ install. It needs the Rust toolchain (rustup installs the pinned one), and
 the libraries the package lists as `depends` in `packaging/arch/PKGBUILD`.
 It installs two packages: `vaht`, and `vaht-defaults`, which depends on the
 programs the default keys, menus and notifications use (kitty, swaylock, mako,
-playerctl, libpulse, grim, wl-clipboard). Add
+playerctl, libpulse, grim, wl-clipboard, nwg-look). Add
 `--no-defaults` to install `vaht` alone and keep your own choices; the other
 programs are then suggested (`pacman -Qi vaht` lists them) and nothing forces
 them. After a change, commit it and run `./launch.sh --build` again: it tells you

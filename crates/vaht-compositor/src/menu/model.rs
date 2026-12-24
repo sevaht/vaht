@@ -19,6 +19,7 @@ use crate::config::{
     WindowManagerAction, WindowToggle,
 };
 use crate::input_emulation::EmulatingClientId;
+use crate::program_finder::GTK_SETTINGS_PROGRAM;
 use crate::tray::{TrayItemKey, TrayMenu, TrayMenuEntry};
 use crate::window_manager::{AlphaChange, StackLayer, WindowId, WindowManager, WorkspaceTarget};
 
@@ -226,6 +227,9 @@ pub(crate) struct MenuBuilder<'state> {
     named_icons: HashMap<String, vaht_ui::Icon>,
     /// The profiles and outputs, for the `profiles` and `outputs` lists.
     outputs: OutputChoices,
+    /// Whether [`GTK_SETTINGS_PROGRAM`] is installed, which vaht's menu
+    /// then offers.
+    has_gtk_settings: bool,
 }
 
 /// The output profiles and outputs there are to choose from, and how
@@ -277,7 +281,16 @@ impl<'state> MenuBuilder<'state> {
             window_icons: HashMap::new(),
             named_icons: HashMap::new(),
             outputs: OutputChoices::default(),
+            has_gtk_settings: false,
         }
+    }
+
+    /// Returns the builder offering GTK's settings in vaht's menu when
+    /// `is_installed`.
+    #[must_use]
+    pub(crate) const fn with_gtk_settings(mut self, is_installed: bool) -> Self {
+        self.has_gtk_settings = is_installed;
+        self
     }
 
     /// Returns the builder listing the profiles and outputs of `choices`.
@@ -492,8 +505,8 @@ impl<'state> MenuBuilder<'state> {
         }
     }
 
-    /// Returns a menu item running `action`, which opens one of vaht's
-    /// windows, with that window's icon.
+    /// Returns a menu item running `action`, which opens a window (one of
+    /// vaht's, or a program's), with that window's icon.
     fn window_item(&self, label: &str, action: Action) -> MenuItem {
         let command = Command::Run(action);
         let icon = InferredIcon::of(&command)
@@ -535,11 +548,19 @@ impl<'state> MenuBuilder<'state> {
             self.window_item("Window Rules...", Action::RuleSettings),
             self.window_item("Run...", Action::RunDialog),
             self.window_item("vaht Command...", Action::CommandDialog),
+        ];
+        if self.has_gtk_settings {
+            items.push(self.window_item(
+                "GTK Settings (nwg-look)...",
+                Action::Exec(GTK_SETTINGS_PROGRAM.to_owned()),
+            ));
+        }
+        items.extend([
             MenuItem::Separator,
             list(MenuGenerator::Styles),
             list(MenuGenerator::Interface),
             MenuItem::Separator,
-        ];
+        ]);
         // The profiles are listed once there are some.
         let has_profiles =
             !self.outputs.profiles.is_empty() || !self.outputs.unavailable.is_empty();
