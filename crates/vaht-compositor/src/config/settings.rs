@@ -686,8 +686,8 @@ impl Default for XwaylandSettings {
 }
 
 impl XwaylandSettings {
-    /// Returns the X resources file's path (see [`file_path`]), if one is
-    /// set.
+    /// Returns the X resources file's path (see
+    /// [`vaht_ipc::places::file_path`]), if one is set.
     pub(crate) fn resources_path(&self, config_directory: &Path) -> Option<PathBuf> {
         match &self.resources {
             XResources::Off => None,
@@ -701,7 +701,7 @@ impl XwaylandSettings {
 pub(crate) enum XResources {
     /// None is loaded.
     Off,
-    /// This file, as [`file_path`] reads it.
+    /// This file, as [`vaht_ipc::places::file_path`] reads it.
     File(String),
 }
 
