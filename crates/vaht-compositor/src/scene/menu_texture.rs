@@ -4,14 +4,13 @@
 //! ([`PanelTexture`]), a colored buffer per line (the outline in
 //! `menu.frame`'s border color, separators in the color
 //! [`vaht_ui::style::ElementStyle::separator`] gives) and an arc at each
-//! rounded corner ([`CornerTexture`]).
+//! rounded corner ([`CornerTextures`]).
 
-use smithay::backend::renderer::element::Kind;
-use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
-use smithay::utils::{Logical, Rectangle, Scale};
-use vaht_ui::{Color, Corner, CornerArc, Panel, Style, StyleElement, WidgetState};
+use smithay::backend::renderer::element::solid::SolidColorBuffer;
+use smithay::utils::Scale;
+use vaht_ui::{Panel, Style, StyleElement, WidgetState};
 
-use super::{CornerTexture, PanelTexture, SceneItem};
+use super::{CornerTextures, PanelTexture, SceneItem};
 use crate::menu::{MenuContent, MenuGeometry};
 
 /// One open menu's buffers.
@@ -24,8 +23,8 @@ pub(crate) struct MenuTexture {
     lines: [SolidColorBuffer; 5],
     /// The separators' lines.
     separators: Vec<SolidColorBuffer>,
-    /// Each corner's arc, in [`Corner`]'s order.
-    corners: [CornerTexture; 4],
+    /// Each corner's arc.
+    corners: CornerTextures,
     /// How opaque the menu is drawn, as the style says.
     opacity: f32,
 }
@@ -37,7 +36,7 @@ impl MenuTexture {
             panel: PanelTexture::new(),
             lines: std::array::from_fn(|_| SolidColorBuffer::default()),
             separators: Vec::new(),
-            corners: std::array::from_fn(|_| CornerTexture::new()),
+            corners: CornerTextures::new(),
             opacity: 1.0,
         }
     }
@@ -55,28 +54,19 @@ impl MenuTexture {
         self.opacity = frame.opacity();
         let outline = frame.border.color;
         for (buffer, line) in self.lines.iter_mut().zip(&geometry.lines) {
-            buffer.update(line.size, Self::to_render_color(outline));
+            buffer.update(line.size, SceneItem::solid_color(outline));
         }
         self.separators
             .resize_with(geometry.separators.len(), SolidColorBuffer::default);
         for (buffer, line) in self.separators.iter_mut().zip(&geometry.separators) {
-            buffer.update(line.size, Self::to_render_color(frame.separator()));
+            buffer.update(line.size, SceneItem::solid_color(frame.separator()));
         }
-        for (texture, corner) in self
-            .corners
-            .iter_mut()
-            .zip(<Corner as strum::IntoEnumIterator>::iter())
-        {
-            texture.update(
-                CornerArc {
-                    corner,
-                    radius: geometry.corners.radius(corner),
-                    line_width: geometry.line_width,
-                    color: outline,
-                },
-                panel.scale(),
-            );
-        }
+        self.corners.update(
+            geometry.corners,
+            geometry.line_width,
+            outline,
+            panel.scale(),
+        );
     }
 
     /// Returns the elements that draw the menu at `geometry`, topmost
@@ -88,36 +78,16 @@ impl MenuTexture {
     ) -> Vec<SceneItem> {
         let mut elements: Vec<SceneItem> = self
             .corners
-            .iter()
-            .zip(<Corner as strum::IntoEnumIterator>::iter())
-            .filter_map(|(texture, corner)| {
-                texture.item(geometry.corner_square(corner), scale, self.opacity)
-            })
+            .items(geometry.outer, geometry.corners, scale, self.opacity)
             .collect();
-        let solid = |buffer: &SolidColorBuffer, line: &Rectangle<i32, Logical>| {
-            (!line.is_empty()).then(|| {
-                SceneItem::Solid(SolidColorRenderElement::from_buffer(
-                    buffer,
-                    line.loc.to_physical_precise_round(scale),
-                    scale,
-                    self.opacity,
-                    Kind::Unspecified,
-                ))
-            })
-        };
         elements.extend(
             self.lines
                 .iter()
                 .zip(&geometry.lines)
                 .chain(self.separators.iter().zip(&geometry.separators))
-                .filter_map(|(buffer, line)| solid(buffer, line)),
+                .filter_map(|(buffer, line)| SceneItem::solid(buffer, *line, scale, self.opacity)),
         );
         elements.extend(self.panel.item(geometry.panel.loc, scale, self.opacity));
         elements
-    }
-
-    /// Returns `color` as solid buffers take it.
-    fn to_render_color(color: Color) -> [f32; 4] {
-        [color.red, color.green, color.blue, color.alpha].map(|channel| f32::from(channel) / 255.0)
     }
 }

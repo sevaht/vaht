@@ -10,12 +10,11 @@
 
 use std::collections::HashMap;
 
-use smithay::backend::renderer::element::Kind;
-use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
+use smithay::backend::renderer::element::solid::SolidColorBuffer;
 use smithay::utils::Scale;
-use vaht_ui::{Color, Corner, CornerArc, Style, StyleElement};
+use vaht_ui::{Style, StyleElement};
 
-use super::{CornerTexture, PanelTexture, SceneItem};
+use super::{CornerTextures, PanelTexture, SceneItem};
 use crate::config::Looks;
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::window_manager::{FrameGeometry, Window, WindowId, WindowManager};
@@ -77,8 +76,8 @@ struct FrameTexture {
     handle: PanelTexture,
     /// One colored buffer per line, in [`FrameGeometry::borders`]' order.
     borders: [SolidColorBuffer; FrameGeometry::LINES],
-    /// Each corner's arc, in [`Corner`]'s order.
-    corners: [CornerTexture; 4],
+    /// Each corner's arc.
+    corners: CornerTextures,
     /// How opaque the window is drawn, 0.0 to 1.0.
     opacity: f32,
     /// Counts the buffers while they exist.
@@ -91,7 +90,7 @@ impl FrameTexture {
         Self {
             titlebar: PanelTexture::new(),
             handle: PanelTexture::new(),
-            corners: std::array::from_fn(|_| CornerTexture::new()),
+            corners: CornerTextures::new(),
             borders: std::array::from_fn(|_| SolidColorBuffer::default()),
             opacity: 1.0,
             _tracked: ledger.track(ResourceKind::FrameTexture),
@@ -113,23 +112,14 @@ impl FrameTexture {
             .border
             .color;
         for (buffer, rectangle) in self.borders.iter_mut().zip(geometry.borders) {
-            buffer.update(rectangle.size, Self::to_render_color(color));
+            buffer.update(rectangle.size, SceneItem::solid_color(color));
         }
-        for (texture, corner) in self
-            .corners
-            .iter_mut()
-            .zip(<Corner as strum::IntoEnumIterator>::iter())
-        {
-            texture.update(
-                CornerArc {
-                    corner,
-                    radius: geometry.corners.radius(corner),
-                    line_width: geometry.line_width,
-                    color,
-                },
-                frame.titlebar().scale(),
-            );
-        }
+        self.corners.update(
+            geometry.corners,
+            geometry.line_width,
+            color,
+            frame.titlebar().scale(),
+        );
     }
 
     /// Returns the elements that draw the frame at `geometry`, topmost
@@ -137,23 +127,14 @@ impl FrameTexture {
     fn render_elements(&self, geometry: &FrameGeometry, scale: Scale<f64>) -> Vec<SceneItem> {
         let mut elements: Vec<SceneItem> = self
             .corners
-            .iter()
-            .zip(<Corner as strum::IntoEnumIterator>::iter())
-            .filter_map(|(texture, corner)| {
-                texture.item(geometry.corner_square(corner), scale, self.opacity)
-            })
+            .items(geometry.outer, geometry.corners, scale, self.opacity)
             .collect();
-        for (buffer, rectangle) in self.borders.iter().zip(geometry.borders) {
-            if !rectangle.is_empty() {
-                elements.push(SceneItem::Solid(SolidColorRenderElement::from_buffer(
-                    buffer,
-                    rectangle.loc.to_physical_precise_round(scale),
-                    scale,
-                    self.opacity,
-                    Kind::Unspecified,
-                )));
-            }
-        }
+        elements.extend(
+            self.borders
+                .iter()
+                .zip(geometry.borders)
+                .filter_map(|(buffer, line)| SceneItem::solid(buffer, line, scale, self.opacity)),
+        );
         // Below the lines: the grips' lines are drawn over the handle.
         elements.extend(
             self.titlebar
@@ -163,10 +144,5 @@ impl FrameTexture {
             elements.extend(self.handle.item(geometry.handle.loc, scale, self.opacity));
         }
         elements
-    }
-
-    /// Returns `color` as solid buffers take it.
-    fn to_render_color(color: Color) -> [f32; 4] {
-        [color.red, color.green, color.blue, color.alpha].map(|channel| f32::from(channel) / 255.0)
     }
 }

@@ -384,26 +384,6 @@ impl FrameGeometry {
         )
     }
 
-    /// Returns where the corner square of `corner` is.
-    ///
-    /// It is as wide as its radius, in that corner of the frame; empty for a
-    /// square corner.
-    pub(crate) fn corner_square(&self, corner: Corner) -> Rectangle<i32, Logical> {
-        let radius = to_i32(self.corners.radius(corner));
-        let outer = self.outer;
-        let x = if corner.is_left() {
-            outer.loc.x
-        } else {
-            outer.loc.x + outer.size.w - radius
-        };
-        let y = if corner.is_top() {
-            outer.loc.y
-        } else {
-            outer.loc.y + outer.size.h - radius
-        };
-        Rectangle::new((x, y).into(), (radius, radius).into())
-    }
-
     /// Returns how round the titlebar's corners are: the frame's top ones,
     /// just inside the lines.
     pub(crate) fn titlebar_corners(&self) -> CornerRadii {

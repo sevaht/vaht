@@ -62,7 +62,7 @@ use smithay::xwayland::X11Surface;
 pub(crate) use self::backdrop::{Backdrop, PaintedPreview};
 pub(crate) use self::blur::{BlurElement, BlurRenderer};
 pub(crate) use self::color_element::{ColorElement, ColorRenderer};
-pub(crate) use self::corner_texture::CornerTexture;
+pub(crate) use self::corner_texture::CornerTextures;
 pub(crate) use self::frame_textures::FrameTextures;
 pub(crate) use self::framed_panel::FramedPanel;
 pub(crate) use self::menu_texture::MenuTexture;

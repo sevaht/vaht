@@ -10,10 +10,11 @@
 
 use std::collections::HashMap;
 
-use smithay::backend::renderer::element::solid::SolidColorRenderElement;
+use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement};
-use smithay::backend::renderer::element::{Element as _, Id};
-use smithay::utils::{Physical, Point, Rectangle, Scale};
+use smithay::backend::renderer::element::{Element as _, Id, Kind};
+use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
+use vaht_ui::Color;
 
 use super::color_element::{self, ColorElement};
 use super::{
@@ -50,6 +51,34 @@ pub(crate) enum SceneItem {
 }
 
 impl SceneItem {
+    /// Returns the item that draws `buffer` over `area` at opacity `alpha`;
+    /// none for an empty area.
+    pub(crate) fn solid(
+        buffer: &SolidColorBuffer,
+        area: Rectangle<i32, Logical>,
+        scale: Scale<f64>,
+        alpha: f32,
+    ) -> Option<Self> {
+        (!area.is_empty()).then(|| {
+            Self::Solid(SolidColorRenderElement::from_buffer(
+                buffer,
+                area.loc.to_physical_precise_round(scale),
+                scale,
+                alpha,
+                Kind::Unspecified,
+            ))
+        })
+    }
+
+    /// Returns `color` as a solid buffer takes it: premultiplied by its
+    /// alpha, as Smithay draws such colors.
+    pub(crate) fn solid_color(color: Color) -> [f32; 4] {
+        let alpha = f32::from(color.alpha) / f32::from(u8::MAX);
+        let [red, green, blue] = [color.red, color.green, color.blue]
+            .map(|channel| f32::from(channel) / f32::from(u8::MAX) * alpha);
+        [red, green, blue, alpha]
+    }
+
     /// Returns the element that draws this; none for a surface whose buffer
     /// could not be imported.
     fn realize<R>(self, realizer: &mut Realizer<'_, R>) -> Option<SceneElement<R>>
@@ -153,5 +182,15 @@ mod tests {
     #[test]
     fn a_picture_may_move_to_the_thread_that_draws_it() {
         is_send::<Picture>();
+    }
+
+    #[test]
+    fn a_solid_color_is_premultiplied_as_smithay_draws_it() {
+        let [red, green, blue, alpha] = SceneItem::solid_color(Color::rgba(255, 0, 102, 51));
+        assert!((alpha - 0.2).abs() < 1e-6);
+        assert!((red - 0.2).abs() < 1e-6, "{red}");
+        assert!(green.abs() < 1e-6);
+        assert!((blue - 0.08).abs() < 1e-6, "{blue}");
+        assert_eq!(SceneItem::solid_color(Color::rgb(255, 255, 255)), [1.0; 4]);
     }
 }

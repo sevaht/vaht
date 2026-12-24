@@ -297,14 +297,6 @@ impl MenuGeometry {
         }
     }
 
-    /// Returns where the corner square of `corner` is.
-    ///
-    /// It is as wide as its radius, in that corner of the menu; empty for a
-    /// square corner.
-    pub(crate) fn corner_square(&self, corner: Corner) -> Rectangle<i32, Logical> {
-        Outline::corner_square(self.outer, corner, self.corners)
-    }
-
     /// Returns how round the panel's corners are: the menu's, just inside
     /// the outline.
     pub(crate) fn panel_corners(&self) -> CornerRadii {

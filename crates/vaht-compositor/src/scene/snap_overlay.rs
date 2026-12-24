@@ -7,9 +7,8 @@
 //! and the one under the pointer blue. The picker is painted again only
 //! when it or the cell under the pointer changes.
 
-use smithay::backend::renderer::element::Kind;
-use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
-use smithay::utils::{Logical, Rectangle, Scale};
+use smithay::backend::renderer::element::solid::SolidColorBuffer;
+use smithay::utils::Scale;
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Rect as SkiaRect, Stroke, Transform};
 use vaht_ui::CornerRadii;
 
@@ -89,20 +88,11 @@ impl SnapOverlay {
             return Vec::new();
         }
         let lines = Outline::lines_around(area, Self::OUTLINE, CornerRadii::SQUARE);
-        let solid = |buffer: &SolidColorBuffer, rectangle: Rectangle<i32, Logical>| {
-            SceneItem::Solid(SolidColorRenderElement::from_buffer(
-                buffer,
-                rectangle.loc.to_physical_precise_round(scale),
-                scale,
-                1.0,
-                Kind::Unspecified,
-            ))
-        };
         self.lines
             .iter()
             .zip(lines)
-            .map(|(buffer, line)| solid(buffer, line))
-            .chain(std::iter::once(solid(&self.fill, area)))
+            .chain(std::iter::once((&self.fill, area)))
+            .filter_map(|(buffer, line)| SceneItem::solid(buffer, line, scale, 1.0))
             .collect()
     }
 

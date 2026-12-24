@@ -3,15 +3,14 @@
 //! Four straight lines in the border a style element gives (the
 //! `wireframe`: white at 80%, two pixels wide, as fluxland draws it, in the
 //! built-in style), stopping short of rounded corners, where an arc each
-//! joins them ([`CornerTexture`]). [`Outline::lines_around`] is where such
+//! joins them ([`CornerTextures`]). [`Outline::lines_around`] is where such
 //! lines go, which menus' outlines share.
 
-use smithay::backend::renderer::element::Kind;
-use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
+use smithay::backend::renderer::element::solid::SolidColorBuffer;
 use smithay::utils::{Logical, Rectangle, Scale};
-use vaht_ui::{Corner, CornerArc, CornerRadii, Style, StyleElement, WidgetState};
+use vaht_ui::{Corner, CornerRadii, Style, StyleElement, WidgetState};
 
-use super::{CornerTexture, SceneItem};
+use super::{CornerTextures, SceneItem};
 use crate::window_manager::Area;
 
 /// The outline's lines and arcs, as the renderer takes them.
@@ -21,8 +20,8 @@ pub(crate) struct Outline {
     shown: Option<Outlined>,
     /// Each line's buffer.
     buffers: [SolidColorBuffer; 4],
-    /// Each corner's arc, in [`Corner`]'s order.
-    arcs: [CornerTexture; 4],
+    /// Each corner's arc.
+    arcs: CornerTextures,
 }
 
 /// An area outlined.
@@ -41,7 +40,7 @@ impl Default for Outline {
         Self {
             shown: None,
             buffers: std::array::from_fn(|_| SolidColorBuffer::default()),
-            arcs: std::array::from_fn(|_| CornerTexture::new()),
+            arcs: CornerTextures::new(),
         }
     }
 }
@@ -76,29 +75,11 @@ impl Outline {
             .min(area.size.w)
             .min(area.size.h);
         let lines = Self::lines_around(area, width, corners);
-        // Premultiplied, as solid buffers take colors.
-        let color = border.color;
-        let alpha = f32::from(color.alpha) / 255.0;
-        let [red, green, blue] =
-            [color.red, color.green, color.blue].map(|channel| f32::from(channel) / 255.0 * alpha);
         for (buffer, line) in self.buffers.iter_mut().zip(&lines) {
-            buffer.update(line.size, [red, green, blue, alpha]);
+            buffer.update(line.size, SceneItem::solid_color(border.color));
         }
-        for (texture, corner) in self
-            .arcs
-            .iter_mut()
-            .zip(<Corner as strum::IntoEnumIterator>::iter())
-        {
-            texture.update(
-                CornerArc {
-                    corner,
-                    radius: corners.radius(corner),
-                    line_width: u32::try_from(width).unwrap_or(0),
-                    color,
-                },
-                scale,
-            );
-        }
+        let line_width = u32::try_from(width).unwrap_or(0);
+        self.arcs.update(corners, line_width, border.color, scale);
         self.shown = Some(Outlined {
             area,
             corners,
@@ -148,23 +129,6 @@ impl Outline {
         ]
     }
 
-    /// Returns where the square of `corner`'s arc is: as wide as its
-    /// radius, in that corner of `outer`.
-    pub(crate) fn corner_square(outer: Area, corner: Corner, corners: CornerRadii) -> Area {
-        let radius = i32::try_from(corners.radius(corner)).unwrap_or(0);
-        let x = if corner.is_left() {
-            outer.loc.x
-        } else {
-            outer.loc.x + outer.size.w - radius
-        };
-        let y = if corner.is_top() {
-            outer.loc.y
-        } else {
-            outer.loc.y + outer.size.h - radius
-        };
-        Rectangle::new((x, y).into(), (radius, radius).into())
-    }
-
     /// Returns the elements that draw the outline, if one shows, `opacity`
     /// opaque (1.0 for wholly).
     pub(crate) fn render_elements(&self, scale: Scale<f64>, opacity: f32) -> Vec<SceneItem> {
@@ -176,28 +140,13 @@ impl Outline {
         else {
             return Vec::new();
         };
-        let mut elements: Vec<SceneItem> = self
-            .arcs
-            .iter()
-            .zip(<Corner as strum::IntoEnumIterator>::iter())
-            .filter_map(|(texture, corner)| {
-                texture.item(Self::corner_square(*area, corner, *corners), scale, opacity)
-            })
-            .collect();
+        let mut elements: Vec<SceneItem> =
+            self.arcs.items(*area, *corners, scale, opacity).collect();
         elements.extend(
             self.buffers
                 .iter()
                 .zip(lines)
-                .filter(|(_, line)| !line.is_empty())
-                .map(|(buffer, line)| {
-                    SceneItem::Solid(SolidColorRenderElement::from_buffer(
-                        buffer,
-                        line.loc.to_physical_precise_round(scale),
-                        scale,
-                        opacity,
-                        Kind::Unspecified,
-                    ))
-                }),
+                .filter_map(|(buffer, line)| SceneItem::solid(buffer, *line, scale, opacity)),
         );
         elements
     }
