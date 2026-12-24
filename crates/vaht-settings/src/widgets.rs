@@ -556,6 +556,27 @@ pub(crate) fn show_words(label: &gtk::Label, words: Option<&str>) {
     label.set_label(words.unwrap_or_default());
 }
 
+/// Returns a list beside what edits it, the list `width` pixels wide at
+/// first, as the windows that edit lists lay them out.
+///
+/// The list keeps its width as the window grows, and never gets narrower
+/// than it needs.
+pub(crate) fn list_beside(
+    list: &impl IsA<gtk::Widget>,
+    editor: &impl IsA<gtk::Widget>,
+    width: i32,
+) -> gtk::Paned {
+    gtk::Paned::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .start_child(list)
+        .end_child(editor)
+        .position(width)
+        .shrink_start_child(false)
+        .resize_start_child(false)
+        .vexpand(true)
+        .build()
+}
+
 /// How far a line that belongs to the one above it is set in, in pixels.
 pub(crate) const INDENT_PIXELS: i32 = SPACING_PIXELS * 3;
 

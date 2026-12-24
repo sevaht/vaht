@@ -206,16 +206,11 @@ impl MenusWindow {
         );
         editing.append(self.buttons.widget());
 
-        let panes = gtk::Paned::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .start_child(&menus)
-            .end_child(&editing)
-            .position(LIST_WIDTH_PIXELS)
-            .shrink_start_child(false)
-            .resize_start_child(false)
-            .vexpand(true)
-            .build();
-        root.append(&panes);
+        root.append(&crate::widgets::list_beside(
+            &menus,
+            &editing,
+            LIST_WIDTH_PIXELS,
+        ));
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         root.append(self.bar.widget());
         self.window.set_child(Some(&root));

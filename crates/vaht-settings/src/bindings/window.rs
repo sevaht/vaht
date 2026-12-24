@@ -294,23 +294,17 @@ impl BindingsWindow {
         });
         listed.append(&restore);
 
-        let panes = gtk::Paned::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .start_child(&listed)
-            .end_child(
-                &gtk::ScrolledWindow::builder()
-                    .child(&self.fields)
-                    .vexpand(true)
-                    .hexpand(true)
-                    .margin_start(SPACING_PIXELS * 2)
-                    .build(),
-            )
-            .position(LIST_WIDTH_PIXELS)
-            .shrink_start_child(false)
-            .resize_start_child(false)
+        let editing = gtk::ScrolledWindow::builder()
+            .child(&self.fields)
             .vexpand(true)
+            .hexpand(true)
+            .margin_start(SPACING_PIXELS * 2)
             .build();
-        root.append(&panes);
+        root.append(&crate::widgets::list_beside(
+            &listed,
+            &editing,
+            LIST_WIDTH_PIXELS,
+        ));
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         root.append(self.bar.widget());
         self.window.set_child(Some(&root));
