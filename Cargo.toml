@@ -64,7 +64,7 @@ regex = "1"
 # The libei side of input emulation for Xwayland and portals.
 reis = { version = "0.7", features = ["calloop"] }
 # Application icons drawn as SVG; no text or fonts, which icons do not need.
-resvg = { version = "0.50", default-features = false, features = ["raster-images"] }
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
 # Table tests; no default features, as the async runtime is not needed.
 rstest = { version = "0.29", default-features = false }
 # The IPC protocol's JSON Schema, from its message types.

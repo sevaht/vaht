@@ -199,12 +199,15 @@ impl Icon {
     /// Renders the SVG `data`, read from `path`, at `size` along its longer
     /// side.
     fn render_svg(path: &Path, data: &[u8], size: u32) -> Result<Pixmap, IconError> {
-        let tree = resvg::usvg::Tree::from_data(data, &resvg::usvg::Options::default()).map_err(
-            |error| IconError::Decode {
-                path: path.to_path_buf(),
-                error: Box::new(error),
-            },
-        )?;
+        let tree = resvg::usvg::Tree::from_data(
+            data,
+            &resvg::usvg::Options::default(),
+            &resvg::usvg::Resolvers::default(),
+        )
+        .map_err(|error| IconError::Decode {
+            path: path.to_path_buf(),
+            error: Box::new(error),
+        })?;
         let natural = tree.size();
         let scale = pixels(size) / natural.width().max(natural.height());
         let mut pixmap = Pixmap::new(size, size).ok_or(IconError::Empty(path.to_path_buf()))?;
