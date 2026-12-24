@@ -79,7 +79,7 @@ impl ActionsBar {
             Status::Disconnected(message) => (message.clone(), true),
         };
         if self.status.label() != words {
-            tracing::debug!(status = words, "the status is shown");
+            crate::widgets::say_when_drawn(&self.status, format!("the status is shown: {words}"));
             self.status.set_label(&words);
         }
         if is_problem {

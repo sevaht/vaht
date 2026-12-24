@@ -51,7 +51,7 @@ would make unnecessary, and what to do then.
 | 18 output off or on holds up the others | | | | change profiles with a video playing |
 | 19 pixels in trace logs | yes | | | the test `a_picture_uploaded_is_not_written_into_the_log` |
 | 21 X programs soft on scaled outputs | | | | `xrandr --listmonitors` from an X program on a scaled output: a size smaller than the output's mode is the problem |
-| 22 a removed widget keeps the focus | | | | the test `escape_leaves_the_rule_opened_unchanged` without the Rules window's focus branch |
+| 22 keys lost when the focus is taken away | | | | the test `reset_leaves_the_focus_on_its_setting_where_space_adds_a_name` without its wait for the frame |
 | 23 hinted glyphs lose their top row | | | | the outputs picture's labels with hinting left on |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
@@ -700,42 +700,43 @@ programs that do not scale, which the user sizes with `GDK_SCALE`
 **What vaht does.** Nothing: X windows are placed and sized in logical pixels
 and enlarged by the renderer. The README says so.
 
-## 22. GTK 4: a removed widget keeps the window's focus, and no key reaches the window
+## 22. GTK 4: keys typed before the next frame are lost when the focused widget is taken away
 
 - **Project:** GTK (GNOME/gtk), 4.24.2.
 - **Status:** not filed
 
-**Symptom.** In vaht's Window rules window, Escape closes the fields being
-edited, which removes the text field that has the focus. No key typed after it
-is handled: Alt+Down and Ctrl+W did nothing, and the window stayed open until
-it was clicked. The Bindings window lost every key the same way when Enter
-applied a binding and vaht's new list closed the fields in the same update.
+**Symptom.** Taking away or hiding the widget that has the focus (Escape
+closing the Rules window's fields, Reset hiding itself) loses every key that
+arrives before the window's next frame, even if vaht gives the focus to
+another widget at once. At the next frame GTK, if vaht did not, gives the
+focus to a widget of its own choosing, which a scrolled window then scrolls
+to: in the Global settings window, the next section's heading after Reset.
 
-**See it.** Take out the branch of `RulesWindow::show`
-(`crates/vaht-settings/src/rules/window.rs`) that gives the list the focus when
-the fields close with it, and run `cargo nextest run -p vaht-settings --test
-windows escape_leaves`: the window does not close (5 of 5 on 2026-12-23).
-`gtk::Window::focus()` right after the fields are removed is the field's
-`GtkText`, not mapped and with no root. With `WAYLAND_DEBUG=client` and
-`GDK_DEBUG=events`, every key reaches the window's `wl_keyboard` and GDK makes
-an event of each for the window's surface, but a key controller in the capture
-phase on the window sees none of them: GTK sends them towards the removed
-widget, whose ancestors no longer include the window.
+**See it.** In `reset_leaves_the_focus_on_its_setting_where_space_adds_a_name`
+(`crates/vaht-settings/tests/windows/settings.rs`), drop the wait for the
+window's frame after Reset: the Space after it does nothing, though the focus
+is already on Add (3 of 3 on 2026-12-23). A key controller in the capture
+phase on the window sees none of those keys. Seen with `WAYLAND_DEBUG=client`
+and `GDK_DEBUG=events` earlier: every key reaches the window's `wl_keyboard`
+and GDK makes an event of each.
 
-**Cause.** Removing a widget that holds the focus (here a `GtkEntry`, whose
-`GtkText` child has it) leaves the window's focus on it. Where GTK should clear
-it was not found. An earlier guess, that GDK holds the events back between a
-frame's flush and resume phases, was wrong: with the focus moved away, the
-same keys are all handled at once.
+**Cause.** Not found. `gtk::Window::focus()` right after the widget is taken
+away is still that widget (a `GtkText` with no root, or a hidden button), and
+moving the focus forward from inside a holder starts from it, out of the
+holder. Where GTK drops the keys was not found. **Unverified:** that they are
+sent towards the old focus until the frame.
 
 **Fix, if filed.** GTK moves the focus off a widget, or clears it, when the
-widget leaves the window.
+widget leaves the window or is hidden, and sends keys to the focus at the
+time they arrive.
 
-**What vaht does.** Every part of a window that takes fields away moves the
-focus first, or after: the Rules window gives the list the focus when the
-fields close with it, the Bindings window gives the binding's row (or the
-list's first), the Menus window the menu's row, and `widgets::rebuild` gives a
-rebuilt part's first field, or else the window itself.
+**What vaht does.** Every window's `show` marks the focus first
+(`widgets::mark_focus`) and, if the widget that had it is gone or hidden,
+gives it to the first widget that takes it in the nearest holder still shown
+(`widgets::keep_focus`), so nothing scrolls away. The Rules, Bindings and
+Menus windows move it to the edited row themselves when the fields close, and
+`widgets::rebuild` keeps it on a field of the same name. The keys typed before
+the next frame are still lost; a person does not type that fast.
 
 ## 23. GTK 4: the GPU renderer cuts the top row off hinted glyphs
 

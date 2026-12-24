@@ -30,7 +30,7 @@ pub(super) struct LayoutTab {
     /// Whether it is on.
     on: gtk::CheckButton,
     /// What can be set of one that is on.
-    settings: gtk::Box,
+    settings: gtk::Grid,
     /// Its resolution.
     resolution: ChoiceList<[i32; 2]>,
     /// Its refresh rate, at that resolution.
@@ -66,8 +66,7 @@ impl LayoutTab {
                 }
             });
         });
-        let settings = column();
-        let modes = row();
+        let settings = widgets::grid();
         let weak = Weak::clone(window);
         let resolution = ChoiceList::new(move |resolution| {
             arranged(&weak, |arrangement, connector| {
@@ -92,9 +91,8 @@ impl LayoutTab {
                 );
             });
         });
-        named(&modes, "Resolution", resolution.widget());
-        named(&modes, "Refresh rate", rate.widget());
-        let turns = row();
+        named(&settings, 0, "Resolution", resolution.widget());
+        named(&settings, 1, "Refresh rate", rate.widget());
         let weak = Weak::clone(window);
         let scale = ChoiceList::new(move |percent: u32| {
             arranged(&weak, |arrangement, connector| {
@@ -107,15 +105,22 @@ impl LayoutTab {
                 arrangement.set_transform(connector, transform);
             });
         });
-        named(&turns, "Scale", scale.widget());
-        named(&turns, "Rotation", rotation.widget());
+        named(&settings, 2, "Scale", scale.widget());
+        named(&settings, 3, "Rotation", rotation.widget());
         let scale_note = widgets::dim("");
+        settings.attach(&scale_note, 1, 4, 1, 1);
         let position = row();
         let across = position_spin(window, 0);
         let down = position_spin(window, 1);
-        named(&position, "Position X", &across);
-        named(&position, "Y", &down);
+        let y = widgets::label("Y");
+        labeled_by(&down, &y);
+        position.append(&across);
+        position.append(&y);
+        position.append(&down);
+        let across_name = named(&settings, 5, "Position X", &position);
+        labeled_by(&across, &across_name);
         let position_note = widgets::dim("");
+        settings.attach(&position_note, 1, 6, 1, 1);
         let primary = gtk::CheckButton::with_label("Primary");
         let weak = Weak::clone(window);
         primary.connect_toggled(move |primary| {
@@ -125,16 +130,7 @@ impl LayoutTab {
                 });
             }
         });
-        for part in [
-            modes.upcast_ref::<gtk::Widget>(),
-            turns.upcast_ref(),
-            scale_note.upcast_ref(),
-            position.upcast_ref(),
-            position_note.upcast_ref(),
-            primary.upcast_ref(),
-        ] {
-            settings.append(part);
-        }
+        settings.attach(&primary, 0, 7, 2, 1);
         root.append(&title);
         root.append(&on);
         root.append(&settings);
@@ -272,12 +268,15 @@ impl LayoutTab {
     }
 }
 
-/// Puts `control` in `line` after a label of `name`, which names it.
-fn named(line: &gtk::Box, name: &str, control: &impl IsA<gtk::Widget>) {
+/// Puts `control` on line `line` of `grid`, after a label of `name`, which
+/// names it, and returns the label.
+fn named(grid: &gtk::Grid, line: i32, name: &str, control: &impl IsA<gtk::Widget>) -> gtk::Label {
     let label = widgets::label(name);
     labeled_by(control.upcast_ref::<gtk::Widget>(), &label);
-    line.append(&label);
-    line.append(control);
+    control.set_halign(gtk::Align::Start);
+    grid.attach(&label, 0, line, 1, 1);
+    grid.attach(control, 1, line, 1, 1);
+    label
 }
 
 /// Returns the spin button of the selected output's position along `axis`

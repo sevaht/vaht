@@ -4,7 +4,7 @@
 //! carries of the style, the wallpapers and the interface settings.
 
 use std::cell::RefCell;
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -15,6 +15,7 @@ use vaht_settings_model::outputs::{AutoApply, Outranking, Part};
 use super::bottom_bar::SaveAsNew;
 use super::scoped::PartWords;
 use super::{OutputsWindow, changed};
+use crate::ordered_list::OrderedList;
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Outputs, PatternFinds};
 use crate::widgets::{self, column, labeled_by, row};
@@ -36,9 +37,6 @@ const SWATCH_OUTLINE: f64 = 0.5;
 
 /// How wide the field a sink's pattern is typed in is, in characters.
 const PATTERN_CHARACTERS: i32 = 40;
-
-/// What a pattern's button does to the window's state.
-type Done = Box<dyn Fn(&mut Outputs<VahtLink>)>;
 
 /// The group of the action that adds a sink's pattern.
 const AUDIO_ACTIONS: &str = "audio";
@@ -64,11 +62,11 @@ pub(super) struct ProfileTab {
     connection_boxes: RefCell<Vec<(String, gtk::CheckButton)>>,
     /// Whether it would apply by itself now.
     auto_note: gtk::Label,
-    /// Where the patterns go.
-    patterns: gtk::Box,
+    /// The patterns, in order.
+    patterns: Rc<OrderedList>,
     /// Each pattern's row.
     pattern_rows: RefCell<Vec<PatternRow>>,
-    /// Adds a pattern.
+    /// Adds a pattern, first of the list's buttons.
     add_sink: gtk::MenuButton,
     /// The sinks the Add sink menu was made of.
     menu_sinks: RefCell<Option<Vec<Sink>>>,
@@ -81,12 +79,10 @@ pub(super) struct ProfileTab {
 /// One audio pattern's row.
 #[derive(Debug)]
 struct PatternRow {
+    /// What holds it.
+    root: gtk::Box,
     /// Where it is typed.
     field: gtk::Entry,
-    /// Moves it up.
-    up: gtk::Button,
-    /// Moves it down.
-    down: gtk::Button,
     /// Makes the sink it finds the one that sounds now.
     use_now: gtk::Button,
     /// What it finds.
@@ -147,13 +143,17 @@ impl ProfileTab {
             "Each line is a regular expression, matched against the start of a device's name. \
              The first line that finds a device picks it.",
         ));
-        let patterns = column();
-        some.append(&patterns);
-        let add_sink = gtk::MenuButton::builder()
-            .label("Add sink")
-            .halign(gtk::Align::Start)
-            .build();
-        some.append(&add_sink);
+        let add_sink = gtk::MenuButton::builder().label("Add sink").build();
+        let moving = Weak::clone(window);
+        let removing = Weak::clone(window);
+        let patterns = OrderedList::new(
+            &add_sink,
+            move |from, to| {
+                changed(&moving, |state| state.move_pattern_down(from.min(to)));
+            },
+            move |at| changed(&removing, |state| state.remove_pattern(at)),
+        );
+        some.append(patterns.widget());
         let audio = gio::SimpleActionGroup::new();
         let add = gio::SimpleAction::new("add", Some(glib::VariantTy::STRING));
         let weak = Weak::clone(window);
@@ -283,22 +283,17 @@ impl ProfileTab {
 
     /// Shows the audio patterns `audio`, and what each finds.
     fn show_patterns(&self, state: &Outputs<VahtLink>, audio: &[String]) {
-        if self.pattern_rows.borrow().len() != audio.len() {
-            let mut rows = Vec::new();
-            widgets::rebuild(&self.patterns, |holder| {
-                rows = (0..audio.len())
-                    .map(|at| PatternRow::new(&self.window, holder, at))
-                    .collect();
-            });
+        if self.pattern_rows.borrow().len() != audio.len() || !self.patterns.is_filled() {
+            let rows: Vec<PatternRow> = (0..audio.len())
+                .map(|at| PatternRow::new(&self.window, at))
+                .collect();
+            let items: Vec<gtk::Widget> =
+                rows.iter().map(|row| row.root.clone().upcast()).collect();
+            self.patterns.set_items(&items);
             self.pattern_rows.replace(rows);
         }
-        for (at, (pattern_row, pattern)) in self.pattern_rows.borrow().iter().zip(audio).enumerate()
-        {
-            pattern_row.show(
-                pattern,
-                at + 1 < audio.len(),
-                &PatternFinds::of(pattern, state.sinks()),
-            );
+        for (pattern_row, pattern) in self.pattern_rows.borrow().iter().zip(audio) {
+            pattern_row.show(pattern, &PatternFinds::of(pattern, state.sinks()));
         }
     }
 
@@ -356,8 +351,9 @@ fn choice_item(sinks: &[Sink], choice: &PatternChoice) -> gio::MenuItem {
 }
 
 impl PatternRow {
-    /// Returns the row of the pattern at `at`, in `window`, put in `holder`.
-    fn new(window: &Weak<OutputsWindow>, holder: &gtk::Box, at: usize) -> Self {
+    /// Returns the row of the pattern at `at`, in `window`.
+    fn new(window: &Weak<OutputsWindow>, at: usize) -> Self {
+        let root = column();
         let line = row();
         let number = widgets::label(&format!("{}.", at + 1));
         let field = widgets::entry("", PATTERN_CHARACTERS);
@@ -368,54 +364,36 @@ impl PatternRow {
             let typed = field.text().to_string();
             changed(&weak, |state| state.type_pattern(at, &typed));
         });
-        let button = |words: &str, done: Done| {
-            let button = gtk::Button::with_label(words);
-            let weak = Weak::clone(window);
-            button.connect_clicked(move |_| changed(&weak, |state| done(state)));
-            line.append(&button);
-            button
-        };
-        line.append(&number);
-        line.append(&field);
-        let up = button(
-            "Up",
-            Box::new(move |state| {
-                if let Some(above) = at.checked_sub(1) {
-                    state.move_pattern_down(above);
-                }
-            }),
-        );
-        let down = button("Down", Box::new(move |state| state.move_pattern_down(at)));
-        up.set_sensitive(at > 0);
-        button("Remove", Box::new(move |state| state.remove_pattern(at)));
-        let use_now = button(
-            "Use now",
-            Box::new(move |state| {
+        let use_now = gtk::Button::with_label("Use now");
+        let weak = Weak::clone(window);
+        use_now.connect_clicked(move |_| {
+            changed(&weak, |state| {
                 let pattern = state.model().fields().audio.get(at).cloned();
                 if let Some(name) =
                     pattern.and_then(|pattern| PatternFinds::of(&pattern, state.sinks()).picked)
                 {
                     state.use_sink(&name);
                 }
-            }),
-        );
+            });
+        });
+        line.append(&number);
+        line.append(&field);
+        line.append(&use_now);
         let finds = widgets::dim("");
         finds.set_margin_start(widgets::INDENT_PIXELS);
-        holder.append(&line);
-        holder.append(&finds);
+        root.append(&line);
+        root.append(&finds);
         Self {
+            root,
             field,
-            up,
-            down,
             use_now,
             finds,
         }
     }
 
-    /// Shows `pattern`, which `found`; `has_next` says one is below it.
-    fn show(&self, pattern: &str, has_next: bool, found: &PatternFinds) {
+    /// Shows `pattern`, which `found`.
+    fn show(&self, pattern: &str, found: &PatternFinds) {
         widgets::show_text(&self.field, pattern);
-        self.down.set_sensitive(has_next);
         self.use_now.set_sensitive(found.picked.is_some());
         self.finds.set_label(&found.says);
         if found.is_one {
@@ -425,8 +403,6 @@ impl PatternRow {
             self.finds.remove_css_class("dim-label");
             self.finds.add_css_class("error");
         }
-        // Up is offered by place alone.
-        let _ = &self.up;
     }
 }
 

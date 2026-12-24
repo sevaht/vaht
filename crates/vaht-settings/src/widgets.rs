@@ -399,8 +399,8 @@ pub(crate) fn name(widget: &impl IsA<gtk::Widget>, name: &str) {
 /// If a widget [`name`]d in it had the focus, the one of the same name has it
 /// after, a field with its cursor where it was. If the focus was in it and no
 /// such widget is made, its first widget that takes the focus has it, or else
-/// the window: GTK would leave it on a widget taken away, and no key would
-/// reach the window (upstream.md, issue 22).
+/// the window: GTK would leave it on a widget taken away, then give it to one
+/// of its own choosing (upstream.md, issue 22).
 pub(crate) fn rebuild(holder: &gtk::Box, build: impl FnOnce(&gtk::Box)) {
     let had_focus = has_focus_within(holder);
     let focused = focused_name(holder);
@@ -425,6 +425,54 @@ pub(crate) fn rebuild(holder: &gtk::Box, build: impl FnOnce(&gtk::Box)) {
         }
         None => {
             widget.grab_focus();
+        }
+    }
+}
+
+/// Where a window's focus was: the widget that had it, then each widget
+/// holding it, out to the window.
+#[derive(Debug)]
+pub(crate) struct FocusMark(Vec<gtk::Widget>);
+
+/// Returns where `window`'s focus is now, for [`keep_focus`] after the
+/// window changes.
+pub(crate) fn mark_focus(window: &gtk::Window) -> FocusMark {
+    let mut held = Vec::new();
+    let mut at = GtkWindowExt::focus(window);
+    while let Some(widget) = at {
+        at = widget.parent();
+        held.push(widget);
+    }
+    FocusMark(held)
+}
+
+/// Puts `window`'s focus back near where `mark` says it was, if the widget
+/// that had it is gone or hidden: on the first widget that takes the focus
+/// in the nearest holder still shown.
+///
+/// GTK would leave the focus on a widget taken away until its next frame,
+/// losing the keys typed meanwhile, and then give it to a widget of its
+/// choosing, which a scrolled window scrolls to (upstream.md, issue 22).
+pub(crate) fn keep_focus(window: &gtk::Window, mark: &FocusMark) {
+    let is_shown_in_window = |widget: &gtk::Widget| {
+        widget.is_mapped()
+            && widget
+                .root()
+                .is_some_and(|root| root == *window.upcast_ref::<gtk::Root>())
+    };
+    if GtkWindowExt::focus(window).is_some_and(|focus| is_shown_in_window(&focus)) {
+        return;
+    }
+    // A holder takes the focus forward from a focus inside it, which the
+    // widget taken away still is: from nothing, it starts at its first.
+    GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
+    for holder in mark.0.iter().skip(1) {
+        if is_shown_in_window(holder) && holder.child_focus(gtk::DirectionType::TabForward) {
+            say_when_drawn(
+                window,
+                "the focus is moved near a widget taken away".to_owned(),
+            );
+            return;
         }
     }
 }

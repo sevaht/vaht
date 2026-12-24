@@ -57,6 +57,7 @@ check, radio { min-width: 14px; min-height: 14px; margin: 0 6px 0 0; }
 switch > slider { min-width: 18px; min-height: 18px; margin: 1px; }
 notebook > header > tabs > tab { min-height: 20px; padding: 2px 10px; }
 row { min-height: 20px; padding: 1px 6px; }
+label.heading { margin-top: 4px; margin-bottom: 4px; }
 ";
 
     /// Colors the windows of `display` as vaht says, from now on, and follows

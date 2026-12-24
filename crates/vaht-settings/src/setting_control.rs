@@ -8,7 +8,7 @@
 //! Every control is labeled by the setting's name, which is what a screen
 //! reader reads.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -17,6 +17,7 @@ use serde_json::Value;
 use vaht_ipc::{ConfigEdit, ConfigPath};
 use vaht_settings_model::{Alternative, Setting, SettingKind, Shape};
 
+use crate::ordered_list::OrderedList;
 use crate::widgets::{self, Choice, ChoiceList, column, labeled_by, row};
 
 /// How wide a line of text is, in characters.
@@ -118,6 +119,7 @@ impl SettingControl {
         let reset = gtk::Button::builder()
             .label("Reset")
             .tooltip_text("Back to the default")
+            .valign(gtk::Align::Start)
             .build();
         let path = setting.path.clone();
         let told = Rc::clone(&edited);
@@ -615,19 +617,22 @@ impl AlternativesControl {
 
 /// A list of values of one kind, each with the control for its kind.
 ///
-/// All but numbers, which sit in one row, have buttons to move and remove
-/// them, and there is one to add. It tells the whole list when it changes.
+/// Numbers sit in one row, with buttons to add one and take the last away.
+/// Other values are an [`OrderedList`]: one is chosen, and buttons above the
+/// list add, move and remove. It tells the whole list when it changes.
 struct ListControl {
     /// What holds the items and the buttons.
     root: gtk::Box,
+    /// The list of values other than numbers.
+    ordered: Option<Rc<OrderedList>>,
+    /// Whether the items' controls are made yet.
+    is_made: Cell<bool>,
     /// The items' controls, made anew when their number changes.
     items: RefCell<Vec<Control>>,
     /// The values now.
     current: Rc<RefCell<Vec<Value>>>,
     /// What each item is.
     item: SettingKind,
-    /// Whether the items are numbers, in one row.
-    is_compact: bool,
     /// Where the list is.
     path: ConfigPath,
     /// What names it.
@@ -647,17 +652,64 @@ impl ListControl {
             item,
             SettingKind::Whole { .. } | SettingKind::Decimal { .. }
         );
-        Rc::new_cyclic(|me| Self {
-            root: if is_compact { row() } else { column() },
-            items: RefCell::default(),
-            current: Rc::default(),
-            item: item.clone(),
-            is_compact,
-            path: making.path.clone(),
-            named_by: making.named_by.clone(),
-            remembered: Rc::clone(making.remembered),
-            chosen,
-            me: std::rc::Weak::clone(me),
+        Rc::new_cyclic(|me: &std::rc::Weak<Self>| {
+            let ordered = (!is_compact).then(|| {
+                let add = gtk::Button::with_label("Add");
+                let starting = item.starting_value();
+                let list = std::rc::Weak::clone(me);
+                add.connect_clicked(move |_| {
+                    if let Some(list) = list.upgrade() {
+                        list.change(|items| {
+                            items.push(starting.clone());
+                            true
+                        });
+                    }
+                });
+                let moving = std::rc::Weak::clone(me);
+                let removing = std::rc::Weak::clone(me);
+                OrderedList::new(
+                    &add,
+                    move |from, to| {
+                        if let Some(list) = moving.upgrade() {
+                            list.change(|items| {
+                                let is_moved = from < items.len() && to < items.len();
+                                if is_moved {
+                                    items.swap(from, to);
+                                }
+                                is_moved
+                            });
+                        }
+                    },
+                    move |at| {
+                        if let Some(list) = removing.upgrade() {
+                            list.change(|items| {
+                                let is_removed = at < items.len();
+                                if is_removed {
+                                    items.remove(at);
+                                }
+                                is_removed
+                            });
+                        }
+                    },
+                )
+            });
+            let root = if is_compact { row() } else { column() };
+            if let Some(ordered) = &ordered {
+                root.append(ordered.widget());
+            }
+            Self {
+                root,
+                ordered,
+                is_made: Cell::new(false),
+                items: RefCell::default(),
+                current: Rc::default(),
+                item: item.clone(),
+                path: making.path.clone(),
+                named_by: making.named_by.clone(),
+                remembered: Rc::clone(making.remembered),
+                chosen,
+                me: std::rc::Weak::clone(me),
+            }
         })
     }
 
@@ -672,7 +724,7 @@ impl ListControl {
     /// Shows `current`.
     fn show(&self, current: &Value, names: &[String]) {
         let values = current.as_array().cloned().unwrap_or_default();
-        if values.len() != self.items.borrow().len() || self.root.first_child().is_none() {
+        if values.len() != self.items.borrow().len() || !self.is_made.replace(true) {
             self.make(values.len());
         }
         for (control, value) in self.items.borrow().iter().zip(&values) {
@@ -681,9 +733,12 @@ impl ListControl {
         *self.current.borrow_mut() = values;
     }
 
-    /// Makes the controls of `count` items, and the buttons, anew.
+    /// Makes the controls of `count` items anew, and for numbers the
+    /// buttons after them.
     fn make(&self, count: usize) {
-        widgets::clear(&self.root);
+        if self.ordered.is_none() {
+            widgets::clear(&self.root);
+        }
         let making = Making {
             path: &self.path,
             kind: &self.item,
@@ -702,44 +757,23 @@ impl ListControl {
                     }
                 }),
             );
-            if self.is_compact {
+            if self.ordered.is_none() {
                 self.root.append(control.widget());
-            } else {
-                let line = row();
-                line.append(control.widget());
-                line.append(&self.button("Up", move |items| {
-                    let is_moved = at > 0 && at < items.len();
-                    if is_moved {
-                        items.swap(at, at - 1);
-                    }
-                    is_moved
-                }));
-                line.append(&self.button("Down", move |items| {
-                    let is_moved = at + 1 < items.len();
-                    if is_moved {
-                        items.swap(at, at + 1);
-                    }
-                    is_moved
-                }));
-                line.append(&self.button("Remove", move |items| {
-                    let is_removed = at < items.len();
-                    if is_removed {
-                        items.remove(at);
-                    }
-                    is_removed
-                }));
-                self.root.append(&line);
             }
             items.push(control);
         }
-        let starting = self.item.starting_value();
-        let add = self.button(if self.is_compact { "+" } else { "Add" }, move |items| {
-            items.push(starting.clone());
-            true
-        });
-        add.set_halign(gtk::Align::Start);
-        self.root.append(&add);
-        if self.is_compact {
+        if let Some(ordered) = &self.ordered {
+            let widgets: Vec<gtk::Widget> = items
+                .iter()
+                .map(|control| control.widget().clone())
+                .collect();
+            ordered.set_items(&widgets);
+        } else {
+            let starting = self.item.starting_value();
+            self.root.append(&self.button("+", move |items| {
+                items.push(starting.clone());
+                true
+            }));
             self.root
                 .append(&self.button("\u{2212}", |items| items.pop().is_some()));
         }

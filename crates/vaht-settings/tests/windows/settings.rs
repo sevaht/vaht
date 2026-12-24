@@ -83,3 +83,76 @@ fn a_device_is_added_by_typing_its_name_and_enter() {
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
     assert!(window.wait_for_exit().success());
 }
+
+/// Returns the workspaces' names `desktop`'s vaht has.
+fn workspace_names(desktop: &Desktop) -> Value {
+    settings_of(desktop)["workspaces"]["names"].clone()
+}
+
+#[test]
+fn a_chosen_item_moves_down_twice_with_alt_and_down_and_is_saved() {
+    let desktop = Desktop::start();
+    let mut changes = Changes::follow(&desktop);
+    let mut window = desktop.open("vaht-settings", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(SHOWN);
+    let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_F]);
+    keyboard.type_text("names");
+    // GTK moves the focus by where widgets are drawn: the form found is
+    // drawn first.
+    window.wait_for_said(&format!("{SHOWN}: 6 controls"));
+    // Workspaces' heading, the list's Add, then the first name's box: the
+    // other buttons wait for a name to be chosen.
+    for _ in 0..3 {
+        keyboard.type_chord(&[keys::TAB]);
+    }
+    keyboard.type_chord(&[keys::SPACE]);
+    keyboard.type_chord(&[keys::LEFT_ALT, keys::DOWN]);
+    keyboard.type_chord(&[keys::LEFT_ALT, keys::DOWN]);
+    window.wait_for_said(NOT_SAVED);
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_S]);
+    changes.wait_until("the names were saved in their new order", || {
+        workspace_names(&desktop)
+            == serde_json::json!(["Workspace 2", "Workspace 3", "Workspace 1", "Workspace 4"])
+    });
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
+    assert!(window.wait_for_exit().success());
+}
+
+#[test]
+fn reset_leaves_the_focus_on_its_setting_where_space_adds_a_name() {
+    let desktop = Desktop::start();
+    let mut changes = Changes::follow(&desktop);
+    let mut window = desktop.open("vaht-settings", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(SHOWN);
+    let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_F]);
+    keyboard.type_text("names");
+    window.wait_for_said(&format!("{SHOWN}: 6 controls"));
+    for _ in 0..3 {
+        keyboard.type_chord(&[keys::TAB]);
+    }
+    keyboard.type_chord(&[keys::SPACE]);
+    keyboard.type_chord(&[keys::LEFT_ALT, keys::DOWN]);
+    window.wait_for_said(NOT_SAVED);
+    // Past the four names' fields to Reset, which is hidden once pressed:
+    // the focus goes to the first widget of its setting, the list's Add. GTK
+    // drops keys typed before the window's next frame (upstream.md, issue
+    // 22), so the next waits for it.
+    for _ in 0..6 {
+        keyboard.type_chord(&[keys::TAB]);
+    }
+    keyboard.type_chord(&[keys::SPACE]);
+    window.wait_for_said("the focus is moved near a widget taken away");
+    keyboard.type_chord(&[keys::SPACE]);
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_S]);
+    changes.wait_until("a fifth name was saved", || {
+        workspace_names(&desktop).as_array().is_some_and(|names| {
+            names.len() == 5 && names.first() == Some(&Value::from("Workspace 1"))
+        })
+    });
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
+    assert!(window.wait_for_exit().success());
+}

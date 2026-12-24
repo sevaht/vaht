@@ -163,16 +163,25 @@ impl Window {
     ///
     /// Panics if it does not within [`SAYING`].
     fn wait_for_said(&self, text: &str) {
+        self.wait_for_said_times(text, 1);
+    }
+
+    /// Waits until the window has logged `times` lines holding `text`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if it does not within [`SAYING`].
+    fn wait_for_said_times(&self, text: &str, times: usize) {
         let (lines, added) = &*self.said;
         let lines = lines.lock().expect("no reader panicked");
         let (_lines, waited) = added
             .wait_timeout_while(lines, SAYING, |lines| {
-                !lines.iter().any(|line| line.contains(text))
+                lines.iter().filter(|line| line.contains(text)).count() < times
             })
             .expect("no reader panicked");
         assert!(
             !waited.timed_out(),
-            "the window did not say {text:?} within {SAYING:?}"
+            "the window did not say {text:?} {times} times within {SAYING:?}"
         );
     }
 

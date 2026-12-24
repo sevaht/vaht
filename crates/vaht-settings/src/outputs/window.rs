@@ -209,17 +209,15 @@ impl OutputsWindow {
         // Room for the scroll bar, which is drawn over what it scrolls.
         middle.set_margin_end(SPACING_PIXELS * 2);
         middle.append(&self.picture);
-        let pages: [(Tab, &gtk::Box); 5] = [
-            (Tab::Layout, self.layout.widget()),
-            (Tab::Style, self.style.widget()),
-            (Tab::Wallpaper, self.wallpaper.widget()),
-            (Tab::Interface, self.interface.widget()),
-            (Tab::Profile, self.profile.widget()),
-        ];
-        for (tab, page) in pages {
+        for (tab, page) in self.pages() {
             set_margins(page);
+            // A notebook is as tall as its tallest page, hidden or not, but a
+            // hidden widget is no size: each page sits in a holder that stays
+            // shown for its tab, and only the shown tab's page is shown.
+            let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            holder.append(page);
             self.notebook
-                .append_page(page, Some(&gtk::Label::new(Some(tab.title()))));
+                .append_page(&holder, Some(&gtk::Label::new(Some(tab.title()))));
         }
         middle.append(&self.notebook);
         root.append(
@@ -232,6 +230,17 @@ impl OutputsWindow {
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         root.append(self.bottom.widget());
         self.window.set_child(Some(&root));
+    }
+
+    /// Returns each tab's page.
+    fn pages(&self) -> [(Tab, &gtk::Box); 5] {
+        [
+            (Tab::Layout, self.layout.widget()),
+            (Tab::Style, self.style.widget()),
+            (Tab::Wallpaper, self.wallpaper.widget()),
+            (Tab::Interface, self.interface.widget()),
+            (Tab::Profile, self.profile.widget()),
+        ]
     }
 
     /// Has the parts do what they say, and the window's keys.
@@ -321,8 +330,16 @@ impl OutputsWindow {
         self.show();
     }
 
-    /// Brings the window up to date with the state.
+    /// Brings the window up to date with the state, and keeps the focus
+    /// near where it was if the widget that had it is taken away.
     fn show(self: &Rc<Self>) {
+        let mark = crate::widgets::mark_focus(&self.window);
+        self.show_parts();
+        crate::widgets::keep_focus(&self.window, &mark);
+    }
+
+    /// Brings each part of the window up to date with the state.
+    fn show_parts(self: &Rc<Self>) {
         self.is_showing.set(true);
         let news = self.state.borrow_mut().take_thumbnail_news();
         {
@@ -340,6 +357,9 @@ impl OutputsWindow {
         let page = u32::try_from(state.tab().index()).ok();
         if self.notebook.current_page() != page {
             self.notebook.set_current_page(page);
+        }
+        for (tab, page) in self.pages() {
+            page.set_visible(tab == state.tab());
         }
         match state.tab() {
             Tab::Layout => self.layout.show(&state),

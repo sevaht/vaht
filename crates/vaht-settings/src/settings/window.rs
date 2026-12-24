@@ -228,8 +228,16 @@ impl SettingsWindow {
         self.show();
     }
 
-    /// Brings the window up to date with the state.
+    /// Brings the window up to date with the state, and keeps the focus
+    /// near where it was if the widget that had it is taken away.
     fn show(self: &Rc<Self>) {
+        let mark = widgets::mark_focus(&self.window);
+        self.show_parts();
+        widgets::keep_focus(&self.window, &mark);
+    }
+
+    /// Brings each part of the window up to date with the state.
+    fn show_parts(self: &Rc<Self>) {
         self.is_showing.set(true);
         let state = self.state.borrow();
         self.bar.show(state.status(), state.unsaved_count() > 0);

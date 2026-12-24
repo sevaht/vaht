@@ -425,8 +425,16 @@ impl BindingsWindow {
         }
     }
 
-    /// Brings the window up to date with the state.
+    /// Brings the window up to date with the state, and keeps the focus
+    /// near where it was if the widget that had it is taken away.
     fn show(self: &Rc<Self>) {
+        let mark = crate::widgets::mark_focus(&self.window);
+        self.show_parts();
+        crate::widgets::keep_focus(&self.window, &mark);
+    }
+
+    /// Brings each part of the window up to date with the state.
+    fn show_parts(self: &Rc<Self>) {
         self.is_showing.set(true);
         let bindings = self.bindings.borrow();
         self.bar.show(bindings.status(), bindings.is_changed());
@@ -440,8 +448,7 @@ impl BindingsWindow {
         // The fields closed with the focus: their binding's row has it. If
         // the row's trigger changed with the list, the row now selected is
         // the binding's; failing that, the list's first. GTK would otherwise
-        // leave the focus on the fields taken away, and no key would reach
-        // the window (upstream.md, issue 22).
+        // give it to a widget of its own choosing (upstream.md, issue 22).
         if had_focus && self.editor.borrow().is_none() {
             list_focus = list_focus
                 .or_else(|| self.focusable_of(&was_edited?))

@@ -300,8 +300,16 @@ impl RulesWindow {
         }
     }
 
-    /// Brings the window up to date with the state.
+    /// Brings the window up to date with the state, and keeps the focus
+    /// near where it was if the widget that had it is taken away.
     fn show(self: &Rc<Self>) {
+        let mark = crate::widgets::mark_focus(&self.window);
+        self.show_parts();
+        crate::widgets::keep_focus(&self.window, &mark);
+    }
+
+    /// Brings each part of the window up to date with the state.
+    fn show_parts(self: &Rc<Self>) {
         self.is_showing.set(true);
         let rules = self.rules.borrow();
         self.bar.show(rules.status(), rules.is_changed());
@@ -315,9 +323,9 @@ impl RulesWindow {
         if is_new && let Some(editor) = &*self.editor.borrow() {
             editor.focus();
         } else if had_focus && self.editor.borrow().is_none() {
-            // The fields closed with the focus: GTK would leave it on the
-            // fields taken away, and no key would reach the window
-            // (upstream.md, issue 22).
+            // The fields closed with the focus: the list has it, where GTK
+            // would give it to a widget of its own choosing (upstream.md,
+            // issue 22).
             let row = self.list.selected_row().or_else(|| self.row(0));
             if let Some(row) = row {
                 row.grab_focus();

@@ -20,6 +20,7 @@ pub mod link;
 mod mako;
 pub mod menus;
 mod notification_appearance;
+mod ordered_list;
 pub mod outputs;
 pub mod rules;
 mod setting_control;
