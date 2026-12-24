@@ -243,3 +243,10 @@ title = "GTK: a removed widget keeps the window's focus, and no key reaches the 
 workaround = "the focus is moved off fields being taken away: RulesWindow::show, BindingsWindow::show, MenusWindow::focus_row and widgets::rebuild in vaht-settings"
 if_fixed = "keep the moves that put the focus where the person expects it; drop the comments naming this issue and the window-wide fallback in widgets::rebuild"
 manual = "take out the branch of RulesWindow::show that gives the list the focus when the fields close with it, then run cargo nextest run -p vaht-settings --test windows escape_leaves: a pass means it is fixed"
+
+[[issue]]
+id = 23
+title = "GTK: the GPU renderer cuts the top row off hinted glyphs"
+workaround = "OutputPicture::layout in vaht-settings/src/outputs/picture.rs turns hinting off for the picture's text"
+if_fixed = "drop the font options from OutputPicture::layout, and pangocairo with them if nothing else uses it"
+manual = "take the font options out of OutputPicture::layout, open the Output settings window, screenshot it, and look at an output's name at 1:1: an E with its top bar means it is fixed"

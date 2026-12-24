@@ -23,6 +23,7 @@ futures-channel.workspace = true
 futures-util.workspace = true
 gtk.workspace = true
 nix.workspace = true
+pangocairo.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

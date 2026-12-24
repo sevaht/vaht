@@ -17,9 +17,9 @@ use vaht_ipc::{Client, ClientError, Color, DialogAppearance, DialogPalette, Even
 
 use crate::toolkit::MainLoopQueue;
 
-/// The room between controls, and round a window's edge, in pixels: the
-/// medium size the controls have.
-pub(crate) const SPACING_PIXELS: i32 = 6;
+/// The room between controls, and round a window's edge, in pixels: as tight
+/// as the controls' sizes.
+pub(crate) const SPACING_PIXELS: i32 = 4;
 
 /// The colors of a window of vaht's, and the stylesheet that gives them.
 ///
@@ -45,18 +45,18 @@ impl Appearance {
     /// own theme, whose controls are made for touch, so a window of many
     /// settings fits.
     const SIZES: &str = "
-button { min-height: 24px; min-width: 20px; padding: 2px 10px; }
-entry { min-height: 26px; padding-left: 8px; padding-right: 8px; }
-spinbutton { min-height: 26px; padding: 0; }
+button { min-height: 20px; min-width: 20px; padding: 1px 8px; }
+entry { min-height: 22px; padding-left: 8px; padding-right: 8px; }
+spinbutton { min-height: 22px; padding: 0; }
 spinbutton > text { padding-left: 8px; padding-right: 8px; }
-spinbutton:not(.vertical) > button { min-height: 20px; min-width: 20px; padding: 0 6px; }
-dropdown > button { padding: 2px 8px; }
+spinbutton:not(.vertical) > button { min-height: 18px; min-width: 18px; padding: 0 4px; }
+dropdown > button { padding: 1px 6px; }
 dropdown > button row { min-height: 0; padding: 0; }
-checkbutton { min-height: 0; padding: 2px 0; }
+checkbutton { min-height: 0; padding: 1px 0; }
 check, radio { min-width: 14px; min-height: 14px; margin: 0 6px 0 0; }
-switch > slider { min-width: 20px; min-height: 20px; margin: 1px; }
-notebook > header > tabs > tab { min-height: 22px; padding: 3px 12px; }
-row { min-height: 22px; padding: 2px 6px; }
+switch > slider { min-width: 18px; min-height: 18px; margin: 1px; }
+notebook > header > tabs > tab { min-height: 20px; padding: 2px 10px; }
+row { min-height: 20px; padding: 1px 6px; }
 ";
 
     /// Colors the windows of `display` as vaht says, from now on, and follows

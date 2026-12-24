@@ -10,14 +10,14 @@ use std::cell::{Cell, RefCell};
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use gtk::{gdk, glib, graphene, gsk, pango};
+use gtk::{cairo, gdk, glib, graphene, gsk, pango};
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 use super::canvas::{Area, DRAG_THRESHOLD, Drag, View};
 use super::state::Face;
 
 /// How tall the picture is, in pixels.
-const HEIGHT_PIXELS: i32 = 260;
+const HEIGHT_PIXELS: i32 = 200;
 
 /// How round the corners of an output are, in pixels.
 const CORNER_RADIUS: f32 = 4.0;
@@ -451,8 +451,24 @@ impl OutputPicture {
     }
 
     /// Returns a line of `text`, `size` pixels high.
+    ///
+    /// The line is not hinted: GTK's GPU renderer can draw a hinted glyph a
+    /// row above the box it keeps of it, which takes the top row off
+    /// flat-topped letters (upstream.md, issue 23).
     fn layout(&self, text: &str, size: f64) -> pango::Layout {
-        let layout = self.create_pango_layout(Some(text));
+        let context = self.create_pango_context();
+        match cairo::FontOptions::new() {
+            Ok(mut options) => {
+                options.set_hint_style(cairo::HintStyle::None);
+                pangocairo::functions::context_set_font_options(&context, Some(&options));
+            }
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the outputs' names are hinted, and may lose their top row"
+            ),
+        }
+        let layout = pango::Layout::new(&context);
+        layout.set_text(text);
         let mut font = self.pango_context().font_description().unwrap_or_default();
         font.set_absolute_size(size * f64::from(pango::SCALE));
         layout.set_font_description(Some(&font));

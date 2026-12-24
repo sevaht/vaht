@@ -52,6 +52,7 @@ would make unnecessary, and what to do then.
 | 19 pixels in trace logs | yes | | | the test `a_picture_uploaded_is_not_written_into_the_log` |
 | 21 X programs soft on scaled outputs | | | | `xrandr --listmonitors` from an X program on a scaled output: a size smaller than the output's mode is the problem |
 | 22 a removed widget keeps the focus | | | | the test `escape_leaves_the_rule_opened_unchanged` without the Rules window's focus branch |
+| 23 hinted glyphs lose their top row | | | | the outputs picture's labels with hinting left on |
 
 Run it before updating Smithay, calloop or cosmic-text, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -735,3 +736,44 @@ focus first, or after: the Rules window gives the list the focus when the
 fields close with it, the Bindings window gives the binding's row (or the
 list's first), the Menus window the menu's row, and `widgets::rebuild` gives a
 rebuilt part's first field, or else the window itself.
+
+## 23. GTK 4: the GPU renderer cuts the top row off hinted glyphs
+
+- **Project:** GTK (GNOME/gtk), 4.24.2.
+- **Status:** not filed
+
+**Symptom.** Text that vaht's Output settings window draws itself (the names
+on the outputs in its picture, at 12 and 15 pixels in DejaVu Sans, the
+window's font in the test session) lost the top row of pixels of every
+flat-topped letter: the top bar of E, H, D and L, and the tops of h, d and l.
+Round letters such as S kept theirs. A plain `GtkLabel` with the same text in
+DejaVu Sans at 15 pixels is cut the same way; the window's own labels, at
+10 points (13.33 pixels), were not seen cut.
+
+**See it.** Take the font options out of `OutputPicture::layout`
+(`crates/vaht-settings/src/outputs/picture.rs`), open the Output settings
+window, and screenshot it: at 1:1, the E of an output's name has no top bar
+row, which `GSK_RENDERER=cairo` draws (full brightness, 255 on 10). Or put a
+`GtkLabel` with the markup `<span font_desc="DejaVu Sans 15px">HEADLESS</span>`
+in the window: the same row is missing under the GL renderer and drawn under
+Cairo. Vulkan failed to start in the headless test session and was not tried.
+`gtk-font-rendering=manual` with `gtk-xft-hintstyle=hintnone` in
+`settings.ini` also draws it whole. Fontconfig here has slight hinting on
+(`fc-match -v Sans`: `hintstyle: 1`). Seen 2026-12-23; the sizing below is
+unchanged on GTK's main branch that day.
+
+**Cause.** `gsk_gpu_cached_glyph_lookup` (`gsk/gpu/gskgpucachedglyph.c`, read
+at the 4.24.2 tag on GitHub's mirror) sizes the glyph's image from
+`pango_font_get_glyph_extents` of the font reloaded with the default hint
+style, then draws the glyph with `pango_cairo_show_glyph_string`. With slight
+hinting, cairo moves a flat top up to the pixel grid, above the extents Pango
+gave, and the row there falls outside the image. A round top already reaches
+past the cap height, so its extents have room. **Unverified:** that Pango's
+extents are the unhinted outline's; the rows lost fit it.
+
+**Fix, if filed.** GTK sizes a glyph's image by the hinted outline it draws,
+or pads it by a row on each side.
+
+**What vaht does.** `OutputPicture::layout` gives the picture's text a Pango
+context with hinting off, so the outline drawn and its extents agree. GTK's own
+widgets are left as they are.

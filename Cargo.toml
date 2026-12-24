@@ -36,6 +36,9 @@ cosmic-text = "0.19"
 # API they use is the color-scheme setting, which replaced the dark-theme preference;
 # the package depends on GTK 4.20 or later to match.
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
+# Pango's text drawn by cairo, which GTK already links: to set how text in the
+# outputs picture is hinted, since GTK's own setting covers every window.
+pangocairo = "0.22"
 # `StreamExt`, to read D-Bus signal streams; zbus already depends on it.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 # A queue of changes for a future serving on D-Bus; futures-util depends on it.
