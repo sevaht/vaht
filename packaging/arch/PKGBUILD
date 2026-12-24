@@ -67,7 +67,9 @@ check() {
 package_vaht() {
   pkgdesc='A stacking Wayland compositor that works the way Fluxbox does'
   depends=(
+    'cairo'     # with pango: the text of the taskbar, menus and titlebars
     'gcc-libs'
+    'glib2'
     'glibc'
     'gtk4>=1:4.20'  # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
     'libdisplay-info>=0.4'  # its 0.4 API, which vaht reads HDR metadata through
@@ -76,6 +78,7 @@ package_vaht() {
     'libinput'
     'libxkbcommon'
     'mesa'      # GBM and EGL; NVIDIA's driver provides its own through egl-gbm
+    'pango'
     'pixman'
     'polkit-gnome'  # the polkit agent vaht's session starts: it asks for passwords programs need
     'seatd'     # libseat; logind is used when it runs, seatd otherwise

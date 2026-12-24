@@ -31,7 +31,6 @@ clap_complete = "4"
 # The man page, generated from the command line's definition.
 clap_mangen = "0.3"
 # Text shaping and layout for titles, menus and the taskbar.
-cosmic-text = "0.19"
 # vaht's own windows' toolkit, the system's GTK 4 (`gtk` in code). v4_20: the newest
 # API they use is the color-scheme setting, which replaced the dark-theme preference;
 # the package depends on GTK 4.20 or later to match.
@@ -52,8 +51,6 @@ jiff = "1"
 # metadata and colorimetry from the EDID's CTA blocks through it, which the
 # 0.4 API of the library the system has offers.
 libdisplay-info = { version = "0.4.0", features = ["v0_4"] }
-# What cosmic-text logs through; the upstream probes read it.
-log = "0.4"
 # Signals, inotify, poll, sockets and descriptors, as safe wrappers.
 nix = { version = "0.32", features = ["fs", "inotify", "poll", "process", "signal", "socket", "time"] }
 # What vaht's own process uses (memory, descriptors), for the resource ledger.

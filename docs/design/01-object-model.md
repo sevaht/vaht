@@ -42,7 +42,7 @@ standards.
 
 | Crate | Kind | Contents | Depends on |
 |---|---|---|---|
-| `vaht-ui` | library | Panel toolkit: widgets, layout, `Canvas` (tiny-skia), `Typesetter` (cosmic-text), `Style` model. **Knows nothing about Wayland or windows** (M14) | tiny-skia, cosmic-text, image, resvg |
+| `vaht-ui` | library | Panel toolkit: widgets, layout, `Canvas` (tiny-skia), `Typesetter` (Pango), `Style` model. **Knows nothing about Wayland or windows** (M14) | tiny-skia, pangocairo, image, resvg |
 | `vaht-ipc` | library | IPC message types (serde) plus a JSON Schema export (schemars), and a small blocking client | serde, serde_json |
 | `vaht-compositor` | library | The compositor | smithay, vaht-ui, vaht-ipc, zbus, toml, toml_edit |
 | `vaht-dialog` | library | What the text dialogs do (run, command, set title): their line, completion, history and how they act through IPC; the window is the `vaht-dialog` name of `vaht-settings`'s `vaht-gui` program, in GTK | vaht-ipc |
@@ -286,7 +286,7 @@ one place that performs modesets.
 | `PanelContent` | trait | Implemented by Frame strips, Taskbar, Menu, Tooltip and SnapPicker: `fn build(&self) -> Widget`, plus an associated `Hit` type that `HitId` maps back to |
 | `Panel<C: PanelContent>` | entity | Owns its content, size, laid-out tree, `Canvas`, hover and pressed `HitId`, and a dirty flag. `layout`, `paint_if_dirty`, `hit_at(point) → Option<C::Hit>`, `tooltip_at`, `pointer_motion`, `press`, `release` |
 | `Canvas` | entity | A tiny-skia pixmap. Paints textures, text, glyphs and icons for a laid-out tree |
-| `Typesetter` | entity | The one cosmic-text `FontSystem` plus glyph cache. Measures and shapes text; creating one takes 55 ms, so it is shared |
+| `Typesetter` | entity | The one Pango context, over fontconfig's fonts. Measures and shapes text, and draws it with Cairo; loading the fonts takes tens of milliseconds, so it is shared |
 | `Style` | value | `style(StyleElement, WidgetState) → &Style`, with the cascade resolved at load |
 | `Style` | value | `texture: Texture`, `text: TextStyle`, `border: Border`, `padding: Insets` |
 | `Texture` | enum | `Solid(Color)`, `Gradient { direction, from, to, bevel, interlaced }`, `Image { path, fit }`, `ParentRelative` |

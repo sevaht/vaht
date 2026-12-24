@@ -44,7 +44,6 @@ would make unnecessary, and what to do then.
 | 7 mode blob | yes | | yes (needs the mode set) | |
 | 8 nested EGL errors | | yes | | |
 | 9 `MultiRenderer` API | yes | | | an API gap cannot be reproduced |
-| 10 cosmic-text log | yes | yes | | |
 | 11 overlay planes | | | | enable them on NVIDIA and look |
 | 12 Steam, MangoHud | | | | launch a game |
 | 17 mako replace crash | | | | read `dbus/xdg.c` on main; send an update with `notify-send -r` and the tag hint |
@@ -54,16 +53,16 @@ would make unnecessary, and what to do then.
 | 22 keys lost when the focus is taken away | | | | the test `reset_leaves_the_focus_on_its_setting_where_space_adds_a_name` without its wait for the frame |
 | 23 hinted glyphs lose their top row | | | | the outputs picture's labels with hinting left on |
 
-Run it before updating Smithay, calloop or cosmic-text, and now and then.
+Run it before updating Smithay or calloop, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
 manifest, and a probe if one can be written; when a problem is fixed, take the
 workaround out and note the version.
 
 Last run on 2026-12-23, on Smithay `907cdaa` (`--probe` on this machine,
 source checks also on main): every problem it can see was still there (issues
-1, 2, 6, 8, 10 and 13 reproduced; 3, 7, 9, 15 and 19 as source; 4 in the
+1, 2, 6, 8 and 13 reproduced; 3, 7, 9, 15 and 19 as source; 4 in the
 kernel log of Dec 22 and 23; `--drm` has not been run yet). Smithay's main was
-`907cdaa` itself, calloop's newest release 0.14.5, cosmic-text's 0.19.0,
+`907cdaa` itself, calloop's newest release 0.14.5,
 mako's 1.11.0 with the bug still on its main branch, Xwayland's 26.1.0, and
 GTK's 4.24.2, with 4.25 unreleased and nothing for 22 or 23 in its news.
 
@@ -433,20 +432,6 @@ to read it with its own GL calls) cannot tell which it is. vaht only uses
 correct today. With render and display on different GPUs it would address the
 wrong one. A `with_context`-style accessor for the target-side renderer, or
 documenting that `AsMut` is the render side, would settle it.
-
----
-
-## 10. cosmic-text: debug-log line on every layout when no default sans font matches
-
-- **Project:** cosmic-text (`font::fallback`)
-- **Status:** not filed; minor
-
-`DEBUG cosmic_text::font::fallback: No default font match for SansSerif at
-weight 400` is logged once per shaped line (about 25 lines each time a menu
-opens) in vaht's headless test logs. Why no default sans font matches there was
-not investigated (the tests run with a private data directory). It drowns
-everything else at `debug`. Logging it once per font, or at `trace`, would be
-enough.
 
 ---
 

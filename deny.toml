@@ -11,16 +11,14 @@ unused-allowed-license = "allow"   # the list is policy, not an inventory
 [advisories]
 yanked = "deny"
 # cargo-deny reports an unmaintained crate only when a workspace crate depends
-# on it directly (its default), and none of ours does. These are unmaintained
-# crates vaht reaches through other crates, as of 2026-12-02, none with a
-# known vulnerability:
+# on it directly (its default), and none of ours does. This is an unmaintained
+# crate vaht reaches through another, as of 2026-12-24, with no known
+# vulnerability:
 #   paste (RUSTSEC-2024-0436): build-time macro, via pixman, Smithay's
 #     software renderer.
-#   ttf-parser (RUSTSEC-2026-0192): via cosmic-text's fontdb 0.23; fontdb 0.24
-#     no longer uses it. vaht only parses installed fonts.
-# To hear of new ones, add `unmaintained = "all"` here and ignore these two by
-# id until the crates that bring them are updated (recheck when Smithay or
-# cosmic-text is bumped).
+# To hear of new ones, add `unmaintained = "all"` here and ignore this one by
+# id until the crate that brings it is updated (recheck when Smithay is
+# bumped).
 
 [bans]
 wildcards = "deny"           # no `version = "*"` dependencies

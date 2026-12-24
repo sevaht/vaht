@@ -75,7 +75,7 @@ gateway). They are mechanical work, not design work.
 | Nested development session | `backend::winit` (and `x11`) | Run vaht in a window under fluxland, so iteration never needs a VT switch |
 | Renderer | `renderer::{gles, glow, pixman, multigpu}`, `vulkan` allocator only | GLES via `multigpu` (hybrid laptops); pixman as a fallback |
 | VRR | `DrmCompositor::{vrr_supported, use_vrr}` (verified, §6) | Output-level policy (see 00 §12) |
-| vaht's own 2D drawing | Not provided | **Decide in 01.** Candidates: `tiny-skia` (pure Rust, small) plus `cosmic-text` (shaping, fallback, halo and shadow done ourselves); or `pangocairo` bindings (parity with today's fonts and Pango markup, heavier C dependency) |
+| vaht's own 2D drawing | Not provided | **Built**: `tiny-skia` for shapes, gradients and images, and Pango with Cairo for text (halo and shadow done by vaht), see §6 |
 | Images and icons | Not provided | `image` (PNG, XPM via a small parser if Fluxbox pixmaps need it), `resvg` for SVG icons |
 | D-Bus (tray, dbusmenu, activation environment) | Not provided | `zbus`, run on its own thread or executor and bridged to calloop through a channel |
 
@@ -127,9 +127,12 @@ gateway). They are mechanical work, not design work.
    | Halo | `layout_path` + stroke | glyph outlines from swash + stroke (about 30 lines) |
    | Memory and leak analysis | GLib reference counting across FFI | Plain Rust ownership |
 
-   **Recommendation:** `tiny-skia` + `cosmic-text`. It is pure Rust, the same
-   stack COSMIC uses, and tiny-skia also covers gradients, bevels and rounded
-   corners. That means one drawing library for every panel.
+   **Decision:** `tiny-skia` draws every panel (gradients, bevels and rounded
+   corners), and Pango with Cairo draws the text in it. vaht's own windows are
+   GTK, so GLib, Pango and fontconfig are on every machine that runs vaht, and
+   Pango lays text out and hints it as the user's other programs do. Compared
+   at 1× on 2026-12-24, Pango's slight hinting drew sharper strokes than
+   cosmic-text, which does not hint.
 2. **VRR: supported.** `DrmCompositor::vrr_supported(connector)` reports
    `NotSupported`, `RequiresModeset` or `Supported`, and `use_vrr(bool)`
    applies from the next frame. The flag `FrameFlags::SKIP_CURSOR_ONLY_UPDATES`
@@ -576,7 +579,7 @@ it asks GitHub's API, so `./checks` does not run it.
 
 `tools/upstream-watch` is its counterpart for problems rather than missing
 features: `upstream.md` lists what vaht works around in Smithay, calloop,
-cosmic-text and the drivers, and the tool finds out which are still there. It
+GTK and the drivers, and the tool finds out which are still there. It
 reads the dependencies' source for the code that causes each (offline, or on
 each project's main branch with `--main`); with `--probe` it runs the tests in
 `crates/vaht/tests/upstream`, which reproduce each problem and say whether it

@@ -29,14 +29,13 @@
 )]
 
 use std::fmt::Debug;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use tracing::field::{Field, Visit};
 use tracing_subscriber::Registry;
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
 
 mod calloop_disable;
-mod cosmic_text_log;
 mod nested_egl;
 mod readback;
 mod xdg_toplevel;
@@ -108,55 +107,4 @@ fn capturing<T>(run: impl FnOnce() -> T) -> (T, Vec<String>) {
     let result = tracing::subscriber::with_default(subscriber, run);
     let lines = seen.0.lock().expect("not poisoned").clone();
     (result, lines)
-}
-
-/// What the `log` crate was asked to record since [`start_log_capture`].
-static LOG_LINES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
-
-/// Takes `log`'s records into [`LOG_LINES`] from now on, at every level.
-struct LogCapture;
-
-impl log::Log for LogCapture {
-    fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
-        true
-    }
-
-    fn log(&self, record: &log::Record<'_>) {
-        if let Some(lines) = LOG_LINES.get() {
-            lines.lock().expect("not poisoned").push(format!(
-                "{} {}: {}",
-                record.level(),
-                record.target(),
-                record.args()
-            ));
-        }
-    }
-
-    fn flush(&self) {}
-}
-
-/// Starts taking `log` records (what cosmic-text logs through), and forgets
-/// those taken before.
-fn start_log_capture() {
-    LOG_LINES.get_or_init(|| {
-        log::set_logger(&LogCapture).expect("no other logger in this process");
-        log::set_max_level(log::LevelFilter::Trace);
-        Mutex::new(Vec::new())
-    });
-    LOG_LINES
-        .get()
-        .expect("just set")
-        .lock()
-        .expect("not poisoned")
-        .clear();
-}
-
-/// Returns the `log` records taken since [`start_log_capture`].
-fn log_lines() -> Vec<String> {
-    LOG_LINES
-        .get()
-        .expect("started")
-        .lock()
-        .expect("not poisoned")
-        .clone()
 }

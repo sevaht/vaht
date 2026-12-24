@@ -1,18 +1,17 @@
 //! Shaping, measuring and drawing text, with Fluxbox's halo and shadow.
 //!
-//! A [`Typesetter`] owns cosmic-text's font database and glyph cache. Loading
-//! the system's fonts takes tens of milliseconds, so there is one typesetter,
-//! lent to whatever is being drawn. Text is drawn into a layer the size of its
-//! area, which clips it there, and the layer is then composited.
+//! A [`Typesetter`] lays text out with Pango and draws it with cairo, as GTK
+//! programs do, so it takes the fonts, hinting and antialiasing fontconfig
+//! says. Loading the system's fonts takes tens of milliseconds, so there is
+//! one typesetter, lent to whatever is being drawn. Text is drawn into a
+//! layer the size of its area, which clips it there, and the layer is then
+//! composited.
 
-use std::collections::HashMap;
 use std::fmt;
 
-use cosmic_text::{
-    Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style as SlantStyle, SwashCache, Weight,
-    Wrap,
-};
-use tiny_skia::{Pixmap, PixmapPaint, PremultipliedColorU8, Transform};
+use pangocairo::pango::prelude::FontMapExt as _;
+use pangocairo::{cairo, pango};
+use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::color::Color;
 use crate::geometry::Rect;
@@ -119,10 +118,8 @@ pub struct TextStyle {
 
 /// Shapes, measures and draws text; there is one, lent where text is drawn.
 pub struct Typesetter {
-    /// Every font on the system, and shaping state.
-    font_system: FontSystem,
-    /// Rasterized glyphs and their outlines.
-    cache: SwashCache,
+    /// Pango's view of the system's fonts and how they are drawn.
+    context: pango::Context,
     /// The screen resolution that turns points into pixels.
     dots_per_inch: u16,
     /// How many pixels of what is painted make a logical one.
@@ -130,8 +127,6 @@ pub struct Typesetter {
     /// It is the scale of the screen the panels are shown on. Layout and
     /// measuring stay in logical pixels, so only what is drawn is larger.
     scale: f64,
-    /// Family names as asked for, and as the font database knows them.
-    installed_families: HashMap<String, String>,
 }
 
 impl Font {
@@ -174,15 +169,22 @@ impl Typesetter {
         (1.0, 1.0),
     ];
 
-    /// Loads the system's fonts, for a screen of `dots_per_inch`.
+    /// Readies the system's fonts, for a screen of `dots_per_inch`.
     #[must_use]
     pub fn new(dots_per_inch: u16) -> Self {
+        let context = pangocairo::FontMap::new().create_context();
+        // Glyphs are placed on whole pixels and measured as drawn, as GTK
+        // draws them on a screen, so a width measured is the width drawn.
+        // cairo fails to make options only when out of memory, and then the
+        // text is measured unhinted.
+        if let Ok(mut options) = cairo::FontOptions::new() {
+            options.set_hint_metrics(cairo::HintMetrics::On);
+            pangocairo::functions::context_set_font_options(&context, Some(&options));
+        }
         Self {
-            font_system: FontSystem::new(),
-            cache: SwashCache::new(),
+            context,
             dots_per_inch,
             scale: 1.0,
-            installed_families: HashMap::new(),
         }
     }
 
@@ -213,19 +215,8 @@ impl Typesetter {
 
     /// Returns how wide `text` is in `font`, in whole pixels, rounded up.
     pub fn text_width(&mut self, text: &str, font: &Font) -> u32 {
-        let pixel_size = self.pixel_size(font);
-        let buffer = self.lay_out(text, font, pixel_size, 1.0);
-        let width = buffer
-            .layout_runs()
-            .map(|run| run.line_w)
-            .fold(0.0, f32::max);
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a line's width is positive and far below u32::MAX"
-        )]
-        let pixels = width.ceil() as u32;
-        pixels
+        let layout = self.lay_out(text, font, 1.0);
+        u32::try_from(whole_pixels_up(layout.size().0)).unwrap_or(0)
     }
 
     /// Returns the height of a line of `font`, in whole pixels, rounded up.
@@ -244,33 +235,11 @@ impl Typesetter {
     ///
     /// Each is rounded up as `FreeType` rounds a font's metrics, so the height
     /// of a line of it leaves nothing out, the way a toolbar or titlebar is
-    /// sized to hold text. A font that cannot be found is as tall as
-    /// [`Typesetter::line_height`] says.
+    /// sized to hold text.
     #[must_use]
     pub fn font_height(&mut self, font: &Font) -> u32 {
-        let pixel_size = self.pixel_size(font);
-        let buffer = self.lay_out("Mg", font, pixel_size, 1.0);
-        let used = buffer
-            .layout_runs()
-            .flat_map(|run| {
-                run.glyphs
-                    .iter()
-                    .map(|glyph| (glyph.font_id, glyph.font_weight))
-            })
-            .next();
-        let metrics = used
-            .and_then(|(id, weight)| self.font_system.get_font(id, weight))
-            .map(|face| face.as_swash().metrics(&[]).scale(pixel_size));
-        let Some(metrics) = metrics else {
-            return self.line_height(font);
-        };
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a font's ascent and descent are small and positive"
-        )]
-        let height = (metrics.ascent.ceil() + metrics.descent.ceil()) as u32;
-        height
+        let (ascent, descent) = self.ascent_and_descent(font, 1.0);
+        u32::try_from(ascent + descent).unwrap_or(0)
     }
 
     /// Draws `text` in `style` into `area` of `target`, vertically centered
@@ -326,54 +295,71 @@ impl Typesetter {
             reason = "the slack is a few pixels"
         )]
         let slack = (f64::from(Self::VERTICAL_SLACK) * f64::from(scale)).ceil() as u32;
-        let Some(mut layer) = Pixmap::new(area.width + extra, area.height + extra + 2 * slack)
+        let (Ok(width), Ok(height)) = (
+            i32::try_from(area.width + extra),
+            i32::try_from(area.height + extra + 2 * slack),
+        ) else {
+            return;
+        };
+        let Ok(mut surface) = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)
         else {
             return;
         };
+        let layout = self.lay_out(text, &style.font, scale);
         #[expect(
             clippy::cast_precision_loss,
-            reason = "panel heights are far below 2^24"
+            reason = "a line's width in Pango units is far below 2^24"
         )]
-        let line_height = area.height as f32;
-        let margin_pixels = f32::from(margin);
-        let mut buffer = self.lay_out(text, &style.font, line_height, scale);
-        let Some(line_width) = buffer.layout_runs().next().map(|line| line.line_w) else {
+        let line_width = layout.size().0 as f32 / pango::SCALE as f32;
+        let across = style.justify.offset(line_width, area.width);
+        // Fluxbox's placement: the font's height centered in the area, the
+        // baseline its ascent below the top of that, on a whole pixel. Where
+        // half a pixel is left over the text goes below it, as digits and
+        // capitals, which have no descent, then sit in the middle.
+        let (ascent, descent) = self.ascent_and_descent(&style.font, scale);
+        let area_height = i32::try_from(area.height).unwrap_or(0);
+        let baseline = (area_height - ascent - descent + 1).div_euclid(2) + ascent;
+        let top = f64::from(baseline) - f64::from(layout.baseline()) / f64::from(pango::SCALE);
+        let origin = (
+            f64::from(across) + f64::from(margin),
+            f64::from(margin) + f64::from(slack) + top,
+        );
+        {
+            let Ok(cairo) = cairo::Context::new(&surface) else {
+                return;
+            };
+            let at = |shift_x: f32, shift_y: f32| {
+                (
+                    origin.0 + f64::from((shift_x * scale).round()),
+                    origin.1 + f64::from((shift_y * scale).round()),
+                )
+            };
+            match style.effect {
+                TextEffect::None => {}
+                // The letters' own coverage, drawn one pixel away in each of
+                // the eight directions: an outline exactly aligned with the
+                // letters.
+                TextEffect::Halo(color) => {
+                    for (shift_x, shift_y) in Self::HALO_DIRECTIONS {
+                        show(&cairo, &layout, at(shift_x, shift_y), color);
+                    }
+                }
+                TextEffect::Shadow {
+                    color,
+                    offset_x,
+                    offset_y,
+                } => show(
+                    &cairo,
+                    &layout,
+                    at(f32::from(offset_x), f32::from(offset_y)),
+                    color,
+                ),
+            }
+            show(&cairo, &layout, origin, style.color);
+        }
+        let Some(layer) = to_pixmap(&mut surface) else {
             return;
         };
-        let across = style.justify.offset(line_width, area.width);
-        // cosmic-text cuts a glyph's vertical position down to a whole pixel,
-        // which puts the text up to a pixel above the middle of its area
-        // (the baseline of a 20 pixel taskbar's text is at 13.7, and drawn at
-        // 13). Half a pixel more makes it the nearest pixel instead.
-        #[expect(clippy::cast_precision_loss, reason = "the slack is a pixel or so")]
-        let origin = (across + margin_pixels, margin_pixels + slack as f32 + 0.5);
-        let at = |shift_x: f32, shift_y: f32| (origin.0 + shift_x, origin.1 + shift_y);
-        match style.effect {
-            TextEffect::None => {}
-            // The letters' own coverage, drawn one pixel away in each of the
-            // eight directions: an outline exactly aligned with the letters.
-            TextEffect::Halo(color) => {
-                for (shift_x, shift_y) in Self::HALO_DIRECTIONS {
-                    self.fill_glyphs(
-                        &mut layer,
-                        &mut buffer,
-                        at(shift_x * scale, shift_y * scale),
-                        color,
-                    );
-                }
-            }
-            TextEffect::Shadow {
-                color,
-                offset_x,
-                offset_y,
-            } => self.fill_glyphs(
-                &mut layer,
-                &mut buffer,
-                at(f32::from(offset_x) * scale, f32::from(offset_y) * scale),
-                color,
-            ),
-        }
-        self.fill_glyphs(&mut layer, &mut buffer, origin, style.color);
         let margin_offset = i32::from(margin);
         target.draw_pixmap(
             area.x - margin_offset,
@@ -385,90 +371,98 @@ impl Typesetter {
         );
     }
 
-    /// Returns the name the font database knows the family `requested` by,
-    /// matched in any letter case as fontconfig matches it.
-    ///
-    /// Fluxbox styles write `dejavu sans` for `DejaVu Sans`. An unknown family
-    /// is returned as asked, and falls back as cosmic-text decides.
-    fn installed_family(&mut self, requested: &str) -> String {
-        if let Some(installed) = self.installed_families.get(requested) {
-            return installed.clone();
-        }
-        let installed = self
-            .font_system
-            .db()
-            .faces()
-            .flat_map(|face| face.families.iter())
-            .find(|(name, _)| name.eq_ignore_ascii_case(requested))
-            .map_or_else(|| requested.to_owned(), |(name, _)| name.clone());
-        self.installed_families
-            .insert(requested.to_owned(), installed.clone());
-        installed
-    }
-
     /// Returns `font`'s size in pixels at this resolution.
     fn pixel_size(&self, font: &Font) -> f32 {
         f32::from(font.size_points) * f32::from(self.dots_per_inch) / Self::POINTS_PER_INCH
     }
 
-    /// Shapes `text` as one unwrapped line `line_height` tall, in `font`
-    /// `scale` times as large as its size says.
-    fn lay_out(&mut self, text: &str, font: &Font, line_height: f32, scale: f32) -> Buffer {
-        let metrics = Metrics::new(self.pixel_size(font) * scale, line_height);
-        let mut buffer = Buffer::new(&mut self.font_system, metrics);
-        buffer.set_wrap(Wrap::None);
-        let weight = match font.weight {
-            FontWeight::Normal => Weight::NORMAL,
-            FontWeight::Bold => Weight::BOLD,
-        };
-        let slant = if font.is_italic {
-            SlantStyle::Italic
+    /// Returns Pango's description of `font`, `scale` times as large as its
+    /// size says.
+    ///
+    /// fontconfig matches the family in any letter case: Fluxbox styles
+    /// write `dejavu sans` for `DejaVu Sans`.
+    fn description(&self, font: &Font, scale: f32) -> pango::FontDescription {
+        let mut description = pango::FontDescription::new();
+        description.set_family(&font.family);
+        description.set_weight(match font.weight {
+            FontWeight::Normal => pango::Weight::Normal,
+            FontWeight::Bold => pango::Weight::Bold,
+        });
+        description.set_style(if font.is_italic {
+            pango::Style::Italic
         } else {
-            SlantStyle::Normal
-        };
-        let family = self.installed_family(&font.family);
-        let attributes = Attrs::new()
-            .family(Family::Name(&family))
-            .weight(weight)
-            .style(slant);
-        buffer.set_text(text, &attributes, Shaping::Advanced, None);
-        buffer.shape_until_scroll(&mut self.font_system, false);
-        buffer
+            pango::Style::Normal
+        });
+        description
+            .set_absolute_size(f64::from(self.pixel_size(font) * scale) * f64::from(pango::SCALE));
+        description
     }
 
-    /// Fills the glyphs' rasterized coverage in `color`, moved by `offset`.
-    fn fill_glyphs(
-        &mut self,
-        layer: &mut Pixmap,
-        buffer: &mut Buffer,
-        offset: (f32, f32),
-        color: Color,
-    ) {
-        let (width, height) = (layer.width(), layer.height());
-        let pixels = layer.pixels_mut();
-        let text_color = cosmic_text::Color::rgba(color.red, color.green, color.blue, color.alpha);
-        #[expect(clippy::cast_possible_truncation, reason = "offsets are a few pixels")]
-        let (shift_x, shift_y) = (offset.0.round() as i32, offset.1.round() as i32);
-        buffer.draw(
-            &mut self.font_system,
-            &mut self.cache,
-            text_color,
-            |x, y, width_pixels, height_pixels, coverage| {
-                for row in y + shift_y..y + shift_y + to_i32(height_pixels) {
-                    for column in x + shift_x..x + shift_x + to_i32(width_pixels) {
-                        if let (Ok(column), Ok(row)) = (u32::try_from(column), u32::try_from(row))
-                            && column < width
-                            && row < height
-                        {
-                            let index = usize::try_from(row * width + column)
-                                .expect("a pixel index fits in usize");
-                            pixels[index] = blend_over(pixels[index], coverage);
-                        }
-                    }
-                }
-            },
-        );
+    /// Returns `font`'s ascent and descent, `scale` times as large as its
+    /// size says, each rounded up to a whole pixel.
+    fn ascent_and_descent(&self, font: &Font, scale: f32) -> (i32, i32) {
+        let metrics = self
+            .context
+            .metrics(Some(&self.description(font, scale)), None);
+        (
+            whole_pixels_up(metrics.ascent()),
+            whole_pixels_up(metrics.descent()),
+        )
     }
+
+    /// Shapes `text` as one unwrapped line in `font`, `scale` times as large
+    /// as its size says.
+    fn lay_out(&self, text: &str, font: &Font, scale: f32) -> pango::Layout {
+        let layout = pango::Layout::new(&self.context);
+        layout.set_single_paragraph_mode(true);
+        layout.set_font_description(Some(&self.description(font, scale)));
+        layout.set_text(text);
+        layout
+    }
+}
+
+/// Returns `units`, a length in Pango's units, in whole pixels rounded up.
+const fn whole_pixels_up(units: i32) -> i32 {
+    (units + pango::SCALE - 1).div_euclid(pango::SCALE)
+}
+
+/// Draws `layout` with its top left at `at`, in `color`.
+fn show(cairo: &cairo::Context, layout: &pango::Layout, at: (f64, f64), color: Color) {
+    cairo.set_source_rgba(
+        f64::from(color.red) / 255.0,
+        f64::from(color.green) / 255.0,
+        f64::from(color.blue) / 255.0,
+        f64::from(color.alpha) / 255.0,
+    );
+    cairo.move_to(at.0, at.1);
+    pangocairo::functions::show_layout(cairo, layout);
+}
+
+/// Returns what was drawn on `surface` as a pixmap.
+///
+/// Both hold premultiplied colors; cairo's pixels are 32-bit words with blue
+/// in their lowest byte, and tiny-skia's are red, green, blue and alpha
+/// bytes.
+fn to_pixmap(surface: &mut cairo::ImageSurface) -> Option<Pixmap> {
+    surface.flush();
+    let width = u32::try_from(surface.width()).ok()?;
+    let height = u32::try_from(surface.height()).ok()?;
+    let stride = usize::try_from(surface.stride()).ok()?;
+    let mut pixmap = Pixmap::new(width, height)?;
+    let data = surface.data().ok()?;
+    let row_bytes = usize::try_from(width).ok()? * 4;
+    for (row, source) in pixmap
+        .data_mut()
+        .chunks_exact_mut(row_bytes)
+        .zip(data.chunks(stride))
+    {
+        let words = source.as_chunks::<4>().0;
+        for (pixel, word) in row.as_chunks_mut::<4>().0.iter_mut().zip(words) {
+            let [blue, green, red, alpha] = u32::from_ne_bytes(*word).to_le_bytes();
+            *pixel = [red, green, blue, alpha];
+        }
+    }
+    Some(pixmap)
 }
 
 /// A line of text to draw, and where.
@@ -493,36 +487,10 @@ impl fmt::Debug for Typesetter {
     }
 }
 
-/// Converts a glyph's pixel extent to a signed coordinate.
-fn to_i32(extent: u32) -> i32 {
-    i32::try_from(extent).expect("glyph extents are a few dozen pixels")
-}
-
-/// Composites `source` (straight alpha, as cosmic-text gives coverage) over
-/// a premultiplied `destination` pixel.
-fn blend_over(
-    destination: PremultipliedColorU8,
-    source: cosmic_text::Color,
-) -> PremultipliedColorU8 {
-    let alpha = u16::from(source.a());
-    let keep = 255 - alpha;
-    let channel = |source: u8, destination: u8| {
-        let premultiplied = u16::from(source) * alpha / 255;
-        u8::try_from(premultiplied + u16::from(destination) * keep / 255)
-            .expect("a source-over blend stays within a byte")
-    };
-    PremultipliedColorU8::from_rgba(
-        channel(source.r(), destination.red()),
-        channel(source.g(), destination.green()),
-        channel(source.b(), destination.blue()),
-        u8::try_from(alpha + u16::from(destination.alpha()) * keep / 255)
-            .expect("a source-over alpha stays within a byte"),
-    )
-    .expect("source-over of premultiplied colors stays premultiplied")
-}
-
 #[cfg(test)]
 mod tests {
+    use tiny_skia::PremultipliedColorU8;
+
     use super::*;
 
     #[test]
@@ -622,39 +590,27 @@ mod tests {
     }
 
     #[test]
-    fn blending_over_transparent_gives_the_premultiplied_source() {
-        let transparent = PremultipliedColorU8::from_rgba(0, 0, 0, 0).expect("valid");
-        let blended = blend_over(transparent, cosmic_text::Color::rgba(255, 255, 255, 128));
-        assert_eq!((blended.red(), blended.alpha()), (128, 128));
-    }
-
-    #[test]
     fn a_family_is_found_in_any_letter_case() {
+        // Fluxbox styles write `dejavu sans` for `DejaVu Sans`; a family not
+        // found would fall back to another, of other widths.
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
-        let Some(installed) = typesetter
-            .font_system
-            .db()
-            .faces()
-            .find_map(|face| face.families.first())
-            .map(|(name, _)| name.clone())
-        else {
-            return;
+        let font = |family: &str| Font {
+            family: family.to_owned(),
+            size_points: 12,
+            weight: FontWeight::Normal,
+            is_italic: false,
         };
-        assert_eq!(
-            typesetter.installed_family(&installed.to_lowercase()),
-            installed
-        );
-        assert_eq!(
-            typesetter.installed_family("no such family"),
-            "no such family"
-        );
+        let text = "Workspace 1 iiiiWWWW";
+        let mono = typesetter.text_width(text, &font("DejaVu Sans Mono"));
+        let proportional = typesetter.text_width(text, &font("DejaVu Sans"));
+        assert_ne!(mono, proportional, "the two families differ");
+        assert_eq!(typesetter.text_width(text, &font("dejavu sans mono")), mono);
     }
 
     #[test]
     fn digits_sit_in_the_middle_of_a_taskbar_row() {
         // A clock: 8 point bold digits in a 20 pixel row, as the default
-        // taskbar has them. The font's baseline is at 13.7, which cosmic-text
-        // alone draws at 13, a pixel above the middle.
+        // taskbar has them.
         let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
         let style = TextStyle {
             font: Font {

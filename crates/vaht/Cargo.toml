@@ -34,8 +34,6 @@ xdg.workspace = true
 [dev-dependencies]
 # The upstream probes (tests/upstream) reproduce problems in these.
 calloop.workspace = true
-cosmic-text.workspace = true
-log.workspace = true
 rstest.workspace = true
 serde_json.workspace = true
 smithay.workspace = true

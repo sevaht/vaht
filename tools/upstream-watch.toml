@@ -138,19 +138,6 @@ if_fixed = "use the accessor smithay provides, and drop the assumption"
   present = 'AsMut<<R::Device as ApiDevice>::Renderer>\s*for MultiRenderer<\x27_, \x27_, R, T>\s*\{\s*fn as_mut\(&mut self\) -> &mut <R::Device as ApiDevice>::Renderer \{\s*self\.render\.renderer_mut\(\)'
 
 [[issue]]
-id = 10
-title = "cosmic-text: debug line on every layout when no default sans font matches"
-workaround = "none"
-if_fixed = "nothing"
-
-  [[issue.check]]
-  crate = "cosmic-text"
-  version = "0.19"
-  repo = "pop-os/cosmic-text"
-  file = "src/font/fallback/mod.rs"
-  present = 'No default font match for \{:\?\} at weight \{\}'
-
-[[issue]]
 id = 11
 title = "NVIDIA proprietary driver: overlay planes show windows wrongly"
 workaround = "GpuQuirks::allows_overlay_planes is false for NVIDIA"
@@ -248,5 +235,5 @@ manual = "drop the wait for the frame after Reset in reset_leaves_the_focus_on_i
 id = 23
 title = "GTK: the GPU renderer cuts the top row off hinted glyphs"
 workaround = "OutputPicture::layout in vaht-settings/src/outputs/picture.rs turns hinting off for the picture's text"
-if_fixed = "drop the font options from OutputPicture::layout, and pangocairo with them if nothing else uses it"
+if_fixed = "drop the font options from OutputPicture::layout"
 manual = "take the font options out of OutputPicture::layout, open the Output settings window, screenshot it, and look at an output's name at 1:1: an E with its top bar means it is fixed"
