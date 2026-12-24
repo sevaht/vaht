@@ -149,7 +149,7 @@ R-M15: an enum of the two). It wraps `smithay::desktop::Window`, which already
 unifies the two surface kinds, and adds what fluxland's `wm_view_impl` had:
 `request_size`, `set_activated`, `set_tiled_edges`, `close`, `size_hints`,
 `title`, `app_id`, `pid`, `parent`, `x11_property`. Nothing outside
-`window/toplevel.rs` matches on Xdg versus X11 (fluxland's "never touch
+`toplevels/toplevel.rs` matches on Xdg versus X11 (fluxland's "never touch
 `xdg_toplevel` outside the backends" rule, enforced by module privacy).
 
 ### 4.2 `Placement` replaces fluxland's flag pile
@@ -313,8 +313,9 @@ one lookup.
 4. Hover and pressed changes are panel-internal. They repaint without
    rebuilding.
 
-The bridge from `Canvas` to `MemoryRenderBuffer` sits in `vaht`
-(`scene/panel_element.rs`), which keeps `vaht-ui` free of Smithay.
+The bridge from `Canvas` to the renderer sits in `vaht-compositor`
+(`scene/panel_texture.rs` and `scene/panel_image.rs`), which keeps `vaht-ui`
+free of Smithay.
 
 ### 6.3 Where the new taskbar features fit
 
@@ -507,18 +508,18 @@ disagree.
 
 ## 12. Where each inventory section lives
 
-| 00 section | Home |
+| 00 section | Home (in `crates/vaht-compositor/src` unless named) |
 |---|---|
-| §2 Windows | `window/` (`Window`, `Toplevel`, `Placement`, `Frame`), `windows.rs` (`Windows`, `Stack`), `rules.rs`, `matcher.rs`, `placement_strategy.rs` |
-| §3 Focus | `focus.rs` (`Focus`, `FocusCycle`, `ActivationPolicy`) |
-| §4 Workspaces and outputs | `workspaces.rs`, `output/` (`Output`, `Outputs`, `FrameClock`, `VrrPolicy`), `profiles.rs`, `wallpaper.rs` |
-| §5 Taskbar | `taskbar/` (`Taskbar`, `Clock`, `WindowList`), `tray/` |
-| §7 Menus and dialogs | `overlays/` (`MenuStack`, `Menu`, `Tooltip`, `SnapPicker`); dialogs in the `vaht-dialog` crate |
-| §8 Input | `input/` (`Input`, `KeyBindings`, `MouseBindings`, `Grab`, `PointerTarget`) |
-| §9 Commands | `command.rs` (`Command`, `Action`, `Condition`) |
-| §10 Config and style | `config/` (`Config`, `ConfigFiles`, `SettingOverrides`), `vaht-ui::style` |
-| §11 Session and IPC | `services/` (`IpcServer`, `Launcher`, `Session`), `xwayland/` |
-| §12 Media and games | `output/frame_clock.rs`, `output/vrr.rs`, `protocols/` (fifo, commit-timing, syncobj, content-type: Smithay states plus thin handlers) |
+| §2 Windows | `window_manager/` (`window.rs` and `window/`: `Window`, `Placement`, its frame, edge snapping, resizing; `windows.rs` and `windows/stack.rs`: `Windows`, the stack; `placement_strategy.rs`, `snap_zones.rs`), `toplevels/toplevel.rs` (Xdg versus X11), `config/rules.rs`, `config/matcher.rs` |
+| §3 Focus | `window_manager/focus.rs`, `window_manager/focusing.rs`, `focus_target.rs` |
+| §4 Workspaces and outputs | `window_manager/workspaces.rs`, `outputs.rs` and `outputs/`, `config/outputs.rs` and `config/outputs/` (profiles), `scene/backdrop.rs` (wallpapers), `frame_pacing.rs` |
+| §5 Taskbar | `taskbar.rs`, `taskbars.rs`, `tray.rs` and `tray/`, `wall_clock.rs` |
+| §7 Menus and dialogs | `menu.rs` and `menu/`, `tooltip.rs`, `key_mode_popup.rs`, `scene/snap_overlay.rs`; the dialogs in the `vaht-dialog` crate, the settings windows in `vaht-settings` |
+| §8 Input | `input.rs`, `config/bindings.rs` and `config/bindings/`, `key_chain.rs`, `grab.rs`, `gestures.rs`, `touch.rs`, `tablet.rs` |
+| §9 Commands | `config/command.rs` and `config/command/` (`Action`, conditions), `compositor.rs` (`run_action`) |
+| §10 Config and style | `config.rs` and `config/` (`Config`, `ConfigSource`, `SettingOverrides`), `vaht-ui::style` |
+| §11 Session and IPC | `ipc.rs` and `ipc/`, `launcher.rs`, `session_environment.rs`, `xwayland.rs` and `xwayland/`, the `vaht-ipc` crate |
+| §12 Media and games | `frame_pacing.rs`, `presentation.rs`, `outputs.rs` (VRR), `backend/drm/` (direct scanout, HDR), `color.rs` and `protocols/color_management.rs`, `protocols.rs` (fifo, commit-timing, syncobj, content-type: Smithay states plus thin handlers) |
 
 ---
 
