@@ -179,8 +179,8 @@ manual = "tools/upstream-watch --probe reproduces it with a headless vaht and a 
 
 [[issue]]
 id = 14
-title = "NVIDIA driver: other processes' GPU calls wait 100-300 ms while a game exits"
-workaround = "none (a compositor's GPU calls stay on its main thread)"
+title = "NVIDIA driver: other processes' GPU calls wait while one sets up or tears down GPU work (100-300 ms at a game's exit)"
+workaround = "the render thread keeps input and clients going; the GTK window tests draw in software (vaht-settings tests/windows/main.rs)"
 if_fixed = "nothing; note the driver version that fixed it"
 manual = "tools/stall-watch while vaht runs, then close a game: a stall at the exit asleep (D) in os_acquire_rwlock_read is the problem; the driver now is nvidia-smi --query-gpu=driver_version --format=csv,noheader"
 

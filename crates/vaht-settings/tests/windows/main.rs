@@ -97,6 +97,12 @@ impl Desktop {
             .env("XDG_DATA_HOME", self.home.path().join("data"))
             // No screen reader to tell, and no bus to find one on.
             .env("GTK_A11Y", "none")
+            // Drawn in software, as the headless vaht draws: a GPU context
+            // set up or torn down on NVIDIA holds a driver lock that stalls
+            // every other program's GPU calls, the desktop's own frames
+            // among them (upstream.md issue 14).
+            .env("GSK_RENDERER", "cairo")
+            .env("GDK_DISABLE", "gl,vulkan")
             .env("VAHT_LOG", WINDOW_LOG)
             .env_remove("DISPLAY")
             .env_remove("GTK_THEME")

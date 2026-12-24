@@ -529,7 +529,7 @@ lower level with the client's id.
 **What vaht does.** `note_buffer_without_toplevel` (protocols/surfaces.rs) names
 the client in a warning, which Smithay's line does not.
 
-## 14. NVIDIA proprietary driver: other processes' GPU calls wait ~100-300 ms while a game exits
+## 14. NVIDIA proprietary driver: other processes' GPU calls wait while one sets up or tears down GPU work (100-300 ms at a game's exit)
 
 - **Project:** NVIDIA's proprietary kernel driver (`nvidia.ko`, driver 620.73.04
   on kernel 6.18 LTS, RTX 3080 Laptop).
@@ -552,10 +552,21 @@ sampler existed, and are the same kind but not sampled. Who holds the lock is
 **unverified**; the timing makes the game's GPU contexts being torn down the
 likely holder.
 
+Not only games: on 2026-12-24, vaht-settings' 17 window tests, each a GTK 4
+program drawing with the GPU, held up vaht's render thread about 20 times in
+7 seconds, for 13-56 ms each, with 1-3 ms of it on a CPU and the rest in
+`os_acquire_rwlock_read` and `nvkms_ioctl_from_kapi_try_pmlock`. Nearly all
+of the "took long to compose" warnings in the user's logs from Dec 18-24 (229
+of 249) came while vaht's tests ran, and none came when the same 16 cores were
+kept busy by 64 plain CPU loops. With the test windows drawing in software
+(`GSK_RENDERER=cairo`, `GDK_DISABLE=gl,vulkan`), the same tests made no
+stalls, and a full `./checks` logged no slow frame. So any program setting up
+or tearing down a GPU context can hold the lock; a game's exit is only the
+longest.
+
 **To gather before filing.** The lock's holder (a kernel stack of the game's
-process at exit, which needs root: `/proc/PID/stack`), whether it happens with
-a simple GPU program in place of a game (a Vulkan or GL demo that is started
-and closed), and whether newer drivers do it.
+process at exit, which needs root: `/proc/PID/stack`), and whether newer
+drivers do it.
 
 **What vaht does.** Its GPU and KMS calls run on a render thread of its own
 (`docs/design/05-render-thread.md`), so a stall delays only the picture: input
