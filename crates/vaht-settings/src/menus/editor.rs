@@ -28,23 +28,10 @@ const FIELD_CHARACTERS: i32 = 28;
 pub(super) enum EditorFocus {
     /// The first field of the menu.
     First,
-    /// A part of the row of the item at this place.
-    Row(usize, RowPart),
     /// The choice of an action to open the menu.
     OpenWith,
     /// One of the item's fields.
     Item(ItemFocus),
-}
-
-/// A part of an item's row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RowPart {
-    /// The row.
-    Row,
-    /// Its button that moves it up.
-    Up,
-    /// Its button that moves it down.
-    Down,
 }
 
 /// What the part saying which actions open the menu was made from.
@@ -65,10 +52,6 @@ struct ItemRow {
     row: gtk::ListBoxRow,
     /// What it says.
     words: gtk::Label,
-    /// Moves the item up.
-    up: gtk::Button,
-    /// Moves it down.
-    down: gtk::Button,
 }
 
 /// The fields of one menu.
@@ -100,6 +83,12 @@ pub(super) struct Editor {
     rows: RefCell<Vec<ItemRow>>,
     /// The choice of a kind of item to add.
     add_item: gtk::DropDown,
+    /// Moves the item picked up.
+    up: gtk::Button,
+    /// Moves the item picked down.
+    down: gtk::Button,
+    /// Takes the item picked out.
+    remove: gtk::Button,
     /// Where the fields of the item picked go.
     item_place: gtk::Box,
     /// Those fields, while an item is picked.
@@ -141,7 +130,8 @@ impl Editor {
                 });
             }
         });
-        root.append(&items);
+        // The buttons come first and stay put, acting on the item picked:
+        // clicking Move up again moves the same item again.
         let adding = row();
         let add_name = label("Add an item:");
         let kinds: Vec<&str> = ItemForm::CHOICES.iter().map(|form| form.title()).collect();
@@ -160,7 +150,18 @@ impl Editor {
         });
         adding.append(&add_name);
         adding.append(&add_item);
+        let picked_button = |words: &str, what: OfItem| {
+            let button = gtk::Button::with_label(words);
+            let weak = Weak::clone(window);
+            button.connect_clicked(move |_| changed(&weak, |menus| menus.act_on_picked(what)));
+            adding.append(&button);
+            button
+        };
+        let up = picked_button("Move up", OfItem::Up);
+        let down = picked_button("Move down", OfItem::Down);
+        let remove = picked_button("Remove", OfItem::Remove);
         root.append(&adding);
+        root.append(&items);
         let item_place = column();
         root.append(&item_place);
         Self {
@@ -177,6 +178,9 @@ impl Editor {
             items,
             rows: RefCell::default(),
             add_item,
+            up,
+            down,
+            remove,
             item_place,
             item: RefCell::default(),
         }
@@ -201,22 +205,6 @@ impl Editor {
                 } else {
                     self.title.grab_focus();
                 }
-            }
-            EditorFocus::Row(at, part) => {
-                let rows = self.rows.borrow();
-                let Some(shown) = rows.get(at).or_else(|| rows.last()) else {
-                    self.add_item.grab_focus();
-                    return;
-                };
-                let button = match part {
-                    RowPart::Row => None,
-                    RowPart::Up => Some(&shown.up),
-                    RowPart::Down => Some(&shown.down),
-                };
-                match button.filter(|button| button.is_sensitive()) {
-                    Some(button) => button.grab_focus(),
-                    None => shown.row.grab_focus(),
-                };
             }
             EditorFocus::OpenWith => {
                 if let Some(open_with) = &*self.open_with.borrow() {
@@ -341,7 +329,7 @@ impl Editor {
         let count = items.len();
         if self.rows.borrow().len() != count {
             self.items.remove_all();
-            let made: Vec<ItemRow> = (0..count).map(|at| self.item_row(at, count)).collect();
+            let made: Vec<ItemRow> = (0..count).map(|_| self.item_row()).collect();
             self.rows.replace(made);
         }
         for (at, (shown, item)) in self.rows.borrow().iter().zip(items).enumerate() {
@@ -350,6 +338,10 @@ impl Editor {
                 shown.words.set_label(&words);
             }
         }
+        self.up.set_sensitive(editing.item.is_some_and(|at| at > 0));
+        self.down
+            .set_sensitive(editing.item.is_some_and(|at| at + 1 < count));
+        self.remove.set_sensitive(editing.item.is_some());
         let picked = editing
             .item
             .and_then(|at| Some(self.rows.borrow().get(at)?.row.clone()));
@@ -361,48 +353,18 @@ impl Editor {
         }
     }
 
-    /// Returns the row of the item at `at` of `count`, added to the list.
-    fn item_row(&self, at: usize, count: usize) -> ItemRow {
-        let line = row();
+    /// Returns the row of an item, added to the list.
+    fn item_row(&self) -> ItemRow {
         let words = label("");
         words.set_hexpand(true);
         words.set_wrap(true);
-        line.append(&words);
-        let button = |words: &str, is_enabled: bool, what: OfItem, part: RowPart| {
-            let button = gtk::Button::builder()
-                .label(words)
-                .sensitive(is_enabled)
-                .build();
-            button.add_css_class("flat");
-            let weak = Weak::clone(&self.window);
-            button.connect_clicked(move |_| {
-                let after = match what {
-                    OfItem::Up => at.saturating_sub(1),
-                    OfItem::Down => at + 1,
-                    OfItem::Pick | OfItem::Remove => at,
-                };
-                reshaped(&weak, EditorFocus::Row(after, part), |menus| {
-                    menus.of_item(at, what);
-                });
-            });
-            line.append(&button);
-            button
-        };
-        let up = button("Up", at > 0, OfItem::Up, RowPart::Up);
-        let down = button("Down", at + 1 < count, OfItem::Down, RowPart::Down);
-        button("Remove", true, OfItem::Remove, RowPart::Row);
-        self.items.append(&line);
+        self.items.append(&words);
         let row = self
             .items
             .last_child()
             .and_downcast::<gtk::ListBoxRow>()
             .unwrap_or_default();
-        ItemRow {
-            row,
-            words,
-            up,
-            down,
-        }
+        ItemRow { row, words }
     }
 
     /// Shows the fields of the item picked, made anew if another is picked

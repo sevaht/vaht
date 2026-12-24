@@ -434,9 +434,8 @@ impl<L: Link> Menus<L> {
         }
     }
 
-    /// Moves the item picked up a place, or down: `what` is
-    /// [`OfItem::Up`] or [`OfItem::Down`].
-    pub(crate) fn move_picked(&mut self, what: OfItem) {
+    /// Does `what` to the item picked, if one is.
+    pub(crate) fn act_on_picked(&mut self, what: OfItem) {
         if let Some(at) = self.editing.as_ref().and_then(|editing| editing.item) {
             self.of_item(at, what);
         }

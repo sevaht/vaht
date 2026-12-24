@@ -174,8 +174,8 @@ fn the_item_picked_moves_up_and_not_past_the_top() {
     let (mut menus, link) = window();
     menus.open("games");
     menus.of_item(1, OfItem::Pick);
-    menus.move_picked(OfItem::Up);
-    menus.move_picked(OfItem::Up);
+    menus.act_on_picked(OfItem::Up);
+    menus.act_on_picked(OfItem::Up);
     assert_eq!(menus.editing().and_then(|editing| editing.item), Some(0));
     menus.act(Asked::Apply);
     assert_eq!(items_set(&link)[0]["label"], "lutris");
@@ -192,7 +192,7 @@ fn picking_another_item_or_its_kind_makes_its_fields_anew_and_typing_does_not() 
     assert_ne!(picked, before);
     menus.of_item(0, OfItem::Pick);
     menus.item_mut().expect("an item is picked").label.push('!');
-    menus.move_picked(OfItem::Down);
+    menus.act_on_picked(OfItem::Down);
     assert_eq!(shape(&menus), picked, "the item shown is the same");
     menus.of_item(0, OfItem::Down);
     assert_ne!(
@@ -475,4 +475,20 @@ fn root_menu_is_only_asked_to_open_an_import_when_that_is_ticked() {
     );
     menus.answer_reopening(false);
     assert_eq!(link.edits().len(), 0, "nothing more is sent");
+}
+
+#[test]
+fn the_item_picked_is_removed_and_nothing_is_picked_after() {
+    let (mut menus, link) = window();
+    menus.open("games");
+    menus.act_on_picked(OfItem::Remove);
+    assert_eq!(
+        menus.editing().map(|editing| editing.draft.items.len()),
+        Some(2)
+    );
+    menus.of_item(0, OfItem::Pick);
+    menus.act_on_picked(OfItem::Remove);
+    assert_eq!(menus.editing().and_then(|editing| editing.item), None);
+    menus.act(Asked::Apply);
+    assert_eq!(items_set(&link).len(), 1);
 }

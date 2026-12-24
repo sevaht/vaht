@@ -89,7 +89,9 @@ fn an_item_picked_by_the_keyboard_moves_down_with_alt() {
     }
     keyboard.type_chord(&[keys::ENTER]);
     window.wait_for_said("the menu games is shown");
-    // From its name, past its title, to the first item.
+    // From its name, past its title and the choice of an item to add (the
+    // other buttons wait for an item to be picked), to the first item.
+    keyboard.type_chord(&[keys::TAB]);
     keyboard.type_chord(&[keys::TAB]);
     keyboard.type_chord(&[keys::TAB]);
     keyboard.type_chord(&[keys::ENTER]);

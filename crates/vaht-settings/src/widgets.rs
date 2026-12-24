@@ -447,15 +447,18 @@ pub(crate) fn mark_focus(window: &gtk::Window) -> FocusMark {
 }
 
 /// Puts `window`'s focus back near where `mark` says it was, if the widget
-/// that had it is gone or hidden: on the first widget that takes the focus
-/// in the nearest holder still shown.
+/// that had it is gone, hidden or made insensitive: on the first widget that
+/// takes the focus in the nearest holder still shown.
 ///
 /// GTK would leave the focus on a widget taken away until its next frame,
 /// losing the keys typed meanwhile, and then give it to a widget of its
 /// choosing, which a scrolled window scrolls to (upstream.md, issue 22).
 pub(crate) fn keep_focus(window: &gtk::Window, mark: &FocusMark) {
+    // A widget made insensitive, as Remove with nothing left to remove,
+    // takes no key either.
     let is_shown_in_window = |widget: &gtk::Widget| {
         widget.is_mapped()
+            && widget.is_sensitive()
             && widget
                 .root()
                 .is_some_and(|root| root == *window.upcast_ref::<gtk::Root>())

@@ -261,7 +261,7 @@ impl MenusWindow {
         for (shortcut, what) in [("<Alt>Up", OfItem::Up), ("<Alt>Down", OfItem::Down)] {
             let weak = self.weak();
             bar::on_shortcut(&self.window, shortcut, move || {
-                changed(&weak, |menus| menus.move_picked(what));
+                changed(&weak, |menus| menus.act_on_picked(what));
             });
         }
         let weak = self.weak();
