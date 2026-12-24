@@ -4,8 +4,9 @@
 //! converted for the screen.
 //!
 //! The headless renderer has no shaders, so converting pixels is checked
-//! only by [`hdr10_reference_white_is_captured_as_white`], run by hand
-//! against a vaht on a GPU.
+//! only by [`hdr10_reference_white_is_captured_as_white`] and
+//! [`hdr10_in_a_window_clipped_to_its_geometry_is_converted_too`], run by
+//! hand against a vaht on a GPU.
 
 use std::path::Path;
 
@@ -55,9 +56,29 @@ const PQ_REFERENCE_WHITE: u8 = 148;
 #[test]
 #[ignore = "needs a vaht on a GPU: run it nested, and set VAHT_GPU_SOCKET to its socket"]
 fn hdr10_reference_white_is_captured_as_white() {
-    let socket = std::env::var("VAHT_GPU_SOCKET").expect("VAHT_GPU_SOCKET names a vaht's socket");
-    let mut client = TestClient::connect(Path::new(&socket));
+    let mut client = gpu_client();
     client.open_windows(1);
+    shows_reference_white_as_white(&mut client);
+}
+
+#[test]
+#[ignore = "needs a vaht on a GPU: run it nested, and set VAHT_GPU_SOCKET to its socket"]
+fn hdr10_in_a_window_clipped_to_its_geometry_is_converted_too() {
+    let mut client = gpu_client();
+    // Drawn past its geometry, as a GTK window's shadow is, so it is clipped.
+    client.open_window_drawing_outside_its_geometry(10);
+    shows_reference_white_as_white(&mut client);
+}
+
+/// Connects to the vaht on a GPU that `VAHT_GPU_SOCKET` names.
+fn gpu_client() -> TestClient {
+    let socket = std::env::var("VAHT_GPU_SOCKET").expect("VAHT_GPU_SOCKET names a vaht's socket");
+    TestClient::connect(Path::new(&socket))
+}
+
+/// Checks that the client's first window, drawn in HDR10's reference white,
+/// shows white once it says it is HDR10, and that gray before.
+fn shows_reference_white_as_white(client: &mut TestClient) {
     // Found by its own color, which nothing else on screen has.
     let window = client
         .screenshot()

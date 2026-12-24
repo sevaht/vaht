@@ -8,11 +8,9 @@
 //! the elements the damage tracker draws; that is the only step that talks
 //! to the GPU, so it can happen elsewhere than where the scene was read.
 
-use std::collections::HashMap;
-
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement};
-use smithay::backend::renderer::element::{Element as _, Id, Kind};
+use smithay::backend::renderer::element::{Id, Kind};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
 use vaht_ui::Color;
 
@@ -79,6 +77,15 @@ impl SceneItem {
         [red, green, blue, alpha]
     }
 
+    /// Returns what the client surface this draws said its pixels mean;
+    /// none for anything vaht draws, which is in sRGB.
+    const fn description(&self) -> Option<ImageDescription> {
+        match self {
+            Self::Surface(surface) | Self::Shaped { surface, .. } => Some(surface.description()),
+            Self::Panel(_) | Self::Solid(_) | Self::Blur(_) => None,
+        }
+    }
+
     /// Returns the element that draws this; none for a surface whose buffer
     /// could not be imported.
     fn realize<R>(self, realizer: &mut Realizer<'_, R>) -> Option<SceneElement<R>>
@@ -116,9 +123,6 @@ impl SceneItem {
 pub(crate) struct Picture {
     /// The parts, topmost first, as damage tracking expects.
     pub(crate) items: Vec<SceneItem>,
-    /// What the surfaces shown said their pixels mean, by their ids: only
-    /// those that said something other than sRGB.
-    pub(crate) described: HashMap<Id, ImageDescription>,
     /// The colors the picture is drawn in.
     pub(crate) target: ImageDescription,
     /// How far everything is moved: to be relative to the target's corner.
@@ -131,8 +135,8 @@ impl Picture {
     /// Returns the elements that draw it, moved by its offset and in its
     /// target's colors.
     ///
-    /// Each surface's from what it said its pixels mean, everything else from
-    /// sRGB.
+    /// Each surface's, clipped or not, from what it said its pixels mean,
+    /// everything else from sRGB.
     pub(crate) fn realize<R>(self, realizer: &mut Realizer<'_, R>) -> Vec<OutputElement<R>>
     where
         R: SceneRenderer,
@@ -144,8 +148,11 @@ impl Picture {
             |element| RelocateRenderElement::from_element(element, offset, Relocate::Relative);
         self.items
             .into_iter()
-            .filter_map(|item| item.realize(realizer))
-            .map(|element| match element {
+            .filter_map(|item| {
+                let described = item.description();
+                Some((item.realize(realizer)?, described))
+            })
+            .map(|(element, described)| match element {
                 // A blur copies what is drawn: it is in the output's
                 // colors already.
                 SceneElement::Blur(_) => ColorElement::unconverted(moved(element)),
@@ -155,18 +162,17 @@ impl Picture {
                         color_element::convert_solid(&solid, &from_srgb, scale),
                     )))
                 }
-                SceneElement::Surface(ref surface) => {
-                    let conversion = self
-                        .described
-                        .get(surface.id())
-                        .map_or(from_srgb, |source| Conversion::new(*source, target));
-                    ColorElement::new(moved(element), &conversion)
-                }
-                other @ (SceneElement::Panel(_)
+                other @ (SceneElement::Surface(_)
+                | SceneElement::Shaped(_)
+                | SceneElement::Panel(_)
                 | SceneElement::Region(_)
                 | SceneElement::Solid(_)
-                | SceneElement::Shaped(_)
-                | SceneElement::_GenericCatcher(_)) => ColorElement::new(moved(other), &from_srgb),
+                | SceneElement::_GenericCatcher(_)) => {
+                    let conversion = described
+                        .filter(|source| *source != ImageDescription::SRGB)
+                        .map_or(from_srgb, |source| Conversion::new(source, target));
+                    ColorElement::new(moved(other), &conversion)
+                }
             })
             .collect()
     }

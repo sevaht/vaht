@@ -34,14 +34,12 @@ mod shaped_element;
 mod snap_overlay;
 mod surface_element;
 
-use std::collections::HashMap;
-
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::utils::RelocateRenderElement;
 use smithay::backend::renderer::element::{
-    Id, RenderElementStates, default_primary_scanout_output_compare,
+    RenderElementStates, default_primary_scanout_output_compare,
 };
 use smithay::backend::renderer::{ImportAll, ImportMem, Renderer};
 use smithay::desktop::utils::{
@@ -54,7 +52,6 @@ use smithay::desktop::{PopupManager, WindowSurfaceType, layer_map_for_output};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
-use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 use smithay::wayland::dmabuf::DmabufFeedback;
 use smithay::wayland::shell::wlr_layer::Layer;
 use smithay::xwayland::X11Surface;
@@ -82,10 +79,9 @@ use crate::config::BlurSettings;
 use crate::config_banner::ConfigBanner;
 use crate::cursor::Cursor;
 use crate::key_mode_popup::ModePopup;
-use crate::layers::{ABOVE_FULLSCREEN, ABOVE_WINDOWS, ALL_LAYERS, BELOW_WINDOWS, LayerMaps};
+use crate::layers::{ABOVE_FULLSCREEN, ABOVE_WINDOWS, BELOW_WINDOWS, LayerMaps};
 use crate::menu::MenuStack;
 use crate::outputs::Outputs;
-use crate::protocols::color_management;
 use crate::session_lock::SessionLock;
 use crate::taskbar::{Taskbar, TaskbarHit};
 use crate::taskbars::Taskbars;
@@ -592,67 +588,25 @@ impl<'state> Scene<'state> {
         } else {
             self.items(scale, area)
         };
-        self.picture(items, target, (toward_origin, scale), area)
+        Self::picture(items, target, (toward_origin, scale))
     }
 
     /// Returns `items` moved by `offset` and drawn in `target`'s colors at
-    /// `scale`; they lie within `area`.
+    /// `scale`.
     ///
     /// Each surface's is from what it said its pixels mean, everything else
     /// from sRGB.
     fn picture(
-        &self,
         items: Vec<SceneItem>,
         target: ImageDescription,
         (offset, scale): (Point<i32, Physical>, Scale<f64>),
-        area: Area,
     ) -> Picture {
         Picture {
             items,
-            described: self.surface_descriptions(area),
             target,
             offset,
             scale,
         }
-    }
-
-    /// Returns what the surfaces shown said their pixels mean, by their
-    /// elements' ids.
-    ///
-    /// Only those that said something other than sRGB are in it, and only
-    /// of the windows and layer surfaces that reach `area`.
-    fn surface_descriptions(&self, area: Area) -> HashMap<Id, ImageDescription> {
-        let mut described = HashMap::new();
-        let mut gather = |root: &WlSurface| {
-            let trees = std::iter::once(root.clone()).chain(
-                PopupManager::popups_for_surface(root).map(|(popup, _)| popup.wl_surface().clone()),
-            );
-            for tree in trees {
-                with_surface_tree_downward(
-                    &tree,
-                    (),
-                    |_, _, ()| TraversalAction::DoChildren(()),
-                    |surface, states, ()| {
-                        let description = color_management::surface_description(states);
-                        if description != ImageDescription::SRGB {
-                            described.insert(Id::from_wayland_resource(surface), description);
-                        }
-                    },
-                    |_, _, ()| true,
-                );
-            }
-        };
-        for (_, toplevel) in self.windows_reaching(area) {
-            if let Some(surface) = toplevel.wl_surface() {
-                gather(&surface);
-            }
-        }
-        self.layers.each_over(
-            area,
-            |_| &ALL_LAYERS,
-            |surface, _| gather(surface.wl_surface()),
-        );
-        described
     }
 
     /// Returns what window `id` draws itself, at `scale`, with the corner of
@@ -664,11 +618,10 @@ impl<'state> Scene<'state> {
         let (Some(window), Some(toplevel)) =
             (self.window_manager.window(id), self.toplevels.get(id))
         else {
-            return self.picture(
+            return Self::picture(
                 Vec::new(),
                 ImageDescription::SRGB,
                 (Point::default(), scale),
-                Area::default(),
             );
         };
         if part == WindowPart::Framed {
@@ -686,12 +639,7 @@ impl<'state> Scene<'state> {
             .map(SceneItem::Surface)
             .collect();
         // A shared window is shown in sRGB, as a stream's viewers see it.
-        self.picture(
-            items,
-            ImageDescription::SRGB,
-            (Point::default(), scale),
-            Self::reach(window, toplevel),
-        )
+        Self::picture(items, ImageDescription::SRGB, (Point::default(), scale))
     }
 
     /// Returns `window` as it looks on screen, its frame included, in sRGB.
@@ -723,11 +671,10 @@ impl<'state> Scene<'state> {
             ));
         }
         let corner: Point<i32, Physical> = window.outer_area().loc.to_physical_precise_round(scale);
-        self.picture(
+        Self::picture(
             items,
             ImageDescription::SRGB,
             (Point::from((-corner.x, -corner.y)), scale),
-            Self::reach(window, toplevel),
         )
     }
 

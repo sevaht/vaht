@@ -38,6 +38,8 @@ use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 use smithay::wayland::single_pixel_buffer::get_single_pixel_buffer;
 
 use super::{PanelPlacement, RenderCaches, SceneElement};
+use crate::color::ImageDescription;
+use crate::protocols::color_management;
 
 /// What one surface of a client's tree shows, at the moment it was taken.
 #[derive(Debug, Clone)]
@@ -52,6 +54,8 @@ pub(crate) struct SurfaceSnapshot {
     buffer: Buffer,
     /// Where and how much of the buffer is drawn.
     placement: Placement,
+    /// What the surface said its pixels mean.
+    description: ImageDescription,
 }
 
 /// Where a surface is drawn and what of its buffer.
@@ -139,6 +143,7 @@ impl SurfaceSnapshot {
                     .multiplier_f32()
                     .unwrap_or(1.0);
                 taken.push(Self {
+                    description: color_management::surface_description(states),
                     id: Id::from_wayland_resource(surface),
                     surface: surface.downgrade(),
                     kind: look.kind,
@@ -186,6 +191,11 @@ impl SurfaceSnapshot {
     /// Returns what the renderer knows the surface by.
     pub(crate) const fn id(&self) -> &Id {
         &self.id
+    }
+
+    /// Returns what the surface said its pixels mean when it was taken.
+    pub(crate) const fn description(&self) -> ImageDescription {
+        self.description
     }
 
     /// Returns what the surface draws as one color, if its buffer is one
