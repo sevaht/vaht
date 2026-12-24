@@ -16,6 +16,7 @@ pub mod dialog;
 mod dunst;
 mod editing;
 pub mod entry;
+mod files;
 pub mod link;
 mod mako;
 pub mod menus;

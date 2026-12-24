@@ -83,6 +83,17 @@ impl Desktop {
     /// Opens the window `name` of `vaht-gui` (`vaht-dialog`...) with
     /// `arguments`, as vaht starts it.
     fn open(&self, name: &str, arguments: &[&str]) -> Window {
+        self.open_with_environment(name, arguments, &[])
+    }
+
+    /// Opens the window `name` as [`Desktop::open`] does, with `variables`
+    /// added to its environment, each a name and its value.
+    fn open_with_environment(
+        &self,
+        name: &str,
+        arguments: &[&str],
+        variables: &[(&str, &std::ffi::OsStr)],
+    ) -> Window {
         #[expect(
             clippy::disallowed_methods,
             reason = "the test starts the program under test, as vaht's Launcher would"
@@ -106,6 +117,7 @@ impl Desktop {
             .env("VAHT_LOG", WINDOW_LOG)
             .env_remove("DISPLAY")
             .env_remove("GTK_THEME")
+            .envs(variables.iter().copied())
             .stderr(Stdio::piped())
             .spawn()
             .expect("vaht-gui starts");

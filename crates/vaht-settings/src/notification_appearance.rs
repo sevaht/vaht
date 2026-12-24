@@ -1,8 +1,10 @@
 //! vaht's appearance for the notification daemons it knows, each installed
 //! and removed its own way.
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
-use std::process::Command;
+
+use gtk::{gio, glib};
 
 use crate::dunst::DunstAppearance;
 use crate::mako::MakoAppearance;
@@ -103,15 +105,23 @@ impl NotificationDaemon {
 
     /// Has a running daemon read its settings again; one not running reads
     /// them when it starts.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a tool waited for at once, not a program of the user's"
-    )]
+    ///
+    /// The control program is waited for on the main loop, so the window
+    /// does not stop while it runs.
     pub(crate) fn reload(&self) {
         let program = self.control_program();
-        match Command::new(program).arg("reload").status() {
-            Ok(status) if status.success() => {}
-            Ok(status) => tracing::debug!(%status, program, "the daemon did not reload"),
+        let started = gio::Subprocess::newv(
+            &[OsStr::new(program), OsStr::new("reload")],
+            gio::SubprocessFlags::NONE,
+        );
+        match started {
+            Ok(process) => {
+                glib::spawn_future_local(async move {
+                    if let Err(error) = process.wait_check_future().await {
+                        tracing::debug!(%error, program, "the daemon did not reload");
+                    }
+                });
+            }
             Err(error) => tracing::debug!(%error, program, "the daemon cannot be told to reload"),
         }
     }

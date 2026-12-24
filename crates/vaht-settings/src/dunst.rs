@@ -11,6 +11,8 @@ use std::{fs, io};
 
 use anyhow::{Context as _, bail};
 
+use crate::files;
+
 /// What vaht installs.
 const APPEARANCE: &str = include_str!("../assets/dunst.conf");
 
@@ -88,11 +90,12 @@ impl DunstAppearance {
                     base.display()
                 );
             }
-            std::os::unix::fs::symlink(system.join("dunstrc"), &base)
+            fs::create_dir_all(&self.user)
+                .and_then(|()| std::os::unix::fs::symlink(system.join("dunstrc"), &base))
+                .with_context(|| format!("cannot make {}", base.display()))?;
         } else {
-            fs::write(&base, EMPTY_BASE)
+            files::replace(&base, EMPTY_BASE)?;
         }
-        .with_context(|| format!("cannot make {}", base.display()))?;
         Ok(true)
     }
 
@@ -103,15 +106,12 @@ impl DunstAppearance {
     /// Returns why a file cannot be made.
     pub(crate) fn install(&self) -> anyhow::Result<()> {
         let drop_in = self.drop_in();
-        let directory = self.user.join("dunstrc.d");
-        fs::create_dir_all(&directory)
-            .with_context(|| format!("cannot make {}", directory.display()))?;
         let text = if self.make_base()? {
             format!("{MADE_BASE}\n{APPEARANCE}")
         } else {
             APPEARANCE.to_owned()
         };
-        fs::write(&drop_in, text).with_context(|| format!("cannot write {}", drop_in.display()))
+        files::replace(&drop_in, &text)
     }
 
     /// Removes the appearance, and the `dunstrc` made for it unless other

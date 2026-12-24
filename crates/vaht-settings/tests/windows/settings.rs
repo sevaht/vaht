@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 use vaht_ipc::{ConfigFile, Reply, Request};
-use vaht_test_support::keys;
+use vaht_test_support::{keys, wait_for_file};
 
 use crate::{Changes, Desktop, NOT_SAVED};
 
@@ -171,4 +171,38 @@ fn escape_empties_the_search() {
     window.wait_for_said(r#"the search for "device" is shown"#);
     keyboard.type_chord(&[keys::ESCAPE]);
     window.wait_for_said(r#"the search for "" is shown"#);
+}
+
+#[test]
+fn installing_the_mako_appearance_has_mako_read_it() {
+    let desktop = Desktop::start();
+    // The mako there is: its control program, which says how it was run.
+    let programs = tempfile::tempdir().expect("a directory");
+    let said = programs.path().join("said");
+    let makoctl = programs.path().join("makoctl");
+    std::fs::write(
+        &makoctl,
+        format!("#!/bin/sh\necho \"$@\" >> '{}'\n", said.display()),
+    )
+    .expect("written");
+    std::fs::set_permissions(
+        &makoctl,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("made runnable");
+    let window = desktop.open_with_environment(
+        "vaht-settings",
+        &[],
+        &[("PATH", programs.path().as_os_str())],
+    );
+    desktop.wait_for_first_window();
+    window.wait_for_said(SHOWN);
+    let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_F]);
+    keyboard.type_text("mako");
+    window.wait_for_said(r#"the search for "mako" is shown"#);
+    // The search, then the button.
+    keyboard.type_chord(&[keys::TAB]);
+    keyboard.type_chord(&[keys::SPACE]);
+    wait_for_file(&said, |text| text == "reload\n");
 }

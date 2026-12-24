@@ -10,6 +10,8 @@ use std::{fs, io};
 
 use anyhow::Context as _;
 
+use crate::files;
+
 /// What vaht installs.
 const APPEARANCE: &str = include_str!("../assets/mako.conf");
 
@@ -71,15 +73,6 @@ impl MakoAppearance {
                 .is_ok_and(|text| text.lines().any(|line| line.trim() == include))
     }
 
-    /// Writes `text` to `path`, making its directory.
-    fn write(path: &Path, text: &str) -> anyhow::Result<()> {
-        if let Some(directory) = path.parent() {
-            fs::create_dir_all(directory)
-                .with_context(|| format!("cannot make {}", directory.display()))?;
-        }
-        fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
-    }
-
     /// Installs the appearance.
     ///
     /// # Errors
@@ -88,8 +81,8 @@ impl MakoAppearance {
     pub(crate) fn install(&self) -> anyhow::Result<()> {
         let own = self.without_include(&self.config_text()?);
         // The file first: a config including a missing one is refused.
-        Self::write(&self.style, APPEARANCE)?;
-        Self::write(&self.config, &format!("{}\n{own}", self.include()))
+        files::replace(&self.style, APPEARANCE)?;
+        files::replace(&self.config, &format!("{}\n{own}", self.include()))
     }
 
     /// Removes the appearance, and the config if nothing else is in it.
@@ -105,7 +98,7 @@ impl MakoAppearance {
                 fs::remove_file(&self.config)
                     .with_context(|| format!("cannot remove {}", self.config.display()))?;
             } else {
-                Self::write(&self.config, &own)?;
+                files::replace(&self.config, &own)?;
             }
         }
         match fs::remove_file(&self.style) {
@@ -146,7 +139,7 @@ mod tests {
     fn the_users_settings_stay_below_the_include() {
         let (_home, appearance) = home();
         let own = "width=500\n[urgency=low]\ndefault-timeout=1";
-        MakoAppearance::write(&appearance.config, own).expect("written");
+        files::replace(&appearance.config, own).expect("written");
         appearance.install().expect("installed");
         assert_eq!(
             appearance.config_text().expect("read"),
@@ -160,7 +153,7 @@ mod tests {
     fn a_config_in_the_old_place_is_the_one_mako_reads() {
         let (home, _) = home();
         let legacy = home.path().join(".mako/config");
-        MakoAppearance::write(&legacy, "width=500\n").expect("written");
+        files::replace(&legacy, "width=500\n").expect("written");
         let appearance = MakoAppearance::new(home.path(), &home.path().join(".config"));
         assert_eq!(appearance.config, legacy);
     }
