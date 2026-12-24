@@ -59,10 +59,13 @@ Run it before updating Smithay, calloop or cosmic-text, and now and then.
 manifest, and a probe if one can be written; when a problem is fixed, take the
 workaround out and note the version.
 
-Last run on 2026-12-02 (`--probe` on this machine, source checks also on main):
-every problem it can see was still there (issues 1, 2, 6, 8 and 10 reproduced;
-3, 7 and 9 as source; 3 and 4 were seen in the exit log of Dec 1, and
-`--drm` has not been run yet).
+Last run on 2026-12-23, on Smithay `907cdaa` (`--probe` on this machine,
+source checks also on main): every problem it can see was still there (issues
+1, 2, 6, 8, 10 and 13 reproduced; 3, 7, 9, 15 and 19 as source; 4 in the
+kernel log of Dec 22 and 23; `--drm` has not been run yet). Smithay's main was
+`907cdaa` itself, calloop's newest release 0.14.5, cosmic-text's 0.19.0,
+mako's 1.11.0 with the bug still on its main branch, Xwayland's 26.1.0, and
+GTK's 4.24.2, with 4.25 unreleased and nothing for 22 or 23 in its news.
 
 ## Environment
 
@@ -78,6 +81,10 @@ Everything below was seen on one machine unless it says otherwise.
 | smithay | git rev `ae6921bbbf464ae90122f0c184e95e89093a4257` (workspace `Cargo.toml`) |
 | calloop | 0.14.5 (also 0.13.0 in `Cargo.lock`, for other crates) |
 | vaht | `443f6cd` (own readback) through `cf638ea`, plus the commit that adds this file |
+
+The table is the machine as the first entries were written. Since then:
+driver 620.85.02, kernel 6.18.68-2-lts, a third output (eDP-1, 2560x1600),
+Smithay pinned at `907cdaa`; each later entry names what it was seen on.
 
 Paths into smithay are in `~/.cargo/git/checkouts/smithay-*/ae6921b/`.
 
@@ -229,8 +236,8 @@ still comes back afterwards, so the kernel's own fbdev restore does the job.
 **vaht.** `GpuDevice::prepare_to_let_go` calls `DrmDevice::pause()` (which
 marks the device inactive, so `Drop` skips the restore, and drops master)
 before letting go, for drivers whose quirk says the restore is refused
-(`GpuQuirks::restores_state_at_exit`, false for NVIDIA). Not yet seen working on
-real hardware; check the exit log for `let go of the outputs and the GPU`.
+(`GpuQuirks::restores_state_at_exit`, false for NVIDIA). It works: none of
+the four exits of Dec 21 to 24 (driver 620.85.02) logged the ERROR.
 
 ---
 
@@ -293,9 +300,15 @@ Since the Dec 14 stall it also turns every output off itself first (smithay's
 `DrmCompositor::clear`, a blocking commit that sets the output inactive and
 disables its planes), logging how long each took, then pauses the device. The
 idea is that the kernel's console restore at close then has no active output to
-wait for. Whether it does is **not yet known**: the next exit log shows
-`turned the output off before letting go of the GPU` for each output with its
-time, which says whether the wait moved into those commits.
+wait for. It does: of the four exits of Dec 21 to 24, none stalled in the
+kernel's restore, and each took 0.9 to 3.9 s, not 20. The wait moved into
+vaht's own commits: in two exits one output's `clear` took 3.2 s (HDMI-A-1,
+Dec 23 19:26:52 UTC) and 3.5 s (eDP-1, Dec 24 05:06:43 UTC), and the kernel
+logged `Flip event timeout` on head 1 and head 2 at those very seconds. Neither
+exit logged a frame still on its way, so a pending flip is not needed; which
+outputs time out looks random. One such timeout also came in the middle of a
+session, when a profile turned outputs off (issue 18): it is the commit
+turning an output off that waits, at exit or not.
 
 **To gather next time.** Does it need a client capturing, or an output in an
 HDMI 2.0 mode? Does it still happen with vaht's wait? The exit log says
@@ -349,9 +362,15 @@ no single client was identified. The sequence numbers advance by about 40
 between lines and the `bad_value` window ids by about 14, so one request is
 sent per window as windows are created and destroyed in quick succession.
 
-**Cause (likely, unverified).** The window manager sets a property
-(`ChangeProperty`, opcode 18) on a window the client has already destroyed;
-`BadWindow` is expected for that race.
+**Cause.** The window manager sets a property (`ChangeProperty`, opcode 18)
+on a window the client has already destroyed; `BadWindow` is expected for that
+race. In vaht's own sessions (Dec 18 to 24) every burst came about a second
+after start, from `steam -silent` in the autostart script: six windows, each
+erroring twice, about a second apart, as Steam's launcher runs twice. The
+request is likely `X11Surface::set_mapped(false)` (it writes `WM_STATE`),
+which vaht makes when a window unmaps, as Smithay's anvil does: a client that
+unmaps and at once destroys a window wins the race. Nothing vaht could do
+avoids it; only the level Smithay logs it at is wrong.
 
 **Fix.** Ignore `BadWindow` for requests on windows known to be destroyed, or
 log those errors at `debug`.
@@ -577,7 +596,7 @@ running Xwayland.
 ## 17. mako: replacing a notification by number and tag at once crashes it
 
 - **Project:** mako (emersion/mako)
-- **Status:** not filed; still on main on 2026-12-13
+- **Status:** not filed; still on main on 2026-12-23
 
 **Symptom.** A `Notify` that names the notification it replaces and also
 carries `x-canonical-private-synchronous` (or `x-dunst-stack-tag`) aborts mako.
@@ -622,6 +641,10 @@ and `nvidia_modeset` modules. The commit is a blocking one, and the render
 thread draws every output, so none gets a frame meanwhile. Which output's
 commit it was is **unverified**, as is where the time of turning the panel on
 goes (the thread sleeps in the kernel then, which sampling does not see).
+
+It can be far worse: on Dec 22 at 14:41:44 UTC, changing to a one-output
+profile held the render thread 3.6 s, and the kernel logged `Flip event
+timeout on head 2` (issue 4's timeout, outside an exit).
 
 **Fix.** Unknown. A non-blocking commit might let the other outputs go on, if
 the driver does not hold them anyway (**unverified**). Smithay has no such
