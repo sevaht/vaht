@@ -63,12 +63,8 @@ pub(crate) struct Settings {
     ///
     /// An option left out has its default choice.
     pub(crate) style_options: BTreeMap<String, String>,
-    /// What vaht's own windows (GTK 4) are colored by.
-    ///
-    /// The style shown where the window is (`match_style`, the default), the
-    /// GTK theme's `dark` or `light` as `[session] color_scheme` says (`match_system`),
-    /// one of the two whatever it says, or a palette of the default style
-    /// (`palette:crimson`).
+    /// The GTK theme vaht's own windows (GTK 4) are drawn in: the desktop's
+    /// (`match_system`, the default) or one named.
     pub(crate) dialog_theme: Option<DialogTheme>,
     /// The workspaces with a style and options of their own, by number:
     /// `[workspace_styles.2]`.
@@ -779,38 +775,12 @@ impl JsonSchema for XResources {
     }
 }
 
-/// The colors the user prefers.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Default,
-    serde::Deserialize,
-    serde::Serialize,
-    schemars::JsonSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum ColorScheme {
-    /// Dark backgrounds.
-    #[default]
-    Dark,
-    /// Light backgrounds.
-    Light,
-}
-
 /// Starting the session.
 #[derive(
     Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct SessionSettings {
-    /// Whether programs are told the user prefers dark or light colors.
-    ///
-    /// That is the desktop portal's `color-scheme`, which vaht's own windows
-    /// follow too.
-    pub(crate) color_scheme: ColorScheme,
     /// When the D-Bus and systemd activation environment is told of the
     /// session, so portals find it; read at start.
     pub(crate) update_activation_environment: ActivationUpdate,

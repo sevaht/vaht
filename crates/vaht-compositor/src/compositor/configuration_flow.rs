@@ -306,7 +306,6 @@ impl Compositor {
         self.warm_menu_icons();
         self.follow_session_settings(&session_before);
         self.start_taskbar_services();
-        self.follow_color_scheme();
         if are_outputs_edited {
             // The profile in use may have been edited: its style and wallpaper
             // follow, though no layout is made again.

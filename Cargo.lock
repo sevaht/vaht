@@ -3222,7 +3222,6 @@ name = "vaht-compositor"
 version = "0.1.0"
 dependencies = [
  "calloop",
- "futures-channel",
  "futures-util",
  "gio",
  "jiff",

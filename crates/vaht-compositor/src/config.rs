@@ -71,11 +71,11 @@ pub(crate) use self::rules::RuleChanges;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
 pub(crate) use self::setting_change::{SettingChange, Unsaid};
 pub(crate) use self::settings::{
-    AccelProfile, AccelSpeed, BlurSettings, ButtonName, ClickCommand, ClickMethod, ColorScheme,
-    DeviceSettings, FileCount, FocusModel, FrameShown, FramesShown, InputSettings, InterfaceId,
-    KeyboardSettings, LoggingSettings, MenuSearch, MenuSettings, ScrollMethod, SendEvents,
-    Settings, SnapSettings, TapButtonMap, TaskbarAlign, TaskbarButton, TaskbarEdge, TaskbarRows,
-    TaskbarSettings, TaskbarWidget, WidthPercent, WindowListScope, XResources,
+    AccelProfile, AccelSpeed, BlurSettings, ButtonName, ClickCommand, ClickMethod, DeviceSettings,
+    FileCount, FocusModel, FrameShown, FramesShown, InputSettings, InterfaceId, KeyboardSettings,
+    LoggingSettings, MenuSearch, MenuSettings, ScrollMethod, SendEvents, Settings, SnapSettings,
+    TapButtonMap, TaskbarAlign, TaskbarButton, TaskbarEdge, TaskbarRows, TaskbarSettings,
+    TaskbarWidget, WidthPercent, WindowListScope, XResources,
 };
 pub use self::settings::{NotificationDaemonChoice, ProgramChoice, ProgramRole};
 pub(crate) use self::source::ConfigSource;

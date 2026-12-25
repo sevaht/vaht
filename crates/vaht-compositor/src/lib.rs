@@ -13,7 +13,6 @@
 //! are public: counted resources ([`resources`]) and self-removing event-loop
 //! registrations ([`event_source`]).
 
-mod appearance_portal;
 mod backend;
 mod backlight;
 mod brightness;

@@ -35,7 +35,6 @@
 #   PREFIX/share/applications/vaht-title.desktop       the title dialog's icon (hidden)
 #   PREFIX/share/wayland-sessions/vaht.desktop        display managers list it
 #   PREFIX/share/xdg-desktop-portal/vaht-portals.conf  portals for XDG_CURRENT_DESKTOP=vaht
-#   PREFIX/share/xdg-desktop-portal/portals/vaht.portal  vaht's own backend: dark or light
 #   PREFIX/lib/systemd/user/vaht-session.target        the session, for the service manager
 #   /etc/xdg/xdg-desktop-portal-wlr/vaht               screen share picks with vaht's menu
 #   PREFIX/share/vaht/styles/default.toml                 the default style, to read and copy
@@ -52,7 +51,6 @@
 #   ~/.local/bin/{vaht-settings,vaht-outputs,vaht-bindings,vaht-rules,vaht-menus,vaht-dialog}   links to vaht-gui
 #   ~/.local/bin/vaht-audio
 #   ~/.config/xdg-desktop-portal/vaht-portals.conf
-#   ~/.local/share/xdg-desktop-portal/portals/vaht.portal
 #   ~/.config/systemd/user/vaht-session.target
 #   ~/.config/xdg-desktop-portal-wlr/vaht
 # (no login-screen entry: display managers read only system directories;
@@ -88,7 +86,6 @@ done
 if [[ ${mode} == user ]]; then
     bin_dir=${HOME}/.local/bin
     portal_dir=${XDG_CONFIG_HOME:-${HOME}/.config}/xdg-desktop-portal
-    backend_dir=${XDG_DATA_HOME:-${HOME}/.local/share}/xdg-desktop-portal/portals
     unit_dir=${XDG_CONFIG_HOME:-${HOME}/.config}/systemd/user
     share_dir=${XDG_CONFIG_HOME:-${HOME}/.config}/xdg-desktop-portal-wlr
     session_dir=
@@ -102,7 +99,6 @@ if [[ ${mode} == user ]]; then
 else
     bin_dir=${destdir}${prefix}/bin
     portal_dir=${destdir}${prefix}/share/xdg-desktop-portal
-    backend_dir=${portal_dir}/portals
     unit_dir=${destdir}${prefix}/lib/systemd/user
     # The system's XDG configuration directory, whatever the prefix.
     share_dir=${destdir}/etc/xdg/xdg-desktop-portal-wlr
@@ -132,7 +128,6 @@ files=(
     "${built}/vaht-gui ${bin_dir}/vaht-gui 755"
     "${built}/vaht-audio ${bin_dir}/vaht-audio 755"
     "data/vaht-portals.conf ${portal_dir}/vaht-portals.conf 644"
-    "data/vaht.portal ${backend_dir}/vaht.portal 644"
     "data/vaht-session.target ${unit_dir}/vaht-session.target 644"
     "data/xdg-desktop-portal-wlr-vaht ${share_dir}/vaht 644"
 )

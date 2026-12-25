@@ -258,14 +258,7 @@ rest by name, so a setting never silently does nothing:
   its title (the one the taskbar shows); Fluxbox showed it where tabs were
   in the titlebar and showed icons (`tabs.intitlebar`, `tabs.usePixmap`).
 - `[workspaces]`: `names`, at least one.
-- `[session]`: `color_scheme`, `dark` (the default) or `light`: the colors
-  you prefer, which programs ask the desktop portal for (`color-scheme` of
-  `org.freedesktop.appearance`; GTK 4 with libadwaita, Qt 6, Firefox and
-  Chromium follow it, GTK 3 programs keep their theme) and hear of when it
-  changes. vaht is the portal's backend for it (`data/vaht.portal`,
-  `data/vaht-portals.conf`), one answer for the whole session, so it is not
-  part of a look or a profile; vaht's own windows follow it too.
-  `update_activation_environment` (from
+- `[session]`: `update_activation_environment` (from
   fluxland's `session.updateActivationEnvironment`): `auto` (when vaht
   runs the session from a terminal, not nested or headless), `always` or
   `never` (a change is followed while vaht runs: turned on, vaht tells the

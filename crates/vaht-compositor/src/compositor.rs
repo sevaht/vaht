@@ -50,7 +50,6 @@ use smithay::xwayland::X11Surface;
 use vaht_ipc::WorkspaceNumber;
 use vaht_ui::Typesetter;
 
-use crate::appearance_portal::AppearancePortal;
 use crate::backend::{Backend, BackendChoice, BackendError};
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
@@ -310,8 +309,6 @@ pub struct Compositor {
     pub(crate) notifications: Notifications,
     /// Hears logind's requests to lock the session, once started.
     pub(crate) lock_requests: Option<LockRequests>,
-    /// Telling programs which colors are preferred, once started.
-    pub(crate) appearance_portal: Option<AppearancePortal>,
     /// What the screens of a locked session are doing.
     pub(crate) locked_screens: LockedScreens,
     /// The run of frames that failed to draw, if one is going.
@@ -735,7 +732,6 @@ impl Compositor {
             brightness: Brightness::find(Bus::System),
             notifications: Notifications::new(Bus::Session),
             lock_requests: None,
-            appearance_portal: None,
             render_failures: RenderFailures::default(),
             locked_screens: LockedScreens::default(),
             render_retry: None,
@@ -802,7 +798,6 @@ impl Compositor {
         self.watch_desktop_entries();
         self.tell_programs_the_cursor();
         self.start_taskbar_services();
-        self.follow_color_scheme();
         self.listen_for_lock_requests();
         self.warm_menu_icons();
         if let Backend::Drm(backend) = &mut self.backend {

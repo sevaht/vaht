@@ -112,10 +112,7 @@ them for X programs alone, and the file is loaded again when edited.
 from the system: the login-screen entry (`wayland-sessions/vaht.desktop`),
 the choice of portals (`xdg-desktop-portal/vaht-portals.conf`), the session
 target that ties the portals to vaht's session and starts them with it
-(`systemd/user/vaht-session.target`), vaht's own portal backend, which tells
-programs whether you prefer dark or light colors
-(`xdg-desktop-portal/portals/vaht.portal`; `[session] color_scheme`), and
-the screen-share portal's settings for vaht sessions (`/etc/xdg/xdg-desktop-portal-wlr/vaht`), which
+(`systemd/user/vaht-session.target`), and the screen-share portal's settings for vaht sessions (`/etc/xdg/xdg-desktop-portal-wlr/vaht`), which
 ask which screen or window to share with vaht's own menu. It installs
 `vaht-settings` too, the Global settings window, which edits the settings
 that have one value everywhere (`vaht run global-settings`, or *Global

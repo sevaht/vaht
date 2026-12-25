@@ -252,9 +252,6 @@ allow_commands = true
 # services find it: "auto" when vaht runs the session from a terminal, not
 # nested; "always"; or "never". Emptied again when vaht exits.
 update_activation_environment = "auto"
-# Whether programs are told you prefer "dark" or "light" colors, through the
-# desktop portal; vaht's own windows among them.
-color_scheme = "dark"
 
 [lock]
 # While the session is locked: whether the screens go to sleep (as wlopm
