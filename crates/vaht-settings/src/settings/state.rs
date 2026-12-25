@@ -298,6 +298,14 @@ impl<L: Link> Settings<L> {
         self.link.send(Command::Run("output-settings".to_owned()));
     }
 
+    /// Starts nwg-look, which edits GTK's settings.
+    pub(crate) fn open_gtk_settings(&self) {
+        self.link.send(Command::Run(format!(
+            "exec {}",
+            crate::desktop_setup::NWG_LOOK
+        )));
+    }
+
     /// Returns how bright the screen is, in percent, if the slider is shown:
     /// there is a backlight, and the search asks for nothing else.
     pub(crate) fn shown_brightness(&self) -> Option<u8> {

@@ -67,6 +67,7 @@ check() {
 package_vaht() {
   pkgdesc='A stacking Wayland compositor that works the way Fluxbox does'
   depends=(
+    'adwaita-icon-theme'  # Adwaita's icons and cursors, which the recommended GTK settings choose
     'cairo'     # with pango: the text of the taskbar, menus and titlebars
     'gcc-libs'
     'glib2'

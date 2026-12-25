@@ -2260,10 +2260,13 @@ ask the running vaht and the dialogs use too.
   away. A menu a binding or taskbar button opens cannot be removed or
   renamed, and vaht says so. It is a client of `vaht menus`' requests; vaht
   checks every change.
+- **The desktop setup**, at the top of the Global settings window, holds
+  what vaht's desktop is made to work with but never sets on its own:
+  nothing changes until a button is pressed. Its parts follow.
 - **vaht's notification appearance** (soft dark, rounded, a larger title,
-  icons to 32 pixels) is installed and removed by a button at the top of the
-  Global settings window, one for each of dunst and mako that is installed. It
-  names no icon, and does not follow vaht's style.
+  icons to 32 pixels) is installed and removed by a button in the desktop
+  setup, one for each of dunst and mako that is installed. It names no icon,
+  and does not follow vaht's style.
   - dunst: `dunstrc.d/00-vaht.conf` in the user's dunst directory, over their
     `dunstrc` and under their later drop-ins; with no `dunstrc` of their own,
     one is made as a link to the system's, as dunst reads drop-ins only beside
@@ -2271,6 +2274,21 @@ ask the running vaht and the dialogs use too.
   - mako (where brightness shades the box): `vaht.conf` in the user's mako
     directory and one `include` line at the top of mako's config, whose own
     settings, below it, win.
+- **Recommended GTK settings**, in the desktop setup, when gsettings has
+  `org.gnome.desktop.interface`: the theme, icons and cursor `Adwaita`
+  (vaht's package depends on them) and a dark or light preference, each
+  checked to apply and shown with its value now. The preference offered is
+  the one set, or *Prefer dark* when none is, and any can be chosen. It is
+  set in gsettings' `color-scheme`, which the GTK portal tells programs,
+  and as `gtk-application-prefer-dark-theme` in GTK 3's `settings.ini`, as
+  GTK 3 reads no other. The lines follow gsettings as nwg-look changes it.
+- **nwg-look's exports**, in the desktop setup while nwg-look is installed:
+  the files nwg-look writes besides gsettings that vaht's desktop needs
+  (GTK 3's `settings.ini` and the default cursor's `index.theme`) and those
+  it does not (`~/.gtkrc-2.0`, xsettingsd's, whose work vaht does, and the
+  `gtk-4.0` links, which force one theme on every GTK 4 program). A button
+  makes those choices in nwg-look's `config`, leaving its others; nwg-look
+  reads them when it opens. Another opens nwg-look.
 - **`vaht-settings`** is the Global settings window (`vaht run global-settings`, the
   `global-settings` command, the root menu's *Global Settings*, or `vaht-settings` from a
   launcher). It is a separate program (GTK 4) and a client of

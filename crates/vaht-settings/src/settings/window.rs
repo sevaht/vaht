@@ -7,6 +7,7 @@
 //! holds them by name); otherwise each control is brought up to date in
 //! place, so the focus and a field's cursor stay where they are.
 
+mod desktop;
 mod form;
 mod screen;
 
@@ -22,6 +23,7 @@ use crate::link::{Command, Link as _, VahtLink};
 use crate::notification_appearance::NotificationDaemon;
 use crate::toolkit::{Toolkit, Wakeups};
 use crate::widgets::{self, column, row, set_margins};
+use desktop::DesktopRows;
 use form::{Expanded, ShownSetting};
 use screen::{BrightnessRow, NotificationsRow};
 
@@ -34,6 +36,11 @@ const HEIGHT_PIXELS: i32 = 650;
 
 /// How wide the search box is, in characters: room for a few words.
 const SEARCH_CHARACTERS: i32 = 30;
+
+/// What the desktop setup is, under its heading.
+const SETUP_EXPLANATION: &str = "What vaht's desktop is made to work with, which vaht never \
+                                 sets on its own: nothing here changes until its button is \
+                                 pressed.";
 
 /// What the line along the top says is chosen in the Output settings window,
 /// not here.
@@ -61,8 +68,12 @@ pub struct SettingsWindow {
     waiting: gtk::Label,
     /// The screen's brightness.
     brightness: BrightnessRow,
+    /// The desktop setup vaht recommends, holding the next two.
+    setup: gtk::Box,
     /// vaht's appearance for the notification daemons.
     notifications: NotificationsRow,
+    /// The recommended GTK settings and nwg-look's exports.
+    desktop: DesktopRows,
     /// Where the form's settings go.
     form: gtk::Box,
     /// What the form's widgets were made of.
@@ -125,7 +136,9 @@ impl SettingsWindow {
                 shown_problems: RefCell::default(),
                 waiting: widgets::dim("Waiting for vaht…"),
                 brightness: BrightnessRow::new(weak),
+                setup: column(),
                 notifications: NotificationsRow::new(weak, daemons),
+                desktop: DesktopRows::new(weak),
                 form: column(),
                 shape: RefCell::default(),
                 controls: RefCell::default(),
@@ -173,7 +186,16 @@ impl SettingsWindow {
         content.set_margin_end(widgets::INDENT_PIXELS);
         content.append(&self.waiting);
         content.append(self.brightness.widget());
-        content.append(self.notifications.widget());
+        self.setup.append(&widgets::strong("Desktop setup"));
+        self.setup.append(&widgets::dim(SETUP_EXPLANATION));
+        // Its parts are set in under it, each with a heading of its own.
+        for part in [self.notifications.widget(), self.desktop.widget()] {
+            part.set_margin_start(widgets::INDENT_PIXELS);
+            self.setup.append(part);
+        }
+        self.setup
+            .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        content.append(&self.setup);
         content.append(&self.form);
         root.append(
             &gtk::ScrolledWindow::builder()
@@ -248,6 +270,11 @@ impl SettingsWindow {
         self.brightness.show(state.shown_brightness());
         self.notifications
             .show(state.notifications(), state.search_text());
+        self.desktop.show(state.search_text());
+        self.setup.set_visible(
+            state.notifications().is_shown(state.search_text())
+                || self.desktop.is_shown(state.search_text()),
+        );
         if self.shape.borrow().as_ref() != Some(&shape) {
             self.make_form(&state);
             if shape.has_form {
