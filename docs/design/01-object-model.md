@@ -60,6 +60,11 @@ says), so the compositor itself links no toolkit. The code stays separated by cr
 - They are framed and focused, appear in the taskbar, and follow rules like any
   other window.
 - They act through IPC; a dialog for a window receives its `WindowId`.
+- One `vaht-dialog serve` shows them all: vaht starts it once (at the start
+  of a session, or when a dialog is first asked for) and sends it a line for
+  each dialog, so a dialog shows without GTK starting first. Each window has
+  its dialog's application id. If it cannot be had, a dialog runs as
+  `vaht-dialog <name>` alone.
 - The compositor needs no text-field widget, no dialog key handling, and no
   "internal window" backend (fluxland's `view_internal.c`).
 

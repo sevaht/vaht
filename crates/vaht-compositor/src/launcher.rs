@@ -1,8 +1,11 @@
 //! Starting programs, and reaping them when they exit (03 §2).
 //!
 //! [`Launcher`] is the only place vaht starts processes. Each command line
-//! runs as `sh -c '<command line>'`, and vaht's dialogs as `vaht-dialog
-//! <name>`, each:
+//! runs as `sh -c '<command line>'`, and vaht's dialogs in one `vaht-dialog
+//! serve`, kept running and sent a line (`run`, `title --window 7`) for each
+//! dialog to show, so a dialog shows without GTK starting first; if that
+//! cannot be had, a dialog runs as `vaht-dialog <name>` alone. Each program
+//! runs:
 //! - in a process group of its own, so a signal meant for vaht's group
 //!   does not reach it;
 //! - with no signals blocked, and SIGPIPE back at its default action. vaht
@@ -11,7 +14,8 @@
 //!   resets neither, which a test found: programs started from vaht could
 //!   not be stopped with SIGTERM. `posix_spawn` sets both safely.
 //! - with no input, and its output discarded; a dialog's errors are read
-//!   from a pipe instead and logged, since nothing else would show them.
+//!   from a pipe instead and logged, since nothing else would show them, and
+//!   the dialogs' program reads what to show from a pipe of vaht's.
 //!
 //! Every program is kept, and counted, until it has exited and been reaped:
 //! vaht is told of exits by SIGCHLD (see `signals`), so no zombie outlives
@@ -22,9 +26,10 @@ use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
 use std::io::Read as _;
 use std::os::fd::AsRawFd as _;
-use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
 
+use nix::fcntl::{FcntlArg, OFlag, fcntl};
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 use nix::sys::signal::{SigSet, Signal};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
@@ -58,6 +63,9 @@ pub(crate) const RULES_PROGRAM: &str = "vaht-rules";
 
 /// The Menus window's program, and its window's app id.
 pub(crate) const MENUS_PROGRAM: &str = "vaht-menus";
+
+/// The program showing vaht's dialogs.
+const DIALOG_PROGRAM: &str = "vaht-dialog";
 
 /// The application id of the run dialog's window.
 pub(crate) const RUN_DIALOG_APP_ID: &str = "vaht-run";
@@ -97,13 +105,29 @@ pub(crate) struct Launcher {
     removed: BTreeSet<OsString>,
     /// vaht's own program, which shows its dialogs.
     executable: PathBuf,
+    /// The dialogs' program, kept running to show each dialog asked of it,
+    /// once started.
+    dialog_server: Option<DialogServer>,
     /// Counts running programs.
     ledger: ResourceLedger,
 }
 
-/// Where a program's output and errors go: a pipe vaht reads, or nowhere.
+/// The program showing vaht's dialogs (`vaht-dialog serve`), and where it is
+/// told which to show.
+#[derive(Debug)]
+struct DialogServer {
+    /// Its process.
+    pid: Pid,
+    /// The pipe it reads a line of from for each dialog; writing never waits.
+    requests: std::io::PipeWriter,
+}
+
+/// Where a program's input, output and errors go: a pipe vaht reads or
+/// writes, or nowhere.
 #[derive(Debug, Clone, Copy, Default)]
 struct Streams<'fd> {
+    /// Its standard input's.
+    input: Option<&'fd std::os::fd::OwnedFd>,
     /// Its standard output's.
     output: Option<&'fd std::os::fd::OwnedFd>,
     /// Its error output's.
@@ -139,6 +163,7 @@ impl Launcher {
             ended_outputs: Vec::new(),
             loop_handle: loop_handle.clone(),
             removed: BTreeSet::new(),
+            dialog_server: None,
             environment: BTreeMap::from([
                 (OsString::from("WAYLAND_DISPLAY"), socket_name),
                 // Portals and toolkits choose by these: vaht's own
@@ -296,7 +321,7 @@ impl Launcher {
     /// Returns the command line of the dialog `name`, for `window`, if it is
     /// about one.
     fn dialog_arguments(name: &str, window: Option<WindowId>) -> Vec<OsString> {
-        let mut arguments = vec![OsString::from("vaht-dialog"), OsString::from(name)];
+        let mut arguments = vec![OsString::from(DIALOG_PROGRAM), OsString::from(name)];
         if let Some(window) = window {
             arguments.push(OsString::from("--window"));
             arguments.push(OsString::from(window.get().to_string()));
@@ -304,12 +329,80 @@ impl Launcher {
         arguments
     }
 
-    /// Starts `vaht-dialog <name>`, for `window` if it is about one.
+    /// Shows the dialog `name`, for `window` if it is about one: by the
+    /// dialogs' program, started first if it is not running, else by
+    /// `vaht-dialog <name>` alone.
     fn start_dialog(&mut self, name: &str, window: Option<WindowId>) {
-        let executable = Self::window_executable(&self.executable, "vaht-dialog");
         let arguments = Self::dialog_arguments(name, window);
+        let mut request = arguments[1..].join(OsStr::new(" ")).into_vec();
+        request.push(b'\n');
+        if self.ask_dialog_server(&request) {
+            return;
+        }
+        let executable = Self::window_executable(&self.executable, DIALOG_PROGRAM);
         let arguments: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
         self.start_helper(&executable, &arguments, name);
+    }
+
+    /// Starts the dialogs' program, unless it runs, so the first dialog
+    /// asked for shows at once too.
+    pub(crate) fn warm_dialogs(&mut self) {
+        if !self.is_dialog_server_running() {
+            self.dialog_server = self.start_dialog_server();
+        }
+    }
+
+    /// Returns whether the dialogs' program was started and has not exited.
+    fn is_dialog_server_running(&self) -> bool {
+        self.dialog_server
+            .as_ref()
+            .is_some_and(|server| self.dialogs.contains(&server.pid))
+    }
+
+    /// Sends the dialogs' program `request`, a line naming a dialog,
+    /// starting it first if it does not run.
+    ///
+    /// Returns whether it was sent.
+    fn ask_dialog_server(&mut self, request: &[u8]) -> bool {
+        use std::io::Write as _;
+        self.warm_dialogs();
+        let Some(server) = &mut self.dialog_server else {
+            return false;
+        };
+        // A line is far smaller than a pipe holds: a write that would wait
+        // means the program no longer reads, and is no server.
+        match server.requests.write_all(request) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(%error, pid = %server.pid, "the dialogs' program is not answering");
+                self.dialog_server = None;
+                false
+            }
+        }
+    }
+
+    /// Starts `vaht-dialog serve`, reading the dialogs to show from a pipe.
+    fn start_dialog_server(&mut self) -> Option<DialogServer> {
+        let (reader, requests) = std::io::pipe()
+            .inspect_err(|error| tracing::warn!(%error, "no pipe for the dialogs' program"))
+            .ok()?;
+        if let Err(error) = fcntl(&requests, FcntlArg::F_SETFL(OFlag::O_NONBLOCK)) {
+            tracing::warn!(%error, "the dialogs' pipe could hold vaht up: not used");
+            return None;
+        }
+        // vaht's end of the reading side closes on return, so the program
+        // alone reads it.
+        let reader = std::os::fd::OwnedFd::from(reader);
+        let executable = Self::window_executable(&self.executable, DIALOG_PROGRAM);
+        let arguments = [DIALOG_PROGRAM, "serve"].map(OsStr::new);
+        let pid = self.start_logged(
+            &executable,
+            &arguments,
+            ("the dialogs", "dialogs"),
+            Some(&reader),
+        )?;
+        self.dialogs.push(pid);
+        Some(DialogServer { pid, requests })
     }
 
     /// Returns what to run to show the window `program`, beside `vaht`.
@@ -394,7 +487,12 @@ impl Launcher {
             OsStr::new(profile),
         ];
         // Its process is not trusted with anything: it asks vaht nothing.
-        self.start_logged(&executable, &arguments, "the profile's audio", "audio");
+        self.start_logged(
+            &executable,
+            &arguments,
+            ("the profile's audio", "audio"),
+            None,
+        );
     }
 
     /// Starts `executable` as one of vaht's own windows called `name`.
@@ -402,21 +500,21 @@ impl Launcher {
     /// Its errors are logged, and its process is trusted with IPC commands.
     fn start_helper(&mut self, executable: &Path, arguments: &[&OsStr], name: &str) -> Option<Pid> {
         let what = format!("the {name} window");
-        let pid = self.start_logged(executable, arguments, &what, name)?;
+        let pid = self.start_logged(executable, arguments, (&what, name), None)?;
         self.dialogs.push(pid);
         Some(pid)
     }
 
     /// Starts `executable`, described as `what`, and returns its process, if
-    /// it started.
+    /// it started; its standard input is `input`, if given.
     ///
     /// What it writes to its errors is logged as from `name`.
     fn start_logged(
         &mut self,
         executable: &Path,
         arguments: &[&OsStr],
-        what: &str,
-        name: &str,
+        (what, name): (&str, &str),
+        input: Option<&std::os::fd::OwnedFd>,
     ) -> Option<Pid> {
         let started = std::io::pipe()
             .map_err(SpawnError::Pipe)
@@ -425,6 +523,7 @@ impl Launcher {
                 // its own, so the pipe ends when the program does.
                 let writer = std::os::fd::OwnedFd::from(writer);
                 let streams = Streams {
+                    input,
                     errors: Some(&writer),
                     ..Streams::default()
                 };
@@ -609,9 +708,10 @@ impl Launcher {
             .map_err(SpawnError::OpenNull)?;
         let mut file_actions = PosixSpawnFileActions::init().map_err(SpawnError::Prepare)?;
         for standard in 0..=2 {
-            let target = match (standard, streams.output, streams.errors) {
-                (1, Some(output), _) => output.as_raw_fd(),
-                (2, _, Some(errors)) => errors.as_raw_fd(),
+            let target = match (standard, streams.input, streams.output, streams.errors) {
+                (0, Some(input), _, _) => input.as_raw_fd(),
+                (1, _, Some(output), _) => output.as_raw_fd(),
+                (2, _, _, Some(errors)) => errors.as_raw_fd(),
                 _ => null.as_raw_fd(),
             };
             file_actions

@@ -115,35 +115,16 @@ impl XDesktop {
     }
 }
 
-/// Returns the `SigBlk` mask line of the child of `parent` named `name`.
-fn blocked_signals_of_child(parent: u32, name: &str) -> Option<String> {
-    for entry in std::fs::read_dir("/proc").expect("/proc is readable") {
-        let path = entry.expect("a /proc entry reads").path();
-        let Ok(status) = std::fs::read_to_string(path.join("status")) else {
-            continue;
-        };
-        let field = |key: &str| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix(key))
-                .map(|value| value.trim().to_owned())
-        };
-        if field("Name:").as_deref() == Some(name)
-            && field("PPid:").as_deref() == Some(&parent.to_string())
-        {
-            return field("SigBlk:");
-        }
-    }
-    None
-}
-
 #[test]
 fn xwayland_does_not_inherit_the_signals_vaht_blocks() {
     let desktop = XDesktop::new();
-    let blocked = blocked_signals_of_child(desktop.vaht.process_id(), "Xwayland")
+    let status = desktop
+        .vaht
+        .child_status("Xwayland")
         .expect("vaht's Xwayland is running");
     assert_eq!(
-        blocked, "0000000000000000",
+        status.field("SigBlk:"),
+        Some("0000000000000000"),
         "programs must not inherit the signals vaht blocks"
     );
 }

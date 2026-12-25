@@ -752,25 +752,70 @@ fn wait_for_windows(vaht: &HeadlessVaht, count: usize) -> Vec<WindowDescription>
 }
 
 #[test]
-fn a_dialog_that_closes_leaves_no_warning_from_the_event_loop() {
-    // The reader of a dialog's error output removes itself when the dialog
-    // ends; removing a source that was only disabled makes calloop warn.
+fn each_dialog_is_shown_by_one_program_under_its_own_application_id() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut shown = Vec::new();
+    for (action, app_id) in [
+        ("run-dialog", "vaht-run"),
+        ("command-dialog", "vaht-command"),
+        ("run-dialog", "vaht-run"),
+    ] {
+        assert!(message(&vaht, &["run", action]).status.success());
+        let dialog = wait_for_windows(&vaht, 1).remove(0);
+        assert_eq!(dialog.app_id, app_id);
+        let server = vaht
+            .child_status("vaht-dialog")
+            .expect("the dialogs' program runs");
+        shown.push(server.pid());
+        close(&vaht, dialog.id);
+        wait_for_windows(&vaht, 0);
+    }
+    assert!(
+        shown.windows(2).all(|pair| pair[0] == pair[1]),
+        "one program showed them all: {shown:?}"
+    );
+}
+
+#[test]
+fn the_dialogs_program_that_ends_leaves_no_warning_and_is_started_again() {
+    // The reader of its error output removes itself when it ends; removing a
+    // source that was only disabled makes calloop warn.
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     assert!(message(&vaht, &["run", "run-dialog"]).status.success());
     let dialog = wait_for_windows(&vaht, 1).remove(0);
-    assert!(
-        message(&vaht, &["run", "--window", &dialog.id.to_string(), "close"])
-            .status
-            .success()
-    );
+    let server = vaht
+        .child_status("vaht-dialog")
+        .expect("the dialogs' program runs");
+    close(&vaht, dialog.id);
     wait_for_windows(&vaht, 0);
-    vaht.wait_for_ipc_disconnections(4);
+    terminate(server.pid());
+    vaht.wait_for_logged("program exited", 1);
+    assert!(message(&vaht, &["run", "run-dialog"]).status.success());
+    assert_eq!(wait_for_windows(&vaht, 1).remove(0).app_id, "vaht-run");
     let report = vaht.stop();
     assert_eq!(
         report.log_count("Failed to unregister source"),
         0,
         "calloop warned about a source"
     );
+}
+
+/// Closes the window `id`, as its close button does.
+fn close(vaht: &HeadlessVaht, id: u64) {
+    assert!(
+        message(vaht, &["run", "--window", &id.to_string(), "close"])
+            .status
+            .success()
+    );
+}
+
+/// Ends the process `pid` as `kill` does.
+fn terminate(pid: u32) {
+    let status = Command::new("kill")
+        .arg(pid.to_string())
+        .status()
+        .expect("kill runs");
+    assert!(status.success(), "the process {pid} was ended");
 }
 
 #[test]

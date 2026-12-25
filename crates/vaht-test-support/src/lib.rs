@@ -45,7 +45,7 @@ pub use client::{
 pub use clipboard::{ClipboardManager, Selection};
 pub use foreign_toplevel_client::{ForeignToplevelClient, ManagedWindow};
 pub use gamma_control::GammaControl;
-pub use headless::{ExitReport, HeadlessVaht};
+pub use headless::{ExitReport, HeadlessVaht, ProcessStatus};
 pub use icc::{SRGB_COLORANTS, matrix_profile};
 pub use input_method::InputMethod;
 pub use metrics::{BUILT_IN_METRICS, StyleMetrics};

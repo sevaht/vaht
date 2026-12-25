@@ -41,6 +41,17 @@ impl Toolkit {
         })
     }
 
+    /// Runs until `work` ends: the main loop of a program that outlives its
+    /// windows.
+    pub(crate) fn run_until(&self, work: impl Future<Output = ()> + 'static) {
+        let main_loop = self.main_loop.clone();
+        glib::spawn_future_local(async move {
+            work.await;
+            main_loop.quit();
+        });
+        self.main_loop.run();
+    }
+
     /// Shows `window` and runs until it closes.
     pub(crate) fn run(&self, window: &impl IsA<gtk::Window>) {
         let main_loop = self.main_loop.clone();

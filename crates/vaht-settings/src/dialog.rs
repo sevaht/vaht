@@ -5,10 +5,16 @@
 //! do, and may change the line itself (a completion, a line from the history).
 //! The dialog counts the cursor in bytes and GTK in characters, so the window
 //! converts between them.
+//!
+//! A program may show one dialog and end ([`DialogWindow::run`]), or keep
+//! running and show a dialog for each line it reads ([`DialogWindow::serve`]),
+//! as vaht has it do so that a dialog shows without GTK starting first.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use futures_channel::mpsc;
+use futures_util::StreamExt as _;
 use gtk::gdk;
 use gtk::glib;
 use gtk::prelude::*;
@@ -34,6 +40,9 @@ pub struct DialogWindow {
 }
 
 impl DialogWindow {
+    /// The name of a program serving dialogs, until it shows one.
+    const SERVING_NAME: &str = "vaht-dialog";
+
     /// The room kept free round the field, in pixels.
     const MARGIN_PIXELS: i32 = 4;
 
@@ -94,6 +103,68 @@ impl DialogWindow {
             .failure
             .take()
             .map_or(Ok(()), |error| Err(error.into()))
+    }
+
+    /// Shows a dialog for each line of standard input, until it ends.
+    ///
+    /// A line is what `open` makes a dialog of: a dialog's command line
+    /// without the program's name. Each window has its dialog's application
+    /// id, as one started on its own would. A line `open` refuses, or a
+    /// dialog that fails, is logged, and the next line is read.
+    ///
+    /// # Errors
+    ///
+    /// Returns why GTK cannot start.
+    pub fn serve(open: impl Fn(&str) -> anyhow::Result<Dialog> + 'static) -> anyhow::Result<()> {
+        let toolkit = Toolkit::start(Self::SERVING_NAME)?;
+        let (sender, mut lines) = mpsc::unbounded::<String>();
+        // Standard input is read on a thread of its own: GTK's main loop
+        // reads no plain file descriptor.
+        std::thread::Builder::new()
+            .name("dialog-requests".to_owned())
+            .spawn(move || {
+                for line in std::io::stdin().lines().map_while(Result::ok) {
+                    if sender.unbounded_send(line).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        let open_windows: Rc<RefCell<Vec<Rc<Self>>>> = Rc::default();
+        toolkit.run_until(async move {
+            while let Some(line) = lines.next().await {
+                match open(&line) {
+                    Ok(dialog) => Self::show_served(dialog, &open_windows),
+                    Err(error) => {
+                        tracing::warn!(line, error = %format_args!("{error:#}"), "no dialog for a line");
+                    }
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// Shows `dialog` among the `open_windows` of a program serving dialogs,
+    /// until it closes.
+    fn show_served(dialog: Dialog, open_windows: &Rc<RefCell<Vec<Rc<Self>>>>) {
+        // GTK gives a window the program's name as its application id when
+        // it is first shown.
+        glib::set_prgname(Some(dialog.app_id()));
+        let shown = Self::new(dialog);
+        let windows = Rc::downgrade(open_windows);
+        let closed = Rc::downgrade(&shown);
+        shown.window.connect_close_request(move |_| {
+            if let (Some(windows), Some(closed)) = (windows.upgrade(), closed.upgrade()) {
+                if let Some(error) = closed.failure.take() {
+                    tracing::error!(%error, "a dialog failed");
+                }
+                windows
+                    .borrow_mut()
+                    .retain(|open| !Rc::ptr_eq(open, &closed));
+            }
+            glib::Propagation::Proceed
+        });
+        shown.window.present();
+        open_windows.borrow_mut().push(shown);
     }
 
     /// Returns the window.

@@ -807,6 +807,9 @@ impl Compositor {
         self.warm_menu_icons();
         if let Backend::Drm(backend) = &mut self.backend {
             backend.set_input_settings(&self.config.settings.input);
+            // A session's: the first dialog shows at once too. Nested and
+            // headless vaht start it when a dialog is first asked for.
+            self.launcher.warm_dialogs();
         }
         self.apply_keyboard_settings(self.config.settings.keyboard);
         self.start_xwayland();

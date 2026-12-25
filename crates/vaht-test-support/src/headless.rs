@@ -416,6 +416,25 @@ impl HeadlessVaht {
         self.process.id()
     }
 
+    /// Returns what `/proc` says of the program vaht started that is named
+    /// `name` (as `ps` names it): its `status` file, if one runs.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `/proc` cannot be read.
+    #[must_use]
+    pub fn child_status(&self, name: &str) -> Option<ProcessStatus> {
+        let parent = self.process.id().to_string();
+        std::fs::read_dir("/proc")
+            .expect("/proc is readable")
+            .filter_map(Result::ok)
+            .filter_map(|entry| std::fs::read_to_string(entry.path().join("status")).ok())
+            .map(ProcessStatus)
+            .find(|status| {
+                status.field("Name:") == Some(name) && status.field("PPid:") == Some(&parent)
+            })
+    }
+
     /// Returns vaht's IPC socket.
     ///
     /// # Panics
@@ -1007,5 +1026,33 @@ mod exit_report_tests {
     fn matching_counts_at_every_moment_pass() {
         let same = ["/dev/null", "socket:[10]"];
         named_report(&same, &same, &same).assert_nothing_left_behind();
+    }
+}
+
+/// What `/proc/<pid>/status` says of a process.
+#[derive(Debug, Clone)]
+pub struct ProcessStatus(String);
+
+impl ProcessStatus {
+    /// Returns the value of the field `key` (`Name:`, `PPid:`, `SigBlk:`…),
+    /// if it has one.
+    #[must_use]
+    pub fn field(&self, key: &str) -> Option<&str> {
+        self.0
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .map(str::trim)
+    }
+
+    /// Returns the process's id.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the status has no process id, which `/proc` always gives.
+    #[must_use]
+    pub fn pid(&self) -> u32 {
+        self.field("Pid:")
+            .and_then(|pid| pid.parse().ok())
+            .expect("a process's status has its id")
     }
 }
