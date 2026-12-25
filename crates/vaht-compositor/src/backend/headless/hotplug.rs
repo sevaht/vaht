@@ -6,15 +6,13 @@
 //! file asks for ([`OutputList`]) and what that changes ([`OutputList::changes_from`])
 //! are plain values; the watch on the file only reads it in.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
-use smithay::reexports::calloop::generic::Generic;
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
+use smithay::reexports::calloop::LoopHandle;
 use smithay::utils::{Physical, Size};
 
 use crate::Compositor;
-use crate::event_source::{EventSource, read_changes};
+use crate::file_watch::{FileWatch, FileWatchError};
 use crate::resources::ResourceLedger;
 
 /// The outputs a file asks for, in order.
@@ -38,8 +36,8 @@ pub(crate) struct OutputListChanges {
 /// A watch on the outputs file; dropping it stops watching.
 #[derive(Debug)]
 pub(crate) struct OutputFileWatch {
-    /// The inotify descriptor, registered with the event loop.
-    _source: EventSource<Compositor>,
+    /// The file's watch.
+    _watch: FileWatch<Compositor>,
 }
 
 impl OutputList {
@@ -105,10 +103,6 @@ impl OutputList {
 }
 
 impl OutputFileWatch {
-    /// What happens to the file when a test rewrites it: written in place,
-    /// or renamed over.
-    const EVENTS: AddWatchFlags = AddWatchFlags::IN_CLOSE_WRITE.union(AddWatchFlags::IN_MOVED_TO);
-
     /// Starts watching the file at `path`; the compositor hears of each
     /// change.
     ///
@@ -119,37 +113,18 @@ impl OutputFileWatch {
         handle: &LoopHandle<'static, Compositor>,
         ledger: &ResourceLedger,
         path: &Path,
-    ) -> Result<Self, String> {
-        let directory = path
-            .parent()
-            .ok_or_else(|| format!("{} is in no directory", path.display()))?;
-        let name = path
-            .file_name()
-            .ok_or_else(|| format!("{} names no file", path.display()))?
-            .to_owned();
-        let inotify = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC)
-            .map_err(|error| format!("no inotify: {error}"))?;
-        inotify
-            .add_watch(directory, Self::EVENTS)
-            .map_err(|error| format!("cannot watch {}: {error}", directory.display()))?;
-        let path: PathBuf = path.to_owned();
-        let source = EventSource::insert(
+    ) -> Result<Self, FileWatchError> {
+        let file = path.to_owned();
+        let watch = FileWatch::start(
             handle,
             ledger,
-            Generic::new(inotify, Interest::READ, Mode::Level),
-            move |_, inotify, compositor| {
-                let events = read_changes(inotify, "headless outputs");
-                if events
-                    .iter()
-                    .any(|event| event.name.as_deref() == Some(name.as_os_str()))
-                {
-                    compositor.reread_headless_outputs(&path);
-                }
-                Ok(PostAction::Continue)
+            path,
+            "headless outputs",
+            move |compositor| {
+                compositor.reread_headless_outputs(&file);
             },
-        )
-        .map_err(|error| format!("cannot register the watch: {}", error.error))?;
-        Ok(Self { _source: source })
+        )?;
+        Ok(Self { _watch: watch })
     }
 }
 

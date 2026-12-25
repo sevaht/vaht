@@ -3,7 +3,8 @@
 //! GTK reads its font settings from the XSETTINGS protocol, not from the
 //! `Xft.*` lines of `.Xresources`. A [`SettingsTable`] holds what vaht
 //! publishes: it reads the `Xft.*` lines of a resources file
-//! ([`SettingsTable::from_resources`]) and takes the other settings by name.
+//! ([`SettingsTable::from_resources`]), takes the other settings by name, and
+//! lays one table over another ([`SettingsTable::overridden_by`]).
 //! Smithay's X11 window manager owns the XSETTINGS selection and writes the
 //! property; [`SettingsTable::into_values`] hands it the settings. A table
 //! does no I/O, so every case is a unit test.
@@ -136,6 +137,14 @@ impl SettingsTable {
     pub(crate) fn with_text(mut self, name: &'static str, value: &str) -> Self {
         self.values
             .insert(name, SettingValue::Text(value.to_owned()));
+        self
+    }
+
+    /// Returns the table with each setting `other` has set to its value
+    /// there.
+    #[must_use]
+    pub(crate) fn overridden_by(mut self, other: Self) -> Self {
+        self.values.extend(other.values);
         self
     }
 

@@ -101,8 +101,10 @@ click elsewhere, and a fullscreen window's edges are fixed.
 
 X programs (through Xwayland) are drawn at 1× and enlarged to the output's
 scale, so on a scaled output they have the right size but look soft; Wayland
-programs are not affected. GTK's font settings follow the `Xft.*` lines of
-`~/.Xresources`.
+programs are not affected. X programs are told the desktop's settings
+(theme, icons, font, as `gsettings` and nwg-look set them), so GTK programs
+look alike on X and on Wayland; `Xft.*` lines in `~/.Xresources` override
+them for X programs alone, and the file is loaded again when edited.
 
 ## Installing
 

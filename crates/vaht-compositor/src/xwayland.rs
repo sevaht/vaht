@@ -52,6 +52,7 @@ use crate::Compositor;
 use crate::compositor::Modality;
 use crate::event_loop_handles::EventLoopHandles;
 use crate::event_source::EventSource;
+use crate::file_watch::FileWatch;
 use crate::focus_target::FocusTarget;
 use crate::log_fields;
 use crate::resources::ResourceLedger;
@@ -134,6 +135,8 @@ pub(crate) struct XwaylandServer {
     /// What the X resources file last loaded tells X programs: its `Xft.*`
     /// lines.
     resource_settings: SettingsTable,
+    /// The watch of the X resources file, while one is watched.
+    resources_watch: Option<FileWatch<Compositor>>,
     /// Xwayland's readiness, registered while the server lives.
     _source: EventSource<Compositor>,
 }
@@ -233,6 +236,7 @@ impl XwaylandServer {
             shapes: None,
             icons: None,
             resource_settings: SettingsTable::default(),
+            resources_watch: None,
             _source: source,
         })
     }
@@ -464,6 +468,17 @@ impl XwaylandServer {
     /// Notes what the X resources file just loaded tells X programs.
     pub(crate) fn set_resource_settings(&mut self, settings: SettingsTable) {
         self.resource_settings = settings;
+    }
+
+    /// Returns the X resources file watched, if one is.
+    pub(crate) fn watched_resources(&self) -> Option<&Path> {
+        self.resources_watch.as_ref().map(FileWatch::path)
+    }
+
+    /// Watches the X resources file by `watch` in place of the one watched
+    /// until now, or none.
+    pub(crate) fn set_resources_watch(&mut self, watch: Option<FileWatch<Compositor>>) {
+        self.resources_watch = watch;
     }
 
     /// Tells X programs, once, that `output` is the primary one.

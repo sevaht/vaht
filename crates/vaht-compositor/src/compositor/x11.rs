@@ -15,6 +15,7 @@ use smithay::xwayland::{X11Surface, X11Wm};
 use super::{Activation, Autostart, Compositor};
 use crate::config::FocusStealing;
 use crate::event_loop_handles::EventLoopHandles;
+use crate::file_watch::FileWatch;
 use crate::focus_target::FocusTarget;
 use crate::input_emulation::InputEmulation;
 use crate::toplevels::Toplevel;
@@ -184,7 +185,8 @@ impl Compositor {
 
     /// Loads the X resources file the settings name into Xwayland on
     /// `display_number`, before programs started from now on read it, and
-    /// tells X programs its `Xft.*` lines over XSETTINGS.
+    /// tells X programs its `Xft.*` lines over XSETTINGS; then watches it,
+    /// so that it is loaded again whenever it changes.
     pub(crate) fn load_x_resources(&mut self, display_number: u32) {
         let read = self.read_x_resources();
         if let Some((path, text)) = &read {
@@ -204,6 +206,60 @@ impl Compositor {
             )));
         }
         self.publish_x_settings();
+        self.watch_x_resources();
+    }
+
+    /// Watches the X resources file the settings name, unless it is watched
+    /// already; watches none when they name none.
+    ///
+    /// A file whose directory cannot be watched is logged, and is loaded
+    /// when Xwayland starts or the session is returned to.
+    fn watch_x_resources(&mut self) {
+        let path = self
+            .config
+            .settings
+            .xwayland
+            .resources_path(self.config_state.source.directory());
+        let Some(server) = &self.xwayland else {
+            return;
+        };
+        if server.watched_resources() == path.as_deref() {
+            return;
+        }
+        let watch = path.and_then(|path| {
+            match FileWatch::start(
+                &self.loop_handle,
+                &self.ledger,
+                &path,
+                "X resources",
+                Self::reload_x_resources,
+            ) {
+                Ok(watch) => Some(watch),
+                Err(error) => {
+                    tracing::warn!(
+                        error = log_fields::error_chain(&error),
+                        path = %path.display(),
+                        "X resources are not loaded again when edited"
+                    );
+                    None
+                }
+            }
+        });
+        if let Some(server) = &mut self.xwayland {
+            server.set_resources_watch(watch);
+        }
+    }
+
+    /// Loads the X resources file again, as it changed.
+    fn reload_x_resources(&mut self) {
+        if let Some(number) = self
+            .xwayland
+            .as_ref()
+            .and_then(XwaylandServer::display_number)
+        {
+            tracing::debug!("the X resources file changed");
+            self.load_x_resources(number);
+        }
     }
 
     /// Returns the X resources file the settings name and its text; none if
@@ -249,9 +305,12 @@ impl Compositor {
         let Some(server) = &mut self.xwayland else {
             return;
         };
+        // The X resources file is X programs' own: its lines override the
+        // desktop's settings, which GTK programs on Wayland follow alone.
         let settings = self
             .desktop
-            .told_to_x(server.resource_settings().clone())
+            .x_settings()
+            .overridden_by(server.resource_settings().clone())
             .with_text("Gtk/CursorThemeName", &cursor_theme)
             .with_integer("Gtk/CursorThemeSize", size);
         let Some(wm) = server.wm_mut() else {

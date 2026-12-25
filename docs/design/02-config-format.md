@@ -323,21 +323,25 @@ rest by name, so a setting never silently does nothing:
   (override-redirect windows) show over every window. The clipboard and
   primary selection pass both ways. `vaht --no-xwayland` overrides the
   setting (tests use it). `resources` is the X resources file
-  loaded into Xwayland when it starts, as xrdb does in an X session:
+  loaded into Xwayland when it starts, as xrdb does in an X session (as it
+  is, without xrdb's C preprocessor), and again whenever it is edited (a
+  link to a file kept elsewhere is followed):
   `~/.Xresources` by default (it need not exist), another file's path (a
   relative path is from the configuration directory), or `false` for none;
-  from fluxland's `session.xwayland.resources`. Its `Xft.*` lines (`dpi`,
-  `antialias`, `hinting`, `hintstyle`, `rgba`, `lcdfilter`) are also told to
-  X programs over XSETTINGS as `Xft/DPI` and the like, with the cursor theme
-  and size as `Gtk/CursorThemeName` and `Gtk/CursorThemeSize`: GTK takes its
-  font settings from there, not from the resources. The desktop's settings
-  that GTK programs on Wayland follow (GSettings' `org.gnome.desktop.interface`,
-  which nwg-look and `gsettings` write) are told over them, as GNOME's
-  settings daemon tells them, and again whenever they change: `gtk-theme` as
-  `Net/ThemeName`, `icon-theme` as `Net/IconThemeName`, `font-name` as
-  `Gtk/FontName`, and `font-antialiasing`, `font-rgba-order` and
-  `font-hinting` as `Xft/Antialias`, `Xft/RGBA`, `Xft/Hinting` and
-  `Xft/HintStyle`, in place of the resources' lines. `[xwayland.input_emulation]` (fluxland's
+  from fluxland's `session.xwayland.resources`. X programs are told over
+  XSETTINGS, where GTK takes its font settings (not from the resources), the
+  desktop's settings that GTK programs on Wayland follow (GSettings'
+  `org.gnome.desktop.interface`, which nwg-look and `gsettings` write), as
+  GNOME's settings daemon tells them, and again whenever they change:
+  `gtk-theme` as `Net/ThemeName`, `icon-theme` as `Net/IconThemeName`,
+  `font-name` as `Gtk/FontName`, and `font-antialiasing`, `font-rgba-order`
+  and `font-hinting` as `Xft/Antialias`, `Xft/RGBA`, `Xft/Hinting` and
+  `Xft/HintStyle`, defaults included, so a GTK program looks alike on X and
+  on Wayland. The resources' `Xft.*` lines (`dpi`, `antialias`, `hinting`,
+  `hintstyle`, `rgba`, `lcdfilter`) are told as `Xft/DPI` and the like over
+  those: the resources are X programs' own, and override the desktop's
+  settings for them alone. The cursor theme and size are told as
+  `Gtk/CursorThemeName` and `Gtk/CursorThemeSize`. `[xwayland.input_emulation]` (fluxland's
   `session.xwayland.inputEmulation` and its `.allow` and `.deny`, which
   `vaht import` converts): X programs' XTest input (Steam Input's desktop
   controls, xdotool) reaches the session through an EIS server Xwayland

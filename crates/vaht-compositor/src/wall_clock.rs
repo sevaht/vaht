@@ -16,8 +16,8 @@
 //! set back) needs.
 //!
 //! A time zone change is heard two ways, both events, never polled. The
-//! zone file (`/etc/localtime`, which every change replaces) is watched
-//! from the start and all along, so a zone changed without timedated (by
+//! zone file (`/etc/localtime`, which every change replaces, and the zone it
+//! is a link to) is watched from the start and all along, so a zone changed without timedated (by
 //! hand, by another tool) shows too. timedated, which `timedatectl` and
 //! desktop settings ask to change it, also announces it on the system bus
 //! while it runs; the subscription to its news stays in place as it starts
@@ -32,7 +32,6 @@ use futures_util::future::{Either, ready};
 use futures_util::{Stream, StreamExt, stream};
 use jiff::Timestamp;
 use nix::errno::Errno;
-use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
 use nix::sys::time::TimeSpec;
 use nix::sys::timerfd::{ClockId, Expiration, TimerFd, TimerFlags, TimerSetTimeFlags};
 use smithay::reexports::calloop::generic::Generic;
@@ -40,7 +39,8 @@ use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 use zbus::fdo::{DBusProxy, PropertiesProxy};
 
 use crate::bus::Bus;
-use crate::event_source::{EventSource, StreamSource, read_changes};
+use crate::event_source::{EventSource, StreamSource};
+use crate::file_watch::{FileWatch, FileWatchError};
 use crate::resources::ResourceLedger;
 
 /// Where a change of the system's time zone shows.
@@ -196,7 +196,7 @@ pub(crate) struct WallClock<State: 'static> {
     /// What timedated says.
     _zone_news: StreamSource<State>,
     /// The zone file's watch; none only if the file cannot be watched.
-    zone_watch: Option<EventSource<State>>,
+    zone_watch: Option<FileWatch<State>>,
     /// The alarm, armed at the next moment.
     alarm: Rc<TimerFd>,
     /// The file a new zone replaces.
@@ -210,12 +210,6 @@ pub(crate) struct WallClock<State: 'static> {
 }
 
 impl<State: 'static> WallClock<State> {
-    /// What replacing or rewriting a file in a directory looks like.
-    const ZONE_EVENTS: AddWatchFlags = AddWatchFlags::IN_CLOSE_WRITE
-        .union(AddWatchFlags::IN_MOVED_TO)
-        .union(AddWatchFlags::IN_CREATE)
-        .union(AddWatchFlags::IN_DELETE);
-
     /// Starts a clock that calls `hooks.on_change` when the time shown should
     /// change.
     ///
@@ -341,39 +335,18 @@ impl<State: 'static> WallClock<State> {
         }
     }
 
-    /// Watches the directory of `zone_file` for the file being replaced.
+    /// Watches `zone_file` (and the zone it is a link to) for being
+    /// replaced or rewritten.
     fn watch_zone(
         handle: &LoopHandle<'static, State>,
         ledger: &ResourceLedger,
         zone_file: &Path,
         on_change: fn(&mut State),
-    ) -> Result<EventSource<State>, WallClockError> {
-        let (Some(directory), Some(name)) = (zone_file.parent(), zone_file.file_name()) else {
-            return Err(WallClockError::Watch(Errno::EINVAL));
-        };
-        let name = name.to_owned();
-        let inotify = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC)
-            .map_err(WallClockError::Watch)?;
-        inotify
-            .add_watch(directory, Self::ZONE_EVENTS)
-            .map_err(WallClockError::Watch)?;
-        EventSource::insert(
-            handle,
-            ledger,
-            Generic::new(inotify, Interest::READ, Mode::Level),
-            move |_, inotify, state| {
-                let events = read_changes(inotify, "time zone");
-                if events
-                    .iter()
-                    .any(|event| event.name.as_deref() == Some(name.as_os_str()))
-                {
-                    jiff::tz::reset_system_time_zone_cache();
-                    on_change(state);
-                }
-                Ok(PostAction::Continue)
-            },
-        )
-        .map_err(|error| WallClockError::Register(error.error))
+    ) -> Result<FileWatch<State>, FileWatchError> {
+        FileWatch::start(handle, ledger, zone_file, "time zone", move |state| {
+            jiff::tz::reset_system_time_zone_cache();
+            on_change(state);
+        })
     }
 }
 
@@ -386,9 +359,6 @@ pub(crate) enum WallClockError {
     /// The alarm could not be armed.
     #[error("could not arm the timerfd")]
     Arm(#[source] Errno),
-    /// The time zone file's directory could not be watched.
-    #[error("could not watch the time zone file")]
-    Watch(#[source] Errno),
     /// A source could not be registered with the event loop.
     #[error("could not register with the event loop")]
     Register(#[source] calloop::Error),

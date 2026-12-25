@@ -36,6 +36,7 @@ mod entry_watch;
 mod event_loop_handles;
 pub mod event_source;
 mod execution;
+mod file_watch;
 mod focus_target;
 mod frame_pacing;
 mod gamma;

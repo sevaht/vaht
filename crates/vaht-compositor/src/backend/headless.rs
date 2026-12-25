@@ -115,7 +115,12 @@ impl HeadlessBackend {
         };
         let output_file = file.and_then(|path| {
             OutputFileWatch::start(handle, ledger, &path)
-                .inspect_err(|error| tracing::warn!(error, "the outputs file is not watched"))
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        error = crate::log_fields::error_chain(error),
+                        "the outputs file is not watched"
+                    );
+                })
                 .ok()
         });
         let mut backend = Self {

@@ -114,11 +114,10 @@ impl DesktopSettings {
         }
     }
 
-    /// Returns `table` with what X programs are told of these settings, as
-    /// GNOME's settings daemon tells them: the names GTK and Qt read.
-    ///
-    /// A setting these say nothing of keeps what `table` has.
-    pub(crate) fn told_to_x(&self, mut table: SettingsTable) -> SettingsTable {
+    /// Returns what X programs are told of these settings, as GNOME's
+    /// settings daemon tells them: the names GTK and Qt read.
+    pub(crate) fn x_settings(&self) -> SettingsTable {
+        let mut table = SettingsTable::default();
         let texts = [
             ("Net/ThemeName", &self.gtk_theme),
             ("Net/IconThemeName", &self.icon_theme),
@@ -281,7 +280,7 @@ mod tests {
 
     #[test]
     fn x_programs_are_told_the_desktops_theme_icons_and_fonts() {
-        let table = gnome().told_to_x(SettingsTable::default());
+        let table = gnome().x_settings();
         assert_eq!(
             table.value("Net/ThemeName").cloned(),
             Some(text("Adwaita-dark"))
@@ -316,7 +315,7 @@ mod tests {
             hinting: Some(Hinting::None),
             ..gnome()
         };
-        let table = settings.told_to_x(SettingsTable::default());
+        let table = settings.x_settings();
         assert_eq!(table.value("Xft/RGBA").cloned(), Some(text("none")));
         assert_eq!(
             table.value("Xft/Hinting").cloned(),
@@ -329,18 +328,27 @@ mod tests {
     }
 
     #[test]
-    fn what_the_desktop_says_nothing_of_keeps_the_x_resources_value() {
+    fn the_x_resources_lines_override_the_desktops_settings_for_x_programs() {
         let resources = SettingsTable::from_resources("Xft.dpi: 96\nXft.hintstyle: hintfull\n");
-        let table = DesktopSettings::default().told_to_x(resources.clone());
-        assert_eq!(table, resources);
-        let table = gnome().told_to_x(resources);
+        let table = gnome().x_settings().overridden_by(resources.clone());
         assert_eq!(
             table.value("Xft/DPI").cloned(),
             Some(SettingValue::Integer(98_304))
         );
         assert_eq!(
             table.value("Xft/HintStyle").cloned(),
-            Some(text("hintslight"))
+            Some(text("hintfull"))
+        );
+        assert_eq!(
+            table.value("Net/ThemeName").cloned(),
+            Some(text("Adwaita-dark")),
+            "what the resources say nothing of is the desktop's"
+        );
+        assert_eq!(
+            DesktopSettings::default()
+                .x_settings()
+                .overridden_by(resources.clone()),
+            resources
         );
     }
 

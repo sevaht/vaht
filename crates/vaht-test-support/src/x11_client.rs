@@ -738,6 +738,49 @@ impl X11Client {
         Some(xsettings::decode(&reply.value))
     }
 
+    /// Waits until the settings X programs read over XSETTINGS are ones
+    /// `accept` accepts, and returns them.
+    ///
+    /// It looks again whenever their publisher changes them.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no program publishes them, the X server does not answer, or
+    /// they are not accepted in time.
+    pub fn wait_for_xsettings(
+        &mut self,
+        accept: impl Fn(&BTreeMap<String, XSetting>) -> bool,
+    ) -> BTreeMap<String, XSetting> {
+        let owner = self
+            .connection
+            .get_selection_owner(self.atom(b"_XSETTINGS_S0"))
+            .expect("the request is sent")
+            .reply()
+            .expect("the X server answers")
+            .owner;
+        self.connection
+            .change_window_attributes(
+                owner,
+                &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE),
+            )
+            .expect("the request is sent")
+            .check()
+            .expect("the publisher's window can be watched");
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let settings = self.xsettings().expect("a program publishes settings");
+            if accept(&settings) {
+                return settings;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !left.is_zero(),
+                "the settings were not as wanted in time: {settings:?}"
+            );
+            self.wait_for_events(left, None);
+        }
+    }
+
     /// Returns where the X server thinks `window`'s top left corner is on its
     /// screen.
     ///

@@ -548,7 +548,7 @@ fn x_programs_are_told_the_xft_resources_over_xsettings() {
 }
 
 #[test]
-fn x_programs_are_told_the_cursor_and_no_font_settings_without_resources() {
+fn x_programs_are_told_only_the_cursor_without_resources_or_desktop_settings() {
     let vaht = HeadlessVaht::start_with_xwayland(
         Path::new(EXECUTABLE),
         &[("settings.toml", b"[xwayland]\nresources = false\n")],
@@ -596,6 +596,48 @@ fn x_programs_are_told_the_desktops_settings_and_hear_them_change() {
     let settings = x11.xsettings().expect("vaht publishes settings");
     assert_eq!(settings["Net/IconThemeName"], text("Adwaita"));
     assert_eq!(settings["Gtk/CursorThemeName"], text("Other"));
+}
+
+#[test]
+fn the_x_resources_override_the_desktops_settings_and_load_again_when_edited() {
+    let vaht = HeadlessVaht::start_with_desktop_settings(
+        Path::new(EXECUTABLE),
+        &[
+            ("settings.toml", b"[xwayland]\nresources = \"Xresources\"\n"),
+            ("Xresources", b"Xft.hintstyle: hintfull\n"),
+        ],
+        "[org/gnome/desktop/interface]\n\
+         gtk-theme='Raleigh'\nfont-hinting='slight'\nfont-antialiasing='grayscale'\n",
+    );
+    let mut x11 = X11Client::connect(&vaht.x_display());
+    let text = |value: &str| XSetting::Text(value.to_owned());
+    let settings = x11.xsettings().expect("vaht publishes settings");
+    assert_eq!(
+        settings["Xft/HintStyle"],
+        text("hintfull"),
+        "the resources win"
+    );
+    assert_eq!(settings["Net/ThemeName"], text("Raleigh"));
+    assert_eq!(settings["Xft/RGBA"], text("none"));
+
+    // Saved as an editor saves: a new file renamed over the old.
+    let path = vaht.config_directory().join("Xresources");
+    std::fs::write(
+        path.with_extension("new"),
+        "Xft.rgba: bgr\nProgram*setting: edited\n",
+    )
+    .expect("the resources are written");
+    std::fs::rename(path.with_extension("new"), &path).expect("the resources are saved");
+    // Waits for the edit to be told.
+    let settings =
+        x11.wait_for_xsettings(|settings| settings.get("Xft/RGBA") == Some(&text("bgr")));
+    assert_eq!(
+        settings["Xft/HintStyle"],
+        text("hintslight"),
+        "a line taken out leaves the desktop's setting"
+    );
+    let resources = x11.resources();
+    assert!(resources.contains("Program*setting: edited"), "{resources}");
 }
 
 #[test]
