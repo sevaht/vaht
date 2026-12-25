@@ -145,7 +145,7 @@ mod tests {
         LookChoice {
             style: Some(name.to_owned()),
             style_options: BTreeMap::new(),
-            dialog_colors: None,
+            dialog_theme: None,
         }
     }
 

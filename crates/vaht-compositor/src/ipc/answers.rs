@@ -398,7 +398,6 @@ impl Compositor {
         match StyleFile::load(self.config_state.source.directory(), &name, &chosen) {
             Ok(style) => match style.option_problems() {
                 [] => Reply::Style {
-                    colors: style.dialog_palette(),
                     elements: style.element_values(),
                     style: name,
                 },
@@ -452,7 +451,7 @@ impl Compositor {
             Request::Diagnostics {} => self.diagnostics(),
             Request::Brightness {} => self.list_reply(EventKind::Brightness, peer),
             Request::BackgroundWork {} => self.list_reply(EventKind::BackgroundWork, peer),
-            Request::DialogAppearance {} => self.list_reply(EventKind::DialogAppearance, peer),
+            Request::DialogTheme {} => self.list_reply(EventKind::DialogTheme, peer),
             Request::WallpaperPreviews {} => self.wallpaper_previews(),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
@@ -551,12 +550,12 @@ impl Compositor {
 impl Compositor {
     /// Returns the list `kind` as it is now, for clients subscribed to it.
     ///
-    /// `peer` is the process that is to have it, which the colors of a
-    /// window depend on.
+    /// `peer` is the process that is to have it, which the theme of a window
+    /// depends on.
     pub(crate) fn ipc_event(&self, kind: EventKind, peer: Option<nix::unistd::Pid>) -> Event {
         match kind {
-            EventKind::DialogAppearance => Event::DialogAppearance {
-                appearance: self.dialog_appearance(peer),
+            EventKind::DialogTheme => Event::DialogTheme {
+                theme: self.dialog_theme(peer),
             },
             EventKind::Windows => Event::Windows {
                 windows: self.window_infos(),
@@ -595,8 +594,8 @@ impl Compositor {
             return;
         };
         for kind in kinds {
-            if kind == EventKind::DialogAppearance {
-                self.publish_dialog_appearances();
+            if kind == EventKind::DialogTheme {
+                self.publish_dialog_themes();
                 continue;
             }
             let event = self.ipc_event(kind, None);

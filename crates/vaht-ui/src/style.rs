@@ -14,7 +14,6 @@
 //! reads them); the default style is one too, `data/styles/default.toml`, built
 //! in and installed, after the `nacitar_fbstyle` Fluxbox style.
 
-mod dialog_palette;
 mod file;
 pub mod options;
 mod values;

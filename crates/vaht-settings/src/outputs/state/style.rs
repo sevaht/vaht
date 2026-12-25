@@ -1,16 +1,13 @@
-//! What the Style tab decides: the look of each scope, its style, the colors
-//! of vaht's own windows and the style's options.
+//! What the Style tab decides: the look of each scope, its style, the GTK
+//! theme of vaht's own windows and the style's options.
 
-use vaht_ipc::{ConfigEdit, DialogColors, LookChoice, Scope, Scoped as _, StyleOptionChoice};
+use vaht_ipc::{ConfigEdit, DialogTheme, LookChoice, Scope, Scoped as _, StyleOptionChoice};
 use vaht_settings_model::outputs::look_changes::{self, LookChange};
 use vaht_settings_model::outputs::scoped::ColumnState;
 use vaht_settings_model::outputs::style_option_lists::Wanted;
 
 use super::Outputs;
 use crate::outputs::link::{Command, Link};
-
-/// The option of the default style that names its palettes.
-const PALETTE_OPTION: &str = "palette";
 
 /// What vaht says of a style's options, as the column shows them.
 #[derive(Debug, Clone, PartialEq)]
@@ -115,41 +112,41 @@ impl<L: Link> Outputs<L> {
         }
     }
 
-    /// Returns the palettes of the default style, which vaht's windows may be
-    /// colored by; none until vaht says.
-    fn palette_names(&self) -> Vec<String> {
-        self.style_options
-            .shown(LookChoice::DEFAULT_STYLE)
-            .and_then(|known| known.as_ref().ok())
-            .and_then(|options| options.iter().find(|option| option.name == PALETTE_OPTION))
-            .map(|option| option.choices.clone())
-            .unwrap_or_default()
-    }
-
-    /// Returns what can color vaht's own windows, for `scope`: every output's
+    /// Returns the GTK themes vaht's own windows can be drawn in, for
+    /// `scope`, whose look is `shown`, of those `installed`: every output's
     /// choice has no other to match, so it does not offer that.
     ///
-    /// The words first, then the default style's palettes.
-    pub(crate) fn dialog_colors_offered(&self, scope: &Scope) -> Vec<Option<DialogColors>> {
+    /// The desktop's first, then each theme; one `shown` names that is not
+    /// installed is offered too, as it is the choice.
+    pub(crate) fn dialog_themes_offered(
+        scope: &Scope,
+        shown: &LookChoice,
+        installed: &[String],
+    ) -> Vec<Option<DialogTheme>> {
+        let missing = shown.dialog_theme.clone().filter(|theme| match theme {
+            DialogTheme::MatchSystem => false,
+            DialogTheme::Named(name) => !installed.iter().any(|known| **known == **name),
+        });
         (!scope.is_everywhere())
             .then_some(None)
             .into_iter()
-            .chain(DialogColors::WORDS.map(Some))
+            .chain([Some(DialogTheme::MatchSystem)])
             .chain(
-                self.palette_names()
-                    .into_iter()
-                    .map(|name| Some(DialogColors::Palette(name.into()))),
+                installed
+                    .iter()
+                    .map(|name| Some(DialogTheme::Named(name.as_str().into()))),
             )
+            .chain(missing.map(Some))
             .collect()
     }
 
-    /// Returns what colors vaht's windows in `shown`, `scope`'s look:
-    /// every output's says the style's, unsaid.
-    pub(crate) fn dialog_colors_shown(scope: &Scope, shown: &LookChoice) -> Option<DialogColors> {
+    /// Returns the GTK theme of vaht's windows in `shown`, `scope`'s look:
+    /// every output's says the desktop's, unsaid.
+    pub(crate) fn dialog_theme_shown(scope: &Scope, shown: &LookChoice) -> Option<DialogTheme> {
         if scope.is_everywhere() {
-            Some(shown.dialog_colors.clone().unwrap_or_default())
+            Some(shown.dialog_theme.clone().unwrap_or_default())
         } else {
-            shown.dialog_colors.clone()
+            shown.dialog_theme.clone()
         }
     }
 

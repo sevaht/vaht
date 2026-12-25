@@ -36,7 +36,7 @@ pub use bindings::{
 pub use client::{Client, ClientError, socket_from_environment, subscribed};
 pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};
-pub use dialog::{DialogAppearance, DialogColors, DialogPalette};
+pub use dialog::DialogTheme;
 pub use interface::InterfaceSettings;
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};

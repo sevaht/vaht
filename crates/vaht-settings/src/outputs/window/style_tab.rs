@@ -10,7 +10,7 @@ use std::rc::Weak;
 
 use gtk::prelude::*;
 use vaht_ipc::Scoped as _;
-use vaht_ipc::{DialogColors, LookChoice, Scope, StyleOptionChoice};
+use vaht_ipc::{DialogTheme, LookChoice, Scope, StyleOptionChoice};
 use vaht_settings_model::outputs::Part;
 use vaht_settings_model::outputs::look_changes::LookChange;
 use vaht_settings_model::outputs::scoped::ColumnState;
@@ -26,7 +26,7 @@ use crate::widgets::{self, Choice, ChoiceList, column, labeled_by, row};
 /// The heading of the options in no group.
 const NO_GROUP: &str = "General";
 
-/// What the list of colors calls leaving every output's choice to say.
+/// What the list of themes calls leaving every output's choice to say.
 const MATCH_DEFAULT: &str = "Match default";
 
 /// The Style tab.
@@ -55,8 +55,10 @@ struct StyleColumn {
     controls: gtk::Box,
     /// Its style.
     style: ChoiceList<String>,
-    /// What colors vaht's own windows.
-    colors: ChoiceList<Option<DialogColors>>,
+    /// The GTK theme of vaht's own windows.
+    theme: ChoiceList<Option<DialogTheme>>,
+    /// The GTK themes installed, as the window opened.
+    installed_themes: Vec<String>,
     /// Says the style's file changed, with the button that shows its
     /// options anew.
     newer: gtk::Box,
@@ -82,7 +84,8 @@ impl StyleTab {
         let target = TargetNote::new(window, Part::Style);
         let workspace = WorkspaceRow::new(window);
         let grid = columns_grid();
-        let columns = Side::BOTH.map(|side| StyleColumn::new(window, side, &grid));
+        let themes = crate::gtk_themes::installed();
+        let columns = Side::BOTH.map(|side| StyleColumn::new(window, side, &grid, themes.clone()));
         let also_set = AlsoSet::new(window);
         root.append(target.widget());
         root.append(workspace.widget());
@@ -115,8 +118,14 @@ impl StyleTab {
 }
 
 impl StyleColumn {
-    /// Returns the column on `side` of `window`, placed in `grid`.
-    fn new(window: &Weak<OutputsWindow>, side: Side, grid: &gtk::Grid) -> Self {
+    /// Returns the column on `side` of `window`, placed in `grid`, offering
+    /// the GTK themes `installed_themes` for vaht's windows.
+    fn new(
+        window: &Weak<OutputsWindow>,
+        side: Side,
+        grid: &gtk::Grid,
+        installed_themes: Vec<String>,
+    ) -> Self {
         let weak = Weak::clone(window);
         let head = ColumnHead::new("Own style", move |is_own| {
             changed_in(&weak, side, |state, scope| {
@@ -133,12 +142,12 @@ impl StyleColumn {
         });
         controls.append(&named("Style:", style.widget()));
         let weak = Weak::clone(window);
-        let colors = ChoiceList::new(move |colors: Option<DialogColors>| {
+        let theme = ChoiceList::new(move |theme: Option<DialogTheme>| {
             changed_in(&weak, side, |state, scope| {
-                state.change_look(scope, LookChange::DialogColors(colors));
+                state.change_look(scope, LookChange::DialogTheme(theme));
             });
         });
-        controls.append(&named("Colors of vaht's windows:", colors.widget()));
+        controls.append(&named("Theme of vaht's windows:", theme.widget()));
         let newer = row();
         let changed_file = widgets::label("");
         changed_file.add_css_class("warning");
@@ -175,7 +184,8 @@ impl StyleColumn {
             head,
             controls,
             style,
-            colors,
+            theme,
+            installed_themes,
             newer,
             options_said,
             reset,
@@ -207,19 +217,20 @@ impl StyleColumn {
             .map(|style| Choice::of(style.clone(), style))
             .collect();
         self.style.show(styles, &now);
-        let colors = state
-            .dialog_colors_offered(&scope)
-            .into_iter()
-            .map(|colors| {
-                let title = colors
-                    .as_ref()
-                    .map_or_else(|| MATCH_DEFAULT.to_owned(), DialogColors::title);
-                Choice::of(colors, title)
-            })
-            .collect();
-        self.colors.show(
-            colors,
-            &Outputs::<VahtLink>::dialog_colors_shown(&scope, &shown),
+        let themes =
+            Outputs::<VahtLink>::dialog_themes_offered(&scope, &shown, &self.installed_themes)
+                .into_iter()
+                .map(|theme| {
+                    let title = theme
+                        .as_ref()
+                        .map_or(MATCH_DEFAULT, DialogTheme::title)
+                        .to_owned();
+                    Choice::of(theme, title)
+                })
+                .collect();
+        self.theme.show(
+            themes,
+            &Outputs::<VahtLink>::dialog_theme_shown(&scope, &shown),
         );
         self.show_options(state, &shown);
     }

@@ -4,6 +4,10 @@
 # The style (colors, fonts, textures): styles/<name>.toml in this directory,
 # or in /usr/share/vaht/styles. Without it, `default`, the default style.
 # style = "name"
+# The GTK theme vaht's own windows (settings, dialogs) are drawn in:
+# "match_system", the desktop's (as nwg-look or gsettings set it), or a
+# theme's name, such as "Adwaita" or "HighContrast".
+# dialog_theme = "match_system"
 # An output, by connector, can have a style and options of its own:
 # [outputs.HDMI-A-1]
 # style = "name"
@@ -249,8 +253,7 @@ allow_commands = true
 # nested; "always"; or "never". Emptied again when vaht exits.
 update_activation_environment = "auto"
 # Whether programs are told you prefer "dark" or "light" colors, through the
-# desktop portal. vaht's own windows take the style's colors instead, unless
-# dialog_colors = "match_system".
+# desktop portal; vaht's own windows among them.
 color_scheme = "dark"
 
 [lock]

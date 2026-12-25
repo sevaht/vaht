@@ -1,7 +1,7 @@
 //! The Style tab: the style and options of the Default column and the
 //! selected output's, and where a change goes.
 
-use vaht_ipc::{DialogColors, StyleOptionChoice};
+use vaht_ipc::{DialogTheme, StyleOptionChoice};
 use vaht_settings_model::outputs::look_changes::LookChange;
 
 use super::*;
@@ -51,14 +51,28 @@ fn choose(state: &mut State, scope: &Scope, name: &str, choice: &str) {
     act(state, |state| state.choose_option(scope, &option, choice));
 }
 
-/// Returns the titles of the colors offered for vaht's windows in `scope`'s
-/// column.
-fn colors_offered(state: &State, scope: &Scope) -> Vec<String> {
-    state
-        .dialog_colors_offered(scope)
+/// The GTK themes the tests' machine has installed.
+const INSTALLED: [&str; 3] = ["Adwaita", "HighContrast", "Orchis"];
+
+/// Returns the titles of the GTK themes offered for vaht's windows in
+/// `scope`'s column, of [`INSTALLED`].
+fn themes_offered(state: &State, scope: &Scope) -> Vec<String> {
+    let (_, shown) = state.look_column(scope);
+    let installed = INSTALLED.map(str::to_owned);
+    State::dialog_themes_offered(scope, &shown, &installed)
         .into_iter()
-        .map(|colors| colors.map_or_else(|| "Match default".to_owned(), |colors| colors.title()))
+        .map(|theme| {
+            theme
+                .as_ref()
+                .map_or("Match default", DialogTheme::title)
+                .to_owned()
+        })
         .collect()
+}
+
+/// Returns the GTK theme named `name`.
+fn named(name: &str) -> DialogTheme {
+    DialogTheme::Named(name.into())
 }
 
 #[test]
@@ -83,20 +97,27 @@ fn a_new_style_is_chosen_for_the_default_and_drops_the_last_ones_options() {
 }
 
 #[test]
-fn the_colors_of_vahts_windows_are_chosen_with_the_look() {
+fn the_theme_of_vahts_windows_is_chosen_with_the_look_from_those_installed() {
     let (mut state, link) = window_on_tab([]);
-    assert!(colors_offered(&state, &everywhere()).contains(&"Light".to_owned()));
+    assert_eq!(
+        themes_offered(&state, &everywhere()),
+        ["Match system", "Adwaita", "HighContrast", "Orchis"]
+    );
+    assert_eq!(
+        themes_offered(&state, &on_output("HDMI-A-1"))[..2],
+        ["Match default", "Match system"]
+    );
     act(&mut state, |state| {
         state.change_look(
             &everywhere(),
-            LookChange::DialogColors(Some(DialogColors::Light)),
+            LookChange::DialogTheme(Some(named("Orchis"))),
         );
     });
-    assert_eq!(edits_sent(&link), [set("dialog_colors", json!("light"))]);
+    assert_eq!(edits_sent(&link), [set("dialog_theme", json!("Orchis"))]);
 }
 
 #[test]
-fn choosing_the_colors_the_window_started_with_again_leaves_nothing_to_save() {
+fn choosing_the_theme_the_window_started_with_again_leaves_nothing_to_save() {
     let mut told = reading(&json!({}));
     let written: Look = serde_json::from_value(json!({ "style": "dark" }))
         .expect("the test's JSON has the type's shape");
@@ -108,43 +129,34 @@ fn choosing_the_colors_the_window_started_with_again_leaves_nothing_to_save() {
     act(&mut state, |state| {
         state.change_look(
             &everywhere(),
-            LookChange::DialogColors(Some(DialogColors::Dark)),
+            LookChange::DialogTheme(Some(named("Adwaita"))),
         );
     });
     assert_eq!(state.unsaved_list(), "style");
     act(&mut state, |state| {
         state.change_look(
             &everywhere(),
-            LookChange::DialogColors(Some(DialogColors::MatchStyle)),
+            LookChange::DialogTheme(Some(DialogTheme::MatchSystem)),
         );
     });
     assert_eq!(state.unsaved_list(), "");
 }
 
 #[test]
-fn the_default_styles_palettes_are_offered_for_the_colors_of_vahts_windows() {
-    let palette = StyleOptionChoice {
-        name: "palette".to_owned(),
-        label: Some("Palette".to_owned()),
-        default: "graphite".to_owned(),
-        chosen: "graphite".to_owned(),
-        choices: vec!["graphite".to_owned(), "crimson".to_owned()],
-        ..size_option()
-    };
-    let (mut state, link) = window_on_tab([Update::StyleOptions(
-        "default".to_owned(),
-        Ok(vec![palette]),
-    )]);
-    assert!(colors_offered(&state, &everywhere()).contains(&"Palette: crimson".to_owned()));
-    act(&mut state, |state| {
-        state.change_look(
-            &everywhere(),
-            LookChange::DialogColors(Some(DialogColors::Palette("crimson".into()))),
-        );
-    });
+fn a_theme_named_that_is_not_installed_is_offered_as_the_choice() {
+    let mut told = reading(&json!({}));
+    let written: Look = serde_json::from_value(json!({ "dialog_theme": "Removed" }))
+        .expect("the test's JSON has the type's shape");
+    for profile in &mut told.profiles {
+        profile.fields.look = Some(written.clone());
+    }
+    let (mut state, _link) = window_reading(told, []);
+    act(&mut state, |state| state.choose_profile(Some("single")));
+    let offered = themes_offered(&state, &everywhere());
+    assert_eq!(offered.last().map(String::as_str), Some("Removed"));
     assert_eq!(
-        edits_sent(&link),
-        [set("dialog_colors", json!("palette:crimson"))]
+        offered.iter().filter(|title| *title == "Removed").count(),
+        1
     );
 }
 

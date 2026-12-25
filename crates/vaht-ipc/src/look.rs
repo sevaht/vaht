@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{CommonChoices, DialogColors, OwnChoices, Scoped, WorkspaceNumber};
+use crate::{CommonChoices, DialogTheme, OwnChoices, Scoped, WorkspaceNumber};
 
 /// A style and the choices of its options.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -26,12 +26,12 @@ pub struct LookChoice {
     /// its default choice.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
-    /// What vaht's own windows are colored by there.
+    /// The GTK theme vaht's own windows are drawn in there.
     ///
     /// When absent it is as every output's on every workspace, which is the
-    /// style when that is absent.
+    /// desktop's when that is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dialog_colors: Option<DialogColors>,
+    pub dialog_theme: Option<DialogTheme>,
 }
 
 impl LookChoice {
@@ -50,12 +50,12 @@ pub struct OutputLook {
     /// The choices of that style's options.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
-    /// What vaht's own windows are colored by there.
+    /// The GTK theme vaht's own windows are drawn in there.
     ///
     /// When absent it is as every output's on every workspace, which is the
-    /// style when that is absent.
+    /// desktop's when that is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dialog_colors: Option<DialogColors>,
+    pub dialog_theme: Option<DialogTheme>,
     /// The workspaces on which the output has a choice of its own.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub workspaces: BTreeMap<WorkspaceNumber, LookChoice>,
@@ -69,11 +69,11 @@ impl OutputLook {
     #[must_use]
     pub fn usual(&self) -> Option<LookChoice> {
         let has_one =
-            self.style.is_some() || !self.style_options.is_empty() || self.dialog_colors.is_some();
+            self.style.is_some() || !self.style_options.is_empty() || self.dialog_theme.is_some();
         has_one.then(|| LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
-            dialog_colors: self.dialog_colors.clone(),
+            dialog_theme: self.dialog_theme.clone(),
         })
     }
 }
@@ -83,7 +83,7 @@ impl From<LookChoice> for OutputLook {
         Self {
             style: usual.style,
             style_options: usual.style_options,
-            dialog_colors: usual.dialog_colors,
+            dialog_theme: usual.dialog_theme,
             workspaces: BTreeMap::new(),
         }
     }
@@ -100,9 +100,10 @@ pub struct Look {
     /// The choices of that style's options.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
-    /// What vaht's own windows are colored by there; the style when absent.
+    /// The GTK theme vaht's own windows are drawn in; the desktop's when
+    /// absent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dialog_colors: Option<DialogColors>,
+    pub dialog_theme: Option<DialogTheme>,
     /// The workspaces on which every output without a choice of its own has
     /// another.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -117,7 +118,7 @@ impl Look {
     pub const KEYS: [&str; 5] = [
         "style",
         "style_options",
-        "dialog_colors",
+        "dialog_theme",
         "workspace_styles",
         "outputs",
     ];
@@ -135,22 +136,22 @@ impl Look {
         LookChoice {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
-            dialog_colors: self.dialog_colors.clone(),
+            dialog_theme: self.dialog_theme.clone(),
         }
     }
 
-    /// Returns what colors vaht's windows on the output `connector` on
+    /// Returns the GTK theme of vaht's windows on the output `connector` on
     /// `workspace`: what is said for there, else for every output.
     #[must_use]
-    pub fn dialog_colors_on(
+    pub fn dialog_theme_on(
         &self,
         connector: &str,
         workspace: Option<WorkspaceNumber>,
-    ) -> DialogColors {
+    ) -> DialogTheme {
         self.shown_on(connector, workspace)
             .choice
-            .dialog_colors
-            .or_else(|| self.dialog_colors.clone())
+            .dialog_theme
+            .or_else(|| self.dialog_theme.clone())
             .unwrap_or_default()
     }
 }
@@ -227,23 +228,24 @@ mod tests {
     }
 
     #[test]
-    fn dialog_colors_are_what_is_said_there_else_for_every_output() {
-        let mut light = choice("dell");
-        light.dialog_colors = Some(DialogColors::Light);
+    fn a_dialog_theme_is_what_is_said_there_else_for_every_output() {
+        let named = |name: &str| DialogTheme::Named(name.into());
+        let mut contrast = choice("dell");
+        contrast.dialog_theme = Some(named("HighContrast"));
         let look = Look {
-            dialog_colors: Some(DialogColors::Dark),
+            dialog_theme: Some(named("Adwaita")),
             outputs: BTreeMap::from([
-                ("DP-1".to_owned(), OutputLook::from(light)),
+                ("DP-1".to_owned(), OutputLook::from(contrast)),
                 ("DP-2".to_owned(), OutputLook::from(choice("dell"))),
             ]),
             ..Look::default()
         };
-        assert_eq!(look.dialog_colors_on("DP-1", None), DialogColors::Light);
-        assert_eq!(look.dialog_colors_on("DP-2", None), DialogColors::Dark);
-        assert_eq!(look.dialog_colors_on("eDP-1", None), DialogColors::Dark);
+        assert_eq!(look.dialog_theme_on("DP-1", None), named("HighContrast"));
+        assert_eq!(look.dialog_theme_on("DP-2", None), named("Adwaita"));
+        assert_eq!(look.dialog_theme_on("eDP-1", None), named("Adwaita"));
         assert_eq!(
-            Look::default().dialog_colors_on("eDP-1", None),
-            DialogColors::MatchStyle
+            Look::default().dialog_theme_on("eDP-1", None),
+            DialogTheme::MatchSystem
         );
     }
 }

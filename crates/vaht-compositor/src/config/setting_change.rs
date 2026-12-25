@@ -175,8 +175,8 @@ impl SettingChange {
                 table(toml::Value::try_from(&look.style_options)),
             ),
             change(
-                &["dialog_colors"],
-                look.dialog_colors
+                &["dialog_theme"],
+                look.dialog_theme
                     .as_ref()
                     .and_then(|colors| table(toml::Value::try_from(colors))),
             ),
@@ -207,7 +207,7 @@ impl SettingChange {
             style: Some(Looks::style_name(look).to_owned()),
             style_options: look.style_options.clone(),
             // Its own starts as every output's.
-            dialog_colors: None,
+            dialog_theme: None,
             // A workspace's choice is a table of its own, with none in it.
             workspaces: match scope.workspace {
                 Some(_) => BTreeMap::new(),

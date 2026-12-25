@@ -5,9 +5,9 @@
 use std::fmt::{self, Write as _};
 
 use vaht_ipc::{
-    BindingList, ConfigFileStatus, ConfigPath, ConfigState, DialogPalette, KeyModePopup,
-    MenuListing, MenuOpening, OutputDescription, ProfileDescription, Reply, StyleOptionChoice,
-    WallpaperPreview, WindowDescription, WorkspaceDescription,
+    BindingList, ConfigFileStatus, ConfigPath, ConfigState, KeyModePopup, MenuListing, MenuOpening,
+    OutputDescription, ProfileDescription, Reply, StyleOptionChoice, WallpaperPreview,
+    WindowDescription, WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -73,14 +73,10 @@ impl Readable {
                     self.output(output);
                 }
             }
-            Reply::DialogAppearance { appearance } => {
-                let line = serde_json::to_string(appearance)
-                    .expect("colors are plain data, always encodable");
-                self.line(format_args!("{line}"));
+            Reply::DialogTheme { theme } => {
+                self.line(format_args!("{}", String::from(theme.clone())));
             }
-            Reply::Style {
-                colors, elements, ..
-            } => self.style(*colors, elements),
+            Reply::Style { elements, .. } => self.style(elements),
             Reply::WallpaperPreviews { previews } => self.previews(previews),
             Reply::Completions { names } => self.each(names),
             Reply::Profiles { profiles, .. } => self.profiles(profiles),
@@ -279,18 +275,15 @@ parentheses when it gave one.";
         }
     }
 
-    /// Appends the lines of a `style show` reply: each of the colors and of
-    /// the elements' values, by key.
-    fn style(&mut self, colors: DialogPalette, elements: &serde_json::Value) {
-        let colors = serde_json::to_value(colors).expect("colors are plain data, always encodable");
+    /// Appends the lines of a `style show` reply: each of the elements'
+    /// values, by key.
+    fn style(&mut self, elements: &serde_json::Value) {
         let mut settings = Self::default();
-        for (name, value) in [("colors", &colors), ("elements", elements)] {
-            Settings {
-                readable: &mut settings,
-                changed: &[],
-            }
-            .of(value, &mut vec![name.to_owned()]);
+        Settings {
+            readable: &mut settings,
+            changed: &[],
         }
+        .of(elements, &mut vec!["elements".to_owned()]);
         // No setting is marked as changed, so no line needs the mark's room.
         for line in settings.text.lines() {
             self.line(format_args!("{}", line.trim_start()));

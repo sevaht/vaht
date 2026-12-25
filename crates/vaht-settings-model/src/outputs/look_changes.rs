@@ -9,7 +9,7 @@
 //! scope back to what it would show without.
 
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, DialogColors, Look, LookChoice, Scope, Scoped, StyleOptionChoice,
+    ConfigEdit, ConfigPath, DialogTheme, Look, LookChoice, Scope, Scoped, StyleOptionChoice,
 };
 
 use super::edit_value;
@@ -29,9 +29,9 @@ pub enum LookChange {
     },
     /// Every option is as the style says.
     ResetOptions,
-    /// vaht's own windows are colored so; none for as every output's are,
-    /// which for every output is by the style.
-    DialogColors(Option<DialogColors>),
+    /// vaht's own windows are drawn in this GTK theme; none for as every
+    /// output's are, which for every output is the desktop's.
+    DialogTheme(Option<DialogTheme>),
 }
 
 /// Returns the path of the setting `rest` within the look of `scope`.
@@ -51,7 +51,7 @@ fn path(scope: &Scope, rest: &[&str]) -> ConfigPath {
 pub fn edits(scope: &Scope, change: &LookChange) -> Vec<ConfigEdit> {
     match change {
         // For every output, what is unsaid is the default style (and
-        // `dialog_colors`' default below), so choosing it takes the key out:
+        // `dialog_theme`'s default below), so choosing it takes the key out:
         // it is then no change from a profile that never said it, rather
         // than a saved line that repeats the default.
         LookChange::Style(style) if scope.is_everywhere() && style == LookChoice::DEFAULT_STYLE => {
@@ -86,19 +86,19 @@ pub fn edits(scope: &Scope, change: &LookChange) -> Vec<ConfigEdit> {
         LookChange::ResetOptions => vec![ConfigEdit::Unset {
             path: path(scope, &["style_options"]),
         }],
-        LookChange::DialogColors(Some(colors))
-            if scope.is_everywhere() && *colors == DialogColors::default() =>
+        LookChange::DialogTheme(Some(theme))
+            if scope.is_everywhere() && *theme == DialogTheme::default() =>
         {
             vec![ConfigEdit::Unset {
-                path: path(scope, &["dialog_colors"]),
+                path: path(scope, &["dialog_theme"]),
             }]
         }
-        LookChange::DialogColors(Some(colors)) => vec![ConfigEdit::Set {
-            path: path(scope, &["dialog_colors"]),
-            value: serde_json::to_value(colors).expect("a choice is a word"),
+        LookChange::DialogTheme(Some(theme)) => vec![ConfigEdit::Set {
+            path: path(scope, &["dialog_theme"]),
+            value: serde_json::to_value(theme).expect("a theme is a word"),
         }],
-        LookChange::DialogColors(None) => vec![ConfigEdit::Unset {
-            path: path(scope, &["dialog_colors"]),
+        LookChange::DialogTheme(None) => vec![ConfigEdit::Unset {
+            path: path(scope, &["dialog_theme"]),
         }],
     }
 }
@@ -195,7 +195,7 @@ pub fn take_away(scope: &Scope, look: &Look) -> Vec<ConfigEdit> {
         vec![
             unset(&["style"]),
             unset(&["style_options"]),
-            unset(&["dialog_colors"]),
+            unset(&["dialog_theme"]),
         ]
     } else {
         vec![unset(&[])]
@@ -233,7 +233,7 @@ mod tests {
             Some(LookChoice {
                 style: Some("dark".to_owned()),
                 style_options: [("accent".to_owned(), "blue".to_owned())].into(),
-                dialog_colors: None,
+                dialog_theme: None,
             })
         );
         assert!(given.has_own(&dp2));
@@ -277,7 +277,7 @@ mod tests {
             LookChoice {
                 style: Some("light".to_owned()),
                 style_options: [].into(),
-                dialog_colors: None,
+                dialog_theme: None,
             }
         );
         let option = |choice: Option<&str>| LookChange::Option {
@@ -319,7 +319,7 @@ mod tests {
                 ("gap".to_owned(), "huge".to_owned()),
             ]
             .into(),
-            dialog_colors: None,
+            dialog_theme: None,
         };
         let chosen: Vec<String> =
             as_chosen(&[option("size"), option("gap"), option("pad")], &choice)
@@ -352,14 +352,14 @@ mod tests {
     }
 
     #[test]
-    fn choosing_the_default_dialog_colors_for_every_output_leaves_the_look_as_it_was() {
+    fn choosing_the_default_dialog_theme_for_every_output_leaves_the_look_as_it_was() {
         let before = Look::default();
         let everywhere = Scope::default();
-        let dark = LookChange::DialogColors(Some(DialogColors::Dark));
-        let chosen = apply(&before, &edits(&everywhere, &dark))
+        let named = LookChange::DialogTheme(Some(DialogTheme::Named("Adwaita".into())));
+        let chosen = apply(&before, &edits(&everywhere, &named))
             .expect("the test's change suits the settings");
         assert_ne!(chosen, before);
-        let default = LookChange::DialogColors(Some(DialogColors::default()));
+        let default = LookChange::DialogTheme(Some(DialogTheme::default()));
         let back = apply(&chosen, &edits(&everywhere, &default))
             .expect("the test's change suits the settings");
         assert_eq!(back, before);
@@ -368,25 +368,29 @@ mod tests {
         let own =
             apply(&before, &edits(&dp2, &default)).expect("the test's change suits the settings");
         assert_eq!(
-            own.outputs["DP-2"].dialog_colors,
-            Some(DialogColors::default())
+            own.outputs["DP-2"].dialog_theme,
+            Some(DialogTheme::default())
         );
     }
 
     #[test]
-    fn dialog_colors_are_chosen_for_a_scope_and_start_as_every_outputs() {
-        let before = look(json!({ "dialog_colors": "light" }));
+    fn a_dialog_theme_is_chosen_for_a_scope_and_starts_as_every_outputs() {
+        let named = |name: &str| DialogTheme::Named(name.into());
+        let before = look(json!({ "dialog_theme": "Adwaita" }));
         let dp2 = Scope::output("DP-2");
         let shown = before.shown_on("DP-2", None).choice;
         let given = apply(&before, &give(&dp2, &shown, &before))
             .expect("the test's change suits the settings");
-        assert_eq!(given.outputs["DP-2"].dialog_colors, None);
-        let chosen = LookChange::DialogColors(Some(DialogColors::Dark));
-        let dark =
+        assert_eq!(given.outputs["DP-2"].dialog_theme, None);
+        let chosen = LookChange::DialogTheme(Some(named("HighContrast")));
+        let contrast =
             apply(&given, &edits(&dp2, &chosen)).expect("the test's change suits the settings");
-        assert_eq!(dark.dialog_colors_on("DP-2", None), DialogColors::Dark);
-        assert_eq!(dark.dialog_colors_on("DP-1", None), DialogColors::Light);
-        let matched = apply(&dark, &edits(&dp2, &LookChange::DialogColors(None)))
+        assert_eq!(
+            contrast.dialog_theme_on("DP-2", None),
+            named("HighContrast")
+        );
+        assert_eq!(contrast.dialog_theme_on("DP-1", None), named("Adwaita"));
+        let matched = apply(&contrast, &edits(&dp2, &LookChange::DialogTheme(None)))
             .expect("the test's change suits the settings");
         assert_eq!(matched, given);
     }

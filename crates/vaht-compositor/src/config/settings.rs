@@ -25,7 +25,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use smithay::utils::{Logical, Point, Size};
 use vaht_ipc::Wallpapers;
-use vaht_ipc::{DialogColors, Look, LookChoice, OutputLook, WorkspaceNumber};
+use vaht_ipc::{DialogTheme, Look, LookChoice, OutputLook, WorkspaceNumber};
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{
@@ -69,7 +69,7 @@ pub(crate) struct Settings {
     /// GTK theme's `dark` or `light` as `[session] color_scheme` says (`match_system`),
     /// one of the two whatever it says, or a palette of the default style
     /// (`palette:crimson`).
-    pub(crate) dialog_colors: Option<DialogColors>,
+    pub(crate) dialog_theme: Option<DialogTheme>,
     /// The workspaces with a style and options of their own, by number:
     /// `[workspace_styles.2]`.
     pub(crate) workspace_styles: BTreeMap<WorkspaceNumber, LookChoice>,
@@ -131,7 +131,7 @@ impl Settings {
         Look {
             style: self.style.clone(),
             style_options: self.style_options.clone(),
-            dialog_colors: self.dialog_colors.clone(),
+            dialog_theme: self.dialog_theme.clone(),
             workspace_styles: self.workspace_styles.clone(),
             outputs: self.outputs.clone(),
         }
@@ -808,8 +808,8 @@ pub(crate) enum ColorScheme {
 pub(crate) struct SessionSettings {
     /// Whether programs are told the user prefers dark or light colors.
     ///
-    /// That is the desktop portal's `color-scheme`; vaht's own windows follow
-    /// it unless `dialog_colors` says otherwise.
+    /// That is the desktop portal's `color-scheme`, which vaht's own windows
+    /// follow too.
     pub(crate) color_scheme: ColorScheme,
     /// When the D-Bus and systemd activation environment is told of the
     /// session, so portals find it; read at start.

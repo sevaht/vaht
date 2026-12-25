@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use vaht_ipc::{
-    Client, ConfigEdit, ConfigFile, ConfigPath, DialogAppearance, Event, EventKind, Reply, Request,
+    Client, ConfigEdit, ConfigFile, ConfigPath, DialogTheme, Event, EventKind, Reply, Request,
     WindowDescription,
 };
 use vaht_test_support::{HeadlessVaht, Screenshot, TestClient, wait_for_file};
@@ -373,7 +373,7 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
         | Event::Outputs { .. }
         | Event::Config { .. }
         | Event::Brightness { .. }
-        | Event::DialogAppearance { .. }
+        | Event::DialogTheme { .. }
         | Event::BackgroundWork { .. } => None,
     };
     let first = [next(), next()];
@@ -845,22 +845,16 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let show = |arguments: &[&str]| {
         let reply = ask(&vaht, &[&["style", "show"], arguments].concat());
-        let Reply::Style {
-            style,
-            colors,
-            elements,
-        } = reply
-        else {
+        let Reply::Style { style, elements } = reply else {
             panic!("not a style: {reply:?}");
         };
-        (style, colors, elements)
+        (style, elements)
     };
-    let (name, graphite, elements) = show(&[]);
+    let (name, elements) = show(&[]);
     assert_eq!(name, "default");
-    assert!(graphite.is_dark);
     assert_eq!(elements["menu.frame"]["corner_radius"], 8);
-    let (_, soft, _) = show(&["default", "--option", "focused_shading=soft"]);
-    assert_ne!(soft.accent, graphite.accent);
+    let (_, soft) = show(&["default", "--option", "focused_shading=soft"]);
+    assert_ne!(soft, elements, "the option's choice is applied");
     let readable = message(&vaht, &["style", "show"]);
     let text = String::from_utf8(readable.stdout).expect("the output is UTF-8 text");
     assert!(
@@ -877,86 +871,26 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
 }
 
 #[test]
-fn a_window_is_told_the_styles_colors_unless_the_settings_say_otherwise() {
+fn a_window_is_told_the_desktops_theme_unless_the_settings_name_one() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
     let mut events =
         Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     events
-        .subscribe(vec![EventKind::DialogAppearance])
+        .subscribe(vec![EventKind::DialogTheme])
         .expect("a started test vaht takes subscriptions");
     let mut told = || loop {
-        if let Event::DialogAppearance { appearance } = events.next_event().expect("an event") {
-            return appearance;
-        }
-    };
-    let set = |key: &str, value: &str| {
-        let arguments = ["config", "set", key, value];
-        assert!(message(&vaht, &arguments).status.success(), "{key} {value}");
-    };
-    let DialogAppearance::Style { colors, typeface } = told() else {
-        panic!("the style's");
-    };
-    assert!(colors.is_dark);
-    // The default style's menu items'.
-    assert_eq!(typeface, "DejaVu Sans");
-    set("dialog_colors", "match_system");
-    assert_eq!(told(), DialogAppearance::Dark);
-    set("session.color_scheme", "light");
-    assert_eq!(told(), DialogAppearance::Light);
-    set("dialog_colors", "dark");
-    assert_eq!(told(), DialogAppearance::Dark);
-}
-
-#[test]
-fn a_window_may_be_colored_by_a_palette_whatever_the_style_shown() {
-    // The files are the project's own: the installed ones would be read
-    // otherwise.
-    let vaht = HeadlessVaht::start_with_config(
-        Path::new(EXECUTABLE),
-        &[
-            (
-                "styles/default.toml",
-                include_str!("../../../../data/styles/default.toml"),
-            ),
-            (
-                "options/palette/crimson.toml",
-                include_str!("../../../../data/options/palette/crimson.toml"),
-            ),
-        ],
-    );
-    let mut events =
-        Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
-    events
-        .subscribe(vec![EventKind::DialogAppearance])
-        .expect("a started test vaht takes subscriptions");
-    let mut told = || loop {
-        if let Event::DialogAppearance { appearance } = events.next_event().expect("an event") {
-            return appearance;
+        if let Event::DialogTheme { theme } = events.next_event().expect("an event") {
+            return theme;
         }
     };
     let set = |value: &str| {
-        let arguments = ["config", "set", "dialog_colors", value];
-        assert!(message(&vaht, &arguments).status.success(), "{value}");
+        let arguments = ["config", "set", "dialog_theme", value];
+        message(&vaht, &arguments).status.success()
     };
-    let graphite = told();
-    set("palette:crimson");
-    let (
-        DialogAppearance::Style {
-            colors: crimson, ..
-        },
-        DialogAppearance::Style { colors: usual, .. },
-    ) = (told(), graphite.clone())
-    else {
-        panic!("a palette's colors");
-    };
-    assert!(crimson.is_dark);
-    assert_ne!(crimson.accent, usual.accent);
-    // A palette there is none of is the style shown, and is said so.
-    set("palette:no-such-palette");
-    assert_eq!(told(), graphite);
-    // The written form is checked.
-    for refused in ["palette:", "palette", "blue"] {
-        let arguments = ["config", "set", "dialog_colors", refused];
-        assert!(!message(&vaht, &arguments).status.success(), "{refused}");
-    }
+    assert_eq!(told(), DialogTheme::MatchSystem);
+    assert!(set("HighContrast"));
+    assert_eq!(told(), DialogTheme::Named("HighContrast".into()));
+    assert!(set("match_system"));
+    assert_eq!(told(), DialogTheme::MatchSystem);
+    assert!(!set(""), "a theme has a name");
 }

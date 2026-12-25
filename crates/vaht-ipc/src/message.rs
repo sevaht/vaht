@@ -154,11 +154,11 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<String>,
     },
-    /// What a window of vaht's is to be colored by where the asking program's
-    /// window is.
+    /// The GTK theme a window of vaht's is to be drawn in where the asking
+    /// program's window is.
     ///
     /// Where one would open, while it has none.
-    DialogAppearance {},
+    DialogTheme {},
     /// What `file` holds, described as JSON Schema (draft 2020-12).
     ///
     /// It has every key with its type, documentation, default and range, and
@@ -269,9 +269,9 @@ pub enum EventKind {
     Config,
     /// The backlit screen's brightness, as [`Request::Brightness`] answers.
     Brightness,
-    /// What to color a window of the subscriber's by, as
-    /// [`Request::DialogAppearance`] answers: its own copy of it.
-    DialogAppearance,
+    /// The GTK theme of a window of the subscriber's, as
+    /// [`Request::DialogTheme`] answers: its own copy of it.
+    DialogTheme,
     /// The jobs vaht has running on threads of its own, as
     /// [`Request::BackgroundWork`] answers.
     ///
@@ -316,10 +316,10 @@ pub enum Event {
         /// How bright it looks, in percent; none without a backlight.
         percent: Option<u8>,
     },
-    /// What to color a window by ([`EventKind::DialogAppearance`]).
-    DialogAppearance {
-        /// The colors.
-        appearance: crate::DialogAppearance,
+    /// The GTK theme to draw a window in ([`EventKind::DialogTheme`]).
+    DialogTheme {
+        /// The theme.
+        theme: crate::DialogTheme,
     },
     /// The jobs vaht has running on threads of its own.
     BackgroundWork {
@@ -337,7 +337,7 @@ impl Event {
             Self::Workspaces { workspaces } => Reply::Workspaces { workspaces },
             Self::Outputs { outputs, profile } => Reply::Outputs { outputs, profile },
             Self::Brightness { percent } => Reply::Brightness { percent },
-            Self::DialogAppearance { appearance } => Reply::DialogAppearance { appearance },
+            Self::DialogTheme { theme } => Reply::DialogTheme { theme },
             Self::BackgroundWork { pending } => Reply::BackgroundWork { pending },
             Self::Config {
                 files, problems, ..
@@ -360,7 +360,7 @@ impl Event {
             Self::Outputs { .. } => EventKind::Outputs,
             Self::Config { .. } => EventKind::Config,
             Self::Brightness { .. } => EventKind::Brightness,
-            Self::DialogAppearance { .. } => EventKind::DialogAppearance,
+            Self::DialogTheme { .. } => EventKind::DialogTheme,
             Self::BackgroundWork { .. } => EventKind::BackgroundWork,
         }
     }
@@ -592,17 +592,15 @@ pub enum Reply {
         /// Each option, in the order the style gives.
         style_options: Vec<StyleOptionChoice>,
     },
-    /// What to color a window by, for [`Request::DialogAppearance`].
-    DialogAppearance {
-        /// The colors.
-        appearance: crate::DialogAppearance,
+    /// The GTK theme to draw a window in, for [`Request::DialogTheme`].
+    DialogTheme {
+        /// The theme.
+        theme: crate::DialogTheme,
     },
     /// A style resolved, for [`Request::Style`].
     Style {
         /// The style's name.
         style: String,
-        /// The colors vaht's windows take from it.
-        colors: crate::DialogPalette,
         /// How each element looks, keyed as a style file writes it.
         ///
         /// What it is when focused, and under the name of each other state what

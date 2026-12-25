@@ -116,15 +116,15 @@ fn value_words(value: &Value) -> String {
 /// That is its name, and the choice of each option it has one for.
 fn look_words(choice: &LookChoice) -> String {
     let style = choice.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE);
-    let colors = choice
-        .dialog_colors
+    let theme = choice
+        .dialog_theme
         .as_ref()
-        .map(|colors| format!("dialog colors {}", colors.title().to_lowercase()));
+        .map(|theme| format!("window theme {}", theme.title()));
     let options: Vec<String> = choice
         .style_options
         .iter()
         .map(|(option, chosen)| format!("{option} {chosen}"))
-        .chain(colors)
+        .chain(theme)
         .collect();
     if options.is_empty() {
         return style.to_owned();

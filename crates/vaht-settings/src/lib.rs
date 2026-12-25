@@ -18,6 +18,7 @@ mod dunst;
 mod editing;
 pub mod entry;
 mod files;
+mod gtk_themes;
 pub mod link;
 mod mako;
 pub mod menus;
