@@ -464,7 +464,10 @@ rest only carries the decisions out.
 - **Variable refresh.** Each frame, `plan::wants_vrr` decides per output from
   its `vrr` setting and whether a fullscreen window is on top there.
 - **The pointer** is drawn by vaht (`Kind::Cursor`, so it goes on the cursor
-  plane), from the xcursor theme.
+  plane), from the xcursor theme the desktop's settings name (`cursor-theme`
+  and `cursor-size` of `org.gnome.desktop.interface`, followed as they
+  change), else `XCURSOR_THEME` and `XCURSOR_SIZE`. Programs started after
+  a theme is named get it in those two variables.
 - **Terminals.** Ctrl+Alt+F1…F12 switch terminals, before any binding or
   menu sees the key. Switching away pauses libinput and the GPUs; back,
   they are resumed, outputs scanned again and every output drawn anew.

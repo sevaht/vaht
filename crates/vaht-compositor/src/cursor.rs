@@ -5,9 +5,11 @@
 //! [`Cursor`] keeps what was asked and makes the render elements that draw
 //! it; a backend without a host to draw the pointer (DRM) adds them on
 //! top, as does a screenshot that asks for the pointer. Named cursors come
-//! from the xcursor theme `XCURSOR_THEME` names at `XCURSOR_SIZE` (the
-//! `default` theme at 24 pixels without them), and a cursor the theme
-//! lacks is drawn as vaht's own arrow, so the pointer never disappears.
+//! from the xcursor theme the desktop's settings name (`cursor-theme`,
+//! `cursor-size`, which GTK programs follow), else `XCURSOR_THEME` at
+//! `XCURSOR_SIZE`, else the `default` theme at 24 pixels; a cursor the
+//! theme lacks is drawn as vaht's own arrow, so the pointer never
+//! disappears.
 //! Which picture of an animated cursor shows, and which of a theme's sizes
 //! is used, are worked out from plain values ([`CursorFrames`]).
 
@@ -21,6 +23,7 @@ use smithay::reexports::wayland_server::Resource as _;
 use smithay::utils::{Logical, Physical, Point, Scale};
 use smithay::wayland::compositor::with_states;
 
+use crate::desktop_settings::DesktopSettings;
 use crate::scene::{PanelImage, PanelPlacement, SceneItem, SurfaceSnapshot, TreeLook};
 
 /// One picture of a cursor.
@@ -203,19 +206,25 @@ impl CursorFrames {
 }
 
 impl CursorTheme {
-    /// The cursor size without `XCURSOR_SIZE`, in pixels.
+    /// The cursor size when nothing names one, in pixels.
     const DEFAULT_SIZE: u32 = 24;
 
-    /// The theme the environment names (`XCURSOR_THEME`, `XCURSOR_SIZE`),
-    /// or `default` at 24 pixels.
-    fn from_environment() -> Self {
-        let name = std::env::var("XCURSOR_THEME")
-            .ok()
+    /// The theme `desktop` names, else the environment
+    /// (`XCURSOR_THEME`, `XCURSOR_SIZE`), else `default` at 24 pixels.
+    fn chosen(desktop: &DesktopSettings) -> Self {
+        let name = desktop
+            .cursor_theme
+            .clone()
+            .or_else(|| std::env::var("XCURSOR_THEME").ok())
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "default".to_owned());
-        let size = std::env::var("XCURSOR_SIZE")
-            .ok()
-            .and_then(|size| size.parse().ok())
+        let size = desktop
+            .cursor_size
+            .or_else(|| {
+                std::env::var("XCURSOR_SIZE")
+                    .ok()
+                    .and_then(|size| size.parse().ok())
+            })
             .filter(|size| *size > 0)
             .unwrap_or(Self::DEFAULT_SIZE);
         Self {
@@ -269,17 +278,37 @@ impl CursorTheme {
 }
 
 impl Cursor {
-    /// The cursor of the theme the environment names, showing the default
-    /// arrow until a client asks for another.
-    pub(crate) fn from_environment() -> Self {
+    /// The cursor of the theme `desktop` or the environment names, showing
+    /// the default arrow until a client asks for another.
+    pub(crate) fn new(desktop: &DesktopSettings) -> Self {
         Self {
             status: CursorImageStatus::default_named(),
             frame_icon: None,
             is_picking: false,
-            theme: CursorTheme::from_environment(),
+            theme: CursorTheme::chosen(desktop),
             images: HashMap::new(),
             showing: None,
         }
+    }
+
+    /// Takes the theme `desktop` or the environment names now, if it is
+    /// another than the one in use.
+    ///
+    /// Returns whether it was.
+    pub(crate) fn follow_theme(&mut self, desktop: &DesktopSettings) -> bool {
+        let chosen = CursorTheme::chosen(desktop);
+        if chosen.name == self.theme.name && chosen.size == self.theme.size {
+            return false;
+        }
+        tracing::info!(
+            theme = chosen.name,
+            size = chosen.size,
+            "cursor theme changed"
+        );
+        self.theme = chosen;
+        self.images.clear();
+        self.showing = None;
+        true
     }
 
     /// Returns the name of the cursor theme in use.

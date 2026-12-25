@@ -52,6 +52,7 @@ would make unnecessary, and what to do then.
 | 21 X programs soft on scaled outputs | | | | `xrandr --listmonitors` from an X program on a scaled output: a size smaller than the output's mode is the problem |
 | 22 keys lost when the focus is taken away | | | | the test `reset_leaves_the_focus_on_its_setting_where_space_adds_a_name` without its wait for the frame |
 | 23 hinted glyphs lose their top row | | | | the outputs picture's labels with hinting left on |
+| 24 XSETTINGS not sent | yes | | | the test `x_programs_are_told_the_desktops_settings_and_hear_them_change` without `send_queued` |
 
 Run it before updating Smithay or calloop, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -797,3 +798,31 @@ or pads it by a row on each side.
 **What vaht does.** `OutputPicture::layout` gives the picture's text a Pango
 context with hinting off, so the outline drawn and its extents agree. GTK's own
 widgets are left as they are.
+
+## 24. smithay (Xwayland): XSETTINGS and the root cursor are not sent when set
+
+- **Project:** Smithay (`xwayland/xwm`), at revision 907cdaa; the same on
+  its main branch on 2026-12-24.
+- **Status:** not filed
+
+**Symptom.** After `X11Wm::set_xsettings`, X programs see the old settings
+until the window manager happens to send another request: a change of the
+desktop's icon theme or cursor did not reach them while the X side was idle.
+`X11Wm::set_cursor` is the same.
+
+**See it.** `x_programs_are_told_the_desktops_settings_and_hear_them_change`
+(`crates/vaht/tests/end_to_end/xwayland.rs`) fails with the call to
+`send_queued` in `publish_x_settings` taken out: the settings read after the
+change are the old ones.
+
+**Cause.** `Settings::update` (`xwayland/xwm/settings.rs`) changes the
+property through the window manager's connection and does not flush it;
+`set_cursor` ends without a flush too. x11rb sends queued requests only when
+flushed or when a reply is awaited.
+
+**Fix, if filed.** Flush the connection at the end of `set_xsettings`,
+`remove_xsettings`, `clear_xsettings` and `set_cursor`, as `set_showing_desktop`
+does.
+
+**What vaht does.** `XwaylandServer::send_queued` restacks nothing, which
+grabs and lets go of the server and flushes, after each of the two calls.

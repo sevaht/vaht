@@ -65,6 +65,7 @@ use crate::config::{Action, Command, Config, ConfigSource, Delay, WindowManagerA
 use crate::config_state::ConfigState;
 use crate::cursor::Cursor;
 use crate::debug_hooks::DebugHooks;
+use crate::desktop_settings::{DesktopSettings, DesktopSettingsWatch};
 use crate::event_source::RepeatingTimer;
 use crate::event_source::{self, EndingSource, EventSource, GpuWait, Timer};
 use crate::execution::ExecutionContext;
@@ -142,6 +143,8 @@ mod configuration_flow;
 
 mod icon_flow;
 
+mod desktop_settings_flow;
+
 /// Drawing frames, showing them, and telling clients when they were shown.
 mod frame_flow;
 mod hang_flow;
@@ -197,6 +200,10 @@ pub struct Compositor {
     pub(crate) outputs: Outputs,
     /// The pointer's picture, for outputs vaht draws the pointer on.
     pub(crate) cursor: Cursor,
+    /// What the desktop's settings say, which GTK programs follow.
+    pub(crate) desktop: DesktopSettings,
+    /// Follows the desktop's settings, unless they have no schema.
+    _desktop_watch: Option<DesktopSettingsWatch>,
     /// Xwayland, for X11 programs, unless the settings turn it off or it
     /// could not start.
     pub(crate) xwayland: Option<XwaylandServer>,
@@ -658,6 +665,7 @@ impl Compositor {
             .map_err(RunError::WatchSignals)?;
 
         let (outputs, output_changes) = Self::first_outputs(&mut backend, &config);
+        let (desktop_watch, desktop) = DesktopSettingsWatch::start(mailbox.clone());
         let window_manager =
             WindowManager::new(&config.settings, Self::bare_output_areas(&outputs, &config));
         let mut launcher = Launcher::new(
@@ -680,7 +688,7 @@ impl Compositor {
             seat,
             backend,
             outputs,
-            cursor: Cursor::from_environment(),
+            cursor: Cursor::new(&desktop),
             xwayland: None,
             xwayland_lifecycle: XwaylandLifecycle::new(allows_xwayland),
             pointer_lock_hint: None,
@@ -736,7 +744,9 @@ impl Compositor {
             menu_button: None,
             layer_clicks: LayerClicks::default(),
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
-            icons: Self::icons_in_background(&mailbox),
+            icons: Self::icons_in_background(&mailbox, desktop.icon_theme.clone()),
+            desktop,
+            _desktop_watch: desktop_watch,
             entry_watch: None,
             entry_refresh: None,
             scene_changes: 0,
@@ -790,6 +800,7 @@ impl Compositor {
             .source
             .watch(&self.loop_handle, &self.ledger);
         self.watch_desktop_entries();
+        self.tell_programs_the_cursor();
         self.start_taskbar_services();
         self.follow_color_scheme();
         self.listen_for_lock_requests();

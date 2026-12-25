@@ -3,6 +3,7 @@
 
 use std::io;
 use std::io::Read as _;
+use std::path::PathBuf;
 
 use smithay::backend::input::InputTime;
 use smithay::input::pointer::GrabStartData;
@@ -135,7 +136,7 @@ impl Compositor {
         display_number: u32,
         client: smithay::reexports::wayland_server::Client,
     ) {
-        let mut wm = match X11Wm::start_wm(
+        let wm = match X11Wm::start_wm(
             self.loop_handle.clone(),
             &self.display_handle,
             socket,
@@ -148,17 +149,6 @@ impl Compositor {
                 return;
             }
         };
-        let frame = self.cursor.default_frame();
-        let narrow = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
-        if let Err(error) = wm.set_cursor(
-            &frame.pixels,
-            (narrow(frame.size.0), narrow(frame.size.1)).into(),
-            (narrow(frame.hotspot.0), narrow(frame.hotspot.1)).into(),
-        ) {
-            tracing::debug!(%error, "X programs keep Xwayland's own pointer");
-        }
-        let resources = self.load_x_resources(display_number);
-        self.publish_x_settings(&mut wm, &resources);
         if let Some(server) = &mut self.xwayland {
             server.manage(
                 wm,
@@ -169,6 +159,8 @@ impl Compositor {
                 self.launcher.set_environment("DISPLAY".to_owned(), name);
             }
         }
+        self.tell_x_cursor();
+        self.load_x_resources(display_number);
         // Services and programs started from now on find X too.
         self.finish_xwayland_start();
     }
@@ -191,20 +183,39 @@ impl Compositor {
     }
 
     /// Loads the X resources file the settings name into Xwayland on
-    /// `display_number`, before programs started from now on read it.
-    ///
-    /// Returns the file's text, empty if there is none.
-    pub(crate) fn load_x_resources(&self, display_number: u32) -> Vec<u8> {
+    /// `display_number`, before programs started from now on read it, and
+    /// tells X programs its `Xft.*` lines over XSETTINGS.
+    pub(crate) fn load_x_resources(&mut self, display_number: u32) {
+        let read = self.read_x_resources();
+        if let Some((path, text)) = &read {
+            match XwaylandServer::load_resources(&format!(":{display_number}"), text) {
+                Ok(()) => tracing::info!(path = %path.display(), "X resources loaded"),
+                Err(error) => tracing::warn!(
+                    error = log_fields::error_chain(&error),
+                    path = %path.display(),
+                    "X resources not loaded"
+                ),
+            }
+        }
+        let text = read.map(|(_, text)| text).unwrap_or_default();
+        if let Some(server) = &mut self.xwayland {
+            server.set_resource_settings(SettingsTable::from_resources(&String::from_utf8_lossy(
+                &text,
+            )));
+        }
+        self.publish_x_settings();
+    }
+
+    /// Returns the X resources file the settings name and its text; none if
+    /// there is none or it cannot be read.
+    fn read_x_resources(&self) -> Option<(PathBuf, Vec<u8>)> {
         /// The largest resources file loaded, as fluxland had it.
         const MAX_BYTES: u64 = 1024 * 1024;
-        let Some(path) = self
+        let path = self
             .config
             .settings
             .xwayland
-            .resources_path(self.config_state.source.directory())
-        else {
-            return Vec::new();
-        };
+            .resources_path(self.config_state.source.directory())?;
         let resources = std::fs::File::open(&path).and_then(|file| {
             let mut text = Vec::new();
             file.take(MAX_BYTES).read_to_end(&mut text).map(|_| text)
@@ -215,41 +226,65 @@ impl Compositor {
             && self.config.settings.xwayland.resources.is_default()
         {
             tracing::debug!(path = %path.display(), "no X resources file");
-            return Vec::new();
+            return None;
         }
-        let text = match resources {
-            Ok(text) => text,
+        match resources {
+            Ok(text) => Some((path, text)),
             Err(error) => {
                 tracing::warn!(%error, path = %path.display(), "X resources not loaded");
-                return Vec::new();
+                None
             }
-        };
-        match XwaylandServer::load_resources(&format!(":{display_number}"), &text) {
-            Ok(()) => tracing::info!(path = %path.display(), "X resources loaded"),
-            Err(error) => tracing::warn!(
-                error = log_fields::error_chain(&error),
-                path = %path.display(),
-                "X resources not loaded"
-            ),
         }
-        text
     }
 
-    /// Tells X programs, over XSETTINGS, the `Xft.*` lines of `resources` (an
-    /// `.Xresources` file's text) and the cursor.
+    /// Tells X programs, over XSETTINGS, the `Xft.*` lines of the X
+    /// resources file, then the desktop's settings over them, and the
+    /// cursor, once Xwayland runs.
     ///
-    /// GTK takes its font settings from XSETTINGS and ignores the lines.
-    fn publish_x_settings(&self, wm: &mut X11Wm, resources: &[u8]) {
+    /// GTK takes its theme and font settings from XSETTINGS and ignores the
+    /// lines; the desktop's are what GTK programs on Wayland follow.
+    pub(crate) fn publish_x_settings(&mut self) {
         let size = i32::try_from(self.cursor.theme_size()).unwrap_or(i32::MAX);
-        let settings = SettingsTable::from_resources(&String::from_utf8_lossy(resources))
-            .with_text("Gtk/CursorThemeName", self.cursor.theme_name())
+        let cursor_theme = self.cursor.theme_name().to_owned();
+        let Some(server) = &mut self.xwayland else {
+            return;
+        };
+        let settings = self
+            .desktop
+            .told_to_x(server.resource_settings().clone())
+            .with_text("Gtk/CursorThemeName", &cursor_theme)
             .with_integer("Gtk/CursorThemeSize", size);
+        let Some(wm) = server.wm_mut() else {
+            return;
+        };
         if let Err(error) = wm.set_xsettings(settings.into_values()) {
             tracing::warn!(
                 error = log_fields::error_chain(&error),
                 "X programs are not told their settings"
             );
         }
+        server.send_queued();
+    }
+
+    /// Shows the cursor theme's arrow where X programs set no pointer, once
+    /// Xwayland runs.
+    pub(crate) fn tell_x_cursor(&mut self) {
+        let frame = self.cursor.default_frame();
+        let Some(server) = &mut self.xwayland else {
+            return;
+        };
+        let Some(wm) = server.wm_mut() else {
+            return;
+        };
+        let narrow = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
+        if let Err(error) = wm.set_cursor(
+            &frame.pixels,
+            (narrow(frame.size.0), narrow(frame.size.1)).into(),
+            (narrow(frame.hotspot.0), narrow(frame.hotspot.1)).into(),
+        ) {
+            tracing::debug!(%error, "X programs keep Xwayland's own pointer");
+        }
+        server.send_queued();
     }
 
     /// Starts managing the X11 window `surface`, which asked to be mapped.

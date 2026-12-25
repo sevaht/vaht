@@ -71,6 +71,7 @@ package_vaht() {
     'gcc-libs'
     'glib2'
     'glibc'
+    'gsettings-desktop-schemas'  # the desktop's settings (icon and cursor theme) vaht follows as GTK does
     'gtk4>=1:4.20'  # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
     'libdisplay-info>=0.4'  # its 0.4 API, which vaht reads HDR metadata through
     'libdrm'

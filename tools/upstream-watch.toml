@@ -237,3 +237,15 @@ title = "GTK: the GPU renderer cuts the top row off hinted glyphs"
 workaround = "OutputPicture::layout in vaht-settings/src/outputs/picture.rs turns hinting off for the picture's text"
 if_fixed = "drop the font options from OutputPicture::layout"
 manual = "take the font options out of OutputPicture::layout, open the Output settings window, screenshot it, and look at an output's name at 1:1: an E with its top bar means it is fixed"
+
+[[issue]]
+id = 24
+title = "smithay: XSETTINGS and the root cursor are not sent when set"
+workaround = "XwaylandServer::send_queued after set_xsettings and set_cursor"
+if_fixed = "drop send_queued and its two calls in compositor/x11.rs"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/xwayland/xwm/settings.rs"
+  present = 'pub\(super\) fn update\(&mut self, conn: &RustConnection\) -> Result<\(\), ConnectionError> \{\s*conn\.change_property8\([^;]*\)\s*\.map\(\|_\| \(\)\)\s*\}'

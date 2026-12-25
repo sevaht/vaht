@@ -141,7 +141,7 @@ impl SettingsTable {
 
     /// Returns the value of the setting `name`, if the table has one.
     #[cfg(test)]
-    fn value(&self, name: &str) -> Option<&SettingValue> {
+    pub(crate) fn value(&self, name: &str) -> Option<&SettingValue> {
         self.values.get(name)
     }
 

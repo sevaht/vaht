@@ -37,14 +37,20 @@ impl Compositor {
         self.schedule_render();
     }
 
-    /// Returns an icon store that finds icons on a thread of its own.
+    /// Returns an icon store that finds icons on a thread of its own, in the
+    /// icon theme `theme` if given, else the GTK settings files'.
     ///
     /// It has the compositor look at what it found, once for any number of
     /// icons found together.
-    pub(crate) fn icons_in_background(mailbox: &Mailbox) -> vaht_ui::IconStore {
+    pub(crate) fn icons_in_background(
+        mailbox: &Mailbox,
+        theme: Option<String>,
+    ) -> vaht_ui::IconStore {
         let is_posted = Arc::new(AtomicBool::new(false));
         let mailbox = mailbox.clone();
-        vaht_ui::IconStore::from_environment().in_background(move || {
+        let mut store = vaht_ui::IconStore::from_environment();
+        store.set_theme(theme);
+        store.in_background(move || {
             if !is_posted.swap(true, Ordering::AcqRel) {
                 let is_posted = Arc::clone(&is_posted);
                 mailbox.post("icons found", move |state| {

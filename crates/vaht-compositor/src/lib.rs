@@ -31,6 +31,7 @@ mod config_banner;
 mod config_state;
 mod cursor;
 mod debug_hooks;
+mod desktop_settings;
 mod entry_watch;
 mod event_loop_handles;
 pub mod event_source;

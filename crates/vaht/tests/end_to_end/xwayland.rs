@@ -588,6 +588,36 @@ fn x_programs_are_told_the_cursor_and_no_font_settings_without_resources() {
 }
 
 #[test]
+fn x_programs_are_told_the_desktops_settings_and_hear_them_change() {
+    let vaht = HeadlessVaht::start_with_desktop_settings(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", b"[xwayland]\nresources = false\n")],
+        "[org/gnome/desktop/interface]\n\
+         gtk-theme='Raleigh'\nicon-theme='Papirus'\nfont-name='Sans 10'\n\
+         font-antialiasing='rgba'\nfont-rgba-order='bgr'\nfont-hinting='slight'\n\
+         cursor-theme='TestCursors'\ncursor-size=32\n",
+    );
+    let x11 = X11Client::connect(&vaht.x_display());
+    let text = |value: &str| XSetting::Text(value.to_owned());
+    let settings = x11.xsettings().expect("vaht publishes settings");
+    assert_eq!(settings["Net/ThemeName"], text("Raleigh"));
+    assert_eq!(settings["Net/IconThemeName"], text("Papirus"));
+    assert_eq!(settings["Gtk/FontName"], text("Sans 10"));
+    assert_eq!(settings["Xft/Antialias"], XSetting::Integer(1));
+    assert_eq!(settings["Xft/RGBA"], text("bgr"));
+    assert_eq!(settings["Xft/HintStyle"], text("hintslight"));
+    assert_eq!(settings["Gtk/CursorThemeName"], text("TestCursors"));
+    assert_eq!(settings["Gtk/CursorThemeSize"], XSetting::Integer(32));
+    vaht.change_desktop_settings(
+        "[org/gnome/desktop/interface]\nicon-theme='Adwaita'\ncursor-theme='Other'\n",
+    );
+    vaht.wait_for_logged("the desktop's settings are followed", 1);
+    let settings = x11.xsettings().expect("vaht publishes settings");
+    assert_eq!(settings["Net/IconThemeName"], text("Adwaita"));
+    assert_eq!(settings["Gtk/CursorThemeName"], text("Other"));
+}
+
+#[test]
 fn an_x11_program_pastes_what_a_wayland_program_copied() {
     let mut desktop = XDesktop::new();
     let window = desktop.open_window();

@@ -55,9 +55,10 @@ pub struct HeadlessVaht {
     config: tempfile::TempDir,
     /// Its only XDG data directory; removed with the value.
     data: tempfile::TempDir,
-    /// Its XDG state directory, where its dialogs keep their history: held
-    /// only to be removed with the value.
-    _state: tempfile::TempDir,
+    /// Its XDG state directory, where its dialogs keep their history, and
+    /// its configuration home, where the desktop's settings are; removed
+    /// with the value.
+    state: tempfile::TempDir,
     /// Where it logs; removed with the value.
     logs: tempfile::TempDir,
     /// The socket clients connect to.
@@ -69,6 +70,14 @@ impl HeadlessVaht {
     /// [`Self::wait_for_disconnections`] waits for.
     const LOG_FILTER: &str =
         "debug,vaht_compositor::compositor=trace,vaht_compositor::protocols::surfaces=trace";
+
+    /// Where the system's `GSettings` schemas are, among them the desktop
+    /// settings' (`org.gnome.desktop.interface`).
+    const SYSTEM_SCHEMAS: &str = "/usr/share/glib-2.0/schemas";
+
+    /// The key file the desktop's settings are in, under the configuration
+    /// home, as `GSettings`' key file backend keeps them.
+    const DESKTOP_SETTINGS_FILE: &str = "glib-2.0/settings/keyfile";
 
     /// How long vaht has to stop when a test is done with it, before it is
     /// killed.
@@ -119,7 +128,7 @@ impl HeadlessVaht {
         config: &[(&str, &[u8])],
         data: &[(&str, &[u8])],
     ) -> Self {
-        Self::launch(executable, (config, data), &[], Xwayland::Off)
+        Self::launch(executable, (config, data), &[], Xwayland::Off, None)
     }
 
     /// Starts `executable` headless with outputs of `sizes` and configuration
@@ -140,6 +149,7 @@ impl HeadlessVaht {
             (files, &[]),
             &[("VAHT_HEADLESS_OUTPUTS", sizes)],
             Xwayland::Off,
+            None,
         )
     }
 
@@ -153,7 +163,48 @@ impl HeadlessVaht {
     /// not accept clients in time.
     #[must_use]
     pub fn start_with_xwayland(executable: &Path, files: &[(&str, &[u8])]) -> Self {
-        Self::launch(executable, (files, &[]), &[], Xwayland::On)
+        Self::launch(executable, (files, &[]), &[], Xwayland::On, None)
+    }
+
+    /// Starts `executable` headless with Xwayland, configuration `files` and
+    /// the desktop's settings `settings`, and waits until it accepts
+    /// clients.
+    ///
+    /// `settings` is a key file of `GSettings` paths and values, such as
+    /// `[org/gnome/desktop/interface]` then `icon-theme='Papirus'`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the files cannot be written, or vaht cannot start or does
+    /// not accept clients in time.
+    #[must_use]
+    pub fn start_with_desktop_settings(
+        executable: &Path,
+        files: &[(&str, &[u8])],
+        settings: &str,
+    ) -> Self {
+        Self::launch(executable, (files, &[]), &[], Xwayland::On, Some(settings))
+    }
+
+    /// Changes the desktop's settings to `settings`, a key file as
+    /// [`HeadlessVaht::start_with_desktop_settings`] takes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the file cannot be written.
+    pub fn change_desktop_settings(&self, settings: &str) {
+        Self::write_desktop_settings_in(&self.state.path().join("config"), settings);
+    }
+
+    /// Writes `settings` as the desktop's settings under the configuration
+    /// home `home_config`, whole at once.
+    fn write_desktop_settings_in(home_config: &Path, settings: &str) {
+        let path = home_config.join(Self::DESKTOP_SETTINGS_FILE);
+        let directory = path.parent().expect("the key file is in a directory");
+        std::fs::create_dir_all(directory).expect("the settings directory is made");
+        let written = directory.join("keyfile.new");
+        std::fs::write(&written, settings).expect("the desktop settings are written");
+        std::fs::rename(&written, &path).expect("the desktop settings take effect");
     }
 
     /// Starts `executable` headless with configuration `files` and
@@ -169,7 +220,7 @@ impl HeadlessVaht {
         files: &[(&str, &[u8])],
         environment: &[(&str, &str)],
     ) -> Self {
-        Self::launch(executable, (files, &[]), environment, Xwayland::Off)
+        Self::launch(executable, (files, &[]), environment, Xwayland::Off, None)
     }
 
     /// Waits until Xwayland is ready, and returns its display, such as
@@ -226,6 +277,7 @@ impl HeadlessVaht {
             (files, &[]),
             &[("VAHT_HEADLESS_OUTPUTS_FILE", &path)],
             Xwayland::Off,
+            None,
         )
     }
 
@@ -239,6 +291,7 @@ impl HeadlessVaht {
         (config, data): (Files<'_>, Files<'_>),
         environment: &[(&str, &str)],
         xwayland: Xwayland,
+        desktop_settings: Option<&str>,
     ) -> Self {
         let extra_arguments: &[&str] = match xwayland {
             Xwayland::Off => &["--no-xwayland"],
@@ -273,6 +326,12 @@ impl HeadlessVaht {
         let logs = tempfile::tempdir().expect("a temporary log directory");
         remember_failures();
         let state = tempfile::tempdir().expect("a temporary state directory");
+        // The desktop's settings (GSettings) are a key file there, which
+        // tests rewrite; without the system's schemas they are all unknown.
+        let home_config = state.path().join("config");
+        if let Some(settings) = desktop_settings {
+            Self::write_desktop_settings_in(&home_config, settings);
+        }
         let process = Command::new(executable)
             .args([
                 "--backend",
@@ -289,6 +348,10 @@ impl HeadlessVaht {
             .env("XDG_DATA_HOME", data_directory.path())
             .env("XDG_DATA_DIRS", data_directory.path())
             .env("XDG_STATE_HOME", state.path())
+            .env("XDG_CONFIG_HOME", &home_config)
+            .env("GSETTINGS_BACKEND", "keyfile")
+            .env_remove("GSETTINGS_SCHEMA_DIR")
+            .envs(desktop_settings.map(|_| ("GSETTINGS_SCHEMA_DIR", Self::SYSTEM_SCHEMAS)))
             // Cursor themes only from the data directory's icons.
             .env("XCURSOR_PATH", data_directory.path().join("icons"))
             .env_remove("XCURSOR_THEME")
@@ -321,7 +384,7 @@ impl HeadlessVaht {
             runtime,
             config,
             data: data_directory,
-            _state: state,
+            state,
             logs,
         };
         let line = vaht.wait_for_log(|log| {

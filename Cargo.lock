@@ -3224,6 +3224,7 @@ dependencies = [
  "calloop",
  "futures-channel",
  "futures-util",
+ "gio",
  "jiff",
  "libdisplay-info",
  "nix 0.32.0",

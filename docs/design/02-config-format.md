@@ -330,7 +330,14 @@ rest by name, so a setting never silently does nothing:
   `antialias`, `hinting`, `hintstyle`, `rgba`, `lcdfilter`) are also told to
   X programs over XSETTINGS as `Xft/DPI` and the like, with the cursor theme
   and size as `Gtk/CursorThemeName` and `Gtk/CursorThemeSize`: GTK takes its
-  font settings from there, not from the resources. `[xwayland.input_emulation]` (fluxland's
+  font settings from there, not from the resources. The desktop's settings
+  that GTK programs on Wayland follow (GSettings' `org.gnome.desktop.interface`,
+  which nwg-look and `gsettings` write) are told over them, as GNOME's
+  settings daemon tells them, and again whenever they change: `gtk-theme` as
+  `Net/ThemeName`, `icon-theme` as `Net/IconThemeName`, `font-name` as
+  `Gtk/FontName`, and `font-antialiasing`, `font-rgba-order` and
+  `font-hinting` as `Xft/Antialias`, `Xft/RGBA`, `Xft/Hinting` and
+  `Xft/HintStyle`, in place of the resources' lines. `[xwayland.input_emulation]` (fluxland's
   `session.xwayland.inputEmulation` and its `.allow` and `.deny`, which
   `vaht import` converts): X programs' XTest input (Steam Input's desktop
   controls, xdotool) reaches the session through an EIS server Xwayland
@@ -506,7 +513,9 @@ rest by name, so a setting never silently does nothing:
   else its application's, from its desktop entry (found by file name,
   `StartupWMClass`, the program `Exec` runs, or `Name`, in the entries of every
   data directory, Flatpak's and Snap's too) and that entry's `Icon`, looked up
-  in the icon theme the GTK settings name, the themes it inherits, `hicolor`,
+  in the icon theme the desktop's settings name (`icon-theme` of
+  `org.gnome.desktop.interface`, followed as it changes; else
+  `gtk-icon-theme-name` in GTK's `settings.ini`), the themes it inherits, `hicolor`,
   and every other installed theme (by each theme's `index.theme`), and then in
   `pixmaps`: PNG, SVG, XPM and the other common picture formats; among entries
   that match, one that runs its program with nothing but field codes (`%U`)

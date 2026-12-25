@@ -16,6 +16,7 @@ publish.workspace = true
 calloop.workspace = true
 futures-channel.workspace = true
 futures-util.workspace = true
+gio.workspace = true
 jiff.workspace = true
 nix.workspace = true
 procfs.workspace = true

@@ -45,6 +45,8 @@ use x11rb::wrapper::ConnectionExt as _;
 use self::icon::IconTracker;
 use self::shape::ShapeTracker;
 pub(crate) use self::shape::WindowShape;
+#[cfg(test)]
+pub(crate) use self::xsettings::SettingValue;
 pub(crate) use self::xsettings::SettingsTable;
 use crate::Compositor;
 use crate::compositor::Modality;
@@ -129,6 +131,9 @@ pub(crate) struct XwaylandServer {
     shapes: Option<ShapeTracker>,
     /// Every managed window's icon, once Xwayland is ready.
     icons: Option<IconTracker>,
+    /// What the X resources file last loaded tells X programs: its `Xft.*`
+    /// lines.
+    resource_settings: SettingsTable,
     /// Xwayland's readiness, registered while the server lives.
     _source: EventSource<Compositor>,
 }
@@ -227,6 +232,7 @@ impl XwaylandServer {
             stacking: Vec::new(),
             shapes: None,
             icons: None,
+            resource_settings: SettingsTable::default(),
             _source: source,
         })
     }
@@ -433,6 +439,31 @@ impl XwaylandServer {
     /// Returns the X window manager to change, once it runs.
     pub(crate) fn wm_mut(&mut self) -> Option<&mut X11Wm> {
         self.wm.as_mut()
+    }
+
+    /// Sends the X server, at once, what the window manager was asked.
+    ///
+    /// `X11Wm::set_xsettings` and `X11Wm::set_cursor` leave their requests
+    /// queued until something else sends them, which may be long
+    /// (upstream.md issue 24). Restacking nothing grabs and lets go of the
+    /// server, and sends the queue.
+    pub(crate) fn send_queued(&mut self) {
+        let Some(wm) = &mut self.wm else {
+            return;
+        };
+        if let Err(error) = wm.update_stacking_order_upwards(std::iter::empty::<&X11Surface>()) {
+            tracing::debug!(%error, "the X server is not sent what was asked of it yet");
+        }
+    }
+
+    /// Returns what the X resources file last loaded tells X programs.
+    pub(crate) const fn resource_settings(&self) -> &SettingsTable {
+        &self.resource_settings
+    }
+
+    /// Notes what the X resources file just loaded tells X programs.
+    pub(crate) fn set_resource_settings(&mut self, settings: SettingsTable) {
+        self.resource_settings = settings;
     }
 
     /// Tells X programs, once, that `output` is the primary one.

@@ -65,6 +65,8 @@ pub struct IconStore {
     theme_roots: Vec<PathBuf>,
     /// The icon theme to prefer, if one is named.
     theme: Option<String>,
+    /// The icon theme GTK's settings files name, preferred while no other is.
+    files_theme: Option<String>,
     /// Icons found (or not) by name, size and the application's own
     /// directory.
     by_name: HashMap<(String, u32, Option<PathBuf>), Option<Icon>>,
@@ -236,16 +238,18 @@ impl IconStore {
         if let Some(home) = &user_home {
             store.theme_roots.insert(0, home.join(".icons"));
         }
-        store.theme = base
+        store.files_theme = base
             .get_config_home()
             .as_deref()
             .and_then(Self::gtk_icon_theme);
+        store.theme.clone_from(&store.files_theme);
         store
     }
 
     /// Prefers the icon theme `name`, or none to go back to the GTK
     /// settings' (as [`IconStore::from_environment`] found them).
     pub fn set_theme(&mut self, name: Option<String>) {
+        let name = name.or_else(|| self.files_theme.clone());
         if let Some(background) = &self.background {
             // The worker is gone only while the store is dropped, when no answer is wanted.
             let _ = background.requests.send(Request::Theme(name.clone()));
@@ -382,6 +386,7 @@ impl IconStore {
             data_directories: self.data_directories.clone(),
             theme_roots: self.theme_roots.clone(),
             theme: self.theme.clone(),
+            files_theme: self.files_theme.clone(),
             ..Self::default()
         };
         let spawned = std::thread::Builder::new()
@@ -1282,6 +1287,18 @@ mod tests {
             Some("Papirus".to_owned())
         );
         assert_eq!(IconStore::gtk_icon_theme(Path::new("/nonexistent")), None);
+    }
+
+    #[test]
+    fn a_theme_set_and_then_unset_goes_back_to_the_gtk_settings_one() {
+        let mut store = IconStore {
+            files_theme: Some("Papirus".to_owned()),
+            ..IconStore::default()
+        };
+        store.set_theme(Some("Adwaita".to_owned()));
+        assert_eq!(store.theme.as_deref(), Some("Adwaita"));
+        store.set_theme(None);
+        assert_eq!(store.theme.as_deref(), Some("Papirus"));
     }
 
     #[test]
