@@ -826,3 +826,38 @@ does.
 
 **What vaht does.** `XwaylandServer::send_queued` restacks nothing, which
 grabs and lets go of the server and flushes, after each of the two calls.
+
+## 25. GTK 4: a built-in high-contrast or dark theme leaves its preferences to the next
+
+- **Project:** GTK 4.24.2 (`gtk/gtkcssprovider.c`); the same on its main
+  branch on 2026-12-25.
+- **Status:** not filed
+
+**Symptom.** A program that names `HighContrast` as its theme
+(`gtk-theme-name`), then `Adwaita`, is still drawn in high contrast; after
+`HighContrastInverse` or `Adwaita-dark`, `Adwaita` stays dark whatever the
+desktop prefers. Resetting the setting does the same. A window of vaht's
+moved from an output whose `dialog_theme` is `HighContrast` to one that
+matches the system kept the high contrast.
+
+**See it.** In a GTK 4 program, set `gtk-theme-name` to
+`HighContrastInverse`, then to `Adwaita`: the window stays dark. With the
+desktop preferring light, a capture of it matches the first theme, not a
+fresh window's.
+
+**Cause.** `gtk_css_provider_load_named` sets the provider's own
+`prefers_color_scheme` and `prefers_contrast` from the variant it loads, and
+the built-in aliases load the default theme's `hc`, `hc-dark` or `dark`
+variant. The settings' theme provider is that provider, and `get_theme_name`
+(`gtk/gtksettings.c`) reads the variant of the next theme from those same
+two properties, which the settings' `gtk-interface-color-scheme` and
+`gtk-interface-contrast` reach only through a binding that copies them when
+they change.
+
+**Fix, if filed.** `get_theme_name` reads the preferences from the settings,
+not from the provider, or `load_named` leaves the provider's preferences
+alone.
+
+**What vaht does.** `Appearance::name_theme` (`vaht-settings/src/appearance.rs`)
+notifies `gtk-interface-color-scheme` and `gtk-interface-contrast` before
+each change of the theme, so the binding copies the real preferences back.

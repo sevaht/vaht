@@ -249,3 +249,10 @@ if_fixed = "drop send_queued and its two calls in compositor/x11.rs"
   repo = "Smithay/smithay"
   file = "src/xwayland/xwm/settings.rs"
   present = 'pub\(super\) fn update\(&mut self, conn: &RustConnection\) -> Result<\(\), ConnectionError> \{\s*conn\.change_property8\([^;]*\)\s*\.map\(\|_\| \(\)\)\s*\}'
+
+[[issue]]
+id = 25
+title = "GTK: a built-in high-contrast or dark theme leaves its preferences to the next"
+workaround = "Appearance::name_theme in vaht-settings/src/appearance.rs notifies the two preferences before each theme change"
+if_fixed = "drop the notifications and PREFERENCES from Appearance::name_theme"
+manual = "read get_theme_name in gtk/gtksettings.c on GitHub's GNOME/gtk mirror: while it reads prefers-color-scheme and prefers-contrast from settings->theme_provider, and gtk_css_provider_load_named in gtk/gtkcssprovider.c sets them from the variant, it is not fixed"

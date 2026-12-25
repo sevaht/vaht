@@ -7,6 +7,10 @@
 //! settings alone, so the user's own GTK settings and other programs never
 //! change. A window follows changes while it is open.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gtk::prelude::*;
 use gtk::{gdk, glib};
 use vaht_ipc::{ClientError, DialogTheme, Event, EventKind};
 
@@ -23,9 +27,20 @@ pub(crate) const SPACING_PIXELS: i32 = 4;
 pub(crate) struct Appearance {
     /// This program's GTK settings, where the theme is named.
     settings: gtk::Settings,
+    /// The display, which says the desktop's theme.
+    display: gdk::Display,
+    /// Whether the windows are in the desktop's theme, which they then
+    /// follow as it changes.
+    is_matching_system: Rc<Cell<bool>>,
 }
 
 impl Appearance {
+    /// The setting that names the theme, in GTK and on the display.
+    const THEME_SETTING: &str = "gtk-theme-name";
+
+    /// The settings of the preferences a theme is loaded with.
+    const PREFERENCES: [&str; 2] = ["gtk-interface-color-scheme", "gtk-interface-contrast"];
+
     /// Where the sizes stand: above the GTK theme's, below the user's own
     /// `gtk.css`, which may size them otherwise.
     const SIZES_PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_APPLICATION;
@@ -59,7 +74,17 @@ label.heading { margin-top: 4px; margin-bottom: 4px; }
         gtk::style_context_add_provider_for_display(display, &sizes, Self::SIZES_PRIORITY);
         let appearance = Self {
             settings: gtk::Settings::for_display(display),
+            display: display.clone(),
+            is_matching_system: Rc::new(Cell::new(true)),
         };
+        // A theme this program names hides the desktop's from GTK, which then
+        // no longer follows it: the desktop's is set here instead.
+        let following = appearance.clone();
+        display.connect_setting_changed(move |_, name| {
+            if name == Self::THEME_SETTING && following.is_matching_system.get() {
+                following.match_system();
+            }
+        });
         match Self::subscribe() {
             Ok((events, first)) => {
                 appearance.apply(&first);
@@ -77,10 +102,41 @@ label.heading { margin-top: 4px; margin-bottom: 4px; }
 
     /// Draws the windows in `theme`.
     fn apply(&self, theme: &DialogTheme) {
+        self.is_matching_system
+            .set(*theme == DialogTheme::MatchSystem);
         match theme {
-            // GTK follows the desktop's again.
-            DialogTheme::MatchSystem => self.settings.reset_property("gtk-theme-name"),
-            DialogTheme::Named(name) => self.settings.set_gtk_theme_name(Some(name)),
+            DialogTheme::MatchSystem => self.match_system(),
+            DialogTheme::Named(name) => self.name_theme(Some(name)),
+        }
+    }
+
+    /// Draws the windows in the desktop's theme, as the display says it now.
+    ///
+    /// Resetting GTK's setting would not do: that is GTK's own default,
+    /// until the desktop's next changes.
+    fn match_system(&self) {
+        let desktops = self
+            .display
+            .get_setting(Self::THEME_SETTING)
+            .and_then(|value| value.get::<String>().ok());
+        self.name_theme(desktops.as_deref());
+    }
+
+    /// Draws the windows in the theme `name`, or GTK's default for none.
+    ///
+    /// GTK 4.24 has a theme it loads overwrite its own copy of the dark and
+    /// contrast preferences (a high-contrast one says more contrast, an
+    /// alias such as `Adwaita-dark` dark), and loads the next theme with
+    /// them: after `HighContrast`, `Adwaita` is drawn in high contrast too.
+    /// Saying the preferences again first copies the real ones back
+    /// (upstream.md, issue 25).
+    fn name_theme(&self, name: Option<&str>) {
+        for preference in Self::PREFERENCES {
+            self.settings.notify(preference);
+        }
+        match name {
+            Some(name) => self.settings.set_gtk_theme_name(Some(name)),
+            None => self.settings.reset_property(Self::THEME_SETTING),
         }
     }
 
