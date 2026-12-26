@@ -22,7 +22,7 @@ use crate::bus::Bus;
 use crate::config::{Looks, TaskbarSettings, TaskbarWidget};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::taskbar::{Taskbar, TaskbarView};
-use crate::tray::{Tray, TrayAction, TrayHooks, TrayItemKey};
+use crate::tray::{Tray, TrayAction, TrayHooks, TrayItem, TrayItemKey};
 use crate::wall_clock::{ClockHooks, WallClock, ZoneSources};
 use crate::window_manager::{Area, WindowManager};
 
@@ -251,12 +251,16 @@ impl Taskbars {
         &self,
         number: NonZeroUsize,
     ) -> Option<(TrayItemKey, Point<f64, Logical>)> {
-        let tray = self.tray.as_ref()?;
-        let key = tray
-            .ordered(&self.settings.tray.pin_left, &self.settings.tray.pin_right)
-            .get(number.get() - 1)?
-            .key;
+        let key = self.tray_items().get(number.get() - 1)?.key;
         Some((key, self.main()?.tray_item_middle(key)))
+    }
+
+    /// Returns the tray's items as the taskbar shows them, from the left; none
+    /// while the tray is off.
+    pub(crate) fn tray_items(&self) -> Vec<&TrayItem> {
+        self.tray.as_ref().map_or_else(Vec::new, |tray| {
+            tray.ordered(&self.settings.tray.pin_left, &self.settings.tray.pin_right)
+        })
     }
 
     /// Returns the process of the tray item `key`, if known.

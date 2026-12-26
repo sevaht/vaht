@@ -14,6 +14,7 @@ mod bindings;
 mod client;
 mod color;
 mod config_path;
+mod descriptions;
 mod dialog;
 pub mod interface;
 mod look;
@@ -37,6 +38,11 @@ pub use bindings::{
 pub use client::{Client, ClientError, socket_from_environment, subscribed};
 pub use color::{Color, ParseColorError};
 pub use config_path::{ConfigPath, ConfigPathError};
+pub use descriptions::{
+    AreaDescription, InputDeviceDescription, InputDeviceKind, ModeDescription, OutputDescription,
+    PickedWindow, SessionStatus, TrayItemDescription, WindowDescription, WindowPlacement,
+    WorkspaceDescription,
+};
 pub use dialog::DialogTheme;
 pub use interface::InterfaceSettings;
 #[doc(inline)]
@@ -44,8 +50,7 @@ pub use look::{Look, LookChoice, OutputLook};
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
     ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent, Event,
-    EventKind, ModeDescription, OutputDescription, PickedWindow, Reply, Request, StyleOptionChoice,
-    WallpaperPreview, WindowDescription, WorkspaceDescription,
+    EventKind, Reply, Request, StyleOptionChoice, WallpaperPreview,
 };
 pub use output_setup::{
     OutputChange, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,

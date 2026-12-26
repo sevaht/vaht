@@ -2,11 +2,42 @@
 //! libinput, or its default read back from it.
 
 use smithay::reexports::input::{self, Device, DeviceCapability};
+use vaht_ipc::{InputDeviceDescription, InputDeviceKind};
 
 use crate::config::{
     AccelProfile, AccelSpeed, ClickMethod, ScrollMethod, SendEvents, TapButtonMap,
 };
 use crate::pointing_devices::{DeviceSetting, PointingDevice};
+
+/// Describes `device` for IPC.
+pub(super) fn describe(device: &Device) -> InputDeviceDescription {
+    let kinds = [
+        (DeviceCapability::Keyboard, InputDeviceKind::Keyboard),
+        (
+            DeviceCapability::Pointer,
+            if device.is_touchpad() {
+                InputDeviceKind::Touchpad
+            } else {
+                InputDeviceKind::Pointer
+            },
+        ),
+        (DeviceCapability::Touch, InputDeviceKind::Touch),
+        (DeviceCapability::TabletTool, InputDeviceKind::TabletTool),
+        (DeviceCapability::TabletPad, InputDeviceKind::TabletPad),
+        (DeviceCapability::Gesture, InputDeviceKind::Gesture),
+        (DeviceCapability::Switch, InputDeviceKind::Switch),
+    ];
+    InputDeviceDescription {
+        name: PointingDevice::name(device),
+        vendor_id: device.id_vendor(),
+        product_id: device.id_product(),
+        kinds: kinds
+            .into_iter()
+            .filter(|(capability, _)| device.has_capability(*capability))
+            .map(|(_, kind)| kind)
+            .collect(),
+    }
+}
 
 impl PointingDevice for Device {
     fn name(&self) -> String {

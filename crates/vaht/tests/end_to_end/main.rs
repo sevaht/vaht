@@ -32,6 +32,7 @@ mod outputs;
 mod outputs_commands;
 mod pointer;
 mod presentation;
+mod queries;
 mod render_stall;
 mod rules;
 mod sandbox;

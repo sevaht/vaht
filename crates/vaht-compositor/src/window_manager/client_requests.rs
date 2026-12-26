@@ -3,6 +3,7 @@
 use super::{
     Axes, Exemption, Placement, ProgramTraits, StackLayer, Window, WindowId, WindowManager,
 };
+use crate::not_done::NotDone;
 
 /// What a client asks for its window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -141,11 +142,17 @@ impl WindowManager {
         }
     }
 
-    /// Brings forward the window that last asked for attention, if one has.
-    pub(crate) fn focus_attention(&mut self) {
-        if let Some(wanting) = self.latest_wanting_attention() {
-            self.activate(wanting);
-        }
+    /// Brings forward the window that last asked for attention.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if none has.
+    pub(crate) fn focus_attention(&mut self) -> Result<(), NotDone> {
+        let wanting = self
+            .latest_wanting_attention()
+            .ok_or(NotDone::NoneWantsAttention)?;
+        self.activate(wanting);
+        Ok(())
     }
 
     /// Returns the window that most recently asked for attention it has not had.

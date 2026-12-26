@@ -5,7 +5,7 @@
 
 use strum::VariantNames as _;
 
-use super::action::ACTION_NAMES;
+use super::action_list::ACTIONS;
 use super::{ResizeFrom, StyleAssignment};
 use crate::screenshot::ScreenshotTarget;
 use crate::window_manager::{ArrangeStyle, Axes, Direction, StackLayer};
@@ -40,7 +40,10 @@ pub(crate) fn complete(line: &str, known: &KnownNames) -> Vec<String> {
         .map_or(("", line), |at| line.split_at(at + 1));
     let words: Vec<&str> = before.split_whitespace().collect();
     let mut names: Vec<String> = match words.as_slice() {
-        [] => ACTION_NAMES.iter().map(|&name| name.to_owned()).collect(),
+        [] => ACTIONS
+            .iter()
+            .map(|action| action.name.to_owned())
+            .collect(),
         ["set-style", given @ ..] => style_arguments(given, word, known),
         [action] => first_arguments(action, known),
         _ => Vec::new(),
@@ -156,7 +159,7 @@ mod tests {
             "one action starts so"
         );
         assert_eq!(complete("set-s", &known()), ["set-setting", "set-style"]);
-        assert_eq!(complete("", &known()).len(), ACTION_NAMES.len());
+        assert_eq!(complete("", &known()).len(), ACTIONS.len());
     }
 
     #[test]
@@ -200,7 +203,11 @@ mod tests {
     fn every_argument_offered_is_one_the_action_takes() {
         let known = known();
         // `set-setting` takes the keys `unset-setting` does, then a value.
-        for action in ACTION_NAMES.iter().filter(|&&name| name != "set-setting") {
+        for action in ACTIONS
+            .iter()
+            .map(|action| action.name)
+            .filter(|name| *name != "set-setting")
+        {
             for argument in complete(&format!("{action} "), &known) {
                 let command = format!("{action} {argument}");
                 let parsed = Action::parse(&command);

@@ -4,11 +4,12 @@
 
 use std::fmt::{self, Write as _};
 
+use vaht_compositor::ActionDescription;
 use vaht_ipc::{
-    BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, KeyModePopup,
-    MenuListing, MenuOpening, OutputDescription, OutputTransform, ProfileDescription, Reply,
-    StyleFileDescription, StyleOptionChoice, Vrr, WallpaperPreview, WantedMode, WindowDescription,
-    WorkspaceDescription,
+    BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, InputDeviceDescription,
+    KeyModePopup, MenuListing, MenuOpening, OutputDescription, OutputTransform, ProfileDescription,
+    Reply, SessionStatus, StyleFileDescription, StyleOptionChoice, TrayItemDescription, Vrr,
+    WallpaperPreview, WantedMode, WindowDescription, WindowPlacement, WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -40,6 +41,16 @@ impl Readable {
                 ' '
             };
             readable.line(format_args!("{has}{prefers} {}", WantedMode::from(*mode)));
+        }
+        readable.text
+    }
+
+    /// Returns a line for each of `actions`: how it is written, and what it does.
+    #[must_use]
+    pub fn actions(actions: &[ActionDescription]) -> String {
+        let mut readable = Self::default();
+        for action in actions {
+            readable.line(format_args!("{}\t{}", action.usage(), action.summary));
         }
         readable.text
     }
@@ -76,6 +87,9 @@ impl Readable {
                 Some(percent) => self.line(format_args!("{percent}%")),
                 None => self.line(format_args!("no backlight")),
             },
+            Reply::Status { status } => self.status(status),
+            Reply::Tray { items } => self.tray(items),
+            Reply::InputDevices { devices } => self.input_devices(devices),
             Reply::BackgroundWork { pending } => {
                 self.line(format_args!("{pending} jobs running in the background"));
             }
@@ -310,13 +324,14 @@ impl Readable {
 
     /// What `vaht windows --help` says of the columns' values.
     pub(crate) const WINDOWS_LEGEND: &'static str = "\
-The state is five characters, one for each of these, or `-` where it does not apply:
+The state is six characters, one for each of these, or `-` where it does not apply:
 
   f  the window has the keyboard focus
   m  it is minimized
   s  it is shaded (rolled up to its titlebar)
   h  its program is not responding
   a  it wants attention it has not had
+  x  it is maximized; `t` if it is tiled, `c` if it covers its output (fullscreen)
 
 The program is the application id, followed by the program's own name for the window in \
 parentheses when it gave one.";
@@ -337,14 +352,58 @@ parentheses when it gave one.";
             ]
             .iter()
             .map(|(is_set, letter)| if *is_set { *letter } else { '-' })
+            .chain([match window.placement {
+                WindowPlacement::Floating => '-',
+                WindowPlacement::Maximized
+                | WindowPlacement::MaximizedHorizontally
+                | WindowPlacement::MaximizedVertically => 'x',
+                WindowPlacement::Tiled => 't',
+                WindowPlacement::Fullscreen => 'c',
+            }])
             .collect::<String>();
+            let output = window.output.as_deref().unwrap_or("-");
             let program = window.tag.as_ref().map_or_else(
                 || window.app_id.clone(),
                 |tag| format!("{} ({tag})", window.app_id),
             );
             self.line(format_args!(
-                "{}\t{workspace}\t{state}\t{program}\t{}",
-                window.id, window.title
+                "{}\t{workspace}\t{output}\t{}\t{state}\t{program}\t{}",
+                window.id, window.area, window.title
+            ));
+        }
+    }
+
+    /// Appends a line for each thing `status` says.
+    fn status(&mut self, status: &SessionStatus) {
+        let on = |is_on: bool| if is_on { "on" } else { "off" };
+        let yes = |is_so: bool| if is_so { "yes" } else { "no" };
+        self.named(&[
+            ("key mode", &status.key_mode),
+            ("keyboard layout", &status.keyboard_layout),
+            ("caps lock", on(status.is_caps_lock_on)),
+            ("num lock", on(status.is_num_lock_on)),
+            ("locked", yes(status.is_locked)),
+            ("lid closed", yes(status.is_lid_closed)),
+        ]);
+    }
+
+    /// Appends a line for each of the tray's `items`.
+    fn tray(&mut self, items: &[TrayItemDescription]) {
+        for item in items {
+            self.line(format_args!("{}\t{}\t{}", item.number, item.id, item.title));
+        }
+    }
+
+    /// Appends a line for each of `devices`.
+    fn input_devices(&mut self, devices: &[InputDeviceDescription]) {
+        for device in devices {
+            let kinds: Vec<String> = device.kinds.iter().map(ToString::to_string).collect();
+            self.line(format_args!(
+                "{}\t{}\t{:04x}:{:04x}",
+                device.name,
+                kinds.join(", "),
+                device.vendor_id,
+                device.product_id
             ));
         }
     }
@@ -548,9 +607,17 @@ impl Settings<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use vaht_ipc::ModeDescription;
+    use vaht_ipc::{AreaDescription, InputDeviceKind, ModeDescription};
 
     use super::*;
+
+    /// What a test's window covers.
+    const AREA: AreaDescription = AreaDescription {
+        x: 0,
+        y: 20,
+        width: 800,
+        height: 600,
+    };
 
     #[test]
     fn the_windows_legend_names_every_state_in_the_order_it_is_printed() {
@@ -562,6 +629,14 @@ mod tests {
             description: None,
             workspace: Some(1),
             is_focused: true,
+            output: None,
+            area: AREA,
+            content_area: AREA,
+            placement: WindowPlacement::Maximized,
+            layer: "normal".to_owned(),
+            alpha: 255,
+            pid: None,
+            is_x11: false,
             is_minimized: true,
             is_shaded: true,
             is_unresponsive: true,
@@ -571,8 +646,8 @@ mod tests {
         let printed = Readable::of(&Reply::Windows {
             windows: vec![window],
         });
-        let state = printed.split('\t').nth(2).expect("a state column");
-        assert_eq!(state, "fmsha");
+        let state = printed.split('\t').nth(4).expect("a state column");
+        assert_eq!(state, "fmshax");
         let legend_letters: String = Readable::WINDOWS_LEGEND
             .lines()
             .filter_map(|line| line.strip_prefix("  "))
@@ -592,6 +667,14 @@ mod tests {
                 description: None,
                 workspace: None,
                 is_focused: true,
+                output: Some("DP-1".to_owned()),
+                area: AREA,
+                content_area: AREA,
+                placement: WindowPlacement::Floating,
+                layer: "normal".to_owned(),
+                alpha: 255,
+                pid: Some(42),
+                is_x11: false,
                 is_minimized: false,
                 is_shaded: true,
                 is_unresponsive: true,
@@ -601,7 +684,51 @@ mod tests {
         };
         assert_eq!(
             Readable::of(&reply),
-            "7\t*\tf-sha\tkitty (main window)\t~/scm\n"
+            "7\t*\tDP-1\t800x600+0+20\tf-sha-\tkitty (main window)\t~/scm\n"
+        );
+    }
+
+    #[test]
+    fn the_status_prints_a_line_for_each_thing() {
+        let status = SessionStatus {
+            key_mode: "default".to_owned(),
+            keyboard_layout: "English (US)".to_owned(),
+            is_caps_lock_on: true,
+            is_num_lock_on: false,
+            is_locked: false,
+            is_lid_closed: false,
+        };
+        assert_eq!(
+            Readable::of(&Reply::Status { status }),
+            "key mode\tdefault\nkeyboard layout\tEnglish (US)\ncaps lock\ton\n\
+             num lock\toff\nlocked\tno\nlid closed\tno\n"
+        );
+    }
+
+    #[test]
+    fn tray_items_and_input_devices_print_a_line_each() {
+        let items = vec![TrayItemDescription {
+            number: 1,
+            id: "nm-applet".to_owned(),
+            title: "Network".to_owned(),
+            tooltip: None,
+            pid: None,
+            has_menu: true,
+            wants_attention: false,
+        }];
+        assert_eq!(
+            Readable::of(&Reply::Tray { items }),
+            "1\tnm-applet\tNetwork\n"
+        );
+        let devices = vec![InputDeviceDescription {
+            name: "Logitech G502".to_owned(),
+            vendor_id: 0x046d,
+            product_id: 0xc08b,
+            kinds: vec![InputDeviceKind::Keyboard, InputDeviceKind::Pointer],
+        }];
+        assert_eq!(
+            Readable::of(&Reply::InputDevices { devices }),
+            "Logitech G502\tkeyboard, pointer\t046d:c08b\n"
         );
     }
 

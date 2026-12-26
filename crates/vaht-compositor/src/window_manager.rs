@@ -56,9 +56,10 @@ use self::windows::Windows;
 use self::workspaces::Workspaces;
 pub(crate) use self::workspaces::{Workspace, WorkspaceTarget};
 use crate::config::{
-    Config, FrameShown, FramesShown, Looks, Settings, SnapSettings, WindowManagerAction,
+    Action, Config, FrameShown, FramesShown, Looks, Settings, SnapSettings, WindowManagerAction,
 };
 use crate::launcher::{COMMAND_DIALOG_APP_ID, RUN_DIALOG_APP_ID, TITLE_DIALOG_APP_ID};
+use crate::not_done::NotDone;
 use crate::resources::ResourceLedger;
 
 mod dragging;
@@ -239,6 +240,11 @@ impl WindowManager {
     /// Returns how opaque `window` is drawn, 0.0 to 1.0.
     pub(crate) fn opacity(&self, window: &Window) -> f32 {
         window.opacity(self.frame_shown(window).alpha)
+    }
+
+    /// Returns how opaque `window` is drawn, as `set-alpha` takes it.
+    pub(crate) fn alpha(&self, window: &Window) -> u8 {
+        window.alpha(self.frame_shown(window).alpha)
     }
 
     /// Returns whether what is behind `window` is blurred where its program
@@ -427,20 +433,39 @@ impl WindowManager {
         }
     }
 
+    /// Runs `action` on `window` as [`WindowManager::run`] does, for a click or
+    /// a pager, neither of which is told of one that did nothing.
+    pub(crate) fn run_or_log(&mut self, action: &WindowManagerAction, window: Option<WindowId>) {
+        if let Err(reason) = self.run(action, window) {
+            reason.log(&Action::WindowManager(action.clone()));
+        }
+    }
+
     /// Runs `action` on `window`: the one clicked for a mouse binding, the
     /// focused one for a key binding.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it did nothing: what it names is not there.
     #[expect(
         clippy::too_many_lines,
         reason = "one short arm for each action, which the match keeps complete"
     )]
-    pub(crate) fn run(&mut self, action: &WindowManagerAction, window: Option<WindowId>) {
+    pub(crate) fn run(
+        &mut self,
+        action: &WindowManagerAction,
+        window: Option<WindowId>,
+    ) -> Result<(), NotDone> {
+        if window.is_none() && action.needs_window() {
+            return Err(NotDone::NoWindow);
+        }
         if action.places_window() {
             self.placed_by_person(window);
         }
         match action {
             WindowManagerAction::Close => self.end(window, Ending::Close),
             WindowManagerAction::Kill => self.end(window, Ending::Kill),
-            WindowManagerAction::FocusAttention => self.focus_attention(),
+            WindowManagerAction::FocusAttention => return self.focus_attention(),
             WindowManagerAction::Raise => {
                 if let Some(window) = window {
                     self.raise(window);
@@ -463,7 +488,9 @@ impl WindowManager {
             WindowManagerAction::Fullscreen => {
                 self.change_placement(window, Placement::with_fullscreen_toggled);
             }
-            WindowManagerAction::SnapStep(direction) => self.snap_step(window, *direction),
+            WindowManagerAction::SnapStep(direction) => {
+                return self.snap_step(window, *direction);
+            }
             WindowManagerAction::Tile(cell) => {
                 self.change_placement(window, |placement, current| Placement::Tiled {
                     cell: *cell,
@@ -495,25 +522,23 @@ impl WindowManager {
                 self.change_window(window, |target| target.resize_to(*size));
             }
             WindowManagerAction::Workspace(target) => {
-                if let Some(workspace) = self.workspaces.resolve(*target) {
-                    self.show(workspace);
-                    self.focus_most_recent();
-                }
+                let workspace = self.workspace_at(*target)?;
+                self.show(workspace);
+                self.focus_most_recent();
             }
             WindowManagerAction::SendToWorkspace(target) => {
-                self.send_to_workspace(window, *target);
+                self.send_to_workspace(window, *target)?;
             }
             WindowManagerAction::TakeToWorkspace(target) => {
-                if let Some(workspace) = self.send_to_workspace(window, *target) {
-                    self.show(workspace);
-                    self.focus_most_recent();
-                }
+                let workspace = self.send_to_workspace(window, *target)?;
+                self.show(workspace);
+                self.focus_most_recent();
             }
             WindowManagerAction::AddWorkspace => {
                 let added = self.workspaces.add();
                 tracing::debug!(workspace = %added, "workspace added");
             }
-            WindowManagerAction::RemoveLastWorkspace => self.remove_last_workspace(),
+            WindowManagerAction::RemoveLastWorkspace => return self.remove_last_workspace(),
             WindowManagerAction::NextWindow(cycle) => {
                 self.cycle_focus(cycle, CycleDirection::Forward);
             }
@@ -526,7 +551,9 @@ impl WindowManager {
             WindowManagerAction::SetAlpha(change) => self.change_alpha(window, *change),
             WindowManagerAction::FocusDirection(direction) => self.focus_direction(*direction),
             WindowManagerAction::MarkWindow(key) => self.mark(window, key),
-            WindowManagerAction::SendToOutput(target) => self.send_to_output(window, *target),
+            WindowManagerAction::SendToOutput(target) => {
+                return self.send_to_output(window, *target);
+            }
             WindowManagerAction::Arrange(style) => self.arrange(window, *style),
             WindowManagerAction::RenameWorkspace(name) => {
                 self.workspaces.rename_current(name);
@@ -537,8 +564,9 @@ impl WindowManager {
                 // Its content stays where it is, or fills its place again.
                 self.refit_placed_windows();
             }
-            WindowManagerAction::GoToMarkedWindow(key) => self.go_to_marked(key),
+            WindowManagerAction::GoToMarkedWindow(key) => return self.go_to_marked(key),
         }
+        Ok(())
     }
 
     /// Tiles the windows shown on the output of `window` (or the primary one)
@@ -805,7 +833,7 @@ mod tests {
     use vaht_ui::style::Metrics;
 
     use super::*;
-    use crate::config::{Action, Rules};
+    use crate::config::Rules;
 
     /// A 1920 × 1080 output, `panel` pixels of it at the bottom taken by a
     /// panel.
@@ -939,7 +967,9 @@ mod tests {
 
         /// Runs `action` on `window`, and lets clients answer.
         fn run_on(&mut self, action: &WindowManagerAction, window: Option<WindowId>) {
-            self.manager.run(action, window);
+            self.manager
+                .run(action, window)
+                .expect("the test asks for what can be done");
             self.settle();
         }
 
@@ -1106,12 +1136,18 @@ mod tests {
         let left = desk.open();
         let right = desk.open();
         assert_eq!(desk.manager.focused(), Some(right), "the newest has focus");
-        desk.manager.run(&action("focus-direction left"), None);
+        desk.manager
+            .run(&action("focus-direction left"), None)
+            .expect("the test asks for what can be done");
         assert_eq!(desk.manager.focused(), Some(left));
         assert_eq!(desk.shown().first(), Some(&left), "and is raised");
-        desk.manager.run(&action("focus-direction left"), None);
+        desk.manager
+            .run(&action("focus-direction left"), None)
+            .expect("the test asks for what can be done");
         assert_eq!(desk.manager.focused(), Some(left), "nothing further left");
-        desk.manager.run(&action("focus-direction right"), None);
+        desk.manager
+            .run(&action("focus-direction right"), None)
+            .expect("the test asks for what can be done");
         assert_eq!(desk.manager.focused(), Some(right));
     }
 
@@ -1294,11 +1330,16 @@ mod tests {
     #[test]
     fn the_workspace_shown_is_renamed() {
         let mut desk = Desk::new();
-        desk.manager.run(&action("workspace 2"), None);
         desk.manager
-            .run(&action("rename-workspace Games and more"), None);
+            .run(&action("workspace 2"), None)
+            .expect("the test asks for what can be done");
+        desk.manager
+            .run(&action("rename-workspace Games and more"), None)
+            .expect("the test asks for what can be done");
         assert_eq!(desk.manager.current_workspace_name(), "Games and more");
-        desk.manager.run(&action("workspace 1"), None);
+        desk.manager
+            .run(&action("workspace 1"), None)
+            .expect("the test asks for what can be done");
         assert_ne!(desk.manager.current_workspace_name(), "Games and more");
     }
 
@@ -1307,21 +1348,33 @@ mod tests {
         let mut desk = Desk::new();
         let marked = desk.open();
         let other = desk.open();
-        desk.manager.run(&action("mark-window e"), Some(marked));
-        desk.manager.run(&action("minimize"), Some(marked));
         desk.manager
-            .run(&action("go-to-marked-window e"), Some(other));
+            .run(&action("mark-window e"), Some(marked))
+            .expect("the test asks for what can be done");
+        desk.manager
+            .run(&action("minimize"), Some(marked))
+            .expect("the test asks for what can be done");
+        desk.manager
+            .run(&action("go-to-marked-window e"), Some(other))
+            .expect("the test asks for what can be done");
         assert_eq!(desk.manager.focused(), Some(marked));
         assert!(!desk.window(marked).state().is_minimized, "restored");
-        desk.manager.run(&action("mark-window e"), Some(other));
-        desk.manager.run(&action("go-to-marked-window e"), None);
+        desk.manager
+            .run(&action("mark-window e"), Some(other))
+            .expect("the test asks for what can be done");
+        desk.manager
+            .run(&action("go-to-marked-window e"), None)
+            .expect("the test asks for what can be done");
         assert_eq!(
             desk.manager.focused(),
             Some(other),
             "a key marks one window"
         );
         desk.manager.remove_window(other);
-        desk.manager.run(&action("go-to-marked-window e"), None);
+        assert_eq!(
+            desk.manager.run(&action("go-to-marked-window e"), None),
+            Err(NotDone::NotMarked("e".to_owned()))
+        );
         assert_eq!(
             desk.manager.focused(),
             Some(marked),
@@ -1782,7 +1835,9 @@ mod tests {
         };
         desk.commit(window, committed);
         desk.settle();
-        desk.manager.run(&action("resize-to 500 60"), Some(window));
+        desk.manager
+            .run(&action("resize-to 500 60"), Some(window))
+            .expect("the test asks for what can be done");
         let asked = desk
             .manager
             .window_mut(window)
@@ -1922,12 +1977,16 @@ mod tests {
         let frosted = desk.open_app("frosted", (300, 200));
         assert!(desk.window(plain).is_blur_allowed(), "on without a rule");
         assert!(!desk.window(frosted).is_blur_allowed(), "the rule's");
-        desk.manager.run(&WindowManagerAction::Blur, Some(plain));
+        desk.manager
+            .run(&WindowManagerAction::Blur, Some(plain))
+            .expect("the test asks for what can be done");
         assert!(
             !desk.window(plain).is_blur_allowed(),
             "the action turns it off"
         );
-        desk.manager.run(&WindowManagerAction::Blur, Some(plain));
+        desk.manager
+            .run(&WindowManagerAction::Blur, Some(plain))
+            .expect("the test asks for what can be done");
         assert!(desk.window(plain).is_blur_allowed(), "and on again");
     }
 
@@ -2178,9 +2237,15 @@ mod tests {
     fn changes_between_settles_reach_the_client_as_one_request() {
         let mut desk = Desk::new();
         let window = desk.open();
-        desk.manager.run(&action("maximize"), Some(window));
-        desk.manager.run(&action("shade"), Some(window));
-        desk.manager.run(&action("maximize vertical"), Some(window));
+        desk.manager
+            .run(&action("maximize"), Some(window))
+            .expect("the test asks for what can be done");
+        desk.manager
+            .run(&action("shade"), Some(window))
+            .expect("the test asks for what can be done");
+        desk.manager
+            .run(&action("maximize vertical"), Some(window))
+            .expect("the test asks for what can be done");
         let updates = desk.manager.take_client_updates();
         assert_eq!(updates.states.len(), 1);
         let (_, requested) = updates.states[0];
@@ -2312,7 +2377,9 @@ mod tests {
                 Event::Run(action, position) => {
                     let window =
                         position.map_or(self.manager.focused(), |position| self.nth(position));
-                    self.run_on(action, window);
+                    // Any action at any time: some have nothing to do.
+                    drop(self.manager.run(action, window));
+                    self.settle();
                 }
                 Event::Ask(position, request) => {
                     if let Some(window) = self.nth(*position) {
@@ -2473,7 +2540,9 @@ mod tests {
         desk.manager
             .set_output_areas(named_outputs(&[("A", screen(0))]));
         // The person moves one of them, the other is left.
-        desk.manager.run(&action("move-to 50 60"), Some(other));
+        desk.manager
+            .run(&action("move-to 50 60"), Some(other))
+            .expect("the test asks for what can be done");
         desk.manager
             .set_output_areas(named_outputs(&[("A", screen(0)), ("B", right)]));
         assert_eq!(desk.outer(window).loc, Point::from((2400, 300)), "home");

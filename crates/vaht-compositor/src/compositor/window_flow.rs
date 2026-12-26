@@ -16,6 +16,7 @@ use super::Compositor;
 use crate::config::{MenuRequest, ResizeFrom, WindowManagerAction};
 use crate::execution::ExecutionContext;
 use crate::grab::{GrabKind, WindowGrab};
+use crate::not_done::NotDone;
 use crate::outputs::Outputs;
 use crate::toplevel_management::{Covering, HandleRequest, ToplevelStates, WindowFacts};
 use crate::toplevels::{Standing, Succession, Toplevel};
@@ -89,7 +90,7 @@ impl Compositor {
             HandleRequest::Close => Some(WindowManagerAction::Close),
         };
         if let Some(action) = action {
-            self.window_manager.run(&action, Some(window));
+            self.window_manager.run_or_log(&action, Some(window));
         }
         self.schedule_render();
     }
@@ -420,20 +421,22 @@ impl Compositor {
     ///
     /// It resizes it when `resize` says from where, or turns the drag in
     /// progress into that.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if no press on a window asked for it.
     pub(super) fn start_drag(
         &mut self,
         resize: Option<ResizeFrom>,
         context: &mut ExecutionContext<'_>,
-    ) {
+    ) -> Result<(), NotDone> {
         let (Some(window), Some(press)) = (context.window, context.press.as_ref()) else {
-            tracing::warn!(
-                "start-moving and start-resizing work only in mouse bindings on a window"
-            );
-            return;
+            return Err(NotDone::NeedsPointer);
         };
-        let Some(target) = self.window_manager.window(window) else {
-            return;
-        };
+        let target = self
+            .window_manager
+            .window(window)
+            .ok_or(NotDone::NoWindow)?;
         let pointer = press.start.location;
         let drag = match resize {
             None => WindowDrag::Move,
@@ -451,6 +454,7 @@ impl Compositor {
             let (start, serial) = (press.start.clone(), press.serial);
             self.set_grab(WindowGrab::pending(window, drag, start, serial));
         }
+        Ok(())
     }
 
     /// Gives the pointer to `grab`.

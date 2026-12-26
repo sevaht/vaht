@@ -15,7 +15,7 @@ use zbus::OwnedObjectPath;
 
 use crate::Compositor;
 use crate::bus::Bus;
-use crate::config::ProgramRole;
+use crate::config::{Action, ProgramRole};
 use crate::event_source::StreamSource;
 use crate::resources::ResourceLedger;
 
@@ -142,7 +142,9 @@ impl Compositor {
             return;
         }
         tracing::info!("logind asked to lock the session");
-        self.start_program(ProgramRole::ScreenLocker);
+        if let Err(reason) = self.start_program(ProgramRole::ScreenLocker) {
+            reason.log(&Action::StartProgram(ProgramRole::ScreenLocker));
+        }
     }
 }
 

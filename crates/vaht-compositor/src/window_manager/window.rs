@@ -451,8 +451,13 @@ impl Window {
     /// It is as `set-alpha` set it, else as `defaults` say, for whether it has
     /// focus.
     pub(crate) fn opacity(&self, defaults: WindowAlpha) -> f32 {
+        f32::from(self.alpha(defaults)) / 255.0
+    }
+
+    /// Returns the window's opacity as [`Window::opacity`] does, 0 to 255.
+    pub(crate) fn alpha(&self, defaults: WindowAlpha) -> u8 {
         let is_focused = self.frame.state() == vaht_ui::WidgetState::Focused;
-        self.alpha.unwrap_or(defaults).opacity(is_focused)
+        self.alpha.unwrap_or(defaults).shown(is_focused)
     }
 
     /// Changes the window's opacity as `change` says, from what it is with

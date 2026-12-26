@@ -18,6 +18,7 @@ use crate::Compositor;
 use crate::backend::{PendingCapture, Readiness};
 use crate::capture::{CaptureError, CaptureView, CapturedPointer};
 use crate::log_fields;
+use crate::not_done::NotDone;
 use crate::notifications::{Notification, NotificationKind};
 use crate::outputs::Outputs;
 use crate::scene::WindowPart;
@@ -43,23 +44,26 @@ impl Compositor {
     /// once the GPU has them, and encoded and written by a thread, as a stall
     /// holds up everything, a key's release among it, and a program
     /// repeating the key until it sees that repeats it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is nothing to shoot; one in saving it comes
+    /// later, as a notification.
     pub(crate) fn take_screenshot(
         &mut self,
         target: ScreenshotTarget,
         directory: Option<&str>,
         window: Option<WindowId>,
-    ) {
+    ) -> Result<(), NotDone> {
         let bounds = self.pointer_output_bounds();
         let pending = match self.begin_shoot(target, window) {
             Ok(pending) => pending,
             Err(error) => {
-                tracing::warn!(
-                    %target,
-                    error = log_fields::error_chain(&error),
-                    "screenshot not saved"
-                );
                 self.screenshot_notification("Screenshot not saved", String::new(), bounds);
-                return;
+                return Err(NotDone::Failed(format!(
+                    "the screenshot was not taken: {}",
+                    log_fields::error_chain(&error)
+                )));
             }
         };
         let home = vaht_ipc::places::home().unwrap_or_default();
@@ -89,6 +93,7 @@ impl Compositor {
         self.when_capture_done("a screenshot's pixels", readiness, move |state| {
             state.finish_screenshot(job);
         });
+        Ok(())
     }
 
     /// Reads the pixels of `job`'s screenshot, and has a thread encode and

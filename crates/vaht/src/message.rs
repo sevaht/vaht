@@ -151,6 +151,27 @@ pub fn follow(events: Vec<EventKind>, format: OutputFormat) -> ExitCode {
     }
 }
 
+/// Prints every action, with what it is given and what it does.
+///
+/// Each is a line, or all are one JSON list when `format` asks.
+///
+/// # Panics
+///
+/// Never: the list is plain data that always encodes.
+#[must_use]
+pub fn print_actions(format: OutputFormat) -> ExitCode {
+    let actions = &vaht_compositor::ACTIONS;
+    terminal::print(&if format == OutputFormat::Json {
+        let mut line =
+            serde_json::to_string(actions.as_slice()).expect("plain data always converts to JSON");
+        line.push('\n');
+        line
+    } else {
+        Readable::actions(actions)
+    });
+    ExitCode::SUCCESS
+}
+
 /// Prints the IPC protocol's JSON Schema.
 ///
 /// # Panics

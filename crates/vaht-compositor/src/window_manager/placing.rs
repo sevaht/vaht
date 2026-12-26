@@ -9,6 +9,7 @@ use super::{
     WindowManager, Workspace,
 };
 use crate::config::{Config, FocusStealing, RuleFrame, RuleOutput, RuleSettings};
+use crate::not_done::NotDone;
 
 impl WindowManager {
     /// Gives the window `id` its first place, by `config`'s placement settings
@@ -253,17 +254,25 @@ impl WindowManager {
     /// a step down minimized a window, its modifiers still held, restores
     /// it; anything else then does nothing, since the window it would act
     /// on is out of sight.
-    pub(crate) fn snap_step(&mut self, window: Option<WindowId>, direction: Direction) {
+    ///
+    /// # Errors
+    ///
+    /// Returns why not: there is no window.
+    pub(crate) fn snap_step(
+        &mut self,
+        window: Option<WindowId>,
+        direction: Direction,
+    ) -> Result<(), NotDone> {
         if let Some(minimized) = self.snap_minimized {
             if direction == Direction::Up {
                 self.snap_minimized = None;
                 self.activate(minimized);
             }
-            return;
+            return Ok(());
         }
-        let Some(target) = window.and_then(|id| self.windows.get(id)) else {
-            return;
-        };
+        let target = window
+            .and_then(|id| self.windows.get(id))
+            .ok_or(NotDone::NoWindow)?;
         let current = target.outer_area();
         let usable = self.areas().for_area(current).usable;
         match target
@@ -281,6 +290,7 @@ impl WindowManager {
             }
             SnapStep::Unchanged => {}
         }
+        Ok(())
     }
 
     /// Places `window` at the edge of its output towards `direction`.

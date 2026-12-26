@@ -8,6 +8,7 @@ use super::Compositor;
 use crate::backlight::BrightnessChange;
 use crate::config::{LookId, MenuSettings};
 use crate::event_loop_handles::EventLoopHandles;
+use crate::not_done::NotDone;
 use crate::notifications::{Notification, NotificationKind};
 use crate::outputs::Outputs;
 use crate::typesetting::Typesetting;
@@ -17,14 +18,18 @@ impl Compositor {
     ///
     /// It is shown on the screen that brightness is of (the laptop's own while
     /// it is on, else the primary output).
-    pub(crate) fn change_brightness(&mut self, change: BrightnessChange) {
-        let Some(percent) = self.brightness.change(
-            change,
-            EventLoopHandles::new(&self.loop_handle, &self.ledger),
-        ) else {
-            tracing::info!("brightness not changed: this machine has no backlight");
-            return;
-        };
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if this machine has no backlight.
+    pub(crate) fn change_brightness(&mut self, change: BrightnessChange) -> Result<(), NotDone> {
+        let percent = self
+            .brightness
+            .change(
+                change,
+                EventLoopHandles::new(&self.loop_handle, &self.ledger),
+            )
+            .ok_or(NotDone::NoBacklight)?;
         let bounds = self
             .outputs
             .internal_panel()
@@ -43,6 +48,7 @@ impl Compositor {
             ),
             bounds,
         });
+        Ok(())
     }
 
     /// Returns which look the output at `point` has, the primary output's

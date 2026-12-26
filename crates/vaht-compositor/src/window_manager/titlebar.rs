@@ -72,7 +72,7 @@ impl WindowManager {
         match clicked?.action() {
             Some(action) => {
                 tracing::debug!(%action, %window, "titlebar button clicked");
-                self.run(&action, Some(window));
+                self.run_or_log(&action, Some(window));
                 None
             }
             None => Some(window),

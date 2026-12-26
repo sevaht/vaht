@@ -106,6 +106,8 @@ pub(crate) struct TrayItem {
     /// Whether it is only a menu: a click opens the menu, not the
     /// application.
     pub(crate) is_menu: bool,
+    /// Whether it asks for attention.
+    pub(crate) wants_attention: bool,
 }
 
 impl TrayItem {
@@ -123,8 +125,8 @@ impl TrayItem {
                 .and_then(|value| String::try_from(value.clone()).ok())
                 .filter(|text| !text.is_empty())
         };
-        let needs_attention = text("Status").as_deref() == Some("NeedsAttention");
-        let (icon_name, icon_pixmap) = if needs_attention {
+        let wants_attention = text("Status").as_deref() == Some("NeedsAttention");
+        let (icon_name, icon_pixmap) = if wants_attention {
             ("AttentionIconName", "AttentionIconPixmap")
         } else {
             ("IconName", "IconPixmap")
@@ -161,6 +163,7 @@ impl TrayItem {
                 .get("ItemIsMenu")
                 .and_then(|value| bool::try_from(value).ok())
                 .unwrap_or(false),
+            wants_attention,
             address,
             owner,
             pid: None,

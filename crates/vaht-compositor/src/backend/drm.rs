@@ -38,7 +38,6 @@ use smithay::backend::session::{Event as SessionEvent, Session as _};
 use smithay::backend::udev::{self, UdevBackend, UdevEvent};
 use smithay::output::Output;
 use smithay::reexports::calloop::LoopHandle;
-use smithay::reexports::input::DeviceCapability;
 use smithay::reexports::input::Libinput;
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::DisplayHandle;
@@ -46,6 +45,7 @@ use smithay::utils::{DeviceFd, Transform};
 use smithay::wayland::dmabuf::{DmabufFeedback, ImportNotifier};
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
+use vaht_ipc::InputDeviceDescription;
 
 pub(crate) use self::capabilities::RenderCapabilities;
 use self::facts::DrmOutputFacts;
@@ -97,10 +97,8 @@ pub(crate) struct DrmBackend {
     libinput: Libinput,
     /// Where outputs' globals are advertised.
     display: DisplayHandle,
-    /// The keyboards, whose lights follow the lock keys.
-    keyboards: Vec<smithay::reexports::input::Device>,
-    /// The pointing devices, set up as `[input]` says.
-    pointers: Vec<smithay::reexports::input::Device>,
+    /// The input devices, in the order they were plugged in.
+    input_devices: Vec<smithay::reexports::input::Device>,
     /// How pointing devices are set up.
     input_settings: InputSettings,
     /// The lights the keyboards show.
@@ -185,8 +183,7 @@ impl DrmBackend {
             leases: Leases::new(),
             libinput,
             display: display.clone(),
-            keyboards: Vec::new(),
-            pointers: Vec::new(),
+            input_devices: Vec::new(),
             input_settings: InputSettings::default(),
             leds: smithay::reexports::input::Led::empty(),
             syncobj: None,
@@ -549,38 +546,29 @@ impl DrmBackend {
     /// plugged in later.
     pub(crate) fn set_input_settings(&mut self, settings: &InputSettings) {
         self.input_settings.clone_from(settings);
-        for device in &mut self.pointers {
+        for device in &mut self.input_devices {
             pointing_devices::configure(device, &self.input_settings);
         }
     }
 
     /// Follows libinput's news of an input device.
     ///
-    /// Keyboards are kept, so their lights can show Caps Lock and Num Lock, and
-    /// pointing devices are set up as `[input]` says.
+    /// Each is kept: a keyboard's lights show Caps Lock and Num Lock, and a
+    /// pointing device is set up as `[input]` says. One may be both.
     pub(crate) fn input_device_event(&mut self, event: &InputEvent<LibinputInputBackend>) {
         #[expect(
             clippy::wildcard_enum_match_arm,
             reason = "only devices coming and going matter here; handle_input takes the rest"
         )]
         match event {
-            InputEvent::DeviceAdded { device }
-                if device.has_capability(DeviceCapability::Keyboard) =>
-            {
+            InputEvent::DeviceAdded { device } => {
                 let mut device = device.clone();
                 device.led_update(self.leds);
-                self.keyboards.push(device);
-            }
-            InputEvent::DeviceAdded { device }
-                if device.has_capability(DeviceCapability::Pointer) =>
-            {
-                let mut device = device.clone();
                 pointing_devices::configure(&mut device, &self.input_settings);
-                self.pointers.push(device);
+                self.input_devices.push(device);
             }
             InputEvent::DeviceRemoved { device } => {
-                self.keyboards.retain(|keyboard| keyboard != device);
-                self.pointers.retain(|pointer| pointer != device);
+                self.input_devices.retain(|known| known != device);
             }
             _ => {}
         }
@@ -590,9 +578,17 @@ impl DrmBackend {
     /// says.
     pub(crate) fn set_keyboard_leds(&mut self, leds: smithay::input::keyboard::LedState) {
         self.leds = leds.into();
-        for keyboard in &mut self.keyboards {
-            keyboard.led_update(self.leds);
+        for device in &mut self.input_devices {
+            device.led_update(self.leds);
         }
+    }
+
+    /// Describes the input devices for IPC.
+    pub(crate) fn input_devices(&self) -> Vec<InputDeviceDescription> {
+        self.input_devices
+            .iter()
+            .map(input_device::describe)
+            .collect()
     }
 
     /// Returns how `output`'s last changed frame reached the screen.

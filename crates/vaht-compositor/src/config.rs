@@ -52,8 +52,8 @@ pub(crate) use self::bindings::{
     Ambiguity, BindingChanges, Bindings, ButtonLookup, ChordPattern, KeyChord, KeyLookup,
     ModifierKey, Modifiers, MouseButton, PopupView, SwitchKind, contexts_under,
 };
-pub use self::command::ACTION_NAMES;
 pub(crate) use self::command::StyleAssignment;
+pub use self::command::{ACTIONS, ActionDescription};
 pub(crate) use self::command::{
     Action, Command, CycleOrder, Delay, KeyModeSwitch, KnownNames, MenuRequest, ResizeFrom,
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,

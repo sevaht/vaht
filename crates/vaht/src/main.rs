@@ -91,6 +91,9 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Outputs { .. }
         | LiveCommand::Profiles { .. }
         | LiveCommand::Brightness
+        | LiveCommand::Status
+        | LiveCommand::Tray
+        | LiveCommand::InputDevices
         | LiveCommand::LogFilter { .. }
         | LiveCommand::StallRender { .. } => {
             command.to_request().map_or(ExitCode::FAILURE, |request| {
@@ -172,6 +175,9 @@ fn run_tool(command: &Subcommand, arguments: &Arguments) -> ExitCode {
             GenerateCommand::Man { directory } => vaht::generate::write_man_pages(directory),
         },
         Subcommand::IpcSchema => vaht::message::print_schema(),
+        Subcommand::Actions => {
+            vaht::message::print_actions(OutputFormat::from_json_flag(arguments.json))
+        }
         Subcommand::Live(command) => {
             run_live(command, OutputFormat::from_json_flag(arguments.json))
         }

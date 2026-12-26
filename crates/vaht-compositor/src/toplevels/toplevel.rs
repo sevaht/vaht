@@ -705,28 +705,18 @@ impl Toplevel {
     /// socket.
     pub(crate) fn program(&self, display: &DisplayHandle) -> Option<i32> {
         if let Some(surface) = self.x11() {
-            return surface
-                .pid()
-                .and_then(|pid| i32::try_from(pid).ok())
-                .or_else(|| {
-                    tracing::warn!("an X11 window names no process (_NET_WM_PID)");
-                    None
-                });
+            return surface.pid().and_then(|pid| i32::try_from(pid).ok());
         }
         let client = display.get_client(self.wl_surface()?.id()).ok()?;
-        match client.get_credentials(display) {
-            Ok(credentials) => Some(credentials.pid),
-            Err(error) => {
-                tracing::warn!(%error, "could not learn which program owns a window");
-                None
-            }
-        }
+        let credentials = client.get_credentials(display).ok()?;
+        Some(credentials.pid)
     }
 
     /// Ends the window's program at once (SIGKILL), as Fluxbox's `Kill`
     /// does. A window of vaht's own is never killed.
     fn kill_program(&self, display: &DisplayHandle) {
         let Some(pid) = self.program(display) else {
+            tracing::warn!("a window was not killed: which program owns it is unknown");
             return;
         };
         if pid <= 0 || u32::try_from(pid).is_ok_and(|pid| pid == std::process::id()) {

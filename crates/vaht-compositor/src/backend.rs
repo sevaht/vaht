@@ -25,6 +25,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::Transform;
 use smithay::wayland::dmabuf::{DmabufFeedback, ImportNotifier};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
+use vaht_ipc::InputDeviceDescription;
 
 pub(crate) use self::drm::plan::{TopWindow, virtual_terminal};
 pub(crate) use self::drm::{DrmBackend, DrmRenderer};
@@ -304,6 +305,14 @@ impl Backend {
             Self::Winit(_) => "winit",
             Self::Headless(_) => "headless",
             Self::Drm(_) => "drm",
+        }
+    }
+
+    /// Describes the input devices for IPC; none where the host has them.
+    pub(crate) fn input_devices(&self) -> Vec<InputDeviceDescription> {
+        match self {
+            Self::Winit(_) | Self::Headless(_) => Vec::new(),
+            Self::Drm(backend) => backend.input_devices(),
         }
     }
 

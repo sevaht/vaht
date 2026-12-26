@@ -3,29 +3,25 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use smithay::output::Mode;
 use vaht_ipc::{
     ConfigChange, ConfigFile, ConfigFileStatus, ConfigPath, ConfigState, Event, EventKind,
-    LookChoice, ModeDescription, OutputDescription, OutputTransform, Reply, Request, Scoped,
-    StyleOptionChoice, WindowDescription, WorkspaceDescription, WorkspaceNumber,
+    LookChoice, Reply, Request, Scoped, StyleOptionChoice, WorkspaceNumber,
 };
 use vaht_ui::Style;
 
+use super::descriptions::output_infos;
 use super::{Answer, IpcClient, IpcResponder, IpcServer};
 use crate::Compositor;
 use crate::WindowId;
-use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
 use crate::config::schema_node::SchemaNode;
 use crate::config::{
-    Action, Command, Config, InPlaceChanges, KnownNames, Looks, MenuChanges, MenuGenerator,
-    Settings, SmithayTransform, StyleFile, StyleFiles, WindowToggle, complete, key_comparison,
-    schema,
+    Action, Config, InPlaceChanges, KnownNames, Looks, MenuChanges, MenuGenerator, Settings,
+    StyleFile, StyleFiles, WindowToggle, complete, key_comparison, schema,
 };
 use crate::config_state::ConfigState as ConfigurationState;
 use crate::execution::ExecutionContext;
 use crate::log_filter::FilterChange;
-use crate::outputs::Outputs;
 use crate::xwayland::XwaylandServer;
 
 impl IpcResponder for Compositor {
@@ -106,11 +102,12 @@ impl Compositor {
             None => self.window_manager.focused(),
         };
         tracing::debug!(command, "running a command for an IPC client");
-        self.execute(
-            &Command::Run(action),
-            &mut ExecutionContext::for_window(window),
-        );
-        Reply::Done {}
+        match self.run_action(&action, &mut ExecutionContext::for_window(window)) {
+            Ok(()) => Reply::Done {},
+            Err(reason) => Reply::Error {
+                message: reason.to_string(),
+            },
+        }
     }
 
     /// Makes `change` to the outputs for the process `peer`, to be gone back
@@ -460,6 +457,9 @@ impl Compositor {
             },
             Request::Diagnostics {} => self.diagnostics(),
             Request::Brightness {} => self.list_reply(EventKind::Brightness, peer),
+            Request::Status {} => self.list_reply(EventKind::Status, peer),
+            Request::Tray {} => self.list_reply(EventKind::Tray, peer),
+            Request::InputDevices {} => self.list_reply(EventKind::InputDevices, peer),
             Request::BackgroundWork {} => self.list_reply(EventKind::BackgroundWork, peer),
             Request::DialogTheme {} => self.list_reply(EventKind::DialogTheme, peer),
             Request::WallpaperPreviews {} => self.wallpaper_previews(),
@@ -589,7 +589,7 @@ impl Compositor {
     ///
     /// `peer` is the process that is to have it, which the theme of a window
     /// depends on.
-    pub(crate) fn ipc_event(&self, kind: EventKind, peer: Option<nix::unistd::Pid>) -> Event {
+    pub(crate) fn ipc_event(&mut self, kind: EventKind, peer: Option<nix::unistd::Pid>) -> Event {
         match kind {
             EventKind::DialogTheme => Event::DialogTheme {
                 theme: self.dialog_theme(peer),
@@ -610,6 +610,15 @@ impl Compositor {
             EventKind::Brightness => Event::Brightness {
                 percent: self.brightness.percent(),
             },
+            EventKind::Status => Event::Status {
+                status: self.session_status(),
+            },
+            EventKind::Tray => Event::Tray {
+                items: self.tray_item_infos(),
+            },
+            EventKind::InputDevices => Event::InputDevices {
+                devices: self.backend.input_devices(),
+            },
             EventKind::Config => Event::Config {
                 generation: self.config_state.generation,
                 files: self.config_file_infos(),
@@ -620,7 +629,7 @@ impl Compositor {
 
     /// Returns the reply asking for the list `kind` gets now; `peer` as
     /// [`Compositor::ipc_event`] takes it.
-    fn list_reply(&self, kind: EventKind, peer: Option<nix::unistd::Pid>) -> Reply {
+    fn list_reply(&mut self, kind: EventKind, peer: Option<nix::unistd::Pid>) -> Reply {
         self.ipc_event(kind, peer).into_reply()
     }
 
@@ -640,32 +649,6 @@ impl Compositor {
                 server.publish(&event);
             }
         }
-    }
-
-    /// Describes each window for IPC, topmost first.
-    fn window_infos(&self) -> Vec<WindowDescription> {
-        let focused = self.window_manager.focused();
-        self.window_manager
-            .windows_top_down()
-            .map(|window| {
-                let state = window.state();
-                WindowDescription {
-                    id: window.id().get(),
-                    title: window.title().to_owned(),
-                    app_id: window.app_id().to_owned(),
-                    tag: Some(window.tag().to_owned()).filter(|tag| !tag.is_empty()),
-                    description: Some(window.tag_description().to_owned())
-                        .filter(|description| !description.is_empty()),
-                    workspace: (!state.is_sticky).then(|| window.workspace().number().get()),
-                    is_focused: focused == Some(window.id()),
-                    is_minimized: state.is_minimized,
-                    is_shaded: state.is_shaded,
-                    is_unresponsive: window.is_unresponsive(),
-                    wants_attention: state.attention.is_some(),
-                    parent: window.parent().map(WindowId::get),
-                }
-            })
-            .collect()
     }
 
     /// Makes `change` to the log filter, and returns the filter now in
@@ -713,28 +696,6 @@ impl Compositor {
             workspace_count: self.window_manager.workspaces().count(),
         }
     }
-
-    /// Describes each workspace for IPC, in order.
-    fn workspace_infos(&self) -> Vec<WorkspaceDescription> {
-        let current = self.window_manager.current_workspace();
-        self.window_manager
-            .workspaces()
-            .map(|(workspace, name)| WorkspaceDescription {
-                number: workspace.number().get(),
-                name: name.to_owned(),
-                is_current: workspace == current,
-            })
-            .collect()
-    }
-}
-
-/// Describes `mode` for IPC.
-fn mode_info(mode: Mode) -> ModeDescription {
-    ModeDescription {
-        width: mode.size.w,
-        height: mode.size.h,
-        refresh_millihertz: mode.refresh,
-    }
 }
 
 /// Returns the dotted key of every setting in `value`, the settings as
@@ -754,35 +715,6 @@ fn setting_keys(value: &serde_json::Value) -> Vec<String> {
                     .into_iter()
                     .map(|rest| format!("{key}.{rest}"))
                     .collect()
-            }
-        })
-        .collect()
-}
-
-/// Describes each of `outputs`, on or off, for IPC.
-fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputDescription> {
-    outputs
-        .connected()
-        .map(|output| {
-            let identity = Outputs::identity(output);
-            let is_enabled = outputs.iter().any(|on| on == output);
-            let location = output.current_location();
-            OutputDescription {
-                connector: identity.connector,
-                make: identity.make,
-                model: identity.model,
-                serial: identity.serial,
-                is_enabled,
-                is_primary: output == outputs.primary(),
-                mode: output.current_mode().filter(|_| is_enabled).map(mode_info),
-                position: [location.x, location.y],
-                modes: output.modes().into_iter().map(mode_info).collect(),
-                preferred_mode: output.preferred_mode().map(mode_info),
-                transform: OutputTransform::from_smithay(output.current_transform()),
-                scale: output.current_scale().fractional_scale(),
-                vrr: outputs.vrr_of(output),
-                hdr: outputs.hdr_of(output).is_some(),
-                is_scanned_out: is_enabled && backend.is_scanned_out(output),
             }
         })
         .collect()

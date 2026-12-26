@@ -268,7 +268,7 @@ fn a_style_option_changed_from_the_menu_leaves_the_windows_unfocused_while_it_st
     client.open_windows(1);
     client.click(1500, 900, BUTTON_RIGHT);
     assert!(!has_a_focused_window(&vaht), "the menu is up");
-    run(&vaht, &["set-setting", "style_options.palette", "blue"]);
+    run(&vaht, &["set-setting", "style_options.shading", "soft"]);
     assert!(
         !has_a_focused_window(&vaht),
         "the reload did not hand the focus back to a window"
@@ -282,7 +282,7 @@ fn changing_a_style_option_does_not_give_the_focus_to_a_window_when_none_had_it(
     client.open_windows(1);
     client.click(1500, 900, BUTTON_LEFT);
     assert!(!has_a_focused_window(&vaht), "nothing has the focus");
-    run(&vaht, &["set-setting", "style_options.palette", "blue"]);
+    run(&vaht, &["set-setting", "style_options.shading", "soft"]);
     assert!(
         !has_a_focused_window(&vaht),
         "the reload left nothing focused"

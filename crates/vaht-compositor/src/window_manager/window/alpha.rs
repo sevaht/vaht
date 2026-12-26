@@ -14,15 +14,13 @@ pub(crate) struct WindowAlpha {
 }
 
 impl WindowAlpha {
-    /// Returns the opacity for a window that is `is_focused`, as the
-    /// renderer takes it: 0.0 to 1.0.
-    pub(crate) fn opacity(self, is_focused: bool) -> f32 {
-        let alpha = if is_focused {
+    /// Returns the one of the two in effect for a window that is `is_focused`.
+    pub(crate) const fn shown(self, is_focused: bool) -> u8 {
+        if is_focused {
             self.focused
         } else {
             self.unfocused
-        };
-        f32::from(alpha) / 255.0
+        }
     }
 }
 

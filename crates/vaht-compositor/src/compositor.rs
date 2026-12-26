@@ -90,6 +90,7 @@ use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
 use crate::mailbox::Mailbox;
 use crate::menu::MenuStack;
+use crate::not_done::NotDone;
 use crate::notifications::Notifications;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
@@ -1028,7 +1029,7 @@ impl Compositor {
             match request {
                 WorkspaceRequest::Activate(index) => {
                     if let Some(number) = std::num::NonZeroUsize::new(index + 1) {
-                        self.window_manager.run(
+                        self.window_manager.run_or_log(
                             &WindowManagerAction::Workspace(WorkspaceTarget::Numbered(number)),
                             None,
                         );
@@ -1037,7 +1038,7 @@ impl Compositor {
                 WorkspaceRequest::Remove(index) => {
                     if index + 1 == self.window_manager.workspaces().count() {
                         self.window_manager
-                            .run(&WindowManagerAction::RemoveLastWorkspace, None);
+                            .run_or_log(&WindowManagerAction::RemoveLastWorkspace, None);
                     }
                 }
                 WorkspaceRequest::Create(name) => self.window_manager.add_workspace_named(&name),
@@ -1163,7 +1164,11 @@ impl Compositor {
     /// Runs `command` in `context`.
     pub(crate) fn execute(&mut self, command: &Command, context: &mut ExecutionContext<'_>) {
         match command {
-            Command::Run(action) => self.run_action(action, context),
+            Command::Run(action) => {
+                if let Err(reason) = self.run_action(action, context) {
+                    reason.log(action);
+                }
+            }
             Command::Sequence(commands) => {
                 for command in commands {
                     self.execute(command, context);
@@ -1339,10 +1344,16 @@ impl Compositor {
 
     /// Runs one action.
     #[expect(clippy::too_many_lines, reason = "one arm for each action")]
-    fn run_action(&mut self, action: &Action, context: &mut ExecutionContext<'_>) {
+    pub(crate) fn run_action(
+        &mut self,
+        action: &Action,
+        context: &mut ExecutionContext<'_>,
+    ) -> Result<(), NotDone> {
         tracing::debug!(%action, window = ?context.window, "running an action");
         match action {
-            Action::WindowManager(action) => self.window_manager.run(action, context.window),
+            Action::WindowManager(action) => {
+                return self.window_manager.run(action, context.window);
+            }
             Action::FocusOrExec {
                 app_id,
                 command_line,
@@ -1353,9 +1364,9 @@ impl Compositor {
                 let token = self.launch_token();
                 self.launcher.run_activating(command_line, &token);
             }
-            Action::StartProgram(role) => self.start_program(*role),
-            Action::StartMoving => self.start_drag(None, context),
-            Action::StartResizing(from) => self.start_drag(Some(*from), context),
+            Action::StartProgram(role) => return self.start_program(*role),
+            Action::StartMoving => return self.start_drag(None, context),
+            Action::StartResizing(from) => return self.start_drag(Some(*from), context),
             Action::Reload => self.reload_configuration(),
             Action::ReapplyRules => {
                 self.window_manager.reapply_rule_traits(&self.config);
@@ -1379,73 +1390,72 @@ impl Compositor {
             Action::RuleSettings => self.show_rules_window(None),
             Action::AddWindowRule => self.show_rules_window(context.window),
             Action::SetStyle(assignment) => {
-                if let Err(error) = self.change_settings(assignment.changes()) {
-                    tracing::warn!(error, "the style was not set");
-                }
+                self.change_settings(assignment.changes())
+                    .map_err(NotDone::Failed)?;
             }
             Action::SetSetting(change) | Action::UnsetSetting(change) => {
-                self.change_setting(change.clone());
+                self.change_settings(vec![change.clone()])
+                    .map_err(NotDone::Failed)?;
             }
             Action::ApplyProfile(name) => {
-                if let Err(message) = self.apply_profile(name) {
-                    tracing::warn!(message, "the profile was not applied");
-                }
+                self.apply_profile(name).map_err(NotDone::Failed)?;
             }
             Action::SaveProfile(name) => {
-                if let Err(message) = self.save_profile(name) {
-                    tracing::warn!(message, "the outputs were not saved as a profile");
-                }
+                self.save_profile(name).map_err(NotDone::Failed)?;
             }
-            Action::Brightness(change) => self.change_brightness(*change),
+            Action::Brightness(change) => return self.change_brightness(*change),
             Action::ScreensOff => self.put_screens_to_sleep(),
             Action::Screenshot { target, directory } => {
-                self.take_screenshot(*target, directory.as_deref(), context.window);
+                return self.take_screenshot(*target, directory.as_deref(), context.window);
             }
             Action::CycleProfile => {
-                if let Some(changes) = self
+                let changes = self
                     .outputs
                     .cycle_profile(&self.config.outputs, &mut self.backend)
-                {
-                    self.follow_output_changes(&changes);
-                } else {
-                    tracing::info!("no other profile fits the outputs connected");
-                }
+                    .ok_or(NotDone::NoOtherProfile)?;
+                self.follow_output_changes(&changes);
             }
             Action::CyclePrimaryOutput => {
-                if let Some(changes) = self.outputs.cycle_primary(&self.config.outputs) {
-                    self.follow_output_changes(&changes);
-                }
+                let changes = self
+                    .outputs
+                    .cycle_primary(&self.config.outputs)
+                    .ok_or(NotDone::NoOtherOutput)?;
+                self.follow_output_changes(&changes);
             }
             Action::SetPrimaryOutput(connector) => {
+                if !self.outputs.iter().any(|on| on.name() == *connector) {
+                    return Err(NotDone::NoOutput(connector.clone()));
+                }
                 if let Some(changes) = self.outputs.choose_primary(connector) {
                     self.follow_output_changes(&changes);
                 }
             }
             Action::SaveSettings => {
-                if let Err(error) = self.save_changes(None) {
-                    tracing::warn!(error, "could not save the settings");
-                }
+                self.save_changes(None).map_err(NotDone::Failed)?;
             }
             Action::SetTitleDialog => {
-                if let Some(window) = context.window {
-                    self.launcher.show_window_dialog("title", window);
-                }
+                let window = context.window.ok_or(NotDone::NoWindow)?;
+                self.launcher.show_window_dialog("title", window);
             }
             Action::Exit => self.stop(),
             Action::SetEnvironment { name, value } => {
                 self.launcher.set_environment(name.clone(), value.clone());
             }
-            Action::OpenMenu(request) => self.open_menu(request, context.window),
+            Action::OpenMenu(request) => return self.open_menu(request, context.window),
             Action::HideMenus => {
                 self.menus.close();
                 self.schedule_render();
             }
-            Action::Taskbar(action) => self.run_taskbar_action(action),
+            Action::Taskbar(action) => return self.run_taskbar_action(action),
             Action::KeyMode(switch) => {
+                if !switch.is_default() && !self.config.bindings.has_key_mode(&switch.name) {
+                    return Err(NotDone::NoKeyMode(switch.name.clone()));
+                }
                 self.input.switch_key_mode(switch, &self.config.bindings);
                 self.sync_key_mode_popup();
             }
         }
+        Ok(())
     }
 
     /// Counts a frame drawn toward letting go of what a gone client held.

@@ -2144,14 +2144,17 @@ ask the running vaht and the dialogs use too.
 |---|---|---|
 | `{"request":"version"}` | | `{"reply":"version","version":"0.1.0"}` |
 | `{"request":"diagnostics"}` | | `{"reply":"diagnostics","version":"0.1.0","backend":"drm","is_lid_closed":false,"backlight":"nvidia_0","xwayland_display":":0"}`; what `vaht doctor` asks, with `outputs`: `backend` is `drm`, `winit` or `headless`; `backlight` and `xwayland_display` are `null` without one |
-| `{"request":"run","command":"workspace 2"}` | `command`: as a binding writes it (§4, one action); `window`: an id, the focused window by default | `{"reply":"done"}` |
-| `{"request":"windows"}` | | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"is_minimized":false,"is_shaded":false}]}`, topmost first; `workspace` is `null` for a window on every workspace; `tag` (the program's name for the window), `description` (what it says the window is for), `is_unresponsive` and `wants_attention` are there only when set |
+| `{"request":"run","command":"workspace 2"}` | `command`: as a binding writes it (§4, one action); `window`: an id, the focused window by default | `{"reply":"done"}`, or an error when the action has nothing to act on (no focused window, no workspace of that number, no such menu) or fails, saying which; bound to a key, the same only leaves a line in the log |
+| `{"request":"windows"}` | | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"output":"DP-1","area":{"x":0,"y":0,"width":800,"height":626},"content_area":{"x":1,"y":25,"width":798,"height":600},"placement":"floating","layer":"normal","alpha":255,"pid":4242,"is_x11":false,"is_minimized":false,"is_shaded":false,"parent":null}]}`, topmost first; `workspace` is `null` for a window on every workspace; `area` is with the frame, as `move-to` takes it, and `content_area` without, as `resize-to` does; `placement` is `floating`, `maximized`, `maximized-horizontally`, `maximized-vertically`, `tiled` or `fullscreen`; `alpha` is the opacity it has now, as `set-alpha` takes it; `pid` is its program's process, `null` if unknown; `tag` (the program's name for the window), `description` (what it says the window is for), `is_unresponsive` and `wants_attention` are there only when set |
 | `{"request":"workspaces"}` | | `{"reply":"workspaces","workspaces":[{"number":1,"name":"…","is_current":true}]}` |
+| `{"request":"status"}` | | `{"reply":"status","status":{"key_mode":"default","keyboard_layout":"English (US)","is_caps_lock_on":false,"is_num_lock_on":true,"is_locked":false,"is_lid_closed":false}}` |
+| `{"request":"tray"}` | | `{"reply":"tray","items":[{"number":1,"id":"nm-applet","title":"Network","tooltip":null,"pid":4242,"has_menu":true,"wants_attention":false}]}`, from the left; `number` is what `activate-tray-item` and `tray-item-menu` take |
+| `{"request":"input-devices"}` | | `{"reply":"input-devices","devices":[{"name":"Logitech G502","vendor_id":1133,"product_id":49291,"kinds":["keyboard","pointer"]}]}`; `name` is what `[input.device."<name>"]` takes, and a kind is `keyboard`, `pointer`, `touchpad`, `touch`, `tablet-tool`, `tablet-pad`, `gesture` or `switch`; none when vaht runs in a window or headless |
 | `{"request":"wallpaper-previews"}` | | `{"reply":"wallpaper-previews","previews":[…]}`: a copy at most 480 pixels wide of each wallpaper vaht has painted for an output there is, each with `wallpaper`, `output_pixels`, `preview_pixels` and `path`: a file of premultiplied RGBA beside the socket, kept until previews are asked for again. A wallpaper not shown since vaht started is not painted and not listed, nor is a centered or tiled one painted at another scale than its output's |
 | `{"request":"style"}` | `style`, `style_options`, `output` | `{"reply":"style","style":"default","elements":{…}}`: a style with every option applied. `elements` is each element's look when focused, keyed as a style file writes it, with what differs in another state under that state's name. Without `style`, the style in use: every output's, or `output`'s. `vaht style show [<name>] [--option <name>=<choice>] [--output <connector>]` |
 | `{"request":"dialog-theme"}` | | `{"reply":"dialog-theme","theme":"match_system"}`, or a theme's name: the GTK theme a window of vaht's is to be drawn in on the output where the asking program's window is (where the pointer is, while it has none), as `dialog_theme` says. Subscribed to (`dialog-theme`), each subscriber is sent its own, whenever it changes |
 | `{"request":"background-work"}` | | `{"reply":"background-work","pending":0}`: how many jobs vaht has running on threads of its own (icons being found, wallpapers being painted). Subscribed to (`background-work`), it comes at once and whenever the count changes, so a client waits for `0` rather than asking again |
-| `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `workspaces`, `outputs` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent |
+| `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `workspaces`, `outputs`, `config`, `brightness`, `status`, `tray`, `input-devices`, `dialog-theme`, `background-work` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent, so the windows come again and again while one is moved |
 | `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0,"vrr":"fullscreen","hdr":false,"is_scanned_out":false}]}`, on and off, in the order found, with the `modes` each offers and its `preferred_mode` and `transform`; `mode` is `null` for an output off; `is_scanned_out` is true when its last changed frame was a program's own buffer shown with no copy |
 
 - **Errors are replies:** `{"reply":"error","message":"…"}` for a request
@@ -2163,8 +2166,9 @@ ask the running vaht and the dialogs use too.
   `vaht windows`, `vaht workspaces`, `vaht outputs` (each
   output with the `match` lines to paste into `outputs.toml`),
   `vaht version`, `vaht subscribe windows workspaces outputs`
-  (each list as it changes, until vaht stops; `config`, `brightness` and
-  `background-work` can be subscribed to as well); `--json` prints the reply,
+  (each list as it changes, until vaht stops; `config`, `brightness`,
+  `status`, `tray`, `input-devices` and `background-work` can be subscribed to
+  as well); `--json` prints the reply,
   or each event, as sent. `vaht config check` and `vaht config schema` need
   no running vaht.
 - **`vaht config`** reads and changes all five files as vaht has them, for the
@@ -2232,6 +2236,11 @@ ask the running vaht and the dialogs use too.
   <name> <key> <value>` and `unset` change a key of one. `rename`, `remove` and
   `move` do what they say. The file is written at once, keeping its comments,
   and only if vaht can apply the profile (`edit-profiles`).
+- **`vaht status`** prints the key mode, the keyboard's layout, Caps Lock and
+  Num Lock, and whether the session is locked and the lid closed; **`vaht
+  tray`** lists the tray's items and **`vaht input-devices`** the input devices.
+- **`vaht actions`** lists every action (§4) with what it is given and what it
+  does, or with `--json` as data. It needs no running vaht.
 - **`vaht brightness`** prints how bright the backlit screen looks; `vaht run
   brightness up`, `down` or `set 40` changes it.
 - **`vaht style options [name]`** lists a style's options and their choices;

@@ -14,6 +14,7 @@
 mod answers;
 mod appearance;
 mod connection;
+mod descriptions;
 mod previews;
 
 use std::collections::{BTreeMap, BTreeSet};

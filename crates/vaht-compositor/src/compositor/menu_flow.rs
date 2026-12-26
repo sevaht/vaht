@@ -17,6 +17,7 @@ use crate::menu::{
     MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuSnapshot, OutputChoices,
     PipeRead, StyleChoices, parse_printed,
 };
+use crate::not_done::NotDone;
 use crate::taskbar::UserButton;
 use crate::tray::TrayMenu;
 use crate::typesetting::Typesetting;
@@ -77,19 +78,28 @@ impl Compositor {
     ///
     /// `window` is the window menu's; the focused window when none. Asked
     /// again while it is open, as fluxland does, it closes.
-    pub(crate) fn open_menu(&mut self, request: &MenuRequest, window: Option<WindowId>) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such menu, or no window for it.
+    pub(crate) fn open_menu(
+        &mut self,
+        request: &MenuRequest,
+        window: Option<WindowId>,
+    ) -> Result<(), NotDone> {
         if self.menus.is_opened_by(request) {
             self.menus.close();
             self.schedule_render();
-            return;
+            return Ok(());
         }
         // From a button of the user's own, the menu starts at the button.
         let at = self.clicked_button.as_ref().map_or_else(
             || self.pointer_location().to_i32_round(),
             UserButton::menu_corner,
         );
-        self.open_menu_at(request, window, at);
+        let is_open = self.open_menu_at(request, window, at);
         self.schedule_render();
+        is_open.then_some(()).ok_or(NotDone::NoMenu)
     }
 
     /// Draws the button whose click opened the open menu pressed, until no

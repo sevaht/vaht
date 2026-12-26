@@ -4,6 +4,7 @@ use super::{
     CycleDirection, Direction, Exemption, FocusPlace, Window, WindowId, WindowManager, direction,
 };
 use crate::config::{CycleOrder, WindowCycle};
+use crate::not_done::NotDone;
 
 impl WindowManager {
     /// Gives keyboard focus to `window`, or with `None` to nothing. A
@@ -246,15 +247,19 @@ impl WindowManager {
         }
     }
 
-    /// Brings forward the window `key` marks, if one is.
-    pub(crate) fn go_to_marked(&mut self, key: &str) {
+    /// Brings forward the window `key` marks.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it marks none.
+    pub(crate) fn go_to_marked(&mut self, key: &str) -> Result<(), NotDone> {
         let marked = self
             .marks
             .iter()
             .find(|(known, _)| known == key)
-            .map(|(_, window)| *window);
-        if let Some(window) = marked {
-            self.activate(window);
-        }
+            .map(|(_, window)| *window)
+            .ok_or_else(|| NotDone::NotMarked(key.to_owned()))?;
+        self.activate(marked);
+        Ok(())
     }
 }

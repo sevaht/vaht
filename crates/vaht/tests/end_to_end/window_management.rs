@@ -911,10 +911,10 @@ fn a_program_that_stops_answering_is_marked_until_it_answers_again() {
     client.open_windows(1);
     let is_marked = || {
         let output = message(&vaht, &["windows"]);
-        // The third column is the window's state, `h` for one that is hung.
+        // The fifth column is the window's state, `h` for one that is hung.
         String::from_utf8_lossy(&output.stdout)
             .split('\t')
-            .nth(2)
+            .nth(4)
             .is_some_and(|state| state.contains('h'))
     };
     // The client reads nothing until it is next called on, so it cannot
@@ -938,7 +938,11 @@ fn a_window_refused_the_focus_is_marked_as_wanting_attention() {
         let output = message(&vaht, &["windows"]);
         String::from_utf8_lossy(&output.stdout)
             .lines()
-            .filter(|line| line.contains("a\t"))
+            .filter(|line| {
+                line.split('\t')
+                    .nth(4)
+                    .is_some_and(|state| state.contains('a'))
+            })
             .count()
     };
     assert_eq!(wanting(), 0);

@@ -16,6 +16,7 @@ use crate::config::{
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::layers::OutputLayers;
+use crate::not_done::NotDone;
 use crate::outputs::Outputs;
 use crate::scene::PointerTarget;
 use crate::taskbar::{Taskbar, TaskbarHit, UserButton};
@@ -287,13 +288,16 @@ impl Compositor {
         })?;
         tracing::debug!(?clicked, "taskbar button clicked");
         match clicked {
-            TaskbarHit::WorkspacePrevious => self.window_manager.run(
-                &WindowManagerAction::Workspace(WorkspaceTarget::Previous),
-                None,
-            ),
-            TaskbarHit::WorkspaceNext => self
-                .window_manager
-                .run(&WindowManagerAction::Workspace(WorkspaceTarget::Next), None),
+            TaskbarHit::WorkspacePrevious => {
+                self.window_manager.run_or_log(
+                    &WindowManagerAction::Workspace(WorkspaceTarget::Previous),
+                    None,
+                );
+            }
+            TaskbarHit::WorkspaceNext => {
+                self.window_manager
+                    .run_or_log(&WindowManagerAction::Workspace(WorkspaceTarget::Next), None);
+            }
             TaskbarHit::WindowPrevious | TaskbarHit::WindowNext => {
                 // Through the windows the window list shows, in its order.
                 let cycle = WindowCycle {
@@ -305,7 +309,7 @@ impl Compositor {
                 } else {
                     WindowManagerAction::PreviousWindow(cycle)
                 };
-                self.window_manager.run(&action, None);
+                self.window_manager.run_or_log(&action, None);
             }
             TaskbarHit::Entry(window) => self.window_manager.activate_or_minimize(window),
             // Never held down: neither is a button, and tray items act as
@@ -363,17 +367,22 @@ impl Compositor {
     }
 
     /// Runs one action on the taskbar.
-    pub(crate) fn run_taskbar_action(&mut self, action: &TaskbarAction) {
+    ///
+    /// # Errors
+    ///
+    /// Returns why it did nothing: what it names is not there.
+    pub(crate) fn run_taskbar_action(&mut self, action: &TaskbarAction) -> Result<(), NotDone> {
         match action {
             TaskbarAction::Toggle => {
-                if self.taskbars.is_enabled() {
-                    self.taskbars.toggle();
-                    // Their room is given back or taken, and their clocks
-                    // rest while they are off.
-                    self.refresh_output_area();
-                    self.schedule_clock();
-                    self.schedule_render();
+                if !self.taskbars.is_enabled() {
+                    return Err(NotDone::TaskbarOff);
                 }
+                self.taskbars.toggle();
+                // Their room is given back or taken, and their clocks
+                // rest while they are off.
+                self.refresh_output_area();
+                self.schedule_clock();
+                self.schedule_render();
             }
             TaskbarAction::ActivateEntry(number) => {
                 // The taskbar on the output the pointer is on lists the
@@ -382,28 +391,30 @@ impl Compositor {
                 let taskbar = pointer_output
                     .and_then(|name| self.taskbars.on_output(&name))
                     .or_else(|| self.taskbars.main());
-                let window = taskbar.and_then(|taskbar| {
-                    let whole = self.outputs.geometry_named(taskbar.output());
-                    taskbar.entry(&self.window_manager, (*number, whole))
-                });
-                if let Some(window) = window {
-                    self.window_manager.activate_or_minimize(window);
-                    self.schedule_render();
-                }
+                let window = taskbar
+                    .and_then(|taskbar| {
+                        let whole = self.outputs.geometry_named(taskbar.output());
+                        taskbar.entry(&self.window_manager, (*number, whole))
+                    })
+                    .ok_or(NotDone::NoEntry(*number))?;
+                self.window_manager.activate_or_minimize(window);
+                self.schedule_render();
             }
             TaskbarAction::TrayItem { number, request } => {
-                if let Some((item, location)) = self.taskbars.tray_item(*number) {
-                    self.taskbars.act_on_tray(item, request.action(), location);
-                    self.tray_grant = self
-                        .taskbars
-                        .tray_item_pid(item)
-                        .map(|pid| (pid, Instant::now()));
-                }
+                let (item, location) = self
+                    .taskbars
+                    .tray_item(*number)
+                    .ok_or(NotDone::NoTrayItem(*number))?;
+                self.taskbars.act_on_tray(item, request.action(), location);
+                self.tray_grant = self
+                    .taskbars
+                    .tray_item_pid(item)
+                    .map(|pid| (pid, Instant::now()));
             }
             TaskbarAction::ClickButton { name, mouse } => {
-                let Some(name) = ButtonName::named(name) else {
-                    return;
-                };
+                let name = ButtonName::named(name)
+                    .filter(|name| self.click_command(name, *mouse).is_some())
+                    .ok_or_else(|| NotDone::NoButton(name.clone()))?;
                 // On the taskbar of the output the pointer is on, if it shows
                 // the button, else on any that does.
                 let pointer_output = self.outputs.at(self.pointer_location()).map(Output::name);
@@ -418,13 +429,16 @@ impl Compositor {
                 self.click_button_named(&name, shown.as_ref(), *mouse);
             }
             TaskbarAction::ToOutput(target) => {
-                if let Some(connector) = self.taskbar_output_named(target) {
-                    self.change_setting(SettingChange::new(
-                        &["taskbar", "output"],
-                        &toml::Value::String(connector),
-                    ));
-                }
+                let connector = self
+                    .taskbar_output_named(target)
+                    .ok_or(NotDone::NoOtherOutput)?;
+                self.change_settings(vec![SettingChange::new(
+                    &["taskbar", "output"],
+                    &toml::Value::String(connector),
+                )])
+                .map_err(NotDone::Failed)?;
             }
         }
+        Ok(())
     }
 }

@@ -156,6 +156,9 @@ pub fn subscribed(reply: Reply) -> Result<(), ClientError> {
         | Reply::Diagnostics { .. }
         | Reply::Brightness { .. }
         | Reply::BackgroundWork { .. }
+        | Reply::Status { .. }
+        | Reply::Tray { .. }
+        | Reply::InputDevices { .. }
         | Reply::DialogTheme { .. }
         | Reply::Style { .. }
         | Reply::WallpaperPreviews { .. }

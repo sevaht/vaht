@@ -9,7 +9,7 @@ use vaht_test_support::{
     solid_png,
 };
 
-use crate::common::{EXECUTABLE, run};
+use crate::common::{EXECUTABLE, refused, run};
 
 /// The taskbar's height in the test style, in pixels.
 const HEIGHT: u32 = 20;
@@ -140,8 +140,11 @@ fn activate_window_list_entry_does_what_clicking_the_entry_does() {
         [UNFOCUSED, FOCUSED],
         "the focused one minimized, focus passing on"
     );
-    run("activate-window-list-entry 3");
-    assert_eq!(entries(&mut client), [UNFOCUSED, FOCUSED], "no third entry");
+    assert!(
+        refused(&vaht, &["run", "activate-window-list-entry 3"]).contains("no entry 3"),
+        "there is no third entry"
+    );
+    assert_eq!(entries(&mut client), [UNFOCUSED, FOCUSED], "as before");
 }
 
 #[test]

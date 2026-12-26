@@ -615,7 +615,7 @@ impl Action {
     }
 
     /// Returns the action's name, the first word of its string form.
-    fn name(&self) -> String {
+    pub(super) fn name(&self) -> String {
         let written = self.to_string();
         written
             .split_whitespace()
@@ -663,94 +663,6 @@ impl Action {
         }
     }
 }
-
-/// The names of every action, as a command or a binding writes them,
-/// sorted: what `vaht run` completes. A test keeps it in step with the
-/// parser.
-pub const ACTION_NAMES: [&str; 82] = [
-    "activate-tray-item",
-    "activate-window-list-entry",
-    "add-window-rule",
-    "add-workspace",
-    "apply-profile",
-    "arrange",
-    "bindings-settings",
-    "blur",
-    "brightness",
-    "browser",
-    "click-button",
-    "close",
-    "command-dialog",
-    "custom-menu",
-    "cycle-primary-output",
-    "cycle-profile",
-    "exec",
-    "exit",
-    "focus",
-    "focus-attention",
-    "focus-direction",
-    "focus-or-exec",
-    "fullscreen",
-    "global-settings",
-    "go-to-marked-window",
-    "hide-menus",
-    "key-mode",
-    "kill",
-    "lock",
-    "lower",
-    "mark-window",
-    "maximize",
-    "menu-settings",
-    "minimize",
-    "move",
-    "move-to",
-    "next-window",
-    "output-settings",
-    "previous-window",
-    "pseudo-transparent",
-    "raise",
-    "reapply-rules",
-    "reload",
-    "remove-last-workspace",
-    "rename-workspace",
-    "resize",
-    "resize-to",
-    "root-menu",
-    "rule-settings",
-    "run-dialog",
-    "save-profile",
-    "save-settings",
-    "screens-off",
-    "screenshot",
-    "send-to-output",
-    "send-to-workspace",
-    "set-alpha",
-    "set-environment",
-    "set-layer",
-    "set-primary-output",
-    "set-setting",
-    "set-style",
-    "set-title",
-    "set-title-dialog",
-    "shade",
-    "show-desktop",
-    "snap-step",
-    "start-moving",
-    "start-resizing",
-    "stick",
-    "take-to-workspace",
-    "taskbar-to-output",
-    "terminal",
-    "tile",
-    "toggle-frame",
-    "toggle-taskbar",
-    "tray-item-menu",
-    "unset-setting",
-    "window-list-menu",
-    "window-menu",
-    "workspace",
-    "workspace-menu",
-];
 
 /// The string form, which is what vaht writes (02 §4).
 impl Action {
@@ -865,6 +777,51 @@ impl WindowManagerAction {
                 | Self::ResizeTo(_)
                 | Self::SendToOutput(_)
         )
+    }
+
+    /// Returns whether the action does nothing without a window.
+    pub(crate) const fn needs_window(&self) -> bool {
+        match self {
+            Self::Close
+            | Self::Kill
+            | Self::Raise
+            | Self::Lower
+            | Self::Focus
+            | Self::Maximize(_)
+            | Self::Minimize
+            | Self::Fullscreen
+            | Self::Shade
+            | Self::Stick
+            | Self::PseudoTransparent
+            | Self::Blur
+            | Self::Tile(_)
+            | Self::Move(_)
+            | Self::MoveTo(_)
+            | Self::Resize(_)
+            | Self::ResizeTo(_)
+            | Self::SendToWorkspace(_)
+            | Self::SetTitle(_)
+            | Self::SetLayer(_)
+            | Self::SetAlpha(_)
+            | Self::MarkWindow(_)
+            | Self::ToggleFrame
+            | Self::SendToOutput(_) => true,
+            // Taking none still shows the workspace, and a step up brings back
+            // the window a step down minimized.
+            Self::SnapStep(_)
+            | Self::TakeToWorkspace(_)
+            | Self::FocusAttention
+            | Self::Workspace(_)
+            | Self::AddWorkspace
+            | Self::RemoveLastWorkspace
+            | Self::NextWindow(_)
+            | Self::PreviousWindow(_)
+            | Self::ShowDesktop
+            | Self::FocusDirection(_)
+            | Self::GoToMarkedWindow(_)
+            | Self::Arrange(_)
+            | Self::RenameWorkspace(_) => false,
+        }
     }
 
     /// Builds the window-management action `name` with `arguments`, as

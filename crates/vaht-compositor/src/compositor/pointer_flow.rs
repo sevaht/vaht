@@ -12,7 +12,7 @@ use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 
 use super::Compositor;
 use crate::button_codes;
-use crate::config::{ButtonLookup, FocusModel, MenuRequest, MouseButton};
+use crate::config::{Action, ButtonLookup, FocusModel, MenuRequest, MouseButton};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::{ExecutionContext, Press};
 use crate::grab::WindowGrab;
@@ -283,7 +283,10 @@ impl Compositor {
                     self.click_user_button(&own_button, mouse);
                 }
                 if let Some(window) = menu_of {
-                    self.open_menu(&MenuRequest::Window, Some(window));
+                    let request = MenuRequest::Window;
+                    if let Err(reason) = self.open_menu(&request, Some(window)) {
+                        reason.log(&Action::OpenMenu(request));
+                    }
                 }
             }
         }

@@ -16,11 +16,15 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::descriptions::{
+    InputDeviceDescription, OutputDescription, PickedWindow, SessionStatus, TrayItemDescription,
+    WindowDescription, WorkspaceDescription,
+};
 use crate::menus::{MenuChoice, MenuEdit, MenuListing, MenuOpening};
 use crate::rules::RuleEdit;
 use crate::{
     BindingEdit, BindingList, ConfigPath, InterfaceSettings, KeyModePopup, Look, OutputChange,
-    OutputTransform, ProfileDescription, ProfileEdit, Vrr, WallpaperChoice, Wallpapers,
+    ProfileDescription, ProfileEdit, WallpaperChoice, Wallpapers,
 };
 
 /// What a client asks of vaht.
@@ -38,7 +42,7 @@ pub enum Request {
     /// Runs a command, written as a binding writes one (`"workspace 2"`,
     /// `"exec kitty"`).
     Run {
-        /// The command line, as `vaht command` takes it.
+        /// The command line, as `vaht run` takes it.
         command: String,
         /// The window it acts on, by id; the focused window when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,6 +98,13 @@ pub enum Request {
     /// How bright the backlit screen looks, if the machine has a backlight.
     /// `brightness set <percent>`, run, changes it.
     Brightness {},
+    /// The key mode, the keyboard's layout and locks, and whether the session is
+    /// locked.
+    Status {},
+    /// The tray's items, from the left.
+    Tray {},
+    /// The input devices, in the order they were plugged in.
+    InputDevices {},
     /// How many jobs vaht has running on threads of its own: icons being
     /// found and wallpapers being painted.
     BackgroundWork {},
@@ -329,6 +340,12 @@ pub enum EventKind {
     Config,
     /// The backlit screen's brightness, as [`Request::Brightness`] answers.
     Brightness,
+    /// The session's status, as [`Request::Status`] answers.
+    Status,
+    /// The tray's items, as [`Request::Tray`] answers.
+    Tray,
+    /// The input devices, as [`Request::InputDevices`] answers.
+    InputDevices,
     /// The GTK theme of a window of the subscriber's, as
     /// [`Request::DialogTheme`] answers: its own copy of it.
     DialogTheme,
@@ -376,6 +393,21 @@ pub enum Event {
         /// How bright it looks, in percent; none without a backlight.
         percent: Option<u8>,
     },
+    /// The session's status.
+    Status {
+        /// The status.
+        status: SessionStatus,
+    },
+    /// The tray's items, from the left.
+    Tray {
+        /// Each item.
+        items: Vec<TrayItemDescription>,
+    },
+    /// The input devices.
+    InputDevices {
+        /// Each device.
+        devices: Vec<InputDeviceDescription>,
+    },
     /// The GTK theme to draw a window in ([`EventKind::DialogTheme`]).
     DialogTheme {
         /// The theme.
@@ -397,6 +429,9 @@ impl Event {
             Self::Workspaces { workspaces } => Reply::Workspaces { workspaces },
             Self::Outputs { outputs, profile } => Reply::Outputs { outputs, profile },
             Self::Brightness { percent } => Reply::Brightness { percent },
+            Self::Status { status } => Reply::Status { status },
+            Self::Tray { items } => Reply::Tray { items },
+            Self::InputDevices { devices } => Reply::InputDevices { devices },
             Self::DialogTheme { theme } => Reply::DialogTheme { theme },
             Self::BackgroundWork { pending } => Reply::BackgroundWork { pending },
             Self::Config {
@@ -420,6 +455,9 @@ impl Event {
             Self::Outputs { .. } => EventKind::Outputs,
             Self::Config { .. } => EventKind::Config,
             Self::Brightness { .. } => EventKind::Brightness,
+            Self::Status { .. } => EventKind::Status,
+            Self::Tray { .. } => EventKind::Tray,
+            Self::InputDevices { .. } => EventKind::InputDevices,
             Self::DialogTheme { .. } => EventKind::DialogTheme,
             Self::BackgroundWork { .. } => EventKind::BackgroundWork,
         }
@@ -614,6 +652,21 @@ pub enum Reply {
     Brightness {
         /// How bright it looks, in percent; none without a backlight.
         percent: Option<u8>,
+    },
+    /// The session's status, for [`Request::Status`].
+    Status {
+        /// The status.
+        status: SessionStatus,
+    },
+    /// The tray's items, for [`Request::Tray`].
+    Tray {
+        /// Each item, from the left; none while the tray is off.
+        items: Vec<TrayItemDescription>,
+    },
+    /// The input devices, for [`Request::InputDevices`].
+    InputDevices {
+        /// Each device; none in a window or headless, where the host has them.
+        devices: Vec<InputDeviceDescription>,
     },
     /// The wallpapers painted, for [`Request::WallpaperPreviews`].
     WallpaperPreviews {
@@ -834,121 +887,6 @@ pub enum Reply {
         /// Why, for a person to read.
         message: String,
     },
-}
-
-/// One window, as IPC describes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the wire format: each is an independent fact about a window"
-)]
-pub struct WindowDescription {
-    /// Its id, which no other window ever has while vaht runs.
-    pub id: u64,
-    /// The window's title.
-    pub title: String,
-    /// Its application id (Wayland's `app_id`).
-    pub app_id: String,
-    /// Its program's name for which of its windows it is, if it gave one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tag: Option<String>,
-    /// What its program says the window is for, if it said.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    /// The number of its workspace, from 1; none when it is on every one.
-    pub workspace: Option<usize>,
-    /// Whether it has keyboard focus.
-    pub is_focused: bool,
-    /// Whether it is minimized.
-    pub is_minimized: bool,
-    /// Whether it is rolled up into its titlebar.
-    pub is_shaded: bool,
-    /// Whether its program has stopped answering.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_unresponsive: bool,
-    /// Whether it wants attention it has not had.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub wants_attention: bool,
-    /// The id of the window it is a dialog of, if any.
-    #[serde(default)]
-    pub parent: Option<u64>,
-}
-
-/// One workspace, as IPC describes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct WorkspaceDescription {
-    /// Its number, from 1.
-    pub number: usize,
-    /// The workspace's name.
-    pub name: String,
-    /// Whether it is the one shown.
-    pub is_current: bool,
-}
-
-/// One output, as IPC describes it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the wire format: each is an independent fact about an output"
-)]
-pub struct OutputDescription {
-    /// Its connector's name, such as `HDMI-A-1`.
-    pub connector: String,
-    /// The display's manufacturer, as its EDID gives it.
-    pub make: String,
-    /// The display's model.
-    pub model: String,
-    /// The display's serial number; empty when it gives none.
-    pub serial: String,
-    /// Whether it is on.
-    pub is_enabled: bool,
-    /// Whether it is the primary output.
-    pub is_primary: bool,
-    /// Its mode, when it is on.
-    pub mode: Option<ModeDescription>,
-    /// The modes it offers.
-    pub modes: Vec<ModeDescription>,
-    /// The mode it prefers, one of `modes`, if it says.
-    pub preferred_mode: Option<ModeDescription>,
-    /// How it is turned.
-    pub transform: OutputTransform,
-    /// Where its top left corner is in the layout, in logical pixels.
-    pub position: [i32; 2],
-    /// How much larger everything is drawn on it.
-    pub scale: f64,
-    /// When its refresh rate follows what is shown.
-    pub vrr: Vrr,
-    /// Whether it is to be driven in HDR; it is, if it can be.
-    pub hdr: bool,
-    /// Whether its last changed frame was a program's own buffer shown with no
-    /// copy.
-    ///
-    /// That is direct scanout, which spares a fullscreen game a draw.
-    pub is_scanned_out: bool,
-}
-
-/// An output's mode, as IPC describes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ModeDescription {
-    /// Its width, in pixels.
-    pub width: i32,
-    /// Its height, in pixels.
-    pub height: i32,
-    /// Its refresh rate, in millihertz.
-    pub refresh_millihertz: i32,
-}
-
-/// A window the user clicked to choose it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct PickedWindow {
-    /// Its application id (an X11 window's class), which window rules match.
-    pub app_id: String,
-    /// Its title when clicked.
-    pub title: String,
 }
 
 #[cfg(test)]

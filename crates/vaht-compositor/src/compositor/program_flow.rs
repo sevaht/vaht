@@ -2,6 +2,7 @@
 
 use crate::Compositor;
 use crate::config::ProgramRole;
+use crate::not_done::NotDone;
 use crate::notifications::{Notification, NotificationKind};
 use crate::program_finder::ProgramFinder;
 
@@ -10,11 +11,15 @@ impl Compositor {
     /// vaht finds installed.
     ///
     /// When there is none, the person is told how to name one.
-    pub(crate) fn start_program(&mut self, role: ProgramRole) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is none.
+    pub(crate) fn start_program(&mut self, role: ProgramRole) -> Result<(), NotDone> {
         let choice = self.config.settings.programs.choice(role);
         let Some(found) = ProgramFinder::from_environment().find(role, choice) else {
             self.report_no_program(role);
-            return;
+            return Err(NotDone::NoProgram(role));
         };
         tracing::info!(
             role = role.description(),
@@ -26,6 +31,7 @@ impl Compositor {
         // running program forward, with this token.
         let token = self.launch_token();
         self.launcher.run_activating(&found.command_line, &token);
+        Ok(())
     }
 
     /// Tells the person that no program was found for `role`, and how to name

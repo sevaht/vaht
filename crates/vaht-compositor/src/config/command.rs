@@ -14,15 +14,16 @@ use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
 mod action;
+mod action_list;
 mod completion;
 mod forms;
 mod style_assignment;
 
-pub use self::action::ACTION_NAMES;
 pub(crate) use self::action::{
     Action, KeyModeSwitch, MenuRequest, ResizeFrom, TaskbarAction, TaskbarOutput,
     WindowManagerAction,
 };
+pub use self::action_list::{ACTIONS, ActionDescription};
 
 pub(crate) use self::completion::{KnownNames, complete};
 pub(crate) use self::forms::{Condition, Delay, Toggle};
@@ -798,18 +799,21 @@ mod tests {
     }
 
     #[test]
-    fn every_action_name_listed_is_known_and_the_list_is_sorted_and_whole() {
-        let mut sorted = ACTION_NAMES;
-        sorted.sort_unstable();
-        assert_eq!(sorted, ACTION_NAMES, "sorted, for completion");
-        for name in ACTION_NAMES {
-            let error = Action::parse(name).err().unwrap_or_default();
-            assert!(!error.starts_with("unknown action"), "{name}: {error}");
+    fn every_action_listed_is_known_and_the_list_is_whole() {
+        for described in ACTIONS {
+            let error = Action::parse(described.name).err().unwrap_or_default();
+            assert!(
+                !error.starts_with("unknown action"),
+                "{}: {error}",
+                described.name
+            );
         }
         for action in every_action() {
-            let written = action.to_string();
-            let name = written.split_whitespace().next().expect("a name");
-            assert!(ACTION_NAMES.contains(&name), "{name} is not listed");
+            let name = action.name();
+            assert!(
+                ACTIONS.iter().any(|described| described.name == name),
+                "{name} is not listed"
+            );
         }
     }
 }

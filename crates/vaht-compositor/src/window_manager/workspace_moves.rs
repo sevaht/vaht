@@ -3,6 +3,7 @@
 use super::{
     OutputAreas, OutputTarget, Placement, WindowId, WindowManager, Workspace, WorkspaceTarget,
 };
+use crate::not_done::NotDone;
 
 impl WindowManager {
     /// Adds a workspace at the end, named `name`, or as workspaces are by
@@ -17,25 +18,51 @@ impl WindowManager {
         self.is_redraw_needed = true;
     }
 
-    /// Puts `window` on the workspace `target` means; returns that
-    /// workspace, if it exists.
+    /// Returns the workspace `target` means.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is none of that number.
+    pub(super) fn workspace_at(&self, target: WorkspaceTarget) -> Result<Workspace, NotDone> {
+        self.workspaces.resolve(target).ok_or_else(|| {
+            NotDone::NoWorkspace(match target {
+                WorkspaceTarget::Numbered(number) => number,
+                // Always one there is, but for the last after it was removed.
+                WorkspaceTarget::Next | WorkspaceTarget::Previous | WorkspaceTarget::Last => {
+                    self.workspaces.last().number().saturating_add(1)
+                }
+            })
+        })
+    }
+
+    /// Puts `window` on the workspace `target` means, and returns that
+    /// workspace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such workspace.
     pub(crate) fn send_to_workspace(
         &mut self,
         window: Option<WindowId>,
         target: WorkspaceTarget,
-    ) -> Option<Workspace> {
-        let workspace = self.workspaces.resolve(target)?;
+    ) -> Result<Workspace, NotDone> {
+        let workspace = self.workspace_at(target)?;
         self.change_window(window, |target| target.move_to_workspace(workspace));
         self.follow_workspace_areas();
         self.focus_most_recent();
-        Some(workspace)
+        Ok(workspace)
     }
 
     /// Removes the last workspace; its windows move to the one before.
-    pub(crate) fn remove_last_workspace(&mut self) {
-        let Some(removed) = self.workspaces.remove_last() else {
-            return;
-        };
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it is the only one.
+    pub(crate) fn remove_last_workspace(&mut self) -> Result<(), NotDone> {
+        let removed = self
+            .workspaces
+            .remove_last()
+            .ok_or(NotDone::OnlyWorkspace)?;
         let last = self.workspaces.last();
         for window in self.windows.iter_mut() {
             if window.workspace() == removed {
@@ -46,13 +73,27 @@ impl WindowManager {
         self.follow_workspace_areas();
         self.focus_most_recent();
         self.is_redraw_needed = true;
+        Ok(())
     }
 
     /// Moves `window` to the output `target` names.
     ///
     /// A floating window to the same place in proportion, a maximized or tiled
     /// one filling its part of the new output.
-    pub(crate) fn send_to_output(&mut self, window: Option<WindowId>, target: OutputTarget) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no output of that number.
+    pub(crate) fn send_to_output(
+        &mut self,
+        window: Option<WindowId>,
+        target: OutputTarget,
+    ) -> Result<(), NotDone> {
+        if let OutputTarget::Number(number) = target
+            && number.get() > self.areas().iter().count()
+        {
+            return Err(NotDone::NoOutputAt(number));
+        }
         let (every, current) = (self.outputs.clone(), self.workspaces.current());
         self.change_window(window, |window| {
             let outputs = every.on(window.styled_workspace(current));
@@ -70,5 +111,6 @@ impl WindowManager {
             }
         });
         self.is_redraw_needed = true;
+        Ok(())
     }
 }
