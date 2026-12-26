@@ -3,12 +3,14 @@
 //! The doc comments on these types become `--help`.
 
 mod outputs;
+mod style;
 
 use std::path::PathBuf;
 
 use vaht_compositor::{BackendChoice, RunOptions};
 
 pub use self::outputs::{OutputOptions, OutputsCommand, ProfilesCommand, Trial};
+pub use self::style::StyleCommand;
 use crate::logging::{LoggingArguments, PROGRAM_NAME};
 
 /// vaht's package version alone, which the running vaht reports.
@@ -507,68 +509,6 @@ impl RulesCommand {
     }
 }
 
-/// What `vaht style` does.
-#[derive(Debug, clap::Subcommand)]
-pub enum StyleCommand {
-    /// Prints a style with every option applied, a `key = value` line each
-    /// (`--json` for one JSON reply).
-    ///
-    /// The colors vaht's windows take from it, and how each element looks.
-    /// Without a name, the style in use.
-    Show {
-        /// The style, which need not be in use.
-        name: Option<String>,
-        /// A choice of one of its options, as `palette=blue`; may be given
-        /// more than once.
-        #[arg(long = "option", value_name = "NAME=CHOICE", value_parser = Self::choice)]
-        options: Vec<(String, String)>,
-        /// The output whose style is meant, by connector: not with a name.
-        #[arg(long, conflicts_with = "name")]
-        output: Option<String>,
-    },
-    /// Lists the options a style declares, each with its choices, the one
-    /// chosen marked `*`.
-    ///
-    /// `vaht config set style_options.palette blue` chooses one of the style in
-    /// use.
-    Options {
-        /// The style, which need not be in use; the one in use without it.
-        name: Option<String>,
-        /// A choice of one of its options, as `palette=blue`; may be given
-        /// more than once.
-        #[arg(long = "option", value_name = "NAME=CHOICE", value_parser = Self::choice)]
-        options: Vec<(String, String)>,
-    },
-}
-
-impl StyleCommand {
-    /// Reads `NAME=CHOICE`.
-    fn choice(text: &str) -> Result<(String, String), String> {
-        text.split_once('=')
-            .map(|(name, choice)| (name.to_owned(), choice.to_owned()))
-            .ok_or_else(|| "written as NAME=CHOICE".to_owned())
-    }
-
-    /// Returns the request that asks vaht for this.
-    fn to_request(&self) -> vaht_ipc::Request {
-        match self {
-            Self::Show {
-                name,
-                options,
-                output,
-            } => vaht_ipc::Request::Style {
-                style: name.clone(),
-                style_options: options.iter().cloned().collect(),
-                output: output.clone(),
-            },
-            Self::Options { name, options } => vaht_ipc::Request::StyleOptions {
-                style: name.clone(),
-                style_options: options.iter().cloned().collect(),
-            },
-        }
-    }
-}
-
 /// What `vaht config` does. `check` and `schema` need no running vaht; the
 /// rest ask the running one.
 #[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
@@ -900,10 +840,12 @@ impl ConfigCommand {
 }
 
 impl LiveCommand {
-    /// Returns the request as the protocol writes it.
+    /// Returns the request as the protocol writes it; none for `style put` and
+    /// `pick`, which read what they ask with first ([`crate::style_files`],
+    /// [`crate::message::pick`]).
     #[must_use]
-    pub fn to_request(&self) -> vaht_ipc::Request {
-        match self {
+    pub fn to_request(&self) -> Option<vaht_ipc::Request> {
+        Some(match self {
             Self::Version => vaht_ipc::Request::Version {},
             Self::Run {
                 window,
@@ -918,7 +860,7 @@ impl LiveCommand {
                 window: *window,
             },
             Self::Complete { line } => vaht_ipc::Request::Complete { line: line.clone() },
-            Self::Style { command } => command.to_request(),
+            Self::Style { command } => return command.to_request(),
             Self::Bindings { command } => command.to_request(),
             Self::Rules { command } => command.to_request(),
             Self::Menus { command } => command.to_request(),
@@ -947,12 +889,8 @@ impl LiveCommand {
             Self::StallRender { milliseconds } => vaht_ipc::Request::StallRender {
                 milliseconds: *milliseconds,
             },
-            // The items come from standard input ([`crate::message::pick`]).
-            Self::Pick { title } => vaht_ipc::Request::Pick {
-                title: title.clone(),
-                items: Vec::new(),
-            },
-        }
+            Self::Pick { .. } => return None,
+        })
     }
 }
 

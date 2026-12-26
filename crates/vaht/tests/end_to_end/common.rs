@@ -89,3 +89,17 @@ impl FakeSessionTools {
         )
     }
 }
+
+/// Runs `vaht <arguments>`, which must succeed, and returns what it printed.
+pub(crate) fn done(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
+    let output = message(vaht, arguments);
+    assert!(output.status.success(), "{arguments:?}: {output:?}");
+    String::from_utf8(output.stdout).expect("a command's output is UTF-8")
+}
+
+/// Runs `vaht <arguments>`, which must fail, and returns why it says it did.
+pub(crate) fn refused(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
+    let output = message(vaht, arguments);
+    assert!(!output.status.success(), "{arguments:?}: {output:?}");
+    String::from_utf8(output.stderr).expect("a command's output is UTF-8")
+}

@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use vaht_ipc::StyleFileName;
 use vaht_ui::Style;
 use vaht_ui::style::options::ChoiceLibrary;
 
@@ -62,11 +63,6 @@ impl<'directory> OptionLibrary<'directory> {
         Self { directory }
     }
 
-    /// Returns whether `name` is a plain name for an option or a choice.
-    fn is_plain(name: &str) -> bool {
-        !name.is_empty() && !name.contains(['/', '\0']) && !name.starts_with('.')
-    }
-
     /// Returns the directories `option`'s choices are in: the user's first.
     fn directories(&self, option: &str) -> [PathBuf; 2] {
         [
@@ -84,7 +80,7 @@ impl<'directory> OptionLibrary<'directory> {
             .iter()
             .map(|option| {
                 // An option may take its choices from another's directory.
-                let directory = option.library.as_deref().unwrap_or(&option.name);
+                let directory = option.library_name();
                 let mut choices: Vec<String> = option
                     .choices
                     .iter()
@@ -117,10 +113,26 @@ impl<'directory> OptionLibrary<'directory> {
             .collect()
     }
 
+    /// Returns the options there are directories of choices for, sorted, each
+    /// once.
+    pub(crate) fn options(&self) -> Vec<String> {
+        let mut names: Vec<String> = [self.directory.to_owned(), system_directory()]
+            .iter()
+            .filter_map(|root| std::fs::read_dir(root.join(DIRECTORY)).ok())
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
     /// Returns the names of the choices of `option` there are, sorted, each
     /// once.
     pub(crate) fn choices(&self, option: &str) -> Vec<String> {
-        if !Self::is_plain(option) {
+        if !StyleFileName::is_plain(option) {
             return Vec::new();
         }
         let mut names: Vec<String> = self
@@ -145,7 +157,7 @@ impl<'directory> OptionLibrary<'directory> {
 
 impl ChoiceLibrary for OptionLibrary<'_> {
     fn variables(&self, option: &str, choice: &str) -> Result<Option<toml::Table>, String> {
-        if !Self::is_plain(option) || !Self::is_plain(choice) {
+        if !StyleFileName::is_plain(option) || !StyleFileName::is_plain(choice) {
             return Ok(None);
         }
         let file_name = format!("{choice}.toml");

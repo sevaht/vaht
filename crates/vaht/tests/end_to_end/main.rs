@@ -36,6 +36,7 @@ mod render_stall;
 mod rules;
 mod sandbox;
 mod settings;
+mod style_commands;
 mod styles;
 mod taskbar;
 mod ui;

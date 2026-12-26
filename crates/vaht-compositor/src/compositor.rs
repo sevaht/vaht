@@ -135,6 +135,8 @@ mod output_flow;
 
 /// Arranging outputs and changing output profiles, as asked.
 mod outputs_window_flow;
+/// The files looks are made of, asked for and changed by clients.
+mod style_files_flow;
 
 mod keyboard_flow;
 

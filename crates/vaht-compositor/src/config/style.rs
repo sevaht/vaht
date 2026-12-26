@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use vaht_ui::Style;
 use vaht_ui::style::StyleLayers;
-use vaht_ui::style::options::Selection;
+use vaht_ui::style::options::{ChoiceLibrary, Selection};
 
 use super::ConfigError;
 use super::library::Library;
@@ -25,6 +25,11 @@ pub(crate) struct StyleFile {
 }
 
 impl StyleFile {
+    /// The style whose file is, or would be, at `path`.
+    pub(super) const fn at(path: PathBuf) -> Self {
+        Self { path }
+    }
+
     /// Finds the style `name`: in the `styles` directory of the
     /// configuration `directory`, then among the system's styles.
     ///
@@ -52,15 +57,30 @@ impl StyleFile {
         name: &str,
         chosen: &BTreeMap<String, String>,
     ) -> Result<Style, ConfigError> {
+        Self::load_with(directory, name, chosen, &OptionLibrary::new(directory))
+    }
+
+    /// Reads the style `name` as [`StyleFile::load`] does, its options' choices
+    /// from `library`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the style cannot be found, read, or is not valid.
+    pub(super) fn load_with(
+        directory: &Path,
+        name: &str,
+        chosen: &BTreeMap<String, String>,
+        library: &dyn ChoiceLibrary,
+    ) -> Result<Style, ConfigError> {
         match Self::find(directory, name) {
             Err(ConfigError::MissingInLibrary { .. }) if name == Style::DEFAULT_NAME => {
                 Ok(Style::built_in_selecting(&Selection {
                     directory: None,
                     chosen,
-                    library: &OptionLibrary::new(directory),
+                    library,
                 }))
             }
-            found => found?.read(directory, chosen),
+            found => found?.read(chosen, library),
         }
     }
 
@@ -77,26 +97,40 @@ impl StyleFile {
     /// # Errors
     ///
     /// Returns an error if the file cannot be read or is not a valid style.
-    pub(crate) fn read(
+    fn read(
         &self,
-        configuration: &Path,
         chosen: &BTreeMap<String, String>,
+        library: &dyn ChoiceLibrary,
     ) -> Result<Style, ConfigError> {
         let text =
             std::fs::read_to_string(&self.path).map_err(|error: io::Error| ConfigError::Read {
                 path: self.path.clone(),
                 error,
             })?;
+        self.read_text(&text, chosen, library)
+    }
+
+    /// Reads and resolves the style, were its file to say `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it is not a valid style.
+    pub(super) fn read_text(
+        &self,
+        text: &str,
+        chosen: &BTreeMap<String, String>,
+        library: &dyn ChoiceLibrary,
+    ) -> Result<Style, ConfigError> {
         // The images and choice files a style names are beside it.
         let layers = StyleLayers::from_toml_selecting(
-            &text,
+            text,
             &Selection {
                 directory: self.path.parent(),
                 chosen,
-                library: &OptionLibrary::new(configuration),
+                library,
             },
         )
-        .map_err(|error| ConfigError::invalid(self.path.clone(), &text, &error))?;
+        .map_err(|error| ConfigError::invalid(self.path.clone(), text, &error))?;
         Ok(Style::resolve(&layers))
     }
 }
@@ -116,7 +150,7 @@ mod tests {
         std::fs::write(styles.join("mine.toml"), "[taskbar]\nheight = 30\n")
             .expect("a test's temporary directory takes files");
         let style = StyleFile::find(directory.path(), "mine")
-            .and_then(|file| file.read(directory.path(), &BTreeMap::new()))
+            .and_then(|file| file.read(&BTreeMap::new(), &OptionLibrary::new(directory.path())))
             .expect("the style reads");
         assert_eq!(style.metrics().taskbar_height, 30);
     }

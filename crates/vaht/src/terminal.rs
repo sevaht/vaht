@@ -7,6 +7,7 @@
 //! alone; they report here instead.
 
 use std::io::Write as _;
+use std::process::ExitCode;
 
 /// Writes `text` to standard output; a closed pipe is not an error.
 pub fn print(text: &str) {
@@ -21,4 +22,16 @@ pub fn print(text: &str) {
 )]
 pub fn report_error(error: &anyhow::Error) {
     eprintln!("error: {error:#}");
+}
+
+/// Reports `result`'s error, if it is one, and returns what to exit with.
+#[must_use]
+pub fn exit_code(result: anyhow::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            report_error(&error);
+            ExitCode::FAILURE
+        }
+    }
 }

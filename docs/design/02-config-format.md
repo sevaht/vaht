@@ -2236,6 +2236,17 @@ ask the running vaht and the dialogs use too.
   brightness up`, `down` or `set 40` changes it.
 - **`vaht style options [name]`** lists a style's options and their choices;
   `vaht config set style_options.<option> <choice>` makes one.
+- **`vaht style list`** lists the styles, and the files of choices styles share
+  (named `palette/blue` for `options/palette/blue.toml`), with those in use and
+  whose each is. `export <name>` prints one, `put <name> <file>` writes one from
+  TOML or JSON (`-` for standard input), `set <name> <key> <value>` and `unset`
+  change a key of one, and `remove` takes one of yours away
+  (`style-files`, `style-file-read`, `style-file-edit`). Each is written at once
+  and drawn with at once, and only if vaht can draw with it: a choice is tried
+  with the styles that have its option. What came with vaht is never written:
+  changing it makes a copy of yours, which removing takes back. A file in use
+  that has none under it cannot be removed. The images and choice files a style
+  keeps in a directory of its own are not among these; copy them there.
 - **`vaht bindings`** reads and changes `bindings.toml` the same way: `list`
   (each binding's table, trigger and command), `set <table> <trigger>
   <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,

@@ -19,7 +19,8 @@ use crate::config::options::OptionLibrary;
 use crate::config::schema_node::SchemaNode;
 use crate::config::{
     Action, Command, Config, InPlaceChanges, KnownNames, Looks, MenuChanges, MenuGenerator,
-    Settings, SmithayTransform, StyleFile, WindowToggle, complete, key_comparison, schema,
+    Settings, SmithayTransform, StyleFile, StyleFiles, WindowToggle, complete, key_comparison,
+    schema,
 };
 use crate::config_state::ConfigState as ConfigurationState;
 use crate::execution::ExecutionContext;
@@ -509,6 +510,18 @@ impl Compositor {
             }
             Request::StallRender { milliseconds } => self.stall_render(milliseconds),
             Request::ConfigFiles {} => self.config_files(),
+            Request::StyleFiles {} => Reply::StyleFiles {
+                files: self.style_files(),
+            },
+            Request::StyleFileRead { name } => {
+                match StyleFiles::new(self.config_state.source.directory()).text(&name) {
+                    Ok(text) => Reply::StyleFile { name, text },
+                    Err(message) => Reply::Error { message },
+                }
+            }
+            Request::StyleFileEdit { name, edit } => {
+                self.change_config_for(peer, |compositor| compositor.edit_style_file(&name, &edit))
+            }
             Request::StyleOptions {
                 style,
                 style_options,

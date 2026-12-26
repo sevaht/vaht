@@ -178,7 +178,9 @@ fn put(
     if table.get(key).and_then(value_of_item).as_ref() == Some(value) {
         return;
     }
-    let is_group = node.is_some_and(SchemaNode::is_group);
+    // Without a schema that says so, a table under a heading stays under it.
+    let is_group =
+        node.is_some_and(SchemaNode::is_group) || table.get(key).is_some_and(Item::is_table);
     if let toml::Value::Table(new) = value
         && is_group
     {

@@ -146,15 +146,12 @@ impl ConfigSource {
         }
     }
 
-    /// Writes `document` to `path`, beside and renamed over, so a reader never
+    /// Writes `text` to `path`, beside and renamed over, so a reader never
     /// sees half.
     ///
     /// A file linked to from `path` (one kept in a repository of dotfiles) is
     /// written where it is, and stays linked; the file keeps its permissions.
-    pub(super) fn write_document(
-        path: PathBuf,
-        document: &toml_edit::DocumentMut,
-    ) -> Result<(), ConfigError> {
+    pub(super) fn write_text(path: PathBuf, text: &str) -> Result<(), ConfigError> {
         let is_link = std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_symlink());
         // A link to nothing is replaced, as a missing file would be made.
         let target = is_link
@@ -162,7 +159,7 @@ impl ConfigSource {
             .flatten()
             .unwrap_or_else(|| path.clone());
         let temporary = target.with_extension("toml.vaht-new");
-        let written = std::fs::write(&temporary, document.to_string())
+        let written = std::fs::write(&temporary, text)
             .and_then(|()| match std::fs::metadata(&target) {
                 Ok(metadata) => std::fs::set_permissions(&temporary, metadata.permissions()),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -175,6 +172,14 @@ impl ConfigSource {
             let _ = std::fs::remove_file(&temporary);
         }
         written.map_err(|error| ConfigError::Write { path, error })
+    }
+
+    /// Writes `document` to `path`, as [`ConfigSource::write_text`] does.
+    pub(super) fn write_document(
+        path: PathBuf,
+        document: &toml_edit::DocumentMut,
+    ) -> Result<(), ConfigError> {
+        Self::write_text(path, &document.to_string())
     }
 
     /// Sets `key`, its parts, to `value` in `document`, making the tables

@@ -6,22 +6,8 @@ use std::path::Path;
 use vaht_ipc::{OutputDescription, OutputTransform, Reply, Request, Vrr};
 use vaht_test_support::HeadlessVaht;
 
-use crate::common::{EXECUTABLE, message, request};
+use crate::common::{EXECUTABLE, done, refused, request};
 use crate::outputs::two_outputs;
-
-/// Runs `vaht <arguments>`, which must succeed, and returns what it printed.
-fn done(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
-    let output = message(vaht, arguments);
-    assert!(output.status.success(), "{arguments:?}: {output:?}");
-    String::from_utf8(output.stdout).expect("a command's output is UTF-8")
-}
-
-/// Runs `vaht <arguments>`, which must fail, and returns why it says it did.
-fn refused(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
-    let output = message(vaht, arguments);
-    assert!(!output.status.success(), "{arguments:?}: {output:?}");
-    String::from_utf8(output.stderr).expect("a command's output is UTF-8")
-}
 
 /// Starts vaht with one output, HEADLESS-1.
 fn start() -> HeadlessVaht {

@@ -43,7 +43,7 @@ pub fn export(file: Option<ConfigFile>, to: &ExportTo, format: OutputFormat) -> 
         }
         ExportTo::Directory(directory) => write_files(&texts, directory),
     });
-    exit_code(exported)
+    terminal::exit_code(exported)
 }
 
 /// Makes the running vaht's configuration say what the definition at `from`
@@ -68,18 +68,7 @@ pub fn apply(
             },
             format,
         ),
-        Err(error) => exit_code(Err(error)),
-    }
-}
-
-/// Reports `result`'s error, if it is one, and returns what to exit with.
-fn exit_code(result: anyhow::Result<()>) -> ExitCode {
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            terminal::report_error(&error);
-            ExitCode::FAILURE
-        }
+        Err(error) => terminal::exit_code(Err(error)),
     }
 }
 
@@ -233,13 +222,17 @@ fn read(from: &Path, file: Option<ConfigFile>) -> anyhow::Result<Definition> {
     if from.is_dir() {
         return read_directory(from, file);
     }
-    let text = if from == Path::new("-") {
-        io::read_to_string(io::stdin()).context("could not read standard input")?
-    } else {
-        std::fs::read_to_string(from)
-            .with_context(|| format!("could not read {}", from.display()))?
-    };
+    let text = text_at(from)?;
     definition(&text, file).with_context(|| format!("in {}", from.display()))
+}
+
+/// Returns the text of the file at `from`; `-` is standard input.
+pub(crate) fn text_at(from: &Path) -> anyhow::Result<String> {
+    if from == Path::new("-") {
+        io::read_to_string(io::stdin()).context("could not read standard input")
+    } else {
+        std::fs::read_to_string(from).with_context(|| format!("could not read {}", from.display()))
+    }
 }
 
 /// Reads each configuration file in `directory`, or `file` alone.
@@ -296,9 +289,14 @@ fn definition(text: &str, file: Option<ConfigFile>) -> anyhow::Result<Definition
         .collect()
 }
 
+/// Returns whether `text` is JSON rather than TOML, which never begins so.
+pub(crate) fn is_json(text: &str) -> bool {
+    text.trim_start().starts_with('{')
+}
+
 /// Returns the table `text` is, in JSON or TOML.
-fn parsed(text: &str) -> anyhow::Result<Map<String, Value>> {
-    if text.trim_start().starts_with('{') {
+pub(crate) fn parsed(text: &str) -> anyhow::Result<Map<String, Value>> {
+    if is_json(text) {
         Ok(serde_json::from_str(text)?)
     } else {
         Ok(toml::from_str(text)?)

@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+use vaht_ipc::StyleFileName;
+
 use super::ConfigError;
 
 /// The directory of the files installed with vaht: `VAHT_SYSTEM_DIRECTORY`, or
@@ -42,7 +44,7 @@ impl Library {
     ///
     /// Returns an error if `name` is not a plain name, or no such file exists.
     pub(crate) fn find(self, directory: &Path, name: &str) -> Result<PathBuf, ConfigError> {
-        if name.is_empty() || name.contains(['/', '\0']) || name.starts_with('.') {
+        if !StyleFileName::is_plain(name) {
             return Err(ConfigError::LibraryName {
                 kind: self.kind,
                 directory: self.directory,

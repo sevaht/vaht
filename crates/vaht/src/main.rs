@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 
-use vaht::arguments::{ConfigFileArgument, OutputsCommand};
+use vaht::arguments::{ConfigFileArgument, OutputsCommand, StyleCommand};
 use vaht::definition::ExportTo;
 use vaht::import::{NoteDetail, StyleImportOptions};
 use vaht::message::OutputFormat;
@@ -71,6 +71,12 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         LiveCommand::Outputs {
             command: Some(OutputsCommand::Modes { connector }),
         } => vaht::message::output_modes(connector, format),
+        LiveCommand::Style {
+            command: StyleCommand::Export { name },
+        } if format == OutputFormat::Json => vaht::style_files::export_json(name),
+        LiveCommand::Style {
+            command: StyleCommand::Put { name, from },
+        } => vaht::style_files::put(name, from, format),
         LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
         LiveCommand::Version
         | LiveCommand::Run { .. }
@@ -86,7 +92,11 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Profiles { .. }
         | LiveCommand::Brightness
         | LiveCommand::LogFilter { .. }
-        | LiveCommand::StallRender { .. } => vaht::message::send(&command.to_request(), format),
+        | LiveCommand::StallRender { .. } => {
+            command.to_request().map_or(ExitCode::FAILURE, |request| {
+                vaht::message::send(&request, format)
+            })
+        }
     }
 }
 

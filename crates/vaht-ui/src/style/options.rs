@@ -111,6 +111,18 @@ pub struct StyleOption {
     /// The choice in effect: the one asked for, or the default where there
     /// is no such choice.
     pub chosen: String,
+    /// The variables the choice in effect gives that the option has none of:
+    /// they do nothing.
+    pub ignored: Vec<String>,
+}
+
+impl StyleOption {
+    /// Returns the directory of the library its choices come from: its own
+    /// name's, or another option's.
+    #[must_use]
+    pub fn library_name(&self) -> &str {
+        self.library.as_deref().unwrap_or(&self.name)
+    }
 }
 
 /// The variables of a style, and what is noted about its options.
@@ -580,12 +592,13 @@ fn read_option(
     // Whether a choice was there but unreadable, which is the more specific
     // problem to note.
     let mut is_unreadable = false;
+    let mut ignored = Vec::new();
     if wanted != default
         && let Some(own) = option.get(&wanted).and_then(toml::Value::as_table)
     {
         match own_variables(own, selection.directory) {
             Ok(own) => {
-                layer(&mut variables, &rename(own));
+                ignored = layer(&mut variables, &rename(own));
                 found = true;
             }
             Err(message) => {
@@ -599,7 +612,7 @@ fn read_option(
         .variables(library.as_deref().unwrap_or(name), &wanted)
     {
         Ok(Some(shared)) => {
-            layer(&mut variables, &rename(shared));
+            ignored = layer(&mut variables, &rename(shared));
             found = true;
         }
         Ok(None) => {}
@@ -632,6 +645,7 @@ fn read_option(
             choices,
             groups,
             chosen,
+            ignored,
         },
         variables,
     ))
@@ -677,18 +691,22 @@ fn own_variables(table: &toml::Table, directory: Option<&Path>) -> Result<toml::
 }
 
 /// Puts the variables of `above` over `variables`, for the ones `variables`
-/// has.
+/// has, and returns the names of the others.
 ///
 /// A choice may set only what the default choice defines.
-fn layer(variables: &mut toml::Table, above: &toml::Table) {
+fn layer(variables: &mut toml::Table, above: &toml::Table) -> Vec<String> {
+    let mut ignored = Vec::new();
     for (key, value) in above {
         if CHOICE_KEYS.contains(&key.as_str()) {
             continue;
         }
         if let Some(slot) = variables.get_mut(key) {
             *slot = value.clone();
+        } else {
+            ignored.push(key.clone());
         }
     }
+    ignored
 }
 
 #[cfg(test)]

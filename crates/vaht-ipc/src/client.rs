@@ -167,6 +167,8 @@ pub fn subscribed(reply: Reply) -> Result<(), ClientError> {
         | Reply::LogFilter { .. }
         | Reply::Picked { .. }
         | Reply::ConfigFiles { .. }
+        | Reply::StyleFiles { .. }
+        | Reply::StyleFile { .. }
         | Reply::StyleOptions { .. }
         | Reply::ConfigSchema { .. }
         | Reply::ConfigRead { .. }

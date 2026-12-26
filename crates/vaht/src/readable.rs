@@ -7,7 +7,8 @@ use std::fmt::{self, Write as _};
 use vaht_ipc::{
     BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, KeyModePopup,
     MenuListing, MenuOpening, OutputDescription, OutputTransform, ProfileDescription, Reply,
-    StyleOptionChoice, Vrr, WallpaperPreview, WantedMode, WindowDescription, WorkspaceDescription,
+    StyleFileDescription, StyleOptionChoice, Vrr, WallpaperPreview, WantedMode, WindowDescription,
+    WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -82,14 +83,7 @@ impl Readable {
             Reply::LogFilter { directives } => self.line(format_args!("{directives}")),
             Reply::Windows { windows } => self.windows(windows),
             Reply::Workspaces { workspaces } => self.workspaces(workspaces),
-            Reply::Outputs { outputs, profile } => {
-                if let Some(profile) = profile {
-                    self.line(format_args!("profile {profile}"));
-                }
-                for output in outputs {
-                    self.output(output);
-                }
-            }
+            Reply::Outputs { outputs, profile } => self.outputs(outputs, profile.as_deref()),
             Reply::DialogTheme { theme } => {
                 self.line(format_args!("{}", String::from(theme.clone())));
             }
@@ -109,6 +103,8 @@ impl Readable {
                 self.style_options(style_options);
                 self.problems(problems);
             }
+            Reply::StyleFiles { files } => self.style_files(files),
+            Reply::StyleFile { text, .. } => self.text.push_str(text),
             Reply::StyleOptions { style_options } => self.style_options(style_options),
             Reply::ConfigSchema { schema } => {
                 let schema = serde_json::to_string_pretty(schema).unwrap_or_default();
@@ -130,11 +126,7 @@ impl Readable {
                 self.popups(popups);
                 self.bindings(tables);
             }
-            Reply::Rules { rules, .. } => {
-                for (number, rule) in (1..).zip(rules) {
-                    self.line(format_args!("{number}\t{rule}"));
-                }
-            }
+            Reply::Rules { rules, .. } => self.rules(rules),
             Reply::Menus {
                 menus,
                 built_in,
@@ -151,6 +143,24 @@ impl Readable {
             ),
             Reply::Picked { choice } => self.answer(choice.as_deref()),
             Reply::Error { message } => self.line(format_args!("error: {message}")),
+        }
+    }
+
+    /// Appends the lines of an `outputs` reply: the profile applied, if there
+    /// is one, and each output.
+    fn outputs(&mut self, outputs: &[OutputDescription], profile: Option<&str>) {
+        if let Some(profile) = profile {
+            self.line(format_args!("profile {profile}"));
+        }
+        for output in outputs {
+            self.output(output);
+        }
+    }
+
+    /// Appends each of `rules`, numbered.
+    fn rules(&mut self, rules: &[serde_json::Value]) {
+        for (number, rule) in (1..).zip(rules) {
+            self.line(format_args!("{number}\t{rule}"));
         }
     }
 
@@ -336,6 +346,20 @@ parentheses when it gave one.";
                 "{}\t{workspace}\t{state}\t{program}\t{}",
                 window.id, window.title
             ));
+        }
+    }
+
+    /// Appends a line for each of `files`: `*` marks one in use, and after its
+    /// name is whose it is.
+    fn style_files(&mut self, files: &[StyleFileDescription]) {
+        for file in files {
+            let mark = if file.is_in_use { '*' } else { ' ' };
+            let whose = match (file.is_yours, file.is_installed) {
+                (true, true) => "yours, in place of an installed one",
+                (true, false) => "yours",
+                (false, _) => "installed",
+            };
+            self.line(format_args!("{mark} {}\t{whose}", file.name));
         }
     }
 

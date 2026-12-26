@@ -37,6 +37,7 @@ mod setting_change;
 mod settings;
 mod source;
 mod style;
+mod style_files;
 mod unique_map;
 mod watch;
 
@@ -86,6 +87,7 @@ pub(crate) use self::settings::{
 pub use self::settings::{NotificationDaemonChoice, ProgramChoice, ProgramRole};
 pub(crate) use self::source::ConfigSource;
 pub(crate) use self::style::StyleFile;
+pub(crate) use self::style_files::StyleFiles;
 
 /// One configuration file and vaht's built-in version of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

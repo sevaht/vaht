@@ -78,6 +78,8 @@ impl Commander for IpcCommander {
             | Reply::LogFilter { .. }
             | Reply::Picked { .. }
             | Reply::ConfigFiles { .. }
+            | Reply::StyleFiles { .. }
+            | Reply::StyleFile { .. }
             | Reply::StyleOptions { .. }
             | Reply::ConfigSchema { .. }
             | Reply::ConfigRead { .. }

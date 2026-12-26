@@ -130,6 +130,26 @@ pub enum Request {
     /// Which configuration files can be read, and whether each has changes
     /// not written yet, with the styles available.
     ConfigFiles {},
+    /// Asks for the styles and the choices of their options there are files of;
+    /// answered with [`Reply::StyleFiles`].
+    StyleFiles {},
+    /// Asks what a style's file says, or an option's choice's; answered with
+    /// [`Reply::StyleFile`].
+    StyleFileRead {
+        /// Which.
+        name: crate::StyleFileName,
+    },
+    /// Writes, changes or removes a style's file, or an option's choice's, at
+    /// once; answered with [`Reply::Done`].
+    ///
+    /// One vaht cannot draw with is refused, and nothing is written then; so is
+    /// removing one in use that leaves none of its name.
+    StyleFileEdit {
+        /// Which.
+        name: crate::StyleFileName,
+        /// The change.
+        edit: crate::StyleFileEdit,
+    },
     /// The options `style` declares, each with the choice in effect when
     /// `style_options` are chosen.
     ///
@@ -659,6 +679,18 @@ pub enum Reply {
     LogFilter {
         /// The filter now in effect, in `RUST_LOG` form.
         directives: String,
+    },
+    /// The files looks are made of, for [`Request::StyleFiles`].
+    StyleFiles {
+        /// Each: the styles, the default first, then each option's choices.
+        files: Vec<crate::StyleFileDescription>,
+    },
+    /// What a file says, for [`Request::StyleFileRead`].
+    StyleFile {
+        /// Which.
+        name: crate::StyleFileName,
+        /// Its text, in TOML.
+        text: String,
     },
     /// The options of a style, for [`Request::StyleOptions`].
     StyleOptions {

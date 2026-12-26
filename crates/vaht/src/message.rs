@@ -88,16 +88,7 @@ pub fn output_modes(connector: &str, format: OutputFormat) -> ExitCode {
                 Readable::modes(output)
             })
         });
-    match modes {
-        Ok(text) => {
-            terminal::print(&text);
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            terminal::report_error(&error);
-            ExitCode::FAILURE
-        }
-    }
+    terminal::exit_code(modes.map(|text| terminal::print(&text)))
 }
 
 /// A dmenu-style chooser: shows the lines of standard input as a menu, printing
