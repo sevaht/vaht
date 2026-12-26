@@ -1,0 +1,6 @@
+# The desktop's settings where the desktop is vaht (XDG_CURRENT_DESKTOP) and
+# the person has chosen nothing: dark colors. Install as
+# /usr/share/glib-2.0/schemas/50_vaht.gschema.override, then run
+# glib-compile-schemas on that directory.
+[org.gnome.desktop.interface:vaht]
+color-scheme='prefer-dark'

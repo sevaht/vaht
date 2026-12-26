@@ -59,6 +59,7 @@ impl Compositor {
         match (self.activation, self.exports_activation_environment()) {
             (Activation::Left, true) => {
                 self.activation = Activation::Exported;
+                self.tell_gtk_3_the_colors();
                 self.update_activation_environment(false);
             }
             (Activation::Exported | Activation::SessionStarted, false) => {

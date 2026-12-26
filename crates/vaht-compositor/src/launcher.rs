@@ -49,6 +49,10 @@ use crate::{Compositor, WindowId};
 /// `vaht-rules`, `vaht-menus` and `vaht-dialog`, installed beside vaht.
 const GUI_PROGRAM: &str = "vaht-gui";
 
+/// The desktop's name, as `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`
+/// and the session file's `DesktopNames` give it.
+pub(crate) const DESKTOP_NAME: &str = "vaht";
+
 /// The Global settings window's program, which is also its window's app id.
 pub(crate) const SETTINGS_PROGRAM: &str = "vaht-settings";
 
@@ -141,10 +145,6 @@ impl Launcher {
     /// The shell that runs command lines.
     const SHELL: &str = "/bin/sh";
 
-    /// The desktop's name, as `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`
-    /// and the session file's `DesktopNames` give it.
-    const DESKTOP_NAME: &str = "vaht";
-
     /// Creates a launcher whose programs connect to `socket_name`, and whose
     /// dialogs are shown by `executable`.
     ///
@@ -170,11 +170,11 @@ impl Launcher {
                 // vaht-portals.conf, and Wayland rather than X11.
                 (
                     OsString::from("XDG_CURRENT_DESKTOP"),
-                    OsString::from(Self::DESKTOP_NAME),
+                    OsString::from(DESKTOP_NAME),
                 ),
                 (
                     OsString::from("XDG_SESSION_DESKTOP"),
-                    OsString::from(Self::DESKTOP_NAME),
+                    OsString::from(DESKTOP_NAME),
                 ),
                 (
                     OsString::from("XDG_SESSION_TYPE"),

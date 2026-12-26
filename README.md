@@ -106,6 +106,10 @@ programs are not affected. X programs are told the desktop's settings
 look alike on X and on Wayland; `Xft.*` lines in `~/.Xresources` override
 them for X programs alone, and the file is loaded again when edited.
 
+Programs are told you prefer dark colors until you choose otherwise in the
+Global settings window (or set gsettings' `color-scheme` with any program).
+Most change at once; GTK 3 programs that are open change when next started.
+
 ## Installing
 
 `packaging/install.sh` builds vaht and installs it with the files it needs

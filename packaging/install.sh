@@ -35,6 +35,7 @@
 #   PREFIX/share/applications/vaht-title.desktop       the title dialog's icon (hidden)
 #   PREFIX/share/wayland-sessions/vaht.desktop        display managers list it
 #   PREFIX/share/xdg-desktop-portal/vaht-portals.conf  portals for XDG_CURRENT_DESKTOP=vaht
+#   PREFIX/share/glib-2.0/schemas/50_vaht.gschema.override   dark colors by default in vaht
 #   PREFIX/lib/systemd/user/vaht-session.target        the session, for the service manager
 #   /etc/xdg/xdg-desktop-portal-wlr/vaht               screen share picks with vaht's menu
 #   PREFIX/share/vaht/styles/default.toml                 the default style, to read and copy
@@ -53,7 +54,9 @@
 #   ~/.config/xdg-desktop-portal/vaht-portals.conf
 #   ~/.config/systemd/user/vaht-session.target
 #   ~/.config/xdg-desktop-portal-wlr/vaht
-# (no login-screen entry: display managers read only system directories;
+# (no dark default: GSettings takes a desktop's defaults only from the
+# system's schemas, so choose Dark in the Global settings window; and
+# no login-screen entry: display managers read only system directories;
 # run vaht from a virtual terminal instead).
 #
 # vaht's configuration is not installed: without ~/.config/vaht, vaht uses
@@ -68,7 +71,7 @@ build=yes
 action=install
 
 usage() {
-    sed -n '2,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
 }
 
 while [[ ${#} -gt 0 ]]; do
@@ -96,6 +99,7 @@ if [[ ${mode} == user ]]; then
     license_dir=
     completions_dir=
     man_dir=
+    schema_dir=
 else
     bin_dir=${destdir}${prefix}/bin
     portal_dir=${destdir}${prefix}/share/xdg-desktop-portal
@@ -110,6 +114,7 @@ else
     license_dir=${destdir}${prefix}/share/licenses/vaht
     completions_dir=${destdir}${prefix}/share
     man_dir=${destdir}${prefix}/share/man/man1
+    schema_dir=${destdir}${prefix}/share/glib-2.0/schemas
 fi
 
 # Where cargo puts the programs it builds: CARGO_TARGET_DIR, as for cargo
@@ -121,6 +126,14 @@ generated=${built}/generated
 
 # The windows of vaht-gui: each is a link to it by the window's name.
 windows=(vaht-settings vaht-outputs vaht-bindings vaht-rules vaht-menus vaht-dialog)
+
+# Has GSettings read the schemas' defaults again. A package leaves it to the
+# package manager, which does it once the files are in place.
+compile_schemas() {
+    if [[ -n ${schema_dir} && -z ${destdir} ]]; then
+        glib-compile-schemas "${schema_dir}"
+    fi
+}
 
 # Every file this installs, as "source destination mode".
 files=(
@@ -134,6 +147,7 @@ files=(
 if [[ -n ${session_dir} ]]; then
     files+=(
         "data/vaht.desktop ${session_dir}/vaht.desktop 644"
+        "data/50_vaht.gschema.override ${schema_dir}/50_vaht.gschema.override 644"
         "data/styles/default.toml ${styles_dir}/default.toml 644"
         "data/options/palette/blue.toml ${palettes_dir}/blue.toml 644"
         "data/options/palette/bronze.toml ${palettes_dir}/bronze.toml 644"
@@ -185,6 +199,7 @@ if [[ ${action} == uninstall ]]; then
             [[ -e ${page} ]] && rm -v -- "${page}"
         done
     fi
+    compile_schemas
     for directory in "${doc_dir}" "${license_dir}" "${styles_dir}" "${palettes_dir}" "${palettes_dir%/*}"; do
         [[ -n ${directory} && -d ${directory} ]] && rmdir --ignore-fail-on-non-empty -- "${directory}"
     done
@@ -229,6 +244,8 @@ if [[ -n ${man_dir} ]]; then
         echo "installed ${man_dir}/${page##*/}"
     done
 fi
+
+compile_schemas
 
 if [[ ${mode} == user && ":${PATH}:" != *":${bin_dir}:"* ]]; then
     echo "note: ${bin_dir} is not in PATH; add it to run vaht by name" >&2

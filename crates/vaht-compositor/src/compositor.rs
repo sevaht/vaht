@@ -202,7 +202,7 @@ pub struct Compositor {
     /// What the desktop's settings say, which GTK programs follow.
     pub(crate) desktop: DesktopSettings,
     /// Follows the desktop's settings, unless they have no schema.
-    _desktop_watch: Option<DesktopSettingsWatch>,
+    desktop_watch: Option<DesktopSettingsWatch>,
     /// Xwayland, for X11 programs, unless the settings turn it off or it
     /// could not start.
     pub(crate) xwayland: Option<XwaylandServer>,
@@ -742,7 +742,7 @@ impl Compositor {
             typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
             icons: Self::icons_in_background(&mailbox, desktop.icon_theme.clone()),
             desktop,
-            _desktop_watch: desktop_watch,
+            desktop_watch,
             entry_watch: None,
             entry_refresh: None,
             scene_changes: 0,
@@ -813,6 +813,8 @@ impl Compositor {
         } else {
             Activation::Left
         };
+        // Before anything is started: GTK 3 reads it as a program starts.
+        self.tell_gtk_3_the_colors_at_start();
         if self.xwayland.is_some() {
             self.autostart = Autostart::WaitingForXwayland;
             // Wayland services find the session meanwhile.

@@ -45,6 +45,42 @@ pub(crate) struct DesktopSettings {
     /// The order of a pixel's parts, for subpixel smoothing
     /// (`font-rgba-order`).
     pub(crate) subpixel_order: Option<SubpixelOrder>,
+    /// Whether dark or light colors are preferred (`color-scheme`).
+    pub(crate) color_scheme: Option<ColorScheme>,
+}
+
+/// Whether dark or light colors are preferred, as `color-scheme` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString)]
+pub(crate) enum ColorScheme {
+    /// The person chose to have no preference.
+    #[strum(serialize = "default")]
+    Unstated,
+    /// Dark colors.
+    #[strum(serialize = "prefer-dark")]
+    Dark,
+    /// Light colors.
+    #[strum(serialize = "prefer-light")]
+    Light,
+}
+
+impl ColorScheme {
+    /// The preference where the person has chosen none.
+    ///
+    /// Programs are told it by the schema's default for vaht
+    /// (`data/50_vaht.gschema.override`).
+    const DEFAULT: Self = Self::Dark;
+
+    /// Returns the preference `color-scheme` says with `name`, where
+    /// `is_chosen` says whether the person set it.
+    ///
+    /// vaht, started from a terminal, may not have the variable that has
+    /// `GSettings` give its programs vaht's default: it knows that itself.
+    fn of(name: &str, is_chosen: bool) -> Option<Self> {
+        match name.parse().ok()? {
+            Self::Unstated if !is_chosen => Some(Self::DEFAULT),
+            stated @ (Self::Unstated | Self::Dark | Self::Light) => Some(stated),
+        }
+    }
 }
 
 /// How text is smoothed, as `font-antialiasing` names it.
@@ -111,6 +147,9 @@ impl DesktopSettings {
             antialiasing: text("font-antialiasing").and_then(|name| name.parse().ok()),
             hinting: text("font-hinting").and_then(|name| name.parse().ok()),
             subpixel_order: text("font-rgba-order").and_then(|name| name.parse().ok()),
+            color_scheme: text("color-scheme").and_then(|name| {
+                ColorScheme::of(&name, settings.user_value("color-scheme").is_some())
+            }),
         }
     }
 
@@ -206,6 +245,14 @@ impl DesktopSettingsWatch {
             (None, DesktopSettings::default())
         }
     }
+
+    /// Runs `work` on the watch's thread, after what it was given before.
+    ///
+    /// It is for carrying a setting to a file, which the compositor's thread
+    /// does not wait for.
+    pub(crate) fn run(&self, work: impl FnOnce() + Send + 'static) {
+        self.main_loop.context().invoke(work);
+    }
 }
 
 impl Drop for DesktopSettingsWatch {
@@ -256,6 +303,8 @@ fn follow(mailbox: &Mailbox, started: &mpsc::Sender<Started>) {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
     use crate::xwayland::SettingValue;
 
@@ -270,6 +319,7 @@ mod tests {
             antialiasing: Some(Antialiasing::Rgba),
             hinting: Some(Hinting::Slight),
             subpixel_order: Some(SubpixelOrder::Bgr),
+            color_scheme: Some(ColorScheme::Dark),
         }
     }
 
@@ -350,6 +400,33 @@ mod tests {
                 .overridden_by(resources.clone()),
             resources
         );
+    }
+
+    #[rstest]
+    #[case::nothing_chosen("default", false, Some(ColorScheme::Dark))]
+    #[case::no_preference_chosen("default", true, Some(ColorScheme::Unstated))]
+    #[case::light_chosen("prefer-light", true, Some(ColorScheme::Light))]
+    #[case::light_by_the_system("prefer-light", false, Some(ColorScheme::Light))]
+    #[case::dark("prefer-dark", false, Some(ColorScheme::Dark))]
+    #[case::unknown("prefer-sepia", true, None)]
+    fn colors_are_dark_unless_something_else_was_chosen(
+        #[case] name: &str,
+        #[case] is_chosen: bool,
+        #[case] expected: Option<ColorScheme>,
+    ) {
+        assert_eq!(ColorScheme::of(name, is_chosen), expected);
+    }
+
+    #[test]
+    fn programs_are_told_the_default_vaht_has_where_the_desktop_is_vaht() {
+        let defaults = include_str!("../../../data/50_vaht.gschema.override");
+        let section = format!("[{SCHEMA}:{}]", crate::launcher::DESKTOP_NAME);
+        let value = defaults
+            .lines()
+            .skip_while(|line| *line != section)
+            .find_map(|line| line.strip_prefix("color-scheme="))
+            .expect("the file gives vaht's default");
+        assert_eq!(value.trim_matches('\'').parse(), Ok(ColorScheme::DEFAULT));
     }
 
     #[test]

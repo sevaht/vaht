@@ -79,6 +79,9 @@ impl HeadlessVaht {
     /// home, as `GSettings`' key file backend keeps them.
     const DESKTOP_SETTINGS_FILE: &str = "glib-2.0/settings/keyfile";
 
+    /// The configuration home, in the state directory.
+    const CONFIGURATION_HOME: &str = "config";
+
     /// How long vaht has to stop when a test is done with it, before it is
     /// killed.
     const STOP_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
@@ -186,6 +189,39 @@ impl HeadlessVaht {
         Self::launch(executable, (files, &[]), &[], Xwayland::On, Some(settings))
     }
 
+    /// Starts `executable` headless with configuration `files`, `environment`
+    /// set for it and the desktop's settings `settings`, and waits until it
+    /// accepts clients.
+    ///
+    /// `settings` is as [`HeadlessVaht::start_with_desktop_settings`] takes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the files cannot be written, or vaht cannot start or does
+    /// not accept clients in time.
+    #[must_use]
+    pub fn start_with_desktop_settings_and_environment(
+        executable: &Path,
+        files: &[(&str, &[u8])],
+        settings: &str,
+        environment: &[(&str, &str)],
+    ) -> Self {
+        Self::launch(
+            executable,
+            (files, &[]),
+            environment,
+            Xwayland::Off,
+            Some(settings),
+        )
+    }
+
+    /// Returns the configuration home, where vaht keeps other programs'
+    /// settings files.
+    #[must_use]
+    pub fn configuration_home(&self) -> PathBuf {
+        self.state.path().join(Self::CONFIGURATION_HOME)
+    }
+
     /// Changes the desktop's settings to `settings`, a key file as
     /// [`HeadlessVaht::start_with_desktop_settings`] takes.
     ///
@@ -193,7 +229,7 @@ impl HeadlessVaht {
     ///
     /// Panics if the file cannot be written.
     pub fn change_desktop_settings(&self, settings: &str) {
-        Self::write_desktop_settings_in(&self.state.path().join("config"), settings);
+        Self::write_desktop_settings_in(&self.configuration_home(), settings);
     }
 
     /// Writes `settings` as the desktop's settings under the configuration
@@ -328,7 +364,7 @@ impl HeadlessVaht {
         let state = tempfile::tempdir().expect("a temporary state directory");
         // The desktop's settings (GSettings) are a key file there, which
         // tests rewrite; without the system's schemas they are all unknown.
-        let home_config = state.path().join("config");
+        let home_config = state.path().join(Self::CONFIGURATION_HOME);
         if let Some(settings) = desktop_settings {
             Self::write_desktop_settings_in(&home_config, settings);
         }

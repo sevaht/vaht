@@ -41,6 +41,7 @@ mod frame_pacing;
 mod gamma;
 mod gestures;
 mod grab;
+mod gtk_3_settings;
 mod hang_watch;
 mod icon_reader;
 mod idle;

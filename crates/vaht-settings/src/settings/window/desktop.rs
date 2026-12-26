@@ -323,7 +323,7 @@ impl DesktopRows {
 
     /// Applies the recommended settings that are checked and not in use.
     fn apply_checked(&self) {
-        let (Some(gtk_settings), Some(files)) = (&self.gtk_settings, &self.files) else {
+        let Some(gtk_settings) = &self.gtk_settings else {
             return;
         };
         let mut result = self
@@ -332,7 +332,7 @@ impl DesktopRows {
             .filter(|setting| setting.check.is_active())
             .try_for_each(|setting| gtk_settings.set(setting.setting.key, setting.setting.value));
         if result.is_ok() && self.scheme_check.is_active() {
-            result = gtk_settings.set_color_scheme(self.scheme_to_apply(), files);
+            result = gtk_settings.set_color_scheme(self.scheme_to_apply());
         }
         self.show_failure(result);
     }

@@ -2279,9 +2279,17 @@ ask the running vaht and the dialogs use too.
   (vaht's package depends on them) and a dark or light preference, each
   checked to apply and shown with its value now. The preference offered is
   the one set, or *Prefer dark* when none is, and any can be chosen. It is
-  set in gsettings' `color-scheme`, which the GTK portal tells programs,
-  and as `gtk-application-prefer-dark-theme` in GTK 3's `settings.ini`, as
-  GTK 3 reads no other. The lines follow gsettings as nwg-look changes it.
+  set in gsettings' `color-scheme` (see *Dark or light*, below). The lines
+  follow gsettings as nwg-look changes it.
+- **Dark or light**: every program is told one preference, gsettings'
+  `color-scheme`, dark until another is chosen. The package makes dark the
+  default for the desktop vaht alone (`50_vaht.gschema.override`). The GTK
+  portal tells it to GTK 4, browsers, Electron and Qt 6 as it changes. GTK 3
+  asks no portal: the vaht that runs the session (as
+  `[session] update_activation_environment` says) keeps the line
+  `gtk-application-prefer-dark-theme` of `~/.config/gtk-3.0/settings.ini` to
+  it, from before the first program starts, and leaves the file's other lines
+  alone. GTK 3 reads it as a program starts.
 - **nwg-look's exports**, in the desktop setup while nwg-look is installed:
   the files nwg-look writes besides gsettings that vaht's desktop needs
   (GTK 3's `settings.ini` and the default cursor's `index.theme`) and those

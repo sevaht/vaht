@@ -2,10 +2,6 @@
 //! settings, which every GTK program and the desktop portal read from
 //! gsettings (`org.gnome.desktop.interface`), and the files nwg-look, which
 //! edits them, writes besides.
-//!
-//! GTK 3 never reads the portal's dark or light preference: it goes dark by
-//! `gtk-application-prefer-dark-theme` in its `settings.ini`, which is set
-//! with the preference here so that it does not wait on nwg-look.
 
 use std::path::{Path, PathBuf};
 
@@ -18,12 +14,6 @@ const INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
 
 /// The key of the dark or light preference.
 const COLOR_SCHEME_KEY: &str = "color-scheme";
-
-/// The key in GTK 3's `settings.ini` that has it prefer dark colors.
-const GTK_3_DARK_KEY: &str = "gtk-application-prefer-dark-theme";
-
-/// The section of `settings.ini` GTK reads.
-const GTK_3_SECTION: &str = "[Settings]";
 
 /// A GTK setting vaht recommends: the Adwaita it is made with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,40 +108,6 @@ pub(crate) fn scheme_words(set: Option<ColorScheme>, offered: ColorScheme) -> St
     )
 }
 
-/// Returns GTK 3's `settings.ini`, `ini`, with the dark preference that
-/// `scheme` makes, every other line as it was.
-pub(crate) fn with_dark_preference(ini: &str, scheme: ColorScheme) -> String {
-    let wanted = format!("{GTK_3_DARK_KEY}={}", u8::from(scheme == ColorScheme::Dark));
-    let mut lines: Vec<String> = ini.lines().map(str::to_owned).collect();
-    let section = lines.iter().position(|line| line.trim() == GTK_3_SECTION);
-    let Some(section) = section else {
-        if lines.last().is_some_and(|line| !line.trim().is_empty()) {
-            lines.push(String::new());
-        }
-        lines.extend([GTK_3_SECTION.to_owned(), wanted]);
-        return lines.join("\n") + "\n";
-    };
-    let end = lines[section + 1..]
-        .iter()
-        .position(|line| line.trim_start().starts_with('['))
-        .map_or(lines.len(), |at| section + 1 + at);
-    let existing = lines[section + 1..end].iter().position(|line| {
-        line.split_once('=')
-            .is_some_and(|(key, _)| key.trim() == GTK_3_DARK_KEY)
-    });
-    if let Some(at) = existing {
-        lines[section + 1 + at] = wanted;
-    } else {
-        // After the section's last setting, before any blank lines.
-        let last = lines[section..end]
-            .iter()
-            .rposition(|line| !line.trim().is_empty())
-            .map_or(section, |at| section + at);
-        lines.insert(last + 1, wanted);
-    }
-    lines.join("\n") + "\n"
-}
-
 /// A file nwg-look can write besides gsettings, and whether vaht's desktop
 /// wants it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,8 +196,6 @@ pub(crate) fn has_nwg_look() -> bool {
 /// The files of the desktop setup, in a configuration directory.
 #[derive(Debug, Clone)]
 pub(crate) struct DesktopFiles {
-    /// GTK 3's `settings.ini`.
-    gtk_3_settings: PathBuf,
     /// nwg-look's config.
     nwg_look_config: PathBuf,
 }
@@ -250,7 +204,6 @@ impl DesktopFiles {
     /// Returns the files in `config_home`.
     pub(crate) fn new(config_home: &Path) -> Self {
         Self {
-            gtk_3_settings: config_home.join("gtk-3.0/settings.ini"),
             nwg_look_config: config_home.join("nwg-look/config"),
         }
     }
@@ -266,28 +219,6 @@ impl DesktopFiles {
     /// Returns nwg-look's config file.
     pub(crate) fn nwg_look_config(&self) -> &Path {
         &self.nwg_look_config
-    }
-
-    /// Has GTK 3 prefer the colors `scheme` says.
-    ///
-    /// # Errors
-    ///
-    /// Returns why `settings.ini` cannot be read or written.
-    pub(crate) fn write_dark_preference(&self, scheme: ColorScheme) -> anyhow::Result<()> {
-        let path = &self.gtk_3_settings;
-        let ini = match std::fs::read_to_string(path) {
-            Ok(ini) => ini,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(error) => {
-                return Err(error).with_context(|| format!("{} cannot be read", path.display()));
-            }
-        };
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .with_context(|| format!("{} cannot be made", parent.display()))?;
-        }
-        std::fs::write(path, with_dark_preference(&ini, scheme))
-            .with_context(|| format!("{} cannot be written", path.display()))
     }
 
     /// Returns whether nwg-look's config makes the choices [`EXPORTS`]
@@ -367,19 +298,14 @@ impl GtkSettings {
             .with_context(|| format!("{key} cannot be set to {value}"))
     }
 
-    /// Prefers the colors `scheme` says, everywhere: in gsettings, which the
-    /// portal passes on, and in GTK 3's `settings.ini`, written to `files`.
+    /// Prefers the colors `scheme` says, everywhere: the portal passes it on,
+    /// and vaht tells GTK 3, which does not ask the portal.
     ///
     /// # Errors
     ///
-    /// Returns why either refused it.
-    pub(crate) fn set_color_scheme(
-        &self,
-        scheme: ColorScheme,
-        files: &DesktopFiles,
-    ) -> anyhow::Result<()> {
-        self.set(COLOR_SCHEME_KEY, scheme.nick())?;
-        files.write_dark_preference(scheme)
+    /// Returns why gsettings refused it.
+    pub(crate) fn set_color_scheme(&self, scheme: ColorScheme) -> anyhow::Result<()> {
+        self.set(COLOR_SCHEME_KEY, scheme.nick())
     }
 
     /// Calls `changed` whenever any of GTK's settings changes, as nwg-look
@@ -394,33 +320,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-
-    #[test]
-    fn the_dark_preference_replaces_its_line_or_joins_the_settings() {
-        assert_eq!(
-            with_dark_preference("", ColorScheme::Dark),
-            "[Settings]\ngtk-application-prefer-dark-theme=1\n"
-        );
-        assert_eq!(
-            with_dark_preference(
-                "[Settings]\ngtk-theme-name=Adwaita\n\n[Other]\nx=1\n",
-                ColorScheme::Dark
-            ),
-            "[Settings]\ngtk-theme-name=Adwaita\ngtk-application-prefer-dark-theme=1\n\n\
-             [Other]\nx=1\n"
-        );
-        assert_eq!(
-            with_dark_preference(
-                "[Settings]\ngtk-application-prefer-dark-theme = 1\ngtk-theme-name=Adwaita\n",
-                ColorScheme::Light
-            ),
-            "[Settings]\ngtk-application-prefer-dark-theme=0\ngtk-theme-name=Adwaita\n"
-        );
-        assert_eq!(
-            with_dark_preference("# a comment\n", ColorScheme::Light),
-            "# a comment\n\n[Settings]\ngtk-application-prefer-dark-theme=0\n"
-        );
-    }
 
     #[test]
     fn nwg_looks_exports_are_recommended_without_touching_its_other_choices() {
@@ -454,12 +353,6 @@ mod tests {
             .recommend_nwg_look_exports()
             .expect("a new config can be written");
         assert!(files.nwg_look_exports_as_recommended());
-        files
-            .write_dark_preference(ColorScheme::Dark)
-            .expect("a new settings.ini can be written");
-        let ini = std::fs::read_to_string(home.path().join("gtk-3.0/settings.ini"))
-            .expect("it was written");
-        assert_eq!(ini, "[Settings]\ngtk-application-prefer-dark-theme=1\n");
         std::fs::write(home.path().join("nwg-look/config"), "not json")
             .expect("the test's file can be written");
         assert!(files.recommend_nwg_look_exports().is_err());
