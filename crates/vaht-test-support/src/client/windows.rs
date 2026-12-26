@@ -104,6 +104,27 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Opens a window whose application id is `app_id`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn open_window_of_program(&mut self, app_id: &str) {
+        let handle = self.queue.handle();
+        let surface = self.state.compositor.create_surface(&handle);
+        let window =
+            self.state
+                .xdg_shell
+                .create_window(surface, WindowDecorations::RequestServer, &handle);
+        window.set_title("named");
+        window.set_app_id(app_id);
+        window.commit();
+        let drawn = self.state.first_draws + 1;
+        self.state.windows.push(window);
+        self.dispatch_until(|state| state.first_draws >= drawn);
+        self.roundtrip();
+    }
+
     /// Has the program say which window its newest is (`tag`) and what it is
     /// for (`description`).
     ///

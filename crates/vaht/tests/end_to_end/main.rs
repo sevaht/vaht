@@ -14,6 +14,7 @@ mod bindings;
 mod blur;
 mod clipboard;
 mod color;
+mod color_preference;
 mod command_line;
 mod common;
 mod config;

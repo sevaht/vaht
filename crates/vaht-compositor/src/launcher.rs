@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use nix::fcntl::{FcntlArg, OFlag, fcntl};
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
-use nix::sys::signal::{SigSet, Signal};
+use nix::sys::signal::{SigSet, Signal, kill};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::Pid;
 
@@ -112,8 +112,21 @@ pub(crate) struct Launcher {
     /// The dialogs' program, kept running to show each dialog asked of it,
     /// once started.
     dialog_server: Option<DialogServer>,
+    /// The program that asks for passwords, while it runs.
+    password_prompt: Option<PasswordPrompt>,
     /// Counts running programs.
     ledger: ResourceLedger,
+}
+
+/// The program that asks for passwords, as it runs.
+#[derive(Debug)]
+struct PasswordPrompt {
+    /// Where it is installed.
+    program: PathBuf,
+    /// Its process.
+    pid: Pid,
+    /// Whether it was told to stop, to be started again once it has.
+    is_restarting: bool,
 }
 
 /// The program showing vaht's dialogs (`vaht-dialog serve`), and where it is
@@ -164,6 +177,7 @@ impl Launcher {
             loop_handle: loop_handle.clone(),
             removed: BTreeSet::new(),
             dialog_server: None,
+            password_prompt: None,
             environment: BTreeMap::from([
                 (OsString::from("WAYLAND_DISPLAY"), socket_name),
                 // Portals and toolkits choose by these: vaht's own
@@ -613,7 +627,58 @@ impl Launcher {
         self.removed.insert(OsString::from(name));
     }
 
-    /// Reaps every program that has exited.
+    /// Starts `program`, which asks for passwords for as long as the session
+    /// runs.
+    pub(crate) fn start_password_prompt(&mut self, program: PathBuf) {
+        let arguments = [program.as_os_str()];
+        match self.start(
+            &program,
+            &arguments,
+            "the password prompt",
+            Streams::default(),
+        ) {
+            Ok(pid) => {
+                self.password_prompt = Some(PasswordPrompt {
+                    program,
+                    pid,
+                    is_restarting: false,
+                });
+            }
+            Err(error) => Self::warn_not_started(&error, "the password prompt"),
+        }
+    }
+
+    /// Restarts the program that asks for passwords, if it runs: it is told
+    /// to stop, and started again once it is reaped.
+    pub(crate) fn restart_password_prompt(&mut self) {
+        let Some(prompt) = &mut self.password_prompt else {
+            return;
+        };
+        // Not yet reaped, so the number is still this program's.
+        match kill(prompt.pid, Signal::SIGTERM) {
+            Ok(()) => prompt.is_restarting = true,
+            Err(error) => tracing::warn!(
+                %error,
+                "the password prompt keeps its colors: it could not be stopped"
+            ),
+        }
+    }
+
+    /// Follows the password prompt having ended, if it has: one that is
+    /// restarting is started again.
+    fn follow_password_prompt(&mut self) {
+        let has_ended =
+            |prompt: &mut PasswordPrompt| !self.running.iter().any(|(pid, _)| *pid == prompt.pid);
+        if let Some(prompt) = self.password_prompt.take_if(has_ended)
+            && prompt.is_restarting
+        {
+            tracing::info!("the password prompt is restarted");
+            self.start_password_prompt(prompt.program);
+        }
+    }
+
+    /// Reaps every program that has exited, and starts the password prompt
+    /// again if it was to be.
     pub(crate) fn reap(&mut self) {
         let dialogs = &mut self.dialogs;
         self.running
@@ -639,6 +704,7 @@ impl Launcher {
                     false
                 }
             });
+        self.follow_password_prompt();
     }
 
     /// Starts `program` with `arguments` (its own name first), keeping it
@@ -806,5 +872,47 @@ mod tests {
             directory.path().join("vaht-gui"),
             "another window's link is not there"
         );
+    }
+
+    #[test]
+    fn a_restarted_password_prompt_starts_again_once_it_has_stopped() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
+        let program = directory.path().join("prompt");
+        std::fs::write(&program, "#!/bin/sh\nexec sleep 60\n").expect("a program");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("made executable");
+        let event_loop = calloop::EventLoop::<Compositor>::try_new()
+            .expect("the system has an epoll descriptor to spare");
+        let mut launcher = Launcher::new(
+            OsString::from("none"),
+            PathBuf::from("none"),
+            &event_loop.handle(),
+            &ResourceLedger::new(),
+        );
+        let runs = |launcher: &Launcher| launcher.password_prompt.as_ref().map(|prompt| prompt.pid);
+        launcher.restart_password_prompt();
+        assert_eq!(runs(&launcher), None, "one that does not run stays so");
+
+        launcher.start_password_prompt(program);
+        let first = runs(&launcher).expect("it was started");
+        launcher.restart_password_prompt();
+        wait_until_ended(first);
+        launcher.reap();
+        let second = runs(&launcher).expect("it was started again");
+        assert_ne!(first, second);
+
+        kill(second, Signal::SIGTERM).expect("it runs");
+        wait_until_ended(second);
+        launcher.reap();
+        assert_eq!(runs(&launcher), None, "one that ends on its own stays so");
+    }
+
+    /// Waits until the process `pid` has ended, leaving it to be reaped.
+    fn wait_until_ended(pid: Pid) {
+        use nix::sys::wait::{Id, waitid};
+        waitid(Id::Pid(pid), WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT)
+            .expect("the process is the test's");
     }
 }

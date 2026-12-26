@@ -117,6 +117,7 @@ impl Compositor {
     pub(crate) fn run_autostart(&mut self) {
         self.autostart = Autostart::Started;
         let update = self.activation_update(false);
+        self.start_password_prompt();
         let mut autostart = self.session_start_commands();
         autostart.extend(self.autostart_command());
         if let Some(command) = update {
@@ -128,9 +129,21 @@ impl Compositor {
         }
     }
 
+    /// Starts the program that asks for passwords, if it is installed and
+    /// vaht runs the session.
+    ///
+    /// It needs no service of the session, so it waits for none.
+    fn start_password_prompt(&mut self) {
+        if self.exports_activation_environment()
+            && let Some(program) = ProgramFinder::from_environment().password_prompt()
+        {
+            self.launcher.start_password_prompt(program);
+        }
+    }
+
     /// Returns the command lines of what vaht starts before the `autostart`
-    /// script: the helpers installed, and the notification daemon the settings
-    /// choose.
+    /// script: the media keys' helper, if it is installed, and the
+    /// notification daemon the settings choose.
     ///
     /// They belong to the session vaht runs, as the activation environment
     /// does: nothing starts in one it is nested in. They come first, so the
@@ -140,7 +153,7 @@ impl Compositor {
             return Vec::new();
         }
         let finder = ProgramFinder::from_environment();
-        let mut commands = finder.session_helper_commands();
+        let mut commands: Vec<String> = finder.player_follower_command().into_iter().collect();
         let choice = &self.config.settings.programs.notifications;
         match finder.notification_daemon_command(choice) {
             Some(command) => commands.push(command),

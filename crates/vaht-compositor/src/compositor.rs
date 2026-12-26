@@ -100,6 +100,7 @@ use crate::render::RenderTicket;
 use crate::render_failures::RenderFailures;
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{Backdrop, Drawn, FrameTextures, Outline, Scene, SnapOverlay};
+use crate::session_dialogs::SessionDialogs;
 use crate::session_lock::SessionLock;
 use crate::signals::ProcessSignals;
 use crate::tablet;
@@ -122,6 +123,7 @@ mod x11;
 pub(crate) use x11::Modality;
 
 mod session_activation;
+mod session_dialogs_flow;
 
 mod input_emulation_flow;
 
@@ -309,6 +311,9 @@ pub struct Compositor {
     pub(crate) notifications: Notifications,
     /// Hears logind's requests to lock the session, once started.
     pub(crate) lock_requests: Option<LockRequests>,
+    /// Keeps the session's own dialogs in the desktop's colors, once GTK 3
+    /// was told them.
+    session_dialogs: Option<SessionDialogs>,
     /// What the screens of a locked session are doing.
     pub(crate) locked_screens: LockedScreens,
     /// The run of frames that failed to draw, if one is going.
@@ -732,6 +737,7 @@ impl Compositor {
             brightness: Brightness::find(Bus::System),
             notifications: Notifications::new(Bus::Session),
             lock_requests: None,
+            session_dialogs: None,
             render_failures: RenderFailures::default(),
             locked_screens: LockedScreens::default(),
             render_retry: None,

@@ -383,6 +383,7 @@ impl Compositor {
         }
         if let Some(window) = self.toplevels.remove_x11(surface) {
             self.window_manager.remove_window(window);
+            self.restart_stale_dialogs();
             self.settle();
             self.schedule_render();
         }

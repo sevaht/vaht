@@ -108,7 +108,8 @@ them for X programs alone, and the file is loaded again when edited.
 
 Programs are told you prefer dark colors until you choose otherwise in the
 Global settings window (or set gsettings' `color-scheme` with any program).
-Most change at once; GTK 3 programs that are open change when next started.
+Most change at once; GTK 3 programs that are open change when next started,
+except the file chooser and the password prompt, which vaht starts again.
 
 ## Installing
 

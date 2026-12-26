@@ -81,6 +81,27 @@ impl ColorScheme {
             stated @ (Self::Unstated | Self::Dark | Self::Light) => Some(stated),
         }
     }
+
+    /// Returns the preference the desktop portal says with `number`, its
+    /// `color-scheme` in `org.freedesktop.appearance`.
+    ///
+    /// The portal has any other number mean no preference.
+    pub(crate) const fn from_portal(number: u32) -> Self {
+        match number {
+            1 => Self::Dark,
+            2 => Self::Light,
+            _ => Self::Unstated,
+        }
+    }
+
+    /// Returns whether GTK 3 is dark with this preference: without one, its
+    /// colors are light.
+    pub(crate) const fn is_dark(self) -> bool {
+        match self {
+            Self::Dark => true,
+            Self::Light | Self::Unstated => false,
+        }
+    }
 }
 
 /// How text is smoothed, as `font-antialiasing` names it.

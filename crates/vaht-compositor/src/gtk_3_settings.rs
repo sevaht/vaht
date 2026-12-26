@@ -49,7 +49,7 @@ impl Gtk3Settings {
         let before = match std::fs::read_to_string(&self.path) {
             Ok(text) => text,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                if scheme != ColorScheme::Dark {
+                if !scheme.is_dark() {
                     return Ok(());
                 }
                 String::new()
@@ -80,11 +80,7 @@ impl Gtk3Settings {
     /// Returns the file's text, `ini`, with the line `scheme` makes, and
     /// every other line as it was.
     fn with_preference(ini: &str, scheme: ColorScheme) -> String {
-        let wanted = format!(
-            "{}={}",
-            Self::DARK_KEY,
-            u8::from(scheme == ColorScheme::Dark)
-        );
+        let wanted = format!("{}={}", Self::DARK_KEY, u8::from(scheme.is_dark()));
         let mut lines: Vec<&str> = ini.lines().collect();
         let Some(section) = lines.iter().position(|line| line.trim() == Self::SECTION) else {
             if lines.last().is_some_and(|line| !line.trim().is_empty()) {

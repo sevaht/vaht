@@ -9,7 +9,7 @@ use std::path::Path;
 
 use vaht_test_support::{HeadlessVaht, TestClient, TestLayer};
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, FakeSessionTools};
 
 /// Starts a headless vaht for one test.
 fn start_vaht() -> HeadlessVaht {
@@ -197,55 +197,6 @@ fn programs_are_told_to_prefer_wayland() {
     assert_eq!(toolkits, "wayland;xcb|wayland,x11\n");
 }
 
-/// Fake `dbus-update-activation-environment` and `systemctl` programs that
-/// record what they are told.
-///
-/// A test then never touches the user's own service manager.
-struct FakeSessionTools {
-    /// Holds the programs.
-    directory: tempfile::TempDir,
-    /// What they were told, a line each.
-    calls: std::path::PathBuf,
-}
-
-impl FakeSessionTools {
-    /// Makes the programs; `delay` is how long the first one sleeps.
-    fn new(delay: &str) -> Self {
-        let directory =
-            tempfile::tempdir().expect("the system's temporary directory takes new directories");
-        let calls = directory.path().join("calls");
-        let tool = directory.path().join("dbus-update-activation-environment");
-        std::fs::write(
-            &tool,
-            format!(
-                "#!/bin/sh\nsleep {delay}\necho \"$*\" >> {}\n",
-                calls.display()
-            ),
-        )
-        .expect("a test's temporary directory takes files");
-        let service_manager = directory.path().join("systemctl");
-        std::fs::write(
-            &service_manager,
-            format!("#!/bin/sh\necho \"systemctl $*\" >> {}\n", calls.display()),
-        )
-        .expect("a test's temporary directory takes files");
-        for program in [&tool, &service_manager] {
-            std::fs::set_permissions(program, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-                .expect("the test owns the file it changes");
-        }
-        Self { directory, calls }
-    }
-
-    /// Returns the `PATH` vaht is started with: the programs first.
-    fn path(&self) -> String {
-        format!(
-            "{}:{}",
-            self.directory.path().display(),
-            std::env::var("PATH").unwrap_or_default()
-        )
-    }
-}
-
 #[test]
 fn the_activation_environment_learns_of_the_session_and_forgets_it_on_exit() {
     // Slow, so autostart racing it would find nothing.
@@ -344,64 +295,4 @@ fn a_headless_vaht_leaves_the_activation_environment_alone() {
     // Autostart runs after the export would have been logged.
     let _ = vaht_test_support::wait_for_file(&marker, |_| true);
     assert_eq!(vaht.logged_count("activation environment updated"), 0);
-}
-
-/// Starts a vaht that runs its session, with the desktop's `settings`; the
-/// tools stand in for the user's service manager.
-fn start_session(tools: &FakeSessionTools, settings: &str, autostart: &str) -> HeadlessVaht {
-    HeadlessVaht::start_with_desktop_settings_and_environment(
-        Path::new(EXECUTABLE),
-        &[
-            (
-                "settings.toml",
-                b"[session]\nupdate_activation_environment = \"always\"\n",
-            ),
-            ("autostart", autostart.as_bytes()),
-        ],
-        settings,
-        &[("PATH", &tools.path())],
-    )
-}
-
-/// GTK 3's settings file, in the configuration home.
-const GTK_3_SETTINGS: &str = "gtk-3.0/settings.ini";
-
-#[test]
-fn gtk_3_programs_start_dark_until_light_is_chosen() {
-    let tools = FakeSessionTools::new("0");
-    let seen = tools.directory.path().join("seen");
-    let vaht = start_session(
-        &tools,
-        "[org/gnome/desktop/interface]\nicon-theme='Adwaita'\n",
-        &format!(
-            "#!/bin/sh\ncat \"$XDG_CONFIG_HOME/{GTK_3_SETTINGS}\" > {seen}.part; \
-             mv {seen}.part {seen}\n",
-            seen = seen.display()
-        ),
-    );
-    assert_eq!(
-        vaht_test_support::wait_for_file(&seen, |_| true),
-        "[Settings]\ngtk-application-prefer-dark-theme=1\n",
-        "the session's first programs find it"
-    );
-    vaht.change_desktop_settings("[org/gnome/desktop/interface]\ncolor-scheme='prefer-light'\n");
-    let settings = vaht.configuration_home().join(GTK_3_SETTINGS);
-    vaht_test_support::wait_for_file(&settings, |text| {
-        text == "[Settings]\ngtk-application-prefer-dark-theme=0\n"
-    });
-}
-
-#[test]
-fn a_vaht_beside_another_session_leaves_gtk_3s_settings_alone() {
-    let vaht = HeadlessVaht::start_with_desktop_settings_and_environment(
-        Path::new(EXECUTABLE),
-        &[],
-        "[org/gnome/desktop/interface]\ncolor-scheme='prefer-dark'\n",
-        &[],
-    );
-    vaht.change_desktop_settings("[org/gnome/desktop/interface]\ncolor-scheme='prefer-light'\n");
-    vaht.wait_for_logged("the desktop's settings are followed", 1);
-    vaht.change_desktop_settings("[org/gnome/desktop/interface]\ncolor-scheme='prefer-dark'\n");
-    vaht.wait_for_logged("the desktop's settings are followed", 2);
-    assert!(!vaht.configuration_home().join(GTK_3_SETTINGS).exists());
 }

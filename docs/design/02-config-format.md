@@ -2289,7 +2289,11 @@ ask the running vaht and the dialogs use too.
   `[session] update_activation_environment` says) keeps the line
   `gtk-application-prefer-dark-theme` of `~/.config/gtk-3.0/settings.ini` to
   it, from before the first program starts, and leaves the file's other lines
-  alone. GTK 3 reads it as a program starts.
+  alone. GTK 3 reads it as a program starts, so vaht starts the session's own
+  GTK 3 dialogs again after a change: the password prompt, which it started,
+  and the file chooser (`xdg-desktop-portal-gtk`), if they run. One with a
+  window open waits until it closes. The file chooser also waits for the
+  portal to announce the change, as its program is what tells the portal.
 - **nwg-look's exports**, in the desktop setup while nwg-look is installed:
   the files nwg-look writes besides gsettings that vaht's desktop needs
   (GTK 3's `settings.ini` and the default cursor's `index.theme`) and those

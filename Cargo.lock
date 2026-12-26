@@ -3202,6 +3202,7 @@ dependencies = [
  "vaht-settings-model",
  "vaht-test-support",
  "vaht-ui",
+ "zbus",
 ]
 
 [[package]]

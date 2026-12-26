@@ -131,6 +131,7 @@ impl Compositor {
             let succession = self.succession_of(window, surface);
             self.toplevels.expect_successor(succession);
             self.window_manager.remove_window(window);
+            self.restart_stale_dialogs();
         }
     }
 

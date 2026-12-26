@@ -81,6 +81,7 @@ pub mod resources;
 mod scene;
 mod screenshot;
 mod screenshot_flow;
+mod session_dialogs;
 mod session_environment;
 mod session_lock;
 mod shared_memory;

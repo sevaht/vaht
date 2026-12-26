@@ -40,3 +40,52 @@ pub(crate) fn run(vaht: &HeadlessVaht, command: &[&str]) {
     let output = message(vaht, &[&["run"], command].concat());
     assert!(output.status.success(), "{command:?}: {output:?}");
 }
+
+/// Fake `dbus-update-activation-environment` and `systemctl` programs that
+/// record what they are told.
+///
+/// A test then never touches the user's own service manager.
+pub(crate) struct FakeSessionTools {
+    /// Holds the programs.
+    pub(crate) directory: tempfile::TempDir,
+    /// What they were told, a line each.
+    pub(crate) calls: std::path::PathBuf,
+}
+
+impl FakeSessionTools {
+    /// Makes the programs; `delay` is how long the first one sleeps.
+    pub(crate) fn new(delay: &str) -> Self {
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
+        let calls = directory.path().join("calls");
+        let tool = directory.path().join("dbus-update-activation-environment");
+        std::fs::write(
+            &tool,
+            format!(
+                "#!/bin/sh\nsleep {delay}\necho \"$*\" >> {}\n",
+                calls.display()
+            ),
+        )
+        .expect("a test's temporary directory takes files");
+        let service_manager = directory.path().join("systemctl");
+        std::fs::write(
+            &service_manager,
+            format!("#!/bin/sh\necho \"systemctl $*\" >> {}\n", calls.display()),
+        )
+        .expect("a test's temporary directory takes files");
+        for program in [&tool, &service_manager] {
+            std::fs::set_permissions(program, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .expect("the test owns the file it changes");
+        }
+        Self { directory, calls }
+    }
+
+    /// Returns the `PATH` vaht is started with: the programs first.
+    pub(crate) fn path(&self) -> String {
+        format!(
+            "{}:{}",
+            self.directory.path().display(),
+            std::env::var("PATH").unwrap_or_default()
+        )
+    }
+}

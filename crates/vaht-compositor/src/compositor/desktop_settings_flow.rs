@@ -35,18 +35,28 @@ impl Compositor {
     }
 
     /// Tells GTK 3 the dark or light preference, on the thread following the
-    /// desktop's settings.
+    /// desktop's settings; [`Self::gtk_3_was_told`] follows.
     pub(crate) fn tell_gtk_3_the_colors(&self) {
         if let (Some(told), Some(watch)) = (self.gtk_3_colors(), &self.desktop_watch) {
-            watch.run(move || told.tell());
+            let mailbox = self.mailbox.clone();
+            watch.run(move || {
+                if told.tell() {
+                    let scheme = told.scheme;
+                    mailbox.post("GTK 3's colors", move |compositor| {
+                        compositor.gtk_3_was_told(scheme);
+                    });
+                }
+            });
         }
     }
 
     /// Tells GTK 3 the dark or light preference before returning, so that
     /// the programs started next have it.
-    pub(crate) fn tell_gtk_3_the_colors_at_start(&self) {
-        if let Some(told) = self.gtk_3_colors() {
-            told.tell();
+    pub(crate) fn tell_gtk_3_the_colors_at_start(&mut self) {
+        if let Some(told) = self.gtk_3_colors()
+            && told.tell()
+        {
+            self.gtk_3_was_told(told.scheme);
         }
     }
 
@@ -93,13 +103,17 @@ struct Gtk3Colors {
 }
 
 impl Gtk3Colors {
-    /// Writes it, logging why if it cannot be.
-    fn tell(&self) {
-        if let Err(error) = self.settings.prefer(self.scheme) {
-            tracing::warn!(
-                error = &error as &dyn std::error::Error,
-                "GTK 3 programs do not follow the color preference"
-            );
+    /// Writes it, and returns whether it is written; why not is logged.
+    fn tell(&self) -> bool {
+        match self.settings.prefer(self.scheme) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "GTK 3 programs do not follow the color preference"
+                );
+                false
+            }
         }
     }
 }
