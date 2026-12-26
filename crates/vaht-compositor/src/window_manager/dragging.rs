@@ -87,7 +87,7 @@ impl WindowManager {
     /// Follows the pointer, at `pointer`, of a move of `window`.
     ///
     /// Over a snap zone or the layout picker's cells, the window would go
-    /// there.
+    /// there. The picker opens at the top edge above where it is drawn.
     pub(crate) fn follow_drag_pointer(&mut self, window: WindowId, pointer: Point<i32, Logical>) {
         let is_moving = self.windows.get(window).is_some_and(Window::is_moving);
         if !self.snapping.enabled || !is_moving {
@@ -113,7 +113,7 @@ impl WindowManager {
                 self.snapping.picker_columns,
                 distance,
             )
-            && (zone == Some(SnapTarget::Maximize)
+            && ((zone == Some(SnapTarget::Maximize) && layout.spans(pointer))
                 || (was_picking && layout.holds(pointer, usable)))
         {
             let hit = layout.hit(&self.snapping.layouts, pointer);

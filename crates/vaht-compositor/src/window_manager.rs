@@ -2067,6 +2067,39 @@ mod tests {
     }
 
     #[test]
+    fn the_top_edge_beside_the_picker_maximizes_without_showing_it() {
+        let mut desk = snapping_desk();
+        let window = desk.open();
+        assert!(
+            desk.manager
+                .begin_drag(window, WindowDrag::Move, (150.0, 110.0).into())
+        );
+        desk.manager.follow_drag_pointer(window, (960, 2).into());
+        let panel = desk
+            .manager
+            .layout_picker()
+            .expect("the middle of the top edge shows the picker")
+            .picker
+            .panel();
+        let right_of_it = panel.loc.x + panel.size.w;
+        for x in [panel.loc.x - 1, right_of_it] {
+            desk.manager.follow_drag_pointer(window, (x, 2).into());
+            assert!(desk.manager.layout_picker().is_none(), "no picker at {x}");
+            assert_eq!(
+                desk.manager.snap_preview().map(|(_, area)| area),
+                Some(output(0).usable),
+                "the top edge maximizes at {x}"
+            );
+        }
+        desk.manager
+            .follow_drag_pointer(window, (right_of_it - 1, 2).into());
+        assert!(
+            desk.manager.layout_picker().is_some(),
+            "it shows again above its panel"
+        );
+    }
+
+    #[test]
     fn a_window_placed_while_being_moved_stays_where_it_was_placed() {
         let mut desk = Desk::new();
         let window = desk.open();

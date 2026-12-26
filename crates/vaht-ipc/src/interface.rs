@@ -33,7 +33,7 @@ pub const TITLEBAR_ICON: InterfaceKey = &["windows", "frame", "icon"];
 pub const FOCUSED_ALPHA: InterfaceKey = &["windows", "focused_alpha"];
 /// How opaque an unfocused window is.
 pub const UNFOCUSED_ALPHA: InterfaceKey = &["windows", "unfocused_alpha"];
-/// Whether dragging to the top edge shows the picker of layouts.
+/// Whether dragging to the middle of the top edge shows the picker of layouts.
 pub const LAYOUT_PICKER: InterfaceKey = &["windows", "snapping", "layout_picker"];
 /// The edge the taskbar is on.
 pub const TASKBAR_EDGE: InterfaceKey = &["taskbar", "edge"];

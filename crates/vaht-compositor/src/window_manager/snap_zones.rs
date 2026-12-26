@@ -1,7 +1,7 @@
 //! Where a window dragged to the usable area's edge goes (fluxland's snap
 //! zones).
 //!
-//! It also covers the layout picker shown at the top edge.
+//! It also covers the layout picker shown at the middle of the top edge.
 //!
 //! [`SnapTarget::at`] finds the zone the pointer is in: within the zone
 //! distance of the left or right edge, the window takes that half; of the
@@ -129,11 +129,19 @@ impl LayoutPicker {
         &self.thumbs
     }
 
+    /// Returns whether `point` is between the panel's left and right edges,
+    /// however far above or below it.
+    ///
+    /// Only there does the top edge open the picker: elsewhere along it the
+    /// panel would show away from the pointer.
+    pub(crate) fn spans(&self, point: Point<i32, Logical>) -> bool {
+        (self.panel.loc.x..self.panel.loc.x + self.panel.size.w).contains(&point.x)
+    }
+
     /// Returns whether the picker keeps showing with the pointer at
     /// `point`: over it, or between it and `usable`'s top edge.
     pub(crate) fn holds(&self, point: Point<i32, Logical>, usable: Area) -> bool {
-        point.x >= self.panel.loc.x
-            && point.x < self.panel.loc.x + self.panel.size.w
+        self.spans(point)
             && point.y >= usable.loc.y
             && point.y < self.panel.loc.y + self.panel.size.h
     }
@@ -160,6 +168,8 @@ impl LayoutPicker {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
 
     /// A 1000 by 800 usable area.
@@ -211,5 +221,20 @@ mod tests {
             "above it, at the edge"
         );
         assert!(!picker.holds((500, 400).into(), usable()));
+    }
+
+    #[rstest]
+    #[case::left_of_it(234, false)]
+    #[case::its_left_edge(235, true)]
+    #[case::its_last_column(764, true)]
+    #[case::right_of_it(765, false)]
+    fn the_picker_spans_its_panels_width_at_any_height(#[case] x: i32, #[case] is_spanned: bool) {
+        let picker = LayoutPicker::new(8, usable(), 120, 4, 10).expect("there are layouts");
+        assert_eq!(picker.spans((x, 0).into()), is_spanned, "at the top edge");
+        assert_eq!(
+            picker.spans((x, -20).into()),
+            is_spanned,
+            "over a taskbar above the usable area"
+        );
     }
 }

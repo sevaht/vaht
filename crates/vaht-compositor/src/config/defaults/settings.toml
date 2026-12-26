@@ -54,8 +54,9 @@ opaque_resize = false
 enabled = true
 # How close, in pixels, the pointer must come to the edge.
 zone_distance = 10
-# Whether dragging to the top edge shows a picker of layouts: letting go on
-# a layout's cell puts the window there.
+# Whether dragging to the middle of the top edge, above where it is drawn,
+# shows a picker of layouts: letting go on a layout's cell puts the window
+# there.
 layout_picker = true
 # Each layout's thumbnail width (60 to 300), and how many to a row (0: as
 # many as fit).

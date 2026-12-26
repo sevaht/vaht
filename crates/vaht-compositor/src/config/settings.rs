@@ -339,7 +339,7 @@ pub(crate) struct SnapSettings {
     pub(crate) enabled: bool,
     /// How close, in pixels, the pointer must come to an edge.
     pub(crate) zone_distance: u16,
-    /// Whether dragging to the top edge shows the layout picker.
+    /// Whether dragging to the middle of the top edge shows the layout picker.
     pub(crate) layout_picker: bool,
     /// How wide each layout's thumbnail is, in pixels (60 to 300).
     pub(crate) picker_size: u16,

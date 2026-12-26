@@ -98,7 +98,7 @@ struct FramePart {
 )]
 #[serde(default, deny_unknown_fields)]
 struct SnappingPart {
-    /// Whether dragging to the top edge shows the layout picker.
+    /// Whether dragging to the middle of the top edge shows the layout picker.
     #[serde(skip_serializing_if = "Option::is_none")]
     layout_picker: Option<bool>,
 }
@@ -297,7 +297,7 @@ pub(crate) struct FrameShown {
     pub(crate) frame: FrameSettings,
     /// How opaque the window is.
     pub(crate) alpha: WindowAlpha,
-    /// Whether dragging to the top edge shows the layout picker.
+    /// Whether dragging to the middle of the top edge shows the layout picker.
     pub(crate) layout_picker: bool,
     /// Whether what is behind the window is blurred where its program
     /// asks.
