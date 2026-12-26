@@ -4,6 +4,7 @@
 //! One test crate, with a module per window, so GTK and the compositor's
 //! harness link once (R-TEST1). What the modules share is here (General T11).
 
+mod appearance;
 mod bindings;
 mod dialog;
 mod menus;
@@ -107,6 +108,8 @@ impl Desktop {
             .env("HOME", self.home.path())
             .env("XDG_CONFIG_HOME", self.home.path().join("config"))
             .env("XDG_DATA_HOME", self.home.path().join("data"))
+            // The desktop's settings are a file there, not the user's own.
+            .env("GSETTINGS_BACKEND", "keyfile")
             // No screen reader to tell, and no bus to find one on.
             .env("GTK_A11Y", "none")
             // Drawn in software, as the headless vaht draws: a GPU context

@@ -207,3 +207,24 @@ fn installing_the_mako_appearance_has_mako_read_it() {
     keyboard.type_chord(&[keys::SPACE]);
     wait_for_file(&said, |text| text == "reload\n");
 }
+
+#[test]
+fn dark_or_light_colors_are_chosen_for_every_program_at_once() {
+    let desktop = Desktop::start();
+    let settings = desktop.home.path().join("config/glib-2.0/settings/keyfile");
+    std::fs::create_dir_all(settings.parent().expect("the file is in a directory"))
+        .expect("a test's temporary directory takes directories");
+    let window = desktop.open("vaht-settings", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(SHOWN);
+    let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_F]);
+    keyboard.type_text("dark light");
+    window.wait_for_said(r#"the search for "dark light" is shown"#);
+    // Dark's button, as none is chosen; an arrow key chooses the next.
+    keyboard.type_chord(&[keys::TAB]);
+    keyboard.type_chord(&[keys::RIGHT]);
+    wait_for_file(&settings, |text| {
+        text.contains("color-scheme='prefer-light'")
+    });
+}

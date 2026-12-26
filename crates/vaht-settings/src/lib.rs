@@ -12,8 +12,8 @@
 
 mod appearance;
 pub mod bindings;
+mod color_preference;
 mod connection;
-mod desktop_setup;
 pub mod dialog;
 mod dunst;
 mod editing;

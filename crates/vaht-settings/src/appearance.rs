@@ -38,8 +38,11 @@ impl Appearance {
     /// The setting that names the theme, in GTK and on the display.
     const THEME_SETTING: &str = "gtk-theme-name";
 
+    /// The setting that says whether dark or light colors are preferred.
+    const COLORS_SETTING: &str = "gtk-interface-color-scheme";
+
     /// The settings of the preferences a theme is loaded with.
-    const PREFERENCES: [&str; 2] = ["gtk-interface-color-scheme", "gtk-interface-contrast"];
+    const PREFERENCES: [&str; 2] = [Self::COLORS_SETTING, "gtk-interface-contrast"];
 
     /// Where the sizes stand: above the GTK theme's, below the user's own
     /// `gtk.css`, which may size them otherwise.
@@ -85,6 +88,7 @@ label.heading { margin-top: 4px; margin-bottom: 4px; }
                 following.match_system();
             }
         });
+        appearance.say_changes();
         match Self::subscribe() {
             Ok((events, first)) => {
                 appearance.apply(&first);
@@ -98,6 +102,22 @@ label.heading { margin-top: 4px; margin-bottom: 4px; }
             }
         }
         appearance
+    }
+
+    /// Logs what the windows are drawn in, whenever it changes.
+    fn say_changes(&self) {
+        for setting in [Self::THEME_SETTING, Self::COLORS_SETTING] {
+            self.settings
+                .connect_notify_local(Some(setting), |settings, _| {
+                    let colors = settings.property_value(Self::COLORS_SETTING);
+                    let colors = glib::EnumValue::from_value(&colors);
+                    tracing::debug!(
+                        "drawn in the theme {}, colors preferred: {}",
+                        settings.gtk_theme_name().as_deref().unwrap_or_default(),
+                        colors.as_ref().map_or("none", |(_, colors)| colors.nick()),
+                    );
+                });
+        }
     }
 
     /// Draws the windows in `theme`.

@@ -1,6 +1,7 @@
 //! The Style tab.
 //!
-//! It has where a change goes, the workspace chosen, and side by side the
+//! It has the colors every program prefers, which no output has its own of,
+//! then where a change goes, the workspace chosen, and side by side the
 //! Default style and the selected output's. Each shows its style and the
 //! options that style offers, or which it shows without its own.
 
@@ -19,6 +20,8 @@ use super::OutputsWindow;
 use super::scoped::{
     AlsoSet, ColumnHead, Side, TargetNote, WorkspaceRow, changed_in, columns_grid,
 };
+use crate::color_preference::ColorPreferenceRow;
+use crate::gtk_themes;
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Outputs, StyleOptions};
 use crate::widgets::{self, Choice, ChoiceList, column, labeled_by, row};
@@ -84,9 +87,11 @@ impl StyleTab {
         let target = TargetNote::new(window, Part::Style);
         let workspace = WorkspaceRow::new(window);
         let grid = columns_grid();
-        let themes = crate::gtk_themes::installed();
+        let themes = gtk_themes::installed();
         let columns = Side::BOTH.map(|side| StyleColumn::new(window, side, &grid, themes.clone()));
         let also_set = AlsoSet::new(window);
+        root.append(ColorPreferenceRow::new().widget());
+        root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         root.append(target.widget());
         root.append(workspace.widget());
         root.append(&grid);
@@ -223,8 +228,7 @@ impl StyleColumn {
                 .map(|theme| {
                     let title = theme
                         .as_ref()
-                        .map_or(MATCH_DEFAULT, DialogTheme::title)
-                        .to_owned();
+                        .map_or_else(|| MATCH_DEFAULT.to_owned(), gtk_themes::title);
                     Choice::of(theme, title)
                 })
                 .collect();

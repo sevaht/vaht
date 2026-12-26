@@ -1,11 +1,9 @@
 //! The desktop's dark or light preference: what GTK 3 programs are told of
 //! it, and the file chooser's restart to follow it.
 
-use std::io::BufRead as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 
-use vaht_test_support::{HeadlessVaht, TestClient, wait_for_file};
+use vaht_test_support::{HeadlessVaht, SessionBus, TestClient, wait_for_file};
 
 use crate::common::{EXECUTABLE, FakeSessionTools};
 
@@ -86,17 +84,13 @@ fn a_vaht_beside_another_session_leaves_gtk_3s_settings_alone() {
     assert!(!vaht.configuration_home().join(GTK_3_SETTINGS).exists());
 }
 
-/// A session bus of a test's own, with a file chooser's program that the bus
-/// starts, and a desktop portal that is the test itself.
+/// A session bus with a file chooser's program that the bus starts, and a
+/// desktop portal that is the test itself.
 struct FakePortal {
-    /// The bus, stopped when this is dropped.
-    daemon: Child,
-    /// Holds the bus's files, and what the file chooser's program writes.
-    directory: tempfile::TempDir,
-    /// The bus's address.
-    address: String,
     /// The portal's connection, which owns its name.
     portal: zbus::Connection,
+    /// The bus.
+    bus: SessionBus,
 }
 
 impl FakePortal {
@@ -105,66 +99,22 @@ impl FakePortal {
 
     /// Starts the bus and the portal.
     fn start() -> Self {
-        use std::os::unix::fs::PermissionsExt as _;
-        let directory =
-            tempfile::tempdir().expect("the system's temporary directory takes new directories");
-        let root = directory.path();
-        let program = root.join("file-chooser");
-        std::fs::write(
-            &program,
-            format!(
-                "#!/bin/sh\necho started >> '{}'\nexec dbus-test-tool black-hole --name={}\n",
-                root.join(Self::STARTS).display(),
+        let bus = SessionBus::start(&[(
+            Self::FILE_CHOOSER,
+            &format!(
+                "echo started >> {}\nexec dbus-test-tool black-hole --name={}",
+                Self::STARTS,
                 Self::FILE_CHOOSER
             ),
-        )
-        .expect("a test's temporary directory takes files");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-            .expect("the test owns the file it changes");
-        std::fs::write(
-            root.join("file-chooser.service"),
-            format!(
-                "[D-BUS Service]\nName={}\nExec={}\n",
-                Self::FILE_CHOOSER,
-                program.display()
-            ),
-        )
-        .expect("a test's temporary directory takes files");
-        std::fs::write(
-            root.join("bus.conf"),
-            format!(
-                "<busconfig><type>session</type><listen>unix:dir={0}</listen>\
-                 <servicedir>{0}</servicedir><policy context=\"default\">\
-                 <allow send_destination=\"*\" eavesdrop=\"true\"/><allow eavesdrop=\"true\"/>\
-                 <allow own=\"*\"/></policy></busconfig>",
-                root.display()
-            ),
-        )
-        .expect("a test's temporary directory takes files");
-        let mut daemon = Command::new("dbus-daemon")
-            .args(["--nofork", "--print-address=1"])
-            .arg(format!("--config-file={}", root.join("bus.conf").display()))
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon is installed");
-        let mut address = String::new();
-        std::io::BufReader::new(daemon.stdout.take().expect("the child's output was piped"))
-            .read_line(&mut address)
-            .expect("dbus-daemon prints its address");
-        let address = address.trim().to_owned();
+        )]);
         let portal = zbus::block_on(async {
-            zbus::connection::Builder::address(address.as_str())
+            zbus::connection::Builder::address(bus.address())
                 .name("org.freedesktop.portal.Desktop")
                 .build()
                 .await
         })
         .expect("the test's bus takes the portal");
-        Self {
-            daemon,
-            directory,
-            address,
-            portal,
-        }
+        Self { portal, bus }
     }
 
     /// The file the file chooser's program adds a line to as it starts.
@@ -172,7 +122,7 @@ impl FakePortal {
 
     /// Returns the file that has a line for each start of the file chooser.
     fn starts(&self) -> PathBuf {
-        self.directory.path().join(Self::STARTS)
+        self.bus.directory().join(Self::STARTS)
     }
 
     /// Waits until the file chooser was started `count` times.
@@ -221,19 +171,11 @@ impl FakePortal {
             "#!/bin/sh\n",
             &[
                 ("PATH", &tools.path()),
-                ("DBUS_SESSION_BUS_ADDRESS", &self.address),
+                ("DBUS_SESSION_BUS_ADDRESS", self.bus.address()),
             ],
         );
         vaht.wait_for_logged("the desktop portal is heard", 1);
         vaht
-    }
-}
-
-impl Drop for FakePortal {
-    fn drop(&mut self) {
-        // It may have ended already: nothing is left to stop then.
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
     }
 }
 

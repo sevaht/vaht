@@ -38,6 +38,8 @@ vaht-ui.workspace = true
 rstest.workspace = true
 vaht-test-support.workspace = true
 tempfile.workspace = true
+# The desktop portal, as a test plays it on a bus of its own.
+zbus.workspace = true
 
 [lints]
 workspace = true

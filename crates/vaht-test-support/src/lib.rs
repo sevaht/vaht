@@ -31,6 +31,7 @@ mod picture;
 mod queue;
 mod sandbox;
 mod screenshot;
+mod session_bus;
 mod wait;
 mod window_capture;
 mod window_list;
@@ -57,6 +58,7 @@ pub use pager::{PagedWorkspace, Pager};
 pub use picture::{halves_png, solid_png, solid_xcursor};
 pub use sandbox::Sandbox;
 pub use screenshot::{Bounds, Screenshot};
+pub use session_bus::SessionBus;
 /// What color management names transfer functions and primaries by.
 pub use smithay_client_toolkit::reexports::protocols::wp::color_management::v1::client::{
     wp_color_manager_v1::Primaries, wp_color_manager_v1::TransferFunction,

@@ -5,18 +5,74 @@
 //! system's data directories, and takes one that has a `gtk-4.<minor>`
 //! directory holding a `gtk.css`. A theme made for GTK 2 or 3 alone (the
 //! `/usr/share/themes` most packages install) does nothing in GTK 4. GTK's
-//! own themes are built in, and answer to the names [`BUILT_IN`] lists.
+//! own themes are built in, and are those [`BUILT_IN`] lists.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The names GTK 4's built-in themes answer to.
-pub(crate) const BUILT_IN: [&str; 4] = [
-    "Adwaita",
-    "Adwaita-dark",
-    "HighContrast",
-    "HighContrastInverse",
+use vaht_ipc::DialogTheme;
+
+/// A theme built into GTK 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BuiltIn {
+    /// The name it answers to.
+    name: &'static str,
+    /// Whether it is dark or light.
+    shade: Shade,
+}
+
+/// Whether a theme is dark or light.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shade {
+    /// As the desktop prefers.
+    AsPreferred,
+    /// Dark, whatever the desktop prefers.
+    AlwaysDark,
+}
+
+impl Shade {
+    /// Returns what a list says of a theme that is so.
+    const fn words(self) -> &'static str {
+        match self {
+            Self::AsPreferred => "follows dark or light",
+            Self::AlwaysDark => "always dark",
+        }
+    }
+}
+
+/// GTK 4's built-in themes.
+const BUILT_IN: [BuiltIn; 4] = [
+    BuiltIn {
+        name: "Adwaita",
+        shade: Shade::AsPreferred,
+    },
+    BuiltIn {
+        name: "Adwaita-dark",
+        shade: Shade::AlwaysDark,
+    },
+    BuiltIn {
+        name: "HighContrast",
+        shade: Shade::AsPreferred,
+    },
+    BuiltIn {
+        name: "HighContrastInverse",
+        shade: Shade::AlwaysDark,
+    },
 ];
+
+/// Returns what a list calls `theme`: its title, and whether a built-in one
+/// is dark or light, which their names do not say.
+pub(crate) fn title(theme: &DialogTheme) -> String {
+    let title = theme.title();
+    let built_in = match theme {
+        DialogTheme::MatchSystem => None,
+        DialogTheme::Named(name) => BUILT_IN.iter().find(|built_in| *built_in.name == **name),
+    };
+    built_in.map_or_else(
+        || title.to_owned(),
+        |built_in| format!("{title} ({})", built_in.shade.words()),
+    )
+}
 
 /// Returns the name of every GTK theme GTK 4 can draw in, sorted.
 pub(crate) fn installed() -> Vec<String> {
@@ -45,7 +101,7 @@ fn names_in(directories: &[PathBuf]) -> Vec<String> {
         .filter_map(|theme| Some(theme.file_name()?.to_str()?.to_owned()));
     BUILT_IN
         .iter()
-        .map(|&name| name.to_owned())
+        .map(|built_in| built_in.name.to_owned())
         .chain(found)
         .collect::<BTreeSet<String>>()
         .into_iter()
@@ -80,6 +136,21 @@ mod tests {
                 .expect("a temporary directory takes directories");
             std::fs::write(path, "").expect("a temporary directory takes files");
         }
+    }
+
+    #[test]
+    fn the_list_says_which_built_in_themes_follow_dark_or_light() {
+        let named = |name: &str| title(&DialogTheme::Named(name.into()));
+        assert_eq!(title(&DialogTheme::MatchSystem), "Match system");
+        assert_eq!(
+            named("HighContrast"),
+            "HighContrast (follows dark or light)"
+        );
+        assert_eq!(
+            named("HighContrastInverse"),
+            "HighContrastInverse (always dark)"
+        );
+        assert_eq!(named("Orchis"), "Orchis");
     }
 
     #[test]

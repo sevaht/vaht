@@ -2260,13 +2260,10 @@ ask the running vaht and the dialogs use too.
   away. A menu a binding or taskbar button opens cannot be removed or
   renamed, and vaht says so. It is a client of `vaht menus`' requests; vaht
   checks every change.
-- **The desktop setup**, at the top of the Global settings window, holds
-  what vaht's desktop is made to work with but never sets on its own:
-  nothing changes until a button is pressed. Its parts follow.
 - **vaht's notification appearance** (soft dark, rounded, a larger title,
-  icons to 32 pixels) is installed and removed by a button in the desktop
-  setup, one for each of dunst and mako that is installed. It names no icon,
-  and does not follow vaht's style.
+  icons to 32 pixels) is installed and removed by a button in the Global
+  settings window, one for each of dunst and mako that is installed. It names
+  no icon, and does not follow vaht's style.
   - dunst: `dunstrc.d/00-vaht.conf` in the user's dunst directory, over their
     `dunstrc` and under their later drop-ins; with no `dunstrc` of their own,
     one is made as a link to the system's, as dunst reads drop-ins only beside
@@ -2274,33 +2271,22 @@ ask the running vaht and the dialogs use too.
   - mako (where brightness shades the box): `vaht.conf` in the user's mako
     directory and one `include` line at the top of mako's config, whose own
     settings, below it, win.
-- **Recommended GTK settings**, in the desktop setup, when gsettings has
-  `org.gnome.desktop.interface`: the theme, icons and cursor `Adwaita`
-  (vaht's package depends on them) and a dark or light preference, each
-  checked to apply and shown with its value now. The preference offered is
-  the one set, or *Prefer dark* when none is, and any can be chosen. It is
-  set in gsettings' `color-scheme` (see *Dark or light*, below). The lines
-  follow gsettings as nwg-look changes it.
 - **Dark or light**: every program is told one preference, gsettings'
-  `color-scheme`, dark until another is chosen. The package makes dark the
-  default for the desktop vaht alone (`50_vaht.gschema.override`). The GTK
-  portal tells it to GTK 4, browsers, Electron and Qt 6 as it changes. GTK 3
-  asks no portal: the vaht that runs the session (as
-  `[session] update_activation_environment` says) keeps the line
-  `gtk-application-prefer-dark-theme` of `~/.config/gtk-3.0/settings.ini` to
-  it, from before the first program starts, and leaves the file's other lines
-  alone. GTK 3 reads it as a program starts, so vaht starts the session's own
-  GTK 3 dialogs again after a change: the password prompt, which it started,
-  and the file chooser (`xdg-desktop-portal-gtk`), if they run. One with a
-  window open waits until it closes. The file chooser also waits for the
-  portal to announce the change, as its program is what tells the portal.
-- **nwg-look's exports**, in the desktop setup while nwg-look is installed:
-  the files nwg-look writes besides gsettings that vaht's desktop needs
-  (GTK 3's `settings.ini` and the default cursor's `index.theme`) and those
-  it does not (`~/.gtkrc-2.0`, xsettingsd's, whose work vaht does, and the
-  `gtk-4.0` links, which force one theme on every GTK 4 program). A button
-  makes those choices in nwg-look's `config`, leaving its others; nwg-look
-  reads them when it opens. Another opens nwg-look.
+  `color-scheme`, dark until another is chosen. *Colors* in the Global
+  settings window sets it at once, as does the same control on the Output
+  settings window's Style tab: it is one setting, with no value per output.
+  The package makes dark the default for the desktop vaht alone
+  (`50_vaht.gschema.override`). The GTK portal tells it to GTK 4, browsers,
+  Electron and Qt 6 as it changes. GTK 3 asks no portal: the vaht that runs
+  the session (as `[session] update_activation_environment` says) keeps the
+  line `gtk-application-prefer-dark-theme` of `~/.config/gtk-3.0/settings.ini`
+  to it, from before the first program starts, and leaves the file's other
+  lines alone. GTK 3 reads it as a program starts, so vaht starts the
+  session's own GTK 3 dialogs again after a change: the password prompt, which
+  it started, and the file chooser (`xdg-desktop-portal-gtk`), if they run.
+  One with a window open waits until it closes. The file chooser also waits
+  for the portal to announce the change, as its program is what tells the
+  portal.
 - **`vaht-settings`** is the Global settings window (`vaht run global-settings`, the
   `global-settings` command, the root menu's *Global Settings*, or `vaht-settings` from a
   launcher). It is a separate program (GTK 4) and a client of
