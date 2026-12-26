@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 
-use vaht::arguments::ConfigFileArgument;
+use vaht::arguments::{ConfigFileArgument, OutputsCommand};
 use vaht::definition::ExportTo;
 use vaht::import::{NoteDetail, StyleImportOptions};
 use vaht::message::OutputFormat;
@@ -68,6 +68,9 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         LiveCommand::Subscribe { events } => {
             vaht::message::follow(events.iter().map(|list| list.kind()).collect(), format)
         }
+        LiveCommand::Outputs {
+            command: Some(OutputsCommand::Modes { connector }),
+        } => vaht::message::output_modes(connector, format),
         LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
         LiveCommand::Version
         | LiveCommand::Run { .. }
@@ -79,7 +82,9 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Windows
         | LiveCommand::PickWindow
         | LiveCommand::Workspaces
-        | LiveCommand::Outputs
+        | LiveCommand::Outputs { .. }
+        | LiveCommand::Profiles { .. }
+        | LiveCommand::Brightness
         | LiveCommand::LogFilter { .. }
         | LiveCommand::StallRender { .. } => vaht::message::send(&command.to_request(), format),
     }

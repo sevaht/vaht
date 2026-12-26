@@ -40,10 +40,33 @@ pub(super) fn apply(
     }
 }
 
-/// Takes `path` out of `document`, if it is there.
-pub(super) fn unset(document: &mut DocumentMut, path: &ConfigPath) {
+/// Makes `edit` in `table`, a table under a heading, which `node` describes.
+///
+/// # Errors
+///
+/// Returns why it cannot be made.
+pub(super) fn apply_within(
+    table: &mut Table,
+    node: Option<SchemaNode<'_>>,
+    edit: &ConfigEdit,
+) -> Result<(), String> {
+    match edit {
+        ConfigEdit::Set { path, value } => {
+            let value =
+                schema::toml_from_json(value).map_err(|error| format!("{path}: {error}"))?;
+            set_within(table, node, path, &value)
+        }
+        ConfigEdit::Unset { path } => {
+            unset(table, path);
+            Ok(())
+        }
+    }
+}
+
+/// Takes `path` out of `table`, if it is there.
+pub(super) fn unset(table: &mut Table, path: &ConfigPath) {
     let (last, parents) = path.split_last();
-    let mut table: Option<&mut dyn TableLike> = Some(document.as_table_mut());
+    let mut table: Option<&mut dyn TableLike> = Some(table);
     for part in parents {
         table = table.and_then(|table| table.get_mut(part)?.as_table_like_mut());
     }
@@ -65,9 +88,25 @@ fn set(
     {
         return put_headed_list(document, schema.key(last), last, &tables);
     }
-    let mut node = Some(schema);
+    let is_new = parents.is_empty() && !document.contains_key(last);
+    set_within(document.as_table_mut(), Some(schema), path, value)?;
+    if is_new && document.get(last).is_some_and(Item::is_value) {
+        set_first(document, last);
+    }
+    Ok(())
+}
+
+/// Makes `table`, which `node` describes, say `value` at `path`, making the
+/// tables on the way.
+fn set_within(
+    table: &mut Table,
+    mut node: Option<SchemaNode<'_>>,
+    path: &ConfigPath,
+    value: &toml::Value,
+) -> Result<(), String> {
+    let (last, parents) = path.split_last();
     let mut is_inline = false;
-    let mut table: &mut dyn TableLike = document.as_table_mut();
+    let mut table: &mut dyn TableLike = table;
     for part in parents {
         node = node.and_then(|node| node.key(part));
         if !table.contains_key(part) {
@@ -82,11 +121,7 @@ fn set(
             .ok_or_else(|| format!("{path}: `{part}` is not a table"))?;
     }
     let node = node.and_then(|node| node.key(last));
-    let is_new = !table.contains_key(last);
     put(table, node, last, value, is_inline);
-    if parents.is_empty() && is_new && document.get(last).is_some_and(Item::is_value) {
-        set_first(document, last);
-    }
     Ok(())
 }
 

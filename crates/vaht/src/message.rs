@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use anyhow::Context as _;
 use vaht_ipc::{Client, ClientError, EventKind, Reply, Request};
 
 use crate::readable::Readable;
@@ -59,6 +60,41 @@ pub fn send(request: &Request, format: OutputFormat) -> ExitCode {
         }
         Err(error) => {
             terminal::report_error(&anyhow::Error::new(error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Prints the modes the output on `connector` offers.
+///
+/// Each is a line, the one it has marked `*` and the one it prefers `+`; or
+/// all are one JSON list when `format` asks.
+#[must_use]
+pub fn output_modes(connector: &str, format: OutputFormat) -> ExitCode {
+    let modes = Client::connect_from_environment()
+        .and_then(|mut client| client.request(&Request::Outputs {}))
+        .map_err(anyhow::Error::from)
+        .and_then(|reply| {
+            let Reply::Outputs { outputs, .. } = reply else {
+                return Err(ClientError::Unexpected(format!("{reply:?}")).into());
+            };
+            let output = outputs
+                .iter()
+                .find(|output| output.connector == connector)
+                .with_context(|| format!("there is no output {connector}"))?;
+            Ok(if format == OutputFormat::Json {
+                format!("{}\n", serde_json::to_string(&output.modes)?)
+            } else {
+                Readable::modes(output)
+            })
+        });
+    match modes {
+        Ok(text) => {
+            terminal::print(&text);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            terminal::report_error(&error);
             ExitCode::FAILURE
         }
     }

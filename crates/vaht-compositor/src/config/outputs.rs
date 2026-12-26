@@ -20,7 +20,7 @@ use super::schema::bounded_integer;
 
 pub(crate) use self::document::OutputChanges;
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
-pub(crate) use vaht_ipc::OutputTransform;
+pub(crate) use vaht_ipc::{OutputTransform, Vrr, WantedMode};
 
 pub(crate) use self::save::{LiveOutput, WrittenLayout, lines, matcher, profile_table};
 
@@ -73,8 +73,9 @@ pub(crate) struct OutputEntry {
     #[serde(rename = "match")]
     matcher: OutputMatcher,
     /// The mode to set; the output's preferred one without it.
-    #[serde(default)]
-    pub(crate) mode: Option<OutputMode>,
+    #[serde(default, deserialize_with = "WrittenMode::read")]
+    #[schemars(with = "Option<WrittenMode>")]
+    pub(crate) mode: Option<WantedMode>,
     /// Where its top left corner goes in the layout.
     #[serde(default)]
     pub(crate) position: Option<[i32; 2]>,
@@ -296,35 +297,13 @@ pub(crate) struct OutputIdentity<'output> {
     pub(crate) serial: &'output str,
 }
 
-/// A mode: `1920x1080`, or with a refresh rate, `1920x1080@60` or
-/// `2560x1440@59.951`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct OutputMode {
-    /// Its width, in pixels.
-    pub(crate) width: i32,
-    /// Its height, in pixels.
-    pub(crate) height: i32,
-    /// Its refresh rate in millihertz; the highest one available without
-    /// it.
-    pub(crate) refresh_millihertz: Option<i32>,
-}
+/// A mode as a file writes it: `1920x1080`, or with a refresh rate,
+/// `1920x1080@60` or `2560x1440@59.951`.
+struct WrittenMode(WantedMode);
 
 /// How much larger everything is drawn on an output: 0.25 to 8.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct OutputScale(f64);
-
-/// When an output's refresh rate follows what is shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum Vrr {
-    /// Never.
-    Off,
-    /// Always.
-    On,
-    /// While a fullscreen window is shown: games and video.
-    #[default]
-    Fullscreen,
-}
 
 /// What closing a laptop's lid does to the screen in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
@@ -571,56 +550,15 @@ impl TryFrom<RawOutputMatcher> for OutputMatcher {
     }
 }
 
-impl OutputMode {
-    /// Reads `WIDTHxHEIGHT` with an optional `@HERTZ` (which may end in
-    /// `Hz`); none if it is not one.
-    fn parse(text: &str) -> Option<Self> {
-        let (size, refresh) = match text.split_once('@') {
-            Some((size, refresh)) => (size, Some(refresh)),
-            None => (text, None),
-        };
-        let (width, height) = size.split_once('x')?;
-        let (width, height): (i32, i32) = (width.parse().ok()?, height.parse().ok()?);
-        if width <= 0 || height <= 0 {
-            return None;
-        }
-        let refresh_millihertz = match refresh {
-            Some(hertz) => {
-                let hertz = hertz
-                    .strip_suffix("Hz")
-                    .or_else(|| hertz.strip_suffix("hz"))
-                    .unwrap_or(hertz);
-                let hertz: f64 = hertz.parse().ok()?;
-                if !(1.0..=1000.0).contains(&hertz) {
-                    return None;
-                }
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "at most a million millihertz, checked above"
-                )]
-                Some((hertz * 1000.0).round() as i32)
-            }
-            None => None,
-        };
-        Some(Self {
-            width,
-            height,
-            refresh_millihertz,
-        })
+impl WrittenMode {
+    /// Reads the mode an entry writes, if it writes one.
+    fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<WantedMode>, D::Error> {
+        let written = <Option<Self> as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(written.map(|written| written.0))
     }
 }
 
-impl fmt::Display for OutputMode {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}x{}", self.width, self.height)?;
-        if let Some(millihertz) = self.refresh_millihertz {
-            write!(formatter, "@{}", f64::from(millihertz) / 1000.0)?;
-        }
-        Ok(())
-    }
-}
-
-impl schemars::JsonSchema for OutputMode {
+impl schemars::JsonSchema for WrittenMode {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "OutputMode".into()
     }
@@ -633,10 +571,10 @@ impl schemars::JsonSchema for OutputMode {
     }
 }
 
-impl<'de> serde::Deserialize<'de> for OutputMode {
+impl<'de> serde::Deserialize<'de> for WrittenMode {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
-        Self::parse(&text).ok_or_else(|| {
+        WantedMode::parse(&text).map(Self).ok_or_else(|| {
             de::Error::custom(format!(
                 "\"{text}\" is not a mode such as \"1920x1080\" or \"1920x1080@60\""
             ))
@@ -740,7 +678,7 @@ enabled = false
         assert_eq!(hdmi.position, Some([0, 0]));
         assert_eq!(
             hdmi.mode,
-            Some(OutputMode {
+            Some(WantedMode {
                 width: 1920,
                 height: 1080,
                 refresh_millihertz: Some(60_000)
@@ -908,19 +846,19 @@ profile_applied = "~/bin/on-profile"
     #[test]
     fn modes_read_with_and_without_a_refresh_rate() {
         assert_eq!(
-            OutputMode::parse("2560x1440@59.951").map(|mode| mode.refresh_millihertz),
+            WantedMode::parse("2560x1440@59.951").map(|mode| mode.refresh_millihertz),
             Some(Some(59_951))
         );
         assert_eq!(
-            OutputMode::parse("1280x720").map(|mode| mode.to_string()),
+            WantedMode::parse("1280x720").map(|mode| mode.to_string()),
             Some("1280x720".to_owned())
         );
         assert_eq!(
-            OutputMode::parse("1920x1080@144Hz").map(|mode| mode.refresh_millihertz),
+            WantedMode::parse("1920x1080@144Hz").map(|mode| mode.refresh_millihertz),
             Some(Some(144_000))
         );
-        assert_eq!(OutputMode::parse("1280x0"), None);
-        assert_eq!(OutputMode::parse("big"), None);
+        assert_eq!(WantedMode::parse("1280x0"), None);
+        assert_eq!(WantedMode::parse("big"), None);
     }
 
     #[test]

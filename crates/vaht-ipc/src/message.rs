@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::menus::{MenuChoice, MenuEdit, MenuListing, MenuOpening};
 use crate::rules::RuleEdit;
 use crate::{
-    BindingEdit, BindingList, ConfigPath, InterfaceSettings, KeyModePopup, Look, OutputArrangement,
-    OutputTransform, ProfileDescription, ProfileEdit, WallpaperChoice, Wallpapers,
+    BindingEdit, BindingList, ConfigPath, InterfaceSettings, KeyModePopup, Look, OutputChange,
+    OutputTransform, ProfileDescription, ProfileEdit, Vrr, WallpaperChoice, Wallpapers,
 };
 
 /// What a client asks of vaht.
@@ -72,10 +72,11 @@ pub enum Request {
     /// Sets the outputs up as `outputs` say, and answers `Done` or why it
     /// cannot.
     ///
-    /// Outputs not listed stay as they are.
+    /// Outputs not listed, and what is not said of those that are, stay as
+    /// they are.
     ArrangeOutputs {
-        /// Each output to set up.
-        outputs: Vec<OutputArrangement>,
+        /// What changes of each.
+        outputs: Vec<OutputChange>,
         /// As [`Request::ApplyProfile`]'s.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revert_after_seconds: Option<u32>,
@@ -134,9 +135,11 @@ pub enum Request {
     ///
     /// A style need not be in use.
     StyleOptions {
-        /// The style: `styles/<name>.toml`.
-        style: String,
-        /// The choices made of its options.
+        /// The style: `styles/<name>.toml`; the one in use without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<String>,
+        /// The choices made of its options, over those in use for the style in
+        /// use.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         style_options: BTreeMap<String, String>,
     },
@@ -855,6 +858,10 @@ pub struct WorkspaceDescription {
 /// One output, as IPC describes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the wire format: each is an independent fact about an output"
+)]
 pub struct OutputDescription {
     /// Its connector's name, such as `HDMI-A-1`.
     pub connector: String,
@@ -880,6 +887,10 @@ pub struct OutputDescription {
     pub position: [i32; 2],
     /// How much larger everything is drawn on it.
     pub scale: f64,
+    /// When its refresh rate follows what is shown.
+    pub vrr: Vrr,
+    /// Whether it is to be driven in HDR; it is, if it can be.
+    pub hdr: bool,
     /// Whether its last changed frame was a program's own buffer shown with no
     /// copy.
     ///

@@ -68,8 +68,8 @@ pub(crate) use self::menus::{
 };
 pub(crate) use self::outputs::{
     HdrRequest, LidClosed, LiveOutput, OutputChanges, OutputEntry, OutputIdentity, OutputMatcher,
-    OutputMode, OutputPlan, OutputProfile, OutputScale, OutputSettings, OutputTransform,
-    SmithayTransform, Vrr, WrittenLayout, lines, matcher, profile_table,
+    OutputPlan, OutputProfile, OutputScale, OutputSettings, OutputTransform, SmithayTransform, Vrr,
+    WantedMode, WrittenLayout, lines, matcher, profile_table,
 };
 pub(crate) use self::overrides::{ProfileSettings, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;

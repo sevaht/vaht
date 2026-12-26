@@ -5,15 +5,16 @@
 
 use std::time::Duration;
 
+use smithay::output::Output;
 use smithay::utils::Point;
 use vaht_ipc::{
-    InterfaceSettings, Look, OutputArrangement, ProfileDescription, ProfileEdit, ProfileFields,
+    InterfaceSettings, Look, OutputChange, ProfileDescription, ProfileEdit, ProfileFields,
     ProfileLayout, Wallpapers,
 };
 
 use crate::Compositor;
 use crate::config::{
-    OutputIdentity, ProfileList, SettingOverrides, SmithayTransform, profile_table,
+    OutputIdentity, ProfileList, SettingOverrides, SmithayTransform, profile_table, schema,
 };
 use crate::config_state::ConfigState;
 use crate::event_source::Timer;
@@ -43,54 +44,57 @@ impl Compositor {
         Ok(())
     }
 
-    /// Sets the outputs up as `wanted` says, those it leaves out staying as
-    /// they are.
+    /// Changes how the outputs are set up as `wanted` says, what it leaves out
+    /// staying as it is.
     ///
     /// # Errors
     ///
     /// Returns why not, for a person; nothing changes then.
-    pub(crate) fn arrange_outputs(&mut self, wanted: &[OutputArrangement]) -> Result<(), String> {
+    pub(crate) fn arrange_outputs(&mut self, wanted: &[OutputChange]) -> Result<(), String> {
         let connected: Vec<_> = self.outputs.connected().cloned().collect();
-        if let Some(missing) = wanted.iter().find(|arrangement| {
+        if let Some(missing) = wanted.iter().find(|change| {
             !connected
                 .iter()
-                .any(|output| output.name() == arrangement.connector)
+                .any(|output| output.name() == change.connector)
         }) {
             return Err(format!("{} is not connected", missing.connector));
         }
-        let asked: Vec<_> = connected
-            .iter()
-            .map(|output| {
-                let arrangement = wanted
-                    .iter()
-                    .find(|arrangement| arrangement.connector == output.name());
-                let request = match arrangement {
-                    Some(arrangement) => arrangement.is_enabled.then(|| HeadRequest {
-                        adaptive_sync: None,
-                        mode: arrangement
-                            .mode
-                            .map(|mode| (mode.width, mode.height, Some(mode.refresh_millihertz))),
-                        position: Some(Point::from(<(i32, i32)>::from(arrangement.position))),
-                        transform: Some(arrangement.transform.to_smithay()),
-                        scale: Some(arrangement.scale),
-                    }),
-                    None => self
-                        .outputs
-                        .iter()
-                        .any(|on| on == output)
-                        .then(HeadRequest::default),
-                };
-                (output.clone(), request)
-            })
-            .collect();
+        let change_to = |output: &Output| {
+            wanted
+                .iter()
+                .find(|change| change.connector == output.name())
+        };
+        let is_on = |output: &Output| self.outputs.iter().any(|on| on == output);
+        let mut asked = Vec::new();
+        for output in &connected {
+            let change = change_to(output);
+            let is_enabled = change
+                .and_then(|change| change.is_enabled)
+                .unwrap_or_else(|| is_on(output));
+            if let Some(change) = change.filter(|change| !is_enabled && change.sets_up()) {
+                return Err(format!(
+                    "{} is off: turn it on to set it up",
+                    change.connector
+                ));
+            }
+            let request = is_enabled.then(|| change.map(head_request).unwrap_or_default());
+            asked.push((output.clone(), request));
+        }
         let mut entries = self.output_entries(&asked)?;
-        if let Some(primary) = wanted
-            .iter()
-            .find(|arrangement| arrangement.is_primary && arrangement.is_enabled)
-        {
-            for (entry, (output, _)) in entries.iter_mut().zip(&asked) {
+        let primary = wanted.iter().find(|change| change.is_primary);
+        for (entry, output) in entries.iter_mut().zip(&connected) {
+            if let Some(primary) = primary {
                 entry.primary = output.name() == primary.connector;
             }
+            let Some(change) = change_to(output) else {
+                continue;
+            };
+            if change.position.is_none() && !is_on(output) {
+                // Where it was may be another's place by now.
+                entry.position = None;
+            }
+            entry.vrr = change.vrr.unwrap_or(entry.vrr);
+            entry.hdr = change.hdr.unwrap_or(entry.hdr);
         }
         let changes = self
             .outputs
@@ -201,6 +205,17 @@ impl Compositor {
                 fields,
                 layout,
             } => self.save_profile_edit(name.trim(), &fields, layout)?,
+            ProfileEdit::SaveLayout { name } => self.save_profile(&name)?,
+            ProfileEdit::Put { profile } => {
+                let profile = schema::toml_from_json(&serde_json::Value::Object(profile))?;
+                let profile = profile
+                    .as_table()
+                    .ok_or_else(|| "a profile is a table of keys".to_owned())?;
+                self.change_profiles(|profiles| profiles.put_whole(profile))?;
+            }
+            ProfileEdit::Change { name, edits } => {
+                self.change_profiles(|profiles| profiles.change(&name, &edits))?;
+            }
             ProfileEdit::Rename { from, to } => {
                 let to = to.trim();
                 self.change_profiles(|profiles| profiles.rename(&from, to))?;
@@ -398,5 +413,20 @@ impl Compositor {
             return Err("there are no outputs to save".to_owned());
         }
         Ok(live)
+    }
+}
+
+/// Returns what `change` asks of the output it is to.
+fn head_request(change: &OutputChange) -> HeadRequest {
+    HeadRequest {
+        adaptive_sync: None,
+        mode: change
+            .mode
+            .map(|mode| (mode.width, mode.height, mode.refresh_millihertz)),
+        position: change
+            .position
+            .map(|position| Point::from(<(i32, i32)>::from(position))),
+        transform: change.transform.map(SmithayTransform::to_smithay),
+        scale: change.scale,
     }
 }

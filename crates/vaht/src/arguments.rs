@@ -2,10 +2,13 @@
 //!
 //! The doc comments on these types become `--help`.
 
+mod outputs;
+
 use std::path::PathBuf;
 
 use vaht_compositor::{BackendChoice, RunOptions};
 
+pub use self::outputs::{OutputOptions, OutputsCommand, ProfilesCommand, Trial};
 use crate::logging::{LoggingArguments, PROGRAM_NAME};
 
 /// vaht's package version alone, which the running vaht reports.
@@ -18,7 +21,7 @@ pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " (", env!("VAHT_CO
 /// A stacking Wayland compositor descended from Fluxbox.
 ///
 /// Without a subcommand, runs the compositor. `version` and the commands
-/// after it, and `config files|get|set|unset|save|revert`, ask the running
+/// after it, and `config` but for `check` and `schema`, ask the running
 /// vaht over its IPC socket (`$VAHT_SOCKET`, or the one beside
 /// `$WAYLAND_DISPLAY`) and fail if none runs; the others need no running vaht.
 #[derive(Debug, clap::Parser)]
@@ -239,9 +242,22 @@ pub enum LiveCommand {
     PickWindow,
     /// Lists the workspaces, the shown one marked `*`.
     Workspaces,
-    /// Lists the outputs, the primary one marked `*` and those off `-`,
-    /// each with matches to paste into `outputs.toml`.
-    Outputs,
+    /// Outputs: lists them, and changes how they are set up.
+    Outputs {
+        /// What to do; lists them without one.
+        #[command(subcommand)]
+        command: Option<OutputsCommand>,
+    },
+    /// Output profiles: lists, applies and changes them.
+    Profiles {
+        /// What to do; lists them without one.
+        #[command(subcommand)]
+        command: Option<ProfilesCommand>,
+    },
+    /// Prints how bright the backlit screen looks, in percent.
+    ///
+    /// `vaht run brightness up`, `down` or `set 40` changes it.
+    Brightness,
     /// Prints the lists named now, and again whenever they change, until
     /// vaht stops: `vaht subscribe windows workspaces`.
     Subscribe {
@@ -510,6 +526,19 @@ pub enum StyleCommand {
         #[arg(long, conflicts_with = "name")]
         output: Option<String>,
     },
+    /// Lists the options a style declares, each with its choices, the one
+    /// chosen marked `*`.
+    ///
+    /// `vaht config set style_options.palette blue` chooses one of the style in
+    /// use.
+    Options {
+        /// The style, which need not be in use; the one in use without it.
+        name: Option<String>,
+        /// A choice of one of its options, as `palette=blue`; may be given
+        /// more than once.
+        #[arg(long = "option", value_name = "NAME=CHOICE", value_parser = Self::choice)]
+        options: Vec<(String, String)>,
+    },
 }
 
 impl StyleCommand {
@@ -531,6 +560,10 @@ impl StyleCommand {
                 style: name.clone(),
                 style_options: options.iter().cloned().collect(),
                 output: output.clone(),
+            },
+            Self::Options { name, options } => vaht_ipc::Request::StyleOptions {
+                style: name.clone(),
+                style_options: options.iter().cloned().collect(),
             },
         }
     }
@@ -657,6 +690,12 @@ pub enum ConfigCommand {
 /// Reads a setting's key for `vaht config`.
 fn parse_config_path(text: &str) -> Result<vaht_ipc::ConfigPath, String> {
     vaht_ipc::ConfigPath::parse(text).map_err(|error| error.to_string())
+}
+
+/// Returns the value `text`, given on the command line, is: JSON where it is,
+/// else a string, so a bare word needs no quotes of its own.
+fn value_of(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.to_owned()))
 }
 
 /// What `vaht menus` does.
@@ -843,9 +882,7 @@ impl ConfigCommand {
                 file: file.file(),
                 edits: vec![vaht_ipc::ConfigEdit::Set {
                     path: key.clone(),
-                    // JSON where it is, else the bare word.
-                    value: serde_json::from_str(value)
-                        .unwrap_or_else(|_| serde_json::Value::String(value.clone())),
+                    value: value_of(value),
                 }],
             },
             Self::Unset { key, file } => vaht_ipc::Request::ConfigEdit {
@@ -888,7 +925,15 @@ impl LiveCommand {
             Self::Windows => vaht_ipc::Request::Windows {},
             Self::PickWindow => vaht_ipc::Request::PickWindow {},
             Self::Workspaces => vaht_ipc::Request::Workspaces {},
-            Self::Outputs => vaht_ipc::Request::Outputs {},
+            Self::Outputs { command } => command
+                .as_ref()
+                .unwrap_or(&OutputsCommand::List)
+                .to_request(),
+            Self::Profiles { command } => command
+                .as_ref()
+                .unwrap_or(&ProfilesCommand::List)
+                .to_request(),
+            Self::Brightness => vaht_ipc::Request::Brightness {},
             Self::Subscribe { events } => vaht_ipc::Request::Subscribe {
                 events: events.iter().map(|list| list.kind()).collect(),
             },

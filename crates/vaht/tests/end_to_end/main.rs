@@ -29,6 +29,7 @@ mod layers;
 mod lock;
 mod menus;
 mod outputs;
+mod outputs_commands;
 mod pointer;
 mod presentation;
 mod render_stall;

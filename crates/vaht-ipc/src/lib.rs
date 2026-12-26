@@ -47,8 +47,8 @@ pub use message::{
     WallpaperPreview, WindowDescription, WorkspaceDescription,
 };
 pub use output_setup::{
-    OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,
-    ProfileLayout, ProfileMode, ProfileOutput,
+    OutputChange, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
+    ProfileOutput, Vrr, WantedMode,
 };
 pub use rules::RuleEdit;
 pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};

@@ -6,8 +6,8 @@ use std::time::Duration;
 use smithay::output::Mode;
 use vaht_ipc::{
     ConfigChange, ConfigFile, ConfigFileStatus, ConfigPath, ConfigState, Event, EventKind,
-    ModeDescription, OutputDescription, OutputTransform, Reply, Request, Scoped, StyleOptionChoice,
-    WindowDescription, WorkspaceDescription, WorkspaceNumber,
+    LookChoice, ModeDescription, OutputDescription, OutputTransform, Reply, Request, Scoped,
+    StyleOptionChoice, WindowDescription, WorkspaceDescription, WorkspaceNumber,
 };
 use vaht_ui::Style;
 
@@ -329,8 +329,15 @@ impl Compositor {
 
     /// Returns the options the style `name` declares with `choices` made, or
     /// why it cannot be read.
-    fn style_options_of(&self, name: &str, choices: &BTreeMap<String, String>) -> Reply {
-        match StyleFile::load(self.config_state.source.directory(), name, choices) {
+    ///
+    /// Without a `name` it is the style in use, with `choices` over those in
+    /// use.
+    fn style_options_of(&self, name: Option<String>, choices: BTreeMap<String, String>) -> Reply {
+        let (name, choices) = match name {
+            Some(name) => (name, choices),
+            None => Self::with_choices(&self.config.settings.whole_look().common(), choices),
+        };
+        match StyleFile::load(self.config_state.source.directory(), &name, &choices) {
             Ok(style) => Reply::StyleOptions {
                 style_options: self.style_option_choices(&style),
             },
@@ -375,9 +382,7 @@ impl Compositor {
                 }
                 None => look.common(),
             };
-            let mut chosen = in_use.style_options.clone();
-            chosen.extend(choices);
-            (Looks::style_name(&in_use).to_owned(), chosen)
+            Self::with_choices(&in_use, choices)
         };
         match StyleFile::load(self.config_state.source.directory(), &name, &chosen) {
             Ok(style) => match style.option_problems() {
@@ -389,6 +394,17 @@ impl Compositor {
             },
             Err(problem) => error(format!("the style {name} cannot be read: {problem}")),
         }
+    }
+
+    /// Returns the style `in_use` names and its options' choices, `choices`
+    /// made over them.
+    fn with_choices(
+        in_use: &LookChoice,
+        choices: BTreeMap<String, String>,
+    ) -> (String, BTreeMap<String, String>) {
+        let mut chosen = in_use.style_options.clone();
+        chosen.extend(choices);
+        (Looks::style_name(in_use).to_owned(), chosen)
     }
 
     /// Returns the options `style` declares, as clients are told of them.
@@ -496,7 +512,7 @@ impl Compositor {
             Request::StyleOptions {
                 style,
                 style_options,
-            } => self.style_options_of(&style, &style_options),
+            } => self.style_options_of(style, style_options),
             Request::Style {
                 style,
                 style_options,
@@ -751,6 +767,8 @@ fn output_infos(outputs: &Outputs, backend: &Backend) -> Vec<OutputDescription> 
                 preferred_mode: output.preferred_mode().map(mode_info),
                 transform: OutputTransform::from_smithay(output.current_transform()),
                 scale: output.current_scale().fractional_scale(),
+                vrr: outputs.vrr_of(output),
+                hdr: outputs.hdr_of(output).is_some(),
                 is_scanned_out: is_enabled && backend.is_scanned_out(output),
             }
         })

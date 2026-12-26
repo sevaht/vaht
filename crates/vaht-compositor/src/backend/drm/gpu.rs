@@ -1003,7 +1003,7 @@ impl DrmGpu {
     }
 
     /// Puts the output `key` in the mode nearest `wanted`.
-    fn set_mode(&mut self, key: OutputKey, wanted: Option<crate::config::OutputMode>) {
+    fn set_mode(&mut self, key: OutputKey, wanted: Option<crate::config::WantedMode>) {
         let primary = self.primary_render_node;
         let mut refused = None;
         for device in self.devices.values_mut() {

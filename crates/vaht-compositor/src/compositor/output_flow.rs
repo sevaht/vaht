@@ -8,7 +8,7 @@ use smithay::output::Output;
 use super::Compositor;
 use crate::backend::{Backend, OutputEvent, TopWindow};
 use crate::config::{
-    Config, OutputEntry, OutputMode, OutputProfile, OutputScale, OutputTransform, SmithayTransform,
+    Config, OutputEntry, OutputProfile, OutputScale, OutputTransform, SmithayTransform, WantedMode,
 };
 use crate::frame_pacing::FramePacing;
 use crate::lid::Lid;
@@ -201,11 +201,16 @@ impl Compositor {
                 });
                 if !is_offered {
                     return Err(format!(
-                        "{} has no {width}x{height} mode at that rate",
-                        output.name()
+                        "{} has no mode {}",
+                        output.name(),
+                        WantedMode {
+                            width,
+                            height,
+                            refresh_millihertz: refresh,
+                        }
                     ));
                 }
-                entry.mode = Some(OutputMode {
+                entry.mode = Some(WantedMode {
                     width,
                     height,
                     refresh_millihertz: refresh,

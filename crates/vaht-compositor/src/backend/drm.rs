@@ -59,7 +59,7 @@ use self::scanout::Scanout;
 use super::{BackendError, OutputEvent, PendingCapture, RemoteCaptures, RenderPass};
 use crate::Compositor;
 use crate::capture::{CaptureError, CaptureView};
-use crate::config::{HdrRequest, InputSettings, OutputMode, OutputSettings, Vrr};
+use crate::config::{HdrRequest, InputSettings, OutputSettings, Vrr, WantedMode};
 use crate::event_source::EventSource;
 use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
@@ -426,7 +426,7 @@ impl DrmBackend {
     /// chooses it, from the modes the output advertises.
     fn nearest_advertised(
         output: &Output,
-        wanted: Option<OutputMode>,
+        wanted: Option<WantedMode>,
     ) -> Option<smithay::output::Mode> {
         let advertised = output.modes();
         let preferred = output.preferred_mode();
@@ -787,7 +787,7 @@ impl OutputControl for DrmBackend {
         }
     }
 
-    fn set_mode(&mut self, output: &Output, mode: Option<OutputMode>) {
+    fn set_mode(&mut self, output: &Output, mode: Option<WantedMode>) {
         let Some(key) = Self::key_of(output) else {
             return;
         };
@@ -869,7 +869,7 @@ mod tests {
             (1920, 1080, 60_000),
             (1920, 1080, 120_000),
         ]);
-        let wanted = OutputMode {
+        let wanted = WantedMode {
             width: 1920,
             height: 1080,
             refresh_millihertz: None,

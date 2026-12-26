@@ -12,8 +12,8 @@ use serde_json::json;
 use vaht_audio::Sink;
 use vaht_ipc::{
     ConfigEdit, ConfigPath, Look, ModeDescription, OutputDescription, OutputTransform,
-    ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout, ProfileMode, ProfileOutput,
-    Scope, Wallpapers,
+    ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout, ProfileOutput, Scope,
+    Wallpapers, WantedMode,
 };
 use vaht_settings_model::outputs::{Part, SettingsNow};
 
@@ -153,6 +153,8 @@ fn output(connector: &str, x: i32) -> OutputDescription {
         position: [x, 0],
         scale: 1.0,
         transform: OutputTransform::Normal,
+        vrr: vaht_ipc::Vrr::default(),
+        hdr: false,
         is_scanned_out: false,
     }
 }
@@ -456,7 +458,7 @@ fn turning_an_output_off_is_applied_as_an_arrangement() {
                 output.is_primary
             ))
             .collect::<Vec<_>>(),
-        [("HDMI-A-1", false, false), ("DP-2", true, true)]
+        [("HDMI-A-1", Some(false), false), ("DP-2", Some(true), true)]
     );
 }
 
@@ -482,7 +484,9 @@ fn applied_position(state: &mut State, link: &FakeLink) -> [i32; 2] {
     let Some(Command::Arrange(outputs)) = sent.last() else {
         panic!("{sent:?}");
     };
-    outputs[1].position
+    outputs[1]
+        .position
+        .expect("the window says where each output on goes")
 }
 
 #[test]
@@ -568,7 +572,7 @@ fn profile_with_one_missing(name: &str) -> ProfileDescription {
         label: label.to_owned(),
         connector: connector.map(str::to_owned),
         is_enabled: true,
-        mode: Some(ProfileMode {
+        mode: Some(WantedMode {
             width: 1920,
             height: 1080,
             refresh_millihertz: None,

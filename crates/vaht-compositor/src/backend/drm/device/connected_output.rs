@@ -21,7 +21,7 @@ use crate::backend::drm::hdr::HdrCapability;
 use crate::backend::drm::lateness::{FrameTiming, LateWatch, Lateness};
 use crate::backend::drm::plan::{self, ConnectorMode, FrameState, ModeFit, TopWindow};
 use crate::backend::drm::scanout::Scanout;
-use crate::config::{OutputMode, Vrr};
+use crate::config::{Vrr, WantedMode};
 use crate::event_source::Timer;
 use crate::gamma::GammaRamps;
 use crate::log_fields;
@@ -246,7 +246,7 @@ impl ConnectedOutput {
     /// Returns the mode the output stays in if it could not be changed.
     pub(in crate::backend::drm) fn set_mode(
         &mut self,
-        wanted: Option<OutputMode>,
+        wanted: Option<WantedMode>,
         renderer: &mut DrmRenderer<'_>,
     ) -> Result<(), OutputModeInfo> {
         let modes = Self::modes_of(&self.connector);

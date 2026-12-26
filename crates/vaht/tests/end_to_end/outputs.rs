@@ -8,8 +8,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use vaht_ipc::{
-    OutputArrangement, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
-    ProfileFields, ProfileLayout, ProfileMode, ProfileOutput, Reply, Request,
+    OutputChange, OutputDescription, OutputTransform, ProfileDescription, ProfileEdit,
+    ProfileFields, ProfileLayout, ProfileOutput, Reply, Request, WantedMode,
 };
 use vaht_test_support::{
     BUILT_IN_METRICS, BUTTON_LEFT, Bounds, ConfigurationResult, GammaControl, HeadChange,
@@ -32,7 +32,7 @@ const SKY: [u8; 3] = [0x30, 0xa0, 0x50];
 const BACKDROP: [u8; 3] = [0xc0, 0x40, 0x90];
 
 /// Starts vaht on [`OUTPUTS`], with a client.
-fn two_outputs() -> (HeadlessVaht, TestClient) {
+pub(crate) fn two_outputs() -> (HeadlessVaht, TestClient) {
     with_settings("")
 }
 
@@ -1076,14 +1076,9 @@ fn described_profiles(vaht: &HeadlessVaht) -> Vec<ProfileDescription> {
 /// after `revert_after_seconds`.
 fn turn_second_off(revert_after_seconds: Option<u32>) -> Request {
     Request::ArrangeOutputs {
-        outputs: vec![OutputArrangement {
-            connector: "HEADLESS-2".to_owned(),
-            is_enabled: false,
-            mode: None,
-            position: [0, 0],
-            scale: 1.0,
-            transform: OutputTransform::Normal,
-            is_primary: false,
+        outputs: vec![OutputChange {
+            is_enabled: Some(false),
+            ..OutputChange::to("HEADLESS-2".to_owned())
         }],
         revert_after_seconds,
     }
@@ -1122,8 +1117,8 @@ fn a_profile_stays_in_use_while_its_outputs_are_arranged_otherwise() {
     let Request::ArrangeOutputs { mut outputs, .. } = turn_second_off(None) else {
         panic!("an arrangement");
     };
-    outputs[0].is_enabled = true;
-    outputs[0].position = [1920, 0];
+    outputs[0].is_enabled = Some(true);
+    outputs[0].position = Some([1920, 0]);
     let turn_on = Request::ArrangeOutputs {
         outputs,
         revert_after_seconds: Some(600),
@@ -1309,17 +1304,9 @@ fn a_window_maximizes_to_the_size_an_output_has_after_it_changes() {
     // and maximizing. Turning it changes its size as a new mode does.
     let (vaht, mut client) = two_outputs();
     let turned = Request::ArrangeOutputs {
-        outputs: vec![OutputArrangement {
-            connector: "HEADLESS-2".to_owned(),
-            is_enabled: true,
-            mode: None,
-            position: [
-                i32::try_from(FIRST_WIDTH).expect("the test's numbers fit the type"),
-                0,
-            ],
-            scale: 1.0,
-            transform: OutputTransform::Turned90,
-            is_primary: false,
+        outputs: vec![OutputChange {
+            transform: Some(OutputTransform::Turned90),
+            ..OutputChange::to("HEADLESS-2".to_owned())
         }],
         revert_after_seconds: None,
     };
@@ -1628,7 +1615,7 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
                 label: "HEADLESS-2".to_owned(),
                 connector: Some("HEADLESS-2".to_owned()),
                 is_enabled: true,
-                mode: Some(ProfileMode {
+                mode: Some(WantedMode {
                     width: 1280,
                     height: 720,
                     refresh_millihertz: None,

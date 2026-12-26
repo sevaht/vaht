@@ -16,7 +16,7 @@ use smithay::utils::{Physical, Size, Transform};
 
 use super::{BackendError, FrameReport, RenderError, RenderPass};
 use crate::Compositor;
-use crate::config::OutputMode;
+use crate::config::WantedMode;
 use crate::event_source::EventSource;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameCounter, FrameShown, PresentationTickets};
@@ -269,7 +269,7 @@ impl OutputControl for WinitBackend {
         }
     }
 
-    fn set_mode(&mut self, output: &Output, mode: Option<OutputMode>) {
+    fn set_mode(&mut self, output: &Output, mode: Option<WantedMode>) {
         if let Some(mode) = mode {
             tracing::info!(
                 output = output.name(),

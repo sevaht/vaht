@@ -4,7 +4,7 @@
 //! An output the profile uses that is not connected stands in with what the
 //! profile says of it: its mode is the only one it offers.
 
-use vaht_ipc::{ModeDescription, OutputDescription, ProfileMode, ProfileOutput};
+use vaht_ipc::{ModeDescription, OutputDescription, ProfileOutput, WantedMode};
 
 use super::{ArrangedOutput, Arrangement};
 
@@ -114,11 +114,7 @@ impl ProfileArrangement {
         let mode = if setup.mode == base.setup.mode {
             said.mode
         } else {
-            setup.mode.map(|mode| ProfileMode {
-                width: mode.width,
-                height: mode.height,
-                refresh_millihertz: Some(mode.refresh_millihertz),
-            })
+            setup.mode.map(WantedMode::from)
         };
         let position = if setup.position == base.setup.position {
             said.position
@@ -159,6 +155,8 @@ fn stand_in(output: &ProfileOutput) -> OutputDescription {
         transform: output.transform,
         position: [0, 0],
         scale: output.scale,
+        vrr: vaht_ipc::Vrr::default(),
+        hdr: false,
         is_scanned_out: false,
     }
 }
@@ -167,7 +165,7 @@ fn stand_in(output: &ProfileOutput) -> OutputDescription {
 ///
 /// The one it offers at that size and rate, the fastest at that size without a
 /// rate, and its preferred one without a mode.
-fn mode_of(mode: Option<ProfileMode>, description: &OutputDescription) -> ModeDescription {
+fn mode_of(mode: Option<WantedMode>, description: &OutputDescription) -> ModeDescription {
     let preferred = description
         .preferred_mode
         .or_else(|| description.modes.first().copied())

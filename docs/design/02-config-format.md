@@ -2152,7 +2152,7 @@ ask the running vaht and the dialogs use too.
 | `{"request":"dialog-theme"}` | | `{"reply":"dialog-theme","theme":"match_system"}`, or a theme's name: the GTK theme a window of vaht's is to be drawn in on the output where the asking program's window is (where the pointer is, while it has none), as `dialog_theme` says. Subscribed to (`dialog-theme`), each subscriber is sent its own, whenever it changes |
 | `{"request":"background-work"}` | | `{"reply":"background-work","pending":0}`: how many jobs vaht has running on threads of its own (icons being found, wallpapers being painted). Subscribed to (`background-work`), it comes at once and whenever the count changes, so a client waits for `0` rather than asking again |
 | `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `workspaces`, `outputs` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent |
-| `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0,"is_scanned_out":false}]}`, on and off, in the order found; `mode` is `null` for an output off; `is_scanned_out` is true when its last changed frame was a program's own buffer shown with no copy |
+| `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0,"vrr":"fullscreen","hdr":false,"is_scanned_out":false}]}`, on and off, in the order found, with the `modes` each offers and its `preferred_mode` and `transform`; `mode` is `null` for an output off; `is_scanned_out` is true when its last changed frame was a program's own buffer shown with no copy |
 
 - **Errors are replies:** `{"reply":"error","message":"…"}` for a request
   that is not understood, names an unknown field, or cannot be carried out.
@@ -2218,6 +2218,24 @@ ask the running vaht and the dialogs use too.
   The requests are `config-export`, `config-apply` (`definition`: a file's name
   to its keys; `extent`: `part` or `whole`; `is_dry_run`) and `config-diff`.
   A dry run is a read, so any client may ask for one.
+- **`vaht outputs`** lists the outputs, `modes <connector>` the modes one
+  offers, and `set <connector>` changes how one is set up: `--on` or `--off`,
+  `--mode 1920x1080@60`, `--position X,Y`, `--scale`, `--transform`,
+  `--primary`, `--vrr` and `--hdr`. What is not said stays as it is. `arrange`
+  takes several outputs' changes as one step (`arrange-outputs`: a list of
+  `OutputChange`). With `--revert-after <seconds>` the outputs go back unless
+  `vaht outputs keep` comes first; `revert` goes back now. A change lasts until
+  the outputs are set up again; it is kept as a profile.
+- **`vaht profiles`** lists the output profiles; `apply <name>` applies one,
+  with `--revert-after` too, and `save <name>` saves the outputs as they are as
+  one. `show` prints them as JSON, `put` makes one of such JSON, and `set
+  <name> <key> <value>` and `unset` change a key of one. `rename`, `remove` and
+  `move` do what they say. The file is written at once, keeping its comments,
+  and only if vaht can apply the profile (`edit-profiles`).
+- **`vaht brightness`** prints how bright the backlit screen looks; `vaht run
+  brightness up`, `down` or `set 40` changes it.
+- **`vaht style options [name]`** lists a style's options and their choices;
+  `vaht config set style_options.<option> <choice>` makes one.
 - **`vaht bindings`** reads and changes `bindings.toml` the same way: `list`
   (each binding's table, trigger and command), `set <table> <trigger>
   <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,

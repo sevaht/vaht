@@ -44,7 +44,7 @@ use super::scanout::Scanout;
 use crate::Compositor;
 use crate::backend::{OutputEvent, RenderError};
 use crate::color::ImageDescription;
-use crate::config::{HdrRequest, OutputMode, OutputSettings};
+use crate::config::{HdrRequest, OutputSettings, WantedMode};
 use crate::event_source::EventSource;
 use crate::gamma::GammaRamps;
 use crate::log_fields;
@@ -286,7 +286,7 @@ impl GpuDevice {
         &self,
         scan: &[DrmScanEvent],
         settings: &OutputSettings,
-    ) -> Vec<(String, OutputMode)> {
+    ) -> Vec<(String, WantedMode)> {
         let identities: Vec<OwnedIdentity> = scan
             .iter()
             .filter_map(|event| match event {
@@ -342,7 +342,7 @@ impl GpuDevice {
         &mut self,
         connector: connector::Info,
         crtc: crtc::Handle,
-        wanted: Option<OutputMode>,
+        wanted: Option<WantedMode>,
         context: &mut DeviceContext<'_, '_>,
     ) -> Option<Output> {
         let name = ConnectedOutput::connector_name(&connector);

@@ -11,7 +11,7 @@ use toml_edit::{Array, InlineTable, Table, Value, value};
 
 use vaht_ipc::ProfileOutput;
 
-use super::{OutputEntry, OutputMode, OutputScale, OutputTransform, SdrWhite, Vrr};
+use super::{OutputEntry, OutputScale, OutputTransform, SdrWhite, Vrr, WantedMode};
 
 /// One connected output as it is now.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,7 +23,7 @@ pub(crate) struct LiveOutput {
     /// Whether it is the primary output.
     pub(crate) is_primary: bool,
     /// Its mode, while on.
-    pub(crate) mode: Option<OutputMode>,
+    pub(crate) mode: Option<WantedMode>,
     /// Where its corner is in the layout.
     pub(crate) position: [i32; 2],
     /// How much larger everything is drawn on it.
@@ -197,11 +197,6 @@ impl WrittenLayout<'_> {
 fn set_up(entry: &mut InlineTable, output: &ProfileOutput) {
     match output.mode {
         Some(mode) => {
-            let mode = OutputMode {
-                width: mode.width,
-                height: mode.height,
-                refresh_millihertz: mode.refresh_millihertz,
-            };
             entry.insert("mode", mode.to_string().into());
         }
         None => {
@@ -268,7 +263,7 @@ mod tests {
             connector: connector.to_owned(),
             is_enabled: true,
             is_primary,
-            mode: OutputMode::parse("1920x1080@60"),
+            mode: WantedMode::parse("1920x1080@60"),
             position: [x, 0],
             scale: 1.0,
             transform: OutputTransform::Normal,
@@ -315,7 +310,7 @@ mod tests {
         let mut turned = on("DP-2", 0, true);
         turned.scale = 1.5;
         turned.transform = OutputTransform::Turned90;
-        turned.mode = OutputMode::parse("2560x1440@59.951");
+        turned.mode = WantedMode::parse("2560x1440@59.951");
         let mut off = on("eDP-1", 0, false);
         off.is_enabled = false;
         off.mode = None;

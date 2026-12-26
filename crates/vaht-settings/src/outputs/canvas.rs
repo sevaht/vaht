@@ -237,6 +237,8 @@ mod tests {
             position: [x, 0],
             scale: 1.0,
             transform: OutputTransform::Normal,
+            vrr: vaht_ipc::Vrr::default(),
+            hdr: false,
             is_scanned_out: false,
         };
         Arrangement::of(&[output("DP-1", 0), output("DP-2", 1920)])

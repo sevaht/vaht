@@ -4,11 +4,51 @@
 
 use std::ops::RangeInclusive;
 
-use vaht_ipc::{ModeDescription, OutputArrangement, OutputDescription, OutputTransform};
+use vaht_ipc::{ModeDescription, OutputChange, OutputDescription, OutputTransform, WantedMode};
 
 /// How close, in logical pixels, a dragged output's edge comes to another's
 /// to line up with it.
 const SNAP_DISTANCE: i32 = 80;
+
+/// How one output is to be set up.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutputArrangement {
+    /// Its connector's name, such as `HDMI-A-1`.
+    pub connector: String,
+    /// Whether it is on; the rest is not looked at when it is not.
+    pub is_enabled: bool,
+    /// One of the modes it offers; the one it has without it.
+    pub mode: Option<ModeDescription>,
+    /// Where its top left corner goes in the layout, in logical pixels.
+    pub position: [i32; 2],
+    /// How much larger everything is drawn on it, 0.25 to 8.
+    pub scale: f64,
+    /// How it is turned.
+    pub transform: OutputTransform,
+    /// Whether it is the primary output.
+    pub is_primary: bool,
+}
+
+impl From<&OutputArrangement> for OutputChange {
+    /// What makes the output so, whatever it is now.
+    fn from(arrangement: &OutputArrangement) -> Self {
+        let change = Self {
+            is_enabled: Some(arrangement.is_enabled),
+            ..Self::to(arrangement.connector.clone())
+        };
+        if !arrangement.is_enabled {
+            return change;
+        }
+        Self {
+            mode: arrangement.mode.map(WantedMode::from),
+            position: Some(arrangement.position),
+            scale: Some(arrangement.scale),
+            transform: Some(arrangement.transform),
+            is_primary: arrangement.is_primary,
+            ..change
+        }
+    }
+}
 
 /// One connected output and how it is to be set up.
 #[derive(Debug, Clone, PartialEq)]
@@ -292,10 +332,10 @@ impl Arrangement {
 
     /// Returns what to ask vaht for.
     #[must_use]
-    pub fn request(&self) -> Vec<OutputArrangement> {
+    pub fn request(&self) -> Vec<OutputChange> {
         self.outputs
             .iter()
-            .map(|output| output.setup.clone())
+            .map(|output| OutputChange::from(&output.setup))
             .collect()
     }
 

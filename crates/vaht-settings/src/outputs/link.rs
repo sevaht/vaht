@@ -8,7 +8,7 @@ use gtk::gio;
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
-    ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, OutputArrangement,
+    ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, OutputChange,
     OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice,
     WallpaperChoice, WallpaperPreview, WorkspaceDescription,
 };
@@ -27,7 +27,7 @@ pub enum Command {
     /// Try the profile of this name.
     Apply(String),
     /// Try this arrangement.
-    Arrange(Vec<OutputArrangement>),
+    Arrange(Vec<OutputChange>),
     /// Keep what was tried.
     Keep,
     /// Go back from what was tried.
@@ -327,7 +327,7 @@ async fn schema(connection: &Connection) -> Update {
 /// Asks for the options of the style `style`, none of them chosen.
 async fn style_options(connection: &Connection, style: String) -> Update {
     let request = Request::StyleOptions {
-        style: style.clone(),
+        style: Some(style.clone()),
         style_options: BTreeMap::new(),
     };
     let options = match connection.request(&request).await {

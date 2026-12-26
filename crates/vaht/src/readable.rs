@@ -6,8 +6,8 @@ use std::fmt::{self, Write as _};
 
 use vaht_ipc::{
     BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, KeyModePopup,
-    MenuListing, MenuOpening, OutputDescription, ProfileDescription, Reply, StyleOptionChoice,
-    WallpaperPreview, WindowDescription, WorkspaceDescription,
+    MenuListing, MenuOpening, OutputDescription, OutputTransform, ProfileDescription, Reply,
+    StyleOptionChoice, Vrr, WallpaperPreview, WantedMode, WindowDescription, WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -23,6 +23,23 @@ impl Readable {
     pub fn of(reply: &Reply) -> String {
         let mut readable = Self::default();
         readable.reply(reply);
+        readable.text
+    }
+
+    /// Returns a line for each mode `output` offers: `*` marks the one it has,
+    /// and `+` the one it prefers.
+    #[must_use]
+    pub fn modes(output: &OutputDescription) -> String {
+        let mut readable = Self::default();
+        for mode in &output.modes {
+            let has = if output.mode == Some(*mode) { '*' } else { ' ' };
+            let prefers = if output.preferred_mode == Some(*mode) {
+                '+'
+            } else {
+                ' '
+            };
+            readable.line(format_args!("{has}{prefers} {}", WantedMode::from(*mode)));
+        }
         readable.text
     }
 
@@ -415,20 +432,28 @@ parentheses when it gave one.";
         let state = output.mode.map_or_else(
             || "off".to_owned(),
             |mode| {
-                format!(
-                    "{}x{}@{}\t{},{}\tscale {}{}",
-                    mode.width,
-                    mode.height,
-                    f64::from(mode.refresh_millihertz) / 1000.0,
-                    output.position[0],
-                    output.position[1],
-                    output.scale,
-                    if output.is_scanned_out {
-                        "\tdirect scanout"
-                    } else {
-                        ""
-                    }
-                )
+                let [x, y] = output.position;
+                let mut state = format!(
+                    "{}\t{x},{y}\tscale {}",
+                    WantedMode::from(mode),
+                    output.scale
+                );
+                // What an output is not usually, only when it is.
+                if output.transform != OutputTransform::Normal {
+                    state.push_str("\tturned ");
+                    state.push_str(output.transform.name());
+                }
+                if output.vrr != Vrr::default() {
+                    state.push_str("\tvrr ");
+                    state.push_str(output.vrr.name());
+                }
+                if output.hdr {
+                    state.push_str("\thdr");
+                }
+                if output.is_scanned_out {
+                    state.push_str("\tdirect scanout");
+                }
+                state
             },
         );
         let display = format!("{} {}", output.make, output.model);
@@ -603,7 +628,9 @@ mod tests {
                     scale: 1.0,
                     modes: Vec::new(),
                     preferred_mode: None,
-                    transform: vaht_ipc::OutputTransform::Normal,
+                    transform: OutputTransform::Normal,
+                    vrr: Vrr::default(),
+                    hdr: false,
                     is_scanned_out: false,
                 },
                 OutputDescription {
@@ -618,7 +645,9 @@ mod tests {
                     scale: 1.0,
                     modes: Vec::new(),
                     preferred_mode: None,
-                    transform: vaht_ipc::OutputTransform::Normal,
+                    transform: OutputTransform::Normal,
+                    vrr: Vrr::default(),
+                    hdr: false,
                     is_scanned_out: false,
                 },
             ],

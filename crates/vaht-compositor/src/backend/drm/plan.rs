@@ -7,7 +7,7 @@
 
 use smithay::input::keyboard::Keysym;
 
-use crate::config::{OutputMode, Vrr};
+use crate::config::{Vrr, WantedMode};
 
 /// One mode a connector offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,7 +142,7 @@ pub(crate) struct GpuQuirks {
 /// It is none if the connector offers no mode at all.
 pub(crate) fn choose_mode(
     modes: &[ConnectorMode],
-    wanted: Option<OutputMode>,
+    wanted: Option<WantedMode>,
 ) -> Option<(usize, ModeFit)> {
     let preferred = modes
         .iter()
@@ -306,8 +306,8 @@ mod tests {
     }
 
     /// A mode asked for.
-    const fn wanted(width: i32, height: i32, refresh_millihertz: Option<i32>) -> OutputMode {
-        OutputMode {
+    const fn wanted(width: i32, height: i32, refresh_millihertz: Option<i32>) -> WantedMode {
+        WantedMode {
             width,
             height,
             refresh_millihertz,
@@ -323,7 +323,7 @@ mod tests {
     #[case::a_size_it_lacks(Some(wanted(2560, 1440, None)), (0, ModeFit::Unavailable))]
     #[case::a_smaller_size(Some(wanted(1280, 720, Some(60_000))), (3, ModeFit::Exact))]
     fn the_mode_asked_for_is_found(
-        #[case] asked: Option<OutputMode>,
+        #[case] asked: Option<WantedMode>,
         #[case] expected: (usize, ModeFit),
     ) {
         assert_eq!(choose_mode(&MODES, asked), Some(expected));

@@ -7,9 +7,10 @@
 //! about it). Reordering and removing profiles move only the second.
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
-use vaht_ipc::{ProfileFields, ProfileOutput};
+use vaht_ipc::{ConfigEdit, ConfigFile, ProfileFields, ProfileOutput};
 
-use super::{OutputMatcher, WrittenLayout, lines, matcher};
+use super::schema_node::SchemaNode;
+use super::{OutputMatcher, OutputProfile, WrittenLayout, key_edits, lines, matcher, schema};
 
 /// The profiles of one `outputs.toml` document.
 #[derive(Debug)]
@@ -115,6 +116,55 @@ impl<'document> ProfileList<'document> {
         Self::set_carried(table, "interface", fields.interface.as_deref())?;
         Self::set_connections(table, &fields.when_connected);
         Ok(())
+    }
+
+    /// Makes `profile` a profile, in place of the one of its name if there is
+    /// one, whose comments stay.
+    ///
+    /// # Errors
+    ///
+    /// Returns what vaht cannot apply of it.
+    pub(crate) fn put_whole(&mut self, profile: &toml::Table) -> Result<(), String> {
+        let name = profile
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(|| "a profile needs a name".to_owned())?;
+        self.add_if_absent(name)?;
+        let table = self.table_named(name)?;
+        key_edits::put_all(table, Self::schema(), profile, true);
+        Self::check(name, table)
+    }
+
+    /// Makes `edits` to the keys of the profile `name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such profile, an edit is of its name, or
+    /// vaht cannot apply what they make.
+    pub(crate) fn change(&mut self, name: &str, edits: &[ConfigEdit]) -> Result<(), String> {
+        let table = self.table_named(name)?;
+        for edit in edits {
+            let (ConfigEdit::Set { path, .. } | ConfigEdit::Unset { path }) = edit;
+            if path.parts() == ["name"] {
+                return Err("a profile's name is changed by renaming it".to_owned());
+            }
+            key_edits::apply_within(table, Self::schema(), edit)?;
+        }
+        Self::check(name, table)
+    }
+
+    /// Returns what the file's schema says of a profile.
+    fn schema() -> Option<SchemaNode<'static>> {
+        SchemaNode::of(schema::schema_of(ConfigFile::Outputs))
+            .key(Self::KEY)?
+            .element()
+    }
+
+    /// Checks that vaht can apply the profile `name` that `table` writes.
+    fn check(name: &str, table: &Table) -> Result<(), String> {
+        OutputProfile::of_written(table)
+            .map(|_| ())
+            .map_err(|error| format!("the profile {name}: {error}"))
     }
 
     /// Makes `table`'s `when_connected` list the outputs `names` names.

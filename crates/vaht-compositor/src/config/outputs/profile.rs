@@ -7,8 +7,7 @@
 //! `when_connected` lists are there; the hooks are told.
 
 use vaht_ipc::{
-    InterfaceSettings, Look, ProfileDescription, ProfileFields, ProfileMode, ProfileOutput,
-    Wallpapers,
+    InterfaceSettings, Look, ProfileDescription, ProfileFields, ProfileOutput, Wallpapers,
 };
 
 use super::{OutputEntry, OutputIdentity, OutputMatcher, OutputScale, OutputTransform};
@@ -146,11 +145,7 @@ impl OutputProfile {
                     label: entry.matcher.to_string(),
                     connector: connector.map(str::to_owned),
                     is_enabled: entry.enabled,
-                    mode: entry.mode.map(|mode| ProfileMode {
-                        width: mode.width,
-                        height: mode.height,
-                        refresh_millihertz: mode.refresh_millihertz,
-                    }),
+                    mode: entry.mode,
                     position: entry.position,
                     scale: entry.scale.map_or(1.0, OutputScale::get),
                     transform: entry.transform,
@@ -218,6 +213,20 @@ impl OutputProfile {
     /// Returns whether it prefers any audio sink.
     pub(crate) fn has_audio(&self) -> bool {
         !self.audio.is_empty()
+    }
+
+    /// Reads the profile `written` says, as a file writes it.
+    ///
+    /// # Errors
+    ///
+    /// Returns what vaht cannot apply of it.
+    pub(crate) fn of_written(written: &toml_edit::Table) -> Result<Self, String> {
+        let text = toml_edit::DocumentMut::from(written.clone()).to_string();
+        let profile: Self = toml::from_str(&text).map_err(|error| error.message().to_owned())?;
+        match profile.interface_problem() {
+            Some(problem) => Err(format!("interface: {problem}")),
+            None => Ok(profile),
+        }
     }
 
     /// Returns its name.

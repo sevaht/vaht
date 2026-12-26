@@ -32,7 +32,7 @@ pub(crate) use self::headless::HeadlessBackend;
 pub(crate) use self::winit::WinitBackend;
 use crate::Compositor;
 use crate::capture::{self, CaptureError, CaptureShape, CaptureView, CapturedImage};
-use crate::config::{OutputMode, OutputSettings};
+use crate::config::{OutputSettings, WantedMode};
 use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
@@ -641,7 +641,7 @@ impl OutputControl for Backend {
         }
     }
 
-    fn set_mode(&mut self, output: &Output, mode: Option<OutputMode>) {
+    fn set_mode(&mut self, output: &Output, mode: Option<WantedMode>) {
         match self {
             Self::Winit(backend) => backend.set_mode(output, mode),
             Self::Headless(backend) => backend.set_mode(output, mode),

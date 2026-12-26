@@ -564,7 +564,7 @@ fn the_options_of_a_style_not_in_use_are_told_with_the_choices_asked_about() {
             .expect("a started test vaht answers requests")
     };
     let reply = ask(&vaht_ipc::Request::StyleOptions {
-        style: "mine".to_owned(),
+        style: Some("mine".to_owned()),
         style_options: [("scheme".to_owned(), "cyan".to_owned())].into(),
     });
     let vaht_ipc::Reply::StyleOptions { style_options } = reply else {
@@ -582,7 +582,7 @@ fn the_options_of_a_style_not_in_use_are_told_with_the_choices_asked_about() {
         .collect();
     assert_eq!(told, [("scheme", "magenta", "cyan")]);
     let missing = ask(&vaht_ipc::Request::StyleOptions {
-        style: "nowhere".to_owned(),
+        style: Some("nowhere".to_owned()),
         style_options: [].into(),
     });
     assert!(

@@ -3,10 +3,12 @@
 //! That is outputs' modes and turns, arrangements to try, and output profiles
 //! to change.
 
+use std::fmt;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{InterfaceSettings, Look, ModeDescription, Wallpapers};
+use crate::{ConfigEdit, InterfaceSettings, Look, ModeDescription, Wallpapers};
 
 /// How an output is turned, clockwise, and whether it is mirrored first.
 ///
@@ -78,39 +80,175 @@ impl OutputTransform {
     }
 }
 
-/// How one output is to be set up.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct OutputArrangement {
-    /// Its connector's name, such as `HDMI-A-1`.
-    pub connector: String,
-    /// Whether it is on; the rest is not looked at when it is not.
-    pub is_enabled: bool,
-    /// One of the modes it offers; the one it has without it.
-    pub mode: Option<ModeDescription>,
-    /// Where its top left corner goes in the layout, in logical pixels.
-    pub position: [i32; 2],
-    /// How much larger everything is drawn on it, 0.25 to 8.
-    pub scale: f64,
-    /// How it is turned.
-    pub transform: OutputTransform,
-    /// Whether it is the primary output.
-    pub is_primary: bool,
+/// When an output's refresh rate follows what is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Vrr {
+    /// Never.
+    Off,
+    /// Always.
+    On,
+    /// While a fullscreen window is shown: games and video.
+    #[default]
+    Fullscreen,
 }
 
-/// A mode as a profile says it: a size, and a refresh rate.
+impl Vrr {
+    /// Every choice.
+    pub const ALL: [Self; 3] = [Self::Off, Self::On, Self::Fullscreen];
+
+    /// Returns how `outputs.toml` writes this one.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On => "on",
+            Self::Fullscreen => "fullscreen",
+        }
+    }
+}
+
+/// What is to change of how one output is set up.
+///
+/// What it does not say stays as it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OutputChange {
+    /// Its connector's name, such as `HDMI-A-1`.
+    pub connector: String,
+    /// Whether it is on.
+    ///
+    /// One turned on goes right of the others unless a position is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_enabled: Option<bool>,
+    /// One of the modes it offers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<WantedMode>,
+    /// Where its top left corner goes in the layout, in logical pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<[i32; 2]>,
+    /// How much larger everything is drawn on it, 0.25 to 8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// How it is turned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transform: Option<OutputTransform>,
+    /// Whether it becomes the primary output.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_primary: bool,
+    /// When its refresh rate follows what is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vrr: Option<Vrr>,
+    /// Whether it is driven in HDR, if it can be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hdr: Option<bool>,
+}
+
+impl OutputChange {
+    /// Returns a change to the output on `connector` that says nothing yet.
+    #[must_use]
+    pub const fn to(connector: String) -> Self {
+        Self {
+            connector,
+            is_enabled: None,
+            mode: None,
+            position: None,
+            scale: None,
+            transform: None,
+            is_primary: false,
+            vrr: None,
+            hdr: None,
+        }
+    }
+
+    /// Returns whether it says anything besides that the output is on or off.
+    #[must_use]
+    pub fn sets_up(&self) -> bool {
+        *self
+            != Self {
+                is_enabled: self.is_enabled,
+                ..Self::to(self.connector.clone())
+            }
+    }
+}
+
+/// A mode asked for: a size, and a refresh rate.
 ///
 /// The rate is left out when the output's best at that size is meant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct ProfileMode {
+pub struct WantedMode {
     /// Its width, in pixels.
     pub width: i32,
     /// Its height, in pixels.
     pub height: i32,
-    /// Its refresh rate, in millihertz, if the profile says one.
+    /// Its refresh rate, in millihertz, if one is asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_millihertz: Option<i32>,
+}
+
+impl WantedMode {
+    /// The refresh rates a mode can be written with, in hertz.
+    const HERTZ: std::ops::RangeInclusive<f64> = 1.0..=1000.0;
+
+    /// Reads `WIDTHxHEIGHT` with an optional `@HERTZ` (which may end in
+    /// `Hz`); none if it is not one.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let (size, refresh) = match text.split_once('@') {
+            Some((size, refresh)) => (size, Some(refresh)),
+            None => (text, None),
+        };
+        let (width, height) = size.split_once('x')?;
+        let (width, height): (i32, i32) = (width.parse().ok()?, height.parse().ok()?);
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        let refresh_millihertz = match refresh {
+            Some(hertz) => {
+                let hertz = hertz
+                    .strip_suffix("Hz")
+                    .or_else(|| hertz.strip_suffix("hz"))
+                    .unwrap_or(hertz);
+                let hertz: f64 = hertz.parse().ok()?;
+                if !Self::HERTZ.contains(&hertz) {
+                    return None;
+                }
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "at most a million millihertz, checked above"
+                )]
+                Some((hertz * 1000.0).round() as i32)
+            }
+            None => None,
+        };
+        Some(Self {
+            width,
+            height,
+            refresh_millihertz,
+        })
+    }
+}
+
+impl fmt::Display for WantedMode {
+    /// As `outputs.toml` writes it: `1920x1080@60`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}x{}", self.width, self.height)?;
+        if let Some(millihertz) = self.refresh_millihertz {
+            write!(formatter, "@{}", f64::from(millihertz) / 1000.0)?;
+        }
+        Ok(())
+    }
+}
+
+impl From<ModeDescription> for WantedMode {
+    fn from(mode: ModeDescription) -> Self {
+        Self {
+            width: mode.width,
+            height: mode.height,
+            refresh_millihertz: Some(mode.refresh_millihertz),
+        }
+    }
 }
 
 /// One output of a profile's layout: an entry of its `outputs`, or a
@@ -135,7 +273,7 @@ pub struct ProfileOutput {
     pub is_enabled: bool,
     /// Its mode, if the profile says one; the output's preferred one without.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<ProfileMode>,
+    pub mode: Option<WantedMode>,
     /// Where its top left corner goes, in logical pixels, if the profile says.
     ///
     /// Without, it goes in a row to the right of those it places.
@@ -229,6 +367,26 @@ pub enum ProfileEdit {
         fields: ProfileFields,
         /// Its layout.
         layout: ProfileLayout,
+    },
+    /// Gives the profile `name` the outputs as they are now, keeping what else
+    /// it says; without one of that name, makes it.
+    SaveLayout {
+        /// The profile's name.
+        name: String,
+    },
+    /// Makes `profile` a profile, in place of the one of its name if there is
+    /// one.
+    Put {
+        /// The profile, with the keys `outputs.toml` gives one.
+        profile: serde_json::Map<String, serde_json::Value>,
+    },
+    /// Changes keys of the profile `name`, all of them or none.
+    Change {
+        /// The profile's name.
+        name: String,
+        /// What to change, in order. A key is one of the profile's own, such as
+        /// `audio`; its name is changed with [`ProfileEdit::Rename`].
+        edits: Vec<ConfigEdit>,
     },
     /// Gives the profile `from` the name `to`.
     Rename {

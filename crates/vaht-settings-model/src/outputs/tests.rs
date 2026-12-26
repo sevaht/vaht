@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use vaht_ipc::{
     ConfigEdit, Look, ModeDescription, OutputDescription, OutputTransform, ProfileDescription,
-    ProfileEdit, ProfileFields, ProfileLayout, ProfileMode, ProfileOutput, Wallpapers,
+    ProfileEdit, ProfileFields, ProfileLayout, ProfileOutput, Wallpapers, WantedMode,
 };
 
 use super::*;
@@ -29,6 +29,8 @@ fn output(connector: &str, x: i32, is_primary: bool) -> OutputDescription {
         position: [x, 0],
         scale: 1.0,
         transform: OutputTransform::Normal,
+        vrr: vaht_ipc::Vrr::default(),
+        hdr: false,
         is_scanned_out: false,
     }
 }
@@ -287,7 +289,7 @@ fn a_profile_not_in_use_shows_its_own_layout_with_its_outputs_not_connected() {
 }
 
 /// The mode the profile `away` gives its output not connected.
-const AWAY_MODE: ProfileMode = ProfileMode {
+const AWAY_MODE: WantedMode = WantedMode {
     width: 2560,
     height: 1440,
     refresh_millihertz: Some(59_951),

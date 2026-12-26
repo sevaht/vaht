@@ -24,7 +24,7 @@ use super::OutputEvent;
 use super::{BackendError, PendingCapture, RemoteCaptures, RenderPass};
 use crate::Compositor;
 use crate::capture::{CaptureError, CaptureView};
-use crate::config::OutputMode;
+use crate::config::WantedMode;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::render::RenderTicket;
@@ -379,7 +379,7 @@ impl OutputControl for HeadlessBackend {
         output.change_current_state(None, Some(transform), None, None);
     }
 
-    fn set_mode(&mut self, output: &Output, mode: Option<OutputMode>) {
+    fn set_mode(&mut self, output: &Output, mode: Option<WantedMode>) {
         let Some(held_output) = self.held_output_mut(output) else {
             return;
         };

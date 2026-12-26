@@ -21,7 +21,7 @@ use smithay::utils::{Physical, Size, Transform};
 use crate::backend::OutputEvent;
 use crate::backend::drm::{Headset, RenderCapabilities, TopWindow};
 use crate::capture::{CaptureError, CaptureShape, CapturedImage};
-use crate::config::{HdrRequest, OutputMode, Vrr};
+use crate::config::{HdrRequest, Vrr, WantedMode};
 use crate::gamma::GammaRamps;
 use crate::presentation::{FrameShown, PresentationTicket};
 use crate::scene::{Picture, SurfaceDmabufFeedback};
@@ -180,7 +180,7 @@ pub(crate) enum RenderRequest {
         /// The output.
         key: OutputKey,
         /// The mode asked for; the preferred one without.
-        wanted: Option<OutputMode>,
+        wanted: Option<WantedMode>,
     },
     /// Changes an output's colors, or back to normal without ramps.
     SetGamma {

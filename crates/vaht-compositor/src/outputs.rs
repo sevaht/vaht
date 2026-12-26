@@ -19,8 +19,8 @@ use smithay::utils::{Logical, Point, Rectangle, Transform};
 
 use self::arrangement::Arrangement;
 use crate::config::{
-    HdrRequest, LidClosed, LiveOutput, OutputEntry, OutputIdentity, OutputMode, OutputPlan,
-    OutputProfile, OutputSettings, OutputTransform, SmithayTransform, Vrr,
+    HdrRequest, LidClosed, LiveOutput, OutputEntry, OutputIdentity, OutputPlan, OutputProfile,
+    OutputSettings, OutputTransform, SmithayTransform, Vrr, WantedMode,
 };
 
 /// What only the backend can do to an output.
@@ -31,7 +31,7 @@ pub(crate) trait OutputControl {
 
     /// Sets `output`'s mode to the one nearest `mode`, or its preferred one
     /// without it.
-    fn set_mode(&mut self, output: &Output, mode: Option<OutputMode>);
+    fn set_mode(&mut self, output: &Output, mode: Option<WantedMode>);
 
     /// Turns `output` as `transform` says.
     fn set_transform(&mut self, output: &Output, transform: Transform);
@@ -827,7 +827,7 @@ impl Outputs {
     pub(crate) fn planned_modes(
         settings: &OutputSettings,
         identities: &[OwnedIdentity],
-    ) -> Vec<(String, OutputMode)> {
+    ) -> Vec<(String, WantedMode)> {
         let connected: Vec<OutputIdentity<'_>> =
             identities.iter().map(OwnedIdentity::as_identity).collect();
         let profile = settings.automatic_profile(&connected);
@@ -884,7 +884,7 @@ impl Outputs {
                 let mode = output
                     .current_mode()
                     .filter(|_| is_enabled)
-                    .map(|mode| OutputMode {
+                    .map(|mode| WantedMode {
                         width: mode.size.w,
                         height: mode.size.h,
                         refresh_millihertz: Some(mode.refresh),
@@ -1114,7 +1114,7 @@ mod tests {
             output.change_current_state(None, Some(transform), None, None);
         }
 
-        fn set_mode(&mut self, output: &Output, mode: Option<OutputMode>) {
+        fn set_mode(&mut self, output: &Output, mode: Option<WantedMode>) {
             if let Some(mode) = mode {
                 output.change_current_state(
                     Some(Mode {
@@ -1337,7 +1337,7 @@ outputs = [{ match = { connector = "HDMI-A-1" }, mode = "1280x720" }]
             model: String::new(),
             serial: String::new(),
         };
-        let mode = |width, height, refresh_millihertz| OutputMode {
+        let mode = |width, height, refresh_millihertz| WantedMode {
             width,
             height,
             refresh_millihertz,
