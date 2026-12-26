@@ -1,8 +1,8 @@
 //! The desktop's settings GTK programs follow, which vaht follows too.
 //!
 //! GTK programs on Wayland take their theme, icon theme, cursor and fonts
-//! from `GSettings` (`org.gnome.desktop.interface`), which nwg-look and
-//! `gsettings` write. vaht reads the same keys, so its icons and cursor
+//! from `GSettings` (`org.gnome.desktop.interface`), which `gsettings` and
+//! the desktop's settings programs write. vaht reads the same keys, so its icons and cursor
 //! match those programs, and tells X programs them over XSETTINGS, as
 //! GNOME's settings daemon does. [`DesktopSettingsWatch`] reads them and
 //! follows their changes on a thread of its own, where `GSettings` has the

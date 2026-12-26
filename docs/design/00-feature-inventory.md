@@ -232,7 +232,7 @@ These are structural problems in fluxland that vaht's design should avoid.
 | `--import-fluxbox` | `import.c`, `fbcompat.c` | rework | `vaht import`, which converts both fluxbox and fluxland configs |
 | Settings with no effect on Wayland (colorsPerChannel, cacheLife…) | | drop | |
 | DPI setting | | keep ★ | `dpi: 96` |
-| `.Xresources` loaded into Xwayland | | keep ★ | Loaded again when edited. The desktop's settings (theme, icon theme, font and its smoothing, from GSettings) are published over XSETTINGS (Smithay's window manager owns the selection), with the cursor theme and size, and the resources' `Xft.*` lines over them, for X programs alone: GTK reads fonts from there, not from the resources |
+| `.Xresources` loaded into Xwayland | | keep ★ | Loaded again when edited. The desktop's settings (theme, icon theme, font and its smoothing, from GSettings) are published over XSETTINGS (Smithay's window manager owns the selection), with the cursor theme and size, and the resources' `Xft.*` lines over them, for X programs alone: GTK reads fonts from there first, and from the resources only what is left out |
 
 ## 11. Session and integration
 

@@ -1,7 +1,7 @@
 //! The settings X programs are told over XSETTINGS, as plain values.
 //!
-//! GTK reads its font settings from the XSETTINGS protocol, not from the
-//! `Xft.*` lines of `.Xresources`. A [`SettingsTable`] holds what vaht
+//! GTK reads its font settings from the XSETTINGS protocol, and from the
+//! `Xft.*` lines of `.Xresources` only those XSETTINGS leaves out. A [`SettingsTable`] holds what vaht
 //! publishes: it reads the `Xft.*` lines of a resources file
 //! ([`SettingsTable::from_resources`]), takes the other settings by name, and
 //! lays one table over another ([`SettingsTable::overridden_by`]).

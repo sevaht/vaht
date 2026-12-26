@@ -5,7 +5,7 @@
 # or in /usr/share/vaht/styles. Without it, `default`, the default style.
 # style = "name"
 # The GTK theme vaht's own windows (settings, dialogs) are drawn in:
-# "match_system", the desktop's (as nwg-look or gsettings set it), or a
+# "match_system", the desktop's (as gsettings sets it), or a
 # theme's name, such as "Adwaita" or "HighContrast".
 # dialog_theme = "match_system"
 # An output, by connector, can have a style and options of its own:
@@ -277,7 +277,7 @@ enabled = true
 # relative path is from the configuration directory), or write
 # resources = false to load none. Its Xft.* lines (dpi, antialias, hinting,
 # hintstyle, rgba, lcdfilter) are also told to X programs over XSETTINGS,
-# which is where GTK reads its font settings from.
+# which is where GTK reads its font settings from first.
 resources = "~/.Xresources"
 
 [xwayland.input_emulation]

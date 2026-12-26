@@ -67,12 +67,11 @@ check() {
 package_vaht() {
   pkgdesc='A stacking Wayland compositor that works the way Fluxbox does'
   depends=(
-    'adwaita-icon-theme'  # Adwaita's icons and cursors, which the recommended GTK settings choose
+    'adwaita-icon-theme'  # Adwaita's icons and cursors, which GTK's settings name by default
     'cairo'     # with pango: the text of the taskbar, menus and titlebars
     'gcc-libs'
     'glib2'
     'glibc'
-    'gnome-themes-extra'  # the folders that let theme pickers (nwg-look) list GTK's built-in Adwaita
     'gsettings-desktop-schemas'  # the desktop's settings (icon and cursor theme) vaht follows as GTK does
     'gtk4>=1:4.20'  # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
     'libdisplay-info>=0.4'  # its 0.4 API, which vaht reads HDR metadata through
@@ -109,7 +108,6 @@ package_vaht() {
     'playerctl: the default media keys (play, next, previous, the player'\''s volume)'
     'kitty: a terminal for Super+T (foot, alacritty and xterm work too; $TERMINAL chooses)'
     'swaylock: a screen locker for Super+L (gtklock, hyprlock and waylock work too)'
-    'nwg-look: GTK Settings in vaht'\''s menu: the theme, icons, cursor and fonts of GTK programs'
   )
 
   cd "$(_source_directory)"
@@ -131,7 +129,6 @@ package_vaht-defaults() {
     'kitty'                   # Super+T
     'libpulse'                # pactl, for the volume keys and vaht-audio
     'mako'                    # notifications; it passes clicks on to programs
-    'nwg-look'                # GTK Settings in vaht's menu
     'playerctl'               # the media keys
     'swaylock'                # Super+L
     'wl-clipboard'            # the clipboard on the command line

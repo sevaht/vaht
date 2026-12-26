@@ -1321,16 +1321,6 @@ mod tests {
     /// Each is a label, or `-` for a line, and for a submenu its items in
     /// brackets, a check mark `*` before one chosen.
     fn vaht_menu_as_text(choices: OutputChoices) -> Vec<String> {
-        vaht_menu_with_gtk_settings_as_text(choices, false)
-    }
-
-    /// Returns the items of the root menu's `vaht` submenu as
-    /// [`vaht_menu_as_text`] does, GTK's settings program installed if
-    /// `has_gtk_settings`.
-    fn vaht_menu_with_gtk_settings_as_text(
-        choices: OutputChoices,
-        has_gtk_settings: bool,
-    ) -> Vec<String> {
         fn describe(item: &MenuItem) -> String {
             match item {
                 MenuItem::Choice { label, mark, .. } => {
@@ -1351,9 +1341,8 @@ mod tests {
             look: crate::window_manager::FrameLook::test(),
         };
         let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
-        let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
-            .with_outputs(choices)
-            .with_gtk_settings(has_gtk_settings);
+        let builder =
+            MenuBuilder::new(&config.menus, &config.settings, &manager, None).with_outputs(choices);
         let root = builder.build_opened_by(MenuAction::Root).expect("built in");
         let Some(MenuItem::Submenu { label, menu, .. }) = root.items.last() else {
             panic!("the last item opens vaht's menu");
@@ -1377,8 +1366,7 @@ mod tests {
             .map(|inferred| (inferred.key(), icon.clone()))
             .collect();
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
-            .with_named_icons(icons)
-            .with_gtk_settings(true);
+            .with_named_icons(icons);
         let root = builder.build_opened_by(MenuAction::Root).expect("built in");
         let Some(MenuItem::Submenu { menu, .. }) = root.items.last() else {
             panic!("the last item opens vaht's menu");
@@ -1408,22 +1396,9 @@ mod tests {
                 "Menus...",
                 "Window Rules...",
                 "Run...",
-                "vaht Command...",
-                "GTK Settings (nwg-look)..."
+                "vaht Command..."
             ]
         );
-    }
-
-    #[test]
-    fn gtk_settings_are_offered_below_vaht_command_only_when_installed() {
-        let without = vaht_menu_with_gtk_settings_as_text(OutputChoices::default(), false);
-        assert!(!without.iter().any(|item| item.starts_with("GTK Settings")));
-        let with = vaht_menu_with_gtk_settings_as_text(OutputChoices::default(), true);
-        let below = with
-            .iter()
-            .position(|item| item == "vaht Command...")
-            .map(|at| with[at + 1].as_str());
-        assert_eq!(below, Some("GTK Settings (nwg-look)..."));
     }
 
     /// Returns the `styles` list for `dark` and `light`, `current` in use,

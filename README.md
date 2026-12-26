@@ -28,7 +28,7 @@ install. It needs the Rust toolchain (rustup installs the pinned one), and
 the libraries the package lists as `depends` in `packaging/arch/PKGBUILD`.
 It installs two packages: `vaht`, and `vaht-defaults`, which depends on the
 programs the default keys, menus and notifications use (kitty, swaylock, mako,
-playerctl, libpulse, grim, wl-clipboard, nwg-look). Add
+playerctl, libpulse, grim, wl-clipboard). Add
 `--no-defaults` to install `vaht` alone and keep your own choices; the other
 programs are then suggested (`pacman -Qi vaht` lists them) and nothing forces
 them. After a change, commit it and run `./launch.sh --build` again: it tells you
@@ -102,7 +102,7 @@ click elsewhere, and a fullscreen window's edges are fixed.
 X programs (through Xwayland) are drawn at 1× and enlarged to the output's
 scale, so on a scaled output they have the right size but look soft; Wayland
 programs are not affected. X programs are told the desktop's settings
-(theme, icons, font, as `gsettings` and nwg-look set them), so GTK programs
+(theme, icons, font, as `gsettings` sets them), so GTK programs
 look alike on X and on Wayland; `Xft.*` lines in `~/.Xresources` override
 them for X programs alone, and the file is loaded again when edited.
 

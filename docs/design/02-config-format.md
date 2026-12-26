@@ -321,9 +321,9 @@ rest by name, so a setting never silently does nothing:
   `~/.Xresources` by default (it need not exist), another file's path (a
   relative path is from the configuration directory), or `false` for none;
   from fluxland's `session.xwayland.resources`. X programs are told over
-  XSETTINGS, where GTK takes its font settings (not from the resources), the
-  desktop's settings that GTK programs on Wayland follow (GSettings'
-  `org.gnome.desktop.interface`, which nwg-look and `gsettings` write), as
+  XSETTINGS, where GTK takes its font settings (from the resources only those
+  XSETTINGS leaves out), the desktop's settings that GTK programs on Wayland
+  follow (GSettings' `org.gnome.desktop.interface`, which `gsettings` writes), as
   GNOME's settings daemon tells them, and again whenever they change:
   `gtk-theme` as `Net/ThemeName`, `icon-theme` as `Net/IconThemeName`,
   `font-name` as `Gtk/FontName`, and `font-antialiasing`, `font-rgba-order`
@@ -1092,9 +1092,7 @@ items = [
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
     backlight), and `vaht`, vaht's own menu (Output Settings..., Global Settings..., Bindings..., Window Rules..., Run...
-    and vaht Command..., the windows, and GTK Settings (nwg-look)... when
-    nwg-look is installed, for the theme, icons, cursor and fonts of GTK
-    programs; Styles and Interface as submenus;
+    and vaht Command..., the windows; Styles and Interface as submenus;
     Output Profiles (once there are any) and Brightness (with a backlight);
     Reload Config and Save Config; and Exit, each group under a line),
     the same wherever it is put;
@@ -1856,7 +1854,7 @@ keeps while it is there.
 `dialog_theme` is part of a look, beside `style` and `style_options`: the GTK
 theme vaht's own windows (GTK 4) are drawn in. `match_system`, the default, is
 the desktop's theme, and its dark or light preference, as every GTK program
-has them (nwg-look and `gsettings` set them); a theme's name (`Adwaita`,
+has them; a theme's name (`Adwaita`,
 `HighContrast`, or the name of a theme with a `gtk-4.<minor>` directory in
 `~/.local/share/themes`, `~/.themes` or `/usr/share/themes`) is that theme,
 for vaht's windows alone. The Style tab lists those GTK 4 can use. A

@@ -293,12 +293,13 @@ impl Compositor {
         }
     }
 
-    /// Tells X programs, over XSETTINGS, the `Xft.*` lines of the X
-    /// resources file, then the desktop's settings over them, and the
-    /// cursor, once Xwayland runs.
+    /// Tells X programs, over XSETTINGS, the desktop's settings, the
+    /// `Xft.*` lines of the X resources file over them, and the cursor,
+    /// once Xwayland runs.
     ///
-    /// GTK takes its theme and font settings from XSETTINGS and ignores the
-    /// lines; the desktop's are what GTK programs on Wayland follow.
+    /// The desktop's are what GTK programs on Wayland follow. GTK takes a
+    /// setting from the lines themselves only where XSETTINGS leaves it out,
+    /// so for the lines to override the desktop's they are told here too.
     pub(crate) fn publish_x_settings(&mut self) {
         let size = i32::try_from(self.cursor.theme_size()).unwrap_or(i32::MAX);
         let cursor_theme = self.cursor.theme_name().to_owned();
