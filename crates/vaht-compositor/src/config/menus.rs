@@ -38,7 +38,7 @@ pub(crate) struct Menus {
 
 /// `[opens]`: the menu each action opens, where it is not the menu of the
 /// action's own name.
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Opens {
     /// What `root-menu` opens.
@@ -216,9 +216,9 @@ impl Menus {
 }
 
 /// The file as written: `[menu.<name>]` tables.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct MenusFile {
+pub(crate) struct MenusFile {
     /// The menus.
     #[serde(default)]
     menu: HashMap<String, MenuDefinition>,
@@ -250,7 +250,7 @@ impl<'de> serde::Deserialize<'de> for Menus {
 }
 
 /// One menu as written.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MenuDefinition {
     /// The title shown above the items; none shows no title.
@@ -367,37 +367,46 @@ impl MenuEntry {
     }
 }
 
-impl<'de> serde::Deserialize<'de> for MenuEntry {
-    #[expect(clippy::too_many_lines, reason = "one pass over an item's forms")]
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        /// An item as written: one of its forms' keys, with a label.
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct EntryFile {
-            /// What the item says.
-            label: Option<String>,
-            /// What choosing the entry runs; none for a submenu or a separator.
-            command: Option<Command>,
-            /// A submenu's name.
-            submenu: Option<String>,
-            /// A window state.
-            toggle: Option<WindowToggle>,
-            /// A generated list.
-            generate: Option<MenuGenerator>,
-            /// A pipe menu's command line.
-            pipe: Option<String>,
-            /// One of vaht's built-in menus, whose items stand here.
-            builtin: Option<String>,
-            /// A separator.
-            #[serde(default)]
-            separator: bool,
-            /// Whether a generated list stands in place.
-            #[serde(default)]
-            inline: bool,
-            /// A command's icon.
-            icon: Option<String>,
-        }
+/// An item as written: one of its forms' keys, with a label.
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct EntryFile {
+    /// What the item says.
+    label: Option<String>,
+    /// What choosing the entry runs; none for a submenu or a separator.
+    command: Option<Command>,
+    /// A submenu's name.
+    submenu: Option<String>,
+    /// A window state.
+    toggle: Option<WindowToggle>,
+    /// A generated list.
+    generate: Option<MenuGenerator>,
+    /// A pipe menu's command line.
+    pipe: Option<String>,
+    /// One of vaht's built-in menus, whose items stand here.
+    builtin: Option<String>,
+    /// A separator.
+    #[serde(default)]
+    separator: bool,
+    /// Whether a generated list stands in place.
+    #[serde(default)]
+    inline: bool,
+    /// A command's icon.
+    icon: Option<String>,
+}
 
+impl schemars::JsonSchema for MenuEntry {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "MenuEntry".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        EntryFile::json_schema(generator)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for MenuEntry {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let file = EntryFile::deserialize(deserializer)?;
         if file.inline && file.generate.is_none() {
             return Err(de::Error::custom("only a generated list can be inline"));
@@ -609,7 +618,17 @@ fn program_of(command_line: &str) -> Option<String> {
 }
 
 /// A window state a menu item toggles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumIter, serde::Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    strum::EnumIter,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum WindowToggle {
     /// Rolled up into the titlebar.
@@ -773,6 +792,17 @@ impl MenuGenerator {
             Self::Brightness => "Brightness",
             Self::Vaht => "vaht",
         }
+    }
+}
+
+impl schemars::JsonSchema for MenuGenerator {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "MenuGenerator".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let names = Self::NAMES.map(|(name, _)| name);
+        schemars::json_schema!({ "type": "string", "enum": names })
     }
 }
 

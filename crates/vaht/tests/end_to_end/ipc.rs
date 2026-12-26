@@ -534,13 +534,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     };
     assert_eq!(
         files,
-        [
-            ConfigFile::Settings,
-            ConfigFile::Bindings,
-            ConfigFile::Rules,
-            ConfigFile::Menus,
-        ]
-        .map(|file| vaht_ipc::ConfigFileStatus {
+        ConfigFile::ALL.map(|file| vaht_ipc::ConfigFileStatus {
             file,
             state: vaht_ipc::ConfigState::Clean,
         })
@@ -635,7 +629,7 @@ fn what_the_settings_say_now_is_read_with_what_is_changed_in_place() {
         defaults,
         changed,
         ..
-    } = config(&vaht, &["get", "settings"])
+    } = config(&vaht, &["get"])
     else {
         panic!("not a reading");
     };
@@ -651,7 +645,7 @@ fn what_the_settings_say_now_is_read_with_what_is_changed_in_place() {
         assert!(output.status.success(), "{output:?}");
     };
     run("blur.spread 7");
-    let Reply::ConfigRead { value, changed, .. } = config(&vaht, &["get", "settings"]) else {
+    let Reply::ConfigRead { value, changed, .. } = config(&vaht, &["get"]) else {
         panic!("not a reading");
     };
     assert_eq!(value["blur"]["spread"], 7, "a change made in place shows");
@@ -660,7 +654,7 @@ fn what_the_settings_say_now_is_read_with_what_is_changed_in_place() {
         [ConfigPath::parse("blur.spread").expect("blur.spread is a path")]
     );
     run("blur.spread 3");
-    let Reply::ConfigRead { changed, .. } = config(&vaht, &["get", "settings"]) else {
+    let Reply::ConfigRead { changed, .. } = config(&vaht, &["get"]) else {
         panic!("not a reading");
     };
     assert!(changed.is_empty(), "back to vaht's own: {changed:?}");
@@ -670,7 +664,7 @@ fn what_the_settings_say_now_is_read_with_what_is_changed_in_place() {
 fn a_table_changed_and_changed_back_as_the_outputs_window_does_is_no_change() {
     // A file that leaves the buttons out: back means back to vaht's own.
     let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", "")]);
-    let Reply::ConfigRead { defaults, .. } = config(&vaht, &["get", "settings"]) else {
+    let Reply::ConfigRead { defaults, .. } = config(&vaht, &["get"]) else {
         panic!("not a reading");
     };
     let buttons = defaults["windows"]["frame"]["titlebar_buttons"].clone();
@@ -692,7 +686,7 @@ fn a_table_changed_and_changed_back_as_the_outputs_window_does_is_no_change() {
             },
         );
         assert!(matches!(reply, Reply::Done {}), "{reply:?}");
-        let Reply::ConfigRead { changed, .. } = config(&vaht, &["get", "settings"]) else {
+        let Reply::ConfigRead { changed, .. } = config(&vaht, &["get"]) else {
             panic!("not a reading");
         };
         changed
@@ -702,21 +696,24 @@ fn a_table_changed_and_changed_back_as_the_outputs_window_does_is_no_change() {
 }
 
 #[test]
-fn a_file_not_described_yet_is_refused_plainly() {
+fn every_file_has_a_schema_and_can_be_read() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
-    let Reply::Error { message } = request(
-        &vaht,
-        &Request::ConfigSchema {
-            file: ConfigFile::Bindings,
-        },
-    ) else {
-        panic!("not an error");
-    };
-    assert!(message.contains("bindings.toml"), "{message}");
+    for file in ConfigFile::ALL {
+        let Reply::ConfigSchema { schema } = request(&vaht, &Request::ConfigSchema { file }) else {
+            panic!("{file:?} has no schema");
+        };
+        assert!(schema["properties"].is_object(), "{file:?}: {schema}");
+        let Reply::ConfigRead { value, .. } =
+            request(&vaht, &Request::ConfigRead { file, path: None })
+        else {
+            panic!("{file:?} cannot be read");
+        };
+        assert!(value.is_object(), "{file:?}: {value}");
+    }
 }
 
 #[test]
-fn what_msg_config_get_prints_is_a_line_per_setting() {
+fn what_config_get_prints_is_a_line_per_setting() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[("settings.toml", "[blur]\npasses = 5\n")],

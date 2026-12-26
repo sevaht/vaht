@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use smithay::output::Mode;
 use vaht_ipc::{
-    ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, OutputTransform, Reply, Request, Scoped, StyleOptionChoice,
+    ConfigChange, ConfigFile, ConfigFileStatus, ConfigPath, ConfigState, Event, EventKind,
+    ModeDescription, OutputDescription, OutputTransform, Reply, Request, Scoped, StyleOptionChoice,
     WindowDescription, WorkspaceDescription, WorkspaceNumber,
 };
 use vaht_ui::Style;
@@ -16,10 +16,12 @@ use crate::Compositor;
 use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::options::OptionLibrary;
+use crate::config::schema_node::SchemaNode;
 use crate::config::{
-    Action, Command, Config, KnownNames, Looks, MenuChanges, MenuGenerator, SettingChange,
-    Settings, SmithayTransform, StyleFile, WindowToggle, complete, schema,
+    Action, Command, Config, InPlaceChanges, KnownNames, Looks, MenuChanges, MenuGenerator,
+    Settings, SmithayTransform, StyleFile, WindowToggle, complete, key_comparison, schema,
 };
+use crate::config_state::ConfigState as ConfigurationState;
 use crate::execution::ExecutionContext;
 use crate::log_filter::FilterChange;
 use crate::outputs::Outputs;
@@ -136,72 +138,25 @@ impl Compositor {
         change(self).map_or_else(|message| Reply::Error { message }, |()| Reply::Done {})
     }
 
-    /// Makes `edits` to `file` in place, all or none.
-    fn edit_config(&mut self, file: ConfigFile, edits: &[ConfigEdit]) -> Result<(), String> {
-        match file {
-            ConfigFile::Settings => {
-                let changes = edits
-                    .iter()
-                    .map(SettingChange::of_edit)
-                    .collect::<Result<Vec<_>, _>>()?;
-                self.change_settings(changes)
-            }
-            ConfigFile::Bindings => Err("bindings.toml is edited with bindings-edit".to_owned()),
-            ConfigFile::Rules => Err("rules.toml is edited with rules-edit".to_owned()),
-            ConfigFile::Menus => Err("menus.toml is edited with menus-edit".to_owned()),
-            ConfigFile::Outputs => Err(format!(
-                "{} cannot be edited through IPC yet",
-                file.file_name()
-            )),
-        }
-    }
-
-    /// Puts `file` back to what it says.
-    fn revert_config(&mut self, file: ConfigFile) -> Result<(), String> {
-        match file {
-            ConfigFile::Settings => {
-                self.revert_settings();
-                Ok(())
-            }
-            ConfigFile::Bindings => {
-                self.revert_bindings();
-                Ok(())
-            }
-            ConfigFile::Rules => {
-                self.revert_rules();
-                Ok(())
-            }
-            ConfigFile::Menus => {
-                self.revert_menus();
-                Ok(())
-            }
-            ConfigFile::Outputs => Err(format!(
-                "{} cannot be edited through IPC yet",
-                file.file_name()
-            )),
-        }
-    }
-
     /// Returns each file that can be read, with whether it has changes not
     /// written.
     fn config_file_infos(&self) -> Vec<ConfigFileStatus> {
-        let changes = &self.config_state.changes;
-        [
-            (ConfigFile::Settings, changes.settings.has_unsaved()),
-            (ConfigFile::Bindings, !changes.bindings.is_empty()),
-            (ConfigFile::Rules, !changes.rules.is_empty()),
-            (ConfigFile::Menus, !changes.menus.is_empty()),
-        ]
-        .into_iter()
-        .map(|(file, is_changed)| ConfigFileStatus {
-            file,
-            state: if is_changed {
-                ConfigState::Changed
-            } else {
-                ConfigState::Clean
-            },
-        })
-        .collect()
+        ConfigFile::ALL
+            .into_iter()
+            .map(|file| ConfigFileStatus {
+                file,
+                state: self.config_file_state(file),
+            })
+            .collect()
+    }
+
+    /// Returns whether `file` has changes not written.
+    fn config_file_state(&self, file: ConfigFile) -> ConfigState {
+        if self.config_state.changes.has_unsaved(file) {
+            ConfigState::Changed
+        } else {
+            ConfigState::Clean
+        }
     }
 
     /// Returns what could not be used of the configuration files, a sentence
@@ -232,18 +187,66 @@ impl Compositor {
         }
     }
 
-    /// Returns what `file` says now.
-    fn read_config(&self, file: ConfigFile) -> Reply {
-        match file {
-            ConfigFile::Settings => Reply::ConfigRead {
-                value: schema::settings_value(&self.config.settings),
-                defaults: schema::settings_value(&Settings::default()),
-                changed: self.config_state.changes.settings.keys(),
-            },
-            ConfigFile::Outputs | ConfigFile::Bindings | ConfigFile::Rules | ConfigFile::Menus => {
-                Self::undescribed(file)
-            }
+    /// Returns what `file` says now, all of it or at the key `path`.
+    fn read_config(&self, file: ConfigFile, path: Option<ConfigPath>) -> Reply {
+        match self.config_reading(file, path) {
+            Ok(reply) => reply,
+            Err(message) => Reply::Error { message },
         }
+    }
+
+    /// Returns the answer to reading `file` at `path`, or why it cannot be read.
+    fn config_reading(&self, file: ConfigFile, path: Option<ConfigPath>) -> Result<Reply, String> {
+        let ConfigurationState {
+            source, changes, ..
+        } = &self.config_state;
+        let (value, defaults, changed) = match file {
+            ConfigFile::Settings => (
+                schema::settings_value(&self.config.settings),
+                schema::settings_value(&Settings::default()),
+                changes.settings.keys(),
+            ),
+            ConfigFile::Outputs | ConfigFile::Bindings | ConfigFile::Rules | ConfigFile::Menus => {
+                let now = changes.table(source, file)?;
+                let saved = InPlaceChanges::default().table(source, file)?;
+                let built_in = Config::file(file).built_in_table();
+                let changed = key_comparison::changes(file, &saved, &now)
+                    .into_iter()
+                    .map(|change| change.path)
+                    .collect();
+                let json = |table| schema::json_from_toml(&toml::Value::Table(table));
+                (json(now), json(built_in), changed)
+            }
+        };
+        let at = |value: serde_json::Value| match &path {
+            Some(path) => path
+                .parts()
+                .iter()
+                .try_fold(&value, |value, part| value.get(part))
+                .cloned(),
+            None => Some(value),
+        };
+        let value = at(value);
+        // A key the file does not say is one it could, or none at all.
+        if let (None, Some(path)) = (&value, &path)
+            && SchemaNode::of(schema::schema_of(file))
+                .at(path.parts())
+                .is_none()
+        {
+            return Err(format!("{} has no key `{path}`", file.file_name()));
+        }
+        Ok(Reply::ConfigRead {
+            value: value.unwrap_or_default(),
+            defaults: at(defaults).unwrap_or_default(),
+            changed: changed
+                .into_iter()
+                .filter(|key| {
+                    path.as_ref()
+                        .is_none_or(|path| key.is_within(path) || path.is_within(key))
+                })
+                .collect(),
+            path,
+        })
     }
 
     /// Returns what `bindings.toml` says now.
@@ -259,11 +262,7 @@ impl Compositor {
                 tables,
                 popups,
                 has_file: bindings_file.path(directory).exists(),
-                state: if changes.is_empty() {
-                    ConfigState::Clean
-                } else {
-                    ConfigState::Changed
-                },
+                state: self.config_file_state(ConfigFile::Bindings),
             },
             Err(message) => Reply::Error { message },
         }
@@ -284,11 +283,7 @@ impl Compositor {
             Ok(rules) => Reply::Rules {
                 rules,
                 has_file: rules_file.path(directory).exists(),
-                state: if changes.is_empty() {
-                    ConfigState::Clean
-                } else {
-                    ConfigState::Changed
-                },
+                state: self.config_file_state(ConfigFile::Rules),
             },
             Err(message) => Reply::Error { message },
         }
@@ -314,20 +309,9 @@ impl Compositor {
                 generators: MenuGenerator::choices(),
                 toggles: WindowToggle::choices(),
                 has_file: menus_file.path(directory).exists(),
-                state: if changes.is_empty() {
-                    ConfigState::Clean
-                } else {
-                    ConfigState::Changed
-                },
+                state: self.config_file_state(ConfigFile::Menus),
             },
             Err(message) => Reply::Error { message },
-        }
-    }
-
-    /// Returns the error for a file that cannot be described yet.
-    fn undescribed(file: ConfigFile) -> Reply {
-        Reply::Error {
-            message: format!("{} cannot be read through IPC yet", file.file_name()),
         }
     }
 
@@ -441,8 +425,17 @@ impl Compositor {
         }
     }
 
+    /// Returns the reply telling of `changes`, or why there are none to tell.
+    fn config_changes(changes: Result<Vec<ConfigChange>, String>) -> Reply {
+        match changes {
+            Ok(changes) => Reply::ConfigChanges { changes },
+            Err(message) => Reply::Error { message },
+        }
+    }
+
     /// Carries out `request`, from the process `peer` (none if unknown),
     /// and returns the reply.
+    #[expect(clippy::too_many_lines, reason = "one arm for each request")]
     fn answer_now(&mut self, request: Request, peer: Option<nix::unistd::Pid>) -> Reply {
         match request {
             Request::Version {} => Reply::Version {
@@ -509,11 +502,10 @@ impl Compositor {
                 style_options,
                 output,
             } => self.style_resolved(style, style_options, output.as_deref()),
-            Request::ConfigSchema { file } => match schema::schema_of(file) {
-                Some(schema) => Reply::ConfigSchema { schema },
-                None => Self::undescribed(file),
+            Request::ConfigSchema { file } => Reply::ConfigSchema {
+                schema: schema::schema_of(file).clone(),
             },
-            Request::ConfigRead { file } => self.read_config(file),
+            Request::ConfigRead { file, path } => self.read_config(file, path),
             Request::BindingsRead {} => self.read_bindings(),
             Request::RulesRead {} => self.read_rules(),
             Request::MenusRead {} => self.read_menus(),
@@ -532,10 +524,26 @@ impl Compositor {
             Request::BindingsEdit { edits } => {
                 self.change_config_for(peer, |compositor| compositor.change_bindings(edits))
             }
-            Request::ConfigSave {} => self.change_config_for(peer, Self::save_changes),
-            Request::ConfigRevert { file } => {
-                self.change_config_for(peer, |compositor| compositor.revert_config(file))
+            Request::ConfigExport { file } => match self.config_texts(file) {
+                Ok(files) => Reply::ConfigExport { files },
+                Err(message) => Reply::Error { message },
+            },
+            Request::ConfigDiff { file } => Self::config_changes(self.unsaved_changes(file)),
+            Request::ConfigApply {
+                definition,
+                extent,
+                is_dry_run,
+            } => match self.refuse_commands_from(peer).filter(|_| !is_dry_run) {
+                Some(refused) => refused,
+                None => Self::config_changes(self.apply_definition(definition, extent, is_dry_run)),
+            },
+            Request::ConfigSave { file } => {
+                self.change_config_for(peer, |compositor| compositor.save_changes(file))
             }
+            Request::ConfigRevert { file } => self.change_config_for(peer, |compositor| {
+                compositor.revert_config(file);
+                Ok(())
+            }),
             // A connection subscribes itself; a pick and a chord come later.
             Request::Subscribe { .. }
             | Request::Pick { .. }

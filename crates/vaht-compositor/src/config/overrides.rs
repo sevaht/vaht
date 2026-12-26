@@ -296,14 +296,29 @@ impl SettingOverrides {
     /// Returns an error if a file cannot be read, parsed or written; the
     /// changes are kept.
     pub(crate) fn save(&mut self, source: &ConfigSource) -> Result<(), ConfigError> {
-        let settings: Vec<_> = self
-            .changes
-            .iter()
-            .map(|made| (&made.change.key, made.change.value.as_deref()))
-            .collect();
-        source.write_settings(&settings)?;
+        source.write_settings(&self.written())?;
         self.changes.clear();
         Ok(())
+    }
+
+    /// Returns `settings.toml`'s text with the changes in it, as
+    /// [`SettingOverrides::save`] writes it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be read or parsed.
+    pub(crate) fn text(&self, source: &ConfigSource) -> Result<String, ConfigError> {
+        let (_, document) = source.document_with(&self.written())?;
+        Ok(document.to_string())
+    }
+
+    /// Returns each change as the file is to say it: its key, and its value in
+    /// TOML or none.
+    fn written(&self) -> Vec<(&ConfigPath, Option<&str>)> {
+        self.changes
+            .iter()
+            .map(|made| (&made.change.key, made.change.value.as_deref()))
+            .collect()
     }
 }
 

@@ -57,7 +57,7 @@ fn a_rule_made_over_the_socket_applies_and_is_written_when_saved() {
         std::fs::read_to_string(&path).expect("the file was written before it is read"),
         "# Mine.\n"
     );
-    assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
+    assert_eq!(ask(Request::ConfigSave { file: None }), Reply::Done {});
     assert_eq!(
         std::fs::read_to_string(&path).expect("the file was written before it is read"),
         "# Mine.\n\n[[rule]]\nmatch = { app_id = \"vaht.test\" }\nworkspace = 2\n"

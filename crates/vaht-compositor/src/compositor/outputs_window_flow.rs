@@ -12,7 +12,10 @@ use vaht_ipc::{
 };
 
 use crate::Compositor;
-use crate::config::{OutputIdentity, SettingOverrides, SmithayTransform, profile_table};
+use crate::config::{
+    OutputIdentity, ProfileList, SettingOverrides, SmithayTransform, profile_table,
+};
+use crate::config_state::ConfigState;
 use crate::event_source::Timer;
 use crate::output_management::HeadRequest;
 use crate::outputs::OutputsSnapshot;
@@ -192,7 +195,6 @@ impl Compositor {
     ///
     /// Returns what is wrong, for a person; nothing is written then.
     pub(crate) fn edit_profiles(&mut self, edit: ProfileEdit) -> Result<(), String> {
-        let source = &self.config_state.source;
         match edit {
             ProfileEdit::Save {
                 name,
@@ -201,19 +203,42 @@ impl Compositor {
             } => self.save_profile_edit(name.trim(), &fields, layout)?,
             ProfileEdit::Rename { from, to } => {
                 let to = to.trim();
-                source.edit_profiles(|profiles| profiles.rename(&from, to))?;
+                self.change_profiles(|profiles| profiles.rename(&from, to))?;
                 if self.outputs.profile() == Some(from.as_str()) {
                     self.outputs.name_profile(to);
                 }
             }
             ProfileEdit::Delete { name } => {
-                source.edit_profiles(|profiles| profiles.remove(&name))?;
+                self.change_profiles(|profiles| profiles.remove(&name))?;
             }
             ProfileEdit::Move { name, index } => {
-                source.edit_profiles(|profiles| profiles.move_to(&name, index))?;
+                self.change_profiles(|profiles| profiles.move_to(&name, index))?;
             }
         }
         self.reload_configuration();
+        Ok(())
+    }
+
+    /// Makes `change` to the profiles in `outputs.toml`, and in what is changed
+    /// of the file in place, which goes on waiting to be saved.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, for a person; nothing is written then.
+    fn change_profiles(
+        &mut self,
+        change: impl Fn(&mut ProfileList<'_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let ConfigState {
+            source, changes, ..
+        } = &mut self.config_state;
+        let in_place = changes
+            .outputs
+            .after_file_change(source.directory(), |document| {
+                change(&mut ProfileList::of(document)?)
+            })?;
+        source.edit_profiles(&change)?;
+        changes.outputs = in_place;
         Ok(())
     }
 
@@ -229,24 +254,23 @@ impl Compositor {
         fields: &ProfileFields,
         layout: ProfileLayout,
     ) -> Result<(), String> {
-        let source = &self.config_state.source;
         match layout {
             ProfileLayout::AsTheOutputsAre => {
                 let live = self.live_outputs_for(name)?;
-                source.edit_profiles(|profiles| {
+                self.change_profiles(|profiles| {
                     profiles.put(profile_table(name, &live));
                     profiles.set_fields(name, fields)
                 })?;
                 // What is saved is what shows, so the reload keeps it.
                 self.outputs.name_profile(name);
             }
-            ProfileLayout::Given(outputs) => source.edit_profiles(|profiles| {
+            ProfileLayout::Given(outputs) => self.change_profiles(|profiles| {
                 profiles.add_if_absent(name)?;
                 profiles.set_layout(name, &outputs)?;
                 profiles.set_fields(name, fields)
             })?,
             ProfileLayout::Unchanged => {
-                source.edit_profiles(|profiles| profiles.set_fields(name, fields))?;
+                self.change_profiles(|profiles| profiles.set_fields(name, fields))?;
             }
         }
         Ok(())
@@ -355,7 +379,7 @@ impl Compositor {
     pub(crate) fn save_profile(&mut self, name: &str) -> Result<(), String> {
         let name = name.trim();
         let live = self.live_outputs_for(name)?;
-        self.config_state.source.edit_profiles(|profiles| {
+        self.change_profiles(|profiles| {
             profiles.put(profile_table(name, &live));
             Ok(())
         })?;

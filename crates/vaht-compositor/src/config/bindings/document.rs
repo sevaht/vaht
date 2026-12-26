@@ -6,10 +6,13 @@
 use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, TableLike};
 
-use vaht_ipc::{Binding, BindingEdit, BindingList, BindingTable, KeyModePopup, MouseContext};
+use vaht_ipc::{
+    Binding, BindingEdit, BindingList, BindingTable, ConfigEdit, KeyModePopup, MouseContext,
+};
 
 use super::Bindings;
-use crate::config::Config;
+use crate::config::schema_node::SchemaNode;
+use crate::config::{Config, key_edits, schema};
 
 /// A bindings file's text, parsed to be changed.
 #[derive(Debug, Clone)]
@@ -59,6 +62,12 @@ impl BindingsDocument {
             .chain([BindingTable::Switches, BindingTable::Modifiers])
             .map(|table| self.list(table, &values))
             .collect()
+    }
+
+    /// Makes `edit`, of any key of the file.
+    pub(super) fn apply_key(&mut self, edit: &ConfigEdit) -> Result<(), String> {
+        let schema = SchemaNode::of(schema::schema_of(vaht_ipc::ConfigFile::Bindings));
+        key_edits::apply(&mut self.0, schema, edit)
     }
 
     /// Makes `edit`.

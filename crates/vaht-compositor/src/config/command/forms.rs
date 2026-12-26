@@ -102,6 +102,34 @@ pub(crate) enum Condition {
     Not(Box<Condition>),
 }
 
+impl schemars::JsonSchema for Condition {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Condition".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let condition = generator.subschema_for::<Self>();
+        let list = serde_json::json!({ "type": "array", "items": condition });
+        let only = |key: &str, inner: &serde_json::Value| {
+            serde_json::json!({
+                "type": "object",
+                "properties": { key: inner },
+                "required": [key],
+                "additionalProperties": false,
+            })
+        };
+        schemars::json_schema!({
+            "description": "A window matcher, or conditions joined by `all`, `any` or `not`.",
+            "anyOf": [
+                only("all", &list),
+                only("any", &list),
+                only("not", &condition.to_value()),
+                generator.subschema_for::<WindowMatcher>(),
+            ],
+        })
+    }
+}
+
 impl Condition {
     /// Returns whether the condition holds of `window` (none never
     /// matches), with `current` the workspace shown.

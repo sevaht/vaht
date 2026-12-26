@@ -166,6 +166,20 @@ impl KeyTable {
     }
 }
 
+impl schemars::JsonSchema for KeyTable {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "KeyTable".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "object",
+            "description": "Key chords, or chains of them separated by spaces, and what each does.",
+            "additionalProperties": generator.subschema_for::<Command>(),
+        })
+    }
+}
+
 impl<'de> serde::Deserialize<'de> for KeyTable {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let bindings = unique_map::deserialize(deserializer)?;

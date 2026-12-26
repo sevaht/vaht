@@ -62,7 +62,7 @@ pub(crate) use self::popup::PopupView;
 use crate::scene::PointerTarget;
 
 /// Every binding.
-#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Bindings {
     /// Key chords and chains, and what they do.

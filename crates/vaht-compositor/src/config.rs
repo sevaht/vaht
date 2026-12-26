@@ -15,8 +15,12 @@
 
 mod bindings;
 mod command;
+mod definition;
 mod file_changes;
+mod headed_list;
 mod in_place;
+pub(crate) mod key_comparison;
+mod key_edits;
 mod lenient;
 mod library;
 mod looks;
@@ -28,6 +32,7 @@ mod overrides;
 mod profile_list;
 mod rules;
 pub(crate) mod schema;
+pub(crate) mod schema_node;
 mod setting_change;
 mod settings;
 mod source;
@@ -52,6 +57,7 @@ pub(crate) use self::command::{
     Action, Command, CycleOrder, Delay, KeyModeSwitch, KnownNames, MenuRequest, ResizeFrom,
     TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
 };
+pub(crate) use self::definition::Definition;
 pub(crate) use self::in_place::InPlaceChanges;
 pub(crate) use self::lenient::{ConfigProblem, Loaded};
 pub(crate) use self::looks::{LookId, Looks};
@@ -61,9 +67,9 @@ pub(crate) use self::menus::{
     InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, WindowToggle,
 };
 pub(crate) use self::outputs::{
-    HdrRequest, LidClosed, LiveOutput, OutputEntry, OutputIdentity, OutputMatcher, OutputMode,
-    OutputPlan, OutputProfile, OutputScale, OutputSettings, OutputTransform, SmithayTransform, Vrr,
-    WrittenLayout, lines, matcher, profile_table,
+    HdrRequest, LidClosed, LiveOutput, OutputChanges, OutputEntry, OutputIdentity, OutputMatcher,
+    OutputMode, OutputPlan, OutputProfile, OutputScale, OutputSettings, OutputTransform,
+    SmithayTransform, Vrr, WrittenLayout, lines, matcher, profile_table,
 };
 pub(crate) use self::overrides::{ProfileSettings, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;
@@ -110,6 +116,15 @@ impl ConfigFile {
     /// missing, as a TOML table.
     pub(crate) fn read_table(self, directory: &Path) -> Result<toml::Table, ConfigError> {
         self.read(directory)
+    }
+
+    /// Returns what vaht's built-in version of the file says.
+    ///
+    /// # Panics
+    ///
+    /// Panics if it is not TOML; a unit test makes sure it is.
+    pub(crate) fn built_in_table(self) -> toml::Table {
+        toml::from_str(self.defaults).expect("the built-in files are valid (tested)")
     }
 
     /// Returns where this file is in `directory`.
@@ -211,10 +226,9 @@ impl Config {
         Self::load_with(directory, &InPlaceChanges::default())
     }
 
-    /// Returns the JSON Schema of `file`, or none if it is not described yet
-    /// (only `settings.toml` is).
+    /// Returns the JSON Schema of `file`.
     #[must_use]
-    pub fn schema(file: vaht_ipc::ConfigFile) -> Option<serde_json::Value> {
+    pub fn schema(file: vaht_ipc::ConfigFile) -> &'static serde_json::Value {
         schema::schema_of(file)
     }
 
@@ -274,7 +288,14 @@ impl Config {
                     .read(directory)
                     .map_err(|message| ConfigError::Changed { message })?
             },
-            outputs: outputs.read(directory)?,
+            outputs: if changes.outputs.is_empty() {
+                outputs.read(directory)?
+            } else {
+                changes
+                    .outputs
+                    .read(directory)
+                    .map_err(|message| ConfigError::Changed { message })?
+            },
             looks,
         };
         config.check_custom_menus()?;

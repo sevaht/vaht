@@ -716,7 +716,7 @@ fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
         std::fs::read_to_string(&path).expect("the file was written before it is read"),
         "# Mine.\n"
     );
-    assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
+    assert_eq!(ask(Request::ConfigSave { file: None }), Reply::Done {});
     assert_eq!(
         std::fs::read_to_string(&path).expect("the file was written before it is read"),
         "# Mine.\n\n[menu.games]\ntitle = \"Games\"\nitems = [\n    \
@@ -752,7 +752,7 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
     let ipc_save = || {
         Client::connect(&vaht.ipc_socket())
             .expect("a started test vaht takes IPC connections")
-            .request(&Request::ConfigSave {})
+            .request(&Request::ConfigSave { file: None })
             .expect("a started test vaht answers requests")
     };
     let second = item_point(1);
@@ -891,7 +891,7 @@ fn reverting_the_menus_drops_what_was_changed_in_place() {
     );
     assert_eq!(
         ask(Request::ConfigRevert {
-            file: ConfigFile::Menus
+            file: Some(ConfigFile::Menus)
         }),
         Reply::Done {}
     );

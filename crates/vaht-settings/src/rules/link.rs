@@ -129,9 +129,9 @@ impl Service for RulesService {
             Command::Edit(edits) => Some(Request::RulesEdit {
                 edits: edits.clone(),
             }),
-            Command::Save => Some(Request::ConfigSave {}),
+            Command::Save => Some(Request::ConfigSave { file: None }),
             Command::Revert => Some(Request::ConfigRevert {
-                file: ConfigFile::Rules,
+                file: Some(ConfigFile::Rules),
             }),
             Command::ApplyToOpen => Some(Request::Run {
                 command: "reapply-rules".to_owned(),

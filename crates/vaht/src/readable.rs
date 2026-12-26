@@ -5,9 +5,9 @@
 use std::fmt::{self, Write as _};
 
 use vaht_ipc::{
-    BindingList, ConfigFileStatus, ConfigPath, ConfigState, KeyModePopup, MenuListing, MenuOpening,
-    OutputDescription, ProfileDescription, Reply, StyleOptionChoice, WallpaperPreview,
-    WindowDescription, WorkspaceDescription,
+    BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, KeyModePopup,
+    MenuListing, MenuOpening, OutputDescription, ProfileDescription, Reply, StyleOptionChoice,
+    WallpaperPreview, WindowDescription, WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -97,7 +97,18 @@ impl Readable {
                 let schema = serde_json::to_string_pretty(schema).unwrap_or_default();
                 self.line(format_args!("{schema}"));
             }
-            Reply::ConfigRead { value, changed, .. } => self.settings(value, changed),
+            Reply::ConfigRead {
+                path,
+                value,
+                changed,
+                ..
+            } => self.config(path.as_ref(), value, changed),
+            Reply::ConfigExport { files } => {
+                for (file, text) in files {
+                    self.line(format_args!("# {}\n{text}", file.file_name()));
+                }
+            }
+            Reply::ConfigChanges { changes } => self.changes(changes),
             Reply::Bindings { tables, popups, .. } => {
                 self.popups(popups);
                 self.bindings(tables);
@@ -133,14 +144,50 @@ impl Readable {
         }
     }
 
-    /// Appends a `key = value` line for each setting in `value`, `*` marking
-    /// those in `changed`, changed in place.
-    fn settings(&mut self, value: &serde_json::Value, changed: &[ConfigPath]) {
-        Settings {
-            readable: self,
-            changed,
+    /// Appends a `key = value` line for each key in `value`, which is at `path`,
+    /// `*` marking those in `changed`, changed in place.
+    ///
+    /// Where `path` is one value, it is appended alone, for a script to use:
+    /// text as it is, anything else as JSON.
+    fn config(
+        &mut self,
+        path: Option<&ConfigPath>,
+        value: &serde_json::Value,
+        changed: &[ConfigPath],
+    ) {
+        if let Some(text) = value.as_str() {
+            self.line(format_args!("{text}"));
+        } else if value.is_null() {
+            self.line(format_args!("unset"));
+        } else if path.is_some() && !value.is_object() {
+            self.line(format_args!("{value}"));
+        } else {
+            let mut path = path.map_or_else(Vec::new, |path| path.parts().to_vec());
+            Settings {
+                readable: self,
+                changed,
+            }
+            .of(value, &mut path);
         }
-        .of(value, &mut Vec::new());
+    }
+
+    /// Appends a line for each of `changes`: the file, the key, what it said
+    /// and what it says, `unset` where it says nothing.
+    fn changes(&mut self, changes: &[ConfigChange]) {
+        let shown = |value: &Option<serde_json::Value>| {
+            value
+                .as_ref()
+                .map_or_else(|| "unset".to_owned(), ToString::to_string)
+        };
+        for change in changes {
+            self.line(format_args!(
+                "{}\t{}\t{} -> {}",
+                change.file.file_name(),
+                change.path,
+                shown(&change.before),
+                shown(&change.after)
+            ));
+        }
     }
 
     /// Appends a line for each of `values`: its name, a tab and the value.
@@ -279,11 +326,18 @@ parentheses when it gave one.";
     /// values, by key.
     fn style(&mut self, elements: &serde_json::Value) {
         let mut settings = Self::default();
-        Settings {
-            readable: &mut settings,
-            changed: &[],
+        for (name, look) in elements.as_object().into_iter().flatten() {
+            // A style file heads `window.titlebar` as a table in a table.
+            let mut path: Vec<String> = std::iter::once("elements")
+                .chain(name.split('.'))
+                .map(str::to_owned)
+                .collect();
+            Settings {
+                readable: &mut settings,
+                changed: &[],
+            }
+            .of(look, &mut path);
         }
-        .of(elements, &mut vec!["elements".to_owned()]);
         // No setting is marked as changed, so no line needs the mark's room.
         for line in settings.text.lines() {
             self.line(format_args!("{}", line.trim_start()));
@@ -413,7 +467,7 @@ impl Settings<'_, '_> {
     /// setting with no value is written `unset`.
     fn of(&mut self, value: &serde_json::Value, path: &mut Vec<String>) {
         match value {
-            serde_json::Value::Object(table) if !table.is_empty() => {
+            serde_json::Value::Object(table) if !table.is_empty() || path.is_empty() => {
                 for (key, inner) in table {
                     path.push(key.clone());
                     self.of(inner, path);
@@ -431,13 +485,15 @@ impl Settings<'_, '_> {
 
     /// Appends the line of the setting at `path`, whose value is `shown`.
     fn setting(&mut self, path: &[String], shown: &str) {
-        let mark = if self.changed.iter().any(|key| key.parts() == path) {
+        let Some(path) = ConfigPath::from_parts(path.to_vec()) else {
+            return;
+        };
+        let mark = if self.changed.iter().any(|key| path.is_within(key)) {
             '*'
         } else {
             ' '
         };
-        self.readable
-            .line(format_args!("{mark} {} = {shown}", path.join(".")));
+        self.readable.line(format_args!("{mark} {path} = {shown}"));
     }
 }
 

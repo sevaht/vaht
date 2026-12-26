@@ -377,12 +377,14 @@ async fn read(connection: &Connection) -> Result<Update, String> {
     };
     let reply = ask(Request::ConfigRead {
         file: ConfigFile::Settings,
+        path: None,
     })
     .await?;
     let Reply::ConfigRead {
         changed,
         value,
         defaults,
+        ..
     } = reply
     else {
         return Err(unexpected(&reply));

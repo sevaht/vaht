@@ -146,7 +146,7 @@ impl Config {
         let bindings = reading.changed_file(bindings_file, &changes.bindings, &fallback.bindings);
         let rules = reading.changed_file(rules_file, &changes.rules, &fallback.rules);
         let menus = reading.changed_file(menus_file, &changes.menus, &fallback.menus);
-        let outputs = reading.file(outputs_file, &fallback.outputs);
+        let outputs = reading.changed_file(outputs_file, &changes.outputs, &fallback.outputs);
         let looks = reading.looks(&settings);
         let mut config = Self {
             bindings,

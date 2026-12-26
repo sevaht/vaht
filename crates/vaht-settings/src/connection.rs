@@ -185,7 +185,9 @@ mod tests {
     #[test]
     fn a_request_gets_the_reply_written_back() {
         with_server(&["{\"reply\":\"done\"}\n"], async |connection| {
-            let reply = connection.request(&Request::ConfigSave {}).await;
+            let reply = connection
+                .request(&Request::ConfigSave { file: None })
+                .await;
             assert!(matches!(reply, Ok(Reply::Done {})), "{reply:?}");
         });
     }
@@ -195,7 +197,9 @@ mod tests {
         with_server(
             &["{\"reply\":\"done\"}\n{\"reply\":\"error\",\"message\":\"no\"}\n"],
             async |connection| {
-                let first = connection.request(&Request::ConfigSave {}).await;
+                let first = connection
+                    .request(&Request::ConfigSave { file: None })
+                    .await;
                 assert!(matches!(first, Ok(Reply::Done {})), "{first:?}");
                 // The second was read with the first; nothing more is sent.
                 let line = connection.read_line().await.expect("a line");
@@ -208,7 +212,9 @@ mod tests {
     fn a_line_longer_than_vaht_sends_is_refused() {
         let long = format!("{}\n", "x".repeat(MAX_MESSAGE_BYTES + 1));
         with_server(&[&long], async |connection| {
-            let reply = connection.request(&Request::ConfigSave {}).await;
+            let reply = connection
+                .request(&Request::ConfigSave { file: None })
+                .await;
             assert!(matches!(reply, Err(ClientError::TooLong)), "{reply:?}");
         });
     }
@@ -217,7 +223,9 @@ mod tests {
     fn a_closed_connection_is_an_error() {
         // The request is read, and the connection closed with no reply.
         with_server(&[""], async |connection| {
-            let reply = connection.request(&Request::ConfigSave {}).await;
+            let reply = connection
+                .request(&Request::ConfigSave { file: None })
+                .await;
             assert!(matches!(reply, Err(ClientError::Closed)), "{reply:?}");
         });
     }

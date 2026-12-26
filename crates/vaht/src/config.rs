@@ -54,12 +54,8 @@ pub fn print_defaults() -> ExitCode {
 /// Never: a schema is plain data that always encodes.
 #[must_use]
 pub fn schema(file: vaht_ipc::ConfigFile) -> ExitCode {
-    let Some(schema) = Config::schema(file) else {
-        terminal::report_error(&anyhow::anyhow!("{} has no schema yet", file.file_name()));
-        return ExitCode::FAILURE;
-    };
-    let mut text =
-        serde_json::to_string_pretty(&schema).expect("a schema is plain data, always encodable");
+    let mut text = serde_json::to_string_pretty(Config::schema(file))
+        .expect("a schema is plain data, always encodable");
     text.push('\n');
     terminal::print(&text);
     ExitCode::SUCCESS

@@ -318,17 +318,15 @@ fn a_schema_is_printed_as_json_without_a_running_vaht(
 }
 
 #[test]
-fn a_file_with_no_schema_yet_is_refused() {
+fn every_files_schema_is_printed_without_a_running_vaht() {
     let logs = log_directory();
-    let other = run_executable(&["config", "schema", "bindings"], logs.path());
-    assert!(
-        !other.status.success(),
-        "a file with no schema yet is refused"
-    );
-    assert!(
-        String::from_utf8_lossy(&other.stderr).contains("bindings.toml"),
-        "{other:?}"
-    );
+    for file in ["settings", "outputs", "bindings", "rules", "menus"] {
+        let output = run_executable(&["config", "schema", file], logs.path());
+        assert!(output.status.success(), "{file}: {output:?}");
+        let schema: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("vaht prints a schema as JSON");
+        assert!(schema["properties"].is_object(), "{file}: {schema}");
+    }
 }
 
 #[test]

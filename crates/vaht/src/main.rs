@@ -5,10 +5,13 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 
+use vaht::arguments::ConfigFileArgument;
+use vaht::definition::ExportTo;
 use vaht::import::{NoteDetail, StyleImportOptions};
 use vaht::message::OutputFormat;
 use vaht::{Arguments, ConfigCommand, GenerateCommand, ImportSource, LiveCommand, Subcommand};
 use vaht_import::Overwrite;
+use vaht_ipc::DefinitionExtent;
 
 /// Runs `vaht config`: what needs no running vaht here, the rest by asking
 /// the running one.
@@ -21,11 +24,35 @@ fn run_config(command: &ConfigCommand, arguments: &Arguments) -> ExitCode {
             print_defaults: false,
         } => vaht::config::check(&arguments.config_directory()),
         ConfigCommand::Schema { file } => vaht::config::schema(file.file()),
+        ConfigCommand::Export { file, directory } => vaht::definition::export(
+            file.map(ConfigFileArgument::file),
+            &directory
+                .clone()
+                .map_or(ExportTo::Output, ExportTo::Directory),
+            OutputFormat::from_json_flag(arguments.json),
+        ),
+        ConfigCommand::Apply {
+            from,
+            file,
+            replace,
+            dry_run,
+        } => vaht::definition::apply(
+            from,
+            file.map(ConfigFileArgument::file),
+            if *replace {
+                DefinitionExtent::Whole
+            } else {
+                DefinitionExtent::Part
+            },
+            *dry_run,
+            OutputFormat::from_json_flag(arguments.json),
+        ),
         ConfigCommand::Files
         | ConfigCommand::Get { .. }
         | ConfigCommand::Set { .. }
         | ConfigCommand::Unset { .. }
-        | ConfigCommand::Save
+        | ConfigCommand::Diff { .. }
+        | ConfigCommand::Save { .. }
         | ConfigCommand::Revert { .. } => {
             command.to_request().map_or(ExitCode::FAILURE, |request| {
                 vaht::message::send(&request, OutputFormat::from_json_flag(arguments.json))

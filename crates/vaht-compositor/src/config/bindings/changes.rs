@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use vaht_ipc::{BindingEdit, BindingList};
+use vaht_ipc::{BindingEdit, BindingList, ConfigEdit};
 
 use super::Bindings;
 use super::document::BindingsDocument;
@@ -13,7 +13,16 @@ use crate::config::{Config, ConfigError, ConfigSource};
 /// Edits to `bindings.toml`, in the order made. With no file, they are
 /// made to the built-in one, which saving writes out whole.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct BindingChanges(Vec<BindingEdit>);
+pub(crate) struct BindingChanges(Vec<Change>);
+
+/// One edit to `bindings.toml`.
+#[derive(Debug, Clone, PartialEq)]
+enum Change {
+    /// Of a binding, a key mode or a popup.
+    Binding(BindingEdit),
+    /// Of any key of the file.
+    Key(ConfigEdit),
+}
 
 impl BindingChanges {
     /// Returns whether nothing is changed.
@@ -23,15 +32,33 @@ impl BindingChanges {
 
     /// Returns these changes with `edits` after them.
     pub(crate) fn with(&self, edits: Vec<BindingEdit>) -> Self {
-        let mut changes = self.0.clone();
-        changes.extend(edits);
-        Self(changes)
+        self.with_changes(edits.into_iter().map(Change::Binding))
+    }
+
+    /// Returns these changes with `edits`, of any keys, after them.
+    pub(crate) fn with_keys(&self, edits: &[ConfigEdit]) -> Self {
+        self.with_changes(edits.iter().cloned().map(Change::Key))
+    }
+
+    /// Returns these changes with `more` after them.
+    fn with_changes(&self, more: impl Iterator<Item = Change>) -> Self {
+        Self(self.0.iter().cloned().chain(more).collect())
     }
 
     /// Returns what is bound with the changes made to the file in
     /// `directory`.
     pub(crate) fn read(&self, directory: &Path) -> Result<Bindings, String> {
         self.document(directory)?.bindings()
+    }
+
+    /// Returns what the file says with the changes made.
+    pub(crate) fn table(&self, directory: &Path) -> Result<toml::Table, String> {
+        self.document(directory)?.values()
+    }
+
+    /// Returns the file's text with the changes made.
+    pub(crate) fn text(&self, directory: &Path) -> Result<String, String> {
+        Ok(self.document(directory)?.document().to_string())
     }
 
     /// Returns every table of bindings with the changes made.
@@ -80,7 +107,10 @@ impl BindingChanges {
         let mut document = BindingsDocument::parse(&text)
             .map_err(|message| format!("{}: {message}", path.display()))?;
         for edit in &self.0 {
-            document.apply(edit)?;
+            match edit {
+                Change::Binding(edit) => document.apply(edit)?,
+                Change::Key(edit) => document.apply_key(edit)?,
+            }
         }
         Ok(document)
     }

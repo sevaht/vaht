@@ -37,7 +37,7 @@ pub(crate) struct ButtonBindings<'bindings> {
 }
 
 /// The mouse bindings of every context.
-#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(transparent)]
 pub(crate) struct MouseTable(HashMap<MouseContext, MouseBindings>);
 
@@ -373,6 +373,20 @@ impl MouseBindings {
             .filter(|(trigger, _)| trigger.gesture == gesture && trigger.button == button)
             .map(|(trigger, command)| (trigger.modifiers, (*trigger, command)));
         ModifierRule::pick(candidates, held)
+    }
+}
+
+impl schemars::JsonSchema for MouseBindings {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "MouseBindings".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "object",
+            "description": "Triggers, such as `Alt+Drag+Left`, and what each does.",
+            "additionalProperties": generator.subschema_for::<Command>(),
+        })
     }
 }
 

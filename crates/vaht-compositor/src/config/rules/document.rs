@@ -1,23 +1,20 @@
 //! `rules.toml` as a document to change, keeping its comments and layout.
 //!
-//! The comments above a rule are that rule's, and move with it. Those above
-//! the first rule that a blank line sets apart are the file's, and stay at
-//! its top.
+//! The comments above a rule are that rule's, and move with it
+//! ([`headed_list`]).
 
 use std::path::Path;
 
-use toml_edit::{DocumentMut, Item, Table};
+use toml_edit::{DocumentMut, Table};
 use vaht_ipc::RuleEdit;
 
 use super::Rules;
-use crate::config::Config;
 use crate::config::file_changes::EditedFile;
+use crate::config::schema_node::SchemaNode;
+use crate::config::{Config, headed_list, key_edits, schema};
 
 /// The key the rules are under: `[[rule]]`.
 const RULES: &str = "rule";
-
-/// The key of a rule's matcher, written first.
-const MATCHER: &str = "match";
 
 /// A rules file's text, parsed to be changed.
 #[derive(Debug, Clone)]
@@ -44,6 +41,10 @@ impl EditedFile for RulesDocument {
 
     fn document(&self) -> &DocumentMut {
         &self.0
+    }
+
+    fn document_mut(&mut self) -> &mut DocumentMut {
+        &mut self.0
     }
 
     fn apply(&mut self, edit: &RuleEdit) -> Result<(), String> {
@@ -86,8 +87,7 @@ impl RulesDocument {
             *self = Self::parse(file.defaults)?;
             return Ok(());
         }
-        let values = self.values()?;
-        let (mut tables, header) = self.take_tables()?;
+        let (mut tables, header) = headed_list::take(&mut self.0, RULES)?;
         let count = tables.len();
         let missing = |at: usize| format!("there is no rule {}: there are {count}", at + 1);
         match edit {
@@ -97,15 +97,12 @@ impl RulesDocument {
                     return Err(missing(at));
                 }
                 let mut table = Table::new();
-                Self::write(&mut table, &toml::Table::new(), rule)?;
+                Self::write(&mut table, rule)?;
                 tables.insert(at, table);
             }
             RuleEdit::Replace { at, rule } => {
-                let (table, old) = tables
-                    .get_mut(*at)
-                    .zip(values.get(*at))
-                    .ok_or_else(|| missing(*at))?;
-                Self::write(table, old, rule)?;
+                let table = tables.get_mut(*at).ok_or_else(|| missing(*at))?;
+                Self::write(table, rule)?;
             }
             RuleEdit::Remove { at } => {
                 if *at >= count {
@@ -123,103 +120,20 @@ impl RulesDocument {
             // Done above: it reads no rule.
             RuleEdit::RestoreBuiltIn {} => {}
         }
-        self.put_tables(tables, &header);
+        headed_list::put(&mut self.0, RULES, tables, &header);
         Ok(())
     }
 
-    /// Returns the rules' tables, and the file's own comments, taken from
-    /// above the first.
-    fn take_tables(&mut self) -> Result<(Vec<Table>, String), String> {
-        let mut tables: Vec<Table> = match self.0.remove(RULES) {
-            None | Some(Item::None) => Vec::new(),
-            Some(Item::ArrayOfTables(rules)) => rules.into_iter().collect(),
-            Some(Item::Value(_) | Item::Table(_)) => {
-                return Err("write each rule under a [[rule]] line".to_owned());
-            }
+    /// Makes `table` say `rule`. A key whose value stays keeps its layout, and
+    /// one changed keeps the comment beside it.
+    fn write(table: &mut Table, rule: &serde_json::Value) -> Result<(), String> {
+        let toml::Value::Table(rule) = schema::toml_from_json(rule)? else {
+            return Err("a rule is a table of keys".to_owned());
         };
-        let header = if let Some(first) = tables.first_mut() {
-            let above = Self::above(first);
-            let (header, own) = above
-                .rfind("\n\n")
-                .map_or(("", above.as_str()), |end| above.split_at(end + 2));
-            first.decor_mut().set_prefix(own);
-            header.to_owned()
-        } else {
-            // A file with no rules is comments alone.
-            let header = self.0.trailing().as_str().unwrap_or_default().to_owned();
-            self.0.set_trailing("");
-            header
-        };
-        Ok((tables, header))
-    }
-
-    /// Writes `tables` as the rules, in order, under the file's comments
-    /// `header`.
-    fn put_tables(&mut self, tables: Vec<Table>, header: &str) {
-        if tables.is_empty() {
-            self.0.set_trailing(header);
-            return;
-        }
-        let mut rules = toml_edit::ArrayOfTables::new();
-        for (at, mut table) in tables.into_iter().enumerate() {
-            let above = Self::above(&table);
-            let own = above.trim_start_matches('\n');
-            let prefix = if at > 0 {
-                format!("\n{own}")
-            } else if header.is_empty() || header.ends_with("\n\n") {
-                format!("{header}{own}")
-            } else {
-                format!("{}\n\n{own}", header.trim_end_matches('\n'))
-            };
-            table.decor_mut().set_prefix(prefix);
-            // Placed where it is in the list.
-            table.set_position(None);
-            rules.push(table);
-        }
-        self.0.insert(RULES, Item::ArrayOfTables(rules));
-    }
-
-    /// Returns what is written above `table`'s heading.
-    fn above(table: &Table) -> String {
-        table
-            .decor()
-            .prefix()
-            .and_then(|prefix| prefix.as_str())
-            .unwrap_or_default()
-            .to_owned()
-    }
-
-    /// Makes `table`, which says `old`, say `rule`. A key whose value stays
-    /// keeps its layout, and one changed keeps the comment beside it.
-    fn write(table: &mut Table, old: &toml::Table, rule: &serde_json::Value) -> Result<(), String> {
-        let rule = rule
-            .as_object()
-            .ok_or_else(|| "a rule is a table of keys".to_owned())?;
-        let gone: Vec<String> = table
-            .iter()
-            .map(|(key, _)| key.to_owned())
-            .filter(|key| !rule.contains_key(key))
-            .collect();
-        for key in gone {
-            table.remove(&key);
-        }
-        let matcher = rule.get_key_value(MATCHER);
-        let others = rule.iter().filter(|(key, _)| *key != MATCHER);
-        for (key, value) in matcher.into_iter().chain(others) {
-            let new = toml::Value::try_from(value)
-                .map_err(|error| format!("`{key}`: not a value: {error}"))?;
-            if old.get(key) == Some(&new) {
-                continue;
-            }
-            let mut written: toml_edit::Value = new
-                .to_string()
-                .parse()
-                .map_err(|error: toml_edit::TomlError| error.message().to_owned())?;
-            if let Some(replaced) = table.get(key).and_then(Item::as_value) {
-                *written.decor_mut() = replaced.decor().clone();
-            }
-            table.insert(key, Item::Value(written));
-        }
+        let node = SchemaNode::of(schema::schema_of(Self::FILE))
+            .key(RULES)
+            .and_then(SchemaNode::element);
+        key_edits::put_all(table, node, &rule, true);
         Ok(())
     }
 }

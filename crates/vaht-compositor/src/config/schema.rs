@@ -1,12 +1,15 @@
 //! Describing the configuration to programs that edit it, as JSON Schema
 //! (draft 2020-12).
 //!
-//! The settings types derive their schemas from their own definitions, so
+//! The types each file is read as derive their schemas from their own definitions, so
 //! names, documentation, defaults and enum values cannot drift from what vaht
 //! reads. A type that reads more than its fields say (a number within a
 //! range, a string or a table) implements [`schemars::JsonSchema`] by hand
 //! with the helpers here, taking every bound from the constants its own
 //! validation uses.
+
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use schemars::{Schema, json_schema};
 use serde_json::Value;
@@ -14,21 +17,34 @@ use vaht_ipc::ConfigFile;
 
 #[cfg(test)]
 use super::Config;
-use super::Settings;
+use super::menus::MenusFile;
+use super::{Bindings, OutputSettings, Rules, Settings};
 
-/// Returns the schema of `file`, or none if it is not described yet.
+/// The schema of each file, made once: the types they come from do not change
+/// while vaht runs.
+static SCHEMAS: LazyLock<BTreeMap<ConfigFile, Value>> = LazyLock::new(|| {
+    ConfigFile::ALL
+        .into_iter()
+        .map(|file| {
+            let schema = match file {
+                ConfigFile::Settings => schemars::schema_for!(Settings),
+                ConfigFile::Outputs => schemars::schema_for!(OutputSettings),
+                ConfigFile::Bindings => schemars::schema_for!(Bindings),
+                ConfigFile::Rules => schemars::schema_for!(Rules),
+                ConfigFile::Menus => schemars::schema_for!(MenusFile),
+            };
+            (file, schema.to_value())
+        })
+        .collect()
+});
+
+/// Returns the schema of `file`.
 ///
 /// # Panics
 ///
-/// Never: a schema is plain data, always a JSON value.
-pub(crate) fn schema_of(file: ConfigFile) -> Option<Value> {
-    match file {
-        ConfigFile::Settings => Some(
-            serde_json::to_value(schemars::schema_for!(Settings))
-                .expect("a schema is plain data, always a JSON value"),
-        ),
-        ConfigFile::Outputs | ConfigFile::Bindings | ConfigFile::Rules | ConfigFile::Menus => None,
-    }
+/// Never: every file has one.
+pub(crate) fn schema_of(file: ConfigFile) -> &'static Value {
+    SCHEMAS.get(&file).expect("every file has a schema")
 }
 
 /// Returns `settings` as JSON, every key present; a key with no value (an
@@ -48,6 +64,16 @@ pub(crate) fn bounded_integer(minimum: i64, maximum: i64) -> Schema {
         "minimum": minimum,
         "maximum": maximum,
     })
+}
+
+/// Returns `value`, TOML, as JSON.
+///
+/// # Panics
+///
+/// Never: no TOML value is one JSON cannot say (a number that is not finite
+/// becomes `null`).
+pub(crate) fn json_from_toml(value: &toml::Value) -> Value {
+    serde_json::to_value(value).expect("a TOML value is always a JSON value")
 }
 
 /// Returns `value`, JSON, as TOML: JSON numbers that are whole become TOML
@@ -93,7 +119,7 @@ mod tests {
 
     /// Returns the schema of `settings.toml`, with `$ref`s left as they are.
     fn settings_schema() -> Value {
-        schema_of(ConfigFile::Settings).expect("settings are described")
+        schema_of(ConfigFile::Settings).clone()
     }
 
     /// Returns the schema `reference` (`#/$defs/Name`) names in `root`.

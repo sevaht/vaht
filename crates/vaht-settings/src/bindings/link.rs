@@ -114,9 +114,9 @@ impl Service for BindingsService {
             Command::Edit(edits) => Some(Request::BindingsEdit {
                 edits: edits.clone(),
             }),
-            Command::Save => Some(Request::ConfigSave {}),
+            Command::Save => Some(Request::ConfigSave { file: None }),
             Command::Revert => Some(Request::ConfigRevert {
-                file: ConfigFile::Bindings,
+                file: Some(ConfigFile::Bindings),
             }),
             Command::Complete(line) => {
                 return completions(connection, line)

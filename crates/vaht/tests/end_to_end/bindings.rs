@@ -268,7 +268,7 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
     assert!(has_file);
     assert_eq!(state, ConfigState::Changed);
     assert_eq!(tables[0].bindings.len(), 2, "{tables:?}");
-    assert_eq!(ask(Request::ConfigSave {}), Reply::Done {});
+    assert_eq!(ask(Request::ConfigSave { file: None }), Reply::Done {});
     assert_eq!(
         std::fs::read_to_string(&path).expect("the file was written before it is read"),
         format!("{file}\"Super+T\" = \"exit\"\n")
@@ -570,7 +570,7 @@ fn every_key_mode_template_is_added_in_one_request_and_makes_a_valid_file() {
     }
     assert_eq!(
         client
-            .request(&Request::ConfigSave {})
+            .request(&Request::ConfigSave { file: None })
             .expect("a started test vaht answers requests"),
         Reply::Done {}
     );

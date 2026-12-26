@@ -174,6 +174,9 @@ pub enum Request {
     ConfigRead {
         /// Which file to act on.
         file: ConfigFile,
+        /// The one key to read; every key without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<ConfigPath>,
     },
     /// Makes `edits` to `file` in place, all of them or none.
     ///
@@ -228,14 +231,48 @@ pub enum Request {
     /// going away ends it with none. A program that may not run commands may
     /// not pick.
     PickWindow {},
-    /// Writes every change made in place into its file, keeping the file's
+    /// The text of `file` with the changes made in place, as saving writes it.
+    ConfigExport {
+        /// Which file to act on; every file without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<ConfigFile>,
+    },
+    /// Makes the configuration say what `definition` does, in place, all of it
+    /// or none, as [`Request::ConfigEdit`] does; answers what changed.
+    ///
+    /// Only the files and keys it names change, so making it again changes
+    /// nothing. A list, such as the window rules, is one value: it is put in
+    /// the place of the one there.
+    ConfigApply {
+        /// What each file is to say, in the file's own shape. A key that is
+        /// `null` goes back to its default.
+        definition: BTreeMap<ConfigFile, serde_json::Map<String, serde_json::Value>>,
+        /// Whether each file named is to say anything else.
+        #[serde(default)]
+        extent: DefinitionExtent,
+        /// Whether to answer what would change, and change nothing.
+        #[serde(default)]
+        is_dry_run: bool,
+    },
+    /// What is changed in place in `file` and not written.
+    ConfigDiff {
+        /// Which file to act on; every file without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<ConfigFile>,
+    },
+    /// Writes the changes made in place to `file` into it, keeping its
     /// comments and layout, and answers `Done`.
-    ConfigSave {},
+    ConfigSave {
+        /// Which file to act on; every file without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<ConfigFile>,
+    },
     /// Puts `file` back to what it says: the changes made in place are
     /// dropped, and what it says runs.
     ConfigRevert {
-        /// Which file to act on.
-        file: ConfigFile,
+        /// Which file to act on; every file without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<ConfigFile>,
     },
     /// Shows `items` as a vaht menu at the pointer, titled `title`, and answers
     /// with the one the user chooses.
@@ -378,11 +415,35 @@ pub enum ConfigEdit {
         value: serde_json::Value,
     },
     /// Puts the setting at `path` back to its default: it is left out of the
-    /// file.
+    /// file. What only the file says, such as a binding, is gone.
     Unset {
         /// Where the setting is.
         path: ConfigPath,
     },
+}
+
+/// How much of each file it names a definition says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum DefinitionExtent {
+    /// The keys it names; the file's others stay as they are.
+    #[default]
+    Part,
+    /// The whole file: what it leaves out goes back to its default.
+    Whole,
+}
+
+/// A key of a configuration file that says something else than it did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigChange {
+    /// The file.
+    pub file: ConfigFile,
+    /// The key.
+    pub path: ConfigPath,
+    /// What it said; none if the file did not have it.
+    pub before: Option<serde_json::Value>,
+    /// What it says now; none if the file no longer has it.
+    pub after: Option<serde_json::Value>,
 }
 
 /// One of the files vaht reads its configuration from.
@@ -404,6 +465,15 @@ pub enum ConfigFile {
 }
 
 impl ConfigFile {
+    /// Every file.
+    pub const ALL: [Self; 5] = [
+        Self::Settings,
+        Self::Outputs,
+        Self::Bindings,
+        Self::Rules,
+        Self::Menus,
+    ];
+
     /// Returns the file's name in the configuration directory.
     #[must_use]
     pub const fn file_name(self) -> &'static str {
@@ -634,13 +704,29 @@ pub enum Reply {
     },
     /// What a file says now, for [`Request::ConfigRead`].
     ConfigRead {
-        /// The effective value, in the file's own shape, every key present.
+        /// The key read; none for the whole file.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<ConfigPath>,
+        /// The effective value, in the file's own shape: every key of
+        /// `settings.toml`, and those the file says of another. A key with no
+        /// value is `null`.
         value: serde_json::Value,
         /// What vaht defaults to, in the same shape.
         defaults: serde_json::Value,
         /// The keys changed in place and not written, each written as its
-        /// parts (`["focus", "model"]`).
+        /// parts from the top of the file (`["focus", "model"]`).
         changed: Vec<ConfigPath>,
+    },
+    /// The files' text, for [`Request::ConfigExport`].
+    ConfigExport {
+        /// Each file asked for, in TOML.
+        files: BTreeMap<ConfigFile, String>,
+    },
+    /// What changed, or would, for [`Request::ConfigApply`] and
+    /// [`Request::ConfigDiff`].
+    ConfigChanges {
+        /// Each key that says something else; none if nothing does.
+        changes: Vec<ConfigChange>,
     },
     /// The bindings, for [`Request::BindingsRead`].
     Bindings {

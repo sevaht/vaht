@@ -11,7 +11,7 @@ use smithay::reexports::calloop::LoopHandle;
 use vaht_ipc::ConfigPath;
 
 use super::watch::ConfigWatch;
-use super::{Config, ConfigError, ProfileList};
+use super::{Config, ConfigError, ProfileList, key_edits};
 use crate::Compositor;
 use crate::event_source::Timer;
 use crate::resources::ResourceLedger;
@@ -67,6 +67,20 @@ impl ConfigSource {
         &self,
         settings: &[(&ConfigPath, Option<&str>)],
     ) -> Result<(), ConfigError> {
+        let (path, document) = self.document_with(settings)?;
+        Self::write_document(path, &document)
+    }
+
+    /// Returns `settings.toml` with each of `settings` in it, as
+    /// [`ConfigSource::write_settings`] writes it, and where it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be read or parsed.
+    pub(crate) fn document_with(
+        &self,
+        settings: &[(&ConfigPath, Option<&str>)],
+    ) -> Result<(PathBuf, toml_edit::DocumentMut), ConfigError> {
         let (path, mut document) = self.read_document("settings.toml")?;
         let invalid = |error: &toml_edit::TomlError, text: &str| Self::invalid(&path, error, text);
         for (key, value) in settings {
@@ -76,10 +90,10 @@ impl ConfigSource {
                         value.parse().map_err(|error| invalid(&error, value))?;
                     Self::write_setting(&mut document, key, value);
                 }
-                None => Self::remove_setting(&mut document, key),
+                None => key_edits::unset(&mut document, key),
             }
         }
-        Self::write_document(path, &document)
+        Ok((path, document))
     }
 
     /// Changes the profiles in `outputs.toml` as `change` does, keeping the
@@ -163,19 +177,6 @@ impl ConfigSource {
         written.map_err(|error| ConfigError::Write { path, error })
     }
 
-    /// Takes `key` out of `document`, if it is there: the setting is back to
-    /// its default.
-    fn remove_setting(document: &mut toml_edit::DocumentMut, key: &ConfigPath) {
-        let (last, path) = key.split_last();
-        let mut table: Option<&mut dyn toml_edit::TableLike> = Some(document.as_table_mut());
-        for part in path {
-            table = table.and_then(|table| table.get_mut(part)?.as_table_like_mut());
-        }
-        if let Some(table) = table {
-            table.remove(last);
-        }
-    }
-
     /// Sets `key`, its parts, to `value` in `document`, making the tables
     /// on the way.
     fn write_setting(
@@ -188,7 +189,7 @@ impl ConfigSource {
             let is_new = !document.contains_key(last);
             Self::insert_keeping_comment(document.as_table_mut(), last, value);
             if is_new {
-                Self::keep_leading_comment_first(document, last);
+                key_edits::set_first(document, last);
             }
             return;
         }
@@ -224,34 +225,6 @@ impl ConfigSource {
         table.insert(name, toml_edit::Item::Value(value));
     }
 
-    /// Moves the file's opening comment, which belongs to its first table, onto
-    /// the top-level key `name` just added.
-    ///
-    /// A key is written above every table, and the comment would otherwise
-    /// follow it.
-    fn keep_leading_comment_first(document: &mut toml_edit::DocumentMut, name: &str) {
-        let first_table = document
-            .iter_mut()
-            .filter_map(|(_, item)| item.as_table_mut())
-            .min_by_key(|table| table.position().unwrap_or(isize::MAX));
-        let Some(table) = first_table else {
-            return;
-        };
-        let leading = table
-            .decor()
-            .prefix()
-            .and_then(|prefix| prefix.as_str())
-            .unwrap_or_default()
-            .to_owned();
-        if !leading.trim_start().starts_with('#') {
-            return;
-        }
-        table.decor_mut().set_prefix("\n");
-        if let Some(mut key) = document.key_mut(name) {
-            key.leaf_decor_mut().set_prefix(leading);
-        }
-    }
-
     /// Returns the line and column, from 1, of byte `offset` in `text`.
     fn line_and_column(text: &str, offset: usize) -> (usize, usize) {
         let before = &text[..offset.min(text.len())];
@@ -271,6 +244,20 @@ impl ConfigSource {
     pub(crate) fn settings_table(&self) -> Result<toml::Table, ConfigError> {
         let [_, settings, ..] = Config::FILES;
         settings.read_table(&self.directory)
+    }
+
+    /// Reads what `settings.toml` itself says: nothing if there is none.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it cannot be read or is not TOML.
+    pub(crate) fn settings_said(&self) -> Result<toml::Table, ConfigError> {
+        let [_, settings, ..] = Config::FILES;
+        if settings.path(&self.directory).exists() {
+            settings.read_table(&self.directory)
+        } else {
+            Ok(toml::Table::new())
+        }
     }
 
     /// Watches the directory, unless it already is or the directory does

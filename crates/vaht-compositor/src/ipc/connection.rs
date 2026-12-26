@@ -45,7 +45,7 @@ impl Connection {
     ///
     /// A client that never reads would otherwise grow this without bound (03
     /// §1).
-    const MAX_UNSENT_BYTES: usize = 16 * MAX_MESSAGE_BYTES;
+    const MAX_UNSENT_BYTES: usize = 4 * MAX_MESSAGE_BYTES;
 
     /// Creates empty connection `number` to the process `peer`, counted in
     /// `ledger`.

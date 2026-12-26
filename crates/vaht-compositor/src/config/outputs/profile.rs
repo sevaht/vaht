@@ -14,7 +14,7 @@ use vaht_ipc::{
 use super::{OutputEntry, OutputIdentity, OutputMatcher, OutputScale, OutputTransform};
 
 /// One `[[profile]]`.
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct OutputProfile {
     /// Its name, which `apply-profile` takes.
@@ -55,7 +55,7 @@ pub(crate) struct OutputProfile {
 
 /// `outputs.toml`'s `[hooks]`: commands run when outputs change, each
 /// given what changed as its one argument.
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct OutputHooks {
     /// Run after a profile is applied, with its name.

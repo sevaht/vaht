@@ -1,13 +1,18 @@
 //! Reading, applying, changing and saving the configuration.
 
+use std::collections::BTreeMap;
 use std::time::Instant;
-use vaht_ipc::{BindingEdit, ConfigFile, MenuEdit, RuleEdit, WorkspaceNumber};
+
+use vaht_ipc::{
+    BindingEdit, ConfigChange, ConfigEdit, ConfigFile, DefinitionExtent, MenuEdit, RuleEdit,
+    WorkspaceNumber,
+};
 
 use super::Compositor;
 use crate::backend::Backend;
 use crate::config::{
-    BindingChanges, Config, ConfigProblem, ConfigSource, InPlaceChanges, Loaded, MenuChanges,
-    ProfileSettings, RuleChanges, SettingChange, Settings, Unsaid,
+    Config, ConfigProblem, ConfigSource, Definition, InPlaceChanges, Loaded, ProfileSettings,
+    SettingChange, key_comparison,
 };
 use crate::config_banner::ConfigBanner;
 use crate::config_state::ConfigState;
@@ -23,33 +28,17 @@ impl Compositor {
         self.config_state
             .source
             .watch(&self.loop_handle, &self.ledger);
-        if let Ok(file) = self.config_state.source.settings_table() {
-            self.config_state.changes.settings.follow_file(&file);
-        }
-        let directory = self.config_state.source.directory();
-        let bindings = std::mem::take(&mut self.config_state.changes.bindings);
-        self.config_state.changes.bindings = bindings.without_changes_back(directory);
-        let rules = std::mem::take(&mut self.config_state.changes.rules);
-        self.config_state.changes.rules = rules.without_changes_back(directory);
-        let menus = std::mem::take(&mut self.config_state.changes.menus);
-        self.config_state.changes.menus = menus.without_changes_back(directory);
-        let loaded =
-            Config::load_lenient(directory, &self.config_state.changes, Some(&self.config));
-        if loaded.dropped_changes.contains(&ConfigFile::Settings) {
-            tracing::warn!("the settings changed in place no longer apply; they are dropped");
-            self.config_state.changes.settings = self.config_state.changes.settings.reverted();
-        }
-        if loaded.dropped_changes.contains(&ConfigFile::Bindings) {
-            tracing::warn!("the bindings changed in place no longer apply; they are dropped");
-            self.config_state.changes.bindings = BindingChanges::default();
-        }
-        if loaded.dropped_changes.contains(&ConfigFile::Rules) {
-            tracing::warn!("the rules changed in place no longer apply; they are dropped");
-            self.config_state.changes.rules = RuleChanges::default();
-        }
-        if loaded.dropped_changes.contains(&ConfigFile::Menus) {
-            tracing::warn!("the menus changed in place no longer apply; they are dropped");
-            self.config_state.changes.menus = MenuChanges::default();
+        let ConfigState {
+            source, changes, ..
+        } = &mut self.config_state;
+        changes.follow_files(source);
+        let loaded = Config::load_lenient(source.directory(), changes, Some(&self.config));
+        for &file in &loaded.dropped_changes {
+            tracing::warn!(
+                file = file.file_name(),
+                "what is changed in place no longer applies; it is dropped"
+            );
+            changes.revert(file);
         }
         let problems = loaded.problems.len();
         self.apply_loaded(loaded);
@@ -88,24 +77,28 @@ impl Compositor {
     ///
     /// Returns what is wrong, changing nothing.
     pub(crate) fn change_settings(&mut self, changes: Vec<SettingChange>) -> Result<(), String> {
-        let file = self
+        let with_them = self
             .config_state
-            .source
-            .settings_table()
-            .map_err(|error| error.to_string())?;
-        let directory = self.config_state.source.directory();
-        let built_in = Settings::built_in_table();
-        let settings = changes
-            .into_iter()
-            .fold(
-                self.config_state.changes.settings.clone(),
-                |overrides, change| overrides.with(change, &file),
-            )
-            .without_changes_back(&file, Unsaid::new(&built_in, directory));
-        self.run_if_valid(InPlaceChanges {
-            settings,
-            ..self.config_state.changes.clone()
-        })
+            .changes
+            .with_settings(&self.config_state.source, changes)?;
+        self.run_if_valid(with_them)
+    }
+
+    /// Makes `edits`, of any keys of `file`, in place, all of them or none.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, changing nothing.
+    pub(crate) fn edit_config(
+        &mut self,
+        file: ConfigFile,
+        edits: &[ConfigEdit],
+    ) -> Result<(), String> {
+        let with_them =
+            self.config_state
+                .changes
+                .with_edits(&self.config_state.source, file, edits)?;
+        self.run_if_valid(with_them)
     }
 
     /// Makes `edits` to the bindings in place, all of them or none, as
@@ -164,16 +157,103 @@ impl Compositor {
         })
     }
 
+    /// Makes the files say what `definition` does, in place, all of it or none,
+    /// and returns what changed.
+    ///
+    /// With `extent` whole, each file it names says nothing else; with
+    /// `is_dry_run`, nothing changes, and what would is returned.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong, changing nothing.
+    pub(crate) fn apply_definition(
+        &mut self,
+        definition: Definition,
+        extent: DefinitionExtent,
+        is_dry_run: bool,
+    ) -> Result<Vec<ConfigChange>, String> {
+        let ConfigState {
+            source, changes, ..
+        } = &self.config_state;
+        let files: Vec<ConfigFile> = definition.keys().copied().collect();
+        let defined = changes.with_definition(source, definition, extent)?;
+        let mut made = Vec::new();
+        for file in files {
+            made.extend(key_comparison::changes(
+                file,
+                &changes.table_in_effect(source, file)?,
+                &defined.table_in_effect(source, file)?,
+            ));
+        }
+        if is_dry_run {
+            self.checked(&defined)?;
+        } else {
+            self.run_if_valid(defined)?;
+        }
+        Ok(made)
+    }
+
+    /// Returns what is changed in place in `file`, or in every file without
+    /// one, and not written.
+    ///
+    /// # Errors
+    ///
+    /// Returns why a file cannot be read.
+    pub(crate) fn unsaved_changes(
+        &self,
+        file: Option<ConfigFile>,
+    ) -> Result<Vec<ConfigChange>, String> {
+        let ConfigState {
+            source, changes, ..
+        } = &self.config_state;
+        let mut unsaved = Vec::new();
+        for file in Self::files_of(file).filter(|&file| changes.has_unsaved(file)) {
+            unsaved.extend(key_comparison::changes(
+                file,
+                &InPlaceChanges::default().table(source, file)?,
+                &changes.table(source, file)?,
+            ));
+        }
+        Ok(unsaved)
+    }
+
+    /// Returns the text of `file`, or of every file without one, with the
+    /// changes made in place.
+    ///
+    /// # Errors
+    ///
+    /// Returns why a file cannot be read.
+    pub(crate) fn config_texts(
+        &self,
+        file: Option<ConfigFile>,
+    ) -> Result<BTreeMap<ConfigFile, String>, String> {
+        let ConfigState {
+            source, changes, ..
+        } = &self.config_state;
+        Self::files_of(file)
+            .map(|file| Ok((file, changes.text(source, file)?)))
+            .collect()
+    }
+
     /// Takes `changes` as those in place and runs them, unless they leave
+    /// something out ([`Compositor::checked`]).
+    fn run_if_valid(&mut self, changes: InPlaceChanges) -> Result<(), String> {
+        let loaded = self.checked(&changes)?;
+        self.config_state.changes = changes;
+        self.apply_loaded(loaded);
+        Ok(())
+    }
+
+    /// Returns the configuration with `changes` in place, unless they leave
     /// something out.
     ///
     /// Problems the files already had do not stop changes being made: the
     /// window that fixes them is how they get fixed.
-    fn run_if_valid(&mut self, changes: InPlaceChanges) -> Result<(), String> {
+    fn checked(&self, changes: &InPlaceChanges) -> Result<Loaded, String> {
         let directory = self.config_state.source.directory();
         let before =
             Config::load_lenient(directory, &self.config_state.changes, Some(&self.config));
-        let after = Config::load_lenient(directory, &changes, Some(&self.config));
+        let after = Config::load_lenient(directory, changes, Some(&self.config));
         if let Some(introduced) = after
             .problems
             .iter()
@@ -181,34 +261,23 @@ impl Compositor {
         {
             return Err(introduced.reason());
         }
-        self.config_state.changes = changes;
-        self.apply_loaded(after);
-        Ok(())
+        Ok(after)
     }
 
-    /// Puts the settings back to what `settings.toml` says: the changes
-    /// made in place are dropped.
-    pub(crate) fn revert_settings(&mut self) {
-        self.config_state.changes.settings = self.config_state.changes.settings.reverted();
+    /// Puts `file`, or every file without one, back to what it says: the
+    /// changes made in place are dropped.
+    pub(crate) fn revert_config(&mut self, file: Option<ConfigFile>) {
+        for file in Self::files_of(file) {
+            self.config_state.changes.revert(file);
+        }
         self.load_overridden();
     }
 
-    /// Puts the bindings back to what `bindings.toml` says.
-    pub(crate) fn revert_bindings(&mut self) {
-        self.config_state.changes.bindings = BindingChanges::default();
-        self.load_overridden();
-    }
-
-    /// Puts the window rules back to what `rules.toml` says.
-    pub(crate) fn revert_rules(&mut self) {
-        self.config_state.changes.rules = RuleChanges::default();
-        self.load_overridden();
-    }
-
-    /// Puts the menus back to what `menus.toml` says.
-    pub(crate) fn revert_menus(&mut self) {
-        self.config_state.changes.menus = MenuChanges::default();
-        self.load_overridden();
+    /// Returns `file`, or every file without one.
+    fn files_of(file: Option<ConfigFile>) -> impl Iterator<Item = ConfigFile> {
+        ConfigFile::ALL
+            .into_iter()
+            .filter(move |&each| file.is_none_or(|file| file == each))
     }
 
     /// Takes the look, wallpapers and interface settings of the output profile
@@ -244,26 +313,17 @@ impl Compositor {
         self.apply_loaded(loaded);
     }
 
-    /// Writes what is changed in place into its files.
+    /// Writes what is changed in place into `file`, or into every file without
+    /// one.
     ///
     /// # Errors
     ///
     /// Returns what is wrong; the changes not written are kept.
-    pub(crate) fn save_changes(&mut self) -> Result<(), String> {
+    pub(crate) fn save_changes(&mut self, file: Option<ConfigFile>) -> Result<(), String> {
         let ConfigState {
             source, changes, ..
         } = &mut self.config_state;
-        changes
-            .settings
-            .save(source)
-            .map_err(|error| error.to_string())?;
-        changes.bindings.save(source)?;
-        changes.bindings = BindingChanges::default();
-        changes.rules.save(source)?;
-        changes.rules = RuleChanges::default();
-        changes.menus.save(source)?;
-        changes.menus = MenuChanges::default();
-        Ok(())
+        Self::files_of(file).try_for_each(|file| changes.save(source, file))
     }
 
     /// Makes `config` the configuration in effect, changing what differs.

@@ -81,6 +81,8 @@ impl Commander for IpcCommander {
             | Reply::StyleOptions { .. }
             | Reply::ConfigSchema { .. }
             | Reply::ConfigRead { .. }
+            | Reply::ConfigExport { .. }
+            | Reply::ConfigChanges { .. }
             | Reply::Bindings { .. }
             | Reply::Rules { .. }
             | Reply::Menus { .. }

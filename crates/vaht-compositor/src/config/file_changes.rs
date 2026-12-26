@@ -6,15 +6,18 @@
 //! Edits name what they change by names or places that other edits change,
 //! so they are kept as the file they make, not replayed: a file changed on
 //! disk meanwhile drops them. [`FileChanges`] does this for any file whose
-//! document is an [`EditedFile`]; `menus.toml` and `rules.toml` are.
+//! document is an [`EditedFile`]; `menus.toml`, `rules.toml` and
+//! `outputs.toml` are.
 
 use std::fmt;
 use std::marker::PhantomData;
 use std::path::Path;
 
 use toml_edit::DocumentMut;
+use vaht_ipc::ConfigEdit;
 
-use super::{Config, ConfigError, ConfigFile, ConfigSource};
+use super::schema_node::SchemaNode;
+use super::{Config, ConfigError, ConfigFile, ConfigSource, key_edits, schema};
 
 /// A configuration file's text, parsed to be changed with its comments and
 /// layout kept.
@@ -43,6 +46,9 @@ pub(crate) trait EditedFile: Sized {
     /// Returns the document, to be written out.
     fn document(&self) -> &DocumentMut;
 
+    /// Returns the document, to be changed.
+    fn document_mut(&mut self) -> &mut DocumentMut;
+
     /// Makes `edit`.
     ///
     /// # Errors
@@ -56,6 +62,42 @@ pub(crate) trait EditedFile: Sized {
     ///
     /// Returns why it cannot be read.
     fn says(&self) -> Result<Self::Said, String>;
+
+    /// Makes `edit`, of any key of the file.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it cannot be made.
+    fn apply_key(&mut self, edit: &ConfigEdit) -> Result<(), String> {
+        let schema = SchemaNode::of(schema::schema_of(Self::FILE));
+        key_edits::apply(self.document_mut(), schema, edit)
+    }
+
+    /// Returns the document's values, without its comments and layout.
+    ///
+    /// # Errors
+    ///
+    /// Returns why they cannot be read.
+    fn table(&self) -> Result<toml::Table, String> {
+        self.document()
+            .to_string()
+            .parse()
+            .map_err(|error: toml::de::Error| error.message().to_owned())
+    }
+
+    /// Returns the file's text in `directory`, empty if there is none: for a
+    /// file vaht's built-in version of is not the file's to say.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it cannot be read.
+    fn text_or_empty(directory: &Path) -> Result<String, String> {
+        match std::fs::read_to_string(Self::file().path(directory)) {
+            Ok(text) => Ok(text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(error) => Err(format!("{}: {error}", Self::file().name)),
+        }
+    }
 
     /// Returns the file.
     fn file() -> ConfigFile {
@@ -114,15 +156,59 @@ impl<Document: EditedFile> FileChanges<Document> {
     /// Returns why an edit cannot be made, or what vaht cannot apply of the
     /// file it makes.
     pub(crate) fn with(&self, directory: &Path, edits: &[Document::Edit]) -> Result<Self, String> {
+        self.with_each(directory, edits, Document::apply)
+    }
+
+    /// Returns these changes with `edits`, of any keys, after them, as
+    /// [`FileChanges::with`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns what [`FileChanges::with`] does.
+    pub(crate) fn with_keys(&self, directory: &Path, edits: &[ConfigEdit]) -> Result<Self, String> {
+        self.with_each(directory, edits, Document::apply_key)
+    }
+
+    /// Returns these changes with each of `edits`, made by `apply`, after them.
+    fn with_each<Edit>(
+        &self,
+        directory: &Path,
+        edits: &[Edit],
+        apply: impl Fn(&mut Document, &Edit) -> Result<(), String>,
+    ) -> Result<Self, String> {
         let base = Document::text(directory)?;
         let mut document = self.document(directory)?;
         for edit in edits {
-            document.apply(edit)?;
+            apply(&mut document, edit)?;
         }
         document.read()?;
         Ok(Self::of(Some(Changed {
             base,
             text: document.document().to_string(),
+        })))
+    }
+
+    /// Returns these changes as they are once `change` is made to the file in
+    /// `directory` itself: made to it too, so writing them keeps `change`.
+    ///
+    /// # Errors
+    ///
+    /// Returns why `change` cannot be made to the file or to the changes.
+    pub(crate) fn after_file_change(
+        &self,
+        directory: &Path,
+        change: impl Fn(&mut DocumentMut) -> Result<(), String>,
+    ) -> Result<Self, String> {
+        if self.is_empty() {
+            return Ok(Self::default());
+        }
+        let changed = |mut document: Document| {
+            change(document.document_mut())?;
+            Ok::<_, String>(document.document().to_string())
+        };
+        Ok(Self::of(Some(Changed {
+            base: changed(Document::parse(&Document::text(directory)?)?)?,
+            text: changed(self.document(directory)?)?,
         })))
     }
 
@@ -163,6 +249,15 @@ impl<Document: EditedFile> FileChanges<Document> {
         let path = Document::file().path(source.directory());
         ConfigSource::write_document(path, document.document())
             .map_err(|error: ConfigError| error.to_string())
+    }
+
+    /// Returns the text of the file in `directory` with the changes made.
+    ///
+    /// # Errors
+    ///
+    /// Returns what [`FileChanges::document`] does.
+    pub(crate) fn text(&self, directory: &Path) -> Result<String, String> {
+        Ok(self.document(directory)?.document().to_string())
     }
 
     /// Returns the file in `directory` with the changes made.

@@ -15,6 +15,7 @@ fn settings_of(desktop: &Desktop) -> Value {
         .ipc()
         .request(&Request::ConfigRead {
             file: ConfigFile::Settings,
+            path: None,
         })
         .expect("vaht says its settings");
     let Reply::ConfigRead { value, .. } = reply else {

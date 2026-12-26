@@ -29,7 +29,7 @@ use crate::window_manager::{
 };
 
 /// Every rule, in order.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Rules {
     /// The rules.
@@ -97,7 +97,7 @@ impl ProgramTraits {
 }
 
 /// One rule: which windows, and what for them.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Rule {
     /// The windows it is for.
@@ -151,7 +151,7 @@ struct Rule {
 }
 
 /// The output a rule opens a window on.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum RuleOutput {
     /// The head with this number, from 1, left to right then top to
@@ -162,7 +162,7 @@ pub(crate) enum RuleOutput {
 }
 
 /// Whether a rule has vaht frame a window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum RuleFrame {
     /// Framed, unless fullscreen or drawing its own.
@@ -172,7 +172,7 @@ pub(crate) enum RuleFrame {
 }
 
 /// A rule's opacity for a window: 0 invisible to 255 opaque.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum RuleAlpha {
     /// The same whether focused or not.
@@ -198,7 +198,7 @@ impl RuleAlpha {
 /// (xdg-activation), not only when the user does.
 ///
 /// And whether it takes focus when it opens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum FocusStealing {
     /// Whenever it asks, even without a token from the focused program.
@@ -386,6 +386,21 @@ impl RulePlacement {
     }
 }
 
+impl schemars::JsonSchema for RulePlacement {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "RulePlacement".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "description": "`maximized`, `maximized horizontal`, `maximized vertical`, \
+                            `fullscreen`, or `tile <x> <y> <width> <height>` in thousandths \
+                            of the usable area.",
+        })
+    }
+}
+
 impl<'de> serde::Deserialize<'de> for RulePlacement {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
@@ -396,7 +411,7 @@ impl<'de> serde::Deserialize<'de> for RulePlacement {
 /// Where a rule puts a window's frame.
 ///
 /// It is at an anchor of the usable area, moved in from it by an offset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Position {
     /// The point of the area the frame is put against.
@@ -431,7 +446,7 @@ impl Position {
 }
 
 /// A point of an area a frame is put against.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Anchor {
     /// The top-left corner.

@@ -125,9 +125,9 @@ impl Service for MenusService {
             Command::Edit(edits) => Some(Request::MenusEdit {
                 edits: edits.clone(),
             }),
-            Command::Save => Some(Request::ConfigSave {}),
+            Command::Save => Some(Request::ConfigSave { file: None }),
             Command::Revert => Some(Request::ConfigRevert {
-                file: ConfigFile::Menus,
+                file: Some(ConfigFile::Menus),
             }),
             Command::PreviewImport { file, name } => {
                 return vec![Update::ImportPreview(preview_import(file, name).await)];

@@ -47,6 +47,17 @@ impl StackLayer {
     }
 }
 
+impl schemars::JsonSchema for StackLayer {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "StackLayer".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let names = Self::ALL.map(|(_, name, _)| name);
+        schemars::json_schema!({ "type": "string", "enum": names })
+    }
+}
+
 impl FromStr for StackLayer {
     type Err = String;
 

@@ -39,9 +39,9 @@ pub(crate) async fn carry_out(connection: &Connection, command: &Command) -> Res
             file: ConfigFile::Settings,
             edits: edits.clone(),
         },
-        Command::Save => Request::ConfigSave {},
+        Command::Save => Request::ConfigSave { file: None },
         Command::Revert => Request::ConfigRevert {
-            file: ConfigFile::Settings,
+            file: Some(ConfigFile::Settings),
         },
         Command::Run(command) => Request::Run {
             command: command.clone(),
@@ -193,6 +193,7 @@ impl SettingsService {
         let reading = connection
             .request(&Request::ConfigRead {
                 file: ConfigFile::Settings,
+                path: None,
             })
             .await;
         let styles = connection.request(&Request::ConfigFiles {}).await;
@@ -202,6 +203,7 @@ impl SettingsService {
                     value,
                     defaults,
                     changed,
+                    ..
                 }),
                 Ok(Reply::ConfigFiles {
                     styles, problems, ..

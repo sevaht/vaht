@@ -7,6 +7,7 @@
 //! preferred mode and goes to the right of the others. A profile
 //! ([`OutputProfile`]), while applied, takes the entries' place.
 
+mod document;
 mod profile;
 mod save;
 
@@ -15,13 +16,16 @@ use std::fmt;
 use serde::de::{self, Deserializer};
 use smithay::utils::Transform;
 
+use super::schema::bounded_integer;
+
+pub(crate) use self::document::OutputChanges;
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
 pub(crate) use vaht_ipc::OutputTransform;
 
 pub(crate) use self::save::{LiveOutput, WrittenLayout, lines, matcher, profile_table};
 
 /// `outputs.toml`.
-#[derive(Debug, Clone, PartialEq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "RawOutputSettings")]
 pub(crate) struct OutputSettings {
     /// The entries, in the order written.
@@ -35,7 +39,7 @@ pub(crate) struct OutputSettings {
 }
 
 /// [`OutputSettings`] as written, before the profiles' names are checked.
-#[derive(Debug, Default, serde::Deserialize)]
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 struct RawOutputSettings {
     /// See [`OutputSettings::entries`].
@@ -62,7 +66,7 @@ pub(crate) enum OutputPlan<'settings> {
 }
 
 /// One `[[output]]` entry.
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct OutputEntry {
     /// Which outputs it is for.
@@ -172,6 +176,10 @@ impl SdrWhite {
     /// BT.2408's reference white for SDR content shown in HDR, in cd/m²
     /// (ITU-R BT.2408, "HDR reference white").
     const REFERENCE: u16 = 203;
+    /// The least it can be, in cd/m².
+    const MIN: u16 = 80;
+    /// The most it can be, in cd/m².
+    const MAX: u16 = 1000;
 }
 
 impl Default for SdrWhite {
@@ -180,14 +188,30 @@ impl Default for SdrWhite {
     }
 }
 
+impl schemars::JsonSchema for SdrWhite {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "SdrWhite".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        bounded_integer(i64::from(Self::MIN), i64::from(Self::MAX))
+    }
+}
+
 impl TryFrom<u16> for SdrWhite {
     type Error = String;
 
     fn try_from(nits: u16) -> Result<Self, String> {
-        (80..=1000)
+        (Self::MIN..=Self::MAX)
             .contains(&nits)
             .then_some(Self(nits))
-            .ok_or_else(|| format!("sdr_white is 80 to 1000 cd/m², not {nits}"))
+            .ok_or_else(|| {
+                format!(
+                    "sdr_white is {} to {} cd/m², not {nits}",
+                    Self::MIN,
+                    Self::MAX
+                )
+            })
     }
 }
 
@@ -196,19 +220,42 @@ impl TryFrom<u16> for SdrWhite {
 #[serde(try_from = "u16")]
 pub(crate) struct HdrPeak(u16);
 
+impl HdrPeak {
+    /// The least it can be, in cd/m².
+    const MIN: u16 = 100;
+    /// The most it can be, in cd/m².
+    const MAX: u16 = 10_000;
+}
+
+impl schemars::JsonSchema for HdrPeak {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "HdrPeak".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        bounded_integer(i64::from(Self::MIN), i64::from(Self::MAX))
+    }
+}
+
 impl TryFrom<u16> for HdrPeak {
     type Error = String;
 
     fn try_from(nits: u16) -> Result<Self, String> {
-        (100..=10_000)
+        (Self::MIN..=Self::MAX)
             .contains(&nits)
             .then_some(Self(nits))
-            .ok_or_else(|| format!("hdr_peak is 100 to 10000 cd/m², not {nits}"))
+            .ok_or_else(|| {
+                format!(
+                    "hdr_peak is {} to {} cd/m², not {nits}",
+                    Self::MIN,
+                    Self::MAX
+                )
+            })
     }
 }
 
 /// Which outputs an entry is for: every field given must be the output's.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "RawOutputMatcher")]
 pub(crate) struct OutputMatcher {
     /// The connector's name, such as `HDMI-A-1`.
@@ -222,7 +269,7 @@ pub(crate) struct OutputMatcher {
 }
 
 /// An [`OutputMatcher`] as written, before it is checked to say something.
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct RawOutputMatcher {
     /// See [`OutputMatcher::connector`].
@@ -267,7 +314,7 @@ pub(crate) struct OutputMode {
 pub(crate) struct OutputScale(f64);
 
 /// When an output's refresh rate follows what is shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Vrr {
     /// Never.
@@ -280,7 +327,7 @@ pub(crate) enum Vrr {
 }
 
 /// What closing a laptop's lid does to the screen in it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum LidClosed {
     /// The screen counts as unplugged.
@@ -573,6 +620,19 @@ impl fmt::Display for OutputMode {
     }
 }
 
+impl schemars::JsonSchema for OutputMode {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "OutputMode".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "description": "A mode: `1920x1080`, or with a refresh rate in Hz, `1920x1080@60`.",
+        })
+    }
+}
+
 impl<'de> serde::Deserialize<'de> for OutputMode {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
@@ -600,6 +660,20 @@ impl OutputScale {
     /// Returns the scale.
     pub(crate) const fn get(self) -> f64 {
         self.0
+    }
+}
+
+impl schemars::JsonSchema for OutputScale {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "OutputScale".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "number",
+            "minimum": Self::MIN,
+            "maximum": Self::MAX,
+        })
     }
 }
 

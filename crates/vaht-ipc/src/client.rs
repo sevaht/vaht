@@ -170,6 +170,8 @@ pub fn subscribed(reply: Reply) -> Result<(), ClientError> {
         | Reply::StyleOptions { .. }
         | Reply::ConfigSchema { .. }
         | Reply::ConfigRead { .. }
+        | Reply::ConfigExport { .. }
+        | Reply::ConfigChanges { .. }
         | Reply::Bindings { .. }
         | Reply::Rules { .. }
         | Reply::Menus { .. }

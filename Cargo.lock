@@ -3190,6 +3190,8 @@ dependencies = [
  "smithay",
  "tempfile",
  "thiserror 2.0.24",
+ "toml",
+ "toml_edit",
  "tracing",
  "tracing-appender",
  "tracing-journald",

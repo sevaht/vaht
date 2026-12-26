@@ -5,42 +5,19 @@
 
 use std::path::Path;
 
-use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
+use toml_edit::{DocumentMut, Item, Table, Value};
 use vaht_ipc::{MenuEdit, MenuListing, MenuOpening};
 
 use super::Menus;
 use crate::config::file_changes::EditedFile;
+use crate::config::schema_node::SchemaNode;
+use crate::config::{key_edits, schema};
 
 /// The key the menus are under: `[menu.<name>]`.
 const MENUS: &str = "menu";
 
 /// The key the menus the actions open are under: `[opens]`.
 const OPENS: &str = "opens";
-
-/// The keys of an item, in the order they are written.
-const ITEM_KEYS: [&str; 10] = [
-    "label",
-    "command",
-    "submenu",
-    "toggle",
-    "generate",
-    "pipe",
-    "builtin",
-    "separator",
-    "inline",
-    "icon",
-];
-
-/// What each item is indented by.
-const INDENT: &str = "    ";
-
-/// An item of a menu in the file: what it says, and how it is written.
-struct Element {
-    /// What the item says.
-    value: toml::Value,
-    /// The item as written, with what is written beside it.
-    written: Value,
-}
 
 /// A menus file's text, parsed to be changed.
 #[derive(Debug, Clone)]
@@ -57,11 +34,7 @@ impl EditedFile for MenusDocument {
     ///
     /// The menus vaht has built in are not the file's to say.
     fn text(directory: &Path) -> Result<String, String> {
-        match std::fs::read_to_string(Self::file().path(directory)) {
-            Ok(text) => Ok(text),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-            Err(error) => Err(format!("menus.toml: {error}")),
-        }
+        Self::text_or_empty(directory)
     }
 
     fn of(document: DocumentMut) -> Self {
@@ -70,6 +43,10 @@ impl EditedFile for MenusDocument {
 
     fn document(&self) -> &DocumentMut {
         &self.0
+    }
+
+    fn document_mut(&mut self) -> &mut DocumentMut {
+        &mut self.0
     }
 
     fn apply(&mut self, edit: &MenuEdit) -> Result<(), String> {
@@ -182,6 +159,9 @@ impl MenusDocument {
                 toml::Value::try_from(item).map_err(|error| format!("not an item: {error}"))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let node = SchemaNode::of(schema::schema_of(Self::FILE))
+            .at(&[MENUS, name, "items"].map(str::to_owned))
+            .and_then(SchemaNode::element);
         let header = self.take_header();
         let menus = self.menus_table()?;
         if !menus.contains_key(name) {
@@ -198,20 +178,21 @@ impl MenusDocument {
         let old = old_items
             .as_ref()
             .and_then(|(_, item)| item.as_array())
-            .map(Self::elements);
+            .map(key_edits::elements);
         let unchanged = old.as_ref().is_some_and(|old| {
             old.len() == new.len()
                 && old
                     .iter()
                     .zip(&new)
-                    .all(|(element, item)| element.value == *item)
+                    .all(|(element, item)| element.says(item))
         });
         match (old_items, unchanged) {
             (Some((key, item)), true) => {
                 table.insert_formatted(&key, item);
             }
             (old_items, _) => {
-                let mut written = Value::Array(Self::array_of(&new, old.unwrap_or_default()));
+                let mut written =
+                    Value::Array(key_edits::lines(&new, old.unwrap_or_default(), node));
                 let key = old_items.map(|(key, item)| {
                     if let Item::Value(old) = &item {
                         *written.decor_mut() = old.decor().clone();
@@ -304,78 +285,6 @@ impl MenusDocument {
             *written.decor_mut() = old.decor().clone();
         }
         table.insert("title", Item::Value(written));
-    }
-
-    /// Returns the elements of `array` with the values they are.
-    fn elements(array: &Array) -> Vec<Element> {
-        array
-            .iter()
-            .filter_map(|written| {
-                Some(Element {
-                    value: Self::value_of(written)?,
-                    written: written.clone(),
-                })
-            })
-            .collect()
-    }
-
-    /// Returns the value `element` writes.
-    fn value_of(element: &Value) -> Option<toml::Value> {
-        let mut bare = element.clone();
-        bare.decor_mut().clear();
-        let table: toml::Table = toml::from_str(&format!("v = {bare}")).ok()?;
-        table.get("v").cloned()
-    }
-
-    /// Returns the items `new` as a list written a line each.
-    ///
-    /// An item of `old` that is among them is kept as it was written.
-    fn array_of(new: &[toml::Value], mut old: Vec<Element>) -> Array {
-        let mut array = Array::new();
-        for item in new {
-            let mut written = match old.iter().position(|element| element.value == *item) {
-                Some(at) => old.remove(at).written,
-                None => Self::written(item),
-            };
-            let has_line = written
-                .decor()
-                .prefix()
-                .and_then(|prefix| prefix.as_str())
-                .is_some_and(|prefix| prefix.contains('\n'));
-            if !has_line {
-                written.decor_mut().set_prefix(format!("\n{INDENT}"));
-            }
-            array.push_formatted(written);
-        }
-        if !new.is_empty() {
-            array.set_trailing("\n");
-            array.set_trailing_comma(true);
-        }
-        array
-    }
-
-    /// Returns `value` written inline, an item's keys in the order they are
-    /// written.
-    fn written(value: &toml::Value) -> Value {
-        match value {
-            toml::Value::String(text) => Value::from(text.as_str()),
-            toml::Value::Integer(number) => Value::from(*number),
-            toml::Value::Float(number) => Value::from(*number),
-            toml::Value::Boolean(flag) => Value::from(*flag),
-            toml::Value::Datetime(when) => Value::from(when.to_string()),
-            toml::Value::Array(values) => Value::Array(values.iter().map(Self::written).collect()),
-            toml::Value::Table(table) => {
-                let known = ITEM_KEYS.iter().filter_map(|key| table.get_key_value(*key));
-                let others = table
-                    .iter()
-                    .filter(|(key, _)| !ITEM_KEYS.contains(&key.as_str()));
-                let mut inline = InlineTable::new();
-                for (key, value) in known.chain(others) {
-                    inline.insert(key, Self::written(value));
-                }
-                Value::InlineTable(inline)
-            }
-        }
     }
 
     /// Returns why the menu `name`, which the file does not define, cannot be

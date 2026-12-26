@@ -1420,7 +1420,7 @@ impl Compositor {
                 }
             }
             Action::SaveSettings => {
-                if let Err(error) = self.save_changes() {
+                if let Err(error) = self.save_changes(None) {
                     tracing::warn!(error, "could not save the settings");
                 }
             }

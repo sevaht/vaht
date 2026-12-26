@@ -65,6 +65,9 @@ pub(crate) enum CycleOrder {
 }
 
 impl CycleOrder {
+    /// The orders' names.
+    const NAMES: [&str; 2] = ["focus", "opening"];
+
     /// Reads `focus` or `opening`.
     fn parse(text: &str) -> Result<Self, String> {
         match text {
@@ -382,6 +385,76 @@ impl Command {
 impl<'de> serde::Deserialize<'de> for Command {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_any(CommandVisitor)
+    }
+}
+
+impl schemars::JsonSchema for Command {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Command".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let command = generator.subschema_for::<Self>();
+        let windows = generator.subschema_for::<WindowMatcher>();
+        let commands = schemars::json_schema!({
+            "type": "array", "items": command, "minItems": 1,
+        });
+        let form = |title: &str, properties: serde_json::Value, required: &[&str]| {
+            schemars::json_schema!({
+                "type": "object",
+                "title": title,
+                "properties": properties,
+                "required": required,
+                "additionalProperties": false,
+            })
+        };
+        // `anyOf`: the last form, an action under its name, cannot leave the
+        // other forms' keys out.
+        schemars::json_schema!({
+            "description": "What a binding or a menu's item does.",
+            "anyOf": [
+                {
+                    "type": "string", "title": "An action",
+                    "description": "An action and its arguments, such as `workspace 2`.",
+                },
+                {
+                    "type": "array", "title": "Commands in turn",
+                    "items": command, "minItems": 1,
+                },
+                form("An action about particular windows", serde_json::json!({
+                    "action": { "type": "string" },
+                    "windows": windows,
+                    "order": { "type": "string", "enum": CycleOrder::NAMES },
+                }), &["action"]),
+                form("A command repeated while its key is held", serde_json::json!({
+                    "repeat": command,
+                    "rate": {
+                        "type": "integer", "minimum": 1,
+                        "description": "Repeats per second; the keyboard's own rate without it.",
+                    },
+                }), &["repeat"]),
+                form("One of several commands each time", serde_json::json!({
+                    "toggle": commands,
+                }), &["toggle"]),
+                form("A command if the window is one", serde_json::json!({
+                    "if": generator.subschema_for::<Condition>(),
+                    "then": command,
+                    "else": command,
+                }), &["if", "then"]),
+                form("A command for each window", serde_json::json!({
+                    "for_each": windows, "do": command,
+                }), &["for_each", "do"]),
+                form("A command a while later", serde_json::json!({
+                    "delay_milliseconds": { "type": "integer", "minimum": 0 },
+                    "do": command,
+                }), &["delay_milliseconds", "do"]),
+                {
+                    "type": "object", "title": "An action under its name",
+                    "description": "Such as `{ exec = \"kitty\" }`.",
+                    "minProperties": 1, "maxProperties": 1,
+                },
+            ],
+        })
     }
 }
 

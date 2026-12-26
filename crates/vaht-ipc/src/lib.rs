@@ -42,9 +42,9 @@ pub use interface::InterfaceSettings;
 pub use look::{Look, LookChoice, OutputLook};
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
-    ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, Event, EventKind, ModeDescription,
-    OutputDescription, PickedWindow, Reply, Request, StyleOptionChoice, WallpaperPreview,
-    WindowDescription, WorkspaceDescription,
+    ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent, Event,
+    EventKind, ModeDescription, OutputDescription, PickedWindow, Reply, Request, StyleOptionChoice,
+    WallpaperPreview, WindowDescription, WorkspaceDescription,
 };
 pub use output_setup::{
     OutputArrangement, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields,
@@ -72,9 +72,9 @@ pub const SOCKET_VARIABLE: &str = "VAHT_SOCKET";
 
 /// The longest message either side accepts, in bytes, its newline included.
 ///
-/// That is far more than any request needs, so a peer that sends more is
-/// broken or hostile, and is disconnected rather than buffered.
-pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+/// That is far more than a whole configuration takes, so a peer that sends more
+/// is broken or hostile, and is disconnected rather than buffered.
+pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 /// Returns the protocol's JSON Schema (draft 2020-12).
 ///

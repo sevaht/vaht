@@ -18,6 +18,7 @@ mod color_preference;
 mod command_line;
 mod common;
 mod config;
+mod config_definition;
 mod config_problems;
 mod cursor;
 mod headless;

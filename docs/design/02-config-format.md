@@ -2156,8 +2156,8 @@ ask the running vaht and the dialogs use too.
 
 - **Errors are replies:** `{"reply":"error","message":"…"}` for a request
   that is not understood, names an unknown field, or cannot be carried out.
-- **Nothing is held for a client:** a line longer than 64 KiB, or replies
-  left unread past 1 MiB, drop the connection.
+- **Nothing is held for a client:** a line longer than 1 MiB, or replies
+  left unread past 4 MiB, drop the connection.
 - **The commands that ask the running vaht** are on the command line, with no
   prefix: `vaht run workspace 2`,
   `vaht windows`, `vaht workspaces`, `vaht outputs` (each
@@ -2167,22 +2167,26 @@ ask the running vaht and the dialogs use too.
   `background-work` can be subscribed to as well); `--json` prints the reply,
   or each event, as sent. `vaht config check` and `vaht config schema` need
   no running vaht.
-- **`vaht config`** reads the configuration as vaht has it, for the
-  settings editor and for scripts: `files` (what can be read, whether each
+- **`vaht config`** reads and changes all five files as vaht has them, for the
+  settings windows and for scripts, a key at a time or whole: `files` (what can be read, whether each
   has changes made in place and not written, and the styles there are),
-  `schema <file>` (JSON Schema, draft 2020-12, of the file: every key with
+  `schema [file]` (JSON Schema, draft 2020-12, of the file: every key with
   its type, its doc comment as `description`, its default, enum values and
   ranges; the ranges are the constants vaht's own validation uses), and
-  `get <file>` (what the file says now, its defaults filled in, a
-  `key = value` line each, `*` marking the keys changed in place; `--json`
-  gives the value, the defaults and the changed keys as data). Only
-  `settings.toml` is described so far; the other files follow as their
-  editors do. Reads are open to every client, as `windows` is.
+  `get [key]` (what the file says now, a `key = value` line each, `*` marking
+  the keys changed in place; with a key, its value alone; `settings.toml`'s
+  defaults are filled in; `--json` gives the value, the defaults and the
+  changed keys as data). Reads are open to every client, as `windows` is.
   Edits are made in place and run at once: `set <key> <value>` (the value
-  is JSON, or a bare word taken as a string), `unset <key>` (the setting is
-  left out of the file when saved, so it is the default again), `save` (writes
-  every change into its file, keeping the file's comments and layout) and
-  `revert [file]` (drops the changes, so the file runs as it says). The
+  is JSON, or a bare word taken as a string) and `unset <key>` (the key is
+  left out of the file when saved, so it is the default again). Those three
+  are about `settings.toml` unless `--file` names another. `save [file]`
+  writes the changes into the files, keeping their comments and layout, and
+  `revert [file]` drops them, so the files run as they say; both are about
+  every file without one. A change to `outputs.toml` does what changing the
+  file does: it does not arrange again the outputs there are. Saving a
+  profile, or choosing its look, writes the file at once and leaves what
+  waits to be saved waiting. The
   `config-edit` request takes a list of edits and makes all of them or none:
   vaht checks the whole configuration with them made, and a refusal says
   which setting and why. A key is written as `set-setting` takes it:
@@ -2192,6 +2196,28 @@ ask the running vaht and the dialogs use too.
   own dialogs and the Global settings window. `vaht subscribe config` sends each file's state whenever
   vaht runs a new configuration (an edit, a save, a revert, a file changed
   on disk), with a counter so a refresh is never mistaken for the last one.
+- **A definition** is what one or more of the files are to say, as one text
+  in TOML or JSON: each file's keys under its name (`[settings.focus]`,
+  `[bindings.keys]`, `[[rules.rule]]`), or with `--file`, one file's own keys
+  as the file is written.
+  - `vaht config export [file]` prints one: the configuration as it runs, with
+    the files' comments, or in JSON with `--json`. With a file it prints that
+    file's own text; `--directory` writes each file under its own name, over
+    none already there.
+  - `vaht config apply <file, directory or ->` makes the configuration say what
+    one does, in place, and lists each key changed with what it said and what
+    it says. All of it is made, in every file it names, or none of it. What it
+    does not name stays, so applying it again changes nothing. A list is one
+    value: the rules in a definition are put in the place of those there. In
+    JSON, `null` puts a key back to its default.
+  - `--replace` makes each file it names say nothing else; files it does not
+    name stay. `--dry-run` lists what would change and changes nothing, so it
+    also tells whether vaht would take it.
+  - `vaht config diff [file]` lists what is changed in place and not written.
+
+  The requests are `config-export`, `config-apply` (`definition`: a file's name
+  to its keys; `extent`: `part` or `whole`; `is_dry_run`) and `config-diff`.
+  A dry run is a read, so any client may ask for one.
 - **`vaht bindings`** reads and changes `bindings.toml` the same way: `list`
   (each binding's table, trigger and command), `set <table> <trigger>
   <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,
