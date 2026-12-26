@@ -83,7 +83,7 @@ Everything below was seen on one machine unless it says otherwise.
 | vaht | `443f6cd` (own readback) through `cf638ea`, plus the commit that adds this file |
 
 The table is the machine as the first entries were written. Since then:
-driver 620.85.02, kernel 6.18.68-2-lts, a third output (eDP-1, 2560x1600),
+driver 620.85.02 (open kernel modules), kernel 6.18.68-2-lts, a third output (eDP-1, 2560x1600),
 Smithay pinned at `907cdaa`; each later entry names what it was seen on.
 
 Paths into smithay are in `~/.cargo/git/checkouts/smithay-*/ae6921b/`.
@@ -241,79 +241,119 @@ the four exits of Dec 21 to 24 (driver 620.85.02) logged the ERROR.
 
 ---
 
-## 4. NVIDIA kernel driver (`nvidia-drm`): "Flip event timeout" at compositor exit
+## 4. NVIDIA kernel driver (`nvidia-drm`): turning an output off waits 3 s for a flip event that is only delivered late ("Flip event timeout")
 
-- **Project:** NVIDIA (`nvidia-drm`; the open kernel modules repository or the
-  NVIDIA developer forum). The module flavor on this machine was not recorded.
-- **Status:** not filed
+- **Project:** NVIDIA/open-gpu-kernel-modules (`kernel-open/nvidia-drm`)
+- **Status:** not filed, and not planned; **Symptom** to **Not known** are
+  written to be pasted into a report
 
-**Symptom.** Kernel log, at some compositor exits:
+**Symptom.** An atomic commit that turns an output off sometimes blocks for
+3 s, then the kernel logs:
 
 ```
-kernel: [drm:nv_drm_atomic_commit [nvidia_drm]] *ERROR* [nvidia-drm] [GPU ID 0x00000100] Flip event timeout on head 0
-kernel: WARNING: CPU: 10 PID: 281 at nvidia-drm/nvidia-drm-crtc.h:371 __nv_drm_handle_flip_event+0x1f8/0x210 [nvidia_drm]
+kernel: [drm:nv_drm_atomic_commit [nvidia_drm]] *ERROR* [nvidia-drm] [GPU ID 0x00000100] Flip event timeout on head 2
+kernel: WARNING: CPU: 5 PID: 300 at nvidia-drm/nvidia-drm-crtc.h:371 __nv_drm_handle_flip_event+0x1f8/0x210 [nvidia_drm]
 ```
 
-with a stack through `nv_drm_event_callback`, `nvKmsKapiHandleEventQueueChange`
-and `_main_loop` in `nvidia_modeset`. Occurrences (local time, MST):
-Nov 30 15:05:34 (head 1), Nov 30 20:50:17 (head 0), Nov 30 23:53:04 (head 0),
-Dec 1 18:30:33 (head 0). Only the last is matched to a vaht log, which has
-`stopping` at 18:30:30, then the smithay ERROR from issue 3 at 18:30:33; the
-earlier logs were rotated away, so those three are not known to be exits.
+The WARNING's stack is the `nvidia-modeset/` thread's: `_main_loop`,
+`nvKmsKapiHandleEventQueueChange`, `nv_drm_event_callback`.
 
-**Cause (partly known).** The `ALLOW_MODESET` commit smithay makes at drop
-(issue 3) arrives while the previous page flip's event has not completed, and
-`nv_drm_atomic_commit` waits for it, 3 s, then gives up with this message and
-`EINVAL`. Why the flip never completes is **unknown**. On the Dec 1 occurrence
-OBS, wdisplays and a video were running in the session.
+**Seen on.** Driver 620.85.02 (open kernel modules), kernel 6.18.68-2-lts,
+RTX 3080 Laptop GPU, `nvidia_drm` with `modeset=Y fbdev=Y vblank=N`; DP-2 and
+HDMI-A-1 at 1920x1080 60 Hz, eDP-1 at 2560x1600. Also on kernel 6.18.67-lts.
 
-**Dec 7, 21:15 (driver 620.85.02).** The worst seen: after vaht had paused
-the device (issue 3's workaround, so smithay made no restore commit) and
-closed it, the kernel's own console restore timed out on heads 0, 1 and 2,
-then on all three again: about 21 s, every 3 s apart in `journalctl -k`, then
-the `__nv_drm_handle_flip_event` WARNING as the late events arrived. vaht sat
-inside the kernel all that time, still holding the session: the outputs
-showed the console, a video kept playing, and the keyboard reached nothing.
-vaht had logged `a frame is still on its way to a monitor` for DP-2, with
-HDMI-A-1 newly at 4096×2160 60 Hz in HDMI 2.0 mode. An exit that morning with
-a frame on its way to DP-2 too took 445 ms, so a pending flip is not enough
-by itself.
+**Reproduction.** With three outputs on, turn them off one after the other,
+each with its own blocking `ALLOW_MODESET` commit (`ACTIVE` 0, no `MODE_ID`,
+its planes and connector detached), with no pause between them. It is
+intermittent: three of the six exits from Dec 24 to 25, 2026 had one timeout.
 
-**Dec 14, 23:52:05 (driver 620.85.02, kernel 6.18.67-lts).** The same, 19.7 s:
-`let go of the outputs and the GPU took_milliseconds=19664`, with nothing
-logged between smithay's `Dropping device: /dev/dri/card1` and the end. The
-kernel log has `Flip event timeout on head 0, 1, 2, 0, 1, 2`, 3 s apart
-(23:52:09 to 23:52:25), then two `__nv_drm_handle_flip_event` warnings as the
-late events arrived. vaht logged no `a frame is still on its way` warning, so
-every frame had landed within its wait. Three outputs were driven (DP-2 and
-HDMI-A-1 at 1920x1080 60 Hz, eDP-1 at 2560x1600), no HDMI 2.0 mode, and no
-capture was running (kitty and the Output settings window were open). So an
-output in HDMI 2.0 mode and a client capturing are not needed.
+| Exit (local time) | Outputs in the order turned off, and how long each took |
+|---|---|
+| Dec 24 15:44:58 | HDMI-A-1 109 ms, eDP-1 428 ms, DP-2 38 ms |
+| Dec 24 23:20:24 | DP-2 53 ms, eDP-1 411 ms, HDMI-A-1 73 ms |
+| Dec 25 00:14:18 | DP-2 79 ms, HDMI-A-1 97 ms, **eDP-1 3455 ms** |
+| Dec 25 01:04:54 | eDP-1 407 ms, **DP-2 3098 ms**, HDMI-A-1 refused |
+| Dec 25 14:37:32 | eDP-1 432 ms, DP-2 66 ms, HDMI-A-1 75 ms |
+| Dec 25 23:31:24 | DP-2 68 ms, **eDP-1 3452 ms**, HDMI-A-1 refused, 431 ms |
 
-**What vaht does.** At exit, before letting go, it tells the render thread to
-draw nothing more, waits for it to say so, then waits up to 500 ms for every
-frame on its way to land (`Compositor::land_frames`). Whether that avoids the
-timeouts is **not yet known**: the warning above now means a flip did not
-finish within 500 ms either.
+"Refused" is `EACCES`: vaht had given up its session by then (below). It is
+not only at exit: all three outputs put to sleep on Dec 25 at 01:50:01 had
+two timeouts in a row, 6.6 s in all, and a profile that turned outputs off on
+Dec 22 at 07:41:48 had one.
 
-Since the Dec 14 stall it also turns every output off itself first (smithay's
-`DrmCompositor::clear`, a blocking commit that sets the output inactive and
-disables its planes), logging how long each took, then pauses the device. The
-idea is that the kernel's console restore at close then has no active output to
-wait for. It does: of the four exits of Dec 21 to 24, none stalled in the
-kernel's restore, and each took 0.9 to 3.9 s, not 20. The wait moved into
-vaht's own commits: in two exits one output's `clear` took 3.2 s (HDMI-A-1,
-Dec 23 19:26:52 UTC) and 3.5 s (eDP-1, Dec 24 05:06:43 UTC), and the kernel
-logged `Flip event timeout` on head 1 and head 2 at those very seconds. Neither
-exit logged a frame still on its way, so a pending flip is not needed; which
-outputs time out looks random. One such timeout also came in the middle of a
-session, when a profile turned outputs off (issue 18): it is the commit
-turning an output off that waits, at exit or not.
+**Cause (partly known).** From the driver's source at 620.85.02:
 
-**To gather next time.** Does it need a client capturing, or an output in an
-HDMI 2.0 mode? Does it still happen with vaht's wait? The exit log says
-`a frame is still on its way to an output as vaht lets go of it` if a flip
-outlasted the wait.
+- `nv_drm_atomic_commit` (`nvidia-drm-modeset.c`), when blocking, waits up to
+  `3 * HZ` for each head's `flip_list` to empty, which
+  `__nv_drm_handle_flip_event` does on the flip's event. On a timeout it logs
+  the error and empties the list itself.
+- The event is late, not lost. In all eight timeouts from Dec 22 to 25 the
+  WARNING, which is the event finding the list already empty, came within 5 ms
+  of the timeout (seven of them within 0.2 ms). So its delivery waits on
+  something the commit lets go of as it returns.
+- One thread delivers flip events and display changes, in order
+  (`nvKmsKapiHandleEventQueueChange`). For a display change,
+  `nv_drm_handle_display_change` (`nvidia-drm-encoder.c`) takes
+  `mode_config.mutex`. If something holds that mutex while it waits for
+  `connection_mutex`, which the commit holds, then the flip event queued behind
+  the display change cannot arrive until the commit gives up.
+- The comment in `nv_drm_handle_display_cp_change` describes that very hazard
+  ("so that it doesn't block flip events while waiting for
+  dev->mode_config.connection_mutex") and defers the work for that event.
+- The timing fits: a display change reached vaht 85, 42 and 39 ms after an
+  output went off (Dec 25, 01:50), which is during the next commit, and in the
+  three exits above the first output never timed out.
+
+**Not known.** What holds `mode_config.mutex`, so the chain above is inferred
+and not proven. `nv_drm_output_poll_changed` would (it probes connectors under
+it), but kernel 6.18 no longer calls `output_poll_changed`. As root,
+`echo w > /proc/sysrq-trigger` during a stall writes the stack of every blocked
+task to the kernel log, and would name it.
+
+**Suggestion for the maintainers.** Defer the look-up in
+`nv_drm_handle_display_change` to a workqueue, as the content protection event
+does, or deliver flip events on a thread that takes no mode configuration lock.
+
+**At its worst.** On Dec 7 at 21:15 and Dec 14 at 23:52:05 vaht closed the
+device with its outputs on, and the kernel's console restore timed out on heads
+0, 1 and 2, then on all three again: 21 s and 19.7 s, with vaht inside the
+kernel and still holding the session, so the keyboard reached nothing. A frame
+still on its way, an output in HDMI 2.0 mode and a client capturing are each not
+needed: the second had none of them. Four earlier timeouts (Nov 30 and Dec 1)
+are in logs since rotated away; the one of Dec 1 was at an exit.
+
+**What vaht does,** at exit:
+
+1. It tells the render thread to draw nothing more, then waits up to 500 ms for
+   every frame on its way to land (`Compositor::land_frames`). Whether that
+   helps is **not known**.
+2. It turns every output off itself (`GpuDevice::blank_outputs`, with smithay's
+   `DrmCompositor::clear`), so the console restore finds none to wait for. That
+   works: no exit whose log was kept since has stalled there.
+3. It waits 200 ms between one output and the next
+   (`GpuDevice::DISPLAY_CHANGE_WAIT`), so that a display change is dealt with
+   before the next commit. Whether that helps is **not yet known**: before it,
+   half the exits had a timeout. It adds 0.4 s to an exit with three outputs.
+4. It gives up on the render thread after 3 s (`RenderThread::SHUTDOWN_WAIT`)
+   and lets go of the session, after which the kernel refuses the commits left
+   (`EACCES`). That is why such an exit takes about 4 s (3.9 to 4.0 s seen) and
+   not 3 s more for each output. It is no guarantee: an output refused is still
+   on when the console comes back.
+
+Turning everything off in one commit (smithay's `DrmDevice::reset_state`) was
+not tried: the same commit as the device is opened took ten seconds with three
+outputs on (`DrmGpu::open_device`).
+
+**To see whether the wait helps.** After some ordinary exits, an exit without a
+timeout has no output near 3000 ms, and `journalctl -k` no `Flip event timeout`:
+
+```
+grep -h 'turned the output off before' ~/.local/state/vaht/vaht.log*
+journalctl -k --since 2026-12-26 | grep 'Flip event timeout'
+```
+
+If it does, the same wait may spare issue 18's longer stalls; if it does not,
+take it out.
 
 ---
 

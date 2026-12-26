@@ -12,7 +12,7 @@ mod connected_output;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::format::FormatSet;
 use smithay::backend::allocator::gbm::GbmAllocator;
@@ -158,6 +158,16 @@ impl DeviceContext<'_, '_> {
 }
 
 impl GpuDevice {
+    /// How long the driver is given to finish with one output's turning off
+    /// before the next is turned off.
+    ///
+    /// NVIDIA's driver announces a display change 40 to 85 ms after an output
+    /// went off (three seen on Dec 25, 2026). One arriving while the next
+    /// output is being turned off is the suspected cause of a 3 s stall
+    /// (`upstream.md`, issue 4). This is more than twice the longest; each
+    /// output after the first adds it to the exit.
+    const DISPLAY_CHANGE_WAIT: Duration = Duration::from_millis(200);
+
     /// A GPU's display side, before its connectors are scanned.
     pub(super) fn new(
         node: DrmNode,
@@ -721,14 +731,26 @@ impl GpuDevice {
         }
     }
 
-    /// Turns every output off, one at a time, with how long each took logged.
+    /// Turns off every output that is on, one at a time, logging how long
+    /// each took.
     ///
     /// Where the driver refuses the display state back, the kernel restores
     /// the console as the last holder of the device closes it, and there that
     /// has waited on flips the driver never finished (`upstream.md`, issue 4).
     /// Outputs already off leave it nothing to wait on.
+    ///
+    /// It waits [`Self::DISPLAY_CHANGE_WAIT`] between one output and the next.
+    /// Nothing tells a program that the driver is done with a display change,
+    /// so the wait is a fixed one; nothing is drawn any more by then.
     fn blank_outputs(&mut self) {
-        for connected_output in self.connected.values_mut() {
+        let outputs_on = self
+            .connected
+            .values_mut()
+            .filter(|connected_output| connected_output.is_powered);
+        for (index, connected_output) in outputs_on.enumerate() {
+            if index > 0 {
+                std::thread::sleep(Self::DISPLAY_CHANGE_WAIT);
+            }
             let started = Instant::now();
             connected_output.set_powered(false);
             tracing::info!(

@@ -81,9 +81,9 @@ manual = "tools/upstream-watch --drm from a text console (it keeps the restore a
 
 [[issue]]
 id = 4
-title = "NVIDIA kernel driver: Flip event timeout at compositor exit"
-workaround = "Compositor::land_frames waits up to 500 ms at exit for flips on their way (not yet known to help); issue 3's workaround avoids smithay's own restore commit"
-if_fixed = "drop land_frames and RenderRequest::StopDrawing if exits no longer need them; note the driver version that fixed it"
+title = "NVIDIA kernel driver: turning an output off waits 3 s for a flip event delivered late (Flip event timeout)"
+workaround = "Compositor::land_frames waits up to 500 ms at exit for flips on their way (not known to help); GpuDevice::blank_outputs turns the outputs off first (helps), DISPLAY_CHANGE_WAIT apart (not yet known to help); issue 3's workaround avoids smithay's own restore commit"
+if_fixed = "drop DISPLAY_CHANGE_WAIT, blank_outputs, land_frames and RenderRequest::StopDrawing if exits no longer need them; note the driver version that fixed it"
 manual = "tools/upstream-watch --drm looks for it after a run, but it is intermittent: also journalctl -k | grep 'Flip event timeout' after ordinary exits; last seen with driver 620.85.02 (nvidia-smi --query-gpu=driver_version --format=csv,noheader)"
 
 [[issue]]
