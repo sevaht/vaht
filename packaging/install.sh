@@ -178,6 +178,7 @@ if [[ -n ${session_dir} ]]; then
         "data/vaht-title.desktop ${application_dir}/vaht-title.desktop 644"
         "README.md ${doc_dir}/README.md 644"
         "DESIGN.md ${doc_dir}/DESIGN.md 644"
+        "docs/scripting.md ${doc_dir}/scripting.md 644"
         "LICENSE ${license_dir}/LICENSE 644"
     )
 fi

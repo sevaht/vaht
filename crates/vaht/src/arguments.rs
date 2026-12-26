@@ -3,6 +3,8 @@
 //! The doc comments on these types become `--help`.
 
 mod bindings;
+#[cfg(test)]
+mod completeness;
 mod config;
 mod menus;
 mod outputs;

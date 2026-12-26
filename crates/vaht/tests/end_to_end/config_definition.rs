@@ -134,6 +134,20 @@ fn an_export_given_back_puts_everything_as_it_was() {
 }
 
 #[test]
+fn every_file_is_described_printed_and_taken_back() {
+    let vaht = start();
+    for file in vaht_ipc::ConfigFile::ALL {
+        let name = file.file_name().trim_end_matches(".toml");
+        let schema = config(&vaht, &["schema", name]);
+        assert!(schema.contains("\"properties\""), "{name}: {schema}");
+        config(&vaht, &["get", "--file", name]);
+        let printed = config(&vaht, &["export", name]);
+        let changed = applied(&vaht, &["--file", name, "--replace"], &printed);
+        assert_eq!(changed, "", "{name} says what it said");
+    }
+}
+
+#[test]
 fn a_directory_exported_is_a_configuration_directory_and_is_not_written_over() {
     let vaht = start();
     let kept = tempfile::tempdir().expect("the system's temporary directory takes new directories");

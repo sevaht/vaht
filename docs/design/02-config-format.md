@@ -2171,6 +2171,10 @@ ask the running vaht and the dialogs use too.
   as well); `--json` prints the reply,
   or each event, as sent. `vaht config check` and `vaht config schema` need
   no running vaht.
+- **Whatever can be asked has a command**, but for what is only between vaht and
+  one of its own windows. A test (`arguments/completeness.rs`) fails when a
+  request, a list to subscribe to or a file has none, or when the guide for
+  scripts, `docs/scripting.md`, shows a command vaht does not take.
 - **`vaht config`** reads and changes all five files as vaht has them, for the
   settings windows and for scripts, a key at a time or whole: `files` (what can be read, whether each
   has changes made in place and not written, and the styles there are),

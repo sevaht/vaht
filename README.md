@@ -111,6 +111,9 @@ Global settings window (or set gsettings' `color-scheme` with any program).
 Most change at once; GTK 3 programs that are open change when next started,
 except the file chooser and the password prompt, which vaht starts again.
 
+Whatever vaht's windows show and change, a script can ask and change with the
+`vaht` command: [Scripting vaht](docs/scripting.md) shows how.
+
 ## Installing
 
 `packaging/install.sh` builds vaht and installs it with the files it needs

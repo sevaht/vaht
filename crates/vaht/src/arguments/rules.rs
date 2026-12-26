@@ -40,7 +40,7 @@ pub enum RulesCommand {
         /// The number it is to have.
         to: std::num::NonZeroUsize,
     },
-    /// Removes every rule: vaht has none built in.
+    /// Puts vaht's built-in rules back in place of the file's.
     RestoreBuiltIn,
 }
 
