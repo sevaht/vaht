@@ -166,7 +166,23 @@ impl HeadlessVaht {
     /// not accept clients in time.
     #[must_use]
     pub fn start_with_xwayland(executable: &Path, files: &[(&str, &[u8])]) -> Self {
-        Self::launch(executable, (files, &[]), &[], Xwayland::On, None)
+        Self::start_with_xwayland_and_environment(executable, files, &[])
+    }
+
+    /// Starts `executable` headless with Xwayland, configuration `files` and
+    /// `environment` set for it, and waits until it accepts clients.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the files cannot be written, or vaht cannot start or does
+    /// not accept clients in time.
+    #[must_use]
+    pub fn start_with_xwayland_and_environment(
+        executable: &Path,
+        files: &[(&str, &[u8])],
+        environment: &[(&str, &str)],
+    ) -> Self {
+        Self::launch(executable, (files, &[]), environment, Xwayland::On, None)
     }
 
     /// Starts `executable` headless with Xwayland, configuration `files` and

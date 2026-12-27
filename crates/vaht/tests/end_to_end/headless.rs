@@ -234,10 +234,15 @@ fn the_activation_environment_learns_of_the_session_and_forgets_it_on_exit() {
     );
     assert!(
         exported.contains(
-            "systemctl --user stop vaht-session.target\n\
+            "systemctl --user stop vaht-session.target xdg-desktop-portal*.service\n\
+             systemctl --user reset-failed xdg-desktop-portal*.service\n\
              systemctl --user start vaht-session.target\n"
         ),
         "the session target starts afresh after the export: {exported}"
+    );
+    assert!(
+        autostarted.contains("systemctl --user start"),
+        "and once the session's services run: {autostarted:?}"
     );
     let _report = vaht.stop();
     let all = vaht_test_support::wait_for_file(&calls, |text| text.contains("WAYLAND_DISPLAY="));
@@ -246,6 +251,39 @@ fn the_activation_environment_learns_of_the_session_and_forgets_it_on_exit() {
     assert!(
         ending.contains("WAYLAND_DISPLAY="),
         "the target stops before the environment is emptied: {all}"
+    );
+}
+
+#[test]
+fn the_sessions_services_start_once_xwayland_is_ready_and_before_autostart() {
+    let tools = FakeSessionTools::new("0");
+    let seen = tools.directory.path().join("seen");
+    let _vaht = HeadlessVaht::start_with_xwayland_and_environment(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "settings.toml",
+                b"[session]\nupdate_activation_environment = \"always\"\n",
+            ),
+            (
+                "autostart",
+                format!(
+                    "#!/bin/sh\ncat {calls} > {seen}.part; mv {seen}.part {seen}\n",
+                    calls = tools.calls.display(),
+                    seen = seen.display(),
+                )
+                .as_bytes(),
+            ),
+        ],
+        &[("PATH", &tools.path())],
+    );
+    let autostarted = vaht_test_support::wait_for_file(&seen, |_| true);
+    let (before, _) = autostarted
+        .split_once("systemctl --user start vaht-session.target")
+        .expect("the services were started before autostart ran");
+    assert!(
+        before.contains(" DISPLAY "),
+        "the services find Xwayland: {autostarted}"
     );
 }
 

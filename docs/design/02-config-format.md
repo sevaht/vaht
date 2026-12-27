@@ -270,8 +270,10 @@ rest by name, so a setting never silently does nothing:
   `VAHT_SOCKET`, so portals
   and other D-Bus-activated services find the session (the autostart
   programs run once it is done), and empties them when it exits. With the
-  first export it also starts `vaht-session.target` afresh (stopped first,
-  in case a crashed vaht left it running), and stops it before emptying:
+  export the autostart programs wait for, it also starts
+  `vaht-session.target` afresh (stopped first, in case a crashed vaht left it
+  running, along with any portal started since the last session ended, whose
+  failures are forgotten), and stops it before emptying:
   that target binds `graphical-session.target`, so services `PartOf` it,
   the desktop portals among them, live as long as the session instead of
   outliving the vaht they were started for (a dead screen-cast portal

@@ -83,18 +83,22 @@ impl Compositor {
     ///
     /// The session target is started after it the first time (the session
     /// starting), or stopped before it when `is_clearing` (the session ending).
+    /// While the autostart programs are held, so is the target: started with
+    /// them, it is up before they run, and its services find `DISPLAY`.
     pub(crate) fn with_session_target(&mut self, command: String, is_clearing: bool) -> String {
         match (self.activation, is_clearing) {
             (Activation::SessionStarted, true) => {
                 self.activation = Activation::Exported;
                 session_environment::ending_command(&command)
             }
-            (Activation::Exported, false) => {
+            (Activation::Exported, false) if self.autostart == Autostart::Started => {
                 self.activation = Activation::SessionStarted;
                 session_environment::starting_command(&command)
             }
             (Activation::Left | Activation::Exported, true)
-            | (Activation::Left | Activation::SessionStarted, false) => command,
+            | (Activation::Left | Activation::Exported | Activation::SessionStarted, false) => {
+                command
+            }
         }
     }
 

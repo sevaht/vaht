@@ -56,6 +56,9 @@ impl LiveSessionSettings {
 /// vaht's session target, binding `graphical-session.target`.
 pub(crate) const SESSION_TARGET: &str = "vaht-session.target";
 
+/// The desktop portal and its backends, as a pattern quoted for the shell.
+const PORTALS: &str = "'xdg-desktop-portal*.service'";
+
 /// The variables exported to the activation environment.
 const EXPORTED: [&str; 6] = [
     "WAYLAND_DISPLAY",
@@ -142,10 +145,15 @@ pub(crate) const fn forget_display_command() -> &'static str {
 /// Returns `export`, the command updating the activation environment as the
 /// session starts, followed by starting the session target afresh.
 ///
-/// The target is stopped first, in case a vaht that crashed left it running.
+/// The target is stopped first, in case a vaht that crashed left it running,
+/// and the portals by name: a program that outlived the last session may
+/// have had the bus start them after it, with no display. What they failed
+/// at then is forgotten, or the service manager would soon refuse to start
+/// them again.
 pub(crate) fn starting_command(export: &str) -> String {
     format!(
-        "{export} && {{ systemctl --user stop {SESSION_TARGET}; \
+        "{export} && {{ systemctl --user stop {SESSION_TARGET} {PORTALS}; \
+         systemctl --user reset-failed {PORTALS}; \
          systemctl --user start {SESSION_TARGET} || \
          echo 'vaht: {SESSION_TARGET} is not installed; the desktop portals \
          are not tied to the session' >&2; }}"
@@ -188,7 +196,9 @@ mod tests {
         let starting = starting_command("export");
         assert!(
             starting.starts_with(
-                "export && { systemctl --user stop vaht-session.target; \
+                "export && { systemctl --user stop vaht-session.target \
+                 'xdg-desktop-portal*.service'; \
+                 systemctl --user reset-failed 'xdg-desktop-portal*.service'; \
                  systemctl --user start vaht-session.target"
             ),
             "{starting}"
