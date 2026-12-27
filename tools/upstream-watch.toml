@@ -12,7 +12,8 @@
 #   manual    how to check by hand, for what the source cannot show (optional)
 #
 # [[issue.check]] (any number)
-#   crate     the crate, as in Cargo.lock
+#   crate     the crate, as in Cargo.lock; left out for what vaht does not
+#             build with (a driver), which only --main checks
 #   version   a prefix of the version vaht builds with (optional)
 #   repo      "owner/name" on GitHub, for --main
 #   branch    the branch --main reads (default "master")
@@ -82,9 +83,23 @@ manual = "tools/upstream-watch --drm from a text console (it keeps the restore a
 [[issue]]
 id = 4
 title = "NVIDIA kernel driver: turning an output off waits 3 s for a flip event delivered late (Flip event timeout)"
-workaround = "Compositor::land_frames waits up to 500 ms at exit for flips on their way (not known to help); GpuDevice::blank_outputs turns the outputs off first (helps); issue 3's workaround avoids smithay's own restore commit"
-if_fixed = "drop blank_outputs, land_frames and RenderRequest::StopDrawing if exits no longer need them; note the driver version that fixed it"
+workaround = "Compositor::land_frames waits up to 500 ms at exit for flips on their way (not known to help); GpuDevice::blank_outputs turns the outputs off first (helps); GpuQuirks::clears_plane_before_turning_off takes the picture away before that (seems to help); issue 3's workaround avoids smithay's own restore commit"
+if_fixed = "drop clears_plane_before_turning_off (ConnectedOutput::turn_off is then DrmCompositor::clear), and blank_outputs, land_frames and RenderRequest::StopDrawing if exits no longer need them; note the driver version that fixed it"
 manual = "tools/upstream-watch --drm looks for it after a run, but it is intermittent: also journalctl -k | grep 'Flip event timeout' after ordinary exits; last seen with driver 620.85.02 (nvidia-smi --query-gpu=driver_version --format=csv,noheader)"
+
+  [[issue.check]]
+  repo = "NVIDIA/open-gpu-kernel-modules"
+  branch = "main"
+  file = "kernel-open/nvidia-drm/nvidia-drm-encoder.c"
+  # The thread that delivers flip events takes the lock the HDCP work holds.
+  present = 'void nv_drm_handle_display_cp_topology_change\([^{]*\{[^}]*mutex_lock\(&dev->mode_config\.mutex\)'
+
+  [[issue.check]]
+  repo = "NVIDIA/open-gpu-kernel-modules"
+  branch = "main"
+  file = "kernel-open/nvidia-drm/nvidia-drm-modeset.c"
+  # The commit waits for the flip event itself, its locks held.
+  present = 'wait_event_timeout\(\s*nv_dev->flip_event_wq,\s*list_empty\(&nv_crtc->flip_list\),\s*3 \* HZ'
 
 [[issue]]
 id = 5

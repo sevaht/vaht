@@ -134,6 +134,12 @@ pub(crate) struct GpuQuirks {
     /// (`Invalid argument`), after waiting out a flip still on its way for
     /// up to three seconds; the console is restored without it.
     pub(crate) restores_state_at_exit: bool,
+    /// Whether an output's picture is taken away before it is turned off.
+    ///
+    /// Turning off an output that shows something, NVIDIA's driver waits for
+    /// an event that it can itself hold back for three seconds
+    /// (`upstream.md`, issue 4). With nothing shown there is no such event.
+    pub(crate) clears_plane_before_turning_off: bool,
 }
 
 /// Picks the mode of `modes` that `wanted` asks for, or the preferred one
@@ -271,6 +277,7 @@ impl GpuQuirks {
         Self {
             allows_overlay_planes: !is_nvidia,
             restores_state_at_exit: !is_nvidia,
+            clears_plane_before_turning_off: is_nvidia,
         }
     }
 }
@@ -410,18 +417,17 @@ mod tests {
     }
 
     #[rstest]
-    #[case::nvidias_name("nvidia-drm", "NVIDIA DRM driver", false)]
-    #[case::amd("amdgpu", "AMD GPU", true)]
-    #[case::intel("i915", "Intel Graphics", true)]
-    fn the_display_state_is_put_back_at_exit_except_on_nvidia(
+    #[case::nvidias_name("nvidia-drm", "NVIDIA DRM driver", true)]
+    #[case::amd("amdgpu", "AMD GPU", false)]
+    #[case::intel("i915", "Intel Graphics", false)]
+    fn turning_off_and_exiting_differ_on_nvidia_alone(
         #[case] name: &str,
         #[case] description: &str,
-        #[case] expected: bool,
+        #[case] is_nvidia: bool,
     ) {
-        assert_eq!(
-            GpuQuirks::for_driver(name, description).restores_state_at_exit,
-            expected
-        );
+        let quirks = GpuQuirks::for_driver(name, description);
+        assert_eq!(quirks.restores_state_at_exit, !is_nvidia);
+        assert_eq!(quirks.clears_plane_before_turning_off, is_nvidia);
     }
 
     #[rstest]

@@ -16,7 +16,6 @@ use std::time::Instant;
 
 use smithay::backend::allocator::format::FormatSet;
 use smithay::backend::allocator::gbm::GbmAllocator;
-use smithay::backend::drm::compositor::{DrmCompositor};
 use smithay::backend::drm::exporter::gbm::GbmFramebufferExporter;
 use smithay::backend::drm::output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements};
 use smithay::backend::drm::{
@@ -412,6 +411,7 @@ impl GpuDevice {
                 output: output.clone(),
                 connector,
                 drm_output,
+                quirks: self.quirks,
                 global: Some(global),
                 frames: FrameState::Due,
                 throttle: None,
@@ -602,9 +602,7 @@ impl GpuDevice {
     pub(super) fn keep_dark_screens(&mut self) {
         for connected_output in self.connected.values_mut() {
             if !connected_output.is_drawn()
-                && let Err(error) = connected_output
-                    .drm_output
-                    .with_compositor(DrmCompositor::clear)
+                && let Err(error) = connected_output.turn_off()
             {
                 tracing::warn!(
                     %error,

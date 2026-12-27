@@ -3,9 +3,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use smithay::backend::drm::VrrSupport;
 use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags};
 use smithay::backend::drm::output::DrmOutputRenderElements;
+use smithay::backend::drm::{DrmError, VrrSupport};
 use smithay::backend::renderer::multigpu::MultiTexture;
 use smithay::output::{Mode as OutputModeInfo, Output, PhysicalProperties};
 use smithay::reexports::drm::control::{Mode, ModeTypeFlags, connector};
@@ -19,7 +19,7 @@ use crate::backend::drm::facts::DrmOutputFacts;
 use crate::backend::drm::gpu::DrmGpu;
 use crate::backend::drm::hdr::HdrCapability;
 use crate::backend::drm::lateness::{FrameTiming, LateWatch, Lateness};
-use crate::backend::drm::plan::{self, ConnectorMode, FrameState, ModeFit, TopWindow};
+use crate::backend::drm::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, TopWindow};
 use crate::backend::drm::scanout::Scanout;
 use crate::config::{Vrr, WantedMode};
 use crate::event_source::Timer;
@@ -50,6 +50,8 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) connector: connector::Info,
     /// Composes its frames.
     pub(in crate::backend::drm) drm_output: GpuOutput,
+    /// What its GPU's driver needs done differently.
+    pub(in crate::backend::drm) quirks: GpuQuirks,
     /// Its global while it is on.
     pub(in crate::backend::drm) global: Option<GlobalId>,
     /// Where its frames are.
@@ -210,7 +212,7 @@ impl ConnectedOutput {
             }
             (false, Some(global)) => {
                 display.remove_global::<Compositor>(global);
-                if let Err(error) = self.drm_output.with_compositor(DrmCompositor::clear) {
+                if let Err(error) = self.turn_off() {
                     tracing::warn!(%error, "could not turn the output off");
                 }
                 self.frames.reset();
@@ -234,9 +236,30 @@ impl ConnectedOutput {
                 .with_compositor(DrmCompositor::reset_buffers);
             // Whether a frame was due already does not matter: one is wanted either way.
             let _ = self.frames.request();
-        } else if let Err(error) = self.drm_output.with_compositor(DrmCompositor::clear) {
+        } else if let Err(error) = self.turn_off() {
             tracing::warn!(%error, "could not put the output to sleep");
         }
+    }
+
+    /// Turns the output off in the hardware, until its next frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the output is still on: the kernel refused, or the session
+    /// is paused.
+    pub(in crate::backend::drm) fn turn_off(&self) -> Result<(), DrmError> {
+        self.drm_output.with_compositor(|compositor| {
+            if self.quirks.clears_plane_before_turning_off
+                && let Err(error) = compositor.surface().clear_plane(compositor.plane())
+            {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    output = self.output.name(),
+                    "could not take the output's picture away; turning it off may stall"
+                );
+            }
+            compositor.clear()
+        })
     }
 
     /// Sets the mode nearest `wanted` (the preferred one without it).

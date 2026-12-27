@@ -265,7 +265,7 @@ HDMI-A-1 at 1920x1080 60 Hz, eDP-1 at 2560x1600. Also on kernel 6.18.67-lts.
 **Reproduction.** With three outputs on, turn them off one after the other,
 each with its own blocking `ALLOW_MODESET` commit (`ACTIVE` 0, no `MODE_ID`,
 its planes and connector detached), with no pause between them. It is
-intermittent: four of the nine exits from Dec 24 to 26, 2026 had one timeout.
+intermittent: four of the ten exits from Dec 24 to 26, 2026 had one timeout.
 
 | Exit (local time) | Outputs in the order turned off, and how long each took |
 |---|---|
@@ -278,6 +278,7 @@ intermittent: four of the nine exits from Dec 24 to 26, 2026 had one timeout.
 | Dec 25 23:59:03 (200 ms apart) | eDP-1 457 ms, DP-2 63 ms, HDMI-A-1 75 ms |
 | Dec 26 14:11:52 (200 ms apart) | eDP-1 443 ms, HDMI-A-1 98 ms, DP-2 39 ms |
 | Dec 26 14:17:10 (200 ms apart) | DP-2 51 ms, HDMI-A-1 51 ms, **eDP-1 3608 ms** |
+| Dec 26 22:47:15 (200 ms apart) | DP-2 57 ms, HDMI-A-1 82 ms, eDP-1 399 ms |
 
 "Refused" is `EACCES`: vaht had given up its session by then (below). It is
 not only at exit: all three outputs put to sleep on Dec 25 at 01:50:01 had
@@ -309,7 +310,7 @@ Dec 22 at 07:41:48 had one.
   nothing stalls: that race would be why it is intermittent.
 
 **Not known.** Whether these displays send HDCP events as they are turned off,
-and why the first output turned off has never timed out in the nine exits above.
+and why the first output turned off has never timed out in the ten exits above.
 As root, kprobes on the two functions show the first; `echo w >
 /proc/sysrq-trigger` during a stall writes the stack of every blocked task to
 the kernel log, and would settle it.
@@ -334,7 +335,16 @@ are in logs since rotated away; the one of Dec 1 was at an exit.
 2. It turns every output off itself (`GpuDevice::blank_outputs`, with smithay's
    `DrmCompositor::clear`), so the console restore finds none to wait for. That
    works: no exit whose log was kept since has stalled there.
-3. It gives up on the render thread after 3 s (`RenderThread::SHUTDOWN_WAIT`)
+3. It takes each output's picture away (smithay's `DrmSurface::clear_plane`)
+   just before turning it off, at exit, for sleep and for a profile
+   (`GpuQuirks::clears_plane_before_turning_off`, NVIDIA alone). The driver
+   expects a flip event only for a plane that showed something
+   (`__will_generate_flip_event`), so turning the output off then waits for
+   none; taking the picture away does wait for one, but without
+   `connection_mutex`, so the work above cannot get stuck. It seems to
+   help: the first four exits with it (Dec 26, 23:00) had no timeout and took
+   1.4 s each. That is too few to be sure, and sleep is **not yet tried**.
+4. It gives up on the render thread after 3 s (`RenderThread::SHUTDOWN_WAIT`)
    and lets go of the session, after which the kernel refuses the commits left
    (`EACCES`). That is why such an exit takes about 4 s (3.9 to 4.0 s seen) and
    not 3 s more for each output. It is no guarantee: an output refused is still
@@ -343,7 +353,7 @@ are in logs since rotated away; the one of Dec 1 was at an exit.
 Turning everything off in one commit (smithay's `DrmDevice::reset_state`) was
 not tried: the same commit as the device is opened took ten seconds with three
 outputs on (`DrmGpu::open_device`). Waiting 200 ms between one output and the
-next was tried and did not prevent it (the last three exits in the table).
+next was tried and did not prevent it (the last four exits in the table).
 
 **To check.** An exit without a timeout has no output near 3000 ms, and
 `journalctl -k` no `Flip event timeout`:

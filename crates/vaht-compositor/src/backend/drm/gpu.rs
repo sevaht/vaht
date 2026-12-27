@@ -306,6 +306,7 @@ impl DrmGpu {
             GpuQuirks {
                 allows_overlay_planes: true,
                 restores_state_at_exit: true,
+                clears_plane_before_turning_off: false,
             },
             |driver| {
                 GpuQuirks::for_driver(

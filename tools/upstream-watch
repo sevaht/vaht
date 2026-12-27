@@ -245,30 +245,34 @@ def main():
         print(f"\n{issue['id']:>2}. {issue['title']}")
         results = []
         for check in issue.get("check", []):
-            here = source_verdict(pinned_file(known, check), check)
+            # Without a crate it is not something vaht builds with (a driver).
+            here = source_verdict(pinned_file(known, check), check) if "crate" in check else None
             there = source_verdict(main_file(check, cache), check) if ask_main else None
             results.append((check, here, there))
-            line = f"      source: {check['crate']} {check['file']}: vaht builds with it: {here}"
+            seen = [f"vaht builds with it: {here}"] if here else []
             if there:
-                line += f"; main: {there}"
-            print(line)
+                seen.append(f"main: {there}")
+            print(
+                f"      source: {check.get('crate', check['repo'])} {check['file']}: "
+                + ("; ".join(seen) or "only --main checks it")
+            )
         probes = behavior.get(issue["id"], [])
         for verdict, seen in probes:
             print(f"      probe: {verdict.upper()}: {seen}")
-        moved = [r for r in results if r[1] != "present"]
+        moved = [r for r in results if r[1] not in (None, "present")]
         moved_on_main = [r for r in results if r[2] not in (None, "present")]
         gone = [p for p in probes if p[0] == "gone"]
         if moved:
             print("    CHANGED in the sources vaht builds with: look at it by hand.")
         if moved_on_main:
-            print("    CHANGED on main: a fix may be there; the next update brings it.")
+            print("    CHANGED on main: a fix may be there; an update brings it.")
         if gone:
             print("    GONE by reproduction: the problem did not show. The workaround can be looked at.")
         if moved or moved_on_main or gone:
             changed = True
             print(f"    workaround: {issue['workaround']}")
             print(f"    if fixed:   {issue['if_fixed']}")
-        elif results or probes:
+        elif any(here or there for _, here, there in results) or probes:
             print("    still there." if all(p[0] != "inconclusive" for p in probes) else "    nothing changed.")
         if "manual" in issue:
             print(f"    by hand: {issue['manual']}")
