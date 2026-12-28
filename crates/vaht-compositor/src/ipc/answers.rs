@@ -718,7 +718,11 @@ impl Compositor {
                 .map(str::to_owned)
                 .collect(),
             settings: setting_keys(&schema::settings_value(&Settings::default())),
-            workspace_count: self.window_manager.workspaces().count(),
+            workspaces: self
+                .window_manager
+                .workspaces()
+                .map(|(_, name)| name.to_owned())
+                .collect(),
         }
     }
 }

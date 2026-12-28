@@ -11,7 +11,7 @@ use vaht_ipc::WorkspaceNumber;
 use super::Compositor;
 use crate::config::{
     Action, ButtonName, ClickCommand, Command, Config, CycleOrder, MouseButton, SettingChange,
-    TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction,
+    TaskbarAction, WindowCycle, WindowManagerAction,
 };
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
@@ -22,7 +22,8 @@ use crate::scene::PointerTarget;
 use crate::taskbar::{Taskbar, TaskbarHit, UserButton};
 use crate::tray::TrayAction;
 use crate::window_manager::{
-    Area, FrameLook, OutputArea, OutputAreas, Workspace, WorkspaceAreas, WorkspaceTarget,
+    Area, FrameLook, OutputArea, OutputAreas, OutputTarget, Workspace, WorkspaceAreas,
+    WorkspaceTarget,
 };
 
 impl Compositor {
@@ -164,15 +165,14 @@ impl Compositor {
     /// Returns the connector of the output `target` names, from the one the
     /// taskbar shows on.
     ///
-    /// It is none if there is no such head.
-    pub(crate) fn taskbar_output_named(&self, target: &TaskbarOutput) -> Option<String> {
-        let head = match target {
-            TaskbarOutput::Connector(connector) => return Some(connector.clone()),
-            TaskbarOutput::Target(head) => *head,
-        };
+    /// It is none if there is no such head; a connector is taken as it is.
+    pub(crate) fn taskbar_output_named(&self, target: &OutputTarget) -> Option<String> {
+        if let OutputTarget::Connector(connector) = target {
+            return Some(connector.clone());
+        }
         let areas = Self::bare_output_areas(&self.outputs, &self.config);
         let from = areas.at(Outputs::geometry(self.taskbar_output()).loc);
-        let to = areas.target(from, head)?;
+        let to = areas.target(from, target)?;
         std::iter::once(self.outputs.primary())
             .chain(self.outputs.others())
             .find(|output| Outputs::geometry(output) == to.whole)

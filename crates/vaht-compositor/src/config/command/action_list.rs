@@ -37,7 +37,12 @@ impl ActionDescription {
 ///
 /// "The window" is the one a command names, the one clicked, or the focused
 /// one. Tests keep the list in step with the parser.
-pub const ACTIONS: [ActionDescription; 82] = [
+pub const ACTIONS: [ActionDescription; 83] = [
+    ActionDescription::new(
+        "activate",
+        "",
+        "Brings the window into sight, above the others, and focuses it.",
+    ),
     ActionDescription::new(
         "activate-tray-item",
         "<number>",
@@ -67,8 +72,8 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ActionDescription::new("bindings-settings", "", "Opens the Bindings window."),
     ActionDescription::new(
         "blur",
-        "",
-        "Toggles whether what is behind the window is blurred where its program asks.",
+        "[on|off]",
+        "Changes whether what is behind the window is blurred where its program asks.",
     ),
     ActionDescription::new(
         "brightness",
@@ -112,7 +117,11 @@ pub const ACTIONS: [ActionDescription; 82] = [
         "Runs a command line with `sh -c`.",
     ),
     ActionDescription::new("exit", "", "Ends the session."),
-    ActionDescription::new("focus", "", "Gives the window the keyboard focus."),
+    ActionDescription::new(
+        "focus",
+        "",
+        "Gives the window the keyboard focus, if it is in sight.",
+    ),
     ActionDescription::new(
         "focus-attention",
         "",
@@ -130,8 +139,8 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ),
     ActionDescription::new(
         "fullscreen",
-        "",
-        "Toggles the window covering its whole output.",
+        "[on|off]",
+        "Makes the window cover its whole output, or no longer.",
     ),
     ActionDescription::new("global-settings", "", "Opens the Global settings window."),
     ActionDescription::new(
@@ -163,11 +172,15 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ),
     ActionDescription::new(
         "maximize",
-        "[horizontal|vertical]",
-        "Toggles maximizing the window, along one axis or both.",
+        "[horizontal|vertical] [on|off]",
+        "Maximizes the window, along one axis or both, or no longer.",
     ),
     ActionDescription::new("menu-settings", "", "Opens the Menus window."),
-    ActionDescription::new("minimize", "", "Minimizes the window."),
+    ActionDescription::new(
+        "minimize",
+        "[on|off]",
+        "Minimizes the window; `off` puts it back where it was.",
+    ),
     ActionDescription::new(
         "move",
         "<right> <down>",
@@ -191,8 +204,8 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ),
     ActionDescription::new(
         "pseudo-transparent",
-        "",
-        "Toggles showing only the wallpaper through the window's clear parts.",
+        "[on|off]",
+        "Changes showing only the wallpaper through the window's clear parts.",
     ),
     ActionDescription::new(
         "raise",
@@ -250,12 +263,12 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ),
     ActionDescription::new(
         "send-to-output",
-        "next|previous|<number>",
+        "next|previous|<number>|<connector>",
         "Moves the window to another output, numbered from 1 at the left.",
     ),
     ActionDescription::new(
         "send-to-workspace",
-        "<number>|next|previous|last",
+        "<number>|<name>|next|previous|last",
         "Moves the window to a workspace.",
     ),
     ActionDescription::new(
@@ -300,8 +313,8 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ),
     ActionDescription::new(
         "shade",
-        "",
-        "Toggles rolling the window up into its titlebar.",
+        "[on|off]",
+        "Rolls the window up into its titlebar, or down again.",
     ),
     ActionDescription::new(
         "show-desktop",
@@ -325,12 +338,12 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ),
     ActionDescription::new(
         "stick",
-        "",
-        "Toggles showing the window on every workspace.",
+        "[on|off]",
+        "Shows the window on every workspace, or on this one alone.",
     ),
     ActionDescription::new(
         "take-to-workspace",
-        "<number>|next|previous|last",
+        "<number>|<name>|next|previous|last",
         "Moves the window to a workspace and shows it.",
     ),
     ActionDescription::new(
@@ -368,7 +381,7 @@ pub const ACTIONS: [ActionDescription; 82] = [
     ActionDescription::new("window-menu", "", "Opens the window's menu."),
     ActionDescription::new(
         "workspace",
-        "<number>|next|previous|last",
+        "<number>|<name>|next|previous|last",
         "Shows a workspace.",
     ),
     ActionDescription::new("workspace-menu", "", "Opens the workspace menu."),

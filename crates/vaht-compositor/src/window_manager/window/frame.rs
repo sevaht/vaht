@@ -39,6 +39,7 @@ use super::resize::{HorizontalEdge, ResizeEdges, VerticalEdge};
 use super::titlebar_buttons::TitlebarButtons;
 use crate::config::WindowManagerAction;
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
+use crate::window_manager::StateChange;
 
 /// What clicking a titlebar can report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -82,10 +83,13 @@ impl TitlebarButton {
     /// menu button, which opens a menu instead.
     pub(crate) const fn action(self) -> Option<WindowManagerAction> {
         match self {
-            Self::Shade => Some(WindowManagerAction::Shade),
-            Self::Stick => Some(WindowManagerAction::Stick),
+            Self::Shade => Some(WindowManagerAction::Shade(StateChange::Toggle)),
+            Self::Stick => Some(WindowManagerAction::Stick(StateChange::Toggle)),
             Self::Minimize => Some(WindowManagerAction::Minimize),
-            Self::Maximize => Some(WindowManagerAction::Maximize(Axes::Both)),
+            Self::Maximize => Some(WindowManagerAction::Maximize(
+                Axes::Both,
+                StateChange::Toggle,
+            )),
             Self::Close => Some(WindowManagerAction::Close),
             Self::Menu => None,
         }

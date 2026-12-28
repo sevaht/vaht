@@ -1,7 +1,8 @@
 //! What clients ask of their windows, and what they are told of their surroundings.
 
 use super::{
-    Axes, Exemption, Placement, ProgramTraits, StackLayer, Window, WindowId, WindowManager,
+    Axes, Exemption, Placement, ProgramTraits, StackLayer, StateChange, Window, WindowId,
+    WindowManager,
 };
 use crate::not_done::NotDone;
 
@@ -115,8 +116,12 @@ impl WindowManager {
                 }
                 ClientRequest::Minimize => self.minimize(window),
                 ClientRequest::Unminimize => self.unminimize(window),
-                ClientRequest::Shade | ClientRequest::Unshade => self.toggle_shaded(window),
-                ClientRequest::Stick | ClientRequest::Unstick => self.toggle_sticky(window),
+                ClientRequest::Shade | ClientRequest::Unshade => {
+                    self.change_shaded(window, StateChange::Toggle);
+                }
+                ClientRequest::Stick | ClientRequest::Unstick => {
+                    self.change_sticky(window, StateChange::Toggle);
+                }
                 ClientRequest::Above => self.set_layer(window, StackLayer::Top),
                 ClientRequest::Below => self.set_layer(window, StackLayer::Bottom),
                 ClientRequest::Unabove | ClientRequest::Unbelow => {
@@ -208,7 +213,7 @@ impl WindowManager {
     }
 
     /// Shows `window` and its dialogs again, without giving it focus.
-    fn unminimize(&mut self, window: Option<WindowId>) {
+    pub(super) fn unminimize(&mut self, window: Option<WindowId>) {
         if let Some(window) = window {
             for member in self.family_bottom_up(window) {
                 self.change_window(Some(member), |target| target.set_minimized(false));

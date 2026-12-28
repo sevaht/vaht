@@ -20,8 +20,7 @@ mod forms;
 mod style_assignment;
 
 pub(crate) use self::action::{
-    Action, KeyModeSwitch, MenuRequest, ResizeFrom, TaskbarAction, TaskbarOutput,
-    WindowManagerAction,
+    Action, KeyModeSwitch, MenuRequest, ResizeFrom, TaskbarAction, WindowManagerAction,
 };
 pub use self::action_list::{ACTIONS, ActionDescription};
 
@@ -36,7 +35,7 @@ use crate::screenshot::ScreenshotTarget;
 use crate::tray::TrayAction;
 use crate::window_manager::{
     AlphaChange, ArrangeStyle, Axes, Direction, HorizontalEdge, OutputTarget, ResizeEdges,
-    StackLayer, TileCell, VerticalEdge, WorkspaceTarget,
+    StackLayer, StateChange, TileCell, VerticalEdge, WorkspaceTarget,
 };
 
 /// The windows `next-window` and `previous-window` go through, and in what
@@ -580,14 +579,22 @@ mod tests {
             .map_err(|error| error.message().to_owned())
     }
 
-    /// The actions that switch a window state on and off.
-    const fn window_toggles() -> [WindowManagerAction; 4] {
-        [
-            WindowManagerAction::Shade,
-            WindowManagerAction::Stick,
-            WindowManagerAction::PseudoTransparent,
-            WindowManagerAction::Blur,
-        ]
+    /// Every change of the window states that are on or off.
+    fn window_state_changes() -> Vec<WindowManagerAction> {
+        [StateChange::Toggle, StateChange::On, StateChange::Off]
+            .into_iter()
+            .flat_map(|change| {
+                [
+                    WindowManagerAction::Shade(change),
+                    WindowManagerAction::Stick(change),
+                    WindowManagerAction::PseudoTransparent(change),
+                    WindowManagerAction::Blur(change),
+                    WindowManagerAction::Fullscreen(change),
+                    WindowManagerAction::Maximize(Axes::Both, change),
+                    WindowManagerAction::Maximize(Axes::Vertical, change),
+                ]
+            })
+            .collect()
     }
 
     /// One of each action, with arguments where it takes them.
@@ -599,10 +606,11 @@ mod tests {
             WindowManagerAction::Raise,
             WindowManagerAction::Lower,
             WindowManagerAction::Focus,
-            WindowManagerAction::Maximize(Axes::Both),
-            WindowManagerAction::Maximize(Axes::Vertical),
+            WindowManagerAction::Activate,
             WindowManagerAction::Minimize,
-            WindowManagerAction::Fullscreen,
+            WindowManagerAction::Restore,
+            WindowManagerAction::SendToOutput(OutputTarget::Connector("DP-1".to_owned())),
+            WindowManagerAction::Workspace(WorkspaceTarget::Named("my mail".to_owned())),
             WindowManagerAction::SnapStep(Direction::Left),
             WindowManagerAction::Tile(
                 TileCell::new(500, 0, 500, 500).expect("the test's cell is within the grid"),
@@ -669,13 +677,11 @@ mod tests {
                 number: NonZeroUsize::MIN,
                 request: TrayRequest::Menu,
             }),
-            Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Target(
-                OutputTarget::Next,
+            Action::Taskbar(TaskbarAction::ToOutput(OutputTarget::Next)),
+            Action::Taskbar(TaskbarAction::ToOutput(OutputTarget::Number(
+                NonZeroUsize::MIN,
             ))),
-            Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Target(
-                OutputTarget::Number(NonZeroUsize::MIN),
-            ))),
-            Action::Taskbar(TaskbarAction::ToOutput(TaskbarOutput::Connector(
+            Action::Taskbar(TaskbarAction::ToOutput(OutputTarget::Connector(
                 "HDMI-A-1".to_owned(),
             ))),
             Action::parse("click-button root-menu").expect("the test's input is well-formed"),
@@ -690,7 +696,11 @@ mod tests {
             }),
         ];
         actions.extend(managed.into_iter().map(Action::WindowManager));
-        actions.extend(window_toggles().map(Action::WindowManager));
+        actions.extend(
+            window_state_changes()
+                .into_iter()
+                .map(Action::WindowManager),
+        );
         actions.extend(ResizeFrom::EDGES.iter().map(|&(_, horizontal, vertical)| {
             Action::StartResizing(ResizeFrom::Edges(ResizeEdges {
                 horizontal,
@@ -771,7 +781,8 @@ mod tests {
     #[rstest]
     #[case::unknown_action("\"explode\"", "unknown action `explode`")]
     #[case::restart("\"restart\"", "`reload` reads every file again")]
-    #[case::maximize_both_by_name("\"maximize both\"", "nothing, horizontal or vertical")]
+    #[case::maximize_both_by_name("\"maximize both\"", "horizontal or vertical, then on or off")]
+    #[case::shade_sideways("\"shade left\"", "nothing, on or off, not `left`")]
     #[case::one_number("\"move 10\"", "two whole numbers")]
     #[case::cell_outside("\"tile 600 0 500 1000\"", "within 0 to 1000")]
     #[case::empty_size("\"resize-to 0 300\"", "above 0")]

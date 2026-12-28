@@ -142,7 +142,7 @@ fn the_actions_are_listed_without_a_running_vaht() {
     assert!(output.status.success(), "{output:?}");
     let listed = String::from_utf8(output.stdout).expect("a command's output is UTF-8");
     assert!(
-        listed.contains("workspace <number>|next|previous|last\t"),
+        listed.contains("workspace <number>|<name>|next|previous|last\t"),
         "{listed}"
     );
 }

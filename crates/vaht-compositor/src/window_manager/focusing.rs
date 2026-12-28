@@ -12,15 +12,10 @@ impl WindowManager {
     pub(crate) fn focus(&mut self, window: Option<WindowId>) {
         // A modal dialog keeps the focus from the window it belongs to.
         let window = window.map(|id| self.focus_for(id));
-        let current = self.workspaces.current();
-        let is_focusable = window.is_none_or(|id| {
-            self.windows
-                .get(id)
-                .is_some_and(|window| window.is_shown_on(current))
-        });
-        if !is_focusable {
+        if window.is_some_and(|id| !self.is_in_sight(id)) {
             return;
         }
+        let current = self.workspaces.current();
         let previous = self.focused();
         if previous != window {
             if let Some(unfocused) = previous.and_then(|id| self.window_mut(id)) {
@@ -39,6 +34,26 @@ impl WindowManager {
             self.desktops.forget(current);
         }
         self.focus.set(window);
+    }
+
+    /// Returns whether `window` shows on the current workspace.
+    fn is_in_sight(&self, window: WindowId) -> bool {
+        self.windows
+            .get(window)
+            .is_some_and(|window| window.is_shown_on(self.workspaces.current()))
+    }
+
+    /// Gives keyboard focus to `window`, as [`WindowManager::focus`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it is out of sight, where it cannot have it.
+    pub(super) fn focus_in_sight(&mut self, window: WindowId) -> Result<(), NotDone> {
+        if !self.is_in_sight(self.focus_for(window)) {
+            return Err(NotDone::OutOfSight);
+        }
+        self.focus(Some(window));
+        Ok(())
     }
 
     /// Brings `window` into view and gives it focus.

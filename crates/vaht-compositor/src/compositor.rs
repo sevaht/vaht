@@ -1309,16 +1309,23 @@ impl Compositor {
 
     /// Brings forward the topmost window whose application id is `app_id`,
     /// without regard to case; returns whether there is one.
+    ///
+    /// When it has the focus already, the lowest of them comes forward, so
+    /// doing it again goes through them all.
     fn focus_window_of(&mut self, app_id: &str) -> bool {
-        let found = self
+        let mut windows = self
             .window_manager
             .windows_top_down()
-            .find(|window| window.app_id().eq_ignore_ascii_case(app_id))
+            .filter(|window| window.app_id().eq_ignore_ascii_case(app_id))
             .map(Window::id);
-        if let Some(window) = found {
-            self.window_manager.activate(window);
-        }
-        found.is_some()
+        let Some(topmost) = windows.next() else {
+            return false;
+        };
+        let lowest = windows.last().unwrap_or(topmost);
+        let is_focused = self.window_manager.focused() == Some(topmost);
+        self.window_manager
+            .activate(if is_focused { lowest } else { topmost });
+        true
     }
 
     /// Brings forward or starts the Window rules window, with a new rule

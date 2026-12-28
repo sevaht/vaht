@@ -21,7 +21,7 @@ use crate::outputs::Outputs;
 use crate::toplevel_management::{Covering, HandleRequest, ToplevelStates, WindowFacts};
 use crate::toplevels::{Standing, Succession, Toplevel};
 use crate::window_manager::{
-    Axes, ClientIcon, ClientRequest, Placement, Window, WindowDrag, WindowId,
+    Axes, ClientIcon, ClientRequest, Placement, StateChange, Window, WindowDrag, WindowId,
 };
 
 impl Compositor {
@@ -81,12 +81,11 @@ impl Compositor {
             HandleRequest::Minimize(true) => {
                 (!is_minimized).then_some(WindowManagerAction::Minimize)
             }
-            HandleRequest::Maximize(wants) => {
-                (*wants != is_maximized).then_some(WindowManagerAction::Maximize(Axes::Both))
-            }
-            HandleRequest::Fullscreen(wants) => {
-                (*wants != is_fullscreen).then_some(WindowManagerAction::Fullscreen)
-            }
+            HandleRequest::Maximize(wants) => (*wants != is_maximized).then_some(
+                WindowManagerAction::Maximize(Axes::Both, StateChange::Toggle),
+            ),
+            HandleRequest::Fullscreen(wants) => (*wants != is_fullscreen)
+                .then_some(WindowManagerAction::Fullscreen(StateChange::Toggle)),
             HandleRequest::Close => Some(WindowManagerAction::Close),
         };
         if let Some(action) = action {

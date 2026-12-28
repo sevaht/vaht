@@ -18,6 +18,7 @@ use vaht_ui::style::Metrics;
 
 use super::client::PlacementKind;
 use crate::config::{InterfaceId, LookId};
+use crate::window_manager::StateChange;
 
 /// An area in global logical coordinates.
 pub(crate) type Area = Rectangle<i32, Logical>;
@@ -225,6 +226,42 @@ impl Placement {
         }
     }
 
+    /// Returns the placement with maximization along `axes` changed as `change`
+    /// says, the window covering `current`.
+    ///
+    /// Fullscreen windows stay as they are.
+    #[must_use]
+    pub(crate) fn with_maximized(self, axes: Axes, change: StateChange, current: Area) -> Self {
+        let held = match &self {
+            Self::Maximized { axes, .. } => Some(*axes),
+            Self::Floating | Self::Tiled { .. } | Self::Fullscreen { .. } => None,
+        };
+        match (change, held) {
+            (StateChange::Off, None) => self,
+            (StateChange::On, Some(held)) if held.covers(axes) => self,
+            // Taken away along those of the axes it has.
+            (StateChange::Off, Some(held)) => match (held.covers(axes), axes.covers(held)) {
+                (true, _) => self.with_maximized_toggled(axes, current),
+                (false, true) => self.with_maximized_toggled(held, current),
+                (false, false) => self,
+            },
+            (StateChange::Toggle | StateChange::On, _) => {
+                self.with_maximized_toggled(axes, current)
+            }
+        }
+    }
+
+    /// Returns the placement with fullscreen changed as `change` says, the
+    /// window covering `current`.
+    #[must_use]
+    pub(crate) fn with_fullscreen(self, change: StateChange, current: Area) -> Self {
+        if change.applied_to(self.is_fullscreen()) == self.is_fullscreen() {
+            self
+        } else {
+            self.with_fullscreen_toggled(current)
+        }
+    }
+
     /// Returns the placement after toggling fullscreen, the window
     /// covering `current`.
     #[must_use]
@@ -408,6 +445,16 @@ impl Axes {
             (Self::Both, Self::Horizontal) => Some(Self::Vertical),
             (Self::Both, Self::Vertical) => Some(Self::Horizontal),
         }
+    }
+
+    /// Returns whether these are all of `axes`, or more.
+    pub(crate) const fn covers(self, axes: Self) -> bool {
+        matches!(
+            (self, axes),
+            (Self::Both, _)
+                | (Self::Horizontal, Self::Horizontal)
+                | (Self::Vertical, Self::Vertical)
+        )
     }
 
     /// Returns `current` stretched to fill `usable` along these axes.
@@ -773,6 +820,45 @@ mod tests {
         assert_eq!(
             step(Placement::Floating, Direction::Down),
             SnapStep::Minimize
+        );
+    }
+
+    #[rstest]
+    #[case::on_adds_an_axis(
+        Some(Axes::Vertical),
+        Axes::Horizontal,
+        StateChange::On,
+        Some(Axes::Both)
+    )]
+    #[case::on_keeps_the_other(Some(Axes::Both), Axes::Vertical, StateChange::On, Some(Axes::Both))]
+    #[case::off_leaves_the_other(
+        Some(Axes::Both),
+        Axes::Vertical,
+        StateChange::Off,
+        Some(Axes::Horizontal)
+    )]
+    #[case::off_takes_the_one_it_has(Some(Axes::Vertical), Axes::Both, StateChange::Off, None)]
+    #[case::off_without_it(
+        Some(Axes::Vertical),
+        Axes::Horizontal,
+        StateChange::Off,
+        Some(Axes::Vertical)
+    )]
+    #[case::off_when_floating(None, Axes::Both, StateChange::Off, None)]
+    fn maximizing_is_set_along_the_axes_named(
+        #[case] held: Option<Axes>,
+        #[case] axes: Axes,
+        #[case] change: StateChange,
+        #[case] expected: Option<Axes>,
+    ) {
+        let along = |axes: Option<Axes>| {
+            axes.map_or(Placement::Floating, |axes| {
+                Placement::Floating.with_maximized_toggled(axes, floating_area())
+            })
+        };
+        assert_eq!(
+            along(held).with_maximized(axes, change, floating_area()),
+            along(expected)
         );
     }
 

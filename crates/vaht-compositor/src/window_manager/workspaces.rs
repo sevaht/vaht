@@ -34,7 +34,7 @@ impl fmt::Display for Workspace {
 }
 
 /// Which workspace an action means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum WorkspaceTarget {
     /// The one with this 1-based number.
     Numbered(NonZeroUsize),
@@ -44,6 +44,8 @@ pub(crate) enum WorkspaceTarget {
     Previous,
     /// The one shown before the current one.
     Last,
+    /// The first with this name.
+    Named(String),
 }
 
 impl FromStr for WorkspaceTarget {
@@ -54,9 +56,13 @@ impl FromStr for WorkspaceTarget {
             "next" => Ok(Self::Next),
             "previous" => Ok(Self::Previous),
             "last" => Ok(Self::Last),
-            number => number.parse().map(Self::Numbered).map_err(|_not_a_number| {
-                format!("a workspace is a number from 1, next, previous or last, not `{text}`")
-            }),
+            other => match other.parse() {
+                Ok(number) => Ok(Self::Numbered(number)),
+                Err(_) if other.is_empty() || other.parse::<i64>().is_ok() => Err(format!(
+                    "a workspace is a number from 1, next, previous, last or a name, not `{text}`"
+                )),
+                Err(_) => Ok(Self::Named(other.to_owned())),
+            },
         }
     }
 }
@@ -68,6 +74,7 @@ impl fmt::Display for WorkspaceTarget {
             Self::Next => formatter.write_str("next"),
             Self::Previous => formatter.write_str("previous"),
             Self::Last => formatter.write_str("last"),
+            Self::Named(name) => formatter.write_str(name),
         }
     }
 }
@@ -129,14 +136,21 @@ impl Workspaces {
     }
 
     /// Returns the workspace `target` means, if it exists.
-    pub(crate) fn resolve(&self, target: WorkspaceTarget) -> Option<Workspace> {
+    pub(crate) fn resolve(&self, target: &WorkspaceTarget) -> Option<Workspace> {
         let count = self.count();
         let current = self.current.0;
         let workspace = match target {
-            WorkspaceTarget::Numbered(number) => Workspace::numbered(number),
+            WorkspaceTarget::Numbered(number) => Workspace::numbered(*number),
             WorkspaceTarget::Next => Workspace((current + 1) % count),
             WorkspaceTarget::Previous => Workspace((current + count - 1) % count),
             WorkspaceTarget::Last => self.previous,
+            WorkspaceTarget::Named(name) => {
+                return self
+                    .names
+                    .iter()
+                    .position(|known| known == name)
+                    .map(Workspace);
+            }
         };
         (workspace.0 < count).then_some(workspace)
     }
@@ -242,9 +256,18 @@ mod tests {
     ) {
         let target: WorkspaceTarget = target.parse().expect("a valid target");
         assert_eq!(
-            showing(current).resolve(target),
+            showing(current).resolve(&target),
             expected.map(|number| Workspace(number - 1))
         );
+    }
+
+    #[test]
+    fn a_name_means_the_first_workspace_with_it() {
+        let mut workspaces = Workspaces::named(&["web", "mail", "web"].map(str::to_owned));
+        workspaces.show(Workspace(1));
+        let target = |name: &str| name.parse().expect("a valid target");
+        assert_eq!(workspaces.resolve(&target("web")), Some(Workspace(0)));
+        assert_eq!(workspaces.resolve(&target("Web")), None, "written as it is");
     }
 
     #[test]
@@ -252,7 +275,7 @@ mod tests {
         let mut workspaces = showing(3);
         workspaces.show(Workspace(0));
         assert_eq!(
-            workspaces.resolve(WorkspaceTarget::Last),
+            workspaces.resolve(&WorkspaceTarget::Last),
             Some(Workspace(2))
         );
     }
@@ -286,7 +309,8 @@ mod tests {
 
     #[rstest]
     #[case::zero("0")]
-    #[case::word("fifth")]
+    #[case::below_zero("-1")]
+    #[case::nothing("")]
     fn mistakes_are_explained(#[case] text: &str) {
         let error = text.parse::<WorkspaceTarget>().expect_err(text);
         assert!(error.contains("a workspace is a number"), "{error}");

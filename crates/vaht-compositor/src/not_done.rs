@@ -16,6 +16,15 @@ pub(crate) enum NotDone {
     /// It names a workspace there is not.
     #[error("there is no workspace {0}")]
     NoWorkspace(NonZeroUsize),
+    /// It names a workspace by a name none has.
+    #[error("there is no workspace named `{0}`")]
+    NoWorkspaceNamed(String),
+    /// It focuses a window that is minimized or on another workspace.
+    #[error(
+        "the window is minimized or on another workspace, where it cannot have the focus: \
+         `activate` brings it into sight"
+    )]
+    OutOfSight,
     /// It would remove the only workspace.
     #[error("the only workspace cannot be removed")]
     OnlyWorkspace,

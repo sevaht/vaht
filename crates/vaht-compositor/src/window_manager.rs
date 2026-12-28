@@ -25,6 +25,7 @@ mod output_areas;
 mod output_changes;
 mod placement_strategy;
 mod snap_zones;
+mod state_change;
 mod window;
 mod windows;
 mod workspaces;
@@ -41,6 +42,7 @@ pub(crate) use self::focus::{CycleDirection, FocusPlace};
 pub(crate) use self::output_areas::{OutputAreas, OutputTarget, WorkspaceAreas};
 pub(crate) use self::placement_strategy::{ColumnDirection, PlacementStrategy, Room, RowDirection};
 use self::snap_zones::{LayoutPicker, SnapTarget};
+pub(crate) use self::state_change::StateChange;
 pub(crate) use self::window::AlphaChange;
 pub(crate) use self::window::Exemption;
 pub use self::window::WindowId;
@@ -478,16 +480,24 @@ impl WindowManager {
                 }
             }
             WindowManagerAction::Focus => {
-                if window.is_some() {
-                    self.focus(window);
+                if let Some(window) = window {
+                    return self.focus_in_sight(window);
                 }
             }
-            WindowManagerAction::Maximize(axes) => self
-                .change_placement(window, |placement, current| {
-                    placement.with_maximized_toggled(*axes, current)
-                }),
-            WindowManagerAction::Fullscreen => {
-                self.change_placement(window, Placement::with_fullscreen_toggled);
+            WindowManagerAction::Activate => {
+                if let Some(window) = window {
+                    self.activate(window);
+                }
+            }
+            WindowManagerAction::Maximize(axes, change) => {
+                self.change_placement(window, |placement, current| {
+                    placement.with_maximized(*axes, *change, current)
+                });
+            }
+            WindowManagerAction::Fullscreen(change) => {
+                self.change_placement(window, |placement, current| {
+                    placement.with_fullscreen(*change, current)
+                });
             }
             WindowManagerAction::SnapStep(direction) => {
                 return self.snap_step(window, *direction);
@@ -499,10 +509,21 @@ impl WindowManager {
                 });
             }
             WindowManagerAction::Minimize => self.minimize(window),
-            WindowManagerAction::Shade => self.toggle_shaded(window),
-            WindowManagerAction::Stick => self.toggle_sticky(window),
-            WindowManagerAction::PseudoTransparent => self.toggle_pseudo_transparent(window),
-            WindowManagerAction::Blur => self.toggle_blur(window),
+            WindowManagerAction::Restore => self.unminimize(window),
+            WindowManagerAction::Shade(change) => self.change_shaded(window, *change),
+            WindowManagerAction::Stick(change) => self.change_sticky(window, *change),
+            WindowManagerAction::PseudoTransparent(change) => {
+                self.change_window(window, |target| {
+                    let is_on = change.applied_to(target.is_pseudo_transparent());
+                    target.set_pseudo_transparent(is_on);
+                });
+            }
+            WindowManagerAction::Blur(change) => {
+                self.change_window(window, |target| {
+                    let is_on = change.applied_to(target.is_blur_allowed());
+                    target.set_blur_allowed(is_on);
+                });
+            }
             WindowManagerAction::Move(distance) => {
                 self.change_window(window, |target| target.move_by(*distance));
             }
@@ -523,15 +544,15 @@ impl WindowManager {
                 self.change_window(window, |target| target.resize_to(*size));
             }
             WindowManagerAction::Workspace(target) => {
-                let workspace = self.workspace_at(*target)?;
+                let workspace = self.workspace_at(target)?;
                 self.show(workspace);
                 self.focus_most_recent();
             }
             WindowManagerAction::SendToWorkspace(target) => {
-                self.send_to_workspace(window, *target)?;
+                self.send_to_workspace(window, target)?;
             }
             WindowManagerAction::TakeToWorkspace(target) => {
-                let workspace = self.send_to_workspace(window, *target)?;
+                let workspace = self.send_to_workspace(window, target)?;
                 self.show(workspace);
                 self.focus_most_recent();
             }
@@ -553,7 +574,7 @@ impl WindowManager {
             WindowManagerAction::FocusDirection(direction) => self.focus_direction(*direction),
             WindowManagerAction::MarkWindow(key) => self.mark(window, key),
             WindowManagerAction::SendToOutput(target) => {
-                return self.send_to_output(window, *target);
+                return self.send_to_output(window, target);
             }
             WindowManagerAction::Arrange(style) => self.arrange(window, *style),
             WindowManagerAction::RenameWorkspace(name) => {
@@ -757,37 +778,22 @@ impl WindowManager {
         self.focus_most_recent();
     }
 
-    /// Rolls `window` up into its titlebar, or, when it is, down again.
-    fn toggle_shaded(&mut self, window: Option<WindowId>) {
+    /// Rolls `window` up into its titlebar or down again, as `change` says.
+    fn change_shaded(&mut self, window: Option<WindowId>, change: StateChange) {
         self.change_window(window, |target| {
-            target.set_shaded(!target.state().is_shaded);
+            target.set_shaded(change.applied_to(target.state().is_shaded));
         });
     }
 
-    /// Switches `window` between showing the windows behind it through its
-    /// clear parts and showing only the wallpaper.
-    fn toggle_pseudo_transparent(&mut self, window: Option<WindowId>) {
-        self.change_window(window, |target| {
-            target.set_pseudo_transparent(!target.is_pseudo_transparent());
-        });
-    }
-
-    /// Switches `window` between having what is behind it blurred where its
-    /// program asks, and not.
-    fn toggle_blur(&mut self, window: Option<WindowId>) {
-        self.change_window(window, |target| {
-            target.set_blur_allowed(!target.is_blur_allowed());
-        });
-    }
-
-    /// Shows `window` on every workspace, or, when it already is, only on
-    /// the current one.
-    fn toggle_sticky(&mut self, window: Option<WindowId>) {
+    /// Shows `window` on every workspace, or, when it was and `change` ends
+    /// it, only on the current one.
+    fn change_sticky(&mut self, window: Option<WindowId>, change: StateChange) {
         let current = self.workspaces.current();
         self.change_window(window, |target| {
-            let is_sticky = !target.state().is_sticky;
+            let was_sticky = target.state().is_sticky;
+            let is_sticky = change.applied_to(was_sticky);
             target.set_sticky(is_sticky);
-            if !is_sticky {
+            if was_sticky && !is_sticky {
                 target.move_to_workspace(current);
             }
         });
@@ -1979,14 +1985,14 @@ mod tests {
         assert!(desk.window(plain).is_blur_allowed(), "on without a rule");
         assert!(!desk.window(frosted).is_blur_allowed(), "the rule's");
         desk.manager
-            .run(&WindowManagerAction::Blur, Some(plain))
+            .run(&WindowManagerAction::Blur(StateChange::Toggle), Some(plain))
             .expect("the test asks for what can be done");
         assert!(
             !desk.window(plain).is_blur_allowed(),
             "the action turns it off"
         );
         desk.manager
-            .run(&WindowManagerAction::Blur, Some(plain))
+            .run(&WindowManagerAction::Blur(StateChange::Toggle), Some(plain))
             .expect("the test asks for what can be done");
         assert!(desk.window(plain).is_blur_allowed(), "and on again");
     }
@@ -2265,6 +2271,55 @@ mod tests {
         desk.run(&action("minimize"));
         desk.manager.focus(Some(hidden));
         assert_eq!(desk.manager.focused(), Some(shown));
+        assert_eq!(
+            desk.manager.run(&action("focus"), Some(hidden)),
+            Err(NotDone::OutOfSight)
+        );
+        assert_eq!(desk.manager.run(&action("focus"), Some(shown)), Ok(()));
+    }
+
+    #[test]
+    fn activating_a_window_shows_its_workspace_and_restores_it() {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        desk.run(&action("minimize"));
+        desk.run(&action("workspace 2"));
+        desk.run_on(&action("activate"), Some(window));
+        assert_eq!(desk.shown(), [window]);
+        assert_eq!(desk.manager.focused(), Some(window));
+    }
+
+    #[rstest]
+    #[case::shade("shade")]
+    #[case::stick("stick")]
+    #[case::minimize("minimize")]
+    #[case::fullscreen("fullscreen")]
+    #[case::maximize("maximize")]
+    #[case::maximize_one_way("maximize vertical")]
+    #[case::blur("blur")]
+    #[case::pseudo_transparent("pseudo-transparent")]
+    fn a_state_set_twice_stays_as_it_was_set(#[case] name: &str) {
+        let mut desk = Desk::new();
+        let window = desk.open();
+        let states = |desk: &Desk| {
+            let window = desk.manager.window(window).expect("the window is open");
+            (
+                window.state(),
+                window.placement().kind(),
+                window.is_blur_allowed(),
+                window.is_pseudo_transparent(),
+            )
+        };
+        let set = |desk: &mut Desk, to: &str| {
+            desk.run_on(&action(&format!("{name} {to}")), Some(window));
+            states(desk)
+        };
+        let off = set(&mut desk, "off");
+        let on = set(&mut desk, "on");
+        assert_ne!(off, on);
+        assert_eq!(set(&mut desk, "on"), on);
+        assert_eq!(set(&mut desk, "off"), off);
+        assert_eq!(set(&mut desk, "off"), off);
     }
 
     /// One thing that can happen to a desk.

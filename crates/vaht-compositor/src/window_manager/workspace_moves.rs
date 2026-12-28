@@ -23,10 +23,11 @@ impl WindowManager {
     /// # Errors
     ///
     /// Returns an error if there is none of that number.
-    pub(super) fn workspace_at(&self, target: WorkspaceTarget) -> Result<Workspace, NotDone> {
+    pub(super) fn workspace_at(&self, target: &WorkspaceTarget) -> Result<Workspace, NotDone> {
         self.workspaces.resolve(target).ok_or_else(|| {
             NotDone::NoWorkspace(match target {
-                WorkspaceTarget::Numbered(number) => number,
+                WorkspaceTarget::Named(name) => return NotDone::NoWorkspaceNamed(name.clone()),
+                WorkspaceTarget::Numbered(number) => *number,
                 // Always one there is, but for the last after it was removed.
                 WorkspaceTarget::Next | WorkspaceTarget::Previous | WorkspaceTarget::Last => {
                     self.workspaces.last().number().saturating_add(1)
@@ -44,7 +45,7 @@ impl WindowManager {
     pub(crate) fn send_to_workspace(
         &mut self,
         window: Option<WindowId>,
-        target: WorkspaceTarget,
+        target: &WorkspaceTarget,
     ) -> Result<Workspace, NotDone> {
         let workspace = self.workspace_at(target)?;
         self.change_window(window, |target| target.move_to_workspace(workspace));
@@ -83,16 +84,23 @@ impl WindowManager {
     ///
     /// # Errors
     ///
-    /// Returns an error if there is no output of that number.
+    /// Returns an error if there is no such output.
     pub(crate) fn send_to_output(
         &mut self,
         window: Option<WindowId>,
-        target: OutputTarget,
+        target: &OutputTarget,
     ) -> Result<(), NotDone> {
-        if let OutputTarget::Number(number) = target
-            && number.get() > self.areas().iter().count()
-        {
-            return Err(NotDone::NoOutputAt(number));
+        match target {
+            OutputTarget::Number(number) if self.areas().numbered(*number).is_none() => {
+                return Err(NotDone::NoOutputAt(*number));
+            }
+            OutputTarget::Connector(connector) if self.areas().by_name(connector).is_none() => {
+                return Err(NotDone::NoOutput(connector.clone()));
+            }
+            OutputTarget::Next
+            | OutputTarget::Previous
+            | OutputTarget::Number(_)
+            | OutputTarget::Connector(_) => {}
         }
         let (every, current) = (self.outputs.clone(), self.workspaces.current());
         self.change_window(window, |window| {

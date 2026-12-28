@@ -56,7 +56,7 @@ pub(crate) use self::command::StyleAssignment;
 pub use self::command::{ACTIONS, ActionDescription};
 pub(crate) use self::command::{
     Action, Command, CycleOrder, Delay, KeyModeSwitch, KnownNames, MenuRequest, ResizeFrom,
-    TaskbarAction, TaskbarOutput, WindowCycle, WindowManagerAction, complete,
+    TaskbarAction, WindowCycle, WindowManagerAction, complete,
 };
 pub(crate) use self::definition::Definition;
 pub(crate) use self::in_place::InPlaceChanges;

@@ -807,7 +807,7 @@ fn a_command_being_typed_completes_from_what_vaht_knows() {
     let readable = message(&vaht, &["complete", "maximize "]);
     assert_eq!(
         String::from_utf8_lossy(&readable.stdout),
-        "horizontal\nvertical\n"
+        "horizontal\noff\non\nvertical\n"
     );
 }
 

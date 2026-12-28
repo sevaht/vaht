@@ -8,8 +8,8 @@ use crate::config::ProgramRole;
 use super::{
     AlphaChange, ArrangeStyle, Axes, BrightnessChange, CycleOrder, Direction, HorizontalEdge,
     KeyChord, Logical, MouseButton, NonZeroUsize, OutputTarget, Point, Rectangle, ResizeEdges,
-    ScreenshotTarget, SettingChange, Size, StackLayer, StyleAssignment, TileCell, TrayAction,
-    VerticalEdge, WindowCycle, WindowMatcher, WorkspaceTarget,
+    ScreenshotTarget, SettingChange, Size, StackLayer, StateChange, StyleAssignment, TileCell,
+    TrayAction, VerticalEdge, WindowCycle, WindowMatcher, WorkspaceTarget,
 };
 
 /// One thing vaht can do. The table form's key and the string form's first
@@ -175,7 +175,7 @@ pub(crate) enum TaskbarAction {
     /// Shows the taskbar on another output (`taskbar-to-output
     /// next|previous|<head>|<connector>`), until `save-settings` writes it
     /// as `taskbar.output`.
-    ToOutput(TaskbarOutput),
+    ToOutput(OutputTarget),
     /// Clicks a taskbar button of the user's own as the pointer would.
     ///
     /// It is `click-button <name> [<mouse button>]`, the left one unless
@@ -206,7 +206,7 @@ impl TaskbarAction {
             "activate-window-list-entry" => number().map(Self::ActivateEntry),
             "activate-tray-item" => tray_item(TrayRequest::Activate),
             "tray-item-menu" => tray_item(TrayRequest::Menu),
-            "taskbar-to-output" => TaskbarOutput::parse(arguments).map(Self::ToOutput),
+            "taskbar-to-output" => OutputTarget::parse(name, arguments).map(Self::ToOutput),
             "click-button" => Self::parse_click_button(arguments),
             _ => return None,
         })
@@ -277,46 +277,6 @@ impl TrayRequest {
         match self {
             Self::Activate => TrayAction::Activate,
             Self::Menu => TrayAction::ContextMenu,
-        }
-    }
-}
-
-/// Which output `taskbar-to-output` shows the taskbar on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum TaskbarOutput {
-    /// A head, from the taskbar's output as `send-to-output` counts them.
-    Target(OutputTarget),
-    /// The output on this connector.
-    Connector(String),
-}
-
-impl TaskbarOutput {
-    /// Reads `next`, `previous`, a head from 1 or a connector.
-    fn parse(arguments: &str) -> Result<Self, String> {
-        match arguments {
-            "" => Err(
-                "`taskbar-to-output` takes next, previous, a head from 1 or a connector".to_owned(),
-            ),
-            "next" => Ok(Self::Target(OutputTarget::Next)),
-            "previous" => Ok(Self::Target(OutputTarget::Previous)),
-            connector if connector.contains(char::is_whitespace) => {
-                Err(format!("`{connector}` is not an output's connector"))
-            }
-            other => Ok(other.parse::<NonZeroUsize>().map_or_else(
-                |_connector| Self::Connector(other.to_owned()),
-                |head| Self::Target(OutputTarget::Number(head)),
-            )),
-        }
-    }
-}
-
-impl fmt::Display for TaskbarOutput {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Target(OutputTarget::Next) => formatter.write_str("next"),
-            Self::Target(OutputTarget::Previous) => formatter.write_str("previous"),
-            Self::Target(OutputTarget::Number(head)) => head.fmt(formatter),
-            Self::Connector(connector) => formatter.write_str(connector),
         }
     }
 }
@@ -402,25 +362,30 @@ pub(crate) enum WindowManagerAction {
     Raise,
     /// Moves the window below all others.
     Lower,
-    /// Gives the window keyboard focus.
+    /// Gives the window keyboard focus, if it is in sight.
     Focus,
-    /// Toggles maximizing the window along the axes (`maximize`, or
-    /// `maximize horizontal|vertical`).
-    Maximize(Axes),
-    /// Minimizes the window.
+    /// Brings the window into sight, above the others, and gives it keyboard
+    /// focus.
+    Activate,
+    /// Changes whether the window is maximized along the axes (`maximize
+    /// [horizontal|vertical] [on|off]`).
+    Maximize(Axes, StateChange),
+    /// Minimizes the window (`minimize`, or `minimize on`).
     Minimize,
-    /// Toggles the window covering the whole output.
-    Fullscreen,
-    /// Toggles rolling the window up into its titlebar.
-    Shade,
-    /// Toggles showing the window on every workspace.
-    Stick,
-    /// Toggles the window showing only the wallpaper through its
+    /// Puts the minimized window back where it was (`minimize off`).
+    Restore,
+    /// Changes whether the window covers the whole output.
+    Fullscreen(StateChange),
+    /// Changes whether the window is rolled up into its titlebar.
+    Shade(StateChange),
+    /// Changes whether the window shows on every workspace.
+    Stick(StateChange),
+    /// Changes whether the window shows only the wallpaper through its
     /// transparent parts, not the windows behind it.
-    PseudoTransparent,
-    /// Toggles whether the window's program may have what is behind it
+    PseudoTransparent(StateChange),
+    /// Changes whether the window's program may have what is behind it
     /// blurred, where it asks.
-    Blur,
+    Blur(StateChange),
     /// Places the window on a cell of the usable area (`tile <x> <y> <width> <height>`).
     ///
     /// The cell is given in thousandths of the area's width and height; the
@@ -767,8 +732,8 @@ impl WindowManagerAction {
     pub(crate) const fn places_window(&self) -> bool {
         matches!(
             self,
-            Self::Maximize(_)
-                | Self::Fullscreen
+            Self::Maximize(..)
+                | Self::Fullscreen(_)
                 | Self::SnapStep(_)
                 | Self::Tile(_)
                 | Self::Move(_)
@@ -787,13 +752,15 @@ impl WindowManagerAction {
             | Self::Raise
             | Self::Lower
             | Self::Focus
-            | Self::Maximize(_)
+            | Self::Activate
+            | Self::Maximize(..)
             | Self::Minimize
-            | Self::Fullscreen
-            | Self::Shade
-            | Self::Stick
-            | Self::PseudoTransparent
-            | Self::Blur
+            | Self::Restore
+            | Self::Fullscreen(_)
+            | Self::Shade(_)
+            | Self::Stick(_)
+            | Self::PseudoTransparent(_)
+            | Self::Blur(_)
             | Self::Tile(_)
             | Self::Move(_)
             | Self::MoveTo(_)
@@ -828,6 +795,11 @@ impl WindowManagerAction {
     /// written after it.
     pub(super) fn from_parts(name: &str, arguments: &str) -> Result<Self, String> {
         let without_arguments = |action: Self| no_arguments(name, arguments).map(|()| action);
+        let changing = |action: fn(StateChange) -> Self| {
+            StateChange::parse(arguments)
+                .map(action)
+                .ok_or_else(|| format!("`{name}` takes nothing, on or off, not `{arguments}`"))
+        };
         match name {
             "close" => without_arguments(Self::Close),
             "kill" => without_arguments(Self::Kill),
@@ -835,19 +807,20 @@ impl WindowManagerAction {
             "raise" => without_arguments(Self::Raise),
             "lower" => without_arguments(Self::Lower),
             "focus" => without_arguments(Self::Focus),
-            "maximize" if arguments.is_empty() => Ok(Self::Maximize(Axes::Both)),
-            "maximize" => match arguments.parse() {
-                Ok(axes @ (Axes::Horizontal | Axes::Vertical)) => Ok(Self::Maximize(axes)),
-                Ok(Axes::Both) | Err(_) => Err(format!(
-                    "`maximize` takes nothing, horizontal or vertical, not `{arguments}`"
+            "activate" => without_arguments(Self::Activate),
+            "maximize" => Self::maximize(arguments),
+            "minimize" => match arguments {
+                "" | "on" => Ok(Self::Minimize),
+                "off" => Ok(Self::Restore),
+                other => Err(format!(
+                    "`minimize` takes nothing, on or off, not `{other}`"
                 )),
             },
-            "minimize" => without_arguments(Self::Minimize),
-            "fullscreen" => without_arguments(Self::Fullscreen),
-            "shade" => without_arguments(Self::Shade),
-            "stick" => without_arguments(Self::Stick),
-            "pseudo-transparent" => without_arguments(Self::PseudoTransparent),
-            "blur" => without_arguments(Self::Blur),
+            "fullscreen" => changing(Self::Fullscreen),
+            "shade" => changing(Self::Shade),
+            "stick" => changing(Self::Stick),
+            "pseudo-transparent" => changing(Self::PseudoTransparent),
+            "blur" => changing(Self::Blur),
             "snap-step" => arguments.parse().map(Self::SnapStep).map_err(|_unknown| {
                 format!("`snap-step` takes left, right, up or down, not `{arguments}`")
             }),
@@ -893,19 +866,7 @@ impl WindowManagerAction {
                 Err("`rename-workspace` needs the workspace's new name".to_owned())
             }
             "rename-workspace" => Ok(Self::RenameWorkspace(arguments.to_owned())),
-            "send-to-output" => match arguments {
-                "next" => Ok(Self::SendToOutput(OutputTarget::Next)),
-                "previous" => Ok(Self::SendToOutput(OutputTarget::Previous)),
-                head => head
-                    .parse::<NonZeroUsize>()
-                    .map(|head| Self::SendToOutput(OutputTarget::Number(head)))
-                    .map_err(|_not_a_head| {
-                        format!(
-                            "`send-to-output` takes next, previous or a head from 1, \
-                             not `{arguments}`"
-                        )
-                    }),
-            },
+            "send-to-output" => OutputTarget::parse(name, arguments).map(Self::SendToOutput),
             "go-to-marked-window" => Ok(Self::GoToMarkedWindow(arguments.to_owned())),
             "restart" | "reload-style" => Err(format!(
                 "`{name}`: `reload` reads every file again, the style too; a Wayland compositor \
@@ -913,6 +874,29 @@ impl WindowManagerAction {
             )),
             _ => Err(format!("unknown action `{name}`")),
         }
+    }
+
+    /// Parses what follows `maximize`: the axes, whether on or off, both or
+    /// neither.
+    fn maximize(arguments: &str) -> Result<Self, String> {
+        let (axes, change) = match arguments.split_once(char::is_whitespace) {
+            Some((axes, change)) => (axes, change.trim_start()),
+            None if StateChange::WORDS.contains(&arguments) => ("", arguments),
+            None => (arguments, ""),
+        };
+        let axes = match axes.parse() {
+            Ok(axes @ (Axes::Horizontal | Axes::Vertical)) => Some(axes),
+            Ok(Axes::Both) => None,
+            Err(_) => axes.is_empty().then_some(Axes::Both),
+        };
+        axes.zip(StateChange::parse(change))
+            .map(|(axes, change)| Self::Maximize(axes, change))
+            .ok_or_else(|| {
+                format!(
+                    "`maximize` takes horizontal or vertical, then on or off, or neither, \
+                     not `{arguments}`"
+                )
+            })
     }
 
     /// Parses two whole numbers, as `move`, `move-to`, `resize` and
@@ -957,14 +941,16 @@ impl fmt::Display for WindowManagerAction {
             Self::Raise => formatter.write_str("raise"),
             Self::Lower => formatter.write_str("lower"),
             Self::Focus => formatter.write_str("focus"),
-            Self::Maximize(Axes::Both) => formatter.write_str("maximize"),
-            Self::Maximize(axes) => write!(formatter, "maximize {axes}"),
+            Self::Activate => formatter.write_str("activate"),
+            Self::Maximize(Axes::Both, change) => write!(formatter, "maximize{change}"),
+            Self::Maximize(axes, change) => write!(formatter, "maximize {axes}{change}"),
             Self::Minimize => formatter.write_str("minimize"),
-            Self::Fullscreen => formatter.write_str("fullscreen"),
-            Self::Shade => formatter.write_str("shade"),
-            Self::Stick => formatter.write_str("stick"),
-            Self::PseudoTransparent => formatter.write_str("pseudo-transparent"),
-            Self::Blur => formatter.write_str("blur"),
+            Self::Restore => formatter.write_str("minimize off"),
+            Self::Fullscreen(change) => write!(formatter, "fullscreen{change}"),
+            Self::Shade(change) => write!(formatter, "shade{change}"),
+            Self::Stick(change) => write!(formatter, "stick{change}"),
+            Self::PseudoTransparent(change) => write!(formatter, "pseudo-transparent{change}"),
+            Self::Blur(change) => write!(formatter, "blur{change}"),
             Self::Tile(cell) => write!(formatter, "tile {cell}"),
             Self::SnapStep(direction) => write!(formatter, "snap-step {direction}"),
             Self::Move(distance) => write!(formatter, "move {} {}", distance.x, distance.y),
@@ -990,13 +976,7 @@ impl fmt::Display for WindowManagerAction {
             Self::ToggleFrame => formatter.write_str("toggle-frame"),
             Self::Arrange(style) => write!(formatter, "arrange {style}"),
             Self::RenameWorkspace(name) => write!(formatter, "rename-workspace {name}"),
-            Self::SendToOutput(OutputTarget::Next) => formatter.write_str("send-to-output next"),
-            Self::SendToOutput(OutputTarget::Previous) => {
-                formatter.write_str("send-to-output previous")
-            }
-            Self::SendToOutput(OutputTarget::Number(head)) => {
-                write!(formatter, "send-to-output {head}")
-            }
+            Self::SendToOutput(target) => write!(formatter, "send-to-output {target}"),
         }
     }
 }

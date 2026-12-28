@@ -605,12 +605,12 @@ A command is written in one of three forms:
 
 | Area | Actions |
 |---|---|
-| Programs and session | `terminal`, `browser`, `lock` (start the program `[programs]` names or vaht finds; vaht also runs `lock` when logind asks to lock the session, as `loginctl lock-session` and idle managers do, unless it is locked already), `exec <command line>`, `focus-or-exec <app id> <command line>` (brings the topmost window with that application id forward, as the taskbar does, or runs the command if there is none; the id is compared without regard to case), `reload`, `exit`, `set-environment NAME value`, `set-setting key value`, `unset-setting key`, `save-settings` |
-| Window state | `close`, `kill`, `minimize`, `maximize [horizontal\|vertical]`, `fullscreen`, `shade`, `stick`, `pseudo-transparent` (toggles showing only the wallpaper through the window's clear parts, as the rule of that name does), `blur` (toggles whether what is behind the window is blurred where its program asks, as the rule of that name does; the window menu has it as a checkbox), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>`, `focus-attention` (brings forward the window that last asked for attention) |
-| Window placement | `move <dx> <dy>`, `move-to <x> <y>`, `resize <dw> <dh>`, `resize-to <w> <h>`, `snap-step <direction>`, `tile <cell>`, `send-to-output next\|previous\|<n>`, `arrange <style>` |
+| Programs and session | `terminal`, `browser`, `lock` (start the program `[programs]` names or vaht finds; vaht also runs `lock` when logind asks to lock the session, as `loginctl lock-session` and idle managers do, unless it is locked already), `exec <command line>`, `focus-or-exec <app id> <command line>` (brings the topmost window with that application id forward, as the taskbar does, or runs the command if there is none; done again while that window has the focus, it goes on to the program's next; the id is compared without regard to case), `reload`, `exit`, `set-environment NAME value`, `set-setting key value`, `unset-setting key`, `save-settings` |
+| Window state | `close`, `kill`, `minimize [on\|off]` (`off` puts the window back), `maximize [horizontal\|vertical] [on\|off]`, `fullscreen [on\|off]`, `shade [on\|off]`, `stick [on\|off]` (each toggles without `on` or `off`, as the next two do), `pseudo-transparent [on\|off]` (showing only the wallpaper through the window's clear parts, as the rule of that name does), `blur [on\|off]` (whether what is behind the window is blurred where its program asks, as the rule of that name does; the window menu has it as a checkbox), `raise`, `lower`, `set-layer <layer>`, `set-alpha <n>`, `toggle-frame`, `set-title [title]`, `set-title-dialog`, `mark-window <key>`, `go-to-marked-window <key>`, `focus-attention` (brings forward the window that last asked for attention) |
+| Window placement | `move <dx> <dy>`, `move-to <x> <y>`, `resize <dw> <dh>`, `resize-to <w> <h>`, `snap-step <direction>`, `tile <cell>`, `send-to-output next\|previous\|<n>\|<connector>`, `arrange <style>` |
 | Grabs | `start-moving`, `start-resizing [nearest-corner\|<corner>]` |
-| Focus | `focus`, `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` (minimizes the windows shown; again, restores those it minimized and the focus, unless a window there has had focus since) |
-| Workspaces | `workspace <n\|next\|previous\|last>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
+| Focus | `focus` (a window in sight), `activate` (brings the window into sight, above the others, and focuses it), `next-window`, `previous-window`, `focus-direction <direction>`, `show-desktop` (minimizes the windows shown; again, restores those it minimized and the focus, unless a window there has had focus since) |
+| Workspaces | `workspace <n\|next\|previous\|last\|name>`, `send-to-workspace <target>`, `take-to-workspace <target>`, `add-workspace`, `remove-last-workspace`, `rename-workspace` |
 | Keys | `key-mode <name> [<end chord>]` |
 | Menus and dialogs | `root-menu`, `window-menu`, `workspace-menu`, `window-list-menu`, `custom-menu <name>`, `hide-menus`, `run-dialog`, `command-dialog`, `global-settings`, `output-settings`, `bindings-settings`, `menu-settings`, `rule-settings`, `add-window-rule` |
 | Taskbar | `activate-window-list-entry <n>`, `activate-tray-item <n>`, `tray-item-menu <n>`, `toggle-taskbar`, `taskbar-to-output <target>`, `click-button <name> [<mouse button>]` |
@@ -889,7 +889,7 @@ Super = "click-button root-menu"
   focused one's (Fluxbox's `FocusLeft` and its kin). `mark-window <key>`
   marks the window with a word, one window per key, and
   `go-to-marked-window <key>` brings it forward. `send-to-output
-  next|previous|<head>` moves the window to another output, heads
+  next|previous|<head>|<connector>` moves the window to another output, by connector or as heads
   numbered from 1 left to right then top to bottom: a floating window to
   the same place in proportion, a maximized or tiled one filling its part
   there (Fluxbox's `SendToNextHead`, `SendToPrevHead`, `SetHead`).

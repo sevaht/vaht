@@ -8,7 +8,7 @@ use strum::VariantNames as _;
 use super::action_list::ACTIONS;
 use super::{ResizeFrom, StyleAssignment};
 use crate::screenshot::ScreenshotTarget;
-use crate::window_manager::{ArrangeStyle, Axes, Direction, StackLayer};
+use crate::window_manager::{ArrangeStyle, Axes, Direction, StackLayer, StateChange};
 
 /// The names vaht knows now, which arguments are completed from.
 #[derive(Debug, Clone, Default)]
@@ -25,8 +25,8 @@ pub(crate) struct KnownNames {
     pub(crate) key_modes: Vec<String>,
     /// Every setting, by its dotted key: `focus.model`.
     pub(crate) settings: Vec<String>,
-    /// How many workspaces there are.
-    pub(crate) workspace_count: usize,
+    /// The workspaces' names, in order.
+    pub(crate) workspaces: Vec<String>,
 }
 
 /// Returns the words that could finish the last word of `line`, sorted and each
@@ -69,7 +69,7 @@ fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String
     }
     match rest {
         [StyleAssignment::OUTPUT_FLAG] => known.connectors.clone(),
-        [StyleAssignment::WORKSPACE_FLAG] => (1..=known.workspace_count)
+        [StyleAssignment::WORKSPACE_FLAG] => (1..=known.workspaces.len())
             .map(|number| number.to_string())
             .collect(),
         [] if word.starts_with('-') => owned(&flags),
@@ -98,7 +98,11 @@ fn first_arguments(action: &str, known: &KnownNames) -> Vec<String> {
         "maximize" => owned(Axes::VARIANTS)
             .into_iter()
             .filter(|axes| *axes != Axes::Both.to_string())
+            .chain(owned(&StateChange::WORDS))
             .collect(),
+        "minimize" | "fullscreen" | "shade" | "stick" | "pseudo-transparent" | "blur" => {
+            owned(&StateChange::WORDS)
+        }
         "snap-step" | "focus-direction" => owned(Direction::VARIANTS),
         "arrange" => owned(ArrangeStyle::VARIANTS),
         "set-layer" => StackLayer::ALL
@@ -114,12 +118,12 @@ fn first_arguments(action: &str, known: &KnownNames) -> Vec<String> {
             .map(|&(name, _)| name.to_owned())
             .collect(),
         "workspace" | "send-to-workspace" | "take-to-workspace" => {
-            let mut names = targets(known.workspace_count);
+            let mut names = targets(known.workspaces.len());
             names.push("last".to_owned());
+            names.extend(known.workspaces.iter().cloned());
             names
         }
-        "send-to-output" => targets(known.connectors.len()),
-        "taskbar-to-output" => {
+        "send-to-output" | "taskbar-to-output" => {
             let mut names = targets(known.connectors.len());
             names.extend(known.connectors.iter().cloned());
             names
@@ -147,7 +151,7 @@ mod tests {
             menus: vec!["root".to_owned(), "tools".to_owned()],
             key_modes: vec!["moving".to_owned()],
             settings: vec!["focus.model".to_owned(), "menus.icons".to_owned()],
-            workspace_count: 3,
+            workspaces: ["web", "mail", "3"].map(str::to_owned).to_vec(),
         }
     }
 
@@ -171,7 +175,7 @@ mod tests {
         );
         assert_eq!(
             complete("workspace ", &known()),
-            ["1", "2", "3", "last", "next", "previous"]
+            ["1", "2", "3", "last", "mail", "next", "previous", "web"]
         );
         assert_eq!(complete("set-setting focus", &known()), ["focus.model"]);
         assert!(

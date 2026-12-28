@@ -9,6 +9,7 @@
 //! Fluxbox and fluxland number them, for `send-to-output`.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::num::NonZeroUsize;
 
 use smithay::utils::{Logical, Point};
@@ -16,8 +17,9 @@ use smithay::utils::{Logical, Point};
 use super::window::{Area, Direction, FrameLook, OutputArea};
 use super::workspaces::Workspace;
 
-/// Which output `send-to-output` sends a window to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Which output `send-to-output` sends a window to, or `taskbar-to-output` the
+/// taskbar.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum OutputTarget {
     /// The next head, after the last the first.
     Next,
@@ -25,6 +27,39 @@ pub(crate) enum OutputTarget {
     Previous,
     /// The head with this number, from 1.
     Number(NonZeroUsize),
+    /// The output on this connector.
+    Connector(String),
+}
+
+impl OutputTarget {
+    /// Reads what `action` is given: `next`, `previous`, a head from 1 or a
+    /// connector.
+    pub(crate) fn parse(action: &str, arguments: &str) -> Result<Self, String> {
+        match arguments {
+            "" => Err(format!(
+                "`{action}` takes next, previous, a head from 1 or a connector"
+            )),
+            "next" => Ok(Self::Next),
+            "previous" => Ok(Self::Previous),
+            connector if connector.contains(char::is_whitespace) => {
+                Err(format!("`{connector}` is not an output's connector"))
+            }
+            other => Ok(other
+                .parse()
+                .map_or_else(|_connector| Self::Connector(other.to_owned()), Self::Number)),
+        }
+    }
+}
+
+impl fmt::Display for OutputTarget {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Next => formatter.write_str("next"),
+            Self::Previous => formatter.write_str("previous"),
+            Self::Number(head) => head.fmt(formatter),
+            Self::Connector(connector) => formatter.write_str(connector),
+        }
+    }
 }
 
 /// Each output's areas, the primary output's first.
@@ -235,8 +270,8 @@ impl OutputAreas {
     }
 
     /// Returns the output `target` names, from the output `from`; none if
-    /// there is no such head.
-    pub(crate) fn target(&self, from: OutputArea, target: OutputTarget) -> Option<OutputArea> {
+    /// there is no such output.
+    pub(crate) fn target(&self, from: OutputArea, target: &OutputTarget) -> Option<OutputArea> {
         let heads = self.heads();
         let count = heads.len();
         let index = heads.iter().position(|head| *head == from).unwrap_or(0);
@@ -244,6 +279,7 @@ impl OutputAreas {
             OutputTarget::Next => (index + 1) % count,
             OutputTarget::Previous => (index + count - 1) % count,
             OutputTarget::Number(number) => number.get() - 1,
+            OutputTarget::Connector(connector) => return self.by_name(connector),
         };
         heads.get(chosen).copied()
     }
@@ -444,16 +480,16 @@ mod tests {
         let right = output(800, (640, 480));
         // The primary output is the right one here.
         let outputs = OutputAreas::new(right, vec![left]);
-        assert_eq!(outputs.target(left, OutputTarget::Next), Some(right));
+        assert_eq!(outputs.target(left, &OutputTarget::Next), Some(right));
         assert_eq!(
-            outputs.target(right, OutputTarget::Next),
+            outputs.target(right, &OutputTarget::Next),
             Some(left),
             "wraps"
         );
-        assert_eq!(outputs.target(left, OutputTarget::Previous), Some(right));
+        assert_eq!(outputs.target(left, &OutputTarget::Previous), Some(right));
         let head = |number| OutputTarget::Number(NonZeroUsize::new(number).expect("not 0"));
-        assert_eq!(outputs.target(right, head(1)), Some(left));
-        assert_eq!(outputs.target(right, head(3)), None);
+        assert_eq!(outputs.target(right, &head(1)), Some(left));
+        assert_eq!(outputs.target(right, &head(3)), None);
     }
 
     #[test]

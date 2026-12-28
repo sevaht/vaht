@@ -25,7 +25,7 @@ use crate::launcher::{
     BINDINGS_PROGRAM, COMMAND_DIALOG_APP_ID, MENUS_PROGRAM, OUTPUTS_PROGRAM, RULES_PROGRAM,
     RUN_DIALOG_APP_ID, SETTINGS_PROGRAM, TITLE_DIALOG_APP_ID,
 };
-use crate::window_manager::Axes;
+use crate::window_manager::{Axes, StateChange};
 
 /// Every menu, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -687,13 +687,13 @@ impl WindowToggle {
     /// Returns the action that toggles the state.
     pub(crate) const fn action(self) -> WindowManagerAction {
         match self {
-            Self::Shade => WindowManagerAction::Shade,
-            Self::Stick => WindowManagerAction::Stick,
-            Self::PseudoTransparent => WindowManagerAction::PseudoTransparent,
-            Self::Blur => WindowManagerAction::Blur,
-            Self::Maximize => WindowManagerAction::Maximize(Axes::Both),
+            Self::Shade => WindowManagerAction::Shade(StateChange::Toggle),
+            Self::Stick => WindowManagerAction::Stick(StateChange::Toggle),
+            Self::PseudoTransparent => WindowManagerAction::PseudoTransparent(StateChange::Toggle),
+            Self::Blur => WindowManagerAction::Blur(StateChange::Toggle),
+            Self::Maximize => WindowManagerAction::Maximize(Axes::Both, StateChange::Toggle),
             Self::Minimize => WindowManagerAction::Minimize,
-            Self::Fullscreen => WindowManagerAction::Fullscreen,
+            Self::Fullscreen => WindowManagerAction::Fullscreen(StateChange::Toggle),
         }
     }
 
