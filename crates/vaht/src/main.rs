@@ -1,12 +1,15 @@
 //! The `vaht` executable: parses the command line,
 //! installs diagnostic output, and runs the application.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::Parser as _;
 
-use vaht::arguments::{ConfigFileArgument, OutputsCommand, StyleCommand};
+use vaht::arguments::{
+    ConfigFileArgument, NestedArguments, OutputsCommand, PointerCommand, StyleCommand,
+};
 use vaht::definition::ExportTo;
 use vaht::import::{NoteDetail, StyleImportOptions};
 use vaht::message::OutputFormat;
@@ -83,6 +86,13 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         } => command.to_request().map_or(ExitCode::FAILURE, |request| {
             vaht::style_files::save_preview(&request, to)
         }),
+        LiveCommand::Pointer { command } => vaht::message::send_each(
+            &command
+                .as_ref()
+                .unwrap_or(&PointerCommand::Where)
+                .to_requests(),
+            format,
+        ),
         LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
         LiveCommand::Run { on, action, .. } if action == LiveCommand::FROM_STANDARD_INPUT => {
             vaht::message::run_lines(&on.target(), format)
@@ -102,7 +112,6 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Menus { .. }
         | LiveCommand::Windows { .. }
         | LiveCommand::WaitWindow { .. }
-        | LiveCommand::Pointer
         | LiveCommand::PickWindow
         | LiveCommand::Workspaces
         | LiveCommand::Outputs { .. }
@@ -180,6 +189,7 @@ fn run_tool(command: &Subcommand, arguments: &Arguments) -> ExitCode {
             };
             vaht::import::fluxbox_styles(paths, &to, options, &folding)
         }
+        Subcommand::Nested(nested) => run_nested(nested, arguments),
         Subcommand::Doctor => vaht::doctor::run(
             &arguments.config_directory(),
             arguments.logging.log_directory.clone(),
@@ -199,6 +209,20 @@ fn run_tool(command: &Subcommand, arguments: &Arguments) -> ExitCode {
             run_live(command, OutputFormat::from_json_flag(arguments.json))
         }
     }
+}
+
+/// Runs `vaht nested`.
+fn run_nested(nested: &NestedArguments, arguments: &Arguments) -> ExitCode {
+    // Set for a whole session, the variable names the user's own.
+    let from_environment = std::env::var_os("VAHT_CONFIG_DIRECTORY").map(PathBuf::from);
+    if arguments.config_directory != from_environment {
+        vaht::terminal::report_error(&anyhow::anyhow!(
+            "name the nested vaht's configuration without --config-directory: \
+             `vaht nested <directory>`"
+        ));
+        return ExitCode::from(2);
+    }
+    vaht::nested::run(&nested.options())
 }
 
 /// Runs the compositor, with its logging.

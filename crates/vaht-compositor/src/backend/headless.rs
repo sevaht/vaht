@@ -1,8 +1,7 @@
 //! Running without a display.
 //!
 //! Frames are drawn in memory by the software renderer on the render thread,
-//! paced like a 60 Hz display, on one output or as many as
-//! [`HeadlessBackend::OUTPUTS_VARIABLE`] asks for.
+//! paced like a 60 Hz display, on one output or as many as are requested.
 //!
 //! Clients see an ordinary output and receive frame callbacks, so they behave
 //! as on a real display. Tests use this to run vaht anywhere, with no GPU and
@@ -14,22 +13,22 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
-use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::utils::{Physical, Size, Transform};
 
 use self::hotplug::{OutputFileWatch, OutputList};
-use super::OutputEvent;
+use super::requested_outputs::NamedOutput;
 use super::{BackendError, PendingCapture, RemoteCaptures, RenderPass};
+use super::{OutputEvent, RequestedOutputs};
 use crate::Compositor;
 use crate::capture::{CaptureError, CaptureView};
 use crate::config::WantedMode;
+use crate::event_loop_handles::EventLoopHandles;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::render::RenderTicket;
 use crate::render::{FrameDone, FrameId, HeadlessRenderer, OutputKey, RenderRequest, RenderThread};
-use crate::resources::ResourceLedger;
 use crate::scene::PictureSource;
 
 /// Outputs that exist only in memory.
@@ -69,16 +68,13 @@ struct HeadlessOutput {
 }
 
 impl HeadlessBackend {
-    /// The environment variable that sets the outputs' sizes.
-    ///
-    /// `1920x1080,1280x1024` gives two (`HEADLESS-1` and `HEADLESS-2`);
-    /// without it there is one output of [`Self::DEFAULT_SIZE`].
-    pub(crate) const OUTPUTS_VARIABLE: &str = "VAHT_HEADLESS_OUTPUTS";
+    /// What outputs without a name of their own are called, before a number.
+    const NAME_PREFIX: &str = "HEADLESS";
 
     /// The environment variable naming a file of outputs (see [`hotplug`]).
     ///
     /// They are the outputs at start, and rewriting it plugs and unplugs them.
-    /// It takes the place of [`Self::OUTPUTS_VARIABLE`].
+    /// It takes the place of the outputs requested.
     pub(crate) const OUTPUTS_FILE_VARIABLE: &str = "VAHT_HEADLESS_OUTPUTS_FILE";
 
     /// An output's width and height unless asked otherwise.
@@ -100,18 +96,19 @@ impl HeadlessBackend {
     ///
     /// Returns an error if the render thread cannot start.
     pub(crate) fn new(
-        handle: &LoopHandle<'static, Compositor>,
+        EventLoopHandles { handle, ledger }: EventLoopHandles<'_>,
         display: &DisplayHandle,
-        ledger: &ResourceLedger,
         mailbox: &Mailbox,
+        requested: Option<&RequestedOutputs>,
     ) -> Result<Self, BackendError> {
         let thread = RenderThread::spawn(ledger, mailbox, |handle, ledger, mailbox, _requests| {
             HeadlessRenderer::new(handle, ledger, mailbox)
         })?;
         let file = std::env::var_os(Self::OUTPUTS_FILE_VARIABLE).map(PathBuf::from);
-        let list = match &file {
-            Some(path) => Self::read_output_file(path),
-            None => Self::list_from_sizes(std::env::var(Self::OUTPUTS_VARIABLE).ok().as_deref()),
+        let outputs = match (&file, requested) {
+            (Some(path), _) => Self::read_output_file(path).into_outputs(),
+            (None, Some(requested)) => requested.named(Self::NAME_PREFIX),
+            (None, None) => Vec::new(),
         };
         let output_file = file.and_then(|path| {
             OutputFileWatch::start(handle, ledger, &path)
@@ -134,11 +131,14 @@ impl HeadlessBackend {
             next_capture: RenderTicket::default(),
             captures: RemoteCaptures::default(),
         };
-        for (name, size) in list.outputs() {
-            backend.add_screen(name.clone(), *size);
+        for NamedOutput { name, size } in outputs {
+            backend.add_screen(name, size);
         }
         if backend.held_outputs.is_empty() {
-            backend.add_screen("HEADLESS-1".to_owned(), Self::DEFAULT_SIZE.into());
+            backend.add_screen(
+                format!("{}-1", Self::NAME_PREFIX),
+                Self::DEFAULT_SIZE.into(),
+            );
         }
         Ok(backend)
     }
@@ -157,30 +157,6 @@ impl HeadlessBackend {
         });
         self.held_outputs.push(held_output);
         output
-    }
-
-    /// Returns the outputs `sizes` ask for, named `HEADLESS-1` on.
-    ///
-    /// `sizes` is as [`Self::OUTPUTS_VARIABLE`] gives them; none, with a
-    /// warning, for sizes it cannot read.
-    fn list_from_sizes(sizes: Option<&str>) -> OutputList {
-        let Some(sizes) = sizes else {
-            return OutputList::default();
-        };
-        let lines: Vec<String> = sizes
-            .split(',')
-            .zip(1..)
-            .map(|(size, number)| format!("HEADLESS-{number} {}", size.trim()))
-            .collect();
-        OutputList::parse(&lines.join("\n")).unwrap_or_else(|error| {
-            tracing::warn!(
-                variable = Self::OUTPUTS_VARIABLE,
-                value = sizes,
-                error,
-                "not a list of sizes such as 1920x1080,1280x1024; one output it is"
-            );
-            OutputList::default()
-        })
     }
 
     /// Reads the outputs file at `path`; none, with a warning, if it
@@ -221,7 +197,10 @@ impl HeadlessBackend {
         let current: Vec<_> = self
             .held_outputs
             .iter()
-            .map(|held_output| (held_output.output.name(), held_output.preferred))
+            .map(|held_output| NamedOutput {
+                name: held_output.output.name(),
+                size: held_output.preferred,
+            })
             .collect();
         let changes = list.changes_from(&current);
         let mut events = Vec::new();
@@ -240,10 +219,10 @@ impl HeadlessBackend {
                 events.push(OutputEvent::Disconnected(held_output.output));
             }
         }
-        for (name, size) in changes.added {
+        for NamedOutput { name, size } in changes.added {
             events.push(OutputEvent::Connected(self.add_screen(name, size)));
         }
-        for (name, size) in changes.resized {
+        for NamedOutput { name, size } in changes.resized {
             if let Some(held_output) = self
                 .held_outputs
                 .iter_mut()
@@ -441,26 +420,5 @@ impl fmt::Debug for HeadlessBackend {
             .debug_struct("HeadlessBackend")
             .field("held_outputs", &self.held_outputs.len())
             .finish_non_exhaustive()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sizes_name_their_outputs_in_order() {
-        let list = HeadlessBackend::list_from_sizes(Some("1920x1080, 1280x1024"));
-        assert_eq!(
-            list.outputs(),
-            [
-                ("HEADLESS-1".to_owned(), Size::from((1920, 1080))),
-                ("HEADLESS-2".to_owned(), Size::from((1280, 1024))),
-            ]
-        );
-        assert_eq!(
-            HeadlessBackend::list_from_sizes(Some("1920x0")),
-            OutputList::default()
-        );
     }
 }

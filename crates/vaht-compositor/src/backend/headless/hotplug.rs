@@ -9,17 +9,18 @@
 use std::path::Path;
 
 use smithay::reexports::calloop::LoopHandle;
-use smithay::utils::{Physical, Size};
 
 use crate::Compositor;
+use crate::backend::RequestedOutputs;
+use crate::backend::requested_outputs::NamedOutput;
 use crate::file_watch::{FileWatch, FileWatchError};
 use crate::resources::ResourceLedger;
 
 /// The outputs a file asks for, in order.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct OutputList {
-    /// Each output's name and size.
-    outputs: Vec<(String, Size<i32, Physical>)>,
+    /// Each output, by its name and size.
+    outputs: Vec<NamedOutput>,
 }
 
 /// What changes to make one list of outputs another.
@@ -28,9 +29,9 @@ pub(crate) struct OutputListChanges {
     /// The names of the outputs to remove.
     pub(crate) removed: Vec<String>,
     /// The outputs to add, by name and size.
-    pub(crate) added: Vec<(String, Size<i32, Physical>)>,
+    pub(crate) added: Vec<NamedOutput>,
     /// The outputs whose size changed, by name and new size.
-    pub(crate) resized: Vec<(String, Size<i32, Physical>)>,
+    pub(crate) resized: Vec<NamedOutput>,
 }
 
 /// A watch on the outputs file; dropping it stops watching.
@@ -48,7 +49,7 @@ impl OutputList {
     ///
     /// Returns the first line that is not one, or a name given twice.
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
-        let mut outputs: Vec<(String, Size<i32, Physical>)> = Vec::new();
+        let mut outputs: Vec<NamedOutput> = Vec::new();
         for line in text.lines().map(str::trim) {
             if line.is_empty() || line.starts_with('#') {
                 continue;
@@ -57,40 +58,36 @@ impl OutputList {
             let (Some(name), Some(size), None) = (words.next(), words.next(), words.next()) else {
                 return Err(format!("\"{line}\" is not NAME WIDTHxHEIGHT"));
             };
-            let size = size
-                .split_once('x')
-                .and_then(|(width, height)| Some((width.parse().ok()?, height.parse().ok()?)))
-                .filter(|(width, height): &(i32, i32)| *width > 0 && *height > 0)
-                .ok_or_else(|| format!("\"{size}\" is not a size such as 1920x1080"))?;
-            if outputs.iter().any(|(known, _)| known == name) {
+            let size = RequestedOutputs::parse_size(size).map_err(|error| error.to_string())?;
+            if outputs.iter().any(|known| known.name == name) {
                 return Err(format!("{name} is listed twice"));
             }
-            outputs.push((name.to_owned(), size.into()));
+            outputs.push(NamedOutput {
+                name: name.to_owned(),
+                size,
+            });
         }
         Ok(Self { outputs })
     }
 
     /// Returns the outputs listed, in order.
-    pub(crate) fn outputs(&self) -> &[(String, Size<i32, Physical>)] {
-        &self.outputs
+    pub(crate) fn into_outputs(self) -> Vec<NamedOutput> {
+        self.outputs
     }
 
-    /// Returns what turns `current` (names and sizes) into this list.
-    pub(crate) fn changes_from(
-        &self,
-        current: &[(String, Size<i32, Physical>)],
-    ) -> OutputListChanges {
+    /// Returns what turns `current` into this list.
+    pub(crate) fn changes_from(&self, current: &[NamedOutput]) -> OutputListChanges {
         let removed = current
             .iter()
-            .filter(|(name, _)| !self.outputs.iter().any(|(wanted, _)| wanted == name))
-            .map(|(name, _)| name.clone())
+            .filter(|known| !self.outputs.iter().any(|wanted| wanted.name == known.name))
+            .map(|known| known.name.clone())
             .collect();
         let mut added = Vec::new();
         let mut resized = Vec::new();
-        for (name, size) in &self.outputs {
-            match current.iter().find(|(known, _)| known == name) {
-                None => added.push((name.clone(), *size)),
-                Some((_, known)) if known != size => resized.push((name.clone(), *size)),
+        for wanted in &self.outputs {
+            match current.iter().find(|known| known.name == wanted.name) {
+                None => added.push(wanted.clone()),
+                Some(known) if known.size != wanted.size => resized.push(wanted.clone()),
                 Some(_) => {}
             }
         }
@@ -132,9 +129,12 @@ impl OutputFileWatch {
 mod tests {
     use super::*;
 
-    /// Returns `(name, size)` for a list.
-    fn entry(name: &str, width: i32, height: i32) -> (String, Size<i32, Physical>) {
-        (name.to_owned(), Size::from((width, height)))
+    /// Returns the output `name` of `width` by `height`.
+    fn entry(name: &str, width: i32, height: i32) -> NamedOutput {
+        NamedOutput {
+            name: name.to_owned(),
+            size: (width, height).into(),
+        }
     }
 
     #[test]
@@ -142,7 +142,7 @@ mod tests {
         let list = OutputList::parse("# a desk\nLEFT 1920x1080\n\nRIGHT 1280x720\n")
             .expect("the test's input is well-formed");
         assert_eq!(
-            list.outputs(),
+            list.into_outputs(),
             [entry("LEFT", 1920, 1080), entry("RIGHT", 1280, 720)]
         );
     }

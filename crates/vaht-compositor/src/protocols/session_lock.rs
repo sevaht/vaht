@@ -19,6 +19,7 @@ impl SessionLockHandler for Compositor {
         self.menus.close();
         // Nothing an X program held stays held behind the lock.
         self.release_all_emulated();
+        self.release_scripted_buttons();
         self.session_lock.lock(confirmation);
         self.begin_locked_screens();
         self.settle();

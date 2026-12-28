@@ -69,6 +69,7 @@ package_vaht() {
   depends=(
     'adwaita-icon-theme'  # Adwaita's icons and cursors, which GTK's settings name by default
     'cairo'     # with pango: the text of the taskbar, menus and titlebars
+    'dbus'  # dbus-daemon, the session bus of `vaht nested`
     'glib2'
     'glibc'
     'gsettings-desktop-schemas'  # the desktop's settings (icon and cursor theme) vaht follows as GTK does
@@ -85,7 +86,7 @@ package_vaht() {
     'seatd'     # libseat; logind is used when it runs, seatd otherwise
     'systemd-libs'
     'ttf-dejavu'  # DejaVu Sans, which the default style uses unless another font is picked
-    'util-linux'  # setpriv, which ends pactl with the window that started it
+    'util-linux'  # setpriv, which ends pactl with the window that started it, and all of `vaht nested`
     'wayland'
     # The desktop portals vaht-portals.conf picks, which vaht's session starts:
     # the portal itself; GTK's, for file choosers (vaht's own windows' too) and

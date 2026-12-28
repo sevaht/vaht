@@ -15,6 +15,7 @@ mod answers;
 mod appearance;
 mod connection;
 mod descriptions;
+mod pointer_script;
 mod previews;
 mod running;
 mod window_changes;
@@ -30,6 +31,7 @@ use calloop::{Interest, LoopHandle, Mode, PostAction};
 use vaht_ipc::{ErrorCode, Event, EventKind, Reply, Request, WindowDescription};
 
 use self::connection::{Connection, Progress};
+pub(crate) use self::pointer_script::PointerScript;
 use self::previews::{FramePreviewFiles, WallpaperPreviewFiles};
 use self::window_changes::WindowChanges;
 pub(crate) use self::window_query::WindowWait;

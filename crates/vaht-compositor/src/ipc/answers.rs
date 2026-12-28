@@ -10,6 +10,7 @@ use vaht_ipc::{
 use vaht_ui::Style;
 
 use super::descriptions::output_infos;
+use super::pointer_script::PointerMove;
 use super::window_query::WindowQuery;
 use super::{Answer, IpcClient, IpcResponder, IpcServer, not_understood};
 use crate::Compositor;
@@ -45,7 +46,20 @@ impl IpcResponder for Compositor {
         if let Request::WaitWindow { matching, until } = request {
             return self.wait_for_window(client.number, matching, until);
         }
-        Answer::Now(self.answer_now(request, client.peer))
+        if let Request::MovePointer {
+            to,
+            over_milliseconds,
+            holding,
+        } = request
+        {
+            let asked = PointerMove {
+                to,
+                over: Duration::from_millis(over_milliseconds),
+                holding,
+            };
+            return self.move_pointer_for(client, &asked);
+        }
+        Answer::Now(self.answer_now(request, client))
     }
 }
 
@@ -437,10 +451,10 @@ impl Compositor {
         }
     }
 
-    /// Carries out `request`, from the process `peer` (none if unknown),
-    /// and returns the reply.
+    /// Carries out `request`, from `client`, and returns the reply.
     #[expect(clippy::too_many_lines, reason = "one arm for each request")]
-    fn answer_now(&mut self, request: Request, peer: Option<nix::unistd::Pid>) -> Reply {
+    fn answer_now(&mut self, request: Request, client: IpcClient) -> Reply {
+        let peer = client.peer;
         match request {
             Request::Version {} => Reply::Version {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -500,6 +514,9 @@ impl Compositor {
                 Err(message) => not_understood(message),
             },
             Request::Pointer {} => self.describe_pointer(),
+            Request::PressPointer { button } => self.press_pointer_for(client, button),
+            Request::ReleasePointer { button } => self.release_pointer_for(client, button),
+            Request::ScrollPointer { notches } => self.scroll_pointer_for(client, notches),
             Request::Workspaces {} => self.list_reply(EventKind::Workspaces, peer),
             Request::Outputs {} => self.list_reply(EventKind::Outputs, peer),
             Request::LogFilter { directives, reset } => {
@@ -579,6 +596,7 @@ impl Compositor {
             // A connection subscribes itself; the others come later.
             Request::Subscribe { .. }
             | Request::WaitWindow { .. }
+            | Request::MovePointer { .. }
             | Request::Pick { .. }
             | Request::RecordChord {}
             | Request::PickWindow {} => {

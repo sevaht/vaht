@@ -7,21 +7,25 @@ mod bindings;
 mod completeness;
 mod config;
 mod menus;
+mod nested;
 mod outputs;
+mod pointer;
 mod rules;
 mod style;
 mod windows;
 
 use std::path::PathBuf;
 
-use vaht_compositor::{BackendChoice, RunOptions};
+use vaht_compositor::{BackendChoice, RequestedOutputs, RunOptions};
 use vaht_ipc::WindowMatch;
 
 pub use self::bindings::BindingsCommand;
 pub use self::config::{ConfigCommand, ConfigFileArgument};
 use self::config::{parse_config_path, value_of};
 pub use self::menus::{MenuActionArgument, MenusCommand};
+pub use self::nested::NestedArguments;
 pub use self::outputs::{OutputOptions, OutputsCommand, ProfilesCommand, Trial};
+pub use self::pointer::{ButtonArgument, FrameArguments, MoveArguments, PointerCommand};
 pub use self::rules::RulesCommand;
 pub use self::style::StyleCommand;
 pub use self::windows::{TargetArguments, parse_command};
@@ -52,6 +56,14 @@ pub struct Arguments {
     #[arg(long, env = "VAHT_BACKEND", value_enum, default_value_t)]
     pub backend: BackendArgument,
 
+    /// The outputs of a nested or headless vaht, from the left: their sizes
+    /// (`1920x1080,1280x1024`), or with names too
+    /// (`left=960x600,right=960x600`).
+    ///
+    /// Without it there is one: nested, as large as the window.
+    #[arg(long, env = "VAHT_OUTPUTS", value_name = "SIZES")]
+    pub outputs: Option<RequestedOutputs>,
+
     /// Does not start Xwayland, whatever the settings say: no X11
     /// programs.
     #[arg(long)]
@@ -78,6 +90,7 @@ impl Arguments {
     pub fn run_options(&self) -> RunOptions {
         RunOptions {
             backend: self.backend.into(),
+            outputs: self.outputs.clone(),
             config_directory: self.config_directory(),
             // Found on PATH, if the running program cannot be.
             executable: std::env::current_exe().unwrap_or_else(|_| PathBuf::from(PROGRAM_NAME)),
@@ -122,6 +135,13 @@ pub enum Subcommand {
         #[command(subcommand)]
         source: ImportSource,
     },
+    /// Opens a vaht in a window, apart from yours: its own configuration, home
+    /// and session, on two outputs side by side.
+    ///
+    /// For tutorials, demonstrations and trying a configuration out: `vaht
+    /// nested ~/tutorial -- ./drag-a-window` runs a script in it, which `vaht
+    /// pointer`, `vaht run` and the other commands act on it for.
+    Nested(NestedArguments),
     /// Checks that vaht and this machine are set up to work together, and prints what it finds.
     ///
     /// It covers the session, the graphics, the configuration, the programs
@@ -287,9 +307,13 @@ pub enum LiveCommand {
         #[arg(value_parser = clap::value_parser!(u64).range(1..))]
         timeout: Option<u64>,
     },
-    /// Prints where the pointer is: how far right and down, the output, and the
-    /// id of the window under it, if there is one.
-    Pointer,
+    /// The pointer: prints where it is, and moves it and presses its buttons
+    /// as a mouse would.
+    Pointer {
+        /// What to do; prints where it is without one.
+        #[command(subcommand)]
+        command: Option<PointerCommand>,
+    },
     /// Waits for a click on a window, and prints its application id, title and
     /// id, tab separated. Escape, or a click elsewhere, prints nothing.
     PickWindow,
@@ -409,9 +433,11 @@ impl LiveCommand {
     /// The action that says the commands are read from standard input.
     pub const FROM_STANDARD_INPUT: &str = "-";
 
-    /// Returns the request as the protocol writes it; none for `style put`,
-    /// `pick` and `run -`, which read what they ask with first
-    /// ([`crate::style_files`], [`crate::message`]).
+    /// Returns the request as the protocol writes it.
+    ///
+    /// It is none for `style put`, `pick` and `run -`, which read what they ask
+    /// with first ([`crate::style_files`], [`crate::message`]), and for
+    /// `pointer`, whose commands may be several requests.
     #[must_use]
     pub fn to_request(&self) -> Option<vaht_ipc::Request> {
         Some(match self {
@@ -443,7 +469,6 @@ impl LiveCommand {
                     vaht_ipc::WaitUntil::Open
                 },
             },
-            Self::Pointer => vaht_ipc::Request::Pointer {},
             Self::PickWindow => vaht_ipc::Request::PickWindow {},
             Self::Workspaces => vaht_ipc::Request::Workspaces {},
             Self::Outputs { command } => command
@@ -471,7 +496,7 @@ impl LiveCommand {
             Self::StallRender { milliseconds } => vaht_ipc::Request::StallRender {
                 milliseconds: *milliseconds,
             },
-            Self::Pick { .. } => return None,
+            Self::Pointer { .. } | Self::Pick { .. } => return None,
         })
     }
 }

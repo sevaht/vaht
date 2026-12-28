@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Shows a window dragged from one output to another, whose style it takes, and
+# the ways it can be seen through. Run it in a nested vaht:
+#
+#   vaht nested examples/tutorial/configuration -- examples/tutorial/drag-between-outputs
+#
+# Its arguments are the program to open windows of, instead of a terminal with a
+# clear background. $TUTORIAL_PACE stretches it: 2 is half as fast, and 0 waits
+# for nothing.
+set -euo pipefail
+
+pace=${TUTORIAL_PACE:-1}
+
+# Prints how long what takes $1 seconds takes at this pace.
+paced() {
+    awk -v seconds="${1}" -v pace="${pace}" 'BEGIN { print seconds * pace }'
+}
+
+rest() {
+    sleep "$(paced "${1}")"
+}
+
+# Opens a window of "${program[@]}" and prints its id. $1 is what it matches,
+# which no window open yet does.
+open_window() {
+    vaht run exec "${program[@]}"
+    vaht wait-window --match "${1}" --timeout 10 | cut -f 1
+}
+
+# Says $2 in the title of window $1.
+say() {
+    vaht run --window "${1}" set-title "${2}"
+}
+
+# Takes window $1 by its titlebar, and drags it to $2 $3 on output $4.
+drag() {
+    vaht pointer move 50% 10 --window "${1}" --over "$(paced 0.9)"
+    rest 0.3
+    vaht pointer drag "${2}" "${3}" --output "${4}" --over "$(paced 1.8)"
+    rest 1.2
+}
+
+if ((${#} > 0)); then
+    program=("${@}")
+elif command -v kitty >/dev/null; then
+    program=(kitty -o background_opacity=0.45 -o "background=#101418" -o font_size=13)
+elif command -v foot >/dev/null; then
+    program=(foot -o colors-dark.alpha=0.45)
+else
+    echo "Install kitty or foot, or name a program to open windows of." >&2
+    exit 1
+fi
+
+behind=$(open_window '{}')
+say "${behind}" "Behind"
+vaht run --window "${behind}" resize-to 420 260
+vaht run --window "${behind}" move-to 60 290
+
+front=$(open_window '{ "not": { "title": "Behind" } }')
+vaht run --window "${front}" resize-to 520 280
+vaht run --window "${front}" move-to 200 60
+
+say "${front}" "This output has its style"
+rest 1.5
+drag "${front}" 50% 90 right
+say "${front}" "Another output, another style"
+rest 2
+
+drag "${front}" 45% 230 left
+say "${front}" "Its clear parts show the window behind it"
+rest 2.5
+
+vaht run --window "${front}" pseudo-transparent on
+say "${front}" "Pseudo-transparent: they show the wallpaper alone"
+rest 2.5
+vaht run --window "${front}" pseudo-transparent off
+
+vaht run --window "${front}" set-alpha 130
+say "${front}" "All of it see-through, frame and text too"
+rest 2.5
+vaht run --window "${front}" set-alpha 255
+rest 1

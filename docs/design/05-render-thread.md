@@ -37,9 +37,11 @@ The threads talk by typed one-way messages; the control thread waits on the
 render thread only at startup (`Settle`: the outputs found and what the
 renderer can do) and shutdown (a bounded wait, after which a thread stuck in
 the driver is left behind). A render thread that panics is noticed: vaht logs
-it and stops, instead of running on with a frozen screen. Winit (development,
-nested) does not use the render thread at all: it draws on the control thread,
-a documented exception, since its window and EGL surface are bound to it.
+it and stops, instead of running on with a frozen screen. Nested in a
+window, vaht does not use the render thread at all: it draws on the control
+thread, a documented exception, since the window and its EGL surface are bound to
+it. Each output is drawn into an image of its own, and the window shows the
+images (`backend/winit.rs`).
 
 ## 3. How a frame crosses
 
@@ -95,7 +97,7 @@ typing.
 | 2c | A frame's contents read into owned, sendable pictures, realized by the renderer's side | **done** |
 | 2d | Presentation feedback queued under tickets, driven by each frame's report | **done** |
 | 2e | Backends and captures ask a `PictureSource` for pictures and never see the scene | **done** |
-| 3 | The message protocol and the render-side state (`HeadlessRenderer`, `DrmGpu`), with the control thread pulling frames | done for headless and DRM; winit stays inline on the control thread (development only) |
+| 3 | The message protocol and the render-side state (`HeadlessRenderer`, `DrmGpu`), with the control thread pulling frames | done for headless and DRM; winit stays inline on the control thread |
 | 4 | `RenderThread` for headless, then DRM; the invariant test enabled | done: a panic stops vaht cleanly, a stall at exit is bounded, the signal mask is checked, 20 suite runs passed |
 | 5 | Hardware verification, measured mitigations, documentation | planned |
 

@@ -82,6 +82,32 @@ pub fn send(request: &Request, format: OutputFormat) -> ExitCode {
     finish(request, reply, format)
 }
 
+/// Sends `requests` over one connection, each once the one before is done, and
+/// prints the replies as [`send`] does.
+///
+/// It ends at the first that could not be done.
+#[must_use]
+pub fn send_each(requests: &[Request], format: OutputFormat) -> ExitCode {
+    let mut client = match Client::connect_from_environment() {
+        Ok(client) => client,
+        Err(error) => {
+            terminal::report_error(&anyhow::Error::new(error));
+            return Outcome::NoAnswer.into();
+        }
+    };
+    for request in requests {
+        let reply = client.request(request);
+        let is_done = reply
+            .as_ref()
+            .is_ok_and(|reply| Outcome::of(reply) == Outcome::Done);
+        let exit_code = finish(request, reply, format);
+        if !is_done {
+            return exit_code;
+        }
+    }
+    Outcome::Done.into()
+}
+
 /// Sends `request` as [`send`] does, and gives up if no reply comes within
 /// `timeout`.
 #[must_use]

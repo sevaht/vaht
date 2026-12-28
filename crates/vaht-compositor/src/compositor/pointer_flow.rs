@@ -5,7 +5,7 @@ use std::time::Instant;
 use smithay::backend::input::{Axis, ButtonState, InputBackend, InputTime};
 use smithay::backend::input::{Event as _, PointerAxisEvent as _, PointerButtonEvent as _};
 use smithay::backend::renderer::utils::with_renderer_surface_state;
-use smithay::input::pointer::{ButtonEvent, GrabStartData, MotionEvent};
+use smithay::input::pointer::{AxisFrame, ButtonEvent, GrabStartData, MotionEvent};
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
@@ -444,6 +444,14 @@ impl Compositor {
         let notches = steps.map_or(0, |steps| {
             self.input.wheel.turn(steps, event.time().millis())
         });
+        self.scroll_pointer(steps, notches, input::axis_frame::<B>(event));
+    }
+
+    /// Scrolls what is under the pointer by `frame`: a wheel's turn of `steps`,
+    /// in 120ths of a notch, which completes `notches`.
+    ///
+    /// What the wheel is bound to there takes it instead.
+    pub(crate) fn scroll_pointer(&mut self, steps: Option<f64>, notches: i32, frame: AxisFrame) {
         if self.scroll_taskbar_item(steps, notches) || self.run_scroll_binding(steps, notches) {
             return;
         }
@@ -451,7 +459,7 @@ impl Compositor {
             .seat
             .get_pointer()
             .expect("the seat gets a pointer at startup");
-        pointer.axis(self, input::axis_frame::<B>(event));
+        pointer.axis(self, frame);
         pointer.frame(self);
     }
 

@@ -42,7 +42,7 @@ would make unnecessary, and what to do then.
 | 5 stuck wdisplays | | | | `ps` after a session ends |
 | 6 BadWindow noise | yes | yes: 200 X11 windows opened and dropped together | | |
 | 7 mode blob | yes | | yes (needs the mode set) | |
-| 8 nested EGL errors | | yes | | |
+| 8 nested EGL errors | | yes: gone since vaht does not ask for the buffer's age | | |
 | 9 `MultiRenderer` API | yes | | | an API gap cannot be reproduced |
 | 11 overlay planes | | | | enable them on NVIDIA and look |
 | 12 Steam, MangoHud | | | | launch a game |
@@ -53,6 +53,7 @@ would make unnecessary, and what to do then.
 | 22 keys lost when the focus is taken away | | | | the test `reset_leaves_the_focus_on_its_setting_where_space_adds_a_name` without its wait for the frame |
 | 23 hinted glyphs lose their top row | | | | the outputs picture's labels with hinting left on |
 | 24 XSETTINGS not sent | yes | | | the test `x_programs_are_told_the_desktops_settings_and_hear_them_change` without `send_queued` |
+| 26 nested swaps wait twice | yes | | | the frames `vaht nested` draws in a drag, with and without the variables |
 
 Run it before updating Smithay or calloop, and now and then.
 `./checks` never runs it. When an entry is added here, add its entry to the
@@ -462,8 +463,9 @@ ERROR smithay::backend::egl::ffi: [EGL] 0x300d (BAD_SURFACE) eglQuerySurface: EG
 only the log is affected. Also seen: the first winit event loop dispatch takes
 60–100 ms. Only a development setup, so low priority.
 
-**To do.** Check whether the error is smithay querying a surface before it
-exists (resize/startup) or the driver.
+**What vaht does.** Nothing for it, but the errors are gone (2026-12-28): the
+only surface query was for the buffer's age, which vaht no longer asks for
+since it draws each nested output into an image of its own.
 
 ---
 
@@ -909,3 +911,32 @@ alone.
 **What vaht does.** `Appearance::name_theme` (`vaht-settings/src/appearance.rs`)
 notifies `gtk-interface-color-scheme` and `gtk-interface-contrast` before
 each change of the theme, so the binding copies the real preferences back.
+
+## 26. smithay (winit backend): swapping buffers waits for the host although vsync is off
+
+- **Project:** Smithay (`src/backend/egl`, winit backend), at revision 907cdaa
+- **Status:** not filed
+
+**Symptom.** Nested, a window dragged for two seconds on a 60 Hz host was drawn
+88 times, most frames 17 or 33 ms apart, and each swap held the event loop up
+for about 15 ms. With the driver told not to wait, it was drawn about 128 times
+and nothing was held up (NVIDIA, 2026-12-28).
+
+**See it.** `vaht nested` with trace logging of `vaht_compositor::compositor`,
+its programs started with `__GL_SYNC_TO_VBLANK=1` set for vaht itself: count
+"frame drawn" while `vaht pointer drag --over 2` drags a window.
+
+**Cause.** The winit backend asks for a context without vsync
+(`GlAttributes { vsync: false }`), as winit itself waits for the host's frame
+callback before it asks for a redraw. That only chooses an EGL configuration
+that allows a swap interval of 0; `eglSwapInterval` is never called, and EGL's
+default is 1. So `eglSwapBuffers` waits for the host's callback, and then winit
+for the next.
+
+**Fix, if filed.** Call `eglSwapInterval` with 0 when `vsync` is false, once the
+surface is current.
+
+**What vaht does.** `vaht nested` starts the nested vaht with
+`__GL_SYNC_TO_VBLANK=0` (NVIDIA) and `vblank_mode=0` (Mesa)
+(`NESTED_SWAP_VARIABLES`), which its programs do not get. A plain `vaht` started
+in a session waits twice.

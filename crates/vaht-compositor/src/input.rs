@@ -35,11 +35,14 @@ use crate::touch::TouchRoutes;
 use crate::tray::{TrayAction, TrayItemKey};
 use crate::window_manager::{FramePart, WindowDrag, WindowId};
 
+/// One notch of a wheel, in the 120ths that high-resolution wheels report.
+pub(crate) const V120_PER_NOTCH: i32 = 120;
+
 /// Scroll distance per wheel notch, in the 120ths that high-resolution wheels
 /// report.
 ///
 /// A notch is 120, and libinput maps it to 15 units.
-const SCROLL_UNITS_PER_V120: f64 = 15.0 / 120.0;
+pub(crate) const SCROLL_UNITS_PER_V120: f64 = 15.0 / 120.0;
 
 /// Returns the scroll `event` as the frame a client receives.
 pub(crate) fn axis_frame<B: InputBackend>(event: &B::PointerAxisEvent) -> AxisFrame {
@@ -222,9 +225,6 @@ impl WheelNotches {
     /// forgotten after it.
     const PAUSE_MS: u32 = 500;
 
-    /// One notch, in the 120ths wheels report.
-    const NOTCH: f64 = 120.0;
-
     /// Adds a turn of `steps` at `time` (milliseconds), and returns the whole
     /// notches it completes.
     ///
@@ -240,8 +240,9 @@ impl WheelNotches {
             self.remainder = 0.0;
         }
         self.remainder += steps;
-        let whole = (self.remainder / Self::NOTCH).trunc();
-        self.remainder -= whole * Self::NOTCH;
+        let notch = f64::from(V120_PER_NOTCH);
+        let whole = (self.remainder / notch).trunc();
+        self.remainder -= whole * notch;
         #[expect(
             clippy::cast_possible_truncation,
             reason = "a wheel turn is a few notches, far inside i32"

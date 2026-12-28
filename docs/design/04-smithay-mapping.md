@@ -72,7 +72,7 @@ gateway). They are mechanical work, not design work.
 | Concern | Smithay | Plan |
 |---|---|---|
 | Real session | `backend::{session (libseat), udev, drm, libinput, allocator::gbm}` | `DrmCompositor` per output: plane assignment (direct scanout), damage, page flips |
-| Nested development session | `backend::winit` (and `x11`) | Run vaht in a window under fluxland, so iteration never needs a VT switch |
+| Nested session | `backend::winit` | **built**: one or more outputs in a window of another compositor (`vaht nested`), for tutorials and trying things out |
 | Renderer | `renderer::{gles, glow, pixman, multigpu}`, `vulkan` allocator only | GLES via `multigpu` (hybrid laptops); pixman as a fallback |
 | VRR | `DrmCompositor::{vrr_supported, use_vrr}` (verified, §6) | Output-level policy (see 00 §12) |
 | vaht's own 2D drawing | Not provided | **Built**: `tiny-skia` for shapes, gradients and images, and Pango with Cairo for text (halo and shadow done by vaht), see §6 |

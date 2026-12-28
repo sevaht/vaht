@@ -60,7 +60,8 @@ check_code() {
     run_check "auditing dependencies" cargo deny check
     run_check "finding unused dependencies" cargo machete
     run_check "checking expect messages" check_expect_messages
-    run_check "linting shell scripts" shellcheck checks launch.sh packaging/install.sh
+    run_check "linting shell scripts" shellcheck checks launch.sh \
+        packaging/install.sh examples/tutorial/drag-between-outputs
 }
 
 check_documentation() {

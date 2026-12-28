@@ -1,6 +1,7 @@
 //! Running a command for a client, and telling it what came of it.
 
 use nix::unistd::Pid;
+use smithay::utils::{Logical, Rectangle};
 use vaht_ipc::{ErrorCode, Reply, Target};
 
 use super::not_understood;
@@ -10,13 +11,16 @@ use crate::config::Command;
 use crate::execution::ExecutionContext;
 use crate::not_done::NotDone;
 use crate::scene::PointerTarget;
-use crate::window_manager::WindowId;
+use crate::window_manager::{Window, WindowId};
 
 /// Why a client's command has no window to run on.
-enum NoTarget {
+#[derive(Debug, thiserror::Error)]
+pub(super) enum NoTarget {
     /// The match cannot be read, for this reason.
+    #[error("{0}")]
     NotUnderstood(String),
     /// There is no window it means, as this says.
+    #[error("{0}")]
     NoWindow(String),
 }
 
@@ -117,6 +121,24 @@ impl Compositor {
             }),
             Target::EveryMatch(written) => matching(written),
         }
+    }
+
+    /// Returns the area, frame included, of the topmost window `target` means.
+    ///
+    /// # Errors
+    ///
+    /// Returns why there is none in sight.
+    pub(super) fn area_of_target(
+        &self,
+        target: Target,
+    ) -> Result<Rectangle<i32, Logical>, NoTarget> {
+        let current = self.window_manager.current_workspace();
+        self.windows_meant(target)?
+            .first()
+            .and_then(|window| self.window_manager.window(*window))
+            .filter(|window| window.is_placed() && window.is_shown_on(current))
+            .map(Window::outer_area)
+            .ok_or_else(|| NoTarget::NoWindow("the window is not in sight".to_owned()))
     }
 
     /// Returns the window the pointer is over, or whose frame it is over.

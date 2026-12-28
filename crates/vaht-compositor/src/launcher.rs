@@ -34,6 +34,7 @@ use calloop::generic::Generic;
 use calloop::{Interest, LoopHandle, Mode, PostAction};
 
 use crate::event_source::EventSource;
+use crate::readiness;
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 use crate::session_environment::TOOLKIT_DEFAULTS;
 use crate::{Compositor, WindowId};
@@ -154,7 +155,7 @@ impl Launcher {
             error_outputs: BTreeMap::new(),
             ended_outputs: Vec::new(),
             loop_handle: loop_handle.clone(),
-            removed: BTreeSet::new(),
+            removed: BTreeSet::from([OsString::from(readiness::VARIABLE)]),
             password_prompt: None,
             environment: BTreeMap::from([
                 (OsString::from("WAYLAND_DISPLAY"), socket_name),

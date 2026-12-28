@@ -165,7 +165,100 @@ every window:
 | `xdotool set_desktop_for_window 7 1` | `vaht run --window 7 send-to-workspace 2` |
 | `wmctrl -b add,fullscreen` | `vaht run fullscreen on` |
 
-Typing and clicking are other programs' work: `wtype` and `ydotool`.
+| `xdotool mousemove 640 400` | `vaht pointer move 640 400` |
+| `xdotool click 1` | `vaht pointer click` |
+
+Typing is another program's work: `wtype`.
+
+## The pointer
+
+`vaht pointer` moves the pointer and presses its buttons as a mouse would, so
+what is under it takes focus, its bindings run and it is dragged:
+
+```sh
+vaht pointer move 640 400
+vaht pointer click right
+vaht pointer click --times 2
+vaht pointer scroll 3
+```
+
+A place is in pixels or a share of the whole, from the top left corner of every
+output together, or of the one output or window named. A window's is with its
+frame, so its titlebar is a few pixels down. With `--from-here` it is from where
+the pointer is:
+
+```sh
+vaht pointer move 50% 50% --output DP-1
+vaht pointer move 50% 10 --match app_id=kitty
+vaht pointer move -40 0 --from-here
+```
+
+`--over` takes that many seconds, starting and arriving gently, so a person can
+follow it; the command ends when the pointer is there. `drag` holds a button on
+the way:
+
+```sh
+vaht pointer move 50% 10 --window 7 --over 0.8
+vaht pointer drag 50% 30% --output DP-1 --over 1.5
+```
+
+`press` and `release` are for what takes more than one move. If the script ends
+during a move, the pointer stops there and the button is let go; one pressed with
+`press` stays pressed until `release`, or until the session locks. A locked
+session takes none of these.
+
+## Tutorials and demonstrations
+
+`vaht nested` opens a window with a vaht of its own in it: two outputs side by
+side, each as large as `--outputs` says. Nothing in it is yours: it has its own
+home, session bus and configuration, and no way to your sound or screen
+brightness. The configuration is the directory named, laid out as
+`~/.config/vaht` and saved there from its own menus and settings windows; without
+one it is the built-in one.
+
+```sh
+vaht nested ~/tutorial
+vaht nested --outputs left=1280x720,right=1280x720 ~/tutorial
+vaht nested ~/tutorial -- ./drag-between-outputs
+vaht nested ~/tutorial --stay -- ./drag-between-outputs
+vaht nested ~/tutorial --headless -- ./drag-between-outputs
+```
+
+After `--` is what to run in it, whose `vaht` commands act on the nested one. It
+ends when that does, with the same number; `--stay` keeps it open until its
+window is closed. Without a command, it prints the variables that have another
+terminal's commands act on it. `--headless` shows it nowhere, to try a script
+out.
+
+Each output has a style and a wallpaper by its name, as any has:
+
+```toml
+[outputs.left]
+style_options = { palette = "blue" }
+
+[outputs.right]
+style_options = { palette = "orange" }
+```
+
+`examples/tutorial` (`/usr/share/doc/vaht/examples/tutorial` when installed) is a
+whole one: it drags a window from one output to the other, whose style it takes,
+and shows clear, pseudo-transparent and see-through windows. `TUTORIAL_PACE=2`
+runs it at half the speed.
+
+To record one, have OBS capture the window titled `vaht, nested`. Its pointer is
+drawn in it.
+
+Your own vaht takes the keys it binds before the nested one gets them. A key mode
+that binds nothing passes them all on, until the same key again. The Bindings
+window's Key modes tab has one ready ("Passthrough"), and in `bindings.toml` it
+is:
+
+```toml
+[keys]
+"Super+F12" = "key-mode passthrough Super+F12"
+
+[key_modes.passthrough]
+```
 
 ## Changing the configuration
 

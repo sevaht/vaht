@@ -15,6 +15,7 @@ pub mod home;
 pub mod import;
 pub mod logging;
 pub mod message;
+pub mod nested;
 pub mod readable;
 pub mod style_files;
 pub mod terminal;

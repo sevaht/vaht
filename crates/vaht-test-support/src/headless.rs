@@ -12,7 +12,8 @@ use std::sync::{Once, mpsc};
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 
-use crate::leftovers::end_leftovers;
+use vaht_leftovers::{Leeway, end_leftovers};
+
 use crate::wait::{self, PATIENCE};
 
 /// The resource kinds that exist only on behalf of clients; all must be gone
@@ -151,7 +152,7 @@ impl HeadlessVaht {
         Self::launch(
             executable,
             (files, &[]),
-            &[("VAHT_HEADLESS_OUTPUTS", sizes)],
+            &[("VAHT_OUTPUTS", sizes)],
             Xwayland::Off,
             None,
         )
@@ -419,7 +420,7 @@ impl HeadlessVaht {
             .env_remove("QT_QPA_PLATFORM")
             .env_remove("SDL_VIDEODRIVER")
             .env_remove("_JAVA_AWT_WM_NONREPARENTING")
-            .env_remove("VAHT_HEADLESS_OUTPUTS")
+            .env_remove("VAHT_OUTPUTS")
             .env_remove("VAHT_HEADLESS_OUTPUTS_FILE")
             // X programs read the home's .Xresources: not the developer's.
             .envs(match xwayland {
@@ -727,7 +728,8 @@ impl Drop for HeadlessVaht {
     fn drop(&mut self) {
         self.end();
         self.save_log_if_failing();
-        let left_running = end_leftovers(self.runtime.path());
+        let left_running =
+            end_leftovers(self.runtime.path(), Leeway::ToEnd).expect("/proc is readable");
         // A test that failed early may well not have closed what it opened.
         assert!(
             left_running.is_empty() || std::thread::panicking(),

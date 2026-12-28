@@ -7,10 +7,7 @@
 //! out through Smithay, whose handler traits in `protocols` are thin
 //! gateways.
 //!
-//! Today vaht runs nested in a window of another compositor: it accepts
-//! clients, shows their windows stacked, focuses and raises on click, and
-//! routes keyboard and pointer input. The foundations every subsystem uses
-//! are public: counted resources ([`resources`]) and self-removing event-loop
+//! The foundations every subsystem uses are public: counted resources ([`resources`]) and self-removing event-loop
 //! registrations ([`event_source`]).
 
 mod backend;
@@ -70,6 +67,7 @@ mod output_management;
 mod output_power;
 mod outputs;
 mod picker;
+mod pointer_glide;
 mod pointer_lock;
 mod pointing_devices;
 mod presentation;
@@ -77,6 +75,7 @@ mod program_finder;
 mod protocols;
 mod rate_limit;
 mod readback;
+mod readiness;
 mod render;
 mod render_failures;
 pub mod resources;
@@ -104,7 +103,10 @@ mod window_picking;
 mod workspace_pager;
 mod xwayland;
 
-pub use backend::{BackendChoice, BackendError, RenderError};
+pub use backend::{
+    BackendChoice, BackendError, NESTED_SWAP_VARIABLES, RenderError, RequestedOutputs,
+    RequestedOutputsError,
+};
 pub use client::ListenError;
 pub use compositor::{Compositor, RunError, RunOptions};
 pub use config::{
@@ -116,5 +118,6 @@ pub use key_mode_popup::{KEY_MODE_POPUP_HIDDEN, KEY_MODE_POPUP_SHOWN};
 pub use log_filter::{LogFilterControl, LogFilterHandle};
 pub use log_rotation::LogRotation;
 pub use program_finder::{FoundProgram, ProgramFinder, ProgramSource};
+pub use readiness::{DISPLAY_FIELD as READY_DISPLAY_FIELD, VARIABLE as READY_VARIABLE};
 pub use signals::ProcessSignals;
 pub use window_manager::WindowId;

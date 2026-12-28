@@ -1,0 +1,22 @@
+# The configuration of the tutorial's nested vaht: two outputs, `left` and
+# `right`, each with its own style and wallpaper. It is a configuration like any
+# other: change it with the nested vaht's own menus and settings windows, and
+# save it there.
+
+[outputs.left]
+style = "default"
+style_options = { palette = "blue" }
+
+[outputs.right]
+style = "default"
+style_options = { palette = "orange", shading = "soft", titlebar_size = "large" }
+
+[wallpaper.outputs.left]
+background = { gradient = "cross-diagonal", from = "#0b1d3a", to = "#58b4c9" }
+
+[wallpaper.outputs.right]
+background = { gradient = "cross-diagonal", from = "#f0a04b", to = "#4a1032" }
+
+[windows]
+# A dragged window goes where the pointer takes it.
+edge_snap_distance = 0

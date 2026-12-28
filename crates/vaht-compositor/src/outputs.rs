@@ -1028,7 +1028,28 @@ impl Outputs {
         if self.at(to).is_some() {
             return to;
         }
-        let area = Self::geometry(self.at(from).unwrap_or(&self.primary)).to_f64();
+        Self::nearest_on(self.at(from).unwrap_or(&self.primary), to)
+    }
+
+    /// Returns `point` itself on an output, else the nearest point to it that
+    /// is on one.
+    pub(crate) fn nearest_point(&self, point: Point<f64, Logical>) -> Point<f64, Logical> {
+        if self.at(point).is_some() {
+            return point;
+        }
+        let distance_to = |place: &Point<f64, Logical>| {
+            let way = *place - point;
+            way.x.hypot(way.y)
+        };
+        self.iter()
+            .map(|output| Self::nearest_on(output, point))
+            .min_by(|one, other| distance_to(one).total_cmp(&distance_to(other)))
+            .unwrap_or(point)
+    }
+
+    /// Returns the point of `output` nearest to `to`.
+    fn nearest_on(output: &Output, to: Point<f64, Logical>) -> Point<f64, Logical> {
+        let area = Self::geometry(output).to_f64();
         // The far edges are outside the output, so stop just short.
         let right = (area.loc.x + area.size.w - 1.0).max(area.loc.x);
         let bottom = (area.loc.y + area.size.h - 1.0).max(area.loc.y);
@@ -1794,5 +1815,15 @@ enabled = false
         assert_eq!(stopped, Point::from((2000.0, 719.0)));
         let left = outputs.clamp((5.0, 5.0).into(), (-20.0, 5.0).into());
         assert_eq!(left, Point::from((0.0, 5.0)));
+    }
+
+    #[test]
+    fn a_place_on_no_output_is_the_nearest_that_is() {
+        let outputs = two();
+        let nearest = |x: f64, y: f64| outputs.nearest_point((x, y).into());
+        assert_eq!(nearest(1930.0, 10.0), Point::from((1930.0, 10.0)));
+        assert_eq!(nearest(5000.0, -7.0), Point::from((3199.0, 0.0)));
+        // Below the shorter output, but close to the taller one beside it.
+        assert_eq!(nearest(1925.0, 900.0), Point::from((1919.0, 900.0)));
     }
 }

@@ -22,6 +22,7 @@ mod menus;
 mod message;
 mod output_setup;
 pub mod places;
+mod pointer;
 mod rules;
 mod scope;
 mod style_files;
@@ -58,6 +59,7 @@ pub use output_setup::{
     OutputChange, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
     ProfileOutput, Vrr, WantedMode,
 };
+pub use pointer::{Distance, DistanceError, PointerButton, PointerFrame, PointerPlace};
 pub use rules::RuleEdit;
 pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};
 pub use style_files::{NotAStyleFileName, StyleFileDescription, StyleFileEdit, StyleFileName};

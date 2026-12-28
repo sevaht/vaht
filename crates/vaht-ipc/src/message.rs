@@ -21,6 +21,7 @@ use crate::descriptions::{
     WindowDescription, WorkspaceDescription,
 };
 use crate::menus::{MenuChoice, MenuEdit, MenuListing, MenuOpening};
+use crate::pointer::{PointerButton, PointerPlace};
 use crate::rules::RuleEdit;
 use crate::targets::{Target, WaitUntil, WindowMatch};
 use crate::{
@@ -83,6 +84,38 @@ pub enum Request {
     },
     /// Where the pointer is, and what window is under it.
     Pointer {},
+    /// Moves the pointer, as a mouse would, and answers `Done` once it is
+    /// there.
+    ///
+    /// The reply waits as [`Request::Pick`]'s does. If its client goes, the
+    /// pointer stops where it is.
+    MovePointer {
+        /// Where to. A place on no output is the nearest one that is.
+        to: PointerPlace,
+        /// How long it takes, slower as it starts and arrives; at once when
+        /// absent.
+        #[serde(default)]
+        over_milliseconds: u64,
+        /// The button held from the start until it is there: a drag.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holding: Option<PointerButton>,
+    },
+    /// Presses a button of the pointer, which stays pressed until
+    /// [`Request::ReleasePointer`], even if its client goes.
+    PressPointer {
+        /// The button.
+        button: PointerButton,
+    },
+    /// Releases a button a client pressed.
+    ReleasePointer {
+        /// The button.
+        button: PointerButton,
+    },
+    /// Turns the wheel where the pointer is.
+    ScrollPointer {
+        /// How many notches: down, or up if negative.
+        notches: i32,
+    },
     /// The workspaces, in order.
     Workspaces {},
     /// The outputs, on and off, in the order vaht found them.

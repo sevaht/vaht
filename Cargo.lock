@@ -3185,7 +3185,9 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_mangen",
+ "nix 0.32.0",
  "rstest",
+ "rustix 1.1.7",
  "serde_json",
  "smithay",
  "tempfile",
@@ -3201,6 +3203,7 @@ dependencies = [
  "vaht-dialog",
  "vaht-import",
  "vaht-ipc",
+ "vaht-leftovers",
  "vaht-settings-model",
  "vaht-test-support",
  "vaht-ui",
@@ -3298,6 +3301,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vaht-leftovers"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.7",
+ "tempfile",
+]
+
+[[package]]
 name = "vaht-settings"
 version = "0.1.0"
 dependencies = [
@@ -3340,11 +3351,11 @@ name = "vaht-test-support"
 version = "0.1.0"
 dependencies = [
  "nix 0.32.0",
- "rustix 1.1.7",
  "smithay-client-toolkit",
  "tempfile",
  "tiny-skia",
  "vaht-ipc",
+ "vaht-leftovers",
  "vaht-ui",
  "x11rb",
 ]

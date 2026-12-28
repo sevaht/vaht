@@ -67,8 +67,8 @@ reis = { version = "0.7", features = ["calloop"] }
 resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
 # Table tests; no default features, as the async runtime is not needed.
 rstest = { version = "0.29", default-features = false }
-# Process descriptors, which nix has not: a test's wait for a program that is
-# not its child to end.
+# Process descriptors, which nix has not: waiting for a program to end together
+# with other events, and for one that is not a child.
 rustix = { version = "1.1", features = ["event", "process"] }
 # The IPC protocol's JSON Schema, from its message types.
 # preserve_order: a schema lists its properties as the code declares them, which
@@ -96,7 +96,7 @@ smithay-client-toolkit = { version = "0.21", default-features = false }
 smithay-drm-extras = { version = "0.1", git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12" }
 # Enumerating and naming variants of the closed sets of settings.
 strum = { version = "0.28", features = ["derive"] }
-# Temporary directories in tests, and atomic writes of files.
+# Temporary directories, and atomic writes of files.
 tempfile = "3"
 # The error types of the libraries (R-E1).
 thiserror = "2"
@@ -130,6 +130,7 @@ vaht-compositor = { path = "crates/vaht-compositor" }
 vaht-dialog = { path = "crates/vaht-dialog" }
 vaht-import = { path = "crates/vaht-import" }
 vaht-ipc = { path = "crates/vaht-ipc" }
+vaht-leftovers = { path = "crates/vaht-leftovers" }
 vaht-settings-model = { path = "crates/vaht-settings-model" }
 vaht-test-support = { path = "crates/vaht-test-support" }
 vaht-ui = { path = "crates/vaht-ui" }

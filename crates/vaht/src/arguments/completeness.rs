@@ -31,7 +31,11 @@ const REQUESTS: &[(&str, Asked)] = &[
         "wait-window",
         Asked::By(&["wait-window", "--match", "app_id=kitty"]),
     ),
-    ("pointer", Asked::By(&["pointer"])),
+    ("pointer", Asked::Within("pointer")),
+    ("move-pointer", Asked::Within("pointer")),
+    ("press-pointer", Asked::Within("pointer")),
+    ("release-pointer", Asked::Within("pointer")),
+    ("scroll-pointer", Asked::Within("pointer")),
     ("workspaces", Asked::By(&["workspaces"])),
     ("outputs", Asked::By(&["outputs"])),
     ("profiles", Asked::By(&["profiles"])),
@@ -122,6 +126,7 @@ fn request_of(words: &[&str]) -> Request {
         Subcommand::Config { command } => command.to_request(),
         other @ (Subcommand::Import { .. }
         | Subcommand::Doctor
+        | Subcommand::Nested(_)
         | Subcommand::Generate { .. }
         | Subcommand::IpcSchema
         | Subcommand::Actions) => panic!("{other:?} asks vaht nothing"),

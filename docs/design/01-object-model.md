@@ -46,8 +46,9 @@ standards.
 | `vaht-ipc` | library | IPC message types (serde) plus a JSON Schema export (schemars), and a small blocking client | serde, serde_json |
 | `vaht-compositor` | library | The compositor | smithay, vaht-ui, vaht-ipc, zbus, toml, toml_edit |
 | `vaht-dialog` | library | What the text dialogs do (run, command, set title): their line, completion, history and how they act through IPC; the window is the `vaht-dialog` name of `vaht-settings`'s `vaht-gui` program, in GTK | vaht-ipc |
+| `vaht-leftovers` | library | Finds and ends the programs that outlive what started them, by a directory named in their environment | rustix |
 | `vaht-import` | library | Converts fluxbox and fluxland setups to vaht TOML | vaht-compositor's `config` types |
-| `vaht` | **the one binary** | Subcommands (R-A3): `vaht` (run the compositor); `vaht config check\|schema` (offline) and `vaht config files\|get\|set\|unset\|save\|revert`; the IPC client commands `vaht run\|complete\|windows\|workspaces\|outputs\|subscribe\|log-filter\|stall-render\|pick\|version`; `vaht import`; `vaht ipc-schema` | all of the above, clap |
+| `vaht` | **the one binary** | Subcommands (R-A3): `vaht` (run the compositor); `vaht config check\|schema` (offline) and `vaht config files\|get\|set\|unset\|save\|revert`; the IPC client commands `vaht run\|complete\|windows\|workspaces\|outputs\|subscribe\|log-filter\|stall-render\|pick\|version`; `vaht nested` (a vaht in a window, apart from the user's); `vaht import`; `vaht ipc-schema` | all of the above, clap |
 
 **One binary, several libraries.** There is one thing to install and one
 version to match, and the compositor's tools are subcommands (as niri does

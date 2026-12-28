@@ -11,6 +11,7 @@ mod menus;
 mod outputs;
 mod rules;
 mod settings;
+mod tutorial;
 
 use std::ffi::OsString;
 use std::io::{BufRead as _, BufReader};

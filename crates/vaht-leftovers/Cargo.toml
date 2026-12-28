@@ -1,0 +1,22 @@
+[package]
+name = "vaht-leftovers"
+description = "Finds and ends the programs that outlive what started them."
+keywords = ["process", "cleanup"]
+categories = ["os::linux-apis"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

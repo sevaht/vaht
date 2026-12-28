@@ -8,6 +8,7 @@
 
 pub(crate) mod drm;
 mod headless;
+mod requested_outputs;
 mod winit;
 
 use std::collections::HashMap;
@@ -30,10 +31,13 @@ use vaht_ipc::InputDeviceDescription;
 pub(crate) use self::drm::plan::{TopWindow, virtual_terminal};
 pub(crate) use self::drm::{DrmBackend, DrmRenderer};
 pub(crate) use self::headless::HeadlessBackend;
+pub use self::requested_outputs::{RequestedOutputs, RequestedOutputsError};
+pub use self::winit::NESTED_SWAP_VARIABLES;
 pub(crate) use self::winit::WinitBackend;
 use crate::Compositor;
 use crate::capture::{self, CaptureError, CaptureShape, CaptureView, CapturedImage};
 use crate::config::{OutputSettings, WantedMode};
+use crate::event_loop_handles::EventLoopHandles;
 use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
@@ -57,6 +61,15 @@ pub enum BackendChoice {
     Headless,
     /// Directly on the hardware, from a virtual terminal.
     Drm,
+}
+
+/// The backend to start, and what it is to have.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BackendRequest<'options> {
+    /// Which backend.
+    pub(crate) choice: BackendChoice,
+    /// The outputs one that makes its own is to have.
+    pub(crate) requested: Option<&'options RequestedOutputs>,
 }
 
 /// A change in the outputs a backend has.
@@ -265,16 +278,18 @@ pub(crate) enum Readiness {
 }
 
 impl Backend {
-    /// Starts the backend `choice` asks for. The DRM one sets its outputs
-    /// up in the modes `outputs` wants, and hands what its threads find to
-    /// `mailbox`.
+    /// Starts the backend the request's `choice` asks for.
+    ///
+    /// The DRM one sets its outputs up in the modes `outputs` wants, and hands
+    /// what its threads find to `mailbox`. The others have the outputs
+    /// `requested`.
     ///
     /// # Errors
     ///
     /// Returns an error if no backend can run here, or the chosen one fails
     /// to start.
     pub(crate) fn start(
-        choice: BackendChoice,
+        BackendRequest { choice, requested }: BackendRequest<'_>,
         handle: &LoopHandle<'static, Compositor>,
         display: &DisplayHandle,
         ledger: &ResourceLedger,
@@ -282,7 +297,10 @@ impl Backend {
     ) -> Result<Self, BackendError> {
         match choice {
             BackendChoice::Headless => Ok(Self::Headless(Box::new(HeadlessBackend::new(
-                handle, display, ledger, mailbox,
+                EventLoopHandles::new(handle, ledger),
+                display,
+                mailbox,
+                requested,
             )?))),
             BackendChoice::Automatic
                 if HOST_DISPLAY_VARIABLES
@@ -290,12 +308,17 @@ impl Backend {
                     .any(|variable| std::env::var_os(variable).is_some()) =>
             {
                 Ok(Self::Winit(Box::new(WinitBackend::new(
-                    handle, display, ledger,
+                    handle, display, ledger, requested,
                 )?)))
             }
-            BackendChoice::Drm | BackendChoice::Automatic => Ok(Self::Drm(Box::new(
-                DrmBackend::new(handle, display, ledger, outputs, mailbox)?,
-            ))),
+            BackendChoice::Drm | BackendChoice::Automatic => {
+                if let Some(requested) = requested {
+                    tracing::warn!(%requested, "outputs are requested, but vaht runs on the hardware's");
+                }
+                Ok(Self::Drm(Box::new(DrmBackend::new(
+                    handle, display, ledger, outputs, mailbox,
+                )?)))
+            }
         }
     }
 
@@ -327,11 +350,12 @@ impl Backend {
 
     /// Returns whether vaht draws the pointer on this backend's outputs.
     ///
-    /// Nested, the host draws it, and headless, no one sees it.
+    /// Headless, no one sees it. Nested, the host's pointer is hidden over the
+    /// window: vaht's shows where a script moves it too.
     pub(crate) const fn draws_pointer(&self) -> bool {
         match self {
-            Self::Winit(_) | Self::Headless(_) => false,
-            Self::Drm(_) => true,
+            Self::Headless(_) => false,
+            Self::Winit(_) | Self::Drm(_) => true,
         }
     }
 
@@ -768,6 +792,14 @@ pub enum RenderError {
         #[source]
         smithay::backend::renderer::damage::Error<smithay::backend::renderer::gles::GlesError>,
     ),
+
+    /// The image a nested output is drawn into could not be used.
+    #[error("could not use a nested output's image")]
+    NestedImage(#[source] smithay::backend::renderer::gles::GlesError),
+
+    /// The nested outputs could not be drawn in the host window.
+    #[error("could not draw the outputs in the host window")]
+    DrawWindow(#[source] smithay::backend::renderer::gles::GlesError),
 
     /// The in-memory image could not be drawn into.
     #[error("could not draw into the in-memory frame image")]

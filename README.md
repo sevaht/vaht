@@ -65,6 +65,11 @@ started, the bus starts an installed daemon when the first notification is
 sent. Coming from Fluxbox: `vaht import fluxbox --from
 ~/.fluxbox` converts your setup.
 
+`vaht nested` opens a vaht in a window, with its own configuration and two
+outputs side by side: for showing how something is done, or trying it.
+[`docs/scripting.md`](docs/scripting.md) says how a script moves windows and the
+pointer in it, and `examples/tutorial` is one.
+
 `vaht config check` validates the configuration in `~/.config/vaht`, and
 `vaht config check --print-defaults` prints the built-in files.
 `vaht doctor` checks that vaht and the machine work together (the session,

@@ -14,11 +14,11 @@ publish.workspace = true
 
 [dependencies]
 nix.workspace = true
-rustix.workspace = true
 smithay-client-toolkit.workspace = true
 tempfile.workspace = true
 tiny-skia.workspace = true
 vaht-ipc.workspace = true
+vaht-leftovers.workspace = true
 x11rb = { workspace = true, features = ["randr", "sync"] }
 
 [dev-dependencies]

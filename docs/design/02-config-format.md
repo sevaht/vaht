@@ -1260,8 +1260,11 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   with one, in the order found. Without an entry saying `primary`, the
   primary output is Fluxbox's head 1: the leftmost, then topmost. If
   every output would be off, the first stays on. Windows on an output
-  turned off move to the primary one. The nested backend's one output
-  is the host window: it cannot be turned off, and its size is its mode.
+  turned off move to the primary one. Nested,
+  the outputs are the ones `--outputs` asks for, side by side in the host's
+  window and scaled to fit it; without it, there is one, `NESTED-1`, as large
+  as the window. They are set up as any others are: moved, turned, scaled,
+  given another mode, or turned off.
   `vrr` is read; only the DRM backend will act on it.
 - **Modes (built).** Every mode an output offers (its EDID's and the
   kernel's, unfiltered) is told to programs that arrange outputs over
@@ -2182,6 +2185,10 @@ ask the running vaht and the dialogs use too.
 | `{"request":"windows"}` | `match`: only the windows matching, as in `run` | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"output":"DP-1","area":{"x":0,"y":0,"width":800,"height":626},"content_area":{"x":1,"y":25,"width":798,"height":600},"placement":"floating","layer":"normal","alpha":255,"pid":4242,"is_x11":false,"is_minimized":false,"is_shaded":false,"parent":null}]}`, topmost first; `workspace` is `null` for a window on every workspace; `area` is with the frame, as `move-to` takes it, and `content_area` without, as `resize-to` does; `placement` is `floating`, `maximized`, `maximized-horizontally`, `maximized-vertically`, `tiled` or `fullscreen`; `alpha` is the opacity it has now, as `set-alpha` takes it; `pid` is its program's process, `null` if unknown; `toplevel_identifier` is what `ext_foreign_toplevel_list_v1` calls it, and `x11_window` its X11 id, left out for others; `tag` (the program's name for the window), `description` (what it says the window is for), `is_unresponsive` and `wants_attention` are there only when set |
 | `{"request":"wait-window","match":{…}}` | `until`: `open` (the default) or `closed` | `{"reply":"windows","windows":[…]}` once a window matches, with those that do, or once none does; at once if that is so already. The reply waits, and a client that has waited long enough closes its connection |
 | `{"request":"pointer"}` | | `{"reply":"pointer","x":640,"y":400,"output":"DP-1","window":7}`: `window` is the one under it, its frame included, `null` over anything else and while the session is locked |
+| `{"request":"move-pointer","to":{"x":"50%","y":10,"within":{"window":{"id":7}}}}` | `to`: `x` and `y`, each in logical pixels or a share (`"50%"`), and what they are `within`: `"layout"` (the default), `{"output":"DP-1"}`, `{"window":…}` (as `on` of `run`; with its frame) or `"pointer"` (where it is now); `over_milliseconds`: at once when absent; `holding`: a button (`left`, `middle`, `right`, `back`, `forward`) held from the start until it is there | `{"reply":"done"}` once it is there. A place on no output is the nearest that is. One move at a time; if the client goes, the pointer stops and the button is let go |
+| `{"request":"press-pointer","button":"left"}` | `button` | `{"reply":"done"}`; it stays pressed until `release-pointer`, or the session locks |
+| `{"request":"release-pointer","button":"left"}` | `button` | `{"reply":"done"}`, or an error if no client pressed it |
+| `{"request":"scroll-pointer","notches":3}` | `notches`: down, or up if negative | `{"reply":"done"}` |
 | `{"request":"workspaces"}` | | `{"reply":"workspaces","workspaces":[{"number":1,"name":"…","is_current":true,"window_count":2,"wants_attention":false,"last_focused_window":7}]}`; windows on every workspace count for none |
 | `{"request":"status"}` | | `{"reply":"status","status":{"key_mode":"default","keyboard_layout":"English (US)","is_caps_lock_on":false,"is_num_lock_on":true,"is_locked":false,"is_lid_closed":false}}` |
 | `{"request":"tray"}` | | `{"reply":"tray","items":[{"number":1,"id":"nm-applet","title":"Network","tooltip":null,"pid":4242,"has_menu":true,"wants_attention":false}]}`, from the left; `number` is what `activate-tray-item` and `tray-item-menu` take |
@@ -2206,7 +2213,7 @@ ask the running vaht and the dialogs use too.
 - **The commands that ask the running vaht** are on the command line, with no
   prefix: `vaht run workspace 2`,
   `vaht run -` (each line of standard input, over one connection),
-  `vaht windows`, `vaht wait-window`, `vaht pointer`, `vaht workspaces`, `vaht outputs` (each
+  `vaht windows`, `vaht wait-window`, `vaht pointer` (and `vaht pointer move`, `drag`, `click`, `press`, `release` and `scroll`), `vaht workspaces`, `vaht outputs` (each
   output with the `match` lines to paste into `outputs.toml`),
   `vaht version`, `vaht subscribe windows workspaces outputs`
   (each list as it changes, until vaht stops; `window-changes`, `config`, `brightness`,

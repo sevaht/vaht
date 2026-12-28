@@ -89,7 +89,7 @@ mod boundary {
     /// They are the render thread's code, the windowed backend (inline, for
     /// development only), and the code that is generic over renderers or only
     /// describes what they draw.
-    const ALLOWED: [&str; 12] = [
+    const ALLOWED: [&str; 13] = [
         "render.rs",
         "render/",
         "backend/drm/gpu.rs",
@@ -98,6 +98,7 @@ mod boundary {
         "backend/drm/capabilities.rs",
         "backend/drm/hdr.rs",
         "backend/winit.rs",
+        "backend/winit/",
         "readback.rs",
         "scene/color_element.rs",
         "scene/blur.rs",

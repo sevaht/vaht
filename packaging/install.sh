@@ -179,6 +179,8 @@ if [[ -n ${session_dir} ]]; then
         "README.md ${doc_dir}/README.md 644"
         "DESIGN.md ${doc_dir}/DESIGN.md 644"
         "docs/scripting.md ${doc_dir}/scripting.md 644"
+        "examples/tutorial/drag-between-outputs ${doc_dir}/examples/tutorial/drag-between-outputs 755"
+        "examples/tutorial/configuration/settings.toml ${doc_dir}/examples/tutorial/configuration/settings.toml 644"
         "LICENSE ${license_dir}/LICENSE 644"
     )
 fi
@@ -201,7 +203,8 @@ if [[ ${action} == uninstall ]]; then
         done
     fi
     compile_schemas
-    for directory in "${doc_dir}" "${license_dir}" "${styles_dir}" "${palettes_dir}" "${palettes_dir%/*}"; do
+    for directory in "${doc_dir}/examples/tutorial/configuration" \
+        "${doc_dir}/examples/tutorial" "${doc_dir}/examples" "${doc_dir}" "${license_dir}" "${styles_dir}" "${palettes_dir}" "${palettes_dir%/*}"; do
         [[ -n ${directory} && -d ${directory} ]] && rmdir --ignore-fail-on-non-empty -- "${directory}"
     done
     exit 0

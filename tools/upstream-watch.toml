@@ -136,7 +136,7 @@ manual = "tools/upstream-watch --drm from a text console (it cycles the output p
 [[issue]]
 id = 8
 title = "smithay winit backend on NVIDIA: EGL errors every frame when nested"
-workaround = "none"
+workaround = "vaht does not ask for the buffer's age, which is what logged them"
 if_fixed = "nothing"
 manual = "tools/upstream-watch --probe does it: runs vaht nested for eight seconds and reads its log"
 
@@ -271,3 +271,15 @@ title = "GTK: a built-in high-contrast or dark theme leaves its preferences to t
 workaround = "Appearance::name_theme in vaht-settings/src/appearance.rs notifies the two preferences before each theme change"
 if_fixed = "drop the notifications and PREFERENCES from Appearance::name_theme"
 manual = "read get_theme_name in gtk/gtksettings.c on GitHub's GNOME/gtk mirror: while it reads prefers-color-scheme and prefers-contrast from settings->theme_provider, and gtk_css_provider_load_named in gtk/gtkcssprovider.c sets them from the variant, it is not fixed"
+
+[[issue]]
+id = 26
+title = "smithay winit backend: swapping buffers waits for the host although vsync is off"
+workaround = "NESTED_SWAP_VARIABLES in backend/winit.rs, which vaht nested sets for the nested vaht"
+if_fixed = "drop NESTED_SWAP_VARIABLES and its two uses"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/egl/display.rs"
+  present = 'let desired_swap_interval = i32::from\(attributes\.vsync\);'

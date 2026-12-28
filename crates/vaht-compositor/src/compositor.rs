@@ -50,7 +50,9 @@ use smithay::xwayland::X11Surface;
 use vaht_ipc::WorkspaceNumber;
 use vaht_ui::Typesetter;
 
-use crate::backend::{Backend, BackendChoice, BackendError};
+use crate::backend::{
+    Backend, BackendChoice, BackendError, BackendRequest, NESTED_SWAP_VARIABLES, RequestedOutputs,
+};
 use crate::brightness::Brightness;
 use crate::buffer_fences::FenceWaits;
 use crate::bus::Bus;
@@ -76,7 +78,7 @@ use crate::icon_reader::IconReader;
 use crate::idle::IdleInhibitors;
 use crate::input::Input;
 use crate::input_emulation::InputEmulation;
-use crate::ipc::{IpcServer, WindowWait};
+use crate::ipc::{IpcServer, PointerScript, WindowWait};
 use crate::key_mode_popup::ModePopup;
 use crate::launcher::{
     BINDINGS_PROGRAM, Launcher, MENUS_PROGRAM, OUTPUTS_PROGRAM, RULES_PROGRAM, SETTINGS_PROGRAM,
@@ -97,6 +99,7 @@ use crate::picker::Pick;
 use crate::presentation::PresentationQueue;
 use crate::protocols::LayerClicks;
 use crate::protocols::{OutputControls, ProtocolStates};
+use crate::readiness;
 use crate::render::RenderTicket;
 use crate::render_failures::RenderFailures;
 use crate::resources::{self, ResourceKind, ResourceLedger};
@@ -390,6 +393,8 @@ pub struct Compositor {
     pub(crate) window_picking: Option<WindowPicking>,
     /// The IPC clients waiting for a window to open or close.
     pub(crate) window_waits: Vec<WindowWait>,
+    /// What scripts have the pointer doing.
+    pub(crate) pointer_script: PointerScript,
     /// The button of the click that picked a window, whose release is not
     /// passed on either.
     pub(crate) picking_button: Option<u32>,
@@ -425,6 +430,7 @@ impl Compositor {
             socket = %compositor.listener.socket_name().to_string_lossy(),
             "accepting clients; start them with WAYLAND_DISPLAY set to the socket"
         );
+        readiness::announce(compositor.listener.socket_name());
         // Reports the descriptors held at start once nothing is being found
         // or painted on a thread; a pass for it is asked for now.
         compositor.schedule_capture_render();
@@ -660,7 +666,10 @@ impl Compositor {
         let (mailbox, mailbox_source) =
             Mailbox::open(handle, &ledger).map_err(RunError::EventLoop)?;
         let mut backend = Backend::start(
-            options.backend,
+            BackendRequest {
+                choice: options.backend,
+                requested: options.outputs.as_ref(),
+            },
             handle,
             &display_handle,
             &ledger,
@@ -684,6 +693,11 @@ impl Compositor {
             handle,
             &ledger,
         );
+        if matches!(backend, Backend::Winit(_)) {
+            for (name, _) in NESTED_SWAP_VARIABLES {
+                launcher.unset_environment(name);
+            }
+        }
         let ipc = Self::open_ipc(handle, &listener, &ledger);
         if let Some(server) = &ipc {
             launcher.set_environment(
@@ -786,6 +800,7 @@ impl Compositor {
             chord_recording: None,
             window_picking: None,
             window_waits: Vec::new(),
+            pointer_script: PointerScript::default(),
             picking_button: None,
             rule_subject: None,
             _signals: signals,
@@ -1115,7 +1130,8 @@ impl Compositor {
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 let area = absolute_area.unwrap_or_else(|| self.outputs.bounds());
-                let location = event.position_transformed(area.size) + area.loc.to_f64();
+                let to = event.position_transformed(area.size) + area.loc.to_f64();
+                let location = self.outputs.nearest_point(to);
                 self.move_pointer_to(location, event.time());
             }
             InputEvent::PointerButton { event } => self.handle_pointer_button::<B>(&event),
@@ -1561,6 +1577,9 @@ impl fmt::Debug for Compositor {
 pub struct RunOptions {
     /// Which backend to run on.
     pub backend: BackendChoice,
+    /// The outputs to have where vaht makes its own, nested or headless; one
+    /// without.
+    pub outputs: Option<RequestedOutputs>,
     /// Where the configuration files are (normally `~/.config/vaht`).
     pub config_directory: PathBuf,
     /// vaht's own program; its dialogs and Global settings window are the programs
