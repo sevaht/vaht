@@ -22,6 +22,7 @@ use crate::outputs::link::{Command, Reading, Update};
 
 mod buttons;
 mod closing;
+mod frames;
 mod interface;
 mod style;
 mod wallpaper;
@@ -82,7 +83,8 @@ fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
             | Command::Complete(_)
             | Command::SaveSettings
             | Command::RevertSettings
-            | Command::StyleOptions(_) => None,
+            | Command::StyleOptions(_)
+            | Command::PaintFrame(_) => None,
         })
         .flatten()
         .collect()

@@ -4,16 +4,17 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use gtk::gio;
+use gtk::{gdk, gio, glib};
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
-    ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, OutputChange,
-    OutputDescription, ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice,
-    WallpaperChoice, WallpaperPreview, WorkspaceDescription,
+    ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, FramePreviewRequest,
+    OutputChange, OutputDescription, ProfileDescription, ProfileEdit, Reply, Request,
+    StyleOptionChoice, WallpaperChoice, WallpaperPreview, WorkspaceDescription,
 };
-use vaht_settings_model::outputs::{REVERT_AFTER_SECONDS, SettingsNow};
+use vaht_settings_model::outputs::{OutlineNow, REVERT_AFTER_SECONDS, SettingsNow};
 
+use super::state::FramePicture;
 use super::thumbnails::Pixels;
 use crate::connection::Connection;
 use crate::editing::link::{Heard, Line, Service, completions};
@@ -41,6 +42,8 @@ pub enum Command {
     EditSettings(Vec<ConfigEdit>),
     /// Find out the options of the style of this name.
     StyleOptions(String),
+    /// Paint this window frame, to draw an output in.
+    PaintFrame(Box<FramePreviewRequest>),
     /// Say what could finish the last word of this command line.
     Complete(String),
     /// Write the settings changed in place into `settings.toml`.
@@ -118,6 +121,8 @@ pub enum Update {
     /// The options of the style of this name, each with its default chosen,
     /// or why the style cannot be read.
     StyleOptions(String, Result<Vec<StyleOptionChoice>, String>),
+    /// The frame asked for, painted; none if it cannot be.
+    Frame(Box<FramePreviewRequest>, Option<FramePicture>),
     /// What could finish a command line.
     Completions {
         /// The line asked about.
@@ -238,6 +243,13 @@ impl Service for OutputsService {
                 return serve_settings(connection, &link::Command::Save).await;
             }
             Command::StyleOptions(style) => return vec![style_options(connection, style).await],
+            Command::PaintFrame(asked) => {
+                let picture = painted_frame(connection, &asked)
+                    .await
+                    .inspect_err(|error| tracing::debug!(error, "a frame cannot be shown"))
+                    .ok();
+                return vec![Update::Frame(asked, picture)];
+            }
             Command::RevertSettings => {
                 return serve_settings(connection, &link::Command::Revert).await;
             }
@@ -339,6 +351,32 @@ async fn style_options(connection: &Connection, style: String) -> Update {
     Update::StyleOptions(style, options)
 }
 
+/// Has vaht paint the frame `asked` for, and reads it.
+///
+/// Or returns why it cannot be had.
+async fn painted_frame(
+    connection: &Connection,
+    asked: &FramePreviewRequest,
+) -> Result<FramePicture, String> {
+    let request = Request::FramePreview(asked.clone());
+    let (path, content) = match connection.request(&request).await {
+        Ok(Reply::FramePreview { path, content }) => (path, content),
+        Ok(Reply::Error { message }) => return Err(message),
+        Ok(other) => return Err(unexpected(&other)),
+        Err(error) => return Err(error.to_string()),
+    };
+    let texture = off_the_main_loop(move || {
+        let png = std::fs::read(&path).map_err(|error| error.to_string())?;
+        gdk::Texture::from_bytes(&glib::Bytes::from_owned(png)).map_err(|error| error.to_string())
+    })
+    .await??;
+    Ok(FramePicture {
+        texture,
+        size: asked.size,
+        content,
+    })
+}
+
 /// Carries out `command`, a change of the settings, and returns what the
 /// window should be told.
 async fn serve_settings(connection: &Connection, command: &link::Command) -> Vec<Update> {
@@ -418,6 +456,15 @@ async fn read(connection: &Connection) -> Result<Update, String> {
             current_interface: *current_interface,
             general_interface: *general_interface,
             is_interface_unsaved: changed.iter().any(ConfigPath::is_of_interface),
+            outline: OutlineNow {
+                is_on: value
+                    .pointer("/outputs_picture/outline_selected")
+                    .and_then(Value::as_bool)
+                    .unwrap_or_default(),
+                is_unsaved: changed
+                    .iter()
+                    .any(|path| path.is_within(&ConfigPath::of_static(&["outputs_picture"]))),
+            },
         },
         styles,
         workspaces,

@@ -1,0 +1,179 @@
+//! The window frames the outputs are pictured in: each in the style its
+//! output uses, as vaht paints it.
+//!
+//! Both looks of each, with the focus and without, are asked for ahead, so
+//! selecting an output changes its look at once. What was painted last stays
+//! until what takes its place arrives, so nothing flickers.
+
+use gtk::gdk;
+use vaht_ipc::{
+    AreaDescription, ConfigEdit, ConfigPath, FramePreviewRequest, LookChoice, Scoped as _,
+};
+
+use super::super::link::{Command, Link};
+use super::Outputs;
+
+/// A frame vaht painted, around an output's wallpaper.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FramePicture {
+    /// It, clear where the wallpaper goes.
+    pub texture: gdk::Texture,
+    /// How large it is, in logical pixels.
+    pub size: [u32; 2],
+    /// Where the wallpaper goes in it, in logical pixels.
+    pub content: AreaDescription,
+}
+
+impl FramePicture {
+    /// Returns whether it leaves the output it is drawn around recognizable:
+    /// it takes a third of the height at most.
+    fn leaves_room(&self) -> bool {
+        let height = i64::from(self.size[1]);
+        i64::from(self.content.height) * 3 >= height * 2
+    }
+}
+
+/// An output to draw a frame around, as large as the picture has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FramePlace {
+    /// The output, by connector.
+    pub(crate) connector: String,
+    /// How large it is drawn, in pixels of the window.
+    pub(crate) size: [u32; 2],
+}
+
+/// The frames wanted, and those vaht has painted.
+#[derive(Debug, Default)]
+pub(super) struct Frames(Vec<Frame>);
+
+/// One frame wanted.
+#[derive(Debug)]
+struct Frame {
+    /// What vaht was asked for.
+    asked: FramePreviewRequest,
+    /// It, or what is shown in its place until it is painted; none if there is
+    /// nothing to show, or it cannot be painted.
+    picture: Option<FramePicture>,
+}
+
+impl Frames {
+    /// Wants `wanted` and nothing else, and returns those to ask vaht for.
+    fn want(&mut self, wanted: Vec<FramePreviewRequest>) -> Vec<FramePreviewRequest> {
+        let mut before = std::mem::take(&mut self.0);
+        let mut to_ask = Vec::new();
+        for asked in wanted {
+            if let Some(index) = before.iter().position(|frame| frame.asked == asked) {
+                self.0.push(before.swap_remove(index));
+                continue;
+            }
+            let stand_in = before.iter().find(|frame| {
+                frame.asked.output == asked.output && frame.asked.is_focused == asked.is_focused
+            });
+            to_ask.push(asked.clone());
+            self.0.push(Frame {
+                picture: stand_in.and_then(|frame| frame.picture.clone()),
+                asked,
+            });
+        }
+        to_ask
+    }
+
+    /// Takes `picture` as what vaht painted for `asked`; none if it cannot
+    /// paint that. One no longer wanted is dropped.
+    pub(super) fn painted(&mut self, asked: &FramePreviewRequest, picture: Option<FramePicture>) {
+        if let Some(frame) = self.0.iter_mut().find(|frame| frame.asked == *asked) {
+            frame.picture = picture;
+        }
+    }
+
+    /// Returns the frame around `output`, looking focused or not.
+    fn around(&self, output: &str, is_focused: bool) -> Option<&FramePicture> {
+        self.0
+            .iter()
+            .find(|frame| {
+                frame.asked.output.as_deref() == Some(output)
+                    && frame.asked.is_focused == is_focused
+            })
+            .and_then(|frame| frame.picture.as_ref())
+    }
+}
+
+impl<L: Link> Outputs<L> {
+    /// Asks vaht for the frames around the outputs at `places`, with `scale`
+    /// pixels to one of the window's, that it has not been asked for.
+    ///
+    /// The window calls it after each change, as it does
+    /// [`Outputs::ask_for_shown_options`].
+    pub(crate) fn ask_for_frames(&mut self, places: &[FramePlace], scale: f64) {
+        let workspace = self.pictured_workspace();
+        let look = self.model.shown_look();
+        let wanted = places
+            .iter()
+            .flat_map(|place| {
+                let LookChoice {
+                    style,
+                    style_options,
+                    ..
+                } = look.shown_on(&place.connector, workspace).choice;
+                let style = style.unwrap_or_else(|| LookChoice::DEFAULT_STYLE.to_owned());
+                [true, false].map(|is_focused| FramePreviewRequest {
+                    style: Some(style.clone()),
+                    style_options: style_options.clone(),
+                    output: Some(place.connector.clone()),
+                    title: place.connector.clone(),
+                    size: place.size,
+                    scale,
+                    is_focused,
+                })
+            })
+            .collect();
+        for asked in self.frames.want(wanted) {
+            self.link.send(Command::PaintFrame(Box::new(asked)));
+        }
+    }
+
+    /// Asks vaht again for every frame shown: the configuration changed, maybe
+    /// a style's file or the titlebar's buttons.
+    pub(super) fn paint_frames_again(&self) {
+        for frame in &self.frames.0 {
+            self.link
+                .send(Command::PaintFrame(Box::new(frame.asked.clone())));
+        }
+    }
+
+    /// Returns the frame to draw around the output on `connector`: with the
+    /// focus if it is the one selected.
+    ///
+    /// None while vaht has painted none, if it cannot, and if the style's would
+    /// hide the output.
+    pub(crate) fn frame_around(&self, connector: &str) -> Option<&FramePicture> {
+        self.frames
+            .around(connector, self.output() == Some(connector))
+            .filter(|frame| frame.leaves_room())
+    }
+    /// Has the picture outline the selected output's frame, or not.
+    pub(crate) fn set_outlined(&mut self, outlines: bool) {
+        if outlines == self.model.outlines_selected() {
+            return;
+        }
+        let path = ConfigPath::of_static(&["outputs_picture", "outline_selected"]);
+        let edit = if outlines {
+            ConfigEdit::Set {
+                path,
+                value: true.into(),
+            }
+        } else {
+            // Its default.
+            ConfigEdit::Unset { path }
+        };
+        self.send(Command::EditSettings(vec![edit]));
+    }
+
+    /// Returns whether the output on `connector` has a line around it: the
+    /// selected one if the settings ask for that, or if it has no frame to
+    /// look focused.
+    pub(super) fn is_outlined(&self, connector: &str) -> bool {
+        self.output() == Some(connector)
+            && (self.model.outlines_selected() || self.frame_around(connector).is_none())
+    }
+}

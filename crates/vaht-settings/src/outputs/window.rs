@@ -57,14 +57,17 @@ const HEIGHT_PIXELS: i32 = 860;
 const FIRST_READING_WAIT: Duration = Duration::from_millis(100);
 
 /// What the picture of the outputs is styled by, above a style's colors: the
-/// tiles over the outputs ring the one selected in the accent, and dash one
-/// not connected. The picture's own color is the accent, for its "own" tags.
+/// tiles over the outputs outline the one selected in the accent, outside its
+/// edge so its frame shows whole, and dash one not connected. The picture's own
+/// color is the accent, for its "own" tags.
 const PICTURE_STYLE: &str = "
 outputpicture { background-color: alpha(black, 0.25); border-radius: 4px;
   color: @theme_selected_bg_color; }
 outputpicture > .output { border: 1px solid alpha(gray, 0.6); border-radius: 4px; }
 outputpicture > .output:hover { background-color: alpha(white, 0.06); }
-outputpicture > .output.selected { border: 3px solid @theme_selected_bg_color; }
+outputpicture > .output.framed { border-color: transparent; border-radius: 0; }
+outputpicture > .output.outlined { border-color: transparent;
+  box-shadow: 0 0 0 2px @theme_selected_bg_color; }
 outputpicture > .output.missing { border-style: dashed; }
 outputpicture > .output:focus-visible { outline: 2px solid alpha(white, 0.9); outline-offset: 3px; }
 ";
@@ -245,6 +248,9 @@ impl OutputsWindow {
 
     /// Has the parts do what they say, and the window's keys.
     fn connect(self: &Rc<Self>) {
+        // The frames around the outputs are painted for the size they have.
+        let weak = Rc::downgrade(self);
+        self.picture.connect_resized(move || changed(&weak, |_| {}));
         let weak = Rc::downgrade(self);
         self.notebook.connect_switch_page(move |_, _, page| {
             let tab = usize::try_from(page)
@@ -326,6 +332,8 @@ impl OutputsWindow {
             let mut state = self.state.borrow_mut();
             edit(&mut state);
             state.ask_for_shown_options();
+            let places = self.picture.frame_places(state.model().arrangement());
+            state.ask_for_frames(&places, self.picture.pixel_scale());
         }
         self.show();
     }
@@ -413,11 +421,11 @@ impl OutputsWindow {
             .into_iter()
             .map(|face| Drawn {
                 texture: thumbnails.get(&face.choice, face.pixels, state.directory()),
+                frame: state.frame_around(&face.connector).cloned(),
                 face,
             })
             .collect();
-        self.picture
-            .show(state.model().arrangement(), state.output(), faces);
+        self.picture.show(state.model().arrangement(), faces);
     }
 }
 

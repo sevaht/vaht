@@ -111,6 +111,8 @@ pub(crate) struct Settings {
     pub(crate) xwayland: XwaylandSettings,
     /// Screenshots, as the `screenshot` action takes them.
     pub(crate) screenshots: ScreenshotSettings,
+    /// The picture of the outputs in the Output settings window.
+    pub(crate) outputs_picture: OutputsPictureSettings,
     /// How long vaht's notifications stay.
     pub(crate) notifications: NotificationSettings,
     /// The terminal, web browser and screen locker the person's keys start.
@@ -652,6 +654,19 @@ pub(crate) struct ScreenshotSettings {
     /// `user-dirs.dirs`), else in `~/Pictures`.
     #[schemars(title = "Folder")]
     pub(crate) directory: Option<String>,
+}
+
+/// The picture of the outputs in the Output settings window.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize, JsonSchema,
+)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct OutputsPictureSettings {
+    /// Whether the selected output has a line around it, outside its frame.
+    /// Without it, the selected one is told by its frame, which looks focused.
+    ///
+    /// One drawn without a frame has the line either way.
+    pub(crate) outline_selected: bool,
 }
 
 /// X11 programs, through Xwayland.

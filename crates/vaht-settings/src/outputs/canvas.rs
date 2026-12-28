@@ -4,6 +4,7 @@
 //! one is dragged the picture neither rescales nor recenters, so the others
 //! stay where the pointer left them.
 
+use vaht_ipc::AreaDescription;
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 /// The room left around the outputs, in pixels.
@@ -44,6 +45,29 @@ impl Area {
     /// Returns its middle.
     fn center(self) -> [f64; 2] {
         [self.x + self.width / 2.0, self.y + self.height / 2.0]
+    }
+
+    /// Returns it with its edges on whole pixels, as a widget over it has them.
+    pub(super) fn rounded(self) -> Self {
+        Self {
+            x: self.x.round(),
+            y: self.y.round(),
+            width: self.width.round().max(1.0),
+            height: self.height.round().max(1.0),
+        }
+    }
+
+    /// Returns the part of it `part` is of a rectangle `size` large that is
+    /// drawn over all of it.
+    pub(super) fn within(self, part: AreaDescription, size: [u32; 2]) -> Self {
+        let across = self.width / f64::from(size[0]);
+        let down = self.height / f64::from(size[1]);
+        Self {
+            x: self.x + f64::from(part.x) * across,
+            y: self.y + f64::from(part.y) * down,
+            width: f64::from(part.width) * across,
+            height: f64::from(part.height) * down,
+        }
     }
 
     /// Returns whether it holds the point `[x, y]`.
@@ -252,6 +276,27 @@ mod tests {
         assert_eq!(first.width, 1920.0, "full size: the width fits exactly");
         assert_eq!(first.x, MARGIN);
         assert_eq!(first.y, MARGIN + 100.0, "centered down");
+    }
+
+    #[test]
+    fn what_a_frame_holds_is_placed_in_the_output_it_is_stretched_over() {
+        let output = Area {
+            x: 10.0,
+            y: 20.0,
+            width: 400.0,
+            height: 200.0,
+        };
+        let content = AreaDescription {
+            x: 1,
+            y: 25,
+            width: 198,
+            height: 74,
+        };
+        let inside = output.within(content, [200, 100]);
+        assert_eq!(
+            [inside.x, inside.y, inside.width, inside.height],
+            [12.0, 70.0, 396.0, 148.0]
+        );
     }
 
     #[test]

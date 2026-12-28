@@ -345,6 +345,13 @@ files = 5
 # directory.
 # directory = "~/Pictures/Screenshots"
 
+[outputs_picture]
+# Whether the picture in the Output settings window has a line around the
+# selected output, outside its frame. Without it, the selected one is told by
+# its frame, which looks focused, as a window does; one drawn without a frame
+# has the line either way.
+outline_selected = false
+
 [notifications]
 # How many seconds (1 to 60) the notification of a new brightness stays. Others
 # stay as long as the notification daemon's own rules say.

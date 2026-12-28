@@ -2,7 +2,7 @@
 //!
 //! The profile being edited, chosen from a list, the button that applies it
 //! (Apply profile), and the menu that makes, renames, deletes and moves
-//! profiles; and the row a profile's name is typed into.
+//! profiles; the box that has the picture outline the selected output; and the row a profile's name is typed into.
 
 use std::cell::Cell;
 use std::rc::Weak;
@@ -12,6 +12,7 @@ use gtk::prelude::*;
 use vaht_settings_model::outputs::{CycleStep, NewSettings};
 
 use super::{OutputsWindow, changed};
+use crate::appearance::SPACING_PIXELS;
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Naming, Outputs};
 use crate::widgets::{self, Choice, ChoiceList, column, labeled_by, row};
@@ -30,6 +31,8 @@ pub(super) struct TopBar {
     apply: gtk::Button,
     /// What the Profiles… menu does, each to offer or not.
     actions: ProfileActions,
+    /// Whether the picture under it outlines the selected output.
+    outlines: gtk::CheckButton,
     /// Says the profile shown is not in use.
     not_in_use: gtk::Label,
     /// Where the name of a profile, new or renamed, is typed.
@@ -79,6 +82,21 @@ impl TopBar {
         line.append(profiles.widget());
         line.append(&apply);
         line.append(&menu);
+        let outlines = gtk::CheckButton::builder()
+            .label("Outline the selected output")
+            .tooltip_text(
+                "Draws a line around the selected output, outside its frame. Without it, the \
+                 selected one is the one whose frame looks focused.",
+            )
+            .hexpand(true)
+            .halign(gtk::Align::End)
+            .margin_end(SPACING_PIXELS * 2)
+            .build();
+        let weak = Weak::clone(window);
+        outlines.connect_toggled(move |outlines| {
+            changed(&weak, |state| state.set_outlined(outlines.is_active()));
+        });
+        line.append(&outlines);
         let not_in_use = widgets::dim(
             "Not in use: the picture shows the outputs as this profile sets them up. Changes \
              are saved to the profile; your outputs stay as they are.",
@@ -92,6 +110,7 @@ impl TopBar {
             profiles,
             apply,
             actions,
+            outlines,
             not_in_use,
             naming,
         }
@@ -123,6 +142,7 @@ impl TopBar {
             "It is in use already, or an output it needs is not connected"
         }));
         self.actions.show(state);
+        self.outlines.set_active(state.model().outlines_selected());
         self.not_in_use.set_visible(!state.model().edits_live());
         self.naming.show(state);
     }

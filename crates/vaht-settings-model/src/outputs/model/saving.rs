@@ -34,6 +34,18 @@ pub struct SettingsNow {
     /// Whether the settings' own interface settings are changed and not
     /// saved.
     pub is_interface_unsaved: bool,
+    /// Whether the picture outlines the selected output.
+    pub outline: OutlineNow,
+}
+
+/// Whether the picture has a line around the selected output's frame, as vaht
+/// says the settings have it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OutlineNow {
+    /// Whether it does.
+    pub is_on: bool,
+    /// Whether that is changed and not saved.
+    pub is_unsaved: bool,
 }
 
 /// A part of the settings a profile can carry beside its layout.
@@ -66,6 +78,9 @@ pub enum Unsaved {
     /// The interface settings: the settings' own, or the selected
     /// profile's.
     Interface,
+    /// Whether the picture outlines the selected output: always the settings'
+    /// own.
+    Outline,
 }
 
 /// Where a change of a part goes.
@@ -99,7 +114,8 @@ pub struct Saving {
     /// edit is to be made.
     pub profile: bool,
     /// Whether the default look, wallpapers or interface settings (the
-    /// settings' own) are changed, to be written into `settings.toml`.
+    /// settings' own), or whether the picture outlines the selected output, are
+    /// changed, to be written into `settings.toml`.
     pub settings: bool,
     /// Whether anything is changed and not saved: whether saving is offered.
     pub has_changes: bool,
@@ -122,6 +138,13 @@ impl OutputsWindow {
     /// Follows vaht saying what the look and wallpapers are now.
     pub fn read_settings(&mut self, now: SettingsNow) {
         self.settings_now = now;
+    }
+
+    /// Returns whether the picture has a line around the selected output's
+    /// frame.
+    #[must_use]
+    pub const fn outlines_selected(&self) -> bool {
+        self.settings_now.outline.is_on
     }
 
     /// Returns whether the selected profile carries `part`.
@@ -315,6 +338,9 @@ impl OutputsWindow {
         {
             unsaved.push(Unsaved::Interface);
         }
+        if now.outline.is_unsaved {
+            unsaved.push(Unsaved::Outline);
+        }
         unsaved
     }
 
@@ -357,11 +383,14 @@ impl OutputsWindow {
         })
     }
 
-    /// Returns whether the settings' own look, wallpapers or interface
-    /// settings are changed and not saved.
+    /// Returns whether the settings' own look, wallpapers, interface
+    /// settings or outline are changed and not saved.
     const fn has_settings_changes(&self) -> bool {
         let now = &self.settings_now;
-        now.is_look_unsaved || now.is_wallpaper_unsaved || now.is_interface_unsaved
+        now.is_look_unsaved
+            || now.is_wallpaper_unsaved
+            || now.is_interface_unsaved
+            || now.outline.is_unsaved
     }
 
     /// Drops what has been changed and not saved, and returns what vaht is

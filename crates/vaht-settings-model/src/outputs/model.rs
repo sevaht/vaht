@@ -19,7 +19,7 @@ mod auto_apply;
 mod saving;
 
 pub use auto_apply::{AutoApply, Outranking};
-pub use saving::{Carry, ChangeTarget, Part, Reverting, Saving, SettingsNow, Unsaved};
+pub use saving::{Carry, ChangeTarget, OutlineNow, Part, Reverting, Saving, SettingsNow, Unsaved};
 
 /// How long an arrangement tried waits to be kept before vaht goes back.
 pub const REVERT_AFTER_SECONDS: u32 = 15;

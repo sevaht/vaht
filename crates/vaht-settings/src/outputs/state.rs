@@ -20,10 +20,12 @@ use vaht_settings_model::outputs::{
     ArrangedOutput, Arrangement, CycleStep, NewSettings, OutputsWindow, Saving, Unsaved,
 };
 
+use self::frames::Frames;
 use super::link::{Command, Link, Preview, Update};
 
 mod buttons;
 mod columns;
+mod frames;
 mod interface;
 mod profile;
 mod style;
@@ -31,6 +33,8 @@ mod wallpaper;
 
 pub(crate) use buttons::{ButtonAsked, ButtonEditing, ButtonRow, MenuOpener};
 pub(crate) use columns::Target;
+pub(crate) use frames::FramePicture;
+pub(crate) use frames::FramePlace;
 pub(crate) use interface::InterfaceRow;
 pub(crate) use profile::PatternFinds;
 pub(crate) use style::StyleOptions;
@@ -149,6 +153,8 @@ pub(crate) struct Face {
     pub(crate) stand_in: Color,
     /// Whether it is not connected: one a profile uses, drawn dashed.
     pub(crate) is_missing: bool,
+    /// Whether it has a line around it, as the selected one.
+    pub(crate) is_outlined: bool,
     /// Whether it shows a choice of its own of what the tab chooses, not the
     /// Default's: marked in a corner.
     pub(crate) has_own: bool,
@@ -192,6 +198,8 @@ pub(crate) struct Outputs<L: Link> {
     scoped_workspace: Option<WorkspaceNumber>,
     /// What the picture is to be told of the wallpapers painted.
     thumbnails: ThumbnailNews,
+    /// The window frames the outputs are drawn in.
+    frames: Frames,
     /// The name being typed, if one is.
     naming: Option<Naming>,
     /// Where closing the window with changes not saved is.
@@ -231,6 +239,7 @@ impl<L: Link> Outputs<L> {
             directory: PathBuf::new(),
             scoped_workspace: None,
             thumbnails: ThumbnailNews::default(),
+            frames: Frames::default(),
             naming: None,
             closing: Closing::Not,
             form: None,
@@ -330,6 +339,7 @@ impl<L: Link> Outputs<L> {
                 self.read_buttons(reading.buttons, reading.menus);
                 self.model.read_settings(reading.settings);
                 self.read_style_options_again();
+                self.paint_frames_again();
                 self.model.read_outputs(&reading.outputs);
                 self.model.read_profiles(reading.profiles);
                 match reading.sinks {
@@ -340,6 +350,7 @@ impl<L: Link> Outputs<L> {
             }
             Update::Tried => self.model.tried(Instant::now()),
             Update::StyleOptions(style, options) => self.style_options.read(style, options),
+            Update::Frame(asked, picture) => self.frames.painted(&asked, picture),
             Update::Completions { line, names } => {
                 if let Some(button) = &mut self.button {
                     button.completion.answered(line, names);
@@ -474,6 +485,7 @@ impl<L: Link> Outputs<L> {
                     pixels: [pixels(width), pixels(height)],
                     choice,
                     is_missing: self.model.is_missing(connector),
+                    is_outlined: self.is_outlined(connector),
                     has_own: has_own(connector),
                 }
             })
@@ -701,8 +713,7 @@ impl<L: Link> Outputs<L> {
             Some("Saves the profile as shown; the outputs stay as they are")
         };
         let defaults = saving.settings.then_some(
-            "Writes the default style, wallpapers and interface settings, which show already, \
-             into settings.toml",
+            "Writes what is changed of the defaults, which shows already, into settings.toml",
         );
         let said: Vec<&str> = profile.into_iter().chain(defaults).collect();
         if said.is_empty() {
@@ -724,6 +735,7 @@ impl<L: Link> Outputs<L> {
                 Unsaved::Style => "style",
                 Unsaved::Wallpaper => "wallpaper",
                 Unsaved::Interface => "interface",
+                Unsaved::Outline => "outline",
             })
             .collect::<Vec<_>>()
             .join(", ")

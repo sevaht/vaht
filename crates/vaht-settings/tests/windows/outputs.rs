@@ -11,7 +11,7 @@ const OPENED: &str = "the Layout tab is shown";
 
 /// How many presses of Tab go from the list of profiles to the first option of
 /// a style, on the Style tab.
-const TABS_TO_FIRST_OPTION: usize = 8;
+const TABS_TO_FIRST_OPTION: usize = 9;
 
 /// Returns the names of the profiles `desktop`'s vaht has.
 fn profile_names(desktop: &Desktop) -> Vec<String> {
@@ -92,8 +92,8 @@ fn a_styles_font_opens_the_window_of_fonts_and_canceling_it_chooses_nothing() {
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
     window.wait_for_said("the Style tab is shown");
     window.wait_for_said("the options of a style can be set");
-    // From the list of profiles to the font: the Profiles menu, the tabs, the
-    // colors, the workspace, the style and the theme are between.
+    // From the list of profiles to the font: the Profiles menu, the outline, the
+    // tabs, the colors, the workspace, the style and the theme are between.
     for _ in 0..TABS_TO_FIRST_OPTION {
         keyboard.type_chord(&[keys::TAB]);
     }
@@ -104,6 +104,33 @@ fn a_styles_font_opens_the_window_of_fonts_and_canceling_it_chooses_nothing() {
     // With nothing chosen there is nothing to ask before it closes.
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
     assert!(window.wait_for_exit().success());
+}
+
+#[test]
+fn the_box_over_the_picture_has_the_selected_output_outlined() {
+    let desktop = Desktop::start();
+    let mut changes = Changes::follow(&desktop);
+    let window = desktop.open("vaht-outputs", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(OPENED);
+    let mut keyboard = desktop.keyboard();
+    // Past the Profiles menu.
+    keyboard.type_chord(&[keys::TAB]);
+    keyboard.type_chord(&[keys::TAB]);
+    keyboard.type_chord(&[keys::SPACE]);
+    changes.wait_until("the selected output is to be outlined", || {
+        let reply = desktop
+            .ipc()
+            .request(&Request::ConfigRead {
+                file: ConfigFile::Settings,
+                path: Some(
+                    ConfigPath::parse("outputs_picture.outline_selected")
+                        .expect("the test's key is well-formed"),
+                ),
+            })
+            .expect("vaht reads its settings");
+        matches!(reply, Reply::ConfigRead { value, .. } if value == json!(true))
+    });
 }
 
 #[test]

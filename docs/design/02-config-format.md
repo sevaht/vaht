@@ -474,6 +474,8 @@ rest by name, so a setting never silently does nothing:
   `[notifications] activation_grace_milliseconds` (500; the same after a click
   on a notification, for one window, as not every daemon passes a token; a
   token the daemon makes from the click is honored without it),
+  `[outputs_picture] outline_selected` (whether the Output settings window's
+  picture has a line around the selected output),
   `[taskbar.tooltips]` `enabled` and `delay_milliseconds` (from
   `tooltipDelay`;
   resting the pointer on an entry whose title does not fit shows the whole
@@ -1310,7 +1312,16 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   or later in the cycle. Under it, the outputs are drawn to scale, each with
   its wallpaper painted small (as vaht paints it, so a fit or a gradient looks
   as it will), to be clicked to select and dragged into place (each against
-  another, none over another). Five tabs follow:
+  another, none over another). Each that is on is drawn as a window in the
+  style it uses there, as vaht paints it: titlebar with its connector as the
+  title and its buttons (for show), borders, corners, and handle if it has one,
+  the wallpaper where the content goes. The selected one looks focused, the
+  others not; the box "Outline the selected output" over the
+  picture (`[outputs_picture] outline_selected`, off by default) also draws
+  a line around it, outside the frame, as one without a frame always has. The
+  name on its dark plate, that line and the marks take nothing from the style, and one whose frame would take more
+  than a third of its height, or cannot be painted, is a plain rectangle. Five
+  tabs follow:
   - **Layout:** the output selected: on or off, mode, scale, rotation,
     position and the primary place; with the picture, how the profile sets
     the outputs up.

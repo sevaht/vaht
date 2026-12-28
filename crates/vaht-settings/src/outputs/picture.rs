@@ -1,9 +1,11 @@
 //! The picture of the outputs, as GTK draws it.
 //!
 //! Each output's wallpaper is painted to scale where [`canvas`](super::canvas)
-//! places it, with its name on a plate; over each is a tile of its own, which
-//! takes the focus and a screen reader's attention, and is ringed when the
-//! output is selected. A press selects an output, and a drag moves one that
+//! places it, in a window's frame of the style the output uses, with its name
+//! on a plate. The plate and the marks take nothing from the style, so an output
+//! is known whatever that looks like. Over each is a tile of its own, which
+//! takes the focus and a screen reader's attention, and is outlined if its face
+//! says so. A press selects an output, and a drag moves one that
 //! is on.
 
 use std::cell::{Cell, RefCell};
@@ -14,17 +16,13 @@ use gtk::{cairo, gdk, glib, graphene, gsk, pango};
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
 use super::canvas::{Area, DRAG_THRESHOLD, Drag, View};
-use super::state::Face;
+use super::state::{Face, FramePicture, FramePlace};
 
 /// How tall the picture is, in pixels.
-const HEIGHT_PIXELS: i32 = 200;
+const HEIGHT_PIXELS: i32 = 260;
 
 /// How round the corners of an output are, in pixels.
 const CORNER_RADIUS: f32 = 4.0;
-
-/// How much an output is darkened while another is selected, as the alpha of
-/// black over it.
-const PASSED_OVER_SHADE: f32 = 0.59;
 
 /// How dark the plate under an output's name is, as the alpha of black.
 const PLATE_SHADE: f32 = 0.63;
@@ -71,14 +69,20 @@ pub(super) enum Gesture {
 /// What is told of what the person does to the picture.
 type Told = Box<dyn Fn(Gesture)>;
 
-/// An output's face, with its wallpaper painted small if that is ready.
+/// An output's face, with its wallpaper painted small and the frame around it,
+/// each if it is ready.
 #[derive(Debug, Clone)]
 pub(super) struct Drawn {
     /// How it is painted.
     pub(super) face: Face,
     /// Its wallpaper painted small.
     pub(super) texture: Option<gdk::Texture>,
+    /// The window's frame drawn around it.
+    pub(super) frame: Option<FramePicture>,
 }
+
+/// What is told that the picture has another size.
+type Resized = Box<dyn Fn()>;
 
 /// The tile over one output.
 #[derive(Debug)]
@@ -106,7 +110,7 @@ mod imp {
     use gtk::subclass::prelude::*;
 
     use super::{
-        Arrangement, Cell, Drag, Drawn, HEIGHT_PIXELS, Pressed, RefCell, Tile, Told, View,
+        Arrangement, Cell, Drag, Drawn, HEIGHT_PIXELS, Pressed, RefCell, Resized, Tile, Told, View,
     };
 
     /// What the picture holds.
@@ -116,8 +120,6 @@ mod imp {
         pub(super) arrangement: RefCell<Arrangement>,
         /// How each is painted.
         pub(super) faces: RefCell<Vec<Drawn>>,
-        /// The one selected, by connector.
-        pub(super) selected: RefCell<Option<String>>,
         /// The tiles over them.
         pub(super) tiles: RefCell<Vec<Tile>>,
         /// The output pressed, until the press ends.
@@ -128,13 +130,16 @@ mod imp {
         pub(super) view: Cell<Option<View>>,
         /// What is told of what the person does.
         pub(super) gestured: RefCell<Option<Told>>,
+        /// What is told that it has another size.
+        pub(super) resized: RefCell<Option<Resized>>,
+        /// The size last told of.
+        pub(super) size: Cell<[i32; 2]>,
     }
 
     impl std::fmt::Debug for OutputPicture {
         fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             formatter
                 .debug_struct("OutputPicture")
-                .field("selected", &self.selected.borrow())
                 .finish_non_exhaustive()
         }
     }
@@ -171,6 +176,9 @@ mod imp {
         fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
             self.obj()
                 .allocate_tiles([f64::from(width), f64::from(height)]);
+            if self.size.replace([width, height]) != [width, height] {
+                self.obj().tell_resized();
+            }
         }
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -201,14 +209,8 @@ impl OutputPicture {
         picture
     }
 
-    /// Shows `arrangement`, the output on `selected` selected, each output
-    /// with its face in `faces`.
-    pub(super) fn show(
-        &self,
-        arrangement: &Arrangement,
-        selected: Option<&str>,
-        faces: Vec<Drawn>,
-    ) {
+    /// Shows `arrangement`, each output with its face in `faces`.
+    pub(super) fn show(&self, arrangement: &Arrangement, faces: Vec<Drawn>) {
         let imp = self.imp();
         let connectors: Vec<&str> = arrangement
             .outputs()
@@ -230,8 +232,9 @@ impl OutputPicture {
                 .iter()
                 .find(|drawn| drawn.face.connector == tile.connector);
             let marks = [
-                ("selected", selected == Some(tile.connector.as_str())),
+                ("outlined", face.is_some_and(|drawn| drawn.face.is_outlined)),
                 ("missing", face.is_some_and(|drawn| drawn.face.is_missing)),
+                ("framed", face.is_some_and(|drawn| drawn.frame.is_some())),
                 ("off", output.is_some_and(|output| !output.setup.is_enabled)),
             ];
             for (mark, is_marked) in marks {
@@ -243,7 +246,6 @@ impl OutputPicture {
             }
         }
         imp.arrangement.replace(arrangement.clone());
-        imp.selected.replace(selected.map(str::to_owned));
         imp.faces.replace(faces);
         self.queue_allocate();
         self.queue_draw();
@@ -307,26 +309,88 @@ impl OutputPicture {
         }
     }
 
-    /// Returns the view the picture is drawn with at `size`: anchored while
+    /// Has `resized` called when the picture has another size, or is shown
+    /// with another number of pixels to one of the window's.
+    pub(super) fn connect_resized(&self, resized: impl Fn() + 'static) {
+        self.imp().resized.replace(Some(Box::new(resized)));
+        self.connect_realize(|picture| {
+            if let Some(surface) = picture.native().and_then(|native| native.surface()) {
+                let weak = picture.downgrade();
+                surface.connect_scale_notify(move |_| {
+                    if let Some(picture) = weak.upgrade() {
+                        picture.tell_resized();
+                    }
+                });
+            }
+        });
+    }
+
+    /// Tells that the picture has another size, once it is laid out: what is
+    /// told may lay it out again.
+    fn tell_resized(&self) {
+        let weak = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(picture) = weak.upgrade()
+                && let Some(resized) = &*picture.imp().resized.borrow()
+            {
+                resized();
+            }
+        });
+    }
+
+    /// Returns how many pixels of the screen make one of the window's.
+    pub(super) fn pixel_scale(&self) -> f64 {
+        self.native()
+            .and_then(|native| native.surface())
+            .map_or(1.0, |surface| surface.scale())
+    }
+
+    /// Returns where a frame goes around each output of `arrangement` that is
+    /// on, as the picture would draw them; none before it has a size.
+    pub(super) fn frame_places(&self, arrangement: &Arrangement) -> Vec<FramePlace> {
+        let size = self.imp().size.get();
+        if size.contains(&0) {
+            return Vec::new();
+        }
+        let view = self.view(arrangement, size.map(f64::from));
+        arrangement
+            .outputs()
+            .iter()
+            .filter(|output| output.setup.is_enabled)
+            .map(|output| {
+                let area = view.on_screen(View::layout_area(output, arrangement));
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "the picture is a few hundred pixels across"
+                )]
+                let size = [area.width, area.height].map(|side| side.round().max(1.0) as u32);
+                FramePlace {
+                    connector: output.connector().to_owned(),
+                    size,
+                }
+            })
+            .collect()
+    }
+
+    /// Returns the view `arrangement` is drawn with at `size`: anchored while
     /// an output is dragged, else fitted.
-    fn view(&self, size: [f64; 2]) -> View {
-        let imp = self.imp();
-        let arrangement = imp.arrangement.borrow();
-        let mut drag = imp.drag.borrow_mut();
-        if drag.as_ref().is_some_and(|drag| !drag.is_of(&arrangement)) {
+    fn view(&self, arrangement: &Arrangement, size: [f64; 2]) -> View {
+        let mut drag = self.imp().drag.borrow_mut();
+        if drag.as_ref().is_some_and(|drag| !drag.is_of(arrangement)) {
             *drag = None;
         }
         drag.as_ref()
-            .and_then(|drag| drag.view(&arrangement))
-            .unwrap_or_else(|| View::fitting(&arrangement, size))
+            .and_then(|drag| drag.view(arrangement))
+            .unwrap_or_else(|| View::fitting(arrangement, size))
     }
 
     /// Lays the tiles over their outputs, the picture being `size`.
     fn allocate_tiles(&self, size: [f64; 2]) {
-        let view = self.view(size);
         let imp = self.imp();
-        imp.view.set(Some(view));
         let arrangement = imp.arrangement.borrow();
+        let view = self.view(&arrangement, size);
+        imp.view.set(Some(view));
         for tile in imp.tiles.borrow().iter() {
             let Some(output) = arrangement.output(&tile.connector) else {
                 continue;
@@ -432,22 +496,27 @@ impl OutputPicture {
         };
         let arrangement = imp.arrangement.borrow();
         let faces = imp.faces.borrow();
-        let selected = imp.selected.borrow();
         for output in arrangement.outputs() {
             let area = view.on_screen(View::layout_area(output, &arrangement));
             let drawn = faces
                 .iter()
                 .find(|drawn| drawn.face.connector == output.connector());
-            let is_passed_over = selected
-                .as_deref()
-                .is_some_and(|selected| selected != output.connector());
+            // Where what is on it goes: inside its frame, if it has one.
+            let mut inside = area;
             if output.setup.is_enabled {
-                paint_face(snapshot, area, drawn, is_passed_over);
+                if let Some(frame) = drawn.and_then(|drawn| drawn.frame.as_ref()) {
+                    let around = area.rounded();
+                    inside = around.within(frame.content, frame.size);
+                    paint_face(snapshot, inside, drawn, 0.0);
+                    snapshot.append_texture(&frame.texture, &rect(around));
+                } else {
+                    paint_face(snapshot, area, drawn, CORNER_RADIUS);
+                }
             }
             if drawn.is_some_and(|drawn| drawn.face.has_own) {
-                self.mark_own(snapshot, area);
+                self.mark_own(snapshot, inside);
             }
-            self.write_lines(snapshot, area, output);
+            self.write_lines(snapshot, inside, output);
         }
     }
 
@@ -605,11 +674,11 @@ fn write(snapshot: &gtk::Snapshot, layout: &pango::Layout, at: [f64; 2], ink: &g
     snapshot.restore();
 }
 
-/// Paints the face of an output that is on over `area`, as `drawn` says,
-/// darkened if `is_passed_over`.
-fn paint_face(snapshot: &gtk::Snapshot, area: Area, drawn: Option<&Drawn>, is_passed_over: bool) {
+/// Paints the face of an output that is on over `area`, as `drawn` says, its
+/// corners rounded by `radius`.
+fn paint_face(snapshot: &gtk::Snapshot, area: Area, drawn: Option<&Drawn>, radius: f32) {
     let rect = rect(area);
-    snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(rect, CORNER_RADIUS));
+    snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(rect, radius));
     match drawn {
         Some(Drawn {
             texture: Some(texture),
@@ -619,9 +688,6 @@ fn paint_face(snapshot: &gtk::Snapshot, area: Area, drawn: Option<&Drawn>, is_pa
             snapshot.append_color(&crate::widgets::rgba(face.stand_in), &rect);
         }
         None => snapshot.append_color(&gdk::RGBA::new(0.5, 0.5, 0.5, UNKNOWN_FACE), &rect),
-    }
-    if is_passed_over {
-        snapshot.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, PASSED_OVER_SHADE), &rect);
     }
     snapshot.pop();
 }
