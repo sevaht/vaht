@@ -90,7 +90,7 @@ struct Tile {
     /// Its output, by connector.
     connector: String,
     /// It.
-    widget: gtk::Box,
+    widget: gtk::DrawingArea,
 }
 
 /// A press on an output, not yet a drag.
@@ -271,7 +271,8 @@ impl OutputPicture {
             tile.widget.unparent();
         }
         for connector in connectors {
-            let widget = gtk::Box::builder()
+            // Not a box: Tab passes those over for what is in them.
+            let widget = gtk::DrawingArea::builder()
                 .accessible_role(gtk::AccessibleRole::Button)
                 .focusable(true)
                 .css_classes(["output"])

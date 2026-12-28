@@ -11,7 +11,7 @@ const OPENED: &str = "the Layout tab is shown";
 
 /// How many presses of Tab go from the list of profiles to the first option of
 /// a style, on the Style tab.
-const TABS_TO_FIRST_OPTION: usize = 9;
+const TABS_TO_FIRST_OPTION: usize = 10;
 
 /// Returns the names of the profiles `desktop`'s vaht has.
 fn profile_names(desktop: &Desktop) -> Vec<String> {
@@ -92,8 +92,9 @@ fn a_styles_font_opens_the_window_of_fonts_and_canceling_it_chooses_nothing() {
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
     window.wait_for_said("the Style tab is shown");
     window.wait_for_said("the options of a style can be set");
-    // From the list of profiles to the font: the Profiles menu, the outline, the
-    // tabs, the colors, the workspace, the style and the theme are between.
+    // From the list of profiles to the font: the Profiles menu, the
+    // outline, the output in the picture, the tabs, the colors, the workspace, the style and the theme are
+    // between.
     for _ in 0..TABS_TO_FIRST_OPTION {
         keyboard.type_chord(&[keys::TAB]);
     }
