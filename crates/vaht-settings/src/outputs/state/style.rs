@@ -35,7 +35,7 @@ impl<L: Link> Outputs<L> {
     fn edit_look(&mut self, edits: Vec<ConfigEdit>) {
         match self.model.edit_look(edits) {
             Ok(edits) if edits.is_empty() => {}
-            Ok(edits) => self.send(Command::EditSettings(edits)),
+            Ok(edits) => self.send_settings(edits),
             Err(why) => self.problem = Some(why),
         }
     }

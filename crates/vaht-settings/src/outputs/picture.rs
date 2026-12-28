@@ -132,7 +132,7 @@ mod imp {
         pub(super) gestured: RefCell<Option<Told>>,
         /// What is told that it has another size.
         pub(super) resized: RefCell<Option<Resized>>,
-        /// The size last told of.
+        /// The size last told of, or the one expected before it is laid out.
         pub(super) size: Cell<[i32; 2]>,
     }
 
@@ -201,8 +201,11 @@ glib::wrapper! {
 impl OutputPicture {
     /// Returns an empty picture, which tells `gestured` what the person does
     /// to it.
-    pub(super) fn new(gestured: impl Fn(Gesture) + 'static) -> Self {
+    ///
+    /// It takes itself to be `width` across until it is laid out.
+    pub(super) fn new(width: i32, gestured: impl Fn(Gesture) + 'static) -> Self {
         let picture: Self = glib::Object::new();
+        picture.imp().size.set([width, HEIGHT_PIXELS]);
         picture.set_hexpand(true);
         picture.imp().gestured.replace(Some(Box::new(gestured)));
         picture.follow_presses();
@@ -347,7 +350,7 @@ impl OutputPicture {
     }
 
     /// Returns where a frame goes around each output of `arrangement` that is
-    /// on, as the picture would draw them; none before it has a size.
+    /// on, as the picture would draw them; none while it has no room.
     pub(super) fn frame_places(&self, arrangement: &Arrangement) -> Vec<FramePlace> {
         let size = self.imp().size.get();
         if size.contains(&0) {

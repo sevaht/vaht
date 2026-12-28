@@ -533,6 +533,16 @@ pub enum ConfigEdit {
     },
 }
 
+impl ConfigEdit {
+    /// Returns where the setting it changes is.
+    #[must_use]
+    pub const fn path(&self) -> &ConfigPath {
+        match self {
+            Self::Set { path, .. } | Self::Unset { path } => path,
+        }
+    }
+}
+
 /// How much of each file it names a definition says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]

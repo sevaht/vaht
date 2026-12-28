@@ -4,7 +4,8 @@
 //! reverting do.
 
 use vaht_ipc::{
-    ConfigEdit, InterfaceSettings, Look, ProfileEdit, ProfileFields, ProfileLayout, Wallpapers,
+    ConfigEdit, ConfigPath, InterfaceSettings, Look, ProfileEdit, ProfileFields, ProfileLayout,
+    Wallpapers,
 };
 
 use super::OutputsWindow;
@@ -46,6 +47,14 @@ pub struct OutlineNow {
     pub is_on: bool,
     /// Whether that is changed and not saved.
     pub is_unsaved: bool,
+}
+
+impl OutlineNow {
+    /// Returns the setting that says so.
+    #[must_use]
+    pub fn path() -> ConfigPath {
+        ConfigPath::of_static(&["outputs_picture", "outline_selected"])
+    }
 }
 
 /// A part of the settings a profile can carry beside its layout.
@@ -135,9 +144,105 @@ pub struct Reverting {
 }
 
 impl OutputsWindow {
-    /// Follows vaht saying what the look and wallpapers are now.
+    /// Follows vaht saying what the look, wallpapers and interface settings
+    /// are now.
+    ///
+    /// What it has not answered yet stays as the person changed it.
     pub fn read_settings(&mut self, now: SettingsNow) {
         self.settings_now = now;
+        for edits in self.unanswered.clone() {
+            self.show_changed(&edits);
+        }
+    }
+
+    /// Follows `edits`, changes of the settings, being sent to vaht.
+    ///
+    /// They are shown made until it answers, so a control stays as the person
+    /// left it meanwhile.
+    pub fn settings_sent(&mut self, edits: Vec<ConfigEdit>) {
+        self.show_changed(&edits);
+        self.unanswered.push_back(edits);
+    }
+
+    /// Follows vaht answering the changes of the settings sent longest ago.
+    ///
+    /// What the settings then are, whether or not it made them, is read next.
+    pub fn settings_answered(&mut self) {
+        self.unanswered.pop_front();
+    }
+
+    /// Makes `edits` to the settings as they are shown.
+    ///
+    /// vaht makes a change to what the profile in use carries for as long as
+    /// that is in use, and any other to the settings' own. One it would refuse
+    /// changes nothing here.
+    fn show_changed(&mut self, edits: &[ConfigEdit]) {
+        /// Makes a change to the `current` settings, and to the `general` ones
+        /// unless the profile in use carries its own; `apply` makes it.
+        fn change<T>(
+            [current, general]: [&mut T; 2],
+            is_unsaved: &mut bool,
+            is_carried: bool,
+            apply: impl Fn(&T) -> Result<T, String>,
+        ) {
+            if let Ok(changed) = apply(current) {
+                *current = changed;
+            }
+            if !is_carried && let Ok(changed) = apply(general) {
+                *general = changed;
+                *is_unsaved = true;
+            }
+        }
+
+        let in_use = self
+            .profiles
+            .iter()
+            .find(|profile| profile.is_applied)
+            .map(|profile| &profile.fields);
+        let of = |is_of: fn(&ConfigPath) -> bool| -> Vec<ConfigEdit> {
+            edits
+                .iter()
+                .filter(|edit| is_of(edit.path()))
+                .cloned()
+                .collect()
+        };
+        let now = &mut self.settings_now;
+        let look = of(ConfigPath::is_of_look);
+        if !look.is_empty() {
+            change(
+                [&mut now.current_look, &mut now.general_look],
+                &mut now.is_look_unsaved,
+                in_use.is_some_and(|fields| fields.look.is_some()),
+                |shown| look_changes::apply(shown, &look),
+            );
+        }
+        let wallpaper = of(ConfigPath::is_of_wallpaper);
+        if !wallpaper.is_empty() {
+            change(
+                [&mut now.current_wallpaper, &mut now.general_wallpaper],
+                &mut now.is_wallpaper_unsaved,
+                in_use.is_some_and(|fields| fields.wallpaper.is_some()),
+                |shown| wallpaper_changes::apply(shown, &wallpaper),
+            );
+        }
+        let interface = of(ConfigPath::is_of_interface);
+        if !interface.is_empty() {
+            change(
+                [&mut now.current_interface, &mut now.general_interface],
+                &mut now.is_interface_unsaved,
+                in_use.is_some_and(|fields| fields.interface.is_some()),
+                |shown| interface_changes::apply(shown, &interface),
+            );
+        }
+        let outline = edits
+            .iter()
+            .rfind(|edit| *edit.path() == OutlineNow::path());
+        if let Some(edit) = outline {
+            now.outline = OutlineNow {
+                is_on: matches!(edit, ConfigEdit::Set { value, .. } if *value == true),
+                is_unsaved: true,
+            };
+        }
     }
 
     /// Returns whether the picture has a line around the selected output's

@@ -116,6 +116,9 @@ pub enum Update {
     Previews(Vec<Preview>),
     /// How things are now.
     Reading(Box<Reading>),
+    /// The changes of the settings sent longest ago were made or refused; how
+    /// things are then comes next.
+    SettingsAnswered,
     /// What was asked to be tried was done, and waits to be kept.
     Tried,
     /// The options of the style of this name, each with its default chosen,
@@ -230,7 +233,9 @@ impl Service for OutputsService {
                     .collect();
             }
             Command::EditSettings(edits) => {
-                return serve_settings(connection, &link::Command::Edit(edits)).await;
+                let mut updates = vec![Update::SettingsAnswered];
+                updates.extend(serve_settings(connection, &link::Command::Edit(edits)).await);
+                return updates;
             }
             Command::Complete(line) => {
                 return completions(connection, &line)

@@ -397,6 +397,26 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
 }
 
 #[test]
+fn a_change_sent_is_shown_where_vaht_will_make_it() {
+    let mut outputs = window();
+    outputs.read_settings(showing("all.png", "all.png", false));
+    outputs.settings_sent(vec![image_edit("new.png")]);
+    assert_eq!(outputs.shown_wallpapers(), wallpapers("new.png"));
+    assert!(outputs.save().settings, "the settings' own changed");
+
+    let mut office = profile("office", true, &[]);
+    office.fields.wallpaper = Some(Box::new(wallpapers("desk.png")));
+    let mut outputs = window();
+    outputs.read_profiles(vec![office, profile("single", false, &[])]);
+    outputs.read_settings(showing("desk.png", "all.png", false));
+    outputs.settings_sent(vec![image_edit("new.png")]);
+    assert_eq!(outputs.shown_wallpapers(), wallpapers("new.png"));
+    assert!(!outputs.save().settings, "the profile in use's own changed");
+    outputs.select("single");
+    assert_eq!(outputs.shown_wallpapers(), wallpapers("all.png"));
+}
+
+#[test]
 fn a_profile_given_its_own_wallpapers_starts_with_those_shown() {
     let mut outputs = window();
     outputs.read_settings(showing("all.png", "all.png", false));

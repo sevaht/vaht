@@ -80,6 +80,21 @@ fn titlebar(state: &State, connector: &str) -> Option<i32> {
 }
 
 #[test]
+fn an_output_whose_first_frame_is_on_its_way_is_not_outlined() {
+    let (mut state, link) = window();
+    let is_outlined = |state: &State| state.faces().iter().any(|face| face.is_outlined);
+    let asked = asked(&mut state, &link);
+    assert!(state.awaits_frames());
+    assert!(!is_outlined(&state));
+    for asked in asked {
+        link.tell(Update::Frame(Box::new(asked), None));
+    }
+    state.take_updates();
+    assert!(!state.awaits_frames());
+    assert!(is_outlined(&state), "none can be painted");
+}
+
+#[test]
 fn each_outputs_frame_is_asked_for_once_in_its_own_style_with_the_focus_and_without() {
     let mut reading = reading(&json!({ "image": "~/sky.png" }));
     let look: Look = serde_json::from_value(json!({
@@ -175,7 +190,7 @@ fn an_output_whose_style_hides_it_or_cannot_be_drawn_has_no_frame() {
 }
 
 #[test]
-fn the_selected_output_is_outlined_if_the_settings_ask_or_it_has_no_frame() {
+fn a_selected_output_with_a_frame_is_outlined_only_if_the_settings_ask() {
     let outlined = |state: &State| -> Vec<String> {
         state
             .faces()
@@ -186,7 +201,7 @@ fn the_selected_output_is_outlined_if_the_settings_ask_or_it_has_no_frame() {
     };
     let (mut state, link) = window();
     let frames = asked(&mut state, &link);
-    assert_eq!(outlined(&state), ["HDMI-A-1"], "without a frame");
+    assert_eq!(outlined(&state), [""; 0], "its frame is on its way");
     paint(&mut state, &link, frames);
     assert_eq!(outlined(&state), [""; 0], "its frame looks focused");
     let mut reading = reading(&json!({ "image": "~/sky.png" }));

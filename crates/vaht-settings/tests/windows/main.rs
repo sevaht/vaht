@@ -33,6 +33,9 @@ const EDITING: Duration = Duration::from_secs(10);
 /// How long a window has to say something awaited.
 const SAYING: Duration = Duration::from_secs(10);
 
+/// How many presses of Tab reach any widget a test looks for.
+const MOST_TABS: usize = 60;
+
 /// What the windows log, as vaht's windows' crate logs it, which says when
 /// a window is ready.
 const WINDOW_LOG: &str = "vaht_settings=debug";
@@ -204,6 +207,40 @@ impl Window {
         assert!(
             !waited.timed_out(),
             "the window did not say {text:?} {times} times within {SAYING:?}"
+        );
+    }
+
+    /// Presses Tab until the focus is on the widget named `name`.
+    ///
+    /// Each press waits for the focus the one before moved, as what comes
+    /// next depends on how the window is laid out by then.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a press does not move the focus within [`SAYING`], or
+    /// [`MOST_TABS`] do not reach the widget.
+    fn tab_to(&self, keyboard: &mut TestClient, name: &str) {
+        const MOVED: &str = "the focus is on ";
+        let (lines, _) = &*self.said;
+        let moves = || -> Vec<String> {
+            let lines = lines.lock().expect("no reader panicked");
+            lines
+                .iter()
+                .filter_map(|line| line.split_once(MOVED))
+                .map(|(_, widget)| widget.to_owned())
+                .collect()
+        };
+        for _ in 0..MOST_TABS {
+            let before = moves().len();
+            keyboard.type_chord(&[vaht_test_support::keys::TAB]);
+            self.wait_for_said_times(MOVED, before + 1);
+            if moves().last().is_some_and(|widget| widget == name) {
+                return;
+            }
+        }
+        panic!(
+            "{MOST_TABS} presses of Tab did not reach {name}: {:?}",
+            moves()
         );
     }
 

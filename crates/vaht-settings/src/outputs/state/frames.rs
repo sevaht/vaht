@@ -6,9 +6,8 @@
 //! until what takes its place arrives, so nothing flickers.
 
 use gtk::gdk;
-use vaht_ipc::{
-    AreaDescription, ConfigEdit, ConfigPath, FramePreviewRequest, LookChoice, Scoped as _,
-};
+use vaht_ipc::{AreaDescription, ConfigEdit, FramePreviewRequest, LookChoice, Scoped as _};
+use vaht_settings_model::outputs::OutlineNow;
 
 use super::super::link::{Command, Link};
 use super::Outputs;
@@ -54,6 +53,15 @@ struct Frame {
     /// It, or what is shown in its place until it is painted; none if there is
     /// nothing to show, or it cannot be painted.
     picture: Option<FramePicture>,
+    /// Whether vaht has yet to say it is painted, or cannot be.
+    is_awaited: bool,
+}
+
+impl Frame {
+    /// Returns whether it has yet to be painted and nothing stands in for it.
+    const fn is_missing(&self) -> bool {
+        self.is_awaited && self.picture.is_none()
+    }
 }
 
 impl Frames {
@@ -72,6 +80,7 @@ impl Frames {
             to_ask.push(asked.clone());
             self.0.push(Frame {
                 picture: stand_in.and_then(|frame| frame.picture.clone()),
+                is_awaited: true,
                 asked,
             });
         }
@@ -83,18 +92,15 @@ impl Frames {
     pub(super) fn painted(&mut self, asked: &FramePreviewRequest, picture: Option<FramePicture>) {
         if let Some(frame) = self.0.iter_mut().find(|frame| frame.asked == *asked) {
             frame.picture = picture;
+            frame.is_awaited = false;
         }
     }
 
     /// Returns the frame around `output`, looking focused or not.
-    fn around(&self, output: &str, is_focused: bool) -> Option<&FramePicture> {
-        self.0
-            .iter()
-            .find(|frame| {
-                frame.asked.output.as_deref() == Some(output)
-                    && frame.asked.is_focused == is_focused
-            })
-            .and_then(|frame| frame.picture.as_ref())
+    fn around(&self, output: &str, is_focused: bool) -> Option<&Frame> {
+        self.0.iter().find(|frame| {
+            frame.asked.output.as_deref() == Some(output) && frame.asked.is_focused == is_focused
+        })
     }
 }
 
@@ -149,14 +155,22 @@ impl<L: Link> Outputs<L> {
     pub(crate) fn frame_around(&self, connector: &str) -> Option<&FramePicture> {
         self.frames
             .around(connector, self.output() == Some(connector))
+            .and_then(|frame| frame.picture.as_ref())
             .filter(|frame| frame.leaves_room())
     }
+
+    /// Returns whether vaht has yet to paint a frame that nothing stands in
+    /// for.
+    pub(crate) fn awaits_frames(&self) -> bool {
+        self.frames.0.iter().any(Frame::is_missing)
+    }
+
     /// Has the picture outline the selected output's frame, or not.
     pub(crate) fn set_outlined(&mut self, outlines: bool) {
         if outlines == self.model.outlines_selected() {
             return;
         }
-        let path = ConfigPath::of_static(&["outputs_picture", "outline_selected"]);
+        let path = OutlineNow::path();
         let edit = if outlines {
             ConfigEdit::Set {
                 path,
@@ -166,14 +180,23 @@ impl<L: Link> Outputs<L> {
             // Its default.
             ConfigEdit::Unset { path }
         };
-        self.send(Command::EditSettings(vec![edit]));
+        self.send_settings(vec![edit]);
     }
 
     /// Returns whether the output on `connector` has a line around it: the
     /// selected one if the settings ask for that, or if it has no frame to
     /// look focused.
+    ///
+    /// One whose first frame is on its way has none, as it would show only
+    /// until that arrives.
     pub(super) fn is_outlined(&self, connector: &str) -> bool {
-        self.output() == Some(connector)
-            && (self.model.outlines_selected() || self.frame_around(connector).is_none())
+        let has_no_frame = || {
+            self.frame_around(connector).is_none()
+                && !self
+                    .frames
+                    .around(connector, true)
+                    .is_some_and(Frame::is_missing)
+        };
+        self.output() == Some(connector) && (self.model.outlines_selected() || has_no_frame())
     }
 }

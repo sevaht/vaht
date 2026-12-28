@@ -9,10 +9,6 @@ use crate::{Changes, Desktop};
 /// What the window logs once it shows the Layout tab, as it opens.
 const OPENED: &str = "the Layout tab is shown";
 
-/// How many presses of Tab go from the list of profiles to the first option of
-/// a style, on the Style tab.
-const TABS_TO_FIRST_OPTION: usize = 10;
-
 /// Returns the names of the profiles `desktop`'s vaht has.
 fn profile_names(desktop: &Desktop) -> Vec<String> {
     let reply = desktop
@@ -92,12 +88,7 @@ fn a_styles_font_opens_the_window_of_fonts_and_canceling_it_chooses_nothing() {
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
     window.wait_for_said("the Style tab is shown");
     window.wait_for_said("the options of a style can be set");
-    // From the list of profiles to the font: the Profiles menu, the
-    // outline, the output in the picture, the tabs, the colors, the workspace, the style and the theme are
-    // between.
-    for _ in 0..TABS_TO_FIRST_OPTION {
-        keyboard.type_chord(&[keys::TAB]);
-    }
+    window.tab_to(&mut keyboard, "vaht-style-option-font");
     keyboard.type_chord(&[keys::SPACE]);
     desktop.vaht.wait_for_logged("focused window=", 2);
     keyboard.type_chord(&[keys::ESCAPE]);
@@ -157,4 +148,43 @@ fn a_new_profile_is_named_from_the_profiles_menu_by_the_keyboard() {
     });
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
     assert!(window.wait_for_exit().success());
+}
+
+#[test]
+fn a_switch_turned_on_the_interface_tab_stays_as_turned() {
+    let desktop = Desktop::start();
+    let mut changes = Changes::follow(&desktop);
+    let window = desktop.open("vaht-outputs", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(OPENED);
+    let mut keyboard = desktop.keyboard();
+    for _ in 0..3 {
+        keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
+    }
+    window.wait_for_said("the Interface tab is shown");
+    for setting in ["windows.frame.handle", "windows.frame.icon"] {
+        window.tab_to(&mut keyboard, &format!("vaht-interface-Default-{setting}"));
+        let was_on = is_on(&desktop, setting);
+        for turned_on in [!was_on, was_on, !was_on] {
+            keyboard.type_chord(&[keys::SPACE]);
+            changes.wait_until(&format!("{setting} was turned"), || {
+                is_on(&desktop, setting) == turned_on
+            });
+        }
+    }
+}
+
+/// Returns whether `setting`, a switch, is on in `desktop`'s vaht.
+fn is_on(desktop: &Desktop, setting: &str) -> bool {
+    let reply = desktop
+        .ipc()
+        .request(&Request::ConfigRead {
+            file: ConfigFile::Settings,
+            path: Some(ConfigPath::parse(setting).expect("the test's key is well-formed")),
+        })
+        .expect("vaht says its settings");
+    let Reply::ConfigRead { value, .. } = reply else {
+        panic!("vaht answered {reply:?}");
+    };
+    value == json!(true)
 }

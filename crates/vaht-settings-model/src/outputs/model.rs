@@ -9,9 +9,12 @@
 //! that profile, as it would set the outputs up: nothing changes until it is
 //! saved, and the outputs stay as they are.
 
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use vaht_ipc::{OutputDescription, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout};
+use vaht_ipc::{
+    ConfigEdit, OutputDescription, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
+};
 
 use super::{Arrangement, ProfileArrangement};
 
@@ -56,8 +59,12 @@ pub struct OutputsWindow {
     profile_layout: Option<ProfileArrangement>,
     /// The outputs as the person is arranging them.
     arranged: Arrangement,
-    /// The look and wallpapers now, and the settings' own.
+    /// The look, wallpapers and interface settings now, and the settings' own,
+    /// with the changes vaht has not answered yet made.
     settings_now: SettingsNow,
+    /// The changes of the settings vaht has not answered yet, each as it was
+    /// sent, oldest first.
+    unanswered: VecDeque<Vec<ConfigEdit>>,
     /// The profiles, in the order written.
     profiles: Vec<ProfileDescription>,
     /// The profile selected, by name.

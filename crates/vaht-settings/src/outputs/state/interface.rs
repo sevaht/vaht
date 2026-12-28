@@ -13,7 +13,7 @@ use vaht_settings_model::Setting;
 use vaht_settings_model::outputs::interface_changes;
 
 use super::Outputs;
-use crate::outputs::link::{Command, Link};
+use crate::outputs::link::Link;
 
 /// One interface setting's row of the tab.
 #[derive(Debug, Clone, PartialEq)]
@@ -157,7 +157,7 @@ impl<L: Link> Outputs<L> {
     pub(crate) fn edit_interface(&mut self, edits: Vec<ConfigEdit>) {
         match self.model.edit_interface(edits) {
             Ok(edits) if edits.is_empty() => {}
-            Ok(edits) => self.send(Command::EditSettings(edits)),
+            Ok(edits) => self.send_settings(edits),
             Err(why) => self.problem = Some(why),
         }
     }

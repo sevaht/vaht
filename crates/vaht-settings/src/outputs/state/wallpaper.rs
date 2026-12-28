@@ -11,7 +11,7 @@ use vaht_settings_model::outputs::scoped::ColumnState;
 use vaht_settings_model::outputs::wallpaper_changes::{self as changes, Change};
 
 use super::Outputs;
-use crate::outputs::link::{Command, Link};
+use crate::outputs::link::Link;
 
 impl<L: Link> Outputs<L> {
     /// Returns the wallpaper of `scope`'s column: whether it has its own, and
@@ -28,7 +28,7 @@ impl<L: Link> Outputs<L> {
     fn edit_wallpapers(&mut self, edits: Vec<ConfigEdit>) {
         match self.model.edit_wallpapers(edits) {
             Ok(edits) if edits.is_empty() => {}
-            Ok(edits) => self.send(Command::EditSettings(edits)),
+            Ok(edits) => self.send_settings(edits),
             Err(why) => self.problem = Some(why),
         }
     }

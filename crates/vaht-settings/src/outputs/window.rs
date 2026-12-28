@@ -56,6 +56,16 @@ const HEIGHT_PIXELS: i32 = 860;
 /// Long enough for an answer, too short to be felt.
 const FIRST_READING_WAIT: Duration = Duration::from_millis(100);
 
+/// How long it then waits, at most, for vaht to paint the frames around the
+/// outputs, so they are there from the first.
+///
+/// vaht paints one in a few milliseconds; the rest is for a busy machine.
+const FIRST_FRAMES_WAIT: Duration = Duration::from_millis(400);
+
+/// How wide the picture of the outputs is as the window opens: as the window,
+/// but for its margins and the room for the scroll bar, in pixels.
+const PICTURE_WIDTH_PIXELS: i32 = WIDTH_PIXELS - SPACING_PIXELS * 4;
+
 /// What the picture of the outputs is styled by, above a style's colors: the
 /// tiles over the outputs outline the one selected in the accent, outside its
 /// edge so its frame shows whole, and dash one not connected. The picture's own
@@ -146,6 +156,7 @@ impl OutputsWindow {
             state.take(update);
         }
         let window = Self::new(state, Thumbnails::new(wakeups.waker()));
+        window.wait_for_frames(Instant::now() + FIRST_FRAMES_WAIT);
         let weak = Rc::downgrade(&window);
         wakeups.follow(move || {
             if let Some(window) = weak.upgrade() {
@@ -157,6 +168,22 @@ impl OutputsWindow {
         Ok(())
     }
 
+    /// Asks for the frames around the outputs, and waits until `deadline` for
+    /// them.
+    ///
+    /// It must be called before the wakeups are followed: they change the
+    /// window too.
+    fn wait_for_frames(&self, deadline: Instant) {
+        self.ask_for_what_is_shown(&mut self.state.borrow_mut());
+        while self.state.borrow().awaits_frames() {
+            let update = self.state.borrow().wait(deadline);
+            let Some(update) = update else {
+                return;
+            };
+            self.state.borrow_mut().take(update);
+        }
+    }
+
     /// Returns the window, holding `state`, drawing wallpapers with
     /// `thumbnails`.
     fn new(state: Outputs<VahtLink>, thumbnails: Thumbnails) -> Rc<Self> {
@@ -165,6 +192,7 @@ impl OutputsWindow {
             .default_width(WIDTH_PIXELS)
             .default_height(HEIGHT_PIXELS)
             .build();
+        crate::widgets::log_focus(&window);
         let style = gtk::CssProvider::new();
         style.load_from_string(PICTURE_STYLE);
         gtk::style_context_add_provider_for_display(
@@ -178,7 +206,7 @@ impl OutputsWindow {
                 state: RefCell::new(state),
                 is_showing: Cell::new(false),
                 top: TopBar::new(weak, &window),
-                picture: OutputPicture::new(move |gesture| {
+                picture: OutputPicture::new(PICTURE_WIDTH_PIXELS, move |gesture| {
                     changed(&gestured, |state| match gesture {
                         Gesture::Select(connector) => state.select_output(&connector),
                         Gesture::Arrange(arrangement) => state.arrange(|now| *now = arrangement),
@@ -331,11 +359,17 @@ impl OutputsWindow {
         {
             let mut state = self.state.borrow_mut();
             edit(&mut state);
-            state.ask_for_shown_options();
-            let places = self.picture.frame_places(state.model().arrangement());
-            state.ask_for_frames(&places, self.picture.pixel_scale());
+            self.ask_for_what_is_shown(&mut state);
         }
         self.show();
+    }
+
+    /// Asks vaht for what `state` shows and lacks: the options of the styles,
+    /// and the frames around the outputs.
+    fn ask_for_what_is_shown(&self, state: &mut Outputs<VahtLink>) {
+        state.ask_for_shown_options();
+        let places = self.picture.frame_places(state.model().arrangement());
+        state.ask_for_frames(&places, self.picture.pixel_scale());
     }
 
     /// Brings the window up to date with the state, and keeps the focus

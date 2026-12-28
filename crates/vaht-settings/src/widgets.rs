@@ -440,6 +440,21 @@ pub(crate) fn rebuild(holder: &gtk::Box, build: impl FnOnce(&gtk::Box)) {
     }
 }
 
+/// Logs each widget of `window` that gets the focus, by the [`name`] it or the
+/// nearest widget holding it has, or else by its type.
+pub(crate) fn log_focus(window: &gtk::Window) {
+    window.connect_focus_widget_notify(|window| {
+        let Some(focus) = GtkWindowExt::focus(window) else {
+            return;
+        };
+        let named = std::iter::successors(Some(focus.clone()), WidgetExt::parent)
+            .map(|widget| widget.widget_name())
+            .find(|name| name.starts_with(NAME_PREFIX));
+        let name = named.unwrap_or_else(|| focus.widget_name());
+        tracing::debug!("the focus is on {name}");
+    });
+}
+
 /// Where a window's focus was: the widget that had it, then each widget
 /// holding it, out to the window.
 #[derive(Debug)]

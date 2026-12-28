@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use serde_json::Value;
 use vaht_audio::Sink;
-use vaht_ipc::{Background, Color, ProfileEdit, Scoped as _, WallpaperChoice};
+use vaht_ipc::{Background, Color, ConfigEdit, ProfileEdit, Scoped as _, WallpaperChoice};
 use vaht_ipc::{WorkspaceDescription, WorkspaceNumber};
 use vaht_settings_model::Form;
 use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
@@ -21,7 +21,7 @@ use vaht_settings_model::outputs::{
 };
 
 use self::frames::Frames;
-use super::link::{Command, Link, Preview, Update};
+use super::link::{Command, Link, Preview, Update, VahtLink};
 
 mod buttons;
 mod columns;
@@ -223,6 +223,13 @@ pub(crate) struct Outputs<L: Link> {
     problem: Option<String>,
 }
 
+impl Outputs<VahtLink> {
+    /// Returns the next thing vaht sends, waiting until `deadline` for one.
+    pub(crate) fn wait(&self, deadline: Instant) -> Option<Update> {
+        self.link.wait(deadline)
+    }
+}
+
 impl<L: Link> Outputs<L> {
     /// Returns a window's state on `link`, which has not told it anything yet.
     pub(crate) fn new(link: L) -> Self {
@@ -348,6 +355,7 @@ impl<L: Link> Outputs<L> {
                 }
                 self.leave_if_saved();
             }
+            Update::SettingsAnswered => self.model.settings_answered(),
             Update::Tried => self.model.tried(Instant::now()),
             Update::StyleOptions(style, options) => self.style_options.read(style, options),
             Update::Frame(asked, picture) => self.frames.painted(&asked, picture),
@@ -408,6 +416,12 @@ impl<L: Link> Outputs<L> {
     fn send(&mut self, command: Command) {
         self.problem = None;
         self.link.send(command);
+    }
+
+    /// Has vaht make `edits` to the settings, and shows them made meanwhile.
+    fn send_settings(&mut self, edits: Vec<ConfigEdit>) {
+        self.model.settings_sent(edits.clone());
+        self.send(Command::EditSettings(edits));
     }
 
     /// Sends the edit `edit`, if there is one.

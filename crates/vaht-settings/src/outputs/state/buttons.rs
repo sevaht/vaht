@@ -306,7 +306,7 @@ impl<L: Link> Outputs<L> {
                 }
             }
         }
-        self.send(Command::EditSettings(all));
+        self.send_settings(all);
         true
     }
 }

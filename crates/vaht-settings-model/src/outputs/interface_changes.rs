@@ -23,9 +23,7 @@ pub fn apply(
 ) -> Result<InterfaceSettings, String> {
     let mut changed = settings.clone();
     for edit in edits {
-        let path = match edit {
-            ConfigEdit::Set { path, .. } | ConfigEdit::Unset { path } => path,
-        };
+        let path = edit.path();
         if !interface::is_interface(path.parts()) {
             return Err(format!("{path} is not an interface setting"));
         }

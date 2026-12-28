@@ -93,6 +93,48 @@ fn the_defaults_settings_are_listed_under_their_table_and_changed_at_once() {
     );
 }
 
+/// Returns the Edge of the Taskbar that `scope`'s column shows.
+fn edge_shown(state: &State, scope: &Scope) -> Value {
+    let edge = row(state, "Edge").settings.remove(0);
+    state
+        .interface_value(scope, &edge)
+        .0
+        .expect("it has a default")
+}
+
+/// Returns what vaht says when the settings' interface settings are
+/// `interface`.
+fn read_as(interface: &Value) -> Update {
+    let mut read = reading(&json!({}));
+    let said = InterfaceSettings::of(interface);
+    read.settings.current_interface = said.clone();
+    read.settings.general_interface = said;
+    Update::Reading(Box::new(read))
+}
+
+#[test]
+fn a_setting_shows_what_was_chosen_until_vaht_has_answered_it() {
+    let (mut state, link) = window_on_tab(&json!({}));
+    set_edge(&mut state, &everywhere(), "top");
+    assert_eq!(edge_shown(&state, &everywhere()), "top", "at once");
+    set_edge(&mut state, &everywhere(), "left");
+    // Something else changed; neither is answered.
+    link.tell(read_as(&json!({})));
+    act(&mut state, |_| {});
+    assert_eq!(edge_shown(&state, &everywhere()), "left");
+    // The first is, which the second is newer than.
+    link.tell(Update::SettingsAnswered);
+    link.tell(read_as(&json!({ "taskbar": { "edge": "top" } })));
+    act(&mut state, |_| {});
+    assert_eq!(edge_shown(&state, &everywhere()), "left");
+    // vaht refuses the second.
+    link.tell(Update::SettingsAnswered);
+    link.tell(Update::Refused("no".to_owned()));
+    link.tell(read_as(&json!({ "taskbar": { "edge": "top" } })));
+    act(&mut state, |_| {});
+    assert_eq!(edge_shown(&state, &everywhere()), "top");
+}
+
 #[test]
 fn a_setting_shows_its_default_until_it_is_said() {
     let (state, _link) = window_on_tab(&json!({ "taskbar": { "edge": "top" } }));
