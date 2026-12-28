@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use vaht_ipc::{ConfigEdit, ConfigPath, Request, StyleFileEdit, StyleFileName};
+use vaht_ipc::{
+    ConfigEdit, ConfigPath, FramePreviewRequest, Request, StyleFileEdit, StyleFileName,
+};
 
 use super::{parse_config_path, value_of};
 
@@ -24,6 +26,38 @@ pub enum StyleCommand {
         /// The output whose style is meant, by connector: not with a name.
         #[arg(long, conflicts_with = "name")]
         output: Option<String>,
+    },
+    /// Saves a picture of a window's frame in a style, as PNG: `vaht style
+    /// preview frame.png mine --option palette=blue`.
+    ///
+    /// It is clear where the window's content goes. The titlebar's buttons and
+    /// the handle are as the settings have them; the buttons are left out where
+    /// they would take more than half of the titlebar.
+    Preview {
+        /// The file to write; `-` for standard output.
+        to: PathBuf,
+        /// The style, which need not be in use; the one in use without it.
+        name: Option<String>,
+        /// A choice of one of its options, as `palette=blue`; may be given
+        /// more than once.
+        #[arg(long = "option", value_name = "NAME=CHOICE", value_parser = Self::choice)]
+        options: Vec<(String, String)>,
+        /// The output, by connector, whose titlebar buttons and handle the
+        /// frame has, and whose style is meant without a name.
+        #[arg(long)]
+        output: Option<String>,
+        /// The title on the titlebar.
+        #[arg(long, default_value = "Window")]
+        title: String,
+        /// How large the frame is, its borders included, in logical pixels.
+        #[arg(long, value_name = "WIDTHxHEIGHT", default_value = "320x200", value_parser = Self::size)]
+        size: [u32; 2],
+        /// How many pixels of the picture make a logical one.
+        #[arg(long, default_value_t = 1.0)]
+        scale: f64,
+        /// As a window without the focus.
+        #[arg(long)]
+        unfocused: bool,
     },
     /// Lists the styles, and the choices of their options that have files of
     /// their own, as `palette/blue`: those in use marked `*`, and whether each
@@ -96,6 +130,13 @@ impl StyleCommand {
             .ok_or_else(|| "written as NAME=CHOICE".to_owned())
     }
 
+    /// Reads `WIDTHxHEIGHT`.
+    fn size(text: &str) -> Result<[u32; 2], String> {
+        text.split_once('x')
+            .and_then(|(width, height)| Some([width.parse().ok()?, height.parse().ok()?]))
+            .ok_or_else(|| "written as WIDTHxHEIGHT, such as 320x200".to_owned())
+    }
+
     /// Returns the request that asks vaht for this; none for `put`, which reads
     /// a file too ([`crate::style_files`]).
     #[must_use]
@@ -130,6 +171,24 @@ impl StyleCommand {
                 style_options: options.iter().cloned().collect(),
                 output: output.clone(),
             },
+            Self::Preview {
+                name,
+                options,
+                output,
+                title,
+                size,
+                scale,
+                unfocused,
+                ..
+            } => Request::FramePreview(FramePreviewRequest {
+                style: name.clone(),
+                style_options: options.iter().cloned().collect(),
+                output: output.clone(),
+                title: title.clone(),
+                size: *size,
+                scale: *scale,
+                is_focused: !unfocused,
+            }),
             Self::Options { name, options } => Request::StyleOptions {
                 style: name.clone(),
                 style_options: options.iter().cloned().collect(),

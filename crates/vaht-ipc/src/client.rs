@@ -162,6 +162,7 @@ pub fn subscribed(reply: Reply) -> Result<(), ClientError> {
         | Reply::DialogTheme { .. }
         | Reply::Style { .. }
         | Reply::WallpaperPreviews { .. }
+        | Reply::FramePreview { .. }
         | Reply::Windows { .. }
         | Reply::Workspaces { .. }
         | Reply::Outputs { .. }

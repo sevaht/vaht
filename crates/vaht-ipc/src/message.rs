@@ -112,6 +112,11 @@ pub enum Request {
     ///
     /// A window that pictures the outputs need not read the images itself.
     WallpaperPreviews {},
+    /// A window's frame painted in a style, without a window: an image, clear
+    /// where the content goes.
+    ///
+    /// A window that pictures the outputs shows their styles with it.
+    FramePreview(FramePreviewRequest),
     /// Sends the lists `events` names now, and again whenever they change,
     /// as [`Event`]s on this connection.
     Subscribe {
@@ -653,6 +658,47 @@ pub struct WallpaperPreview {
     pub path: String,
 }
 
+/// The frame to paint, for [`Request::FramePreview`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FramePreviewRequest {
+    /// The style: `styles/<name>.toml`; the one in use when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// Choices of its options, over those in use for the style in use.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub style_options: BTreeMap<String, String>,
+    /// The output, by connector, whose titlebar buttons and handle the frame
+    /// has, and whose style in use is meant without a `style`.
+    ///
+    /// Every output's are used for one that is not connected, or when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    /// The title on its titlebar.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// How wide and tall it is, its borders included, in logical pixels.
+    pub size: [u32; 2],
+    /// How many pixels of the image make a logical one.
+    #[serde(default = "FramePreviewRequest::default_scale")]
+    pub scale: f64,
+    /// Whether it looks focused.
+    #[serde(default = "FramePreviewRequest::default_is_focused")]
+    pub is_focused: bool,
+}
+
+impl FramePreviewRequest {
+    /// The scale of one that says none.
+    const fn default_scale() -> f64 {
+        1.0
+    }
+
+    /// Whether one that does not say looks focused.
+    const fn default_is_focused() -> bool {
+        true
+    }
+}
+
 /// What vaht answers a request with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reply", rename_all = "kebab-case", deny_unknown_fields)]
@@ -712,6 +758,14 @@ pub enum Reply {
     WallpaperPreviews {
         /// Each wallpaper at each size it was painted for.
         previews: Vec<WallpaperPreview>,
+    },
+    /// The frame painted, for [`Request::FramePreview`].
+    FramePreview {
+        /// The PNG file holding it. vaht writes over it once it has painted
+        /// several dozen more, so read it at once.
+        path: String,
+        /// Where the content goes in it, in logical pixels from its top left.
+        content: crate::AreaDescription,
     },
     /// The request was carried out.
     Done {},

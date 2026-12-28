@@ -357,16 +357,42 @@ impl Compositor {
         choices: BTreeMap<String, String>,
         output: Option<&str>,
     ) -> Reply {
-        let error = |message| Reply::Error { message };
         if name.is_some() && output.is_some() {
-            return error("name a style or an output, not both".to_owned());
+            return Reply::Error {
+                message: "name a style or an output, not both".to_owned(),
+            };
         }
+        match self.style_asked_for(name, choices, output) {
+            Ok((style, resolved)) => Reply::Style {
+                elements: resolved.element_values(),
+                style,
+            },
+            Err(message) => Reply::Error { message },
+        }
+    }
+
+    /// Returns whether an output is connected as `connector`.
+    pub(super) fn has_output(&self, connector: &str) -> bool {
+        output_infos(&self.outputs, &self.backend)
+            .iter()
+            .any(|known| known.connector == connector)
+    }
+
+    /// Returns the style `name` with `choices` made of its options, and its
+    /// name; without a name, the style in use on `output`, or on every output,
+    /// with `choices` made over those in use.
+    ///
+    /// Or why it cannot be had.
+    pub(super) fn style_asked_for(
+        &self,
+        name: Option<String>,
+        choices: BTreeMap<String, String>,
+        output: Option<&str>,
+    ) -> Result<(String, Style), String> {
         if let Some(connector) = output
-            && !output_infos(&self.outputs, &self.backend)
-                .iter()
-                .any(|known| known.connector == connector)
+            && !self.has_output(connector)
         {
-            return error(format!("there is no output {connector}"));
+            return Err(format!("there is no output {connector}"));
         }
         let look = self.config.settings.whole_look();
         let (name, chosen) = if let Some(name) = name {
@@ -384,13 +410,10 @@ impl Compositor {
         };
         match StyleFile::load(self.config_state.source.directory(), &name, &chosen) {
             Ok(style) => match style.option_problems() {
-                [] => Reply::Style {
-                    elements: style.element_values(),
-                    style: name,
-                },
-                problems => error(problems.join("; ")),
+                [] => Ok((name, style)),
+                problems => Err(problems.join("; ")),
             },
-            Err(problem) => error(format!("the style {name} cannot be read: {problem}")),
+            Err(problem) => Err(format!("the style {name} cannot be read: {problem}")),
         }
     }
 
@@ -464,6 +487,7 @@ impl Compositor {
             Request::BackgroundWork {} => self.list_reply(EventKind::BackgroundWork, peer),
             Request::DialogTheme {} => self.list_reply(EventKind::DialogTheme, peer),
             Request::WallpaperPreviews {} => self.wallpaper_previews(),
+            Request::FramePreview(asked) => self.frame_preview(asked),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
                 current_look: self.config.settings.whole_look(),

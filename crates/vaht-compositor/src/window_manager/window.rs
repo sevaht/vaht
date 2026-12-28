@@ -272,6 +272,15 @@ impl FrameHandle {
             Self::Hidden
         }
     }
+
+    /// Returns `metrics` as a frame with or without the handle is laid out.
+    pub(crate) const fn applied_to(self, mut metrics: Metrics) -> Metrics {
+        match self {
+            Self::Shown => {}
+            Self::Hidden => metrics.handle_height = 0,
+        }
+        metrics
+    }
 }
 
 /// Whether a window has borders while it is maximized along both axes.
@@ -543,10 +552,7 @@ impl Window {
     /// and its borders are hidden then, with no lines along its outer edges
     /// and square corners.
     fn drawn_sizes(&self, placement: &Placement) -> (Metrics, OuterLines) {
-        let mut metrics = self.frame.look().metrics;
-        if self.handle == FrameHandle::Hidden {
-            metrics.handle_height = 0;
-        }
+        let metrics = self.handle.applied_to(self.frame.look().metrics);
         if self.maximized_borders == MaximizedBorders::Hidden && placement.is_fully_maximized() {
             (
                 Metrics {

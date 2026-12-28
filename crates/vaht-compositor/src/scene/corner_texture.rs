@@ -63,7 +63,7 @@ impl CornerTextures {
 
     /// Returns where the square of `corner`'s arc is: as wide as its
     /// radius, in that corner of `outer`; empty for a square corner.
-    fn square(
+    pub(crate) fn square(
         outer: Rectangle<i32, Logical>,
         corner: Corner,
         corners: CornerRadii,

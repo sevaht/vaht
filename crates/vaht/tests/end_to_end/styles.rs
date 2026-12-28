@@ -6,9 +6,11 @@
 
 use std::path::Path;
 
+use rstest::rstest;
+use vaht_ipc::{FramePreviewRequest, Reply, Request};
 use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys};
 
-use crate::common::{EXECUTABLE, run};
+use crate::common::{EXECUTABLE, message, request, run};
 
 /// Settings that choose the style `mine`.
 const SETTINGS: &str = "style = \"mine\"\n";
@@ -557,17 +559,17 @@ fn set_style_can_name_the_output_it_is_for() {
 fn the_options_of_a_style_not_in_use_are_told_with_the_choices_asked_about() {
     let vaht =
         HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("styles/mine.toml", OPTIONAL)]);
-    let ask = |request: &vaht_ipc::Request| {
+    let ask = |request: &Request| {
         vaht_ipc::Client::connect(&vaht.ipc_socket())
             .expect("a started test vaht takes IPC connections")
             .request(request)
             .expect("a started test vaht answers requests")
     };
-    let reply = ask(&vaht_ipc::Request::StyleOptions {
+    let reply = ask(&Request::StyleOptions {
         style: Some("mine".to_owned()),
         style_options: [("scheme".to_owned(), "cyan".to_owned())].into(),
     });
-    let vaht_ipc::Reply::StyleOptions { style_options } = reply else {
+    let Reply::StyleOptions { style_options } = reply else {
         panic!("not style options: {reply:?}");
     };
     let told: Vec<(&str, &str, &str)> = style_options
@@ -581,12 +583,144 @@ fn the_options_of_a_style_not_in_use_are_told_with_the_choices_asked_about() {
         })
         .collect();
     assert_eq!(told, [("scheme", "magenta", "cyan")]);
-    let missing = ask(&vaht_ipc::Request::StyleOptions {
+    let missing = ask(&Request::StyleOptions {
         style: Some("nowhere".to_owned()),
         style_options: [].into(),
     });
-    assert!(
-        matches!(missing, vaht_ipc::Reply::Error { .. }),
-        "{missing:?}"
+    assert!(matches!(missing, Reply::Error { .. }), "{missing:?}");
+}
+
+/// A style with rounded corners all around, and a handle to have the bottom
+/// ones on.
+const ROUND_STYLE: &str = "[window.titlebar]\nheight = 26\n\
+                           [window.border]\nborder = { width = 3, color = \"#204060\" }\n\
+                           corner_radius = 12\n\
+                           [window.handle]\nheight = 9\ntexture = { solid = \"#806040\" }\n\
+                           [window.grip]\ntexture = { solid = \"#a0c0e0\" }\n";
+
+#[rstest]
+#[case::the_default("default", false, true)]
+#[case::unfocused("default", false, false)]
+#[case::square("square", false, true)]
+#[case::rounded_with_a_handle("round", true, true)]
+fn a_frames_preview_is_what_a_window_of_its_size_has(
+    #[case] style_name: &str,
+    #[case] has_handle: bool,
+    #[case] is_focused: bool,
+) {
+    let settings = format!(
+        "style = \"{style_name}\"\n\
+         [windows.frame]\nicon = false\nhandle = {has_handle}\n"
     );
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            ("settings.toml", &settings),
+            ("styles/square.toml", &style("#ff00ff", 30, 2)),
+            ("styles/round.toml", ROUND_STYLE),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    if !is_focused {
+        // The window opened next takes the focus.
+        client.open_windows(1);
+    }
+    let Reply::Windows { windows } = request(&vaht, &Request::Windows {}) else {
+        panic!("not a window list");
+    };
+    let window = windows
+        .iter()
+        .find(|window| window.is_focused == is_focused)
+        .expect("a window with, or without, the focus");
+    let area = window.area;
+    let reply = request(
+        &vaht,
+        &Request::FramePreview(FramePreviewRequest {
+            style: None,
+            style_options: [].into(),
+            output: None,
+            title: window.title.clone(),
+            size: [area.width, area.height].map(i32::cast_unsigned),
+            scale: 1.0,
+            is_focused,
+        }),
+    );
+    let Reply::FramePreview { path, content } = reply else {
+        panic!("not a frame: {reply:?}");
+    };
+    assert_eq!(
+        (content.x, content.y, content.width, content.height),
+        (
+            window.content_area.x - area.x,
+            window.content_area.y - area.y,
+            window.content_area.width,
+            window.content_area.height
+        ),
+    );
+    let frame = std::fs::read(&path).expect("the file was written before it is told of");
+    let frame = vaht_ui::raster::decode(&frame, Path::new(&path)).expect("it is a PNG");
+    let screenshot = client.screenshot();
+    let mut compared = 0;
+    for (at, pixel) in (0_u32..).zip(frame.pixels()) {
+        let (x, y) = (at % frame.width(), at / frame.width());
+        // A rounded corner's edge lets some of what is under it through.
+        if pixel.is_opaque() {
+            let shown = screenshot.rgb(x + area.x.cast_unsigned(), y + area.y.cast_unsigned());
+            assert_eq!([pixel.red(), pixel.green(), pixel.blue()], shown, "{x},{y}");
+            compared += 1;
+        }
+    }
+    let clear = content.width * content.height;
+    let around = area.width * area.height - clear;
+    assert!(compared > around * 9 / 10, "{compared} pixels of {around}");
+    let middle = [
+        content.x + content.width / 2,
+        content.y + content.height / 2,
+    ];
+    let [x, y] = middle.map(i32::cast_unsigned);
+    let middle = frame.pixel(x, y).expect("the content is in the frame");
+    assert_eq!(middle.alpha(), 0, "clear where the content goes");
+}
+
+#[test]
+fn a_frame_too_narrow_for_its_buttons_has_none() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[(
+            "styles/marked.toml",
+            "[window.button]\nglyph_color = \"#00ff00\"\ntext_effect = \"none\"\n",
+        )],
+    );
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let has_buttons = |size: &str| {
+        let to = directory.path().join(format!("{size}.png"));
+        let to = to.to_str().expect("a temporary path is UTF-8");
+        let saved = message(&vaht, &["style", "preview", to, "marked", "--size", size]);
+        assert!(saved.status.success(), "{saved:?}");
+        let png = std::fs::read(to).expect("the picture was saved");
+        let frame = vaht_ui::raster::decode(&png, Path::new(to)).expect("it is a PNG");
+        frame
+            .pixels()
+            .iter()
+            .any(|pixel| (pixel.red(), pixel.green(), pixel.blue()) == (0, 255, 0))
+    };
+    assert!(has_buttons("300x100"));
+    assert!(!has_buttons("90x100"));
+}
+
+#[test]
+fn a_frame_that_cannot_be_painted_is_refused() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    for refused in [
+        &["no-such-style"][..],
+        &["--option", "palette=no-such-palette"],
+        &["--size", "100x10"],
+        &["--size", "5000x100"],
+        &["--scale", "0"],
+        &["--scale", "nan"],
+    ] {
+        let arguments = [&["style", "preview", "/dev/null"], refused].concat();
+        assert!(!message(&vaht, &arguments).status.success(), "{refused:?}");
+    }
 }

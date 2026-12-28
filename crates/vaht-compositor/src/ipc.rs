@@ -27,7 +27,7 @@ use calloop::{Interest, LoopHandle, Mode, PostAction};
 use vaht_ipc::{Event, EventKind, Reply, Request};
 
 use self::connection::{Connection, Progress};
-use self::previews::PreviewFiles;
+use self::previews::{FramePreviewFiles, WallpaperPreviewFiles};
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
@@ -74,6 +74,10 @@ struct Served {
 pub(crate) struct IpcServer {
     /// Where the socket is; removed when the server is dropped.
     path: PathBuf,
+    /// The wallpaper previews written for clients.
+    wallpaper_previews: WallpaperPreviewFiles,
+    /// The frames painted for clients.
+    frame_previews: FramePreviewFiles,
     /// Accepts clients.
     _listener: EventSource<Compositor>,
     /// Each connected client, by connection number.
@@ -114,6 +118,8 @@ impl IpcServer {
         })
         .map_err(|error| io::Error::other(error.error))?;
         Ok(Self {
+            wallpaper_previews: WallpaperPreviewFiles::beside(&path),
+            frame_previews: FramePreviewFiles::beside(&path),
             path,
             _listener: listener,
             connections: BTreeMap::new(),
@@ -334,9 +340,6 @@ impl IpcServer {
 
 impl Drop for IpcServer {
     fn drop(&mut self) {
-        if let Err(error) = PreviewFiles::beside(&self.path).remove() {
-            tracing::warn!(%error, "could not remove the wallpaper previews");
-        }
         if let Err(error) = std::fs::remove_file(&self.path) {
             tracing::warn!(%error, path = %self.path.display(), "could not remove the IPC socket");
         }

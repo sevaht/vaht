@@ -1,6 +1,8 @@
 //! Reading and writing the files of styles: what `vaht style export` prints as
-//! JSON, and `vaht style put` reads.
+//! JSON, and `vaht style put` reads; and saving the picture `vaht style
+//! preview` asks for.
 
+use std::io::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -46,6 +48,34 @@ pub fn put(name: &StyleFileName, from: &Path, format: OutputFormat) -> ExitCode 
         ),
         Err(error) => terminal::exit_code(Err(error)),
     }
+}
+
+/// Saves the frame `request` asks vaht to paint at `to`; `-` is standard
+/// output.
+#[must_use]
+pub fn save_preview(request: &Request, to: &Path) -> ExitCode {
+    let saved = Client::connect_from_environment()
+        .and_then(|mut client| client.request(request))
+        .map_err(anyhow::Error::from)
+        .and_then(|reply| {
+            if let Reply::FramePreview { path, .. } = reply {
+                let png = std::fs::read(&path).with_context(|| format!("cannot read {path}"))?;
+                if to == Path::new("-") {
+                    std::io::stdout()
+                        .lock()
+                        .write_all(&png)
+                        .context("cannot write the picture")
+                } else {
+                    std::fs::write(to, png)
+                        .with_context(|| format!("cannot write {}", to.display()))
+                }
+            } else if let Reply::Error { message } = reply {
+                Err(anyhow::anyhow!(message))
+            } else {
+                Err(ClientError::Unexpected(format!("{reply:?}")).into())
+            }
+        });
+    terminal::exit_code(saved)
 }
 
 /// Returns the text of the file at `from`, written as TOML if it is JSON.

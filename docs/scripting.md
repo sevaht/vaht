@@ -155,9 +155,11 @@ vaht config set style_options.font "Adwaita Sans"
 vaht style export default > mine.toml
 vaht style put mine mine.toml
 vaht config set style mine
+vaht style preview frame.png mine --option palette=blue --size 480x300
 ```
 
-Style files are written at once, unlike the configuration.
+`preview` saves a picture of a window's frame in a style, clear where the
+window's content goes. Style files are written at once, unlike the configuration.
 
 ## Without the command
 

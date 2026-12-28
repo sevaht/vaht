@@ -38,6 +38,7 @@ mod execution;
 mod file_watch;
 mod focus_target;
 mod frame_pacing;
+mod frame_preview;
 mod gamma;
 mod gestures;
 mod grab;

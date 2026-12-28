@@ -50,7 +50,8 @@ pub use look::{Look, LookChoice, OutputLook};
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
     ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent, Event,
-    EventKind, Reply, Request, StyleOptionChoice, StyleOptionKind, WallpaperPreview,
+    EventKind, FramePreviewRequest, Reply, Request, StyleOptionChoice, StyleOptionKind,
+    WallpaperPreview,
 };
 pub use output_setup::{
     OutputChange, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,

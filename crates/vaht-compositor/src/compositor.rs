@@ -324,7 +324,7 @@ pub struct Compositor {
     /// Draws again after a failed frame.
     render_retry: Option<Timer<Compositor>>,
     /// Shapes and draws text; shared by every panel.
-    typesetter: Typesetter,
+    pub(crate) typesetter: Typesetter,
     /// Finds application icons, for the taskbar and menus.
     icons: vaht_ui::IconStore,
     /// A watch on the desktop entries, which makes the icons forgotten when

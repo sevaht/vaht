@@ -724,8 +724,8 @@ impl Frame {
         let size = geometry.titlebar.size;
         self.titlebar
             .resize(vaht_ui::Size::new(to_u32(size.w), to_u32(size.h)));
-        self.titlebar.paint(style, typesetter);
         self.titlebar.set_corners(geometry.titlebar_corners());
+        self.titlebar.paint(style, typesetter);
         self.handle.set_corners(geometry.handle_corners());
         let grips = geometry.grip_width.map(|width| GripLayout {
             width,

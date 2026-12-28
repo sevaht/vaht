@@ -104,6 +104,7 @@ impl Readable {
             }
             Reply::Style { elements, .. } => self.style(elements),
             Reply::WallpaperPreviews { previews } => self.previews(previews),
+            Reply::FramePreview { path, .. } => self.line(format_args!("{path}")),
             Reply::Completions { names } => self.each(names),
             Reply::Profiles { profiles, .. } => self.profiles(profiles),
             Reply::ConfigFiles {

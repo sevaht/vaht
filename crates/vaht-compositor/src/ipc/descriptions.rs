@@ -114,7 +114,7 @@ impl Compositor {
 }
 
 /// Describes `area` for IPC.
-const fn area_info(area: Rectangle<i32, Logical>) -> AreaDescription {
+pub(super) const fn area_info(area: Rectangle<i32, Logical>) -> AreaDescription {
     AreaDescription {
         x: area.loc.x,
         y: area.loc.y,

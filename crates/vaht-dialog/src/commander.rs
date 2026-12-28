@@ -73,6 +73,7 @@ impl Commander for IpcCommander {
             | Reply::DialogTheme { .. }
             | Reply::Style { .. }
             | Reply::WallpaperPreviews { .. }
+            | Reply::FramePreview { .. }
             | Reply::Windows { .. }
             | Reply::Workspaces { .. }
             | Reply::Outputs { .. }

@@ -47,6 +47,10 @@ const REQUESTS: &[(&str, Asked)] = &[
         "wallpaper-previews",
         Asked::ByOwnWindows("asking takes away the files of whoever asked before"),
     ),
+    (
+        "frame-preview",
+        Asked::By(&["style", "preview", "frame.png"]),
+    ),
     ("subscribe", Asked::By(&["subscribe", "windows"])),
     ("stall-render", Asked::By(&["stall-render", "300"])),
     ("log-filter", Asked::By(&["log-filter"])),

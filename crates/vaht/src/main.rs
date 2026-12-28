@@ -77,6 +77,11 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         LiveCommand::Style {
             command: StyleCommand::Put { name, from },
         } => vaht::style_files::put(name, from, format),
+        LiveCommand::Style {
+            command: command @ StyleCommand::Preview { to, .. },
+        } => command.to_request().map_or(ExitCode::FAILURE, |request| {
+            vaht::style_files::save_preview(&request, to)
+        }),
         LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
         LiveCommand::Version
         | LiveCommand::Run { .. }
