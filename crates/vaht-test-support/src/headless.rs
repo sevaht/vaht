@@ -12,6 +12,7 @@ use std::sync::{Once, mpsc};
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 
+use crate::leftovers::end_leftovers;
 use crate::wait::{self, PATIENCE};
 
 /// The resource kinds that exist only on behalf of clients; all must be gone
@@ -411,6 +412,8 @@ impl HeadlessVaht {
             // No D-Bus bus of the machine's: one that is not there.
             .env("DBUS_SYSTEM_BUS_ADDRESS", Self::absent_bus(runtime.path()))
             .env("DBUS_SESSION_BUS_ADDRESS", Self::absent_bus(runtime.path()))
+            // No sound server of the user's either: it takes few connections.
+            .env("PULSE_SERVER", Self::absent_bus(runtime.path()))
             .env_remove("VAHT_LOG")
             // Toolkit choices: vaht's defaults, not the developer's.
             .env_remove("QT_QPA_PLATFORM")
@@ -687,8 +690,9 @@ impl HeadlessVaht {
     }
 }
 
-impl Drop for HeadlessVaht {
-    fn drop(&mut self) {
+impl HeadlessVaht {
+    /// Stops vaht if it still runs, by force if it does not stop in time.
+    fn end(&mut self) {
         // Asked to stop, vaht cleans up after itself (Xwayland's lock and
         // socket files among it); killed outright, it would leave them
         // behind. It is killed only if it does not stop in time.
@@ -699,7 +703,6 @@ impl Drop for HeadlessVaht {
         if kill(pid, Signal::SIGTERM).is_err() {
             // It has already exited.
             let _ = self.process.wait();
-            self.save_log_if_failing();
             return;
         }
         let (exited, exit) = mpsc::channel();
@@ -715,7 +718,21 @@ impl Drop for HeadlessVaht {
         }
         // The waiter only waits; it has nothing to report.
         let _ = waiter.join();
+    }
+}
+
+impl Drop for HeadlessVaht {
+    /// Stops vaht, and fails the test if a program that vaht, or a window
+    /// opened on it, started still runs.
+    fn drop(&mut self) {
+        self.end();
         self.save_log_if_failing();
+        let left_running = end_leftovers(self.runtime.path());
+        // A test that failed early may well not have closed what it opened.
+        assert!(
+            left_running.is_empty() || std::thread::panicking(),
+            "programs outlived the vaht of this test: {left_running:?}"
+        );
     }
 }
 

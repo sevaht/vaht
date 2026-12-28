@@ -12,7 +12,9 @@ mod outputs;
 mod rules;
 mod settings;
 
+use std::ffi::OsString;
 use std::io::{BufRead as _, BufReader};
+use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -39,6 +41,9 @@ const MOST_TABS: usize = 60;
 /// What the windows log, as vaht's windows' crate logs it, which says when
 /// a window is ready.
 const WINDOW_LOG: &str = "vaht_settings=debug";
+
+/// The directory of a test's home that holds its stand-ins for programs.
+const PROGRAMS: &str = "bin";
 
 /// A headless vaht to open windows on, with a keyboard to type into them.
 struct Desktop {
@@ -73,11 +78,37 @@ impl Desktop {
             "{} is not built: run the workspace's tests (cargo nextest run --workspace)",
             vaht.display()
         );
+        let home =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
+        Self::write_sound_server(&home.path().join(PROGRAMS));
         Self {
             vaht: HeadlessVaht::start_with_config(&vaht, files),
-            home: tempfile::tempdir()
-                .expect("the system's temporary directory takes new directories"),
+            home,
         }
+    }
+
+    /// Writes a `pactl` in `directory` that knows no audio device, and runs
+    /// until it is ended when asked to follow them, as the real one does.
+    fn write_sound_server(directory: &Path) {
+        let program = directory.join("pactl");
+        std::fs::create_dir(directory).expect("a test's temporary directory takes directories");
+        std::fs::write(
+            &program,
+            "#!/bin/sh\ncase \"$*\" in\n\
+             subscribe) exec sleep infinity ;;\n\
+             *'list sinks') echo '[]' ;;\nesac\n",
+        )
+        .expect("a test's temporary directory takes files");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("the test owns the file it changes");
+    }
+
+    /// Returns where programs are looked for: the test's own first.
+    fn program_directories(&self) -> OsString {
+        let mut directories = self.home.path().join(PROGRAMS).into_os_string();
+        directories.push(":");
+        directories.push(std::env::var_os("PATH").unwrap_or_default());
+        directories
     }
 
     /// Returns where vaht is: beside `vaht-gui`, in the same target directory.
@@ -109,6 +140,7 @@ impl Desktop {
             .env("WAYLAND_DISPLAY", self.vaht.socket())
             .env(vaht_ipc::SOCKET_VARIABLE, self.vaht.ipc_socket())
             .env("HOME", self.home.path())
+            .env("PATH", self.program_directories())
             .env("XDG_CONFIG_HOME", self.home.path().join("config"))
             .env("XDG_DATA_HOME", self.home.path().join("data"))
             // The desktop's settings are a file there, not the user's own.

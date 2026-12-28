@@ -14,6 +14,7 @@ it doesn't, and how it logs. This is a draft for discussion.
 | GPU memory | Textures (panel buffers, wallpaper, icons), framebuffers, swapchains | Smithay texture handles dropped |
 | Event sources | Timers (auto-raise, key repeat, tooltip, debounce), fd sources | calloop `RegistrationToken` removed |
 | Processes | Children vaht started, the menu helper, Xwayland | Reaped (pidfd) |
+| Programs vaht's windows keep running | `pactl subscribe` in the Output settings window | The kernel, when the window's thread ends (`PR_SET_PDEATHSIG`) |
 | Protocol state | Objects a disconnected client left behind | Smithay client cleanup; vaht's `UserData` dropped with it |
 | Unbounded growth | Glyph cache, icon cache, history lists, IPC send buffers | **Bounds**, not ownership |
 
@@ -63,6 +64,13 @@ rule can catch.
      are killed and logged.
    - There are no double forks: fluxland needed them only because of the
      SIGCHLD race with wlroots, which pidfds don't have.
+   - **A helper kept running ends with its starter, however that ends.**
+     `Drop` does not run in a program that exits or is killed, so `Drop`
+     alone leaves the helper behind: `pactl subscribe` outlived every Output
+     settings window until the sound server took no more connections (it
+     takes 64). A helper that does not end by itself is started through
+     `setpriv --pdeathsig`. Clippy refuses `Command::new` and
+     `gio::Subprocess` without an `#[expect]` that says what ends the program.
 6. **Every cache has a bound and an eviction policy, in its type.**
    - `BoundedCache<K, V>` (in `vaht-ui`) has an entry limit, a byte limit and
      least-recently-used eviction. Glyph cache, icon cache, scaled wallpapers
@@ -157,7 +165,15 @@ builds skip these checks.
    the fd count must return to their baseline exactly. These run in
    `./checks`.
 3. **Child descriptor test** (§2.3).
-4. **Optional deeper runs**, not in `./checks`:
+4. **Programs that outlive their test.** The ledger and the descriptor counts
+   see vaht's own process only, and vaht's windows are others. So once a
+   test's vaht has ended, `HeadlessVaht` looks through `/proc` for every
+   process with the test's private runtime directory in its environment,
+   whoever its parent is by now, and one that does not end fails the test.
+   Window tests kill the windows they leave open, so this covers both ways
+   to end. nextest's `leak-timeout` fails a test whose program still holds
+   the test's output.
+5. **Optional deeper runs**, not in `./checks`:
    - `valgrind --tool=massif` or `heaptrack` on a scripted session;
    - `dhat` behind a `heap-profiling` cargo feature;
    - a nightly CI job with `-Zsanitizer=leak`.

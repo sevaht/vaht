@@ -106,6 +106,10 @@ impl NotificationDaemon {
     /// does not stop while it runs.
     pub(crate) fn reload(&self) {
         let program = self.control_program();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it ends by itself once it has told the daemon"
+        )]
         let started = gio::Subprocess::newv(
             &[OsStr::new(program), OsStr::new("reload")],
             gio::SubprocessFlags::NONE,

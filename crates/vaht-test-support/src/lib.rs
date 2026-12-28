@@ -23,6 +23,7 @@ mod gamma_control;
 mod headless;
 mod icc;
 mod input_method;
+mod leftovers;
 mod metrics;
 mod output_configurator;
 mod output_power;

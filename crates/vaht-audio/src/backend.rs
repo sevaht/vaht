@@ -67,22 +67,16 @@ impl Pactl {
     /// # Errors
     ///
     /// Returns an error if the watch cannot be started.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the output of pactl is read: it is no program Launcher starts for a user"
-    )]
     pub fn watch_sinks(&self, changed: impl FnMut() + Send + 'static) -> Result<SinkWatch> {
-        let mut command = Command::new("pactl");
-        // The words are matched, so they are not to be translated.
-        command.arg("subscribe").env("LC_ALL", "C");
-        SinkWatch::of(command, changed)
+        SinkWatch::of(&["pactl", "subscribe"], changed)
     }
 
     /// Runs `pactl` with `arguments` and returns what it printed.
     fn run(arguments: &[&str]) -> Result<String> {
         #[expect(
             clippy::disallowed_methods,
-            reason = "the output of pactl is read: it is no program Launcher starts for a user"
+            reason = "the output of pactl is read: it is no program Launcher starts for a user; \
+                      it ends by itself once it has answered"
         )]
         let output = Command::new("pactl")
             .args(arguments)

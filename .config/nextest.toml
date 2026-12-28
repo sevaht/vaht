@@ -3,3 +3,6 @@
 # ./checks.
 [profile.default]
 slow-timeout = { period = "15s", terminate-after = 4 }
+# A program a test started that outlives it with the test's output still open
+# fails the test. HeadlessVaht finds those that do not hold the output.
+leak-timeout = { period = "1s", result = "fail" }

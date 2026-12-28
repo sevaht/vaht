@@ -170,6 +170,10 @@ async fn preview_import(file: &str, name: &str) -> Result<MenuImportPreview, Str
     if !file.trim().is_empty() {
         arguments.push(OsStr::new(file.trim()));
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it ends by itself once it has read the file"
+    )]
     let process = gio::Subprocess::newv(
         &arguments,
         gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE,
