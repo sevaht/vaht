@@ -238,6 +238,9 @@ fn reading(wallpaper: &Value) -> Reading {
                 number,
                 name: name.to_owned(),
                 is_current,
+                window_count: 0,
+                wants_attention: false,
+                last_focused_window: None,
             })
             .to_vec(),
         directory: PathBuf::from("/nonexistent"),

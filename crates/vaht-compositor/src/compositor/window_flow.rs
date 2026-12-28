@@ -18,6 +18,7 @@ use crate::execution::ExecutionContext;
 use crate::grab::{GrabKind, WindowGrab};
 use crate::not_done::NotDone;
 use crate::outputs::Outputs;
+use crate::toplevel_list::ForeignToplevels;
 use crate::toplevel_management::{Covering, HandleRequest, ToplevelStates, WindowFacts};
 use crate::toplevels::{Standing, Succession, Toplevel};
 use crate::window_manager::{
@@ -62,6 +63,21 @@ impl Compositor {
             .collect();
         facts.sort_by_key(|(window, _)| *window);
         facts
+    }
+
+    /// Announces the windows opened, renamed or closed to the programs that
+    /// list or capture them.
+    pub(crate) fn announce_windows(&mut self) {
+        let windows = self
+            .window_manager
+            .windows_top_down()
+            .map(|window| (window.id(), window.title(), window.app_id()));
+        self.toplevel_list.follow(
+            windows,
+            &mut ForeignToplevels {
+                state: &mut self.protocols.foreign_toplevel_list,
+            },
+        );
     }
 
     /// Carries out what a program managing windows asked of `window`.

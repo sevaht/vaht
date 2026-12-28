@@ -34,6 +34,8 @@ pub(crate) struct WindowMatcher {
     tag: Option<TextPattern>,
     /// The workspace it is on.
     workspace: Option<WorkspaceSelector>,
+    /// Whether it has the keyboard focus.
+    focused: Option<StateSelector>,
     /// Whether it is minimized.
     minimized: Option<StateSelector>,
     /// Whether it wants attention it has not had.
@@ -71,6 +73,9 @@ impl WindowMatcher {
             && self.workspace.is_none_or(|selector| {
                 state.is_sticky || selector.workspace(current) == window.workspace()
             })
+            && self
+                .focused
+                .is_none_or(|selector| selector.matches(window.is_focused()))
             && self
                 .minimized
                 .is_none_or(|selector| selector.matches(state.is_minimized))
@@ -284,12 +289,19 @@ impl<'de> serde::Deserialize<'de> for WorkspaceSelector {
                 }
             }
 
+            // TOML's numbers come signed, JSON's unsigned.
             fn visit_i64<E: de::Error>(self, number: i64) -> Result<WorkspaceSelector, E> {
+                u64::try_from(number)
+                    .map_err(|_negative| E::invalid_value(de::Unexpected::Signed(number), &self))
+                    .and_then(|number| self.visit_u64(number))
+            }
+
+            fn visit_u64<E: de::Error>(self, number: u64) -> Result<WorkspaceSelector, E> {
                 usize::try_from(number)
                     .ok()
                     .and_then(NonZeroUsize::new)
                     .map(WorkspaceSelector::Numbered)
-                    .ok_or_else(|| E::invalid_value(de::Unexpected::Signed(number), &self))
+                    .ok_or_else(|| E::invalid_value(de::Unexpected::Unsigned(number), &self))
             }
         }
 

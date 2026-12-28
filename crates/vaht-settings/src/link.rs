@@ -7,7 +7,9 @@
 use std::cell::Cell;
 
 use serde_json::Value;
-use vaht_ipc::{ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, Reply, Request};
+use vaht_ipc::{
+    ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, Reply, Request, Target,
+};
 
 use crate::connection::Connection;
 use crate::editing::link::{Heard, Line, Service};
@@ -44,17 +46,17 @@ pub(crate) async fn carry_out(connection: &Connection, command: &Command) -> Res
             file: Some(ConfigFile::Settings),
         },
         Command::Run(command) => Request::Run {
-            command: command.clone(),
-            window: None,
+            command: command.as_str().into(),
+            on: Target::Focused,
         },
         Command::SetBrightness(percent) => Request::Run {
-            command: format!("brightness set {percent}"),
-            window: None,
+            command: format!("brightness set {percent}").into(),
+            on: Target::Focused,
         },
     };
     match connection.request(&request).await {
-        Ok(Reply::Done {}) => Ok(()),
-        Ok(Reply::Error { message }) => Err(message),
+        Ok(Reply::Done {} | Reply::Ran { .. }) => Ok(()),
+        Ok(Reply::Error { message, .. }) => Err(message),
         Ok(other) => Err(unexpected(&other)),
         Err(error) => Err(error.to_string()),
     }

@@ -5,7 +5,7 @@
 //!
 //! ```json
 //! {"request":"run","command":"workspace 2"}
-//! {"reply":"done"}
+//! {"reply":"ran","windows":[7]}
 //! ```
 //!
 //! A client that subscribes is then sent an [`Event`] (`"event"`) with the
@@ -22,6 +22,7 @@ use crate::descriptions::{
 };
 use crate::menus::{MenuChoice, MenuEdit, MenuListing, MenuOpening};
 use crate::rules::RuleEdit;
+use crate::targets::{Target, WaitUntil, WindowMatch};
 use crate::{
     BindingEdit, BindingList, ConfigPath, InterfaceSettings, KeyModePopup, Look, OutputChange,
     ProfileDescription, ProfileEdit, WallpaperChoice, Wallpapers,
@@ -39,14 +40,18 @@ pub enum Request {
     Version {},
     /// What vaht knows about itself and the machine, for `vaht doctor`.
     Diagnostics {},
-    /// Runs a command, written as a binding writes one (`"workspace 2"`,
-    /// `"exec kitty"`).
+    /// Runs a command, answering [`Reply::Ran`] or why it did nothing.
+    ///
+    /// Of several commands each is run, whatever came of those before; the
+    /// answer tells of the first that did nothing.
     Run {
-        /// The command line, as `vaht run` takes it.
-        command: String,
-        /// The window it acts on, by id; the focused window when absent.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        window: Option<u64>,
+        /// The command, in any form a binding takes: an action
+        /// (`"workspace 2"`), an array of commands, or a table such as
+        /// `{"exec":"kitty"}` or `{"for_each":{"app_id":"kitty"},"do":"close"}`.
+        command: serde_json::Value,
+        /// The windows it runs on: the focused one when absent.
+        #[serde(default, skip_serializing_if = "Target::is_focused")]
+        on: Target,
     },
     /// The words that could finish the last word of `line`, a command being
     /// typed.
@@ -57,7 +62,27 @@ pub enum Request {
         line: String,
     },
     /// The windows, topmost first.
-    Windows {},
+    Windows {
+        /// Only those matching; every window when absent.
+        #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+        matching: Option<WindowMatch>,
+    },
+    /// Waits until a window matches, and answers with those that do, or until
+    /// none does ([`Reply::Windows`] either way).
+    ///
+    /// It is answered at once if that is so already. The reply waits as
+    /// [`Request::Pick`]'s does; a client that has waited long enough closes
+    /// its connection.
+    WaitWindow {
+        /// The windows meant.
+        #[serde(rename = "match")]
+        matching: WindowMatch,
+        /// What of them is waited for.
+        #[serde(default)]
+        until: WaitUntil,
+    },
+    /// Where the pointer is, and what window is under it.
+    Pointer {},
     /// The workspaces, in order.
     Workspaces {},
     /// The outputs, on and off, in the order vaht found them.
@@ -263,7 +288,7 @@ pub enum Request {
     /// user. A program that may not run commands may not record.
     RecordChord {},
     /// Takes the next click on a window, which goes no further, and answers
-    /// with the window's application and title ([`Reply::PickedWindow`]).
+    /// with the window ([`Reply::PickedWindow`]).
     ///
     /// The reply waits for the click, as [`Request::Pick`]'s does for the
     /// user. Escape, a click on no window, the session locking or the asker
@@ -336,6 +361,11 @@ pub enum Request {
 pub enum EventKind {
     /// The windows, as [`Request::Windows`] answers.
     Windows,
+    /// What changed of the windows: every one is new at first.
+    ///
+    /// It says less than the whole list does each time, but not how the
+    /// windows are stacked.
+    WindowChanges,
     /// The workspaces, as [`Request::Workspaces`] answers.
     Workspaces,
     /// The outputs, as [`Request::Outputs`] answers.
@@ -369,6 +399,15 @@ pub enum Event {
     Windows {
         /// Each window.
         windows: Vec<WindowDescription>,
+    },
+    /// What changed of the windows since the last of these events.
+    WindowChanges {
+        /// Those that opened, as they are now; in the first event, every one.
+        opened: Vec<WindowDescription>,
+        /// Those that are no longer as they were, as they are now.
+        changed: Vec<WindowDescription>,
+        /// The ids of those that closed.
+        closed: Vec<u64>,
     },
     /// The workspaces, in order.
     Workspaces {
@@ -427,10 +466,15 @@ pub enum Event {
 
 impl Event {
     /// Returns the reply asking for this list now would get.
+    ///
+    /// Of the changes of the windows it is those that opened.
     #[must_use]
     pub fn into_reply(self) -> Reply {
         match self {
-            Self::Windows { windows } => Reply::Windows { windows },
+            Self::Windows { windows }
+            | Self::WindowChanges {
+                opened: windows, ..
+            } => Reply::Windows { windows },
             Self::Workspaces { workspaces } => Reply::Workspaces { workspaces },
             Self::Outputs { outputs, profile } => Reply::Outputs { outputs, profile },
             Self::Brightness { percent } => Reply::Brightness { percent },
@@ -456,6 +500,7 @@ impl Event {
     pub const fn kind(&self) -> EventKind {
         match self {
             Self::Windows { .. } => EventKind::Windows,
+            Self::WindowChanges { .. } => EventKind::WindowChanges,
             Self::Workspaces { .. } => EventKind::Workspaces,
             Self::Outputs { .. } => EventKind::Outputs,
             Self::Config { .. } => EventKind::Config,
@@ -976,11 +1021,57 @@ pub enum Reply {
         /// The item, as sent.
         choice: Option<String>,
     },
+    /// The command was run, for [`Request::Run`].
+    Ran {
+        /// The windows it was run on; none for one that needs no window when
+        /// none is focused.
+        windows: Vec<u64>,
+    },
+    /// Where the pointer is, for [`Request::Pointer`].
+    Pointer {
+        /// How far right, in the layout of the outputs, in logical pixels.
+        x: i32,
+        /// How far down.
+        y: i32,
+        /// The connector of the output it is on.
+        output: Option<String>,
+        /// The id of the window under it, its frame included; none over
+        /// anything else, or while the session is locked.
+        window: Option<u64>,
+    },
     /// The request could not be carried out, or was not understood.
     Error {
+        /// What kind of failure it is, for a program to tell apart.
+        code: ErrorCode,
         /// Why, for a person to read.
         message: String,
     },
+}
+
+impl Reply {
+    /// Returns the reply to a request that was tried and failed, for the
+    /// reason `message`.
+    #[must_use]
+    pub fn failed(message: impl Into<String>) -> Self {
+        Self::Error {
+            code: ErrorCode::Failed,
+            message: message.into(),
+        }
+    }
+}
+
+/// What kind of failure a [`Reply::Error`] tells of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum ErrorCode {
+    /// There is no window the request means.
+    NoWindow,
+    /// It is not a request, or not a command, vaht knows.
+    NotUnderstood,
+    /// The asking program may not ask this (`[ipc] allow_commands`).
+    Refused,
+    /// It was tried and could not be done, or there was nothing to do it to.
+    Failed,
 }
 
 #[cfg(test)]
@@ -994,8 +1085,8 @@ mod tests {
         assert_eq!(
             request,
             Request::Run {
-                command: "workspace 2".to_owned(),
-                window: None
+                command: "workspace 2".into(),
+                on: Target::Focused,
             }
         );
         let reply =

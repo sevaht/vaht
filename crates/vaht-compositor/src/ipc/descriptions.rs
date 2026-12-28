@@ -2,6 +2,8 @@
 
 use smithay::output::Mode;
 use smithay::utils::{Logical, Point, Rectangle};
+use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
+use smithay::xwayland::X11Surface;
 use vaht_ipc::{
     AreaDescription, ModeDescription, OutputDescription, OutputTransform, SessionStatus,
     TrayItemDescription, WindowDescription, WindowPlacement, WorkspaceDescription,
@@ -12,7 +14,8 @@ use crate::WindowId;
 use crate::backend::Backend;
 use crate::config::{KeyModeSwitch, SmithayTransform};
 use crate::outputs::Outputs;
-use crate::window_manager::{Axes, PlacementKind};
+use crate::toplevels::Toplevel;
+use crate::window_manager::{Axes, PlacementKind, Window};
 
 impl Compositor {
     /// Describes each window for IPC, topmost first.
@@ -25,6 +28,11 @@ impl Compositor {
                 let toplevel = self.toplevels.get(window.id());
                 WindowDescription {
                     id: window.id().get(),
+                    toplevel_identifier: self
+                        .toplevel_list
+                        .handle(window.id())
+                        .map(ForeignToplevelHandle::identifier),
+                    x11_window: toplevel.and_then(Toplevel::x11).map(X11Surface::window_id),
                     title: window.title().to_owned(),
                     app_id: window.app_id().to_owned(),
                     tag: Some(window.tag().to_owned()).filter(|tag| !tag.is_empty()),
@@ -63,10 +71,27 @@ impl Compositor {
         let current = self.window_manager.current_workspace();
         self.window_manager
             .workspaces()
-            .map(|(workspace, name)| WorkspaceDescription {
-                number: workspace.number().get(),
-                name: name.to_owned(),
-                is_current: workspace == current,
+            .map(|(workspace, name)| {
+                let windows: Vec<&Window> = self
+                    .window_manager
+                    .windows_top_down()
+                    .filter(|window| !window.state().is_sticky && window.workspace() == workspace)
+                    .collect();
+                WorkspaceDescription {
+                    number: workspace.number().get(),
+                    name: name.to_owned(),
+                    is_current: workspace == current,
+                    window_count: windows.len(),
+                    wants_attention: windows
+                        .iter()
+                        .any(|window| window.state().attention.is_some()),
+                    last_focused_window: self
+                        .window_manager
+                        .last_focused_among(
+                            &windows.iter().map(|window| window.id()).collect::<Vec<_>>(),
+                        )
+                        .map(WindowId::get),
+                }
             })
             .collect()
     }

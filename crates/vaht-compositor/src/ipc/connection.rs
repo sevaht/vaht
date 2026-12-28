@@ -8,7 +8,7 @@ use std::os::unix::net::UnixStream;
 
 use vaht_ipc::{EventKind, MAX_MESSAGE_BYTES, Reply, Request};
 
-use super::{Answer, IpcClient, IpcResponder};
+use super::{Answer, IpcClient, IpcResponder, not_understood};
 use crate::resources::{ResourceKind, ResourceLedger, Tracked};
 
 /// Whether a connection goes on.
@@ -73,6 +73,11 @@ impl Connection {
     /// Returns the lists the client subscribed to.
     pub(super) fn subscriptions(&self) -> impl Iterator<Item = EventKind> + '_ {
         self.subscriptions.keys().copied()
+    }
+
+    /// Returns whether the client subscribed to `kind` and was sent none yet.
+    pub(super) fn awaits_first(&self, kind: EventKind) -> bool {
+        self.subscriptions.get(&kind).is_some_and(Option::is_none)
     }
 
     /// Sends `line`, the list `kind` as it is now.
@@ -157,9 +162,7 @@ impl Connection {
                         peer: self.peer,
                     },
                 ),
-                Err(error) => Answer::Now(Reply::Error {
-                    message: format!("not a request: {error}"),
-                }),
+                Err(error) => Answer::Now(not_understood(format!("not a request: {error}"))),
             };
             match answer {
                 Answer::Now(reply) => self.queue(&reply),
@@ -203,9 +206,7 @@ mod tests {
             if matches!(request, Request::Pick { .. }) {
                 return Answer::Later;
             }
-            Answer::Now(Reply::Error {
-                message: format!("{request:?}"),
-            })
+            Answer::Now(Reply::failed(format!("{request:?}")))
         }
     }
 

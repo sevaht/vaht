@@ -69,6 +69,14 @@ impl Focus {
         ordered
     }
 
+    /// Returns which of `windows` last had focus; none if none ever did.
+    pub(crate) fn last_among(&self, windows: &[WindowId]) -> Option<WindowId> {
+        self.history
+            .iter()
+            .find(|known| windows.contains(known))
+            .copied()
+    }
+
     /// Returns the window a cycle step in `direction` goes to, among `windows`
     /// ordered by recency.
     ///

@@ -44,4 +44,5 @@ mod ui;
 mod wallpaper;
 mod window_list;
 mod window_management;
+mod window_queries;
 mod xwayland;

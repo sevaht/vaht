@@ -1144,7 +1144,7 @@ fn an_arrangement_that_cannot_be_made_is_refused_with_why() {
         },
     );
     assert!(
-        matches!(&reply, Reply::Error { message } if message.contains("DP-9 is not connected")),
+        matches!(&reply, Reply::Error { message, .. } if message.contains("DP-9 is not connected")),
         "{reply:?}"
     );
 }

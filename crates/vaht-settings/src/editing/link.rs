@@ -203,7 +203,7 @@ impl<S: Service> Line<S> {
 
 /// Returns what to say of `reply`, which is not the one asked for.
 pub(crate) fn refusal(reply: &Reply) -> String {
-    if let Reply::Error { message } = reply {
+    if let Reply::Error { message, .. } = reply {
         message.clone()
     } else {
         unexpected(reply)
@@ -217,7 +217,7 @@ pub(crate) fn refusal(reply: &Reply) -> String {
 /// Returns why vaht did not.
 pub(crate) async fn change(connection: &Connection, request: &Request) -> Result<(), String> {
     match connection.request(request).await {
-        Ok(Reply::Done {}) => Ok(()),
+        Ok(Reply::Done {} | Reply::Ran { .. }) => Ok(()),
         Ok(reply) => Err(refusal(&reply)),
         Err(error) => Err(error.to_string()),
     }

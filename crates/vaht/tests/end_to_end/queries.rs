@@ -11,7 +11,7 @@ use crate::common::{EXECUTABLE, done, refused, request, run};
 
 /// Returns the only window `vaht` has.
 fn only_window(vaht: &HeadlessVaht) -> WindowDescription {
-    let reply = request(vaht, &Request::Windows {});
+    let reply = request(vaht, &Request::Windows { matching: None });
     let Reply::Windows { windows } = reply else {
         panic!("not a window list: {reply:?}");
     };

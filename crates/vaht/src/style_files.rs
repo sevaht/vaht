@@ -25,7 +25,7 @@ pub fn export_json(name: &StyleFileName) -> ExitCode {
             if let Reply::StyleFile { text, .. } = reply {
                 let said = definition::parsed(&text)?;
                 Ok(serde_json::to_string_pretty(&said)?)
-            } else if let Reply::Error { message } = reply {
+            } else if let Reply::Error { message, .. } = reply {
                 Err(anyhow::anyhow!(message))
             } else {
                 Err(ClientError::Unexpected(format!("{reply:?}")).into())
@@ -69,7 +69,7 @@ pub fn save_preview(request: &Request, to: &Path) -> ExitCode {
                     std::fs::write(to, png)
                         .with_context(|| format!("cannot write {}", to.display()))
                 }
-            } else if let Reply::Error { message } = reply {
+            } else if let Reply::Error { message, .. } = reply {
                 Err(anyhow::anyhow!(message))
             } else {
                 Err(ClientError::Unexpected(format!("{reply:?}")).into())

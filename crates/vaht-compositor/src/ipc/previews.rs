@@ -121,8 +121,7 @@ impl Compositor {
 
     /// Answers with the frame `asked` for, painted, or why it cannot be.
     pub(super) fn frame_preview(&mut self, asked: FramePreviewRequest) -> Reply {
-        self.painted_frame(asked)
-            .unwrap_or_else(|message| Reply::Error { message })
+        self.painted_frame(asked).unwrap_or_else(Reply::failed)
     }
 
     /// Paints the frame `asked` for into a file, and tells of it.
@@ -182,9 +181,7 @@ impl Compositor {
     /// Answers with the previews of the wallpapers painted.
     pub(super) fn wallpaper_previews(&self) -> Reply {
         let Some(server) = &self.ipc else {
-            return Reply::Error {
-                message: "vaht has no socket to write previews beside".to_owned(),
-            };
+            return Reply::failed("vaht has no socket to write previews beside");
         };
         let outputs: Vec<_> = self
             .outputs
@@ -201,9 +198,9 @@ impl Compositor {
             .write(&self.backdrop.previews(&outputs))
         {
             Ok(previews) => Reply::WallpaperPreviews { previews },
-            Err(error) => Reply::Error {
-                message: format!("the wallpaper previews cannot be written: {error}"),
-            },
+            Err(error) => {
+                Reply::failed(format!("the wallpaper previews cannot be written: {error}"))
+            }
         }
     }
 }

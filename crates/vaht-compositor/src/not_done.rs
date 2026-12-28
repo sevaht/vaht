@@ -7,6 +7,15 @@ use std::num::NonZeroUsize;
 
 use crate::config::{Action, ProgramRole};
 
+/// An action that was not done, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Undone {
+    /// The action.
+    pub(crate) action: Action,
+    /// Why not.
+    pub(crate) reason: NotDone,
+}
+
 /// Why an action was not done, for a person.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum NotDone {

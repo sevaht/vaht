@@ -34,7 +34,7 @@ fn a_rule_made_over_the_socket_applies_and_is_written_when_saved() {
     let insert = |rule: serde_json::Value| Request::RulesEdit {
         edits: vec![RuleEdit::Insert { at: None, rule }],
     };
-    let Reply::Error { message } = ask(insert(json!({ "match": {}, "nope": 1 }))) else {
+    let Reply::Error { message, .. } = ask(insert(json!({ "match": {}, "nope": 1 }))) else {
         panic!("an unknown key is no rule");
     };
     assert!(message.contains("nope"), "{message}");
@@ -49,7 +49,7 @@ fn a_rule_made_over_the_socket_applies_and_is_written_when_saved() {
         }
     );
     client.open_windows(1);
-    let Reply::Windows { windows } = ask(Request::Windows {}) else {
+    let Reply::Windows { windows } = ask(Request::Windows { matching: None }) else {
         panic!("not the windows");
     };
     assert_eq!(windows[0].workspace, Some(2));
@@ -213,9 +213,10 @@ fn a_window_is_picked_by_a_click_that_does_not_reach_it() {
     else {
         panic!("no window was picked");
     };
+    assert_eq!(window.id, 1);
     assert_eq!(window.app_id, "vaht.test");
     asking.join().expect("the asking thread does not panic");
-    let Reply::Windows { windows } = request(&vaht, &Request::Windows {}) else {
+    let Reply::Windows { windows } = request(&vaht, &Request::Windows { matching: None }) else {
         panic!("not the windows");
     };
     assert!(
@@ -224,7 +225,7 @@ fn a_window_is_picked_by_a_click_that_does_not_reach_it() {
     );
     // Not picking any more: the same click reaches the window.
     client.click(content.left + 2, content.top + 2, BUTTON_LEFT);
-    let Reply::Windows { windows } = request(&vaht, &Request::Windows {}) else {
+    let Reply::Windows { windows } = request(&vaht, &Request::Windows { matching: None }) else {
         panic!("not the windows");
     };
     assert!(

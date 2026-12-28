@@ -6,11 +6,11 @@ use std::fmt::{self, Write as _};
 
 use vaht_compositor::ActionDescription;
 use vaht_ipc::{
-    BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, InputDeviceDescription,
-    KeyModePopup, MenuListing, MenuOpening, OutputDescription, OutputTransform, ProfileDescription,
-    Reply, SessionStatus, StyleFileDescription, StyleOptionChoice, StyleOptionKind,
-    TrayItemDescription, Vrr, WallpaperPreview, WantedMode, WindowDescription, WindowPlacement,
-    WorkspaceDescription,
+    BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, Event,
+    InputDeviceDescription, KeyModePopup, MenuListing, MenuOpening, OutputDescription,
+    OutputTransform, PickedWindow, ProfileDescription, Reply, SessionStatus, StyleFileDescription,
+    StyleOptionChoice, StyleOptionKind, TrayItemDescription, Vrr, WallpaperPreview, WantedMode,
+    WindowDescription, WindowPlacement, WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -26,6 +26,31 @@ impl Readable {
     pub fn of(reply: &Reply) -> String {
         let mut readable = Self::default();
         readable.reply(reply);
+        readable.text
+    }
+
+    /// Returns `event` as lines for a person to read: a list, or what changed.
+    #[must_use]
+    pub fn of_event(event: Event) -> String {
+        let Event::WindowChanges {
+            opened,
+            changed,
+            closed,
+        } = event
+        else {
+            return Self::of(&event.into_reply());
+        };
+        let mut readable = Self::default();
+        for (what, windows) in [("opened", &opened), ("changed", &changed)] {
+            for window in windows {
+                readable.text.push_str(what);
+                readable.text.push('\t');
+                readable.windows(std::slice::from_ref(window));
+            }
+        }
+        for id in closed {
+            readable.line(format_args!("closed\t{id}"));
+        }
         readable.text
     }
 
@@ -94,7 +119,13 @@ impl Readable {
             Reply::BackgroundWork { pending } => {
                 self.line(format_args!("{pending} jobs running in the background"));
             }
-            Reply::Done {} => {}
+            Reply::Done {} | Reply::Ran { .. } => {}
+            Reply::Pointer {
+                x,
+                y,
+                output,
+                window,
+            } => self.pointer([*x, *y], output.as_deref(), *window),
             Reply::LogFilter { directives } => self.line(format_args!("{directives}")),
             Reply::Windows { windows } => self.windows(windows),
             Reply::Workspaces { workspaces } => self.workspaces(workspaces),
@@ -151,14 +182,24 @@ impl Readable {
             } => self.menus(menus, built_in, opens),
             Reply::RuleSubject { app_id } => self.answer(app_id.as_deref()),
             Reply::Chord { name } => self.answer(name.as_deref()),
-            Reply::PickedWindow { window } => self.answer(
-                window
-                    .as_ref()
-                    .map(|window| format!("{}\t{}", window.app_id, window.title))
-                    .as_deref(),
-            ),
+            Reply::PickedWindow { window } => self.picked_window(window.as_ref()),
             Reply::Picked { choice } => self.answer(choice.as_deref()),
-            Reply::Error { message } => self.line(format_args!("error: {message}")),
+            Reply::Error { message, .. } => self.line(format_args!("error: {message}")),
+        }
+    }
+
+    /// Appends where the pointer is: how far right and down, and the output and
+    /// the window there, `-` for none.
+    fn pointer(&mut self, [x, y]: [i32; 2], output: Option<&str>, window: Option<u64>) {
+        let output = output.unwrap_or("-");
+        let window = window.map_or_else(|| "-".to_owned(), |id| id.to_string());
+        self.line(format_args!("{x}\t{y}\t{output}\t{window}"));
+    }
+
+    /// Appends the window clicked, if one was.
+    fn picked_window(&mut self, window: Option<&PickedWindow>) {
+        if let Some(PickedWindow { id, app_id, title }) = window {
+            self.line(format_args!("{app_id}\t{title}\t{id}"));
         }
     }
 
@@ -632,6 +673,8 @@ mod tests {
     fn the_windows_legend_names_every_state_in_the_order_it_is_printed() {
         let window = WindowDescription {
             id: 1,
+            toplevel_identifier: None,
+            x11_window: None,
             title: String::new(),
             app_id: String::new(),
             tag: None,
@@ -670,6 +713,8 @@ mod tests {
         let reply = Reply::Windows {
             windows: vec![WindowDescription {
                 id: 7,
+                toplevel_identifier: None,
+                x11_window: None,
                 title: "~/scm".to_owned(),
                 app_id: "kitty".to_owned(),
                 tag: Some("main window".to_owned()),
@@ -757,11 +802,17 @@ mod tests {
                     number: 1,
                     name: "one".to_owned(),
                     is_current: false,
+                    window_count: 0,
+                    wants_attention: false,
+                    last_focused_window: None,
                 },
                 WorkspaceDescription {
                     number: 2,
                     name: "two".to_owned(),
                     is_current: true,
+                    window_count: 0,
+                    wants_attention: false,
+                    last_focused_window: None,
                 },
             ],
         };

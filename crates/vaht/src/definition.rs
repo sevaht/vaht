@@ -77,7 +77,7 @@ fn ask_for_texts(file: Option<ConfigFile>) -> anyhow::Result<BTreeMap<ConfigFile
     let reply = Client::connect_from_environment()?.request(&Request::ConfigExport { file })?;
     if let Reply::ConfigExport { files } = reply {
         Ok(files)
-    } else if let Reply::Error { message } = reply {
+    } else if let Reply::Error { message, .. } = reply {
         Err(anyhow::anyhow!(message))
     } else {
         Err(ClientError::Unexpected(format!("{reply:?}")).into())

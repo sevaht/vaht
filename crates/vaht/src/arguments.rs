@@ -10,10 +10,12 @@ mod menus;
 mod outputs;
 mod rules;
 mod style;
+mod windows;
 
 use std::path::PathBuf;
 
 use vaht_compositor::{BackendChoice, RunOptions};
+use vaht_ipc::WindowMatch;
 
 pub use self::bindings::BindingsCommand;
 pub use self::config::{ConfigCommand, ConfigFileArgument};
@@ -22,6 +24,8 @@ pub use self::menus::{MenuActionArgument, MenusCommand};
 pub use self::outputs::{OutputOptions, OutputsCommand, ProfilesCommand, Trial};
 pub use self::rules::RulesCommand;
 pub use self::style::StyleCommand;
+pub use self::windows::{TargetArguments, parse_command};
+use self::windows::{command_of, joined, parse_match};
 use crate::logging::{LoggingArguments, PROGRAM_NAME};
 
 /// vaht's package version alone, which the running vaht reports.
@@ -159,7 +163,14 @@ impl clap::builder::TypedValueParser for ActionWords {
         _argument: Option<&clap::Arg>,
         value: &std::ffi::OsStr,
     ) -> Result<String, clap::Error> {
-        Ok(value.to_string_lossy().into_owned())
+        let words = value.to_string_lossy().into_owned();
+        match parse_command(&words) {
+            Ok(_) => Ok(words),
+            Err(error) => Err(clap::Error::raw(
+                clap::error::ErrorKind::ValueValidation,
+                format!("the command is not JSON: {error}\n"),
+            )),
+        }
     }
 
     fn possible_values(
@@ -200,12 +211,12 @@ pub enum LiveCommand {
     /// Runs a command, written as a binding writes one: `vaht run
     /// workspace 2`.
     Run {
-        /// The window it acts on, by id (see `vaht windows`); the
-        /// focused window by default.
-        #[arg(long)]
-        window: Option<u64>,
+        /// The windows it runs on.
+        #[command(flatten)]
+        on: TargetArguments,
         /// The action, such as `workspace`, or the whole command quoted as
-        /// one word (`"workspace 2"`).
+        /// one word (`"workspace 2"`), in any form a binding takes as JSON
+        /// (`'["raise", "focus"]'`). `-` runs each line of standard input.
         #[arg(value_parser = ActionWords, hide_possible_values = true)]
         action: String,
         /// What the action is given, such as `2`.
@@ -252,9 +263,35 @@ pub enum LiveCommand {
     ///
     /// `--json` says more of each.
     #[command(after_long_help = crate::readable::Readable::WINDOWS_LEGEND)]
-    Windows,
-    /// Waits for a click on a window, and prints its application id and title,
-    /// tab separated. Escape, or a click elsewhere, prints nothing.
+    Windows {
+        /// Only the windows that match: `--match app_id=kitty`, `--match
+        /// 'title~=Inbox.*'`. Given again, both must hold. Exits with 1 if none
+        /// does.
+        #[arg(long = "match", value_name = "KEY=VALUE", value_parser = parse_match)]
+        matching: Vec<WindowMatch>,
+    },
+    /// Waits until a window matches, and prints it as `vaht windows` does.
+    ///
+    /// `vaht wait-window --match app_id=kitty`. It ends at once if one does
+    /// already.
+    WaitWindow {
+        /// What the window is to match, as `vaht windows` takes it.
+        #[arg(long = "match", value_name = "KEY=VALUE", value_parser = parse_match)]
+        #[arg(required = true)]
+        matching: Vec<WindowMatch>,
+        /// Waits until no window matches instead.
+        #[arg(long)]
+        closed: bool,
+        /// Gives up after so many seconds, and exits with 1.
+        #[arg(long, value_name = "SECONDS")]
+        #[arg(value_parser = clap::value_parser!(u64).range(1..))]
+        timeout: Option<u64>,
+    },
+    /// Prints where the pointer is: how far right and down, the output, and the
+    /// id of the window under it, if there is one.
+    Pointer,
+    /// Waits for a click on a window, and prints its application id, title and
+    /// id, tab separated. Escape, or a click elsewhere, prints nothing.
     PickWindow,
     /// Lists the workspaces, the shown one marked `*`.
     Workspaces,
@@ -328,6 +365,8 @@ pub enum LiveCommand {
 pub enum EventList {
     /// The windows, as `vaht windows` lists them.
     Windows,
+    /// The windows that opened, changed or closed; every one at first.
+    WindowChanges,
     /// The workspaces, as `vaht workspaces` lists them.
     Workspaces,
     /// The outputs, as `vaht outputs` lists them.
@@ -353,6 +392,7 @@ impl EventList {
     pub const fn kind(self) -> vaht_ipc::EventKind {
         match self {
             Self::Windows => vaht_ipc::EventKind::Windows,
+            Self::WindowChanges => vaht_ipc::EventKind::WindowChanges,
             Self::Workspaces => vaht_ipc::EventKind::Workspaces,
             Self::Outputs => vaht_ipc::EventKind::Outputs,
             Self::Config => vaht_ipc::EventKind::Config,
@@ -366,31 +406,44 @@ impl EventList {
 }
 
 impl LiveCommand {
-    /// Returns the request as the protocol writes it; none for `style put` and
-    /// `pick`, which read what they ask with first ([`crate::style_files`],
-    /// [`crate::message::pick`]).
+    /// The action that says the commands are read from standard input.
+    pub const FROM_STANDARD_INPUT: &str = "-";
+
+    /// Returns the request as the protocol writes it; none for `style put`,
+    /// `pick` and `run -`, which read what they ask with first
+    /// ([`crate::style_files`], [`crate::message`]).
     #[must_use]
     pub fn to_request(&self) -> Option<vaht_ipc::Request> {
         Some(match self {
             Self::Version => vaht_ipc::Request::Version {},
+            Self::Run { action, .. } if action == Self::FROM_STANDARD_INPUT => return None,
             Self::Run {
-                window,
+                on,
                 action,
                 arguments,
             } => vaht_ipc::Request::Run {
-                command: std::iter::once(action)
-                    .chain(arguments)
-                    .map(String::as_str)
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                window: *window,
+                command: command_of(action, arguments),
+                on: on.target(),
             },
             Self::Complete { line } => vaht_ipc::Request::Complete { line: line.clone() },
             Self::Style { command } => return command.to_request(),
             Self::Bindings { command } => command.to_request(),
             Self::Rules { command } => command.to_request(),
             Self::Menus { command } => command.to_request(),
-            Self::Windows => vaht_ipc::Request::Windows {},
+            Self::Windows { matching } => vaht_ipc::Request::Windows {
+                matching: joined(matching),
+            },
+            Self::WaitWindow {
+                matching, closed, ..
+            } => vaht_ipc::Request::WaitWindow {
+                matching: joined(matching).unwrap_or_default(),
+                until: if *closed {
+                    vaht_ipc::WaitUntil::Closed
+                } else {
+                    vaht_ipc::WaitUntil::Open
+                },
+            },
+            Self::Pointer => vaht_ipc::Request::Pointer {},
             Self::PickWindow => vaht_ipc::Request::PickWindow {},
             Self::Workspaces => vaht_ipc::Request::Workspaces {},
             Self::Outputs { command } => command

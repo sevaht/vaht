@@ -205,6 +205,17 @@ impl Command {
         matches!(self, Self::Repeat { .. })
     }
 
+    /// Reads a command from `json`, in the forms a binding has.
+    ///
+    /// Returns what is wrong with it if it is none.
+    pub(crate) fn from_json(json: &serde_json::Value) -> Result<Self, String> {
+        // As TOML, which the forms are read from: the two cannot disagree.
+        toml::Value::try_from(json)
+            .map_err(|error| format!("not a command: {error}"))?
+            .try_into()
+            .map_err(|error: toml::de::Error| error.message().to_owned())
+    }
+
     /// Builds a command from a table's `entries`: a structured form, or an
     /// action written as `{ name = arguments }`.
     fn from_table(entries: Vec<(String, toml::Value)>) -> Result<Self, String> {

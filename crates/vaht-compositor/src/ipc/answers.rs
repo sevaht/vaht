@@ -4,23 +4,22 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use vaht_ipc::{
-    ConfigChange, ConfigFile, ConfigFileStatus, ConfigPath, ConfigState, Event, EventKind,
-    LookChoice, Reply, Request, Scoped, StyleOptionChoice, WorkspaceNumber,
+    ConfigChange, ConfigFile, ConfigFileStatus, ConfigPath, ConfigState, ErrorCode, Event,
+    EventKind, LookChoice, Reply, Request, Scoped, StyleOptionChoice, WorkspaceNumber,
 };
 use vaht_ui::Style;
 
 use super::descriptions::output_infos;
-use super::{Answer, IpcClient, IpcResponder, IpcServer};
+use super::window_query::WindowQuery;
+use super::{Answer, IpcClient, IpcResponder, IpcServer, not_understood};
 use crate::Compositor;
-use crate::WindowId;
 use crate::config::options::OptionLibrary;
 use crate::config::schema_node::SchemaNode;
 use crate::config::{
-    Action, Config, InPlaceChanges, KnownNames, Looks, MenuChanges, MenuGenerator, Settings,
-    StyleFile, StyleFiles, WindowToggle, complete, key_comparison, schema,
+    Config, InPlaceChanges, KnownNames, Looks, MenuChanges, MenuGenerator, Settings, StyleFile,
+    StyleFiles, WindowToggle, complete, key_comparison, schema,
 };
 use crate::config_state::ConfigState as ConfigurationState;
-use crate::execution::ExecutionContext;
 use crate::log_filter::FilterChange;
 use crate::xwayland::XwaylandServer;
 
@@ -43,6 +42,9 @@ impl IpcResponder for Compositor {
                 None => self.start_window_picking(client.number),
             };
         }
+        if let Request::WaitWindow { matching, until } = request {
+            return self.wait_for_window(client.number, matching, until);
+        }
         Answer::Now(self.answer_now(request, client.peer))
     }
 }
@@ -53,9 +55,10 @@ impl Compositor {
     ///
     /// It is when `[ipc] allow_commands` is off and `peer` is not one of vaht's
     /// own dialogs (the Global settings window among them).
-    fn refuse_commands_from(&self, peer: Option<nix::unistd::Pid>) -> Option<Reply> {
+    pub(super) fn refuse_commands_from(&self, peer: Option<nix::unistd::Pid>) -> Option<Reply> {
         let is_own_dialog = peer.is_some_and(|pid| self.launcher.is_dialog(pid));
         (!self.config.settings.ipc.allow_commands && !is_own_dialog).then(|| Reply::Error {
+            code: ErrorCode::Refused,
             message: "commands from other programs are turned off ([ipc] allow_commands)"
                 .to_owned(),
         })
@@ -73,40 +76,7 @@ impl Compositor {
         }
         match change(self) {
             Ok(()) => Reply::Done {},
-            Err(message) => Reply::Error { message },
-        }
-    }
-
-    /// Runs `command` on the window `window`, or the focused one, for the
-    /// process `peer`.
-    fn run_for(
-        &mut self,
-        peer: Option<nix::unistd::Pid>,
-        command: &str,
-        window: Option<u64>,
-    ) -> Reply {
-        if let Some(refused) = self.refuse_commands_from(peer) {
-            return refused;
-        }
-        let action = match Action::parse(command) {
-            Ok(action) => action,
-            Err(message) => return Reply::Error { message },
-        };
-        let window = match window.map(WindowId::new) {
-            Some(id) if self.window_manager.window(id).is_none() => {
-                return Reply::Error {
-                    message: format!("there is no window {}", id.get()),
-                };
-            }
-            Some(id) => Some(id),
-            None => self.window_manager.focused(),
-        };
-        tracing::debug!(command, "running a command for an IPC client");
-        match self.run_action(&action, &mut ExecutionContext::for_window(window)) {
-            Ok(()) => Reply::Done {},
-            Err(reason) => Reply::Error {
-                message: reason.to_string(),
-            },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -133,7 +103,7 @@ impl Compositor {
         if let Some(refused) = self.refuse_commands_from(peer) {
             return refused;
         }
-        change(self).map_or_else(|message| Reply::Error { message }, |()| Reply::Done {})
+        change(self).map_or_else(Reply::failed, |()| Reply::Done {})
     }
 
     /// Returns each file that can be read, with whether it has changes not
@@ -181,7 +151,7 @@ impl Compositor {
                 self.schedule_render();
                 Reply::Done {}
             }
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -189,7 +159,7 @@ impl Compositor {
     fn read_config(&self, file: ConfigFile, path: Option<ConfigPath>) -> Reply {
         match self.config_reading(file, path) {
             Ok(reply) => reply,
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -262,7 +232,7 @@ impl Compositor {
                 has_file: bindings_file.path(directory).exists(),
                 state: self.config_file_state(ConfigFile::Bindings),
             },
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -283,7 +253,7 @@ impl Compositor {
                 has_file: rules_file.path(directory).exists(),
                 state: self.config_file_state(ConfigFile::Rules),
             },
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -309,7 +279,7 @@ impl Compositor {
                 has_file: menus_file.path(directory).exists(),
                 state: self.config_file_state(ConfigFile::Menus),
             },
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -339,9 +309,7 @@ impl Compositor {
             Ok(style) => Reply::StyleOptions {
                 style_options: self.style_option_choices(&style),
             },
-            Err(error) => Reply::Error {
-                message: format!("the style {name} cannot be read: {error}"),
-            },
+            Err(error) => Reply::failed(format!("the style {name} cannot be read: {error}")),
         }
     }
 
@@ -358,16 +326,14 @@ impl Compositor {
         output: Option<&str>,
     ) -> Reply {
         if name.is_some() && output.is_some() {
-            return Reply::Error {
-                message: "name a style or an output, not both".to_owned(),
-            };
+            return Reply::failed("name a style or an output, not both".to_owned());
         }
         match self.style_asked_for(name, choices, output) {
             Ok((style, resolved)) => Reply::Style {
                 elements: resolved.element_values(),
                 style,
             },
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -467,7 +433,7 @@ impl Compositor {
     fn config_changes(changes: Result<Vec<ConfigChange>, String>) -> Reply {
         match changes {
             Ok(changes) => Reply::ConfigChanges { changes },
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 
@@ -520,18 +486,30 @@ impl Compositor {
             Request::EditProfiles { edit } => {
                 self.change_outputs_for(peer, |compositor| compositor.edit_profiles(edit))
             }
-            Request::Run { command, window } => self.run_for(peer, &command, window),
+            Request::Run { command, on } => self.run_for(peer, &command, on),
             Request::Complete { line } => Reply::Completions {
                 names: complete(&line, &self.known_names()),
             },
-            Request::Windows {} => self.list_reply(EventKind::Windows, peer),
+            Request::Windows { matching: None } => self.list_reply(EventKind::Windows, peer),
+            Request::Windows {
+                matching: Some(written),
+            } => match WindowQuery::parse(written) {
+                Ok(query) => Reply::Windows {
+                    windows: self.windows_matching(&query),
+                },
+                Err(message) => not_understood(message),
+            },
+            Request::Pointer {} => self.describe_pointer(),
             Request::Workspaces {} => self.list_reply(EventKind::Workspaces, peer),
             Request::Outputs {} => self.list_reply(EventKind::Outputs, peer),
             Request::LogFilter { directives, reset } => {
-                FilterChange::asked(directives.as_deref(), reset).map_or_else(
-                    |message| Reply::Error { message },
-                    |change| self.change_log_filter(change),
-                )
+                match FilterChange::asked(directives.as_deref(), reset) {
+                    Err(message) => Reply::failed(message),
+                    Ok(change) => self
+                        .refuse_commands_from(peer)
+                        .filter(|_| change != FilterChange::Keep)
+                        .unwrap_or_else(|| self.change_log_filter(change)),
+                }
             }
             Request::StallRender { milliseconds } => self.stall_render(milliseconds),
             Request::ConfigFiles {} => self.config_files(),
@@ -541,7 +519,7 @@ impl Compositor {
             Request::StyleFileRead { name } => {
                 match StyleFiles::new(self.config_state.source.directory()).text(&name) {
                     Ok(text) => Reply::StyleFile { name, text },
-                    Err(message) => Reply::Error { message },
+                    Err(message) => Reply::failed(message),
                 }
             }
             Request::StyleFileEdit { name, edit } => {
@@ -580,7 +558,7 @@ impl Compositor {
             }
             Request::ConfigExport { file } => match self.config_texts(file) {
                 Ok(files) => Reply::ConfigExport { files },
-                Err(message) => Reply::Error { message },
+                Err(message) => Reply::failed(message),
             },
             Request::ConfigDiff { file } => Self::config_changes(self.unsaved_changes(file)),
             Request::ConfigApply {
@@ -598,13 +576,14 @@ impl Compositor {
                 compositor.revert_config(file);
                 Ok(())
             }),
-            // A connection subscribes itself; a pick and a chord come later.
+            // A connection subscribes itself; the others come later.
             Request::Subscribe { .. }
+            | Request::WaitWindow { .. }
             | Request::Pick { .. }
             | Request::RecordChord {}
-            | Request::PickWindow {} => Reply::Error {
-                message: "answered by the connection, or later".to_owned(),
-            },
+            | Request::PickWindow {} => {
+                Reply::failed("answered by the connection, or later".to_owned())
+            }
         }
     }
 }
@@ -621,6 +600,11 @@ impl Compositor {
             },
             EventKind::Windows => Event::Windows {
                 windows: self.window_infos(),
+            },
+            EventKind::WindowChanges => Event::WindowChanges {
+                opened: self.window_infos(),
+                changed: Vec::new(),
+                closed: Vec::new(),
             },
             EventKind::Workspaces => Event::Workspaces {
                 workspaces: self.workspace_infos(),
@@ -669,9 +653,16 @@ impl Compositor {
                 self.publish_dialog_themes();
                 continue;
             }
+            if kind == EventKind::WindowChanges {
+                let windows = self.window_infos();
+                if let Some(server) = &mut self.ipc {
+                    server.publish_window_changes(windows);
+                }
+                continue;
+            }
             let event = self.ipc_event(kind, None);
             if let Some(server) = &mut self.ipc {
-                server.publish(&event);
+                server.publish(event);
             }
         }
     }
@@ -680,9 +671,7 @@ impl Compositor {
     /// effect.
     fn change_log_filter(&self, change: FilterChange<'_>) -> Reply {
         let Some(filter) = &self.log_filter else {
-            return Reply::Error {
-                message: "this vaht has no log filter to change".to_owned(),
-            };
+            return Reply::failed("this vaht has no log filter to change".to_owned());
         };
         match filter.change(change) {
             Ok(now) => {
@@ -691,7 +680,7 @@ impl Compositor {
                 }
                 Reply::LogFilter { directives: now }
             }
-            Err(message) => Reply::Error { message },
+            Err(message) => Reply::failed(message),
         }
     }
 

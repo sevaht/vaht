@@ -315,6 +315,9 @@ fn commands_can_be_turned_off_for_other_programs() {
         message(&vaht, &["workspaces"]).status.success(),
         "asking is still allowed"
     );
+    assert!(message(&vaht, &["log-filter"]).status.success(), "read");
+    let output = message(&vaht, &["log-filter", "info"]);
+    assert_eq!(output.status.code(), Some(3), "not changed: {output:?}");
 }
 
 #[test]
@@ -370,6 +373,7 @@ fn a_subscriber_hears_each_list_at_once_and_whenever_it_changes() {
             .find(|workspace| workspace.is_current)
             .map(|workspace| workspace.number),
         Event::Windows { .. }
+        | Event::WindowChanges { .. }
         | Event::Outputs { .. }
         | Event::Config { .. }
         | Event::Brightness { .. }

@@ -1,6 +1,8 @@
 //! The Window rules window's line to vaht.
 
-use vaht_ipc::{ClientError, ConfigFile, ConfigState, Event, EventKind, Reply, Request, RuleEdit};
+use vaht_ipc::{
+    ClientError, ConfigFile, ConfigState, Event, EventKind, Reply, Request, RuleEdit, Target,
+};
 
 use crate::connection::Connection;
 use crate::editing::link::{Heard, Line, Service, change, problems, refusal};
@@ -134,8 +136,8 @@ impl Service for RulesService {
                 file: Some(ConfigFile::Rules),
             }),
             Command::ApplyToOpen => Some(Request::Run {
-                command: "reapply-rules".to_owned(),
-                window: None,
+                command: "reapply-rules".into(),
+                on: Target::Focused,
             }),
         };
         let answer = match request {
@@ -160,7 +162,7 @@ async fn ask(connection: &Connection, request: &Request) -> Result<Reply, String
 
 /// Reads the windows open, and takes any rule asked for.
 async fn look(connection: &Connection) -> Result<Vec<Update>, String> {
-    let reply = ask(connection, &Request::Windows {}).await?;
+    let reply = ask(connection, &Request::Windows { matching: None }).await?;
     let Reply::Windows { windows } = reply else {
         return Err(refusal(&reply));
     };

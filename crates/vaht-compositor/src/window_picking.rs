@@ -48,6 +48,7 @@ impl Compositor {
         let window = window
             .and_then(|window| self.window_manager.window(window))
             .map(|window| PickedWindow {
+                id: window.id().get(),
                 app_id: window.app_id().to_owned(),
                 title: window.title().to_owned(),
             });

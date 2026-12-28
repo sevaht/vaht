@@ -2,6 +2,7 @@
 //! installs diagnostic output, and runs the application.
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::Parser as _;
 
@@ -83,6 +84,15 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
             vaht::style_files::save_preview(&request, to)
         }),
         LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
+        LiveCommand::Run { on, action, .. } if action == LiveCommand::FROM_STANDARD_INPUT => {
+            vaht::message::run_lines(&on.target(), format)
+        }
+        LiveCommand::WaitWindow {
+            timeout: Some(seconds),
+            ..
+        } => command.to_request().map_or(ExitCode::FAILURE, |request| {
+            vaht::message::send_within(&request, Duration::from_secs(*seconds), format)
+        }),
         LiveCommand::Version
         | LiveCommand::Run { .. }
         | LiveCommand::Complete { .. }
@@ -90,7 +100,9 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Bindings { .. }
         | LiveCommand::Rules { .. }
         | LiveCommand::Menus { .. }
-        | LiveCommand::Windows
+        | LiveCommand::Windows { .. }
+        | LiveCommand::WaitWindow { .. }
+        | LiveCommand::Pointer
         | LiveCommand::PickWindow
         | LiveCommand::Workspaces
         | LiveCommand::Outputs { .. }

@@ -16,6 +16,9 @@ mod appearance;
 mod connection;
 mod descriptions;
 mod previews;
+mod running;
+mod window_changes;
+mod window_query;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -24,13 +27,24 @@ use std::path::{Path, PathBuf};
 
 use calloop::generic::Generic;
 use calloop::{Interest, LoopHandle, Mode, PostAction};
-use vaht_ipc::{Event, EventKind, Reply, Request};
+use vaht_ipc::{ErrorCode, Event, EventKind, Reply, Request, WindowDescription};
 
 use self::connection::{Connection, Progress};
 use self::previews::{FramePreviewFiles, WallpaperPreviewFiles};
+use self::window_changes::WindowChanges;
+pub(crate) use self::window_query::WindowWait;
 use crate::Compositor;
 use crate::event_source::EventSource;
 use crate::resources::ResourceLedger;
+
+/// Returns the reply to a request that cannot be read, for the reason
+/// `message`.
+fn not_understood(message: String) -> Reply {
+    Reply::Error {
+        code: ErrorCode::NotUnderstood,
+        message,
+    }
+}
 
 /// What answers IPC requests: the compositor.
 pub(crate) trait IpcResponder {
@@ -82,6 +96,11 @@ pub(crate) struct IpcServer {
     _listener: EventSource<Compositor>,
     /// Each connected client, by connection number.
     connections: BTreeMap<u64, Served>,
+    /// Each list as it was last sent, so that one that did not change is not
+    /// written out again.
+    published: BTreeMap<EventKind, Event>,
+    /// The windows as those following their changes know them.
+    window_changes: WindowChanges,
     /// The number the next connection gets.
     next_number: u64,
     /// Connections that ended during the last dispatch, to be dropped after
@@ -123,6 +142,8 @@ impl IpcServer {
             path,
             _listener: listener,
             connections: BTreeMap::new(),
+            published: BTreeMap::new(),
+            window_changes: WindowChanges::default(),
             next_number: 0,
             ended: Vec::new(),
         })
@@ -169,8 +190,41 @@ impl IpcServer {
     /// Sends `event` to each client subscribed to it whose last copy differs.
     ///
     /// A client that can take no more is dropped.
-    pub(crate) fn publish(&mut self, event: &Event) {
-        self.publish_where(event, |_| true);
+    pub(crate) fn publish(&mut self, event: Event) {
+        let kind = event.kind();
+        if self.published.get(&kind) == Some(&event) && self.new_subscribers(kind).is_empty() {
+            return;
+        }
+        self.publish_where(&event, |_| true);
+        self.published.insert(kind, event);
+    }
+
+    /// Tells the clients following the windows' changes what changed now that
+    /// they are `windows`: one that is new, every window there is.
+    pub(crate) fn publish_window_changes(&mut self, windows: Vec<WindowDescription>) {
+        let new = self.new_subscribers(EventKind::WindowChanges);
+        let changes = self.window_changes.follow(windows);
+        if !new.is_empty() {
+            let every = self.window_changes.every();
+            self.publish_where(&every, |number| new.contains(&number));
+        }
+        if let Some(changes) = changes {
+            self.publish_where(&changes, |number| !new.contains(&number));
+        }
+    }
+
+    /// Returns the connections subscribed to `kind` that were sent none yet.
+    fn new_subscribers(&self, kind: EventKind) -> BTreeSet<u64> {
+        self.connections
+            .iter()
+            .filter(|(_, served)| {
+                served
+                    .connection
+                    .as_ref()
+                    .is_some_and(|connection| connection.awaits_first(kind))
+            })
+            .map(|(&number, _)| number)
+            .collect()
     }
 
     /// Sends `event` to the client of connection `number`, as

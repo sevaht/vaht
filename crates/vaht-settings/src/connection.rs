@@ -195,7 +195,9 @@ mod tests {
     #[test]
     fn two_replies_sent_at_once_are_read_one_each() {
         with_server(
-            &["{\"reply\":\"done\"}\n{\"reply\":\"error\",\"message\":\"no\"}\n"],
+            &[
+                "{\"reply\":\"done\"}\n{\"reply\":\"error\",\"code\":\"failed\",\"message\":\"no\"}\n",
+            ],
             async |connection| {
                 let first = connection
                     .request(&Request::ConfigSave { file: None })
@@ -203,7 +205,10 @@ mod tests {
                 assert!(matches!(first, Ok(Reply::Done {})), "{first:?}");
                 // The second was read with the first; nothing more is sent.
                 let line = connection.read_line().await.expect("a line");
-                assert_eq!(line, b"{\"reply\":\"error\",\"message\":\"no\"}\n");
+                assert_eq!(
+                    line,
+                    b"{\"reply\":\"error\",\"code\":\"failed\",\"message\":\"no\"}\n"
+                );
             },
         );
     }

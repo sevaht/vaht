@@ -25,6 +25,7 @@ pub mod places;
 mod rules;
 mod scope;
 mod style_files;
+mod targets;
 mod wallpaper;
 mod workspace_number;
 
@@ -49,9 +50,9 @@ pub use interface::InterfaceSettings;
 pub use look::{Look, LookChoice, OutputLook};
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
-    ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent, Event,
-    EventKind, FramePreviewRequest, Reply, Request, StyleOptionChoice, StyleOptionKind,
-    WallpaperPreview,
+    ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent,
+    ErrorCode, Event, EventKind, FramePreviewRequest, Reply, Request, StyleOptionChoice,
+    StyleOptionKind, WallpaperPreview,
 };
 pub use output_setup::{
     OutputChange, OutputTransform, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
@@ -60,6 +61,7 @@ pub use output_setup::{
 pub use rules::RuleEdit;
 pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};
 pub use style_files::{NotAStyleFileName, StyleFileDescription, StyleFileEdit, StyleFileName};
+pub use targets::{Target, WaitUntil, WindowMatch};
 #[doc(inline)]
 pub use wallpaper::{
     Background, GradientDirection, OutputWallpaper, WallpaperChoice, WallpaperFit, Wallpapers,

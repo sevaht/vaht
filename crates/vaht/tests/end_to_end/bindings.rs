@@ -248,7 +248,7 @@ fn a_binding_made_over_the_socket_runs_at_once_and_is_written_when_saved() {
         }],
     };
     assert_eq!(ask(set("Super+T", "exit")), Reply::Done {});
-    let Reply::Error { message } = ask(set("Mod4+t", "reload")) else {
+    let Reply::Error { message, .. } = ask(set("Mod4+t", "reload")) else {
         panic!("one chord cannot be bound twice");
     };
     assert!(message.contains("bound twice"), "{message}");

@@ -2,7 +2,8 @@
 //!
 //! The profile being edited, chosen from a list, the button that applies it
 //! (Apply profile), and the menu that makes, renames, deletes and moves
-//! profiles; the box that has the picture outline the selected output; and the row a profile's name is typed into.
+//! profiles; at its far end, the box that has the picture outline the selected
+//! output; and the row a profile's name is typed into.
 
 use std::cell::Cell;
 use std::rc::Weak;

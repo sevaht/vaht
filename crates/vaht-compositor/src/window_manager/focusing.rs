@@ -95,6 +95,11 @@ impl WindowManager {
         }
     }
 
+    /// Returns which of `windows` last had focus; none if none ever did.
+    pub(crate) fn last_focused_among(&self, windows: &[WindowId]) -> Option<WindowId> {
+        self.focus.last_among(windows)
+    }
+
     /// Returns where `window` stands in the order windows had focus in.
     pub(crate) fn focus_place_of(&self, window: WindowId) -> FocusPlace {
         self.focus.place_of(window)

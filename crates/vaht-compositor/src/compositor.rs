@@ -76,7 +76,7 @@ use crate::icon_reader::IconReader;
 use crate::idle::IdleInhibitors;
 use crate::input::Input;
 use crate::input_emulation::InputEmulation;
-use crate::ipc::IpcServer;
+use crate::ipc::{IpcServer, WindowWait};
 use crate::key_mode_popup::ModePopup;
 use crate::launcher::{
     BINDINGS_PROGRAM, Launcher, MENUS_PROGRAM, OUTPUTS_PROGRAM, RULES_PROGRAM, SETTINGS_PROGRAM,
@@ -90,7 +90,7 @@ use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
 use crate::mailbox::Mailbox;
 use crate::menu::MenuStack;
-use crate::not_done::NotDone;
+use crate::not_done::{NotDone, Undone};
 use crate::notifications::Notifications;
 use crate::outputs::{OutputChanges, Outputs};
 use crate::picker::Pick;
@@ -388,6 +388,8 @@ pub struct Compositor {
     pub(crate) chord_recording: Option<ChordRecording>,
     /// The program waiting for the next click on a window, if one is.
     pub(crate) window_picking: Option<WindowPicking>,
+    /// The IPC clients waiting for a window to open or close.
+    pub(crate) window_waits: Vec<WindowWait>,
     /// The button of the click that picked a window, whose release is not
     /// passed on either.
     pub(crate) picking_button: Option<u32>,
@@ -505,8 +507,11 @@ impl Compositor {
         }
         self.report_cleanup();
         self.protocols.color_management.describe_asked();
+        // First, as IPC tells the identifiers the windows are announced by.
+        self.announce_windows();
         // Last, so what clients changed just now is in it.
         self.publish_ipc_events();
+        self.follow_window_waits();
         self.announce_outputs();
         self.announce_workspaces();
         self.follow_capture_constraints();
@@ -780,6 +785,7 @@ impl Compositor {
             pick: None,
             chord_recording: None,
             window_picking: None,
+            window_waits: Vec::new(),
             picking_button: None,
             rule_subject: None,
             _signals: signals,
@@ -1158,22 +1164,38 @@ impl Compositor {
         }
     }
 
-    /// Runs `command` in `context`.
+    /// Runs `command` in `context`, for a key, a click or a menu, which are not
+    /// told of what did nothing.
     pub(crate) fn execute(&mut self, command: &Command, context: &mut ExecutionContext<'_>) {
+        for Undone { action, reason } in self.carry_out(command, context) {
+            reason.log(&action);
+        }
+    }
+
+    /// Runs `command` in `context`, each part of it whatever came of those
+    /// before, and returns what did nothing, in order.
+    pub(crate) fn carry_out(
+        &mut self,
+        command: &Command,
+        context: &mut ExecutionContext<'_>,
+    ) -> Vec<Undone> {
         match command {
-            Command::Run(action) => {
-                if let Err(reason) = self.run_action(action, context) {
-                    reason.log(action);
-                }
-            }
-            Command::Sequence(commands) => {
-                for command in commands {
-                    self.execute(command, context);
-                }
-            }
+            Command::Run(action) => self
+                .run_action(action, context)
+                .err()
+                .map(|reason| Undone {
+                    action: action.clone(),
+                    reason,
+                })
+                .into_iter()
+                .collect(),
+            Command::Sequence(commands) => commands
+                .iter()
+                .flat_map(|command| self.carry_out(command, context))
+                .collect(),
             // The key handling repeats it; here it runs once.
-            Command::Repeat { command, .. } => self.execute(command, context),
-            Command::Toggle(toggle) => self.execute(toggle.next(), context),
+            Command::Repeat { command, .. } => self.carry_out(command, context),
+            Command::Toggle(toggle) => self.carry_out(toggle.next(), context),
             Command::If {
                 condition,
                 then,
@@ -1182,9 +1204,11 @@ impl Compositor {
                 let window = context.window.and_then(|id| self.window_manager.window(id));
                 let current = self.window_manager.current_workspace();
                 if condition.holds(window, current) {
-                    self.execute(then, context);
+                    self.carry_out(then, context)
                 } else if let Some(otherwise) = otherwise {
-                    self.execute(otherwise, context);
+                    self.carry_out(otherwise, context)
+                } else {
+                    Vec::new()
                 }
             }
             Command::ForEach { windows, command } => {
@@ -1195,11 +1219,17 @@ impl Compositor {
                     .filter(|window| window.is_placed() && windows.matches(window, current))
                     .map(Window::id)
                     .collect();
-                for window in matching {
-                    self.execute(command, &mut ExecutionContext::for_window(Some(window)));
-                }
+                matching
+                    .into_iter()
+                    .flat_map(|window| {
+                        self.carry_out(command, &mut ExecutionContext::for_window(Some(window)))
+                    })
+                    .collect()
             }
-            Command::Delay(delay) => self.run_later(delay, context.window),
+            Command::Delay(delay) => {
+                self.run_later(delay, context.window);
+                Vec::new()
+            }
         }
     }
 

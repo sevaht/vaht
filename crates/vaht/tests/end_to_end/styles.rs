@@ -626,7 +626,7 @@ fn a_frames_preview_is_what_a_window_of_its_size_has(
         // The window opened next takes the focus.
         client.open_windows(1);
     }
-    let Reply::Windows { windows } = request(&vaht, &Request::Windows {}) else {
+    let Reply::Windows { windows } = request(&vaht, &Request::Windows { matching: None }) else {
         panic!("not a window list");
     };
     let window = windows

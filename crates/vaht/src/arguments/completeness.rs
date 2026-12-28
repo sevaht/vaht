@@ -7,7 +7,7 @@ use std::process::Command;
 use clap::{CommandFactory as _, Parser as _, ValueEnum as _};
 use vaht_ipc::{ConfigFile, Request};
 
-use super::{Arguments, ConfigFileArgument, EventList, Subcommand};
+use super::{Arguments, ConfigFileArgument, EventList, LiveCommand, Subcommand};
 
 /// How a person or a script makes a request.
 enum Asked {
@@ -27,6 +27,11 @@ const REQUESTS: &[(&str, Asked)] = &[
     ("run", Asked::By(&["run", "workspace", "2"])),
     ("complete", Asked::By(&["complete", "work"])),
     ("windows", Asked::By(&["windows"])),
+    (
+        "wait-window",
+        Asked::By(&["wait-window", "--match", "app_id=kitty"]),
+    ),
+    ("pointer", Asked::By(&["pointer"])),
     ("workspaces", Asked::By(&["workspaces"])),
     ("outputs", Asked::By(&["outputs"])),
     ("profiles", Asked::By(&["profiles"])),
@@ -195,12 +200,11 @@ fn shell_words(command: &str) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn every_command_in_the_scripting_guide_is_one_vaht_takes() {
-    let code = GUIDE
+/// Returns every command the guide's examples run.
+fn commands_in_examples() -> Vec<&'static str> {
+    GUIDE
         .split("```")
-        .filter_map(|block| block.strip_prefix("sh\n"));
-    let commands: Vec<&str> = code
+        .filter_map(|block| block.strip_prefix("sh\n"))
         .flat_map(str::lines)
         .filter(|line| !line.starts_with('#'))
         .flat_map(|line| line.split(" | "))
@@ -208,32 +212,56 @@ fn every_command_in_the_scripting_guide_is_one_vaht_takes() {
         .map(|part| part.split(" > ").next().unwrap_or(part))
         .map(|part| part.trim_end_matches('\\').trim())
         .filter(|part| part.starts_with("vaht "))
-        .collect();
+        .collect()
+}
+
+/// Returns every `vaht run` the guide's text names.
+fn run_commands_in_text() -> impl Iterator<Item = &'static str> {
+    GUIDE
+        .split("```")
+        .step_by(2)
+        .flat_map(|text| text.split('`').skip(1).step_by(2))
+        .filter(|command| command.starts_with("vaht run "))
+}
+
+/// Reads `command` as the shell and vaht do.
+fn parsed(command: &str) -> Arguments {
+    Arguments::try_parse_from(shell_words(command))
+        .unwrap_or_else(|error| panic!("{command}: {error}"))
+}
+
+#[test]
+fn every_command_in_the_scripting_guide_is_one_vaht_takes() {
+    let commands = commands_in_examples();
     assert!(commands.len() > 20, "the guide has examples: {commands:?}");
     for command in commands {
-        if let Err(error) = Arguments::try_parse_from(shell_words(command)) {
-            panic!("{command}: {error}");
-        }
+        parsed(command);
     }
 }
 
 #[test]
 fn every_action_in_the_scripting_guide_is_one_there_is() {
-    let run = GUIDE
-        .split("vaht run ")
-        .skip(1)
-        .filter_map(|rest| {
-            rest.trim_start_matches('"')
-                .split([' ', '"', '`', '\n'])
-                .next()
-        })
-        .filter(|word| !word.is_empty() && !word.starts_with("--"));
-    for name in run {
+    let commands = commands_in_examples()
+        .into_iter()
+        .chain(run_commands_in_text());
+    let mut checked = 0;
+    for command in commands {
+        let Some(Subcommand::Live(LiveCommand::Run { action, .. })) = parsed(command).command
+        else {
+            continue;
+        };
+        let is_read_elsewhere = action == LiveCommand::FROM_STANDARD_INPUT;
+        if is_read_elsewhere || action.starts_with(['[', '{']) {
+            continue;
+        }
+        let name = action.split(' ').next().unwrap_or(&action);
         assert!(
             vaht_compositor::ACTIONS
                 .iter()
                 .any(|action| action.name == name),
-            "{name}"
+            "{command}"
         );
+        checked += 1;
     }
+    assert!(checked > 10, "the guide runs actions, not {checked}");
 }

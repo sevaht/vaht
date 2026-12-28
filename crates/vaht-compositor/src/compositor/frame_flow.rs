@@ -22,7 +22,6 @@ use crate::rate_limit::RateLimit;
 use crate::render::{RenderEvent, RenderTicket};
 use crate::render_failures::FailureResponse;
 use crate::scene::{Drawn, Scene};
-use crate::toplevel_list::ForeignToplevels;
 use crate::xwayland::XwaylandServer;
 use crate::{event_source, log_fields};
 
@@ -209,17 +208,7 @@ impl Compositor {
         let before_copies = Instant::now();
         self.copy_waiting_screens();
         let copying = before_copies.elapsed();
-        // Windows opened, renamed or closed are announced as they show.
-        let windows = self
-            .window_manager
-            .windows_top_down()
-            .map(|window| (window.id(), window.title(), window.app_id()));
-        self.toplevel_list.follow(
-            windows,
-            &mut ForeignToplevels {
-                state: &mut self.protocols.foreign_toplevel_list,
-            },
-        );
+        // Windows opened, changed or closed are told of as they show.
         let facts = self.window_facts();
         self.toplevel_management.follow(facts, &self.display_handle);
         tracing::trace!("frame drawn");

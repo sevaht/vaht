@@ -151,7 +151,7 @@ pub fn socket_from_environment() -> Result<PathBuf, ClientError> {
 pub fn subscribed(reply: Reply) -> Result<(), ClientError> {
     match reply {
         Reply::Done {} => Ok(()),
-        Reply::Error { message } => Err(ClientError::Refused(message)),
+        Reply::Error { message, .. } => Err(ClientError::Refused(message)),
         other @ (Reply::Version { .. }
         | Reply::Diagnostics { .. }
         | Reply::Brightness { .. }
@@ -164,6 +164,8 @@ pub fn subscribed(reply: Reply) -> Result<(), ClientError> {
         | Reply::WallpaperPreviews { .. }
         | Reply::FramePreview { .. }
         | Reply::Windows { .. }
+        | Reply::Ran { .. }
+        | Reply::Pointer { .. }
         | Reply::Workspaces { .. }
         | Reply::Outputs { .. }
         | Reply::Profiles { .. }

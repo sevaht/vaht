@@ -259,7 +259,7 @@ impl Service for OutputsService {
             match connection.request(&request).await {
                 Ok(Reply::Done {}) if is_tried => updates.push(Update::Tried),
                 Ok(Reply::Done {}) => {}
-                Ok(Reply::Error { message }) => updates.push(Update::Refused(message)),
+                Ok(Reply::Error { message, .. }) => updates.push(Update::Refused(message)),
                 Ok(other) => updates.push(Update::Disconnected(unexpected(&other))),
                 Err(error) => updates.push(Update::Disconnected(error.to_string())),
             }
@@ -330,7 +330,7 @@ async fn schema(connection: &Connection) -> Update {
         .await
     {
         Ok(Reply::ConfigSchema { schema }) => Update::Schema(schema),
-        Ok(Reply::Error { message }) => Update::Refused(message),
+        Ok(Reply::Error { message, .. }) => Update::Refused(message),
         Ok(other) => Update::Disconnected(unexpected(&other)),
         Err(error) => Update::Disconnected(error.to_string()),
     }
@@ -344,7 +344,7 @@ async fn style_options(connection: &Connection, style: String) -> Update {
     };
     let options = match connection.request(&request).await {
         Ok(Reply::StyleOptions { style_options }) => Ok(style_options),
-        Ok(Reply::Error { message }) => Err(message),
+        Ok(Reply::Error { message, .. }) => Err(message),
         Ok(other) => Err(unexpected(&other)),
         Err(error) => Err(error.to_string()),
     };
@@ -361,7 +361,7 @@ async fn painted_frame(
     let request = Request::FramePreview(asked.clone());
     let (path, content) = match connection.request(&request).await {
         Ok(Reply::FramePreview { path, content }) => (path, content),
-        Ok(Reply::Error { message }) => return Err(message),
+        Ok(Reply::Error { message, .. }) => return Err(message),
         Ok(other) => return Err(unexpected(&other)),
         Err(error) => return Err(error.to_string()),
     };

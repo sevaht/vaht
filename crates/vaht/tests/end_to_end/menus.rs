@@ -680,7 +680,7 @@ fn a_menu_made_over_the_socket_is_read_back_and_written_when_saved() {
             items,
         }],
     };
-    let Reply::Error { message } = ask(set("games", vec![json!({ "label": "x", "nope": 1 })]))
+    let Reply::Error { message, .. } = ask(set("games", vec![json!({ "label": "x", "nope": 1 })]))
     else {
         panic!("an unknown key is no item");
     };
@@ -771,7 +771,7 @@ fn root_menu_opens_the_menu_it_is_given_until_put_back_and_saving_writes_it() {
         "root-menu opens the short menu, of one item"
     );
     client.click(1000, 800, BUTTON_LEFT);
-    let Reply::Error { message } = opens(Some("nope")) else {
+    let Reply::Error { message, .. } = opens(Some("nope")) else {
         panic!("a menu that is not there is refused");
     };
     assert!(message.contains("root-menu opens `nope`"), "{message}");
@@ -862,7 +862,7 @@ fn a_menu_a_binding_opens_cannot_be_removed_or_renamed() {
             to: "play".to_owned(),
         },
     ] {
-        let Ok(Reply::Error { message }) = ask(edit) else {
+        let Ok(Reply::Error { message, .. }) = ask(edit) else {
             panic!("a binding names it");
         };
         assert!(message.contains("games"), "{message}");

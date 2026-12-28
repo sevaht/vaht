@@ -1,7 +1,7 @@
 //! Carrying out vaht commands for a dialog: over IPC, or anything a test
 //! puts in its place.
 
-use vaht_ipc::{Client, ClientError, Reply, Request};
+use vaht_ipc::{Client, ClientError, Reply, Request, Target};
 
 /// Carries out vaht commands.
 pub trait Commander {
@@ -57,13 +57,15 @@ impl IpcCommander {
 impl Commander for IpcCommander {
     fn run(&mut self, command: &str, window: Option<u64>) -> Result<(), CommandError> {
         let reply = Self::ask(&Request::Run {
-            command: command.to_owned(),
-            window,
+            command: command.into(),
+            on: window.map_or(Target::Focused, Target::Id),
         })?;
         match reply {
-            Reply::Done {} => Ok(()),
-            Reply::Error { message } => Err(CommandError::Refused(message)),
+            Reply::Ran { .. } => Ok(()),
+            Reply::Error { message, .. } => Err(CommandError::Refused(message)),
             other @ (Reply::Version { .. }
+            | Reply::Done {}
+            | Reply::Pointer { .. }
             | Reply::Diagnostics { .. }
             | Reply::Brightness { .. }
             | Reply::BackgroundWork { .. }

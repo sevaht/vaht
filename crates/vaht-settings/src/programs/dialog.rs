@@ -58,7 +58,8 @@ fn dialog(kind: &DialogKind) -> anyhow::Result<Dialog> {
 
 /// Returns the title of the window `window` (by id), asking vaht.
 fn title_of(window: u64) -> anyhow::Result<String> {
-    let reply = Client::connect_from_environment()?.request(&Request::Windows {})?;
+    let reply =
+        Client::connect_from_environment()?.request(&Request::Windows { matching: None })?;
     let Reply::Windows { windows } = reply else {
         anyhow::bail!("vaht did not list its windows: {reply:?}");
     };

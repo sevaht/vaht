@@ -16,6 +16,13 @@ use crate::{OutputTransform, Vrr};
 pub struct WindowDescription {
     /// Its id, which no other window ever has while vaht runs.
     pub id: u64,
+    /// Its identifier in `ext_foreign_toplevel_list_v1`, by which programs
+    /// that capture or list windows know it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toplevel_identifier: Option<String>,
+    /// Its id for X11 programs, if it is one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x11_window: Option<u32>,
     /// The window's title.
     pub title: String,
     /// Its application id (Wayland's `app_id`).
@@ -71,6 +78,12 @@ pub struct WorkspaceDescription {
     pub name: String,
     /// Whether it is the one shown.
     pub is_current: bool,
+    /// How many windows are on it, those on every workspace not counted.
+    pub window_count: usize,
+    /// Whether a window on it wants attention it has not had.
+    pub wants_attention: bool,
+    /// The id of the window on it that last had the keyboard focus.
+    pub last_focused_window: Option<u64>,
 }
 
 /// One output, as IPC describes it.
@@ -131,6 +144,8 @@ pub struct ModeDescription {
 /// A window the user clicked to choose it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PickedWindow {
+    /// Its id, as [`WindowDescription`] has it.
+    pub id: u64,
     /// Its application id (an X11 window's class), which window rules match.
     pub app_id: String,
     /// Its title when clicked.

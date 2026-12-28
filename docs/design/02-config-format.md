@@ -650,7 +650,7 @@ list:
   regex matched in any letter case (`(?i)^(?:xterm)$`): WM_CLASS's instance
   is most often its class in other letters, and vaht keeps only the class.
 - Built so far: `app_id`, `title`, `tag` (the program's name for which of its
-  windows it is, xdg-toplevel-tag), `workspace`, `minimized`, `sticky`,
+  windows it is, xdg-toplevel-tag), `workspace`, `focused`, `minimized`, `sticky`,
   `wants_attention`,
   `transient` (whether it is a dialog of another window),
   `hidden_from_window_list` and `not`. The X11 keys, `layer` and `output`
@@ -2178,9 +2178,11 @@ ask the running vaht and the dialogs use too.
 |---|---|---|
 | `{"request":"version"}` | | `{"reply":"version","version":"0.1.0"}` |
 | `{"request":"diagnostics"}` | | `{"reply":"diagnostics","version":"0.1.0","backend":"drm","is_lid_closed":false,"backlight":"nvidia_0","xwayland_display":":0"}`; what `vaht doctor` asks, with `outputs`: `backend` is `drm`, `winit` or `headless`; `backlight` and `xwayland_display` are `null` without one |
-| `{"request":"run","command":"workspace 2"}` | `command`: as a binding writes it (§4, one action); `window`: an id, the focused window by default | `{"reply":"done"}`, or an error when the action has nothing to act on (no focused window, no workspace of that number, no such menu) or fails, saying which; bound to a key, the same only leaves a line in the log |
-| `{"request":"windows"}` | | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"output":"DP-1","area":{"x":0,"y":0,"width":800,"height":626},"content_area":{"x":1,"y":25,"width":798,"height":600},"placement":"floating","layer":"normal","alpha":255,"pid":4242,"is_x11":false,"is_minimized":false,"is_shaded":false,"parent":null}]}`, topmost first; `workspace` is `null` for a window on every workspace; `area` is with the frame, as `move-to` takes it, and `content_area` without, as `resize-to` does; `placement` is `floating`, `maximized`, `maximized-horizontally`, `maximized-vertically`, `tiled` or `fullscreen`; `alpha` is the opacity it has now, as `set-alpha` takes it; `pid` is its program's process, `null` if unknown; `tag` (the program's name for the window), `description` (what it says the window is for), `is_unresponsive` and `wants_attention` are there only when set |
-| `{"request":"workspaces"}` | | `{"reply":"workspaces","workspaces":[{"number":1,"name":"…","is_current":true}]}` |
+| `{"request":"run","command":"workspace 2"}` | `command`: in any form of §4; `on`: `"focused"` (the default), `"under-pointer"`, `{"id":7}`, `{"match":{…}}` (the topmost window matching) or `{"every-match":{…}}`, a match being a window matcher (§5) that may also have `id`, `pid` and `output` | `{"reply":"ran","windows":[7]}`, the windows it ran on; of several commands or windows each is run, and the answer tells of the first that did nothing: an error when the action has nothing to act on (no focused window, no workspace of that number, no such menu) or fails, saying which; bound to a key, the same only leaves a line in the log |
+| `{"request":"windows"}` | `match`: only the windows matching, as in `run` | `{"reply":"windows","windows":[{"id":1,"title":"…","app_id":"kitty","workspace":1,"is_focused":true,"output":"DP-1","area":{"x":0,"y":0,"width":800,"height":626},"content_area":{"x":1,"y":25,"width":798,"height":600},"placement":"floating","layer":"normal","alpha":255,"pid":4242,"is_x11":false,"is_minimized":false,"is_shaded":false,"parent":null}]}`, topmost first; `workspace` is `null` for a window on every workspace; `area` is with the frame, as `move-to` takes it, and `content_area` without, as `resize-to` does; `placement` is `floating`, `maximized`, `maximized-horizontally`, `maximized-vertically`, `tiled` or `fullscreen`; `alpha` is the opacity it has now, as `set-alpha` takes it; `pid` is its program's process, `null` if unknown; `toplevel_identifier` is what `ext_foreign_toplevel_list_v1` calls it, and `x11_window` its X11 id, left out for others; `tag` (the program's name for the window), `description` (what it says the window is for), `is_unresponsive` and `wants_attention` are there only when set |
+| `{"request":"wait-window","match":{…}}` | `until`: `open` (the default) or `closed` | `{"reply":"windows","windows":[…]}` once a window matches, with those that do, or once none does; at once if that is so already. The reply waits, and a client that has waited long enough closes its connection |
+| `{"request":"pointer"}` | | `{"reply":"pointer","x":640,"y":400,"output":"DP-1","window":7}`: `window` is the one under it, its frame included, `null` over anything else and while the session is locked |
+| `{"request":"workspaces"}` | | `{"reply":"workspaces","workspaces":[{"number":1,"name":"…","is_current":true,"window_count":2,"wants_attention":false,"last_focused_window":7}]}`; windows on every workspace count for none |
 | `{"request":"status"}` | | `{"reply":"status","status":{"key_mode":"default","keyboard_layout":"English (US)","is_caps_lock_on":false,"is_num_lock_on":true,"is_locked":false,"is_lid_closed":false}}` |
 | `{"request":"tray"}` | | `{"reply":"tray","items":[{"number":1,"id":"nm-applet","title":"Network","tooltip":null,"pid":4242,"has_menu":true,"wants_attention":false}]}`, from the left; `number` is what `activate-tray-item` and `tray-item-menu` take |
 | `{"request":"input-devices"}` | | `{"reply":"input-devices","devices":[{"name":"Logitech G502","vendor_id":1133,"product_id":49291,"kinds":["keyboard","pointer"]}]}`; `name` is what `[input.device."<name>"]` takes, and a kind is `keyboard`, `pointer`, `touchpad`, `touch`, `tablet-tool`, `tablet-pad`, `gesture` or `switch`; none when vaht runs in a window or headless |
@@ -2189,19 +2191,25 @@ ask the running vaht and the dialogs use too.
 | `{"request":"frame-preview","size":[320,200]}` | `size`: with the borders, in logical pixels; `style`, `style_options` and `output` as `style` takes them, but `output` may come with a `style`, for its titlebar buttons and handle, and one not connected counts as every output; `title`; `scale`, from 0.5 to 8, 1 by default, for a picture at most 4096 pixels across and down; `is_focused`, true by default | `{"reply":"frame-preview","path":"…","content":{"x":1,"y":22,"width":318,"height":177}}`: a window's frame painted without a window, as a PNG beside the socket, clear where the content goes: `content`, in logical pixels. The file is written over after 63 more, so read it at once. The titlebar's buttons are left out where they would take more than half of it. An error if the frame leaves no room for content |
 | `{"request":"dialog-theme"}` | | `{"reply":"dialog-theme","theme":"match_system"}`, or a theme's name: the GTK theme a window of vaht's is to be drawn in on the output where the asking program's window is (where the pointer is, while it has none), as `dialog_theme` says. Subscribed to (`dialog-theme`), each subscriber is sent its own, whenever it changes |
 | `{"request":"background-work"}` | | `{"reply":"background-work","pending":0}`: how many jobs vaht has running on threads of its own (icons being found, wallpapers being painted). Subscribed to (`background-work`), it comes at once and whenever the count changes, so a client waits for `0` rather than asking again |
-| `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `workspaces`, `outputs`, `config`, `brightness`, `status`, `tray`, `input-devices`, `dialog-theme`, `background-work` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent, so the windows come again and again while one is moved |
+| `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `window-changes`, `workspaces`, `outputs`, `config`, `brightness`, `status`, `tray`, `input-devices`, `dialog-theme`, `background-work` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent, so the windows come again and again while one is moved. `window-changes` is `{"event":"window-changes","opened":[…],"changed":[…],"closed":[3]}`: every window as opened at first, then whole those that opened or changed and the ids of those that closed, but not how they are stacked |
 | `{"request":"outputs"}` | | `{"reply":"outputs","outputs":[{"connector":"HDMI-A-1","make":"…","model":"…","serial":"…","is_enabled":true,"is_primary":true,"mode":{"width":1920,"height":1080,"refresh_millihertz":60000},"position":[0,0],"scale":1.0,"vrr":"fullscreen","hdr":false,"is_scanned_out":false}]}`, on and off, in the order found, with the `modes` each offers and its `preferred_mode` and `transform`; `mode` is `null` for an output off; `is_scanned_out` is true when its last changed frame was a program's own buffer shown with no copy |
 
-- **Errors are replies:** `{"reply":"error","message":"…"}` for a request
-  that is not understood, names an unknown field, or cannot be carried out.
+- **Errors are replies:** `{"reply":"error","code":"no-window","message":"…"}`
+  for a request that is not understood, names an unknown field, or cannot be
+  carried out. `code` is `no-window` (there is no window it means),
+  `not-understood`, `refused` (`allow_commands` is off) or `failed`; the
+  commands exit with 1 for the first and last, 2 and 3. 3 is also no vaht.
+- **What did not change costs little:** a list is written out only when it is
+  not as it was last sent, or a new client is to have it.
 - **Nothing is held for a client:** a line longer than 1 MiB, or replies
   left unread past 4 MiB, drop the connection.
 - **The commands that ask the running vaht** are on the command line, with no
   prefix: `vaht run workspace 2`,
-  `vaht windows`, `vaht workspaces`, `vaht outputs` (each
+  `vaht run -` (each line of standard input, over one connection),
+  `vaht windows`, `vaht wait-window`, `vaht pointer`, `vaht workspaces`, `vaht outputs` (each
   output with the `match` lines to paste into `outputs.toml`),
   `vaht version`, `vaht subscribe windows workspaces outputs`
-  (each list as it changes, until vaht stops; `config`, `brightness`,
+  (each list as it changes, until vaht stops; `window-changes`, `config`, `brightness`,
   `status`, `tray`, `input-devices` and `background-work` can be subscribed to
   as well); `--json` prints the reply,
   or each event, as sent. `vaht config check` and `vaht config schema` need
@@ -2434,8 +2442,10 @@ ask the running vaht and the dialogs use too.
   menu rather than whichever launcher happens to be installed.
 - **`[ipc] allow_commands`** (on by default; from Fluxbox's
   `allowRemoteActions`): off, only vaht's own dialogs may run commands,
-  known by the process at the other end of the socket. Asking for windows
-  and workspaces stays open to every client. The socket is the user's own
+  known by the process at the other end of the socket; changing the log filter
+  is a command too. Asking for windows
+  and workspaces stays open to every client, and so does `pick`, which changes
+  nothing and which the screen-share portal needs. The socket is the user's own
   (in `XDG_RUNTIME_DIR`, mode 0700), so this guards against the user's
   other programs, which can already type through the virtual keyboard
   protocol.
