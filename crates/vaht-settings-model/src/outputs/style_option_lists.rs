@@ -134,12 +134,15 @@ impl StyleOptionLists {
 
 #[cfg(test)]
 mod tests {
+    use vaht_ipc::StyleOptionKind;
+
     use super::*;
 
     /// Returns an option named `name`, with no choices.
     fn option(name: &str) -> StyleOptionChoice {
         StyleOptionChoice {
             name: name.to_owned(),
+            kind: StyleOptionKind::Listed,
             label: None,
             checkbox: None,
             group: None,

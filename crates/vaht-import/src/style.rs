@@ -1033,9 +1033,31 @@ impl StyleFile {
             .filter_map(|property| {
                 let mut value = section?.get(property.key())?.as_value()?.clone();
                 value.decor_mut().clear();
+                Self::settle_font(&mut value, &vaht_style);
                 Some((property, Written(value)))
             })
             .collect()
+    }
+
+    /// Puts the family in a font of `vaht_style`, `value`, that names one of
+    /// its options (`$font`): the option's default, as the converted style has
+    /// no such option.
+    fn settle_font(value: &mut Value, vaht_style: &DocumentMut) {
+        let Some(family) = value
+            .as_inline_table_mut()
+            .and_then(|font| font.get_mut("family"))
+        else {
+            return;
+        };
+        let default = family
+            .as_str()
+            .and_then(|family| family.strip_prefix('$'))
+            .and_then(|option| vaht_style.get("options")?.get(option)?.get("default"))
+            .and_then(Item::as_str)
+            .map(str::to_owned);
+        if let Some(default) = default {
+            *family = Value::from(default);
+        }
     }
 
     /// Adds a menu item's bullet to `cell`, as fluxland reads it.

@@ -8,8 +8,9 @@ use vaht_compositor::ActionDescription;
 use vaht_ipc::{
     BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, InputDeviceDescription,
     KeyModePopup, MenuListing, MenuOpening, OutputDescription, OutputTransform, ProfileDescription,
-    Reply, SessionStatus, StyleFileDescription, StyleOptionChoice, TrayItemDescription, Vrr,
-    WallpaperPreview, WantedMode, WindowDescription, WindowPlacement, WorkspaceDescription,
+    Reply, SessionStatus, StyleFileDescription, StyleOptionChoice, StyleOptionKind,
+    TrayItemDescription, Vrr, WallpaperPreview, WantedMode, WindowDescription, WindowPlacement,
+    WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -483,6 +484,13 @@ parentheses when it gave one.";
     /// `*` marking the one chosen.
     fn style_options(&mut self, options: &[StyleOptionChoice]) {
         for option in options {
+            if option.kind == StyleOptionKind::Font {
+                self.line(format_args!(
+                    "style option {}: *{} (any font; {} is the style's own)",
+                    option.name, option.chosen, option.default
+                ));
+                continue;
+            }
             let choices: Vec<String> = option
                 .choices
                 .iter()

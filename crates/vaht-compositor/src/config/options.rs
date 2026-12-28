@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use vaht_ipc::StyleFileName;
+use vaht_ipc::{StyleFileName, StyleOptionKind};
 use vaht_ui::Style;
 use vaht_ui::style::options::ChoiceLibrary;
 
@@ -22,6 +22,8 @@ pub(crate) const DIRECTORY: &str = "options";
 pub(crate) struct ListedOption {
     /// The setting's dotted path, as written in `settings.toml`.
     pub(crate) name: String,
+    /// What it lets people choose.
+    pub(crate) kind: StyleOptionKind,
     /// What to call it for people, if the style says.
     pub(crate) label: Option<String>,
     /// What to call it as a checkbox, if it has two choices.
@@ -79,14 +81,15 @@ impl<'directory> OptionLibrary<'directory> {
             .options
             .iter()
             .map(|option| {
-                // An option may take its choices from another's directory.
+                // An option may take its choices from another's directory. A
+                // font is no file there.
                 let directory = option.library_name();
-                let mut choices: Vec<String> = option
-                    .choices
-                    .iter()
-                    .cloned()
-                    .chain(self.choices(directory))
-                    .collect();
+                let shared = match option.kind {
+                    StyleOptionKind::Listed => self.choices(directory),
+                    StyleOptionKind::Font => Vec::new(),
+                };
+                let mut choices: Vec<String> =
+                    option.choices.iter().cloned().chain(shared).collect();
                 choices.sort_by_key(|choice| (*choice != option.default, choice.clone()));
                 choices.dedup();
                 // A file in the library says its group, over the style's own.
@@ -100,6 +103,7 @@ impl<'directory> OptionLibrary<'directory> {
                 }
                 ListedOption {
                     name: option.name.clone(),
+                    kind: option.kind,
                     label: option.label.clone(),
                     checkbox: option.checkbox.clone(),
                     checked: option.checked.clone(),

@@ -159,8 +159,9 @@ installs the same files. vaht needs logind or seatd for the seat, GTK 4 for
 its own windows, and the desktop portals: `xdg-desktop-portal-wlr` for screen
 sharing in programs and `xdg-desktop-portal-gtk` for file choosers (the
 package depends on all of them). The
-default style, and vaht's own windows, use DejaVu Sans (`ttf-dejavu` on Arch,
-which the package depends on); without it another font stands in.
+default style uses DejaVu Sans (`ttf-dejavu` on Arch, which the package depends
+on) until another font is picked in the Output settings window's Style tab;
+without it another font stands in.
 
 Working from this checkout, `./launch.sh` starts the installed vaht with
 the logging it sets, after checking that the installed vaht was built from

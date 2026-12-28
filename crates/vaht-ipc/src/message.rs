@@ -570,12 +570,50 @@ pub struct ConfigFileStatus {
     pub state: ConfigState,
 }
 
+/// What an option of a style lets people choose (02 §10.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum StyleOptionKind {
+    /// One of the choices listed.
+    #[default]
+    Listed,
+    /// A font family: any there is, by its name.
+    Font,
+}
+
+impl StyleOptionKind {
+    /// Returns whether an option of this kind that lists `choices` can be set
+    /// to `choice`.
+    #[must_use]
+    pub fn takes(self, choice: &str, choices: &[String]) -> bool {
+        match self {
+            Self::Listed => choices.iter().any(|listed| listed == choice),
+            // Which fonts there are is fontconfig's to know, and it has a
+            // stand-in for one that is not there. A `$` would name a variable
+            // of the style.
+            Self::Font => !choice.trim().is_empty() && !choice.contains('$'),
+        }
+    }
+
+    /// Returns whether this is the usual kind, which is not written out.
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde calls it with a reference"
+    )]
+    const fn is_listed(&self) -> bool {
+        matches!(self, Self::Listed)
+    }
+}
+
 /// An option the style in use declares (02 §10.5), with the choice in effect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StyleOptionChoice {
     /// Its name, as `style_options` names it.
     pub name: String,
+    /// What it lets people choose.
+    #[serde(default, skip_serializing_if = "StyleOptionKind::is_listed")]
+    pub kind: StyleOptionKind,
     /// What to call it for people, if the style says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
@@ -589,8 +627,10 @@ pub struct StyleOptionChoice {
     pub default: String,
     /// The choice in effect.
     pub chosen: String,
-    /// The choices that can be made: the style's own and the shared ones,
-    /// the default first, the rest sorted.
+    /// The choices listed: the style's own and the shared ones, the default
+    /// first, the rest sorted.
+    ///
+    /// Of a font, only the default.
     pub choices: Vec<String>,
     /// The group a choice says it is in, by choice.
     ///

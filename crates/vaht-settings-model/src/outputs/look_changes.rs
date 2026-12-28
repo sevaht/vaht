@@ -117,7 +117,7 @@ pub fn apply(look: &Look, edits: &[ConfigEdit]) -> Result<Look, String> {
 /// Returns the options of a style, `options`, each with the choice `choice`
 /// makes of it.
 ///
-/// Its default where it makes none, or one the option does not offer.
+/// Its default where it makes none, or one the option does not take.
 #[must_use]
 pub fn as_chosen(options: &[StyleOptionChoice], choice: &LookChoice) -> Vec<StyleOptionChoice> {
     options
@@ -126,7 +126,7 @@ pub fn as_chosen(options: &[StyleOptionChoice], choice: &LookChoice) -> Vec<Styl
             chosen: choice
                 .style_options
                 .get(&option.name)
-                .filter(|chosen| option.choices.contains(chosen))
+                .filter(|chosen| option.kind.takes(chosen, &option.choices))
                 .unwrap_or(&option.default)
                 .clone(),
             ..option.clone()
@@ -207,7 +207,7 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use serde_json::json;
-    use vaht_ipc::WorkspaceNumber;
+    use vaht_ipc::{StyleOptionKind, WorkspaceNumber};
 
     use super::*;
 
@@ -304,6 +304,7 @@ mod tests {
     fn an_option_shows_the_choice_made_of_it_or_its_default() {
         let option = |name: &str| StyleOptionChoice {
             name: name.to_owned(),
+            kind: StyleOptionKind::Listed,
             label: None,
             checkbox: None,
             group: None,
@@ -327,6 +328,28 @@ mod tests {
                 .map(|option| option.chosen)
                 .collect();
         assert_eq!(chosen, ["large", "small", "small"], "huge is not offered");
+    }
+
+    #[test]
+    fn a_font_shows_whatever_family_is_chosen() {
+        let font = StyleOptionChoice {
+            name: "font".to_owned(),
+            kind: StyleOptionKind::Font,
+            label: None,
+            checkbox: None,
+            group: None,
+            default: "DejaVu Sans".to_owned(),
+            chosen: "DejaVu Sans".to_owned(),
+            choices: vec!["DejaVu Sans".to_owned()],
+            groups: [].into(),
+        };
+        let choice = LookChoice {
+            style: None,
+            style_options: [("font".to_owned(), "Adwaita Sans".to_owned())].into(),
+            dialog_theme: None,
+        };
+        let shown = as_chosen(&[font], &choice);
+        assert_eq!(shown[0].chosen, "Adwaita Sans", "though it is not listed");
     }
 
     #[test]

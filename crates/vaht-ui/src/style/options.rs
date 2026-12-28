@@ -17,11 +17,16 @@
 //! choice defines are taken, so a choice that leaves some out keeps the
 //! default's, and a choice for one style works for any style that has the
 //! same option and variable names.
+//!
+//! An option of `kind = "font"` has no choices to declare: what is chosen is
+//! the name of a font family, `default` the style's own, and the option's one
+//! variable, called as the option is, is that name.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path};
 
 use serde::de::Error as _;
+use vaht_ipc::StyleOptionKind;
 
 /// Where choices that are not a style's own are found: the library of
 /// choices shared by every style.
@@ -81,6 +86,8 @@ pub struct StyleOptions {
 pub struct StyleOption {
     /// Its name, as `style_options` names it.
     pub name: String,
+    /// What it lets people choose.
+    pub kind: StyleOptionKind,
     /// What to call it for people, if the style says.
     pub label: Option<String>,
     /// What to call it as a checkbox, if the style says and the option has two
@@ -98,7 +105,7 @@ pub struct StyleOption {
     /// The directory of the library its choices come from, if it is not the
     /// option's own: `options/<library>`.
     pub library: Option<String>,
-    /// The choice made when none is: always one the style holds itself.
+    /// The choice made when none is: one the style holds itself, or a font.
     pub default: String,
     /// The choices the style holds itself: the default first, then the rest
     /// sorted by name.
@@ -306,12 +313,15 @@ pub(super) fn resolve(text: &str, selection: &Selection<'_>) -> Result<Resolved,
             } else {
                 None
             };
-            let (declaration, variables) = read_option(
-                name,
-                option,
-                (selection, follow.as_ref()),
-                &mut resolved.problems,
-            )?;
+            let problems = &mut resolved.problems;
+            let (declaration, variables) = match kind_of(name, option)? {
+                StyleOptionKind::Listed => {
+                    read_option(name, option, (selection, follow.as_ref()), problems)?
+                }
+                StyleOptionKind::Font => {
+                    read_font_option(name, option, selection.chosen.get(name), problems)?
+                }
+            };
             chosen_variables.insert(name.clone(), variables.clone());
             for (variable, value) in variables {
                 if let Some(other) = owners.insert(variable.clone(), name.clone()) {
@@ -478,6 +488,7 @@ fn choices_of(
                 | "checkbox"
                 | "checked"
                 | "group"
+                | "kind"
                 | "order"
                 | "library"
                 | "prefix"
@@ -520,6 +531,74 @@ fn defaults_of(base: &toml::Table, follow: Option<&Follow>) -> (toml::Table, tom
     };
     layer(&mut at_default, &layered);
     (vocabulary, at_default)
+}
+
+/// Returns what the option `name` lets people choose, as its `kind` says.
+fn kind_of(name: &str, option: &toml::Table) -> Result<StyleOptionKind, toml::de::Error> {
+    option
+        .get("kind")
+        .map_or(Ok(StyleOptionKind::Listed), |kind| {
+            kind.clone().try_into().map_err(|error: toml::de::Error| {
+                toml::de::Error::custom(format!(
+                    "option `{name}`: `kind`: {}",
+                    error.message().trim_end()
+                ))
+            })
+        })
+}
+
+/// Reads the declaration of an option of a font, and its variable: the name
+/// of the family `chosen`, or of the style's own.
+fn read_font_option(
+    name: &str,
+    option: &toml::Table,
+    chosen: Option<&String>,
+    problems: &mut Vec<String>,
+) -> Result<(StyleOption, toml::Table), toml::de::Error> {
+    /// The keys it may have.
+    const KEYS: [&str; 5] = ["default", "group", "kind", "label", "order"];
+    let kind = StyleOptionKind::Font;
+    let fail = |message: String| toml::de::Error::custom(format!("option `{name}`: {message}"));
+    if let Some(key) = option.keys().find(|key| !KEYS.contains(&key.as_str())) {
+        return Err(fail(format!("an option of a font has no `{key}`")));
+    }
+    let text_of = |key: &str| {
+        option
+            .get(key)
+            .and_then(toml::Value::as_str)
+            .map(str::to_owned)
+    };
+    let default = text_of("default")
+        .filter(|family| kind.takes(family, &[]))
+        .ok_or_else(|| fail("`default` names the font used when none is chosen".to_owned()))?;
+    let chosen = match chosen {
+        Some(family) if kind.takes(family, &[]) => family.clone(),
+        Some(family) => {
+            problems.push(format!(
+                "option `{name}`: `{family}` is not the name of a font; the default, `{default}`, \
+                 is used"
+            ));
+            default.clone()
+        }
+        None => default.clone(),
+    };
+    let variables = toml::Table::from_iter([(name.to_owned(), chosen.clone().into())]);
+    let declared = StyleOption {
+        name: name.to_owned(),
+        kind,
+        label: text_of("label"),
+        checkbox: None,
+        checked: None,
+        group: text_of("group"),
+        order: option.get("order").and_then(toml::Value::as_integer),
+        library: None,
+        choices: vec![default.clone()],
+        default,
+        groups: BTreeMap::new(),
+        chosen,
+        ignored: Vec::new(),
+    };
+    Ok((declared, variables))
 }
 
 /// Reads one option's declaration and the variables of its chosen choice.
@@ -635,6 +714,7 @@ fn read_option(
     Ok((
         StyleOption {
             name: name.to_owned(),
+            kind: StyleOptionKind::Listed,
             label,
             checkbox,
             checked,
@@ -1088,5 +1168,46 @@ follows = "palette"
              follows = \"focused\"\n[options.menu.matching]\n"
         );
         assert!(pick(&chained, &[], &following_library()).is_err());
+    }
+
+    const FONT_STYLE: &str = r#"
+[options.font]
+label = "Font"
+kind = "font"
+default = "DejaVu Sans"
+"#;
+
+    #[test]
+    fn a_font_option_takes_any_family_and_its_variable_is_the_family() {
+        let own = pick(FONT_STYLE, &[], &NoLibrary).expect("a font option");
+        assert_eq!(value(&own, "font"), "DejaVu Sans");
+        let resolved =
+            pick(FONT_STYLE, &[("font", "Adwaita Sans")], &NoLibrary).expect("a font option");
+        assert_eq!(value(&resolved, "font"), "Adwaita Sans");
+        assert_eq!(resolved.problems, Vec::<String>::new());
+        let option = &resolved.options.options[0];
+        assert_eq!(option.kind, StyleOptionKind::Font);
+        assert_eq!(option.chosen, "Adwaita Sans");
+        assert_eq!(option.choices, ["DejaVu Sans"], "the style's own");
+    }
+
+    #[test]
+    fn a_choice_that_names_no_font_is_a_problem_and_the_default_is_used() {
+        for chosen in [" ", "$bar"] {
+            let resolved =
+                pick(FONT_STYLE, &[("font", chosen)], &NoLibrary).expect("a font option");
+            assert_eq!(value(&resolved, "font"), "DejaVu Sans");
+            assert_eq!(resolved.problems.len(), 1, "{chosen:?}");
+        }
+    }
+
+    #[test]
+    fn a_font_option_with_choices_or_of_an_unknown_kind_is_an_error() {
+        let with_choice = format!("{FONT_STYLE}[options.font.serif]\nfamily = \"Serif\"\n");
+        let error = pick(&with_choice, &[], &NoLibrary).expect_err("it has none to declare");
+        assert!(error.to_string().contains("`serif`"), "{error}");
+        let unknown = FONT_STYLE.replace("\"font\"", "\"sound\"");
+        let error = pick(&unknown, &[], &NoLibrary).expect_err("there is no such kind");
+        assert!(error.to_string().contains("`kind`"), "{error}");
     }
 }

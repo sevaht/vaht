@@ -412,6 +412,7 @@ impl Compositor {
             .into_iter()
             .map(|option| StyleOptionChoice {
                 name: option.name,
+                kind: option.kind,
                 label: option.label,
                 checkbox: option.checkbox,
                 group: option.group,

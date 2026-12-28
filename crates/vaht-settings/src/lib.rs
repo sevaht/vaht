@@ -19,6 +19,7 @@ mod dunst;
 mod editing;
 pub mod entry;
 mod files;
+mod font_picker;
 mod gtk_themes;
 pub mod link;
 mod mako;

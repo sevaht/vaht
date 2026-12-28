@@ -9,6 +9,10 @@ use crate::{Changes, Desktop};
 /// What the window logs once it shows the Layout tab, as it opens.
 const OPENED: &str = "the Layout tab is shown";
 
+/// How many presses of Tab go from the list of profiles to the first option of
+/// a style, on the Style tab.
+const TABS_TO_FIRST_OPTION: usize = 8;
+
 /// Returns the names of the profiles `desktop`'s vaht has.
 fn profile_names(desktop: &Desktop) -> Vec<String> {
     let reply = desktop
@@ -69,6 +73,37 @@ fn closing_with_settings_not_saved_asks_and_saves_them_before_it_closes() {
     let file = desktop.vaht.config_directory().join("settings.toml");
     let saved = std::fs::read_to_string(&file).expect("settings.toml was written");
     assert!(saved.contains("auto_hide = true"), "{saved}");
+}
+
+#[test]
+fn a_styles_font_opens_the_window_of_fonts_and_canceling_it_chooses_nothing() {
+    let desktop = Desktop::start_with_config(&[
+        ("settings.toml", "style = \"lettered\"\n"),
+        (
+            "styles/lettered.toml",
+            "[options.font]\nkind = \"font\"\ndefault = \"the style's own\"\n\
+             [default]\nfont = { family = \"$font\", size = 8 }\n",
+        ),
+    ]);
+    let mut window = desktop.open("vaht-outputs", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(OPENED);
+    let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
+    window.wait_for_said("the Style tab is shown");
+    window.wait_for_said("the options of a style can be set");
+    // From the list of profiles to the font: the Profiles menu, the tabs, the
+    // colors, the workspace, the style and the theme are between.
+    for _ in 0..TABS_TO_FIRST_OPTION {
+        keyboard.type_chord(&[keys::TAB]);
+    }
+    keyboard.type_chord(&[keys::SPACE]);
+    desktop.vaht.wait_for_logged("focused window=", 2);
+    keyboard.type_chord(&[keys::ESCAPE]);
+    desktop.vaht.wait_for_logged("focused window=", 3);
+    // With nothing chosen there is nothing to ask before it closes.
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
+    assert!(window.wait_for_exit().success());
 }
 
 #[test]

@@ -1446,6 +1446,7 @@ mod tests {
         assert_eq!(styles_as_text("dark", Vec::new()), ["*dark", "light"]);
         let palette = ListedOption {
             name: "palette".to_owned(),
+            kind: vaht_ipc::StyleOptionKind::Listed,
             label: None,
             checkbox: None,
             checked: None,

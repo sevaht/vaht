@@ -11,7 +11,7 @@ use std::rc::Weak;
 
 use gtk::prelude::*;
 use vaht_ipc::Scoped as _;
-use vaht_ipc::{DialogTheme, LookChoice, Scope, StyleOptionChoice};
+use vaht_ipc::{DialogTheme, LookChoice, Scope, StyleOptionChoice, StyleOptionKind};
 use vaht_settings_model::outputs::Part;
 use vaht_settings_model::outputs::look_changes::LookChange;
 use vaht_settings_model::outputs::scoped::ColumnState;
@@ -21,6 +21,7 @@ use super::scoped::{
     AlsoSet, ColumnHead, Side, TargetNote, WorkspaceRow, changed_in, columns_grid,
 };
 use crate::color_preference::ColorPreferenceRow;
+use crate::font_picker::FontPicker;
 use crate::gtk_themes;
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Outputs, StyleOptions};
@@ -72,8 +73,8 @@ struct StyleColumn {
     reset: gtk::Button,
     /// Where the options go.
     options: gtk::Box,
-    /// The options' lists, by option, as made.
-    option_lists: RefCell<Vec<(String, ChoiceList<String>)>>,
+    /// What sets each option, in their order, as made.
+    option_controls: RefCell<Vec<OptionControl>>,
     /// What the options were made of.
     options_made: RefCell<Vec<StyleOptionChoice>>,
     /// The window, which the options change.
@@ -195,7 +196,7 @@ impl StyleColumn {
             options_said,
             reset,
             options,
-            option_lists: RefCell::default(),
+            option_controls: RefCell::default(),
             options_made: RefCell::default(),
             window: Weak::clone(window),
         }
@@ -263,7 +264,7 @@ impl StyleColumn {
                 widgets::show_words(&self.options_said, Some(&said));
                 self.reset.set_visible(false);
                 widgets::clear(&self.options);
-                self.option_lists.borrow_mut().clear();
+                self.option_controls.borrow_mut().clear();
                 self.options_made.borrow_mut().clear();
                 return;
             }
@@ -281,16 +282,16 @@ impl StyleColumn {
         if !is_same {
             self.make_options(&options);
         }
-        for ((_, list), option) in self.option_lists.borrow().iter().zip(&options) {
-            list.show(option_choices(option), &option.chosen);
+        for (control, option) in self.option_controls.borrow().iter().zip(&options) {
+            control.show(option);
         }
         options.clone_into(&mut self.options_made.borrow_mut());
     }
 
-    /// Makes a list for each of `options`, under its group's heading, anew.
+    /// Makes a control for each of `options`, under its group's heading, anew.
     fn make_options(&self, options: &[StyleOptionChoice]) {
         let side = self.side;
-        let mut lists = Vec::new();
+        let mut controls = Vec::new();
         widgets::rebuild(&self.options, |holder| {
             // A heading where the options' group changes: the options are
             // in the order the style gives, so a group's are together.
@@ -304,28 +305,71 @@ impl StyleColumn {
                 }
                 let weak = Weak::clone(&self.window);
                 let name = option.name.clone();
-                let list = ChoiceList::with_headings(move |choice: String| {
+                let control = OptionControl::new(option.kind, move |choice: String| {
                     changed_in(&weak, side, |state, scope| {
                         choose_option(state, scope, &name, &choice);
                     });
                 });
-                widgets::name(list.widget(), &format!("style-option-{}", option.name));
-                holder.append(&named(
+                widgets::name(control.widget(), &format!("style-option-{}", option.name));
+                let line = named(
                     option.label.as_deref().unwrap_or(&option.name),
-                    list.widget(),
-                ));
-                lists.push((option.name.clone(), list));
+                    control.widget(),
+                );
+                if let OptionControl::Font(picker) = &control {
+                    line.append(picker.missing());
+                }
+                holder.append(&line);
+                controls.push(control);
             }
         });
-        self.option_lists.replace(lists);
+        self.option_controls.replace(controls);
+        tracing::debug!("the options of a style can be set");
     }
 }
 
-/// What an option's list is made of: it is made anew when that changes.
+/// What sets an option of a style.
+#[derive(Debug)]
+enum OptionControl {
+    /// The choices listed.
+    List(ChoiceList<String>),
+    /// The fonts there are.
+    Font(FontPicker),
+}
+
+impl OptionControl {
+    /// Returns what sets an option of `kind`, which calls `chosen` with what
+    /// the person chooses.
+    fn new(kind: StyleOptionKind, chosen: impl Fn(String) + 'static) -> Self {
+        match kind {
+            StyleOptionKind::Listed => Self::List(ChoiceList::with_headings(chosen)),
+            StyleOptionKind::Font => Self::Font(FontPicker::new(chosen)),
+        }
+    }
+
+    /// Returns its widget, to place in a window.
+    fn widget(&self) -> &gtk::Widget {
+        match self {
+            Self::List(list) => list.widget().upcast_ref(),
+            Self::Font(picker) => picker.widget().upcast_ref(),
+        }
+    }
+
+    /// Shows `option` as it is chosen.
+    fn show(&self, option: &StyleOptionChoice) {
+        match self {
+            Self::List(list) => list.show(option_choices(option), &option.chosen),
+            Self::Font(picker) => picker.show(&option.chosen),
+        }
+    }
+}
+
+/// What an option's control is made of: it is made anew when that changes.
 #[derive(Debug, PartialEq)]
 struct OptionShape<'option> {
     /// The option's name.
     name: &'option str,
+    /// What it lets people choose.
+    kind: StyleOptionKind,
     /// What it is called.
     label: Option<&'option str>,
     /// Its group.
@@ -337,6 +381,7 @@ impl<'option> OptionShape<'option> {
     fn of(option: &'option StyleOptionChoice) -> Self {
         Self {
             name: &option.name,
+            kind: option.kind,
             label: option.label.as_deref(),
             group: option.group.as_deref(),
         }

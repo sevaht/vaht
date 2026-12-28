@@ -84,7 +84,7 @@ package_vaht() {
     'polkit-gnome'  # the polkit agent vaht's session starts: it asks for passwords programs need
     'seatd'     # libseat; logind is used when it runs, seatd otherwise
     'systemd-libs'
-    'ttf-dejavu'  # DejaVu Sans, which the default style and vaht's own windows use
+    'ttf-dejavu'  # DejaVu Sans, which the default style uses unless another font is picked
     'wayland'
     # The desktop portals vaht-portals.conf picks, which vaht's session starts:
     # the portal itself; GTK's, for file choosers (vaht's own windows' too) and

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use toml_edit::DocumentMut;
-use vaht_ipc::{ConfigEdit, StyleFileEdit, StyleFileName};
+use vaht_ipc::{ConfigEdit, StyleFileEdit, StyleFileName, StyleOptionKind};
 use vaht_ui::Style;
 use vaht_ui::style::options::ChoiceLibrary;
 
@@ -182,15 +182,14 @@ impl<'directory> StyleFiles<'directory> {
         library: &dyn ChoiceLibrary,
     ) -> Option<Result<BTreeSet<String>, String>> {
         let style = StyleFile::load(self.directory, name, &BTreeMap::new()).ok()?;
-        let declared = &style.options().options;
-        let taker = declared
-            .iter()
+        // A font is no file.
+        let listed = || {
+            let declared = style.options().options.iter();
+            declared.filter(|declared| declared.kind == StyleOptionKind::Listed)
+        };
+        let taker = listed()
             .find(|declared| declared.name == option)
-            .or_else(|| {
-                declared
-                    .iter()
-                    .find(|declared| declared.library_name() == option)
-            })?;
+            .or_else(|| listed().find(|declared| declared.library_name() == option))?;
         let chosen = BTreeMap::from([(taker.name.clone(), choice.to_owned())]);
         let style = match StyleFile::load_with(self.directory, name, &chosen, library) {
             Ok(style) => style,
@@ -341,6 +340,8 @@ mod tests {
     #[case::no_toml("striped", "[taskbar", "striped.toml:1")]
     #[case::no_such_element("striped", "[taskbra]\nheight = 3\n", "taskbra")]
     #[case::no_such_option("shape/round", "bar = 1\n", "no style has an option `shape`")]
+    // The default style has a font, which no file is a choice of.
+    #[case::a_font("font/serif", "font = \"Serif\"\n", "no style has an option `font`")]
     #[case::no_such_variable("shade/dusk", "bra = \"navy\"\n", "bra")]
     #[case::not_a_color("shade/dusk", "bar = \"nayv\"\n", "nayv")]
     fn a_file_vaht_cannot_draw_with_is_refused_and_not_written(

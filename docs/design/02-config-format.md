@@ -1953,6 +1953,27 @@ height = "$bar"                    # `$name` inside text is the variable's text
   too. A follower whose default choice says colors instead of being empty
   keeps them, whatever the followed option chose (`attention_palette`'s
   `amber`). An option follows one that follows none.
+- **An option may be a font.** `kind = "font"` makes an option of any font
+  family there is, rather than of choices the style lists:
+
+  ```toml
+  [options.font]
+  label = "Font"
+  kind = "font"
+  default = "DejaVu Sans"          # the style's own
+
+  [taskbar]
+  font = { family = "$font", size = 8 }
+  ```
+
+  Its one variable is called as the option is, and is the family's name.
+  `style_options = { font = "Adwaita Sans" }` chooses one; a family that is not
+  installed is drawn in the font fontconfig has in its place, as any other font
+  is. It has a `label`, `group` and `order` like any option, and nothing else.
+  A style may have several, such as one for titles and one for menus. The Style
+  tab shows a button that opens GTK's window of fonts (a list to search, each
+  family in its own letters, and a line to try it on); the `style-options` menu
+  has the style's own, the one chosen, and the way to that tab.
 - **The default style has twenty-one options.** Its look is five parts, each
   with its own palette, outline and shading: the *taskbar* (the bar, workspace,
   tray and clock; `palette`, default `graphite`), *focused windows* (a
@@ -1988,9 +2009,9 @@ height = "$bar"                    # `$name` inside text is the variable's text
   list in `data/styles/default.toml`), which a palette may give whole. Then
   `titlebar_size`, `taskbar_size` and `menu_size` (each `small`, `medium`, the
   default, and `large`, the taskbar also `xlarge`: the heights and font sizes
-  of that part). The font is DejaVu
-  Sans; a font's size may be a number or a sum written as text, `"8 + 2"`, the
-  way lengths are.
+  of that part). `font` is the font of every text, DejaVu Sans unless chosen; a
+  font's size may be a number or a sum written as text, `"8 + 2"`, the way
+  lengths are.
 - vaht installs the palettes in `/usr/share/vaht/options/palette/`: blue, teal,
   green, bronze, crimson, purple, slate, red, orange, cyan, indigo, pink and
   brown set the seven colors, so every part follows (`blue` is the muted frost

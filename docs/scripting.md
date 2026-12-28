@@ -151,6 +151,7 @@ it.
 ```sh
 vaht style options
 vaht config set style_options.palette blue
+vaht config set style_options.font "Adwaita Sans"
 vaht style export default > mine.toml
 vaht style put mine mine.toml
 vaht config set style mine

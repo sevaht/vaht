@@ -1,7 +1,7 @@
 //! The Style tab: the style and options of the Default column and the
 //! selected output's, and where a change goes.
 
-use vaht_ipc::{DialogTheme, StyleOptionChoice};
+use vaht_ipc::{DialogTheme, StyleOptionChoice, StyleOptionKind};
 use vaht_settings_model::outputs::look_changes::LookChange;
 
 use super::*;
@@ -23,6 +23,7 @@ fn window_reading(told: Reading, more: impl IntoIterator<Item = Update>) -> (Sta
 fn size_option() -> StyleOptionChoice {
     StyleOptionChoice {
         name: "size".to_owned(),
+        kind: StyleOptionKind::Listed,
         label: Some("Size".to_owned()),
         checkbox: None,
         group: None,

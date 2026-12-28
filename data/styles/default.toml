@@ -63,7 +63,7 @@
 # body is dark, in the palette's hue, and the palette gives it its own
 # selection. A menu's marks are the modern ones (chevrons and a tick); a style
 # may use the classic ones (`bullet = "triangle"`, `check = "box"`). Windows
-# are square and menus rounded. Three sizes are the rest.
+# are square and menus rounded. The font and three sizes are the rest.
 
 [options.palette]
 label = "Palette"
@@ -135,6 +135,13 @@ g_uf_dark = "$uf_dark_soft"
 g_uf_mid = "$uf_mid_soft"
 g_mn_fade = "$mn_dark_soft"
 g_at_fade = "$at_dark_soft"
+
+# The font of every text, whatever its size and weight.
+[options.font]
+label = "Font"
+order = 3
+kind = "font"           # any font family there is; `$font` is its name
+default = "DejaVu Sans"
 
 [options.taskbar_outline]
 label = "Text outline"
@@ -382,7 +389,7 @@ menu_font_size = 10
 
 [default]
 texture = "$tb_ground"
-font = { family = "DejaVu Sans", size = "$title_font_size", weight = "bold" }
+font = { family = "$font", size = "$title_font_size", weight = "bold" }
 text_effect = "$tb_outline"
 text_color = "$text"
 glyph_color = "$text"
@@ -467,7 +474,7 @@ texture = "$tb_pressed"
 # both.
 [taskbar.text-button]
 texture = "$tb_ground"
-font = { family = "DejaVu Sans", size = "$taskbar_font_size", weight = "bold" }
+font = { family = "$font", size = "$taskbar_font_size", weight = "bold" }
 padding = [0, 6, 0, 6]
 
 [taskbar.text-button.pressed]
@@ -475,17 +482,17 @@ texture = "$tb_pressed"
 
 [taskbar.workspace]
 texture = "$tb_ground"
-font = { family = "DejaVu Sans", size = "$taskbar_font_size", weight = "bold" }
+font = { family = "$font", size = "$taskbar_font_size", weight = "bold" }
 padding = [0, 1, 0, 1]
 
 [taskbar.clock]
 texture = "$tb_ground"
-font = { family = "DejaVu Sans", size = "$taskbar_font_size", weight = "bold" }
+font = { family = "$font", size = "$taskbar_font_size", weight = "bold" }
 padding = [0, 8, 0, 8]
 
 [taskbar.window-list.entry]
 texture = "$fc_face"
-font = { family = "DejaVu Sans", size = "$taskbar_font_size", weight = "bold" }
+font = { family = "$font", size = "$taskbar_font_size", weight = "bold" }
 text_color = "$fc_on_accent"
 text_effect = "$fc_outline"
 padding = [0, 5, 0, 5]
@@ -502,14 +509,14 @@ text_effect = "$at_outline"
 
 [menu.title]
 texture = "$mn_face"
-font = { family = "DejaVu Sans", size = "$menu_font_size", weight = "bold" }
+font = { family = "$font", size = "$menu_font_size", weight = "bold" }
 text_color = "$mn_on_accent"
 text_effect = "$mn_outline"
 height = "$menu_title_height"
 
 [menu.frame]
 texture = { solid = "$mn_menu" }
-font = { family = "DejaVu Sans", size = "$menu_font_size" }
+font = { family = "$font", size = "$menu_font_size" }
 text_color = "$mn_text"
 text_effect = "$mn_outline"
 justify = "left"
@@ -519,7 +526,7 @@ corner_radius = 8
 
 [menu.item]
 texture = "parent"
-font = { family = "DejaVu Sans", size = "$menu_font_size" }
+font = { family = "$font", size = "$menu_font_size" }
 text_color = "$mn_text"
 text_effect = "$mn_outline"
 glyph_color = "$mn_text"
@@ -535,7 +542,7 @@ check = "tick"
 
 [menu.item.hovered]
 texture = { solid = "$mn_select_bg" }
-font = { family = "DejaVu Sans", size = "$menu_font_size", weight = "bold" }
+font = { family = "$font", size = "$menu_font_size", weight = "bold" }
 text_color = "$mn_select_text"
 text_effect = "$mn_outline"
 glyph_color = "$mn_select_text"
@@ -549,7 +556,7 @@ border = { width = 2, color = "#ffffffcc" }
 
 [tooltip]
 texture = { solid = "#000000" }
-font = { family = "DejaVu Sans", size = 11 }
+font = { family = "$font", size = 11 }
 text_color = "#ffffff"
 justify = "left"
 padding = [8, 14, 8, 13]
@@ -559,7 +566,7 @@ corner_radius = 5
 [warning]
 # Impossible to miss: white on red.
 texture = { gradient = "vertical", from = "red3", to = "red4" }
-font = { family = "DejaVu Sans", size = 11, weight = "bold" }
+font = { family = "$font", size = 11, weight = "bold" }
 text_effect = "none"
 text_color = "white"
 justify = "left"

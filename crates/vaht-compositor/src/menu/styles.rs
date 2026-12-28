@@ -6,8 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use vaht_ipc::LookChoice;
-use vaht_ipc::{Scope, WorkspaceNumber};
+use vaht_ipc::{LookChoice, Scope, StyleOptionKind, WorkspaceNumber};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
@@ -166,11 +165,39 @@ impl StyleChoices {
         })
     }
 
+    /// Returns `option`, a font, as a submenu: the style's own, the one chosen
+    /// if it is another, and the window that picks any there is.
+    fn font_submenu(&self, option: &ListedOption) -> MenuItem {
+        let item_of = |family: &String| MenuItem::Choice {
+            label: family.clone(),
+            choice: self.option_choice(option, family),
+            mark: Some(*family == option.chosen),
+            icon: None,
+        };
+        let mut items = vec![item_of(&option.default), MenuItem::Separator];
+        if option.chosen != option.default {
+            items.push(item_of(&option.chosen));
+        }
+        items.push(MenuItem::Choice {
+            label: "Output Settings...".to_owned(),
+            choice: MenuChoice::Run {
+                command: Command::Run(Action::OutputSettings),
+                window: None,
+            },
+            mark: None,
+            icon: None,
+        });
+        MenuBuilder::submenu_of(option.title(), items)
+    }
+
     /// Returns `option` as a submenu of its choices, the one in effect checked.
     ///
     /// The default is first, a line under it, then the choices in no group,
     /// then a submenu for each group.
     fn option_submenu(&self, option: &ListedOption) -> MenuItem {
+        if option.kind == StyleOptionKind::Font {
+            return self.font_submenu(option);
+        }
         let item_of = |choice: &String| MenuItem::Choice {
             label: vaht_ipc::choice_title(choice),
             choice: self.option_choice(option, choice),
@@ -277,6 +304,7 @@ mod tests {
     fn the_style_options_list_has_a_submenu_for_each_option_with_the_choice_checked() {
         let option = ListedOption {
             name: "scheme".to_owned(),
+            kind: StyleOptionKind::Listed,
             label: Some("Color scheme".to_owned()),
             checkbox: None,
             checked: None,
@@ -329,10 +357,51 @@ mod tests {
     }
 
     #[test]
+    fn a_font_is_the_styles_own_or_the_one_chosen_and_a_window_picks_others() {
+        let labels = |chosen: &str| -> Vec<String> {
+            let font = ListedOption {
+                name: "font".to_owned(),
+                kind: StyleOptionKind::Font,
+                label: None,
+                checkbox: None,
+                checked: None,
+                group: None,
+                default: "DejaVu Sans".to_owned(),
+                chosen: chosen.to_owned(),
+                choices: vec!["DejaVu Sans".to_owned()],
+                groups: BTreeMap::new(),
+            };
+            let items = choices(vec![font]).options();
+            let MenuItem::Submenu { menu, .. } = &items[0] else {
+                panic!("the option: {items:?}");
+            };
+            menu.items
+                .iter()
+                .map(|item| match item {
+                    MenuItem::Choice { label, mark, .. } => {
+                        format!("{}{label}", if *mark == Some(true) { "*" } else { "" })
+                    }
+                    MenuItem::Separator => "-".to_owned(),
+                    MenuItem::Submenu { .. } | MenuItem::Inert { .. } => "?".to_owned(),
+                })
+                .collect()
+        };
+        assert_eq!(
+            labels("DejaVu Sans"),
+            ["*DejaVu Sans", "-", "Output Settings..."]
+        );
+        assert_eq!(
+            labels("Adwaita Sans"),
+            ["DejaVu Sans", "-", "*Adwaita Sans", "Output Settings..."]
+        );
+    }
+
+    #[test]
     fn choices_that_say_their_group_are_listed_in_submenus_after_the_default() {
         let names = ["graphite", "blue", "teal", "red", "plain"];
         let option = ListedOption {
             name: "palette".to_owned(),
+            kind: StyleOptionKind::Listed,
             label: None,
             checkbox: None,
             checked: None,
@@ -387,6 +456,7 @@ mod tests {
         let option =
             |name: &str, checkbox: Option<&str>, group: Option<&str>, chosen: &str| ListedOption {
                 name: name.to_owned(),
+                kind: StyleOptionKind::Listed,
                 label: None,
                 checkbox: checkbox.map(str::to_owned),
                 checked: None,
@@ -468,6 +538,7 @@ mod tests {
             .iter()
             .map(|option| ListedOption {
                 name: option.name.clone(),
+                kind: option.kind,
                 label: option.label.clone(),
                 checkbox: option.checkbox.clone(),
                 checked: option.checked.clone(),
@@ -516,6 +587,7 @@ mod tests {
                 "Text Outlines",
                 "Softer Gradient Shading",
                 "-",
+                "Font",
                 "Taskbar",
                 "Focused windows",
                 "Unfocused windows",
@@ -534,6 +606,7 @@ mod tests {
             names: vec!["default".to_owned()],
             options: vec![ListedOption {
                 name: "palette".to_owned(),
+                kind: StyleOptionKind::Listed,
                 label: None,
                 checkbox: None,
                 checked: None,

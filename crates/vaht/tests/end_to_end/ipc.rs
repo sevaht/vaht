@@ -562,6 +562,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
         [
             "outline",
             "shading",
+            "font",
             "palette",
             "taskbar_outline",
             "taskbar_shading",
@@ -583,8 +584,8 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
         ],
         "the built-in style's options"
     );
-    assert_eq!(style_options[2].name, "palette");
-    assert_eq!(style_options[2].chosen, "graphite");
+    assert_eq!(style_options[3].name, "palette");
+    assert_eq!(style_options[3].chosen, "graphite");
     assert_eq!(
         problems,
         Vec::<String>::new(),
