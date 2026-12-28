@@ -109,11 +109,12 @@ impl Connection {
         loop {
             {
                 let mut unread = self.unread.borrow_mut();
-                if let Some(end) = unread.iter().position(|byte| *byte == b'\n') {
-                    return Ok(unread.drain(..=end).collect());
-                }
-                if unread.len() >= MAX_MESSAGE_BYTES {
-                    return Err(ClientError::TooLong);
+                match unread.iter().position(|byte| *byte == b'\n') {
+                    Some(end) if end < MAX_MESSAGE_BYTES => {
+                        return Ok(unread.drain(..=end).collect());
+                    }
+                    None if unread.len() < MAX_MESSAGE_BYTES => {}
+                    Some(_) | None => return Err(ClientError::TooLong),
                 }
             }
             let read = self
@@ -221,6 +222,17 @@ mod tests {
                 .request(&Request::ConfigSave { file: None })
                 .await;
             assert!(matches!(reply, Err(ClientError::TooLong)), "{reply:?}");
+        });
+    }
+
+    #[test]
+    fn a_line_too_long_is_refused_though_its_end_was_read_with_it() {
+        with_server(&[], async |connection| {
+            let mut unread = "x".repeat(MAX_MESSAGE_BYTES).into_bytes();
+            unread.push(b'\n');
+            connection.unread.replace(unread);
+            let line = connection.read_line().await;
+            assert!(matches!(line, Err(ClientError::TooLong)), "{line:?}");
         });
     }
 
