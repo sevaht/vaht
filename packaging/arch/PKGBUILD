@@ -69,13 +69,12 @@ package_vaht() {
   depends=(
     'adwaita-icon-theme'  # Adwaita's icons and cursors, which GTK's settings name by default
     'cairo'     # with pango: the text of the taskbar, menus and titlebars
-    'gcc-libs'
     'glib2'
     'glibc'
     'gsettings-desktop-schemas'  # the desktop's settings (icon and cursor theme) vaht follows as GTK does
     'gtk4>=1:4.20'  # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
     'libdisplay-info>=0.4'  # its 0.4 API, which vaht reads HDR metadata through
-    'libdrm'
+    'libgcc'
     'libglvnd'
     'libinput'
     'libxkbcommon'
@@ -94,6 +93,7 @@ package_vaht() {
     'xdg-desktop-portal'
     'xdg-desktop-portal-gtk'
     'xdg-desktop-portal-wlr'
+    'xorg-xwayland'  # X11 programs, which vaht runs unless told not to
   )
 
   # Kept, if edited, when the package is upgraded.
