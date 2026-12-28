@@ -73,7 +73,7 @@ compositor's. Each load runs for 10 seconds, after 2 to settle:
 | memory | Its proportional share (`Pss`): what it has alone, and its part of what it shares with other programs |
 | of it private | What only it has: what ending it would free |
 | its helpers | The memory of programs it started |
-| GPU memory | What the driver says it has there; – where the driver does not |
+| GPU memory | What the driver says it has there; – where the driver does not. NVIDIA's leaves out buffers shared between programs, which is what labwc shows its window with on a desktop: compare it on the hardware |
 | processor time | 100% is one processor busy all the time |
 | wakeups | How often its threads woke: with no windows it should hardly |
 | frames per second | Those a window showed; the output's rate is the most |

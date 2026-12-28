@@ -14,6 +14,7 @@ pub mod generate;
 pub mod home;
 pub mod import;
 pub mod logging;
+pub mod memory;
 pub mod message;
 pub mod nested;
 pub mod readable;

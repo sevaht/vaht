@@ -310,7 +310,7 @@ one lookup.
 2. Before the next frame of each output it appears on, the panel rebuilds the
    tree (`content.build()`), lays it out (measuring text through the
    `Typesetter`), paints it into the `Canvas`, and uploads it to its
-   `MemoryRenderBuffer` with damage limited to the widgets that changed.
+   texture.
 3. Each frame, the scene asks the panel for a render element. If nothing
    changed, its commit counter is unchanged and the damage tracker skips it.
    The spike confirmed this.

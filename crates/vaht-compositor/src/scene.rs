@@ -37,6 +37,7 @@ mod surface_element;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
+use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::utils::RelocateRenderElement;
 use smithay::backend::renderer::element::{
     RenderElementStates, default_primary_scanout_output_compare,
@@ -100,7 +101,9 @@ smithay::backend::renderer::element::render_elements! {
     /// A client surface: a window, one of its subsurfaces, or a popup.
     Surface = SurfaceElement<R>,
     /// A panel vaht drew itself, such as a titlebar.
-    Panel = MemoryRenderBufferRenderElement<R>,
+    Panel = TextureRenderElement<R::TextureId>,
+    /// The pointer's picture, which may go on the cursor plane.
+    Pointer = MemoryRenderBufferRenderElement<R>,
     /// A plain colored rectangle, such as a border line.
     Solid = SolidColorRenderElement,
     /// A client surface drawn only inside its window's shape (an X11
@@ -110,7 +113,7 @@ smithay::backend::renderer::element::render_elements! {
     Blur = BlurElement,
     /// A region of a picture drawn elsewhere in the frame, such as the
     /// wallpaper under a pseudo-transparent window.
-    Region = RegionElement<MemoryRenderBufferRenderElement<R>>,
+    Region = RegionElement<TextureRenderElement<R::TextureId>>,
 }
 
 /// A renderer that draws scenes: it imports client and vaht's own
@@ -588,6 +591,8 @@ impl<'state> Scene<'state> {
         } else {
             self.items(scale, area)
         };
+        let shown = Rectangle::new(corner, area.size.to_physical_precise_round(scale));
+        let items = SceneItem::within(items, shown, scale);
         Self::picture(items, target, (toward_origin, scale))
     }
 

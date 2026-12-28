@@ -11,6 +11,7 @@
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement};
 use smithay::backend::renderer::element::{Id, Kind, RenderElementStates};
+use smithay::backend::renderer::utils::CommitCounter;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
 use vaht_ui::Color;
 
@@ -68,6 +69,28 @@ impl SceneItem {
         })
     }
 
+    /// Returns the item that draws `buffer`'s color over `area` too; none for
+    /// an empty area.
+    ///
+    /// The renderer knows it by `id`, and draws it again when `generation` is
+    /// another.
+    pub(crate) fn solid_region(
+        buffer: &SolidColorBuffer,
+        (id, generation): (&Id, u64),
+        area: Rectangle<i32, Logical>,
+        scale: Scale<f64>,
+    ) -> Option<Self> {
+        (!area.is_empty()).then(|| {
+            Self::Solid(SolidColorRenderElement::new(
+                id.clone(),
+                area.to_physical_precise_round(scale),
+                CommitCounter::from(usize::try_from(generation).unwrap_or(usize::MAX)),
+                buffer.color(),
+                Kind::Unspecified,
+            ))
+        })
+    }
+
     /// Returns `color` as a solid buffer takes it: premultiplied by its
     /// alpha, as Smithay draws such colors.
     pub(crate) fn solid_color(color: Color) -> [f32; 4] {
@@ -75,6 +98,32 @@ impl SceneItem {
         let [red, green, blue] = [color.red, color.green, color.blue]
             .map(|channel| f32::from(channel) / f32::from(u8::MAX) * alpha);
         [red, green, blue, alpha]
+    }
+
+    /// Returns `items` without the pictures vaht painted that are nowhere in
+    /// `shown`, drawn at `scale`.
+    ///
+    /// Those are uploaded for each output that draws them: one is not to have
+    /// the others' wallpapers and titlebars.
+    pub(crate) fn within(
+        items: Vec<Self>,
+        shown: Rectangle<i32, Physical>,
+        scale: Scale<f64>,
+    ) -> Vec<Self> {
+        items
+            .into_iter()
+            .filter(|item| item.may_show_in(shown, scale))
+            .collect()
+    }
+
+    /// Returns whether it may draw anything within `shown` at `scale`.
+    ///
+    /// Only a picture vaht painted is looked at.
+    fn may_show_in(&self, shown: Rectangle<i32, Physical>, scale: Scale<f64>) -> bool {
+        match self {
+            Self::Panel(placement) => placement.area(scale).overlaps(shown),
+            Self::Surface(_) | Self::Solid(_) | Self::Shaped { .. } | Self::Blur(_) => true,
+        }
     }
 
     /// Returns what the client surface this draws said its pixels mean;
@@ -204,6 +253,7 @@ impl Picture {
                 other @ (SceneElement::Surface(_)
                 | SceneElement::Shaped(_)
                 | SceneElement::Panel(_)
+                | SceneElement::Pointer(_)
                 | SceneElement::Region(_)
                 | SceneElement::Solid(_)
                 | SceneElement::_GenericCatcher(_)) => {
@@ -227,6 +277,54 @@ mod tests {
     #[test]
     fn a_picture_may_move_to_the_thread_that_draws_it() {
         is_send::<Picture>();
+    }
+
+    /// Returns the item of a picture of 4x2 pixels at `x`, drawn 40x20 large.
+    fn panel_at(x: f64) -> SceneItem {
+        let id = Id::new();
+        SceneItem::Panel(PanelPlacement {
+            image: super::super::PanelImage::from_bytes(
+                &id,
+                1,
+                (4, 2).into(),
+                std::sync::Arc::from([0_u8; 32]),
+            ),
+            location: (x, 0.0).into(),
+            alpha: None,
+            source_area: None,
+            size: Some((40, 20).into()),
+            kind: Kind::Unspecified,
+            region: None,
+        })
+    }
+
+    #[test]
+    fn a_picture_shows_only_on_the_outputs_it_reaches() {
+        let shown = Rectangle::new((100, 0).into(), (200, 100).into());
+        let is_in =
+            |x, scale| !SceneItem::within(vec![panel_at(x)], shown, Scale::from(scale)).is_empty();
+        assert!(!is_in(60.0, 1.0), "it ends where the output begins");
+        assert!(is_in(61.0, 1.0));
+        assert!(is_in(60.0, 1.5), "it is drawn larger");
+        assert!(is_in(299.0, 1.0));
+        assert!(!is_in(300.0, 1.0));
+    }
+
+    #[test]
+    fn a_region_of_a_color_is_drawn_again_when_the_color_is_another() {
+        use smithay::backend::renderer::element::Element as _;
+        let (buffer, id) = (SolidColorBuffer::new((9, 9), [1.0; 4]), Id::new());
+        let area = Rectangle::from_size((5, 5).into());
+        let commit = |generation| {
+            let region = SceneItem::solid_region(&buffer, (&id, generation), area, 1.0.into());
+            let Some(SceneItem::Solid(solid)) = region else {
+                panic!("a color is drawn as one");
+            };
+            assert_eq!(solid.id(), &id);
+            solid.current_commit()
+        };
+        assert_eq!(commit(1), commit(1));
+        assert_ne!(commit(1), commit(2));
     }
 
     #[test]

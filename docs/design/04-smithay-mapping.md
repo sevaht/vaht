@@ -12,7 +12,7 @@ relies on them.
 | Event loop | `wl_event_loop`, C callbacks via `wl_listener` | `calloop`, sources owned by a `RegistrationToken`; handlers are closures or trait methods on *vaht's* state |
 | Compositor state | Library structs, with fluxland's state hung off them with listeners | **vaht owns one state struct**; Smithay calls `*Handler` traits implemented on it |
 | Scene graph | `wlr_scene` does layout, damage, direct scanout | **None.** `desktop::Space` is optional and minimal. vaht produces a list of `RenderElement`s per output per frame; `OutputDamageTracker` / `DrmCompositor` diffs them |
-| vaht's own drawing | Cairo surface → `wlr_scene_buffer` | Pixels → `MemoryRenderBuffer` / `TextureBuffer` element, or `SolidColorRenderElement` for flat fills |
+| vaht's own drawing | Cairo surface → `wlr_scene_buffer` | Pixels → `TextureRenderBuffer` element, on the GPU alone and only for the outputs it shows on (the pointer: `MemoryRenderBuffer`, for the cursor plane), or `SolidColorRenderElement` for flat fills |
 | Lifetimes | Manual `wl_list_remove` on destroy signals | Wayland objects carry `UserData`; dropping vaht's wrapper drops state; client disconnect cleans resources |
 | X11 | wlroots xwm (C, xcb) | Smithay's `X11Wm` in Rust (x11rb); no xcb C dependencies |
 

@@ -294,8 +294,8 @@ rest by name, so a setting never silently does nothing:
   (`fill`, `fit`, `center`, `tile`, `stretch`). The background is painted
   for each output at its size, the image over it; it is drawn beneath
   everything, so with no image the background is the desktop, and where an
-  image does not reach it shows. A wallpaper is decoded and painted once and
-  kept, so switching workspaces paints nothing again.
+  image does not reach it shows. A wallpaper is painted once and kept,
+  and the decoded image let go, so switching workspaces paints nothing again.
   Each of `[wallpaper.workspaces.N]` (a workspace's number from 1),
   `[wallpaper.outputs.CONNECTOR]` and `[wallpaper.outputs.CONNECTOR.workspaces.N]`
   has the same three keys and is complete: what it leaves out is the

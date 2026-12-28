@@ -64,6 +64,10 @@ pub struct LoggingArguments {
 }
 
 impl LoggingArguments {
+    /// How many lines may wait to be written; the room for all is taken at the
+    /// start. More than that at once are dropped, and counted.
+    const QUEUED_LINES: usize = 16_000;
+
     /// Installs the process-wide diagnostic output these options describe.
     ///
     /// A log file that cannot be opened does not stop vaht: the problem is
@@ -89,7 +93,10 @@ impl LoggingArguments {
         };
         let (file_layer, file_sink) = match log_file {
             Some((file, path)) => {
-                let (writer, guard) = NonBlockingBuilder::default().lossy(true).finish(file);
+                let (writer, guard) = NonBlockingBuilder::default()
+                    .lossy(true)
+                    .buffered_lines_limit(Self::QUEUED_LINES)
+                    .finish(file);
                 let dropped_lines = writer.error_counter();
                 let layer = tracing_subscriber::fmt::layer()
                     .with_writer(writer)

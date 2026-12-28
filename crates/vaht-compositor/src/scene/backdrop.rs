@@ -2,12 +2,13 @@
 //! pieces of it pseudo-transparent windows show through (00 §4).
 //!
 //! Each output shows the wallpaper its connector and the workspace shown give
-//! it ([`vaht_ipc::Wallpapers`]). An image is decoded once, when the settings
-//! name it, and each wallpaper painted for an output the first time it shows
-//! there, at its size; both on threads of their own, the results posted to the
-//! compositor's [`Mailbox`], so a big picture never holds the compositor up,
-//! and what showed before shows until its replacement is there. Paintings are
-//! kept, so switching workspaces paints nothing again. A window a rule makes
+//! it ([`vaht_ipc::Wallpapers`]). An image is decoded when the settings name
+//! it, let go once painted, and decoded again if an output needs another
+//! painting of it. Each wallpaper is painted for an output the first time it
+//! shows there, at its size; both on threads of their own, the results
+//! posted to the compositor's [`Mailbox`], so a big picture never holds the
+//! compositor up, and what showed before shows until its replacement is
+//! there. Paintings are kept, so switching workspaces paints nothing again. A window a rule makes
 //! pseudo-transparent shows the piece of the wallpaper under its content on
 //! each output it is over, drawn beneath its surface and over the windows
 //! below, so where it is translucent only the wallpaper shows (fluxland's
@@ -18,7 +19,8 @@
 //! Each output's wallpaper is painted at that output's scale, so a screen
 //! of a low scale beside one of a high scale draws no more pixels than it
 //! shows, and the painting is made ready for the renderer on the thread
-//! that paints it.
+//! that paints it. A wallpaper of one color is no picture: it is drawn as the
+//! color.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -26,9 +28,10 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use smithay::backend::renderer::element::Id;
+use smithay::backend::renderer::element::solid::SolidColorBuffer;
 use smithay::utils::{Buffer, Logical, Rectangle, Scale, Size};
-use vaht_ipc::{Scoped, WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber};
-use vaht_ui::{Pixmap, Wallpaper};
+use vaht_ipc::{Background, Scoped, WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber};
+use vaht_ui::{Color, Pixmap, Wallpaper};
 
 use super::{ImageBytes, PanelTexture, SceneItem};
 use crate::mailbox::Mailbox;
@@ -63,8 +66,34 @@ impl FileStamp {
 struct ReadImage {
     /// The file as it was when read; none if it could not be looked at.
     stamp: Option<FileStamp>,
-    /// The image; none if it could not be read.
-    image: Option<Arc<Wallpaper>>,
+    /// The image itself.
+    image: DecodedImage,
+}
+
+/// A wallpaper's image, which is let go once every output is painted: decoded
+/// it takes far more memory than the paintings that show.
+#[derive(Debug)]
+enum DecodedImage {
+    /// It is there to be painted.
+    Held(Arc<Wallpaper>),
+    /// It could not be read.
+    Unreadable,
+    /// It was let go, and is read again when a painting is missing.
+    Released,
+    /// A thread reads it again.
+    ReadingAgain,
+}
+
+impl ReadImage {
+    /// Returns whether it is to be read for a file that is now as `stamp` says.
+    fn is_other_than(&self, stamp: Option<&FileStamp>) -> bool {
+        self.stamp.as_ref() != stamp || self.is_being_read_again()
+    }
+
+    /// Returns whether a thread reads it again.
+    const fn is_being_read_again(&self) -> bool {
+        matches!(self.image, DecodedImage::ReadingAgain)
+    }
 }
 
 /// The wallpaper, and the pieces of it under pseudo-transparent windows.
@@ -116,7 +145,7 @@ struct Painting {
     area: Rectangle<i32, Logical>,
     /// Whether it is the one its output shows.
     is_shown: bool,
-    /// How many pixels it has.
+    /// How many of the output's pixels it covers.
     pixels: Size<i32, Buffer>,
     /// The pixels shrunk, for windows that picture the outputs.
     preview: Option<Pixmap>,
@@ -127,8 +156,49 @@ struct Painting {
     scale: f64,
     /// The backdrop's version it was made for.
     version: u64,
-    /// The pixels, as the renderer takes them.
-    texture: PanelTexture,
+    /// What draws it.
+    look: PaintingLook,
+}
+
+/// What draws a painting.
+#[derive(Debug)]
+enum PaintingLook {
+    /// Its one color.
+    Color {
+        /// The color.
+        buffer: SolidColorBuffer,
+        /// Which painting it is, so that its pieces are drawn again with it.
+        generation: u64,
+    },
+    /// Its pixels, as the renderer takes them.
+    Pixels(PanelTexture),
+}
+
+impl PaintingLook {
+    /// Returns what draws `made` over an area of `size`, as the `generation`th
+    /// painting.
+    fn new(made: PaintedLook, size: Size<i32, Logical>, generation: u64) -> Self {
+        match made {
+            PaintedLook::Color(color) => Self::Color {
+                buffer: SolidColorBuffer::new(size, SceneItem::solid_color(color)),
+                generation,
+            },
+            PaintedLook::Pixels(pixels) => {
+                let mut texture = PanelTexture::new();
+                texture.upload_bytes(pixels, size, generation);
+                Self::Pixels(texture)
+            }
+        }
+    }
+}
+
+/// What a thread painted.
+#[derive(Debug)]
+enum PaintedLook {
+    /// One color.
+    Color(Color),
+    /// A picture's pixels, as the renderer takes them.
+    Pixels(ImageBytes),
 }
 
 /// A painted wallpaper's preview.
@@ -149,8 +219,10 @@ pub(crate) struct Painted {
     choice: WallpaperChoice,
     /// The output's area, in global coordinates.
     area: Rectangle<i32, Logical>,
-    /// The pixels, as the renderer takes them, if there were any to make.
-    pixels: Option<ImageBytes>,
+    /// How many of the output's pixels it covers.
+    pixels: Size<i32, Buffer>,
+    /// What it looks like, if there was anything to paint.
+    look: Option<PaintedLook>,
     /// The pixels shrunk.
     preview: Option<Pixmap>,
     /// How many of the pixels make a logical one.
@@ -236,7 +308,6 @@ impl Backdrop {
     /// warning.
     fn read_images(&mut self) {
         self.epoch += 1;
-        let epoch = self.epoch;
         let mut paths: Vec<PathBuf> = self
             .settings
             .choices()
@@ -255,7 +326,7 @@ impl Backdrop {
             .filter(|(path, stamp)| {
                 self.images
                     .get(path)
-                    .is_none_or(|read| read.stamp != *stamp)
+                    .is_none_or(|read| read.is_other_than(stamp.as_ref()))
             })
             .collect();
         self.loading = stale.len();
@@ -263,12 +334,20 @@ impl Backdrop {
         if stale.is_empty() {
             return;
         }
+        self.read(stale);
+    }
+
+    /// Has a thread read the image files `wanted`, of the stamps they have now.
+    fn read(&mut self, wanted: Vec<(PathBuf, Option<FileStamp>)>) {
+        let epoch = self.epoch;
         let mailbox = self.mailbox.clone();
         let spawned = std::thread::Builder::new()
             .name("wallpaper".to_owned())
             .spawn(move || {
-                for (path, stamp) in stale {
-                    let image = Self::load(&path).map(Arc::new);
+                for (path, stamp) in wanted {
+                    let image = Self::load(&path).map_or(DecodedImage::Unreadable, |image| {
+                        DecodedImage::Held(Arc::new(image))
+                    });
                     let read = ReadImage { stamp, image };
                     if !mailbox.post("a wallpaper decoded", move |state| {
                         state.backdrop.accept_image(epoch, path, read);
@@ -298,10 +377,30 @@ impl Backdrop {
         if epoch != self.epoch {
             return;
         }
+        let stamp = read.stamp.clone();
+        let is_unreadable = matches!(read.image, DecodedImage::Unreadable);
         self.loading = self.loading.saturating_sub(1);
         self.is_stale = true;
-        self.version += 1;
-        self.images.insert(path, read);
+        // The paintings made of it before stay as long as it is the same
+        // picture, or gone.
+        let is_kept = self.images.insert(path, read).is_some_and(|before| {
+            before.is_being_read_again() && (is_unreadable || before.stamp == stamp)
+        });
+        if !is_kept {
+            self.version += 1;
+        }
+    }
+
+    /// Lets go of the decoded images, once nothing is left to paint.
+    fn release_images(&mut self) {
+        if self.loading > 0 || !self.painting.is_empty() {
+            return;
+        }
+        for read in self.images.values_mut() {
+            if let DecodedImage::Held(_) = read.image {
+                read.image = DecodedImage::Released;
+            }
+        }
     }
 
     /// Returns how much is still being read or painted on threads, or waits to
@@ -319,20 +418,18 @@ impl Backdrop {
             choice,
             area,
             pixels,
+            look,
             preview,
             scale,
             version,
         } = made;
         self.painting
             .retain(|(of, within, _)| !(*of == choice && *within == area));
-        let Some(pixels) = pixels else {
+        let Some(look) = look else {
             return;
         };
         self.generation += 1;
         self.is_stale = true;
-        let mut texture = PanelTexture::new();
-        let size = pixels.size;
-        texture.upload_bytes(pixels, area.size, self.generation);
         let kept = self
             .paintings
             .iter()
@@ -341,11 +438,11 @@ impl Backdrop {
             choice,
             area,
             is_shown: kept.is_some_and(|index| self.paintings[index].is_shown),
-            pixels: size,
+            pixels,
             preview,
             scale,
             version,
-            texture,
+            look: PaintingLook::new(look, area.size, self.generation),
         };
         match kept {
             Some(index) => self.paintings[index] = painting,
@@ -419,6 +516,7 @@ impl Backdrop {
             self.show(*area, &choice);
             self.request_painting(*area, &choice, scale);
         }
+        self.release_images();
     }
 
     /// Gives an output that moved the painting it had, so it shows the same
@@ -507,8 +605,19 @@ impl Backdrop {
             return;
         }
         let image = match self.image_path(choice) {
-            Some(path) => match self.images.get(&path) {
-                Some(read) => read.image.clone(),
+            Some(path) => match self.images.get_mut(&path) {
+                Some(read) => match &read.image {
+                    DecodedImage::Held(image) => Some(Arc::clone(image)),
+                    DecodedImage::Unreadable => None,
+                    DecodedImage::ReadingAgain => return,
+                    DecodedImage::Released => {
+                        read.image = DecodedImage::ReadingAgain;
+                        self.loading += 1;
+                        let stamp = FileStamp::of(&path);
+                        self.read(vec![(path, stamp)]);
+                        return;
+                    }
+                },
                 None => return,
             },
             None => None,
@@ -520,6 +629,10 @@ impl Backdrop {
             Self::scaled(area.size.w, scale),
             Self::scaled(area.size.h, scale),
         );
+        let pixels = Size::from((
+            i32::try_from(size.width).unwrap_or(i32::MAX),
+            i32::try_from(size.height).unwrap_or(i32::MAX),
+        ));
         let mailbox = self.mailbox.clone();
         let painted = choice.clone();
         let spawned = std::thread::Builder::new()
@@ -530,12 +643,19 @@ impl Backdrop {
                     None => Wallpaper::paint_background(painted.background, size),
                 };
                 let preview = painting.as_ref().and_then(Wallpaper::preview);
-                let pixels = painting.as_ref().map(ImageBytes::of);
+                let look = match (&image, painted.background) {
+                    (None, Background::Solid(color)) => Some(PaintedLook::Color(color)),
+                    _ => painting
+                        .as_ref()
+                        .map(ImageBytes::of)
+                        .map(PaintedLook::Pixels),
+                };
                 mailbox.post("a wallpaper painted", move |state| {
                     state.backdrop.accept_painting(Painted {
                         choice: painted,
                         area,
                         pixels,
+                        look,
                         preview,
                         scale,
                         version,
@@ -644,7 +764,12 @@ impl Backdrop {
     /// Returns the elements that draw the wallpaper on each output.
     pub(crate) fn render_elements(&self, scale: Scale<f64>) -> Vec<SceneItem> {
         Self::shown_in(&self.paintings)
-            .filter_map(|painting| painting.texture.item(painting.area.loc, scale, 1.0))
+            .filter_map(|painting| match &painting.look {
+                PaintingLook::Color { buffer, .. } => {
+                    SceneItem::solid(buffer, painting.area, scale, 1.0)
+                }
+                PaintingLook::Pixels(texture) => texture.item(painting.area.loc, scale, 1.0),
+            })
             .collect()
     }
 
@@ -667,9 +792,14 @@ impl Backdrop {
             .filter_map(move |piece| {
                 let painting = Self::shown_in(&self.paintings)
                     .find(|painting| painting.area == piece.output)?;
-                painting
-                    .texture
-                    .region_item(piece.area, piece.source, (scale, &piece.id))
+                match &painting.look {
+                    PaintingLook::Color { buffer, generation } => {
+                        SceneItem::solid_region(buffer, (&piece.id, *generation), piece.area, scale)
+                    }
+                    PaintingLook::Pixels(texture) => {
+                        texture.region_item(piece.area, piece.source, (scale, &piece.id))
+                    }
+                }
             })
     }
 
@@ -715,7 +845,7 @@ mod tests {
             preview: None,
             scale,
             version,
-            texture: PanelTexture::new(),
+            look: PaintingLook::Pixels(PanelTexture::new()),
         }
     }
 
@@ -771,5 +901,67 @@ mod tests {
         std::fs::write(&path, b"another").expect("a test's temporary directory takes files");
         assert_ne!(first, FileStamp::of(&path), "a different length");
         assert_eq!(FileStamp::of(&directory.path().join("missing.png")), None);
+    }
+
+    /// Returns whether `backdrop` holds a decoded image.
+    fn holds_an_image(backdrop: &Backdrop) -> bool {
+        backdrop
+            .images
+            .values()
+            .any(|read| matches!(read.image, DecodedImage::Held(_)))
+    }
+
+    #[test]
+    fn a_decoded_image_is_let_go_once_painted_and_read_again_when_needed() {
+        let (mut backdrop, _keep) = backdrop();
+        let directory =
+            tempfile::tempdir().expect("the system's temporary directory takes new directories");
+        let path = directory.path().join("picture.png");
+        std::fs::write(&path, b"any").expect("a test's temporary directory takes files");
+        backdrop.settings.image = Some(path.display().to_string());
+        let choice = backdrop.settings.common().clone();
+        let read = || {
+            let image = Wallpaper::from_pixmap(Pixmap::new(2, 1).expect("a pixmap"));
+            ReadImage {
+                stamp: FileStamp::of(&path),
+                image: DecodedImage::Held(Arc::new(image)),
+            }
+        };
+        let painted = |area, version| Painted {
+            choice: choice.clone(),
+            area,
+            pixels: Size::new(1920, 1080),
+            look: Some(PaintedLook::Color(Color::rgb(1, 2, 3))),
+            preview: None,
+            scale: 1.0,
+            version,
+        };
+        let workspace = WorkspaceNumber::new(std::num::NonZeroUsize::MIN);
+        let first = ("DP-1".to_owned(), area(0, 1920), 1.0);
+        let second = ("DP-2".to_owned(), area(1920, 1920), 1.0);
+
+        backdrop.accept_image(backdrop.epoch, path.clone(), read());
+        let version = backdrop.version;
+        backdrop.paint(std::slice::from_ref(&first), workspace);
+        assert!(holds_an_image(&backdrop), "it is being painted");
+        backdrop.accept_painting(painted(first.1, version));
+        backdrop.paint(std::slice::from_ref(&first), workspace);
+        assert!(!holds_an_image(&backdrop), "every output is painted");
+
+        let both = [first, second];
+        backdrop.paint(&both, workspace);
+        assert_eq!(backdrop.pending(), 1, "the image is read again, once");
+        backdrop.paint(&both, workspace);
+        assert_eq!(backdrop.pending(), 1);
+        backdrop.accept_image(backdrop.epoch, path.clone(), read());
+        backdrop.paint(&both, workspace);
+        assert_eq!(
+            backdrop.version, version,
+            "the first painting is still right"
+        );
+        let [(_, painting_of, _)] = backdrop.painting.as_slice() else {
+            panic!("only the new output is painted: {:?}", backdrop.painting);
+        };
+        assert_eq!(*painting_of, both[1].1);
     }
 }

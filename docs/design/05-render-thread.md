@@ -69,7 +69,7 @@ control thread's next commit. vaht's own element returns the same
 | Lock | Can the control thread wait long on it? | Decision |
 |---|---|---|
 | Surface data mutex | no, the render thread never takes it | snapshot on control; `clippy.toml` forbids smithay's importing helpers; a test scans the sources |
-| `MemoryRenderBuffer` mutex | no, never shared | panels cross as immutable pixel data |
+| `MemoryRenderBuffer` mutex (the pointer's picture) | no, never shared | panels cross as immutable pixel data |
 | wayland-backend state mutex | microseconds (`wl_buffer.release`) | accepted |
 | shm pool `RwLock` (held across the GL upload) | only if a client resizes a pool mid-stall | measured on hardware, mitigation ready |
 

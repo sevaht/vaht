@@ -234,6 +234,8 @@ fn run_compositor(arguments: &Arguments) -> ExitCode {
             &anyhow::Error::new(error).context("could not start in the home directory"),
         );
     }
+    // Before anything allocates much, and before any thread starts.
+    vaht::memory::give_back_large_buffers();
     // Before any thread starts: logging starts the first one.
     let signals = match vaht_compositor::ProcessSignals::block() {
         Ok(signals) => signals,
