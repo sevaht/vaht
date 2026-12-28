@@ -1,0 +1,3 @@
+# Windows with their frames, and nothing else the other compositors lack.
+[taskbar]
+enabled = false

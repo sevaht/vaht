@@ -1,0 +1,14 @@
+// Floating windows without animations and notices. X11 is off.
+animations {
+    off
+}
+hotkey-overlay {
+    skip-at-startup
+}
+xwayland-satellite {
+    off
+}
+window-rule {
+    match app-id="^vaht-benchmark$"
+    open-floating true
+}

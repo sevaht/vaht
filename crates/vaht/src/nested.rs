@@ -1,14 +1,11 @@
 //! `vaht nested`: a vaht in a window of its own, apart from the user's.
 //!
 //! It is for tutorials, demonstrations and trying a configuration out. All of
-//! it is in a private directory (`place`) and an environment made for it
+//! it is in a private directory ([`PrivatePlace`]) and an environment made for it
 //! (`environment`); the session bus and vaht itself run until the window is
-//! closed, the command given ends, or the launcher does (`program`).
+//! closed, the command given ends, or the launcher does ([`RunningProgram`]).
 
 mod environment;
-mod place;
-mod program;
-mod stop_signals;
 
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead as _, BufReader};
@@ -24,11 +21,12 @@ use nix::sys::signal::Signal;
 use vaht_compositor::{
     NESTED_SWAP_VARIABLES, READY_DISPLAY_FIELD, READY_VARIABLE, RequestedOutputs,
 };
+use vaht_leftovers::{PrivatePlace, RunningProgram, StopSignals, wait_for_any};
 
 use self::environment::{Environment, HostEnvironment, socket_address};
-use self::place::PrivatePlace;
-use self::program::{RunningProgram, wait_for_any};
-use self::stop_signals::StopSignals;
+
+/// What the names of nested vahts' private directories begin with.
+const PLACE_KIND: &str = "vaht-nested";
 
 /// Where a nested vaht shows its outputs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +128,7 @@ fn try_run(options: &NestedOptions) -> anyhow::Result<Ending> {
         .as_deref()
         .context("XDG_RUNTIME_DIR is not set: there is nowhere to put its sockets")?;
     // Dropped in the opposite order: what runs in it ends before it goes.
-    let place = PrivatePlace::make(runtime)?;
+    let place = PrivatePlace::make(runtime, PLACE_KIND)?;
     let configuration = configuration.unwrap_or_else(|| place.empty());
     let environment = Environment::new(&host, &place, &configuration);
     let session = NestedSession::start(options, &host, &place, &environment, &signals)?;

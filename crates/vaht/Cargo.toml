@@ -18,9 +18,7 @@ clap.workspace = true
 clap_complete.workspace = true
 clap_mangen.workspace = true
 nix.workspace = true
-rustix.workspace = true
 serde_json.workspace = true
-tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 toml_edit.workspace = true
@@ -42,6 +40,7 @@ calloop.workspace = true
 rstest.workspace = true
 serde_json.workspace = true
 smithay.workspace = true
+tempfile.workspace = true
 vaht-settings-model.workspace = true
 vaht-test-support.workspace = true
 # The desktop portal, as the tests play it on a bus of their own.

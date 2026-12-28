@@ -25,7 +25,8 @@ repeating them.
 | `crates/vaht-settings` | vaht's own windows (dialogs, Global settings, Output settings, Bindings, Menus, Window rules): thin GTK 4 shells and clients of vaht's IPC |
 | `crates/vaht-dialog` | What the run, command and title dialogs do (their line, completion, history); their GTK window is `vaht-dialog`, a name of the `vaht-gui` program of `vaht-settings` |
 | `crates/vaht-import` | `vaht import fluxbox`: Fluxbox (and fluxland) setups to vaht's TOML |
-| `crates/vaht-leftovers` | Ends the programs that outlive what started them, for `vaht nested` and the tests |
+| `crates/vaht-leftovers` | Runs programs so that nothing is left of them, for `vaht nested`, the benchmark and the tests |
+| `crates/vaht-benchmark` | Compares vaht with other Wayland compositors, a development tool ([`docs/benchmarks.md`](docs/benchmarks.md)) |
 | `crates/vaht-test-support` | Test-only: a headless vaht, a client that clicks and takes screenshots |
 
 ## Testing

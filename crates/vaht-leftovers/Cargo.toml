@@ -1,6 +1,6 @@
 [package]
 name = "vaht-leftovers"
-description = "Finds and ends the programs that outlive what started them."
+description = "Runs programs so that nothing is left of them, and ends those left over."
 keywords = ["process", "cleanup"]
 categories = ["os::linux-apis"]
 version.workspace = true
@@ -13,10 +13,13 @@ readme.workspace = true
 publish.workspace = true
 
 [dependencies]
+nix.workspace = true
 rustix.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
+rstest.workspace = true
 
 [lints]
 workspace = true

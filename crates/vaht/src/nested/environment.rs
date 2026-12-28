@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::place::PrivatePlace;
+use vaht_leftovers::PrivatePlace;
 
 /// What the launcher's own environment says that the nested vaht needs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -176,7 +176,8 @@ mod tests {
     /// Returns the environment of a nested vaht on `host`, and its place.
     fn environment(host: &HostEnvironment) -> (Environment, PrivatePlace, tempfile::TempDir) {
         let runtime = tempfile::tempdir().expect("a temporary directory");
-        let place = PrivatePlace::make(runtime.path()).expect("a writable directory");
+        let place =
+            PrivatePlace::make(runtime.path(), "vaht-nested").expect("a writable directory");
         let made = Environment::new(host, &place, Path::new("/tutorial"));
         (made, place, runtime)
     }

@@ -1,4 +1,4 @@
-//! The private directory of a nested vaht: its runtime directory, home and log.
+//! A private directory for programs to run in: a runtime directory, home and log.
 //!
 //! Its launcher removes it at the end. If the launcher is killed instead, the
 //! next one does ([`PrivatePlace::make`]): the lock file in the directory is
@@ -9,13 +9,50 @@ use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::Context as _;
-use vaht_leftovers::{Leeway, end_leftovers};
+use crate::{Leeway, end_leftovers};
 
-/// A directory for one nested vaht, removed when dropped with all that still
-/// runs for it.
+/// Why a private directory could not be made or removed.
+#[derive(Debug, thiserror::Error)]
+pub enum PlaceError {
+    /// Something could not be done with a file or directory.
+    #[error("could not {action} {}", path.display())]
+    File {
+        /// What could not be done.
+        action: &'static str,
+        /// To which.
+        path: PathBuf,
+        /// Why.
+        source: io::Error,
+    },
+    /// What runs for it could not be ended.
+    #[error("could not end what runs for {}", directory.display())]
+    EndLeftovers {
+        /// The private directory.
+        directory: PathBuf,
+        /// Why.
+        source: io::Error,
+    },
+    /// It has files in it that are not its own.
+    #[error("a file system is still mounted on {}", .0.display())]
+    Mounted(PathBuf),
+}
+
+impl PlaceError {
+    /// Returns what makes one of the reason that `action` failed on `path`.
+    fn file(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> Self {
+        let path = path.to_owned();
+        move |source| Self::File {
+            action,
+            path,
+            source,
+        }
+    }
+}
+
+/// A directory for programs to run in, removed when dropped with all that
+/// still runs for it.
 #[derive(Debug)]
-pub(super) struct PrivatePlace {
+pub struct PrivatePlace {
     /// The directory.
     directory: PathBuf,
     /// Says that the launcher lives.
@@ -23,87 +60,90 @@ pub(super) struct PrivatePlace {
 }
 
 impl PrivatePlace {
-    /// What each directory's name begins with.
-    const PREFIX: &str = "vaht-nested-";
-
     /// The file in it that its launcher holds locked.
     const LOCK_FILE: &str = "lock";
-
-    /// The file, beside the directories, locked while one is made or the
-    /// abandoned ones are removed.
-    ///
-    /// It stays: were it removed, two launchers could hold two of the name.
-    const STARTING_LOCK_FILE: &str = "vaht-nested.lock";
 
     /// Makes one in `runtime`, the user's runtime directory, once those there
     /// whose launcher was killed are removed.
     ///
+    /// `kind` begins its name, as in `vaht-nested-a1b2c3`. The file
+    /// `vaht-nested.lock` beside it is locked while one is made or the
+    /// abandoned ones are removed. It stays: were it removed, two launchers
+    /// could hold two of the name.
+    ///
     /// # Errors
     ///
     /// Returns an error if the directory cannot be made.
-    pub(super) fn make(runtime: &Path) -> anyhow::Result<Self> {
+    pub fn make(runtime: &Path, kind: &str) -> Result<Self, PlaceError> {
         // Held until this returns: one just made, and not locked yet, is not
         // taken for abandoned.
-        let starting = File::create(runtime.join(Self::STARTING_LOCK_FILE))
-            .context("could not make a lock file in the runtime directory")?;
-        starting
-            .lock()
-            .context("could not wait for another nested vaht to start")?;
-        Self::remove_abandoned(runtime);
+        let _starting = Self::lock(&runtime.join(format!("{kind}.lock")))?;
+        let prefix = format!("{kind}-");
+        Self::remove_abandoned(runtime, &prefix);
         let directory = tempfile::Builder::new()
-            .prefix(Self::PREFIX)
+            .prefix(&prefix)
             .tempdir_in(runtime)
-            .context("could not make a private directory")?;
-        let lock = File::create(directory.path().join(Self::LOCK_FILE))
-            .context("could not make the private directory's lock file")?;
-        lock.lock()
-            .context("could not lock the private directory")?;
+            .map_err(PlaceError::file("make a private directory in", runtime))?;
+        let lock = Self::lock(&directory.path().join(Self::LOCK_FILE))?;
         let place = Self {
             directory: directory.keep(),
             _lock: lock,
         };
         for part in [place.runtime(), place.home(), place.log(), place.empty()] {
-            std::fs::create_dir(&part)
-                .with_context(|| format!("could not make {}", part.display()))?;
+            std::fs::create_dir(&part).map_err(PlaceError::file("make", &part))?;
         }
         Ok(place)
     }
 
+    /// Makes the file `path` and locks it, once whoever holds it lets go.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it cannot be made or locked.
+    fn lock(path: &Path) -> Result<File, PlaceError> {
+        let file = File::create(path).map_err(PlaceError::file("make", path))?;
+        file.lock().map_err(PlaceError::file("lock", path))?;
+        Ok(file)
+    }
+
     /// Returns the directory itself.
-    pub(super) fn path(&self) -> &Path {
+    #[must_use]
+    pub fn path(&self) -> &Path {
         &self.directory
     }
 
-    /// Returns the nested vaht's runtime directory, where its sockets are.
-    pub(super) fn runtime(&self) -> PathBuf {
+    /// Returns its programs' runtime directory, where its sockets are.
+    #[must_use]
+    pub fn runtime(&self) -> PathBuf {
         self.directory.join("run")
     }
 
     /// Returns its programs' home directory.
-    pub(super) fn home(&self) -> PathBuf {
+    #[must_use]
+    pub fn home(&self) -> PathBuf {
         self.directory.join("home")
     }
 
-    /// Returns the directory it logs in.
-    pub(super) fn log(&self) -> PathBuf {
+    /// Returns the directory they log in.
+    #[must_use]
+    pub fn log(&self) -> PathBuf {
         self.directory.join("log")
     }
 
     /// Returns a configuration directory with nothing in it.
-    pub(super) fn empty(&self) -> PathBuf {
+    #[must_use]
+    pub fn empty(&self) -> PathBuf {
         self.directory.join("configuration")
     }
 
-    /// Removes the directories in `runtime` whose launcher was killed.
-    fn remove_abandoned(runtime: &Path) {
+    /// Removes the directories in `runtime` whose launcher was killed, by
+    /// how their names begin.
+    fn remove_abandoned(runtime: &Path, prefix: &str) {
         let Ok(entries) = std::fs::read_dir(runtime) else {
             return;
         };
         for entry in entries.filter_map(Result::ok) {
-            let is_one = entry
-                .file_name()
-                .as_bytes()
-                .starts_with(Self::PREFIX.as_bytes());
+            let is_one = entry.file_name().as_bytes().starts_with(prefix.as_bytes());
             if is_one && entry.path().is_dir() && Self::is_abandoned(&entry.path()) {
                 Self::remove(&entry.path());
             }
@@ -125,9 +165,7 @@ impl PrivatePlace {
     /// Ends what still runs for `directory`, and removes it.
     fn remove(directory: &Path) {
         if let Err(error) = Self::try_remove(directory) {
-            crate::terminal::report_error(
-                &error.context(format!("could not remove {}", directory.display())),
-            );
+            crate::report_failure(&error);
         }
     }
 
@@ -136,17 +174,20 @@ impl PrivatePlace {
     /// # Errors
     ///
     /// Returns an error if it is still there.
-    fn try_remove(directory: &Path) -> anyhow::Result<()> {
-        end_leftovers(directory, Leeway::None).context("could not end what runs for it")?;
+    fn try_remove(directory: &Path) -> Result<(), PlaceError> {
+        end_leftovers(directory, Leeway::None).map_err(|source| PlaceError::EndLeftovers {
+            directory: directory.to_owned(),
+            source,
+        })?;
         // Portals show the user's own files in the runtime directory. They
         // take that away as they end; if one did not, what is there is not
-        // vaht's to delete.
-        let mounts = std::fs::read("/proc/self/mountinfo").context("could not list the mounts")?;
+        // this program's to delete.
+        let list = Path::new("/proc/self/mountinfo");
+        let mounts = std::fs::read(list).map_err(PlaceError::file("read", list))?;
         if let Some(mounted) = mount_within(&mounts, directory) {
-            anyhow::bail!("a file system is still mounted on {}", mounted.display());
+            return Err(PlaceError::Mounted(mounted));
         }
-        std::fs::remove_dir_all(directory)?;
-        Ok(())
+        std::fs::remove_dir_all(directory).map_err(PlaceError::file("remove", directory))
     }
 }
 
@@ -192,7 +233,8 @@ mod tests {
     #[test]
     fn one_whose_launcher_lives_stays_and_an_abandoned_one_goes() {
         let runtime = tempfile::tempdir().expect("a temporary directory");
-        let living = PrivatePlace::make(runtime.path()).expect("a writable directory");
+        let living =
+            PrivatePlace::make(runtime.path(), "vaht-nested").expect("a writable directory");
         let abandoned = runtime.path().join("vaht-nested-killed");
         std::fs::create_dir_all(abandoned.join("run")).expect("a writable directory");
         std::fs::write(abandoned.join("lock"), "").expect("a writable directory");
@@ -201,7 +243,7 @@ mod tests {
         let other = runtime.path().join("vaht");
         std::fs::create_dir(&other).expect("a writable directory");
 
-        let next = PrivatePlace::make(runtime.path()).expect("a writable directory");
+        let next = PrivatePlace::make(runtime.path(), "vaht-nested").expect("a writable directory");
         assert!(living.home().is_dir() && next.home().is_dir());
         assert!(!abandoned.exists() && !unfinished.exists());
         assert!(other.exists());

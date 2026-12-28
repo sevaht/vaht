@@ -1,4 +1,4 @@
-//! The signals that end the launcher of a nested vaht, read as events.
+//! The signals that ask a program to stop, read as events.
 
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
@@ -9,7 +9,7 @@ use nix::sys::signalfd::{SfdFlags, SignalFd};
 
 /// The signals, blocked and readable.
 #[derive(Debug)]
-pub(super) struct StopSignals(SignalFd);
+pub struct StopSignals(SignalFd);
 
 impl StopSignals {
     /// Returns the signals.
@@ -22,7 +22,7 @@ impl StopSignals {
     /// # Errors
     ///
     /// Returns an error if they cannot be read as events.
-    pub(super) fn block() -> io::Result<Self> {
+    pub fn block() -> io::Result<Self> {
         let signals = Self::set();
         signals.thread_block()?;
         let flags = SfdFlags::SFD_CLOEXEC | SfdFlags::SFD_NONBLOCK;
@@ -34,7 +34,7 @@ impl StopSignals {
     /// # Errors
     ///
     /// Returns an error if they cannot be read.
-    pub(super) fn arrived(&self) -> io::Result<Option<Signal>> {
+    pub fn arrived(&self) -> io::Result<Option<Signal>> {
         match self.0.read_signal() {
             Ok(signal) => Ok(signal
                 .and_then(|signal| i32::try_from(signal.ssi_signo).ok())
@@ -47,9 +47,12 @@ impl StopSignals {
     /// Runs `start` with them unblocked, so that a program it starts can be
     /// ended by them.
     ///
-    /// One that comes meanwhile ends the launcher at once. What it started ends
-    /// with it, and the next launcher removes its directory.
-    pub(super) fn unblocked_during<T>(start: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    /// One that comes meanwhile ends this program at once, and what it started with it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `start`, or one if the signals cannot be changed.
+    pub fn unblocked_during<T>(start: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
         let before = SigSet::thread_get_mask()?;
         Self::set().thread_unblock()?;
         let started = start();

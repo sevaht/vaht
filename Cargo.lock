@@ -3187,7 +3187,6 @@ dependencies = [
  "clap_mangen",
  "nix 0.32.0",
  "rstest",
- "rustix 1.1.7",
  "serde_json",
  "smithay",
  "tempfile",
@@ -3221,6 +3220,27 @@ dependencies = [
  "tempfile",
  "toml",
  "vaht-ipc",
+]
+
+[[package]]
+name = "vaht-benchmark"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "gbm",
+ "jiff",
+ "nix 0.32.0",
+ "procfs",
+ "rstest",
+ "serde",
+ "serde_json",
+ "smithay-client-toolkit",
+ "strum",
+ "tempfile",
+ "vaht-compositor",
+ "vaht-leftovers",
+ "xdg",
 ]
 
 [[package]]
@@ -3304,8 +3324,11 @@ dependencies = [
 name = "vaht-leftovers"
 version = "0.1.0"
 dependencies = [
+ "nix 0.32.0",
+ "rstest",
  "rustix 1.1.7",
  "tempfile",
+ "thiserror 2.0.24",
 ]
 
 [[package]]

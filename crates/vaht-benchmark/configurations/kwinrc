@@ -1,0 +1,13 @@
+# Windows with their frames, without the effects the other compositors lack.
+[Plugins]
+blurEnabled=false
+contrastEnabled=false
+fadeEnabled=false
+fadingpopupsEnabled=false
+fullscreenEnabled=false
+loginEnabled=false
+maximizeEnabled=false
+scaleEnabled=false
+slidingpopupsEnabled=false
+squashEnabled=false
+zoomEnabled=false

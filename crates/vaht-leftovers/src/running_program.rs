@@ -1,4 +1,4 @@
-//! A program the launcher of a nested vaht runs, which ends with it.
+//! A program that ends with the one that started it.
 
 use std::ffi::OsStr;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -8,10 +8,10 @@ use std::{fmt, io};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 
-use super::stop_signals::StopSignals;
+use crate::stop_signals::StopSignals;
 
 /// A program that runs for as long as this value lives, at most.
-pub(super) struct RunningProgram {
+pub struct RunningProgram {
     /// The program.
     child: Child,
     /// The process, which is readable once it has ended.
@@ -32,9 +32,10 @@ impl RunningProgram {
     /// the main one.
     #[expect(
         clippy::disallowed_methods,
-        reason = "setpriv has the kernel end the program when the launcher ends, killed or not"
+        reason = "setpriv has the kernel end the program when this one ends, killed or not"
     )]
-    pub(super) fn command(program: &OsStr) -> Command {
+    #[must_use]
+    pub fn command(program: &OsStr) -> Command {
         let mut command = Command::new("setpriv");
         command.args(["--pdeathsig", "TERM", "--"]).arg(program);
         command
@@ -45,7 +46,7 @@ impl RunningProgram {
     /// # Errors
     ///
     /// Returns an error if it cannot be started.
-    pub(super) fn start(command: &mut Command) -> io::Result<Self> {
+    pub fn start(command: &mut Command) -> io::Result<Self> {
         let mut child = StopSignals::unblocked_during(|| command.spawn())?;
         // Not reaped yet, so the number is still its own.
         match pidfd_open(Pid::from_child(&child), PidfdFlags::empty()) {
@@ -59,7 +60,7 @@ impl RunningProgram {
     }
 
     /// Returns its output, if it was piped and not taken yet.
-    pub(super) const fn take_output(&mut self) -> Option<std::process::ChildStdout> {
+    pub const fn take_output(&mut self) -> Option<std::process::ChildStdout> {
         self.child.stdout.take()
     }
 
@@ -68,8 +69,14 @@ impl RunningProgram {
     /// # Errors
     ///
     /// Returns an error if the system does not say.
-    pub(super) fn ended(&mut self) -> io::Result<Option<ExitStatus>> {
+    pub fn ended(&mut self) -> io::Result<Option<ExitStatus>> {
         self.child.try_wait()
+    }
+
+    /// Returns its process id, which stays its own until it is seen to end.
+    #[must_use]
+    pub fn process_id(&self) -> u32 {
+        self.child.id()
     }
 
     /// Asks it to end, kills it if it does not, and returns how it ended.
@@ -77,7 +84,7 @@ impl RunningProgram {
     /// # Errors
     ///
     /// Returns an error if the system does not say.
-    pub(super) fn end(&mut self) -> io::Result<ExitStatus> {
+    pub fn end(&mut self) -> io::Result<ExitStatus> {
         if let Some(status) = self.child.try_wait()? {
             return Ok(status);
         }
@@ -109,9 +116,7 @@ impl fmt::Debug for RunningProgram {
 impl Drop for RunningProgram {
     fn drop(&mut self) {
         if let Err(error) = self.end() {
-            crate::terminal::report_error(
-                &anyhow::Error::new(error).context("could not end a program that was started"),
-            );
+            crate::report_failure(&error);
         }
     }
 }
@@ -121,7 +126,7 @@ impl Drop for RunningProgram {
 /// # Errors
 ///
 /// Returns an error if the system cannot wait.
-pub(super) fn wait_for_any<const COUNT: usize>(
+pub fn wait_for_any<const COUNT: usize>(
     sources: [BorrowedFd<'_>; COUNT],
 ) -> io::Result<[bool; COUNT]> {
     let mut waits = sources.map(|source| PollFd::from_borrowed_fd(source, PollFlags::IN));

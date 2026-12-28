@@ -1,8 +1,16 @@
-//! Finding and ending the programs that outlive what started them.
+//! Running programs so that nothing is left of them.
+//!
+//! A [`RunningProgram`] ends with the value that stands for it, and with the
+//! program that started it if that is killed. What it writes goes to a
+//! [`PrivatePlace`], which is removed with all that still runs for it.
 //!
 //! A program gives its environment on to what it starts, so all that came of
 //! one can be found by a directory made for it alone and named in its
 //! environment, whoever their parent is by now ([`end_leftovers`]).
+
+mod private_place;
+mod running_program;
+mod stop_signals;
 
 use std::fmt;
 use std::io;
@@ -13,6 +21,10 @@ use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
+
+pub use self::private_place::{PlaceError, PrivatePlace};
+pub use self::running_program::{RunningProgram, wait_for_any};
+pub use self::stop_signals::StopSignals;
 
 /// How long programs have to end by themselves, and again once asked to.
 const ENDING: Duration = Duration::from_secs(5);
@@ -92,6 +104,20 @@ impl fmt::Display for Leftover {
     }
 }
 
+/// Returns the process ids of the programs that have `directory` in their
+/// environment.
+///
+/// # Errors
+///
+/// Returns an error if the running programs cannot be listed.
+pub fn processes_naming(directory: &Path) -> io::Result<Vec<i32>> {
+    let running = Leftover::naming(directory)?;
+    Ok(running
+        .iter()
+        .map(|leftover| leftover.process_id.as_raw_nonzero().get())
+        .collect())
+}
+
 /// Ends the programs that have `directory` in their environment, and returns
 /// what they were: those that did not end by themselves, given `leeway`.
 ///
@@ -128,6 +154,22 @@ pub fn end_leftovers(directory: &Path, leeway: Leeway) -> io::Result<Vec<String>
             }
         }
     }
+}
+
+/// Says that something could not be cleaned up, where no one can be handed the
+/// error.
+#[expect(
+    clippy::print_stderr,
+    reason = "a value being dropped has no one to return an error to, and tools without logs use it"
+)]
+fn report_failure(error: &dyn std::error::Error) {
+    eprint!("error: {error}");
+    let mut source = error.source();
+    while let Some(cause) = source {
+        eprint!(": {cause}");
+        source = cause.source();
+    }
+    eprintln!();
 }
 
 #[cfg(test)]

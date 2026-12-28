@@ -119,6 +119,10 @@ except the file chooser and the password prompt, which vaht starts again.
 Whatever vaht's windows show and change, a script can ask and change with the
 `vaht` command: [Scripting vaht](docs/scripting.md) shows how.
 
+`vaht-benchmark` compares vaht with other Wayland compositors, in memory,
+processor time and how frames show: [Comparing vaht with other
+compositors](docs/benchmarks.md).
+
 ## Installing
 
 `packaging/install.sh` builds vaht and installs it with the files it needs
