@@ -854,8 +854,8 @@ impl Compositor {
 
     /// Offers `linux-dmabuf` with what `backend` reads.
     ///
-    /// With feedback on the hardware, where surfaces are told which buffers
-    /// suit them; none where the backend takes no GPU buffers.
+    /// With feedback where the GPU is known, so that clients make buffers on
+    /// it; none where the backend takes no GPU buffers.
     fn dmabuf_global(
         protocols: &mut ProtocolStates,
         backend: &mut Backend,

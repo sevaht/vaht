@@ -4,9 +4,10 @@
 //!
 //! vaht describes color parametrically: named or given primaries, a
 //! named or power transfer function, luminances and mastering metadata; and
-//! Windows-scRGB, which games' Vulkan drivers use. ICC profiles of RGB
-//! colorants and curves are read (`color/icc.rs`), on a thread of their
-//! own since a program's file may be slow to read; others are refused. A
+//! Windows-scRGB and Windows-BT.2100, which games' Vulkan drivers use. ICC
+//! profiles of RGB colorants and curves are read (`color/icc.rs`), on a
+//! thread of their own since a program's file may be slow to read; others are
+//! refused. A
 //! surface's description is double-buffered with its commits; the scene
 //! converts its pixels into its output's. A surface's feedback
 //! object is told the description of the output it shows on, the one it
@@ -15,7 +16,7 @@
 //! Smithay has no color management yet (Smithay#1143 is a draft of these
 //! protocols); `tools/smithay-watch` says when it does.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use smithay::output::Output;
@@ -43,11 +44,15 @@ use crate::color::{
 use crate::mailbox::Mailbox;
 
 /// The protocol version vaht speaks.
-const VERSION: u32 = 1;
+const VERSION: u32 = 3;
 
-/// The transfer functions vaht converts, by name.
-const TRANSFER_FUNCTIONS: [wp_color_manager_v1::TransferFunction; 6] = [
-    wp_color_manager_v1::TransferFunction::Srgb,
+/// The version from which sRGB's own transfer function goes by the name
+/// `compound_power_2_4`, `srgb` being deprecated as ambiguous.
+const COMPOUND_POWER_SINCE: u32 = 2;
+
+/// The transfer functions vaht converts, by name, besides sRGB's own
+/// ([`srgb_transfer_name`]).
+const TRANSFER_FUNCTIONS: [wp_color_manager_v1::TransferFunction; 5] = [
     wp_color_manager_v1::TransferFunction::Gamma22,
     wp_color_manager_v1::TransferFunction::Gamma28,
     wp_color_manager_v1::TransferFunction::Bt1886,
@@ -69,6 +74,8 @@ const NAMED_PRIMARIES: [wp_color_manager_v1::Primaries; 9] = [
 ];
 
 /// What vaht can do, told to each program that binds the manager.
+///
+/// Windows-BT.2100 is told besides, to those whose version has it.
 const FEATURES: [wp_color_manager_v1::Feature; 7] = [
     wp_color_manager_v1::Feature::IccV2V4,
     wp_color_manager_v1::Feature::Parametric,
@@ -231,8 +238,65 @@ pub(crate) fn tell_preferred(states: &SurfaceData, output: &Output) {
         if let Some(data) = feedback.data::<SurfaceFeedbackState>()
             && data.prefer(description)
         {
-            feedback.preferred_changed(description.identity());
+            tell_preferred_changed(feedback, description);
         }
+    }
+}
+
+/// Tells `feedback` that its surface should draw in `description`, by the
+/// event its version has.
+fn tell_preferred_changed(
+    feedback: &WpColorManagementSurfaceFeedbackV1,
+    description: ImageDescription,
+) {
+    let identity = WireIdentity::of(description);
+    if feedback.version() >= wp_color_management_surface_feedback_v1::EVT_PREFERRED_CHANGED2_SINCE {
+        feedback.preferred_changed2(identity.high, identity.low);
+    } else {
+        feedback.preferred_changed(identity.folded());
+    }
+}
+
+/// Tells `object` that it is ready and stands for `description`, by the event
+/// its version has.
+fn tell_ready(object: &WpImageDescriptionV1, description: ImageDescription) {
+    let identity = WireIdentity::of(description);
+    if object.version() >= wp_image_description_v1::EVT_READY2_SINCE {
+        object.ready2(identity.high, identity.low);
+    } else {
+        object.ready(identity.folded());
+    }
+}
+
+/// An image description's identity ([`ImageDescription::identity`]) as the
+/// protocol sends it: in halves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WireIdentity {
+    /// The high 32 bits.
+    high: u32,
+    /// The low 32 bits.
+    low: u32,
+}
+
+impl WireIdentity {
+    /// Returns the identity of `description`.
+    fn of(description: ImageDescription) -> Self {
+        Self::from_number(description.identity())
+    }
+
+    /// Returns `identity` in halves.
+    const fn from_number(identity: u64) -> Self {
+        let [h0, h1, h2, h3, l0, l1, l2, l3] = identity.to_be_bytes();
+        Self {
+            high: u32::from_be_bytes([h0, h1, h2, h3]),
+            low: u32::from_be_bytes([l0, l1, l2, l3]),
+        }
+    }
+
+    /// Returns the one 32-bit number version 1 has room for; never 0, which
+    /// stands for none.
+    fn folded(self) -> u32 {
+        (self.high ^ self.low).max(1)
     }
 }
 
@@ -267,7 +331,7 @@ pub(crate) struct SurfaceFeedbackState {
     /// The description it should draw in.
     preferred: Mutex<ImageDescription>,
     /// The identity last told, 0 for none.
-    told: AtomicU32,
+    told: AtomicU64,
 }
 
 impl SurfaceFeedbackState {
@@ -453,10 +517,21 @@ impl Parameters {
     }
 }
 
+/// Returns the name sRGB's own transfer function has in `version` of the
+/// protocol.
+const fn srgb_transfer_name(version: u32) -> wp_color_manager_v1::TransferFunction {
+    if version >= COMPOUND_POWER_SINCE {
+        wp_color_manager_v1::TransferFunction::CompoundPower24
+    } else {
+        wp_color_manager_v1::TransferFunction::Srgb
+    }
+}
+
 /// Returns the transfer function `named`, if vaht converts it.
 fn transfer_named(named: wp_color_manager_v1::TransferFunction) -> Option<TransferFunction> {
     match named {
-        wp_color_manager_v1::TransferFunction::Srgb => Some(TransferFunction::Srgb),
+        wp_color_manager_v1::TransferFunction::Srgb
+        | wp_color_manager_v1::TransferFunction::CompoundPower24 => Some(TransferFunction::Srgb),
         wp_color_manager_v1::TransferFunction::Gamma22 => Some(TransferFunction::Power(2.2)),
         wp_color_manager_v1::TransferFunction::Gamma28 => Some(TransferFunction::Power(2.8)),
         wp_color_manager_v1::TransferFunction::Bt1886 => Some(TransferFunction::Power(2.4)),
@@ -469,7 +544,6 @@ fn transfer_named(named: wp_color_manager_v1::TransferFunction) -> Option<Transf
         | wp_color_manager_v1::TransferFunction::ExtSrgb
         | wp_color_manager_v1::TransferFunction::St428
         | wp_color_manager_v1::TransferFunction::Hlg
-        | wp_color_manager_v1::TransferFunction::CompoundPower24
         | _ => None,
     }
 }
@@ -590,7 +664,7 @@ fn ready_description(
             is_informative,
         },
     );
-    object.ready(description.identity());
+    tell_ready(&object, description);
 }
 
 /// Tells `info_object` what `description` is, then that that is all.
@@ -604,7 +678,9 @@ fn describe(info_object: &WpImageDescriptionInfoV1, description: &ImageDescripti
         info_object.primaries_named(*named);
     }
     match description.transfer {
-        TransferFunction::Srgb => info_object.tf_named(wp_color_manager_v1::TransferFunction::Srgb),
+        TransferFunction::Srgb => {
+            info_object.tf_named(srgb_transfer_name(info_object.version()));
+        }
         TransferFunction::Linear => {
             info_object.tf_named(wp_color_manager_v1::TransferFunction::ExtLinear);
         }
@@ -636,6 +712,10 @@ impl GlobalDispatch<WpColorManagerV1, ()> for Compositor {
         for feature in FEATURES {
             manager.supported_feature(feature);
         }
+        if manager.version() >= wp_color_manager_v1::REQ_CREATE_WINDOWS_BT2100_SINCE {
+            manager.supported_feature(wp_color_manager_v1::Feature::WindowsBt2100);
+        }
+        manager.supported_tf_named(srgb_transfer_name(manager.version()));
         for transfer in TRANSFER_FUNCTIONS {
             manager.supported_tf_named(transfer);
         }
@@ -699,7 +779,7 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
                     SurfaceFeedbackState {
                         surface: surface.downgrade(),
                         preferred: Mutex::new(description),
-                        told: AtomicU32::new(description.identity()),
+                        told: AtomicU64::new(description.identity()),
                     },
                 );
                 with_states(&surface, |states| {
@@ -733,6 +813,28 @@ impl Dispatch<WpColorManagerV1, ()> for Compositor {
                     target_peak: Some(TransferFunction::PQ_PEAK),
                 };
                 ready_description(data_init, image_description, scrgb, false);
+            }
+            wp_color_manager_v1::Request::CreateWindowsBt2100 { image_description } => {
+                // Its reference white is assumed at 203 too, and what the
+                // content reaches is unknown.
+                let bt2100 = ImageDescription {
+                    primaries: Primaries::BT2020,
+                    transfer: TransferFunction::Pq,
+                    luminances: Luminances::PQ,
+                    target_peak: None,
+                };
+                ready_description(data_init, image_description, bt2100, false);
+            }
+            wp_color_manager_v1::Request::GetImageDescription {
+                image_description, ..
+            } => {
+                // References come from other protocols, and vaht has none that
+                // gives one.
+                let object = data_init.init(image_description, FailedDescription);
+                object.failed(
+                    wp_image_description_v1::Cause::Unsupported,
+                    "vaht gives out no references to image descriptions".to_owned(),
+                );
             }
             wp_color_manager_v1::Request::Destroy | _ => {}
         }
@@ -1055,7 +1157,7 @@ impl ProfileDescription {
                     // Each object's profile is read once, so nothing was set.
                     let _ = data.description.set(description);
                 }
-                object.ready(description.identity());
+                tell_ready(object, description);
             }
             Err((cause, message)) => object.failed(cause, message.to_owned()),
         }
@@ -1230,6 +1332,15 @@ mod tests {
     ) {
         let error = IccFile::new(file_of(100), offset, length).expect_err("it is refused");
         assert_eq!(error.0, expected);
+    }
+
+    #[test]
+    fn an_identity_is_sent_whole_in_halves_and_folded_never_to_none() {
+        let identity = WireIdentity::from_number(0x0123_4567_89AB_CDEF);
+        assert_eq!((identity.high, identity.low), (0x0123_4567, 0x89AB_CDEF));
+        assert_eq!(identity.folded(), 0x0123_4567 ^ 0x89AB_CDEF);
+        // Halves that are the same would fold to 0, which stands for none.
+        assert_eq!(WireIdentity::from_number(0x7_0000_0007).folded(), 1);
     }
 
     #[test]

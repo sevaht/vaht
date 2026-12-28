@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+use rstest::rstest;
 use vaht_test_support::{HeadlessVaht, Primaries, TestClient, TransferFunction, WINDOW_COLOR};
 
 use crate::common::EXECUTABLE;
@@ -21,29 +22,43 @@ fn start() -> (HeadlessVaht, TestClient) {
     (vaht, client)
 }
 
-#[test]
-fn vaht_converts_hdr10_and_srgb() {
+// `srgb` is deprecated from version 2 on, for `compound_power_2_4`.
+#[rstest]
+#[case::first(1, TransferFunction::Srgb)]
+#[case::newest(3, TransferFunction::CompoundPower24)]
+fn vaht_converts_hdr10_and_srgb(#[case] version: u32, #[case] srgb: TransferFunction) {
     let (_vaht, mut client) = start();
+    client.speak_color_version(version);
     let converted = client.converted_transfer_functions();
     assert!(
         converted.contains(&TransferFunction::St2084Pq),
         "{converted:?}"
     );
-    assert!(converted.contains(&TransferFunction::Srgb), "{converted:?}");
+    assert!(converted.contains(&srgb), "{converted:?}");
+}
+
+#[rstest]
+#[case::first(1, TransferFunction::Srgb)]
+#[case::newest(3, TransferFunction::CompoundPower24)]
+fn an_output_not_in_hdr_shows_srgb(#[case] version: u32, #[case] srgb: TransferFunction) {
+    let (_vaht, mut client) = start();
+    client.speak_color_version(version);
+    assert_eq!(client.output_colors(), (Some(srgb), Some(Primaries::Srgb)));
 }
 
 #[test]
-fn an_output_not_in_hdr_shows_srgb() {
+fn a_program_may_describe_pixels_as_windows_bt2100() {
     let (_vaht, mut client) = start();
-    assert_eq!(
-        client.output_colors(),
-        (Some(TransferFunction::Srgb), Some(Primaries::Srgb))
-    );
+    assert!(client.describe_as_windows_bt2100());
 }
 
-#[test]
-fn a_window_saying_it_is_hdr10_still_shows() {
+// Each version is told that a description is ready by an event of its own.
+#[rstest]
+#[case::first(1)]
+#[case::newest(3)]
+fn a_window_saying_it_is_hdr10_still_shows(#[case] version: u32) {
     let (_vaht, mut client) = start();
+    client.speak_color_version(version);
     client.open_windows(1);
     let before = client.screenshot().bounds_of(WINDOW_COLOR);
     client.describe_window_as_hdr10(0);

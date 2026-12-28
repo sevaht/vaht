@@ -63,6 +63,10 @@ issues = [1363]
 feature = "ext-background-effect: telling bound clients when the blur capability changes (Smithay keeps no list of manager objects, so [blur] enabled reaches only clients that bind afterwards)"
 modules = []
 
+[[waiting]]
+feature = "newer versions of core protocols (docs/design/04-smithay-mapping.md lists those vaht offers in an older version, because Smithay does)"
+modules = []
+
 # Features vaht does not have, waiting on Smithay.
 
 [[waiting]]

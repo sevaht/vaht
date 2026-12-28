@@ -1,7 +1,9 @@
 //! Opening windows of every kind, changing them, and closing them.
 
 use smithay_client_toolkit::globals::ProvidesBoundGlobal;
+use smithay_client_toolkit::reexports::client::Proxy as _;
 use smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction;
+use smithay_client_toolkit::reexports::client::protocol::wl_surface;
 use smithay_client_toolkit::reexports::protocols::{
     wp::color_management::v1::client::wp_color_manager_v1,
     xdg::shell::client::xdg_wm_base::XdgWmBase,
@@ -16,6 +18,9 @@ use super::{
     BUTTON_LEFT, BUTTON_RIGHT, KdeAsking, KdeExchange, Opening, POPUP_SIZE, TestClient,
     TheToplevel, Told, WINDOW_COLOR, WINDOW_SIZE, state,
 };
+
+/// The version of `wl_surface` from which it hears the scale to draw at.
+const PREFERRED_BUFFER_SCALE_SINCE: u32 = wl_surface::EVT_PREFERRED_BUFFER_SCALE_SINCE;
 
 impl TestClient {
     /// Opens `count` windows and waits until each has been shown once.
@@ -642,8 +647,14 @@ impl TestClient {
     ///
     /// # Panics
     ///
-    /// Panics if the connection to vaht fails.
+    /// Panics if the connection to vaht fails, or vaht's surfaces are too old to
+    /// be told: the client toolkit would then take the outputs' scale for it.
     pub fn wait_for_preferred_scale(&mut self, scale: i32) -> Option<i32> {
+        let version = self.state.compositor.wl_compositor().version();
+        assert!(
+            version >= PREFERRED_BUFFER_SCALE_SINCE,
+            "surfaces of version {version} hear no preferred scale"
+        );
         self.dispatch_until(|state| state.preferred_scale == Some(scale));
         self.state.preferred_scale
     }
@@ -729,6 +740,38 @@ impl TestClient {
         self.roundtrip();
     }
 
+    /// Has the client speak `version` of the color protocol from here on, as an
+    /// older program would.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht does not offer it, or the connection to vaht fails.
+    pub fn speak_color_version(&mut self, version: u32) {
+        let handle = self.queue.handle();
+        self.state.transfer_functions = None;
+        self.color_manager = self
+            .globals
+            .bind(&handle, version..=version, state::ColorEvents)
+            .expect("vaht offers that version of wp_color_manager_v1");
+    }
+
+    /// Has the client describe pixels as Windows' BT.2100 does.
+    ///
+    /// It waits for vaht's answer: whether it made the description.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn describe_as_windows_bt2100(&mut self) -> bool {
+        let handle = self.queue.handle();
+        self.state.description_outcome = None;
+        let _description = self
+            .color_manager
+            .create_windows_bt2100(&handle, state::ColorEvents);
+        self.dispatch_until(|state| state.description_outcome.is_some());
+        self.state.description_outcome == Some(state::DescriptionOutcome::Ready)
+    }
+
     /// Returns the transfer functions vaht says it converts.
     ///
     /// # Panics
@@ -775,9 +818,9 @@ impl TestClient {
             .create_parametric_creator(&handle, NoEvents);
         creator.set_tf_named(wp_color_manager_v1::TransferFunction::St2084Pq);
         creator.set_primaries_named(wp_color_manager_v1::Primaries::Bt2020);
-        self.state.description_ready = None;
+        self.state.description_outcome = None;
         let description = creator.create(&handle, state::ColorEvents);
-        self.dispatch_until(|state| state.description_ready.is_some());
+        self.dispatch_until(|state| state.description_outcome.is_some());
         let window = &self.state.windows[index];
         let colors = self
             .color_manager
@@ -803,11 +846,10 @@ impl TestClient {
         let length = u32::try_from(profile.len()).expect("a profile of under 4 GiB");
         let creator = self.color_manager.create_icc_creator(&handle, NoEvents);
         creator.set_icc_file(file.as_fd(), 0, length);
-        self.state.description_ready = None;
-        self.state.description_failed = false;
+        self.state.description_outcome = None;
         let _description = creator.create(&handle, state::ColorEvents);
-        self.dispatch_until(|state| state.description_ready.is_some() || state.description_failed);
-        self.state.description_ready.is_some()
+        self.dispatch_until(|state| state.description_outcome.is_some());
+        self.state.description_outcome == Some(state::DescriptionOutcome::Ready)
     }
 
     /// Has every window name `icon` as its icon (xdg-toplevel-icon), and

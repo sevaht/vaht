@@ -12,6 +12,7 @@ use std::fmt;
 
 use smithay::backend::allocator::Format;
 use smithay::backend::allocator::dmabuf::Dmabuf;
+use smithay::backend::egl::EGLDevice;
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{
     Color32F, Frame as _, ImportDma as _, Renderer as _, Texture as _,
@@ -24,6 +25,7 @@ use smithay::reexports::winit::dpi::PhysicalSize;
 use smithay::reexports::winit::platform::wayland::WindowAttributesWayland;
 use smithay::reexports::winit::window::WindowAttributes;
 use smithay::utils::{Logical, Physical, Rectangle, Size, Transform};
+use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder};
 
 use self::nested_output::{NestedOutput, PreferredSize};
 use self::view::WindowView;
@@ -304,6 +306,21 @@ impl WinitBackend {
             .dmabuf_formats()
             .into_iter()
             .collect()
+    }
+
+    /// Returns the `linux-dmabuf` feedback clients start from, if the driver
+    /// tells which GPU draws the window.
+    pub(crate) fn dmabuf_default_feedback(&mut self) -> Option<DmabufFeedback> {
+        let renderer = self.graphics.renderer();
+        let node = EGLDevice::device_for_display(renderer.egl_context().display())
+            .and_then(|device| device.try_get_render_node())
+            .inspect_err(|error| tracing::warn!(%error, "the driver does not name the GPU"))
+            .ok()
+            .flatten()?;
+        DmabufFeedbackBuilder::new(node.dev_id(), renderer.dmabuf_formats())
+            .build()
+            .inspect_err(|error| tracing::warn!(%error, "no dmabuf feedback"))
+            .ok()
     }
 
     /// Imports a client's GPU buffer; returns whether the renderer can use

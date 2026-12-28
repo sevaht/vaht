@@ -280,15 +280,12 @@ impl ImageDescription {
     ///
     /// It is the same for equal descriptions, and in practice different for
     /// different ones; never 0 (the protocol's `identity`).
-    pub(crate) fn identity(&self) -> u32 {
+    pub(crate) fn identity(&self) -> u64 {
         let mut hasher = std::hash::DefaultHasher::new();
         for number in self.numbers() {
             std::hash::Hash::hash(&number.to_bits(), &mut hasher);
         }
-        let hash = std::hash::Hasher::finish(&hasher);
-        let folded = u32::try_from(hash & u64::from(u32::MAX)).unwrap_or(1)
-            ^ u32::try_from(hash >> 32).unwrap_or(0);
-        folded.max(1)
+        std::hash::Hasher::finish(&hasher).max(1)
     }
 
     /// Returns every number the description is made of, for

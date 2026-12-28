@@ -301,7 +301,9 @@ impl ProtocolStates {
     pub(crate) fn new(display: &DisplayHandle, handle: &LoopHandle<'static, Compositor>) -> Self {
         let primary_selection = PrimarySelectionState::new::<Compositor>(display);
         Self {
-            compositor: CompositorState::new::<Compositor>(display),
+            // Version 6, whose surfaces hear the scale and transform they are to
+            // draw at (`surfaces::tell_output_scale`).
+            compositor: CompositorState::new_v6::<Compositor>(display),
             xdg_shell: XdgShellState::new::<Compositor>(display),
             layer_shell: WlrLayerShellState::new_with_filter::<Compositor, _>(
                 display,

@@ -614,15 +614,16 @@ impl Backend {
         }
     }
 
-    /// Returns the `linux-dmabuf` feedback clients start from, on the DRM
-    /// backend.
+    /// Returns the `linux-dmabuf` feedback clients start from, which names the
+    /// GPU to make buffers on.
     ///
-    /// Surfaces are then told which buffers suit them as they are scanned out
-    /// or composited. Other backends have none.
-    pub(crate) fn dmabuf_default_feedback(&self) -> Option<DmabufFeedback> {
+    /// On the hardware, surfaces are then told which buffers suit them as they
+    /// are scanned out or composited. Headless there is none.
+    pub(crate) fn dmabuf_default_feedback(&mut self) -> Option<DmabufFeedback> {
         match self {
             Self::Drm(backend) => backend.dmabuf_default_feedback(),
-            Self::Winit(_) | Self::Headless(_) => None,
+            Self::Winit(backend) => backend.dmabuf_default_feedback(),
+            Self::Headless(_) => None,
         }
     }
 

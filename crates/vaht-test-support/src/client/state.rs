@@ -264,10 +264,8 @@ pub(super) struct ClientState {
     pub(super) transfer_functions: Option<Vec<wp_color_manager_v1::TransferFunction>>,
     /// Those it is saying, until it says it is done.
     pub(super) transfer_functions_told: Vec<wp_color_manager_v1::TransferFunction>,
-    /// The identity of the image description made last, once ready.
-    pub(super) description_ready: Option<u32>,
-    /// Whether vaht said the image description made last failed.
-    pub(super) description_failed: bool,
+    /// What came of the image description made last, once vaht said.
+    pub(super) description_outcome: Option<DescriptionOutcome>,
     /// What vaht said an image description is: its transfer function and
     /// named primaries, once done.
     pub(super) description_info: Option<(
@@ -373,8 +371,7 @@ impl ClientState {
             blurs: None,
             transfer_functions: None,
             transfer_functions_told: Vec::new(),
-            description_ready: None,
-            description_failed: false,
+            description_outcome: None,
             description_info: None,
             description_info_told: (None, None),
             drawn: Vec::new(),
@@ -764,6 +761,15 @@ impl Dispatch2<ExtBackgroundEffectManagerV1, ClientState> for BackgroundEffectEv
     }
 }
 
+/// What came of an image description the client asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DescriptionOutcome {
+    /// It is ready to be used.
+    Ready,
+    /// vaht could not make it.
+    Failed,
+}
+
 /// User data of the color manager, image descriptions and their
 /// information: records what vaht says.
 #[derive(Debug, Clone, Copy)]
@@ -805,15 +811,14 @@ impl Dispatch2<WpImageDescriptionV1, ClientState> for ColorEvents {
         _: &Connection,
         _: &QueueHandle<ClientState>,
     ) {
-        #[expect(
-            clippy::wildcard_enum_match_arm,
-            reason = "only whether a description became ready matters to a test"
-        )]
         match event {
-            wp_image_description_v1::Event::Ready { identity } => {
-                state.description_ready = Some(identity);
+            wp_image_description_v1::Event::Ready { .. }
+            | wp_image_description_v1::Event::Ready2 { .. } => {
+                state.description_outcome = Some(DescriptionOutcome::Ready);
             }
-            wp_image_description_v1::Event::Failed { .. } => state.description_failed = true,
+            wp_image_description_v1::Event::Failed { .. } => {
+                state.description_outcome = Some(DescriptionOutcome::Failed);
+            }
             _ => {}
         }
     }

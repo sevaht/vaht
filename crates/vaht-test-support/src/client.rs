@@ -24,7 +24,7 @@ use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
 use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
 use smithay_client_toolkit::data_device_manager::data_source::DragSource;
 use smithay_client_toolkit::reexports::client::{Connection, EventQueue};
-use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
+use smithay_client_toolkit::reexports::client::globals::{GlobalList, registry_queue_init};
 use smithay_client_toolkit::reexports::client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat},
 };
@@ -272,6 +272,8 @@ pub struct TestClient {
     screencopy: ZwlrScreencopyManagerV1,
     /// Asks for what is behind surfaces to be blurred.
     background_effects: ExtBackgroundEffectManagerV1,
+    /// What vaht offers, to bind another version of.
+    globals: GlobalList,
     /// Says what surfaces' pixels mean, and asks what outputs show.
     color_manager: WpColorManagerV1,
     /// The drag this client started, with the window it drags along,
@@ -371,8 +373,8 @@ impl TestClient {
             .bind(&handle, 1..=1, state::BackgroundEffectEvents)
             .expect("vaht offers ext_background_effect_manager_v1");
         let color_manager: WpColorManagerV1 = globals
-            .bind(&handle, 1..=1, state::ColorEvents)
-            .expect("vaht offers wp_color_manager_v1");
+            .bind(&handle, 3..=3, state::ColorEvents)
+            .expect("vaht offers version 3 of wp_color_manager_v1");
         let session_locks: ExtSessionLockManagerV1 =
             bind(&globals, &handle, "ext_session_lock_manager_v1");
         let presentation: WpPresentation = globals
@@ -415,6 +417,7 @@ impl TestClient {
             drag_source: None,
             screencopy,
             background_effects,
+            globals,
             color_manager,
             session_locks,
             session_lock: None,
