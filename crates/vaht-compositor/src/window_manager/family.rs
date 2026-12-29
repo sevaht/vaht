@@ -30,13 +30,14 @@ impl WindowManager {
                     && !self.ancestors(*parent).any(|ancestor| ancestor == window)
             })
             .map(|parent| Dialog { parent, is_modal });
-        let Some(target) = self.window_mut(window) else {
+        let Some(target) = self.windows.get_mut(window) else {
             return;
         };
         if target.dialog() == dialog {
             return;
         }
         target.set_dialog(dialog);
+        self.is_redraw_needed = true;
         if let Some(Dialog {
             parent,
             is_modal: true,

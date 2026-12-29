@@ -469,7 +469,11 @@ impl<'state> Scene<'state> {
         states: &RenderElementStates,
     ) -> OutputPresentationFeedback {
         let roots = self.client_surfaces(output);
-        for root in &roots {
+        // The output lets go of a window that left it only when told of the
+        // frame without it. Else the window stays its own: paced by it, and
+        // told of no frame shown on the output it went to.
+        let elsewhere = self.windows_elsewhere(output);
+        for root in roots.iter().chain(&elsewhere) {
             with_surfaces_surface_tree(root, |surface, data| {
                 update_surface_primary_scanout_output(
                     surface,
@@ -804,9 +808,19 @@ impl<'state> Scene<'state> {
             .filter(move |(window, toplevel)| Self::reach(window, toplevel).overlaps(area))
     }
 
+    /// Returns the root surfaces of the windows shown that do not reach
+    /// `output`.
+    fn windows_elsewhere(&self, output: &Output) -> Vec<WlSurface> {
+        let area = Outputs::geometry(output);
+        self.windows()
+            .filter(|(window, toplevel)| !Self::reach(window, toplevel).overlaps(area))
+            .filter_map(|(_, toplevel)| toplevel.wl_surface())
+            .collect()
+    }
+
     /// Returns where `window`, whose surfaces `toplevel` has, may draw: its
     /// frame, and its surfaces and popups wherever they lie.
-    fn reach(window: &Window, toplevel: &Toplevel) -> Area {
+    pub(crate) fn reach(window: &Window, toplevel: &Toplevel) -> Area {
         let mut drawn = toplevel.drawn_extent();
         drawn.loc += window.surface_origin();
         window.outer_area().merge(drawn)

@@ -202,12 +202,17 @@ impl Compositor {
     }
 
     /// Updates what is known of a surface after its client commits it.
+    ///
+    /// Only the outputs a window is on are drawn for what its client drew in
+    /// it; what else changed with it asks for all of them itself.
     pub(crate) fn handle_commit(&mut self, surface: &WlSurface) {
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        // Its surfaces' places are read again as the commit is followed.
+        let reached_before = self.shown_window(&root).map(|shown| shown.reach);
         if !is_sync_subsurface(surface) {
-            let mut root = surface.clone();
-            while let Some(parent) = get_parent(&root) {
-                root = parent;
-            }
             self.commit_window(&root, surface == &root);
         }
         if self.layer_maps().commit(surface) {
@@ -224,7 +229,7 @@ impl Compositor {
                 "could not configure a popup"
             );
         }
-        self.schedule_render();
+        self.schedule_window_render(&root, reached_before);
     }
 
     /// Updates layer surfaces after `surface`, one of them, is gone.

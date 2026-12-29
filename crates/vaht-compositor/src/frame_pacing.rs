@@ -99,6 +99,24 @@ impl FramePacing {
         });
     }
 
+    /// Returns the outputs whose refresh releases the surfaces in the tree of
+    /// `root`, by [`is_released_by`].
+    ///
+    /// A window may have left such an output: Smithay keeps the one that showed
+    /// a surface best until another shows it better. A client pacing its frames
+    /// draws no more unless that output refreshes.
+    pub(crate) fn outputs_releasing(root: &WlSurface) -> Vec<Output> {
+        let mut outputs = Vec::new();
+        with_surfaces_surface_tree(root, |surface, states| {
+            if let Some(output) = surface_primary_scanout_output(surface, states)
+                && !outputs.contains(&output)
+            {
+                outputs.push(output);
+            }
+        });
+        outputs
+    }
+
     /// Lifts the fifo barrier of each surface in the trees of `roots` that a
     /// refresh of `output` releases.
     ///

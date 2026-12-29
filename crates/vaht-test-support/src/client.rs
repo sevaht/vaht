@@ -99,6 +99,7 @@ use self::state::{
     ActivationEvents, ClientState, IdleEvents, KeyboardEvents, LockEvents, NoEvents, PointerEvents,
     PresentationEvents, RelativeMotionEvents, TextFieldEvents, bind,
 };
+pub use self::windows::SurfaceWithin;
 use crate::queue::dispatch_until;
 
 /// When a window asking KDE's way for a frame asks: before its role is

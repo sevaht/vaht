@@ -12,6 +12,7 @@
 
 mod bindings;
 mod blur;
+mod changed_outputs;
 mod clipboard;
 mod color;
 mod color_preference;

@@ -8,7 +8,7 @@ use std::time::Duration;
 use calloop::channel::{self, Channel, Event};
 use calloop::{EventLoop, LoopHandle};
 
-use super::{RenderEvent, RenderRequest};
+use super::{ChangedOutputs, RenderEvent, RenderRequest};
 use crate::backend::BackendError;
 use crate::event_source::EventSource;
 use crate::log_fields;
@@ -29,6 +29,8 @@ pub(crate) trait RenderWork: 'static {
 pub(crate) struct RenderThread {
     /// Where requests go.
     requests: channel::Sender<RenderRequest>,
+    /// The outputs it was told changed since it last asked for pictures.
+    changes_told: ChangedOutputs,
     /// The thread, until it is joined.
     thread: Option<JoinHandle<()>>,
     /// Told when the thread's loop has ended.
@@ -89,6 +91,7 @@ impl RenderThread {
         match ready.recv_timeout(Self::STARTUP_WAIT) {
             Ok(Ok(())) => Ok(Self {
                 requests,
+                changes_told: ChangedOutputs::default(),
                 thread: Some(thread),
                 stopped,
                 _tracked: ledger.track(ResourceKind::Thread),
@@ -207,6 +210,23 @@ impl RenderThread {
     /// Sends `request`; returns false if the thread is gone.
     pub(crate) fn send(&self, request: RenderRequest) -> bool {
         self.requests.send(request).is_ok()
+    }
+
+    /// Tells the thread what `outputs` show changed, unless it was told and
+    /// has not asked for pictures since.
+    pub(crate) fn tell_changed(&mut self, outputs: &ChangedOutputs) {
+        if self.changes_told.covers(outputs) {
+            return;
+        }
+        if self.send(RenderRequest::SceneChanged(outputs.clone())) {
+            self.changes_told.add(outputs);
+        }
+    }
+
+    /// Notes that the thread asked for pictures: what changes from now on may
+    /// not be in them, so it is told again.
+    pub(crate) fn pictures_wanted(&mut self) {
+        self.changes_told = ChangedOutputs::default();
     }
 }
 

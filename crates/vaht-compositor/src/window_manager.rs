@@ -403,6 +403,9 @@ impl WindowManager {
     ///
     /// It gives the window its first place once it has a size: by `config`'s
     /// rules and placement settings, with the pointer at `pointer`.
+    ///
+    /// Every output is drawn again if anything but what the client drew may
+    /// show differently.
     pub(crate) fn commit(
         &mut self,
         id: WindowId,
@@ -410,11 +413,13 @@ impl WindowManager {
         config: &Config,
         pointer: Point<i32, Logical>,
     ) {
-        let Some(window) = self.window_mut(id) else {
+        let Some(window) = self.windows.get_mut(id) else {
             return;
         };
         let was_framed = window.has_frame();
-        window.commit(committed);
+        // A window not placed yet is placed now, or is told its room below.
+        let is_changed = window.commit(committed) || !window.is_placed();
+        self.is_redraw_needed |= is_changed;
         let current = self.workspaces.current();
         if let Some(window) = self.windows.get_mut(id)
             && !window.is_placed()
@@ -423,7 +428,7 @@ impl WindowManager {
             let areas = self.outputs.on(window.styled_workspace(current));
             window.fit_within(areas.at(pointer).usable);
         }
-        let Some(window) = self.window_mut(id) else {
+        let Some(window) = self.windows.get_mut(id) else {
             return;
         };
         if window.is_ready_for_placement() {
@@ -432,6 +437,7 @@ impl WindowManager {
             // Its client now draws its own frame, or no longer does (the
             // decoration mode it acknowledged changed): what it covers is
             // worked out again.
+            self.is_redraw_needed = true;
             self.refit_window(id);
         }
     }

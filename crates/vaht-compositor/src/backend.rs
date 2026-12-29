@@ -413,6 +413,17 @@ impl Backend {
         }
     }
 
+    /// Asks for a frame of each of `outputs` to be drawn soon.
+    ///
+    /// Nested, every output is in the one window, which is drawn whole.
+    pub(crate) fn schedule_render_on(&mut self, outputs: &[Output]) {
+        match self {
+            Self::Winit(backend) => backend.schedule_render(),
+            Self::Headless(backend) => backend.schedule_render_on(outputs),
+            Self::Drm(backend) => backend.schedule_render_on(outputs),
+        }
+    }
+
     /// Frees textures cached for client buffers that no longer exist.
     pub(crate) fn release_unused_textures(&mut self) {
         match self {

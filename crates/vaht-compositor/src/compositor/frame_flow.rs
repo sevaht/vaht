@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use smithay::backend::renderer::sync::SyncPoint;
 use smithay::desktop::utils::{OutputPresentationFeedback, send_frames_surface_tree};
 use smithay::output::Output;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 
 use super::Compositor;
 use crate::backend::{Backend, FrameReport, Readiness, RenderError, RenderPass};
@@ -22,6 +23,7 @@ use crate::rate_limit::RateLimit;
 use crate::render::{RenderEvent, RenderTicket};
 use crate::render_failures::FailureResponse;
 use crate::scene::{Drawn, Scene};
+use crate::window_manager::Area;
 use crate::xwayland::XwaylandServer;
 use crate::{event_source, log_fields};
 
@@ -30,6 +32,15 @@ thread_local! {
     /// counting those left out.
     static SLOW_FRAMES: Cell<RateLimit> =
         const { Cell::new(RateLimit::new(Duration::from_secs(1))) };
+}
+
+/// Where a window shows.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ShownWindow {
+    /// What its content covers.
+    content: Area,
+    /// Where it may draw: its frame, surfaces and popups.
+    pub(super) reach: Area,
 }
 
 impl Compositor {
@@ -80,6 +91,51 @@ impl Compositor {
     pub(crate) fn schedule_render(&mut self) {
         self.scene_changes = self.scene_changes.wrapping_add(1);
         self.backend.schedule_render();
+    }
+
+    /// Asks for a frame to be drawn soon of the outputs that show the window
+    /// whose root surface is `root`, as its client drew in it.
+    ///
+    /// `reached_before` is where it drew until then. All outputs are drawn if
+    /// it shows on none.
+    pub(super) fn schedule_window_render(
+        &mut self,
+        root: &WlSurface,
+        reached_before: Option<Area>,
+    ) {
+        let Some(shown) = self.shown_window(root) else {
+            self.schedule_render();
+            return;
+        };
+        let reached = [Some(shown.reach), reached_before];
+        let pacing = self.outputs.pacing(shown.content);
+        let releasing = FramePacing::outputs_releasing(root);
+        let outputs: Vec<Output> = self
+            .outputs
+            .iter()
+            .filter(|&output| {
+                let area = Outputs::geometry(output);
+                output == pacing
+                    || releasing.contains(output)
+                    || reached.iter().flatten().any(|reach| reach.overlaps(area))
+            })
+            .cloned()
+            .collect();
+        self.scene_changes = self.scene_changes.wrapping_add(1);
+        self.backend.schedule_render_on(&outputs);
+    }
+
+    /// Returns where the window whose root surface is `root` shows, if it does.
+    pub(super) fn shown_window(&self, root: &WlSurface) -> Option<ShownWindow> {
+        let id = self.toplevels.window_of(root)?;
+        let window = self
+            .window_manager
+            .shown_top_down()
+            .find(|window| window.id() == id)?;
+        Some(ShownWindow {
+            content: window.content_area(),
+            reach: Scene::reach(window, self.toplevels.get(id)?),
+        })
     }
 
     /// Asks for a frame to be drawn soon with nothing changed: a screen
@@ -223,7 +279,10 @@ impl Compositor {
         // Windows opened, changed or closed are told of as they show.
         let facts = self.window_facts();
         self.toplevel_management.follow(facts, &self.display_handle);
-        tracing::trace!("frame drawn");
+        tracing::trace!(
+            outputs = ?pass.drawn.iter().map(Output::name).collect::<Vec<_>>(),
+            "frame drawn"
+        );
         let total = started.elapsed();
         if total >= event_source::hold::LIMIT
             && let Some(skipped) = RateLimit::note_in(&SLOW_FRAMES, Instant::now())
@@ -434,10 +493,7 @@ impl Compositor {
         for (window, toplevel) in scene.windows() {
             let area = window.content_area();
             toplevel.enter_outputs(&self.outputs, area, window.surface_origin());
-            let shown_on = self
-                .outputs
-                .most_overlapping(area)
-                .unwrap_or_else(|| self.outputs.primary());
+            let shown_on = self.outputs.pacing(area);
             toplevel.tell_output_scale(shown_on);
             if drawn.contains(shown_on) {
                 tracing::trace!(window = ?window.id(), "frame callbacks sent");
@@ -458,10 +514,7 @@ impl Compositor {
             let Some(surface) = window.wl_surface() else {
                 continue;
             };
-            let shown_on = self
-                .outputs
-                .most_overlapping(window.last_configure())
-                .unwrap_or_else(|| self.outputs.primary());
+            let shown_on = self.outputs.pacing(window.last_configure());
             if drawn.contains(shown_on) {
                 send_frames_surface_tree(&surface, shown_on, time, Some(Duration::ZERO), |_, _| {
                     Some(shown_on.clone())

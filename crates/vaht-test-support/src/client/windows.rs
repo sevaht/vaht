@@ -3,6 +3,8 @@
 use smithay_client_toolkit::globals::ProvidesBoundGlobal;
 use smithay_client_toolkit::reexports::client::Proxy as _;
 use smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction;
+use smithay_client_toolkit::reexports::client::protocol::wl_subcompositor::WlSubcompositor;
+use smithay_client_toolkit::reexports::client::protocol::wl_subsurface::WlSubsurface;
 use smithay_client_toolkit::reexports::client::protocol::wl_surface;
 use smithay_client_toolkit::reexports::protocols::{
     wp::color_management::v1::client::wp_color_manager_v1,
@@ -13,7 +15,7 @@ use smithay_client_toolkit::shell::xdg::popup::Popup;
 use smithay_client_toolkit::shell::xdg::window::{DecorationMode, WindowDecorations};
 use smithay_client_toolkit::shell::xdg::{XdgPositioner, XdgSurface as _};
 
-use super::state::{HandMadeRole, NoEvents};
+use super::state::{HandMadeRole, NoEvents, bind};
 use super::{
     BUTTON_LEFT, BUTTON_RIGHT, KdeAsking, KdeExchange, Opening, POPUP_SIZE, TestClient,
     TheToplevel, Told, WINDOW_COLOR, WINDOW_SIZE, state,
@@ -21,6 +23,15 @@ use super::{
 
 /// The version of `wl_surface` from which it hears the scale to draw at.
 const PREFERRED_BUFFER_SCALE_SINCE: u32 = wl_surface::EVT_PREFERRED_BUFFER_SCALE_SINCE;
+
+/// A surface within a window ([`TestClient::open_surface_within`]).
+#[derive(Debug)]
+pub struct SurfaceWithin {
+    /// The surface.
+    surface: wl_surface::WlSurface,
+    /// What makes it part of the window.
+    _role: WlSubsurface,
+}
 
 impl TestClient {
     /// Opens `count` windows and waits until each has been shown once.
@@ -82,6 +93,65 @@ impl TestClient {
         self.state.popups.push(popup);
         self.roundtrip();
         // The configure answered, the popup is drawn.
+        self.roundtrip();
+    }
+
+    /// Gives window `index` the title `title`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn retitle_window(&mut self, index: usize, title: &str) {
+        let window = &self.state.windows[index];
+        window.set_title(title);
+        window.commit();
+        self.roundtrip();
+    }
+
+    /// Opens a surface within window `index`, `place` from its corner, as large
+    /// as a window and all `color`.
+    ///
+    /// It shows what it draws at once, not with the window (desync), as a
+    /// video in a page does. Returns it, to draw it again with
+    /// [`Self::redraw_surface_within`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such window, or the connection to vaht fails.
+    pub fn open_surface_within(
+        &mut self,
+        index: usize,
+        place: (i32, i32),
+        color: [u8; 3],
+    ) -> SurfaceWithin {
+        let handle = self.queue.handle();
+        let subcompositor: WlSubcompositor = bind(&self.globals, &handle, "wl_subcompositor");
+        let parent = self.state.windows[index].wl_surface().clone();
+        let surface = self.state.compositor.create_surface(&handle);
+        let role = subcompositor.get_subsurface(&surface, &parent, &handle, NoEvents);
+        role.set_position(place.0, place.1);
+        role.set_desync();
+        subcompositor.destroy();
+        let within = SurfaceWithin {
+            surface,
+            _role: role,
+        };
+        self.redraw_surface_within(&within, color);
+        // It is placed as its parent commits.
+        parent.commit();
+        self.roundtrip();
+        within
+    }
+
+    /// Draws `within` again, all `color`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn redraw_surface_within(&mut self, within: &SurfaceWithin, color: [u8; 3]) {
+        let handle = self.queue.handle();
+        self.state
+            .fill(&within.surface, &handle, WINDOW_SIZE, color);
         self.roundtrip();
     }
 
@@ -170,6 +240,20 @@ impl TestClient {
     /// Panics if the connection to vaht fails.
     pub fn close_menu_popups(&mut self) {
         self.state.popups.clear();
+        self.roundtrip();
+    }
+
+    /// Takes the client's popups down, keeping their surfaces.
+    ///
+    /// Nothing is committed, which would tell vaht by itself.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the connection to vaht fails.
+    pub fn take_popups_down(&mut self) {
+        for popup in &self.state.popups {
+            popup.xdg_popup().destroy();
+        }
         self.roundtrip();
     }
 

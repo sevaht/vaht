@@ -49,8 +49,8 @@ use crate::presentation::PresentationTickets;
 use crate::render::RenderTicket;
 use crate::render::thread::RenderWork;
 use crate::render::{
-    CaptureRequest, DrawnOutput, FlowAction, FrameDone, FrameFlow, FrameId, FrameInput, OutputKey,
-    Probed, RenderEvent, RenderRequest, Settled,
+    CaptureRequest, ChangedOutputs, DrawnOutput, FlowAction, FrameDone, FrameFlow, FrameId,
+    FrameInput, OutputKey, Probed, RenderEvent, RenderRequest, Settled,
 };
 use crate::resources::ResourceLedger;
 use crate::scene::{Picture, RenderCaches};
@@ -622,8 +622,15 @@ impl DrmGpu {
         }
     }
 
-    /// Asks for a frame to be drawn, unless one is on its way.
+    /// Asks for a frame of every output to be drawn, unless one is on its way.
     fn want_frame(&mut self) {
+        self.want_frame_on(&ChangedOutputs::All);
+    }
+
+    /// Asks for a frame of `outputs` to be drawn, unless one is on its way.
+    ///
+    /// Another then follows it for them.
+    fn want_frame_on(&mut self, outputs: &ChangedOutputs) {
         let now = Instant::now();
         for device in self.devices.values_mut() {
             for connected_output in device.connected.values_mut() {
@@ -633,7 +640,7 @@ impl DrmGpu {
         if !self.is_active {
             return;
         }
-        let action = self.flow.scene_changed();
+        let action = self.flow.scene_changed(outputs);
         self.act(action);
     }
 
@@ -694,18 +701,20 @@ impl DrmGpu {
         .ok();
     }
 
-    /// Asks for a frame on every output; those not waiting for one are
+    /// Asks for a frame on each of `outputs`; those not waiting for one are
     /// drawn soon.
-    fn scene_changed(&mut self) {
+    fn scene_changed(&mut self, outputs: &ChangedOutputs) {
         let mut is_any_due = false;
         for device in self.devices.values_mut() {
             for connected_output in device.connected.values_mut() {
-                is_any_due |= connected_output.frames.request();
+                if outputs.contains(connected_output.key) {
+                    connected_output.frames.request();
+                }
                 is_any_due |= connected_output.frames.is_due();
             }
         }
         if is_any_due {
-            self.want_frame();
+            self.want_frame_on(outputs);
         }
     }
 
@@ -772,14 +781,14 @@ impl DrmGpu {
             }
         }
         let made_progress = !drawn.is_empty();
-        if self.flow.has_change_since() {
-            // The pictures drawn were asked for before the scene last
-            // changed. Drawing them settled each output as having none
-            // due, so the change is asked for again on every one: else the
-            // control thread, which has told us of it, would not say so
-            // again and the picture would stop for good.
-            for device in self.devices.values_mut() {
-                for connected_output in device.connected.values_mut() {
+        // The pictures drawn were asked for before these outputs last changed.
+        // Drawing them settled each output as having none due, so the change
+        // is asked for again: else the control thread, which has told us of
+        // it, would not say so again and the picture would stop for good.
+        let changed_since = self.flow.changed_since();
+        for device in self.devices.values_mut() {
+            for connected_output in device.connected.values_mut() {
+                if changed_since.contains(connected_output.key) {
                     connected_output.frames.request();
                 }
             }
@@ -865,7 +874,7 @@ impl DrmGpu {
         self.tell(RenderEvent::FrameShown { key, shown });
         self.answer_once_landed();
         if is_due {
-            self.want_frame();
+            self.want_frame_on(&key.into());
         }
     }
 
@@ -907,7 +916,7 @@ impl DrmGpu {
         let is_due = device.wait_over(crtc);
         self.tell(RenderEvent::WaitOver(key));
         if is_due {
-            self.want_frame();
+            self.want_frame_on(&key.into());
         }
     }
 
@@ -1049,7 +1058,7 @@ struct DrawnNode(DrmNode);
 impl RenderWork for DrmGpu {
     fn handle(&mut self, request: RenderRequest) -> bool {
         match request {
-            RenderRequest::SceneChanged => self.scene_changed(),
+            RenderRequest::SceneChanged(outputs) => self.scene_changed(&outputs),
             RenderRequest::Frame { frame, outputs } => self.draw_frame(frame, outputs),
             RenderRequest::AddGpu { node, fd, path } => self.add_device(node, fd, &path),
             RenderRequest::RescanGpu(node) => self.rescan_gpu(node),

@@ -68,7 +68,8 @@ use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
 use crate::render::RenderTicket;
 use crate::render::{
-    CaptureRequest, FrameDone, FrameId, OutputKey, RenderRequest, RenderThread, Settled,
+    CaptureRequest, ChangedOutputs, FrameDone, FrameId, OutputKey, RenderRequest, RenderThread,
+    Settled,
 };
 use crate::resources::ResourceLedger;
 use crate::scene::PictureSource;
@@ -112,9 +113,6 @@ pub(crate) struct DrmBackend {
     /// The frame the render thread asked pictures for, and the outputs it
     /// asked them of.
     wanted: Option<(FrameId, Vec<OutputKey>)>,
-    /// Whether the render thread was told the scene changed since it last
-    /// asked for pictures.
-    is_change_sent: bool,
     /// The number of the next capture or buffer import.
     next_ticket: RenderTicket,
     /// The captures the render thread drew, until they are taken.
@@ -192,7 +190,6 @@ impl DrmBackend {
             leds: smithay::reexports::input::Led::empty(),
             syncobj: None,
             wanted: None,
-            is_change_sent: false,
             next_ticket: RenderTicket::default(),
             captures: RemoteCaptures::default(),
             finished_into: HashMap::new(),
@@ -513,18 +510,21 @@ impl DrmBackend {
             .collect()
     }
 
-    /// Tells the render thread the scene changed, unless it was told and
-    /// has not asked for pictures since.
+    /// Tells the render thread that what any output shows may have changed.
     pub(crate) fn schedule_render(&mut self) {
-        if !self.is_change_sent {
-            self.is_change_sent = self.thread.send(RenderRequest::SceneChanged);
-        }
+        self.thread.tell_changed(&ChangedOutputs::All);
+    }
+
+    /// Tells the render thread that what `outputs` show changed.
+    pub(crate) fn schedule_render_on(&mut self, outputs: &[Output]) {
+        let changed = ChangedOutputs::known_as(outputs.iter().map(Self::key_of));
+        self.thread.tell_changed(&changed);
     }
 
     /// Notes that the render thread wants the pictures of `frame`, for the
     /// outputs `outputs`.
     pub(crate) fn pictures_wanted(&mut self, frame: FrameId, outputs: Vec<OutputKey>) {
-        self.is_change_sent = false;
+        self.thread.pictures_wanted();
         self.wanted = Some((frame, outputs));
     }
 

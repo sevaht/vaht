@@ -45,8 +45,10 @@ images (`backend/winit.rs`).
 
 ## 3. How a frame crosses
 
-1. The control thread marks the scene dirty and sends `SceneChanged` once.
-2. When an output is due, the render thread asks for a snapshot
+1. The control thread sends `SceneChanged` with the outputs that changed, once
+   for each until it is asked for pictures. A client drawing in its window
+   changes the outputs the window reaches; everything else changes them all.
+2. When an output that changed is due, the render thread asks for a snapshot
    (`SnapshotWanted`): a *pull*, so at most one snapshot is in flight and
    nothing queues during a stall.
 3. The control thread paints panels, takes each surface's render state (its

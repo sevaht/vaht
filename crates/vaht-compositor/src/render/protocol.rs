@@ -18,6 +18,7 @@ use smithay_drm_extras::drm_scanner::DrmScanResult;
 use smithay::backend::renderer::element::RenderElementStates;
 use smithay::utils::{Physical, Size, Transform};
 
+use super::ChangedOutputs;
 use crate::backend::OutputEvent;
 use crate::backend::drm::{DisplayWants, Headset, RenderCapabilities};
 use crate::capture::{CaptureError, CaptureShape, CapturedImage};
@@ -99,8 +100,8 @@ pub(crate) struct CaptureRequest {
 /// What the control thread asks of the render thread.
 #[derive(Debug)]
 pub(crate) enum RenderRequest {
-    /// What shows changed: a frame is wanted.
-    SceneChanged,
+    /// What shows on these outputs changed: a frame of each is wanted.
+    SceneChanged(ChangedOutputs),
     /// The pictures asked for by [`RenderEvent::SnapshotWanted`].
     Frame {
         /// The frame they are for.

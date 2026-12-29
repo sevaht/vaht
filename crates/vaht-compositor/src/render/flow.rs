@@ -4,7 +4,7 @@
 //! refresh interval later, and the next is not asked for until the one in
 //! flight has been drawn.
 
-use super::FrameId;
+use super::{ChangedOutputs, FrameId};
 
 /// What the render thread is to do next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,8 +35,8 @@ enum Stage {
 pub(crate) struct FrameFlow {
     /// Where the frame is.
     stage: Stage,
-    /// Whether the scene changed since the frame in flight was asked for.
-    is_dirty: bool,
+    /// The outputs that changed since the frame in flight was asked for.
+    changed_since: ChangedOutputs,
     /// The number of the next frame.
     next: u64,
 }
@@ -45,15 +45,15 @@ impl Default for FrameFlow {
     fn default() -> Self {
         Self {
             stage: Stage::Idle,
-            is_dirty: false,
+            changed_since: ChangedOutputs::default(),
             next: 1,
         }
     }
 }
 
 impl FrameFlow {
-    /// The scene changed.
-    pub(crate) fn scene_changed(&mut self) -> FlowAction {
+    /// What `outputs` show changed.
+    pub(crate) fn scene_changed(&mut self, outputs: &ChangedOutputs) -> FlowAction {
         match self.stage {
             Stage::Idle => {
                 self.stage = Stage::Armed;
@@ -61,7 +61,7 @@ impl FrameFlow {
             }
             Stage::Armed => FlowAction::Nothing,
             Stage::Awaiting(_) | Stage::Drawing(_) => {
-                self.is_dirty = true;
+                self.changed_since.add(outputs);
                 FlowAction::Nothing
             }
         }
@@ -92,19 +92,20 @@ impl FrameFlow {
     /// The frame in flight was drawn, or could not be.
     pub(crate) fn frame_finished(&mut self) -> FlowAction {
         self.stage = Stage::Idle;
-        if std::mem::take(&mut self.is_dirty) {
-            self.scene_changed()
-        } else {
+        let changed = std::mem::take(&mut self.changed_since);
+        if changed.is_empty() {
             FlowAction::Nothing
+        } else {
+            self.scene_changed(&changed)
         }
     }
 
-    /// Returns whether the scene changed since the pictures in flight were
+    /// Returns the outputs that changed since the pictures in flight were
     /// asked for.
     ///
-    /// They do not show it, and what they are drawn on must be drawn again.
-    pub(crate) const fn has_change_since(&self) -> bool {
-        self.is_dirty
+    /// The pictures do not show it, so those outputs must be drawn again.
+    pub(crate) const fn changed_since(&self) -> &ChangedOutputs {
+        &self.changed_since
     }
 
     /// Gives up waiting for the pictures of `frame`, which never came: the
@@ -122,26 +123,33 @@ impl FrameFlow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::OutputKey;
 
     #[test]
     fn a_change_arms_the_timer_once() {
         let mut flow = FrameFlow::default();
-        assert_eq!(flow.scene_changed(), FlowAction::ArmTimer);
-        assert_eq!(flow.scene_changed(), FlowAction::Nothing);
+        assert_eq!(
+            flow.scene_changed(&ChangedOutputs::All),
+            FlowAction::ArmTimer
+        );
+        assert_eq!(
+            flow.scene_changed(&ChangedOutputs::All),
+            FlowAction::Nothing
+        );
         assert!(flow.is_busy());
     }
 
     #[test]
     fn the_timer_asks_for_the_next_numbered_frame() {
         let mut flow = FrameFlow::default();
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         assert_eq!(
             flow.timer_fired(),
             FlowAction::AskForSnapshot(FrameId::new(1))
         );
         assert!(flow.pictures_arrived(FrameId::new(1)));
         assert_eq!(flow.frame_finished(), FlowAction::Nothing);
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         assert_eq!(
             flow.timer_fired(),
             FlowAction::AskForSnapshot(FrameId::new(2))
@@ -157,7 +165,7 @@ mod tests {
     #[test]
     fn pictures_that_were_not_asked_for_are_stale() {
         let mut flow = FrameFlow::default();
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         flow.timer_fired();
         assert!(!flow.pictures_arrived(FrameId::new(9)));
         assert!(flow.pictures_arrived(FrameId::new(1)));
@@ -167,11 +175,19 @@ mod tests {
     #[test]
     fn a_change_while_a_frame_is_in_flight_wants_another_after_it() {
         let mut flow = FrameFlow::default();
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         flow.timer_fired();
-        assert_eq!(flow.scene_changed(), FlowAction::Nothing, "asked for");
+        assert_eq!(
+            flow.scene_changed(&ChangedOutputs::All),
+            FlowAction::Nothing,
+            "asked for"
+        );
         flow.pictures_arrived(FrameId::new(1));
-        assert_eq!(flow.scene_changed(), FlowAction::Nothing, "drawing");
+        assert_eq!(
+            flow.scene_changed(&ChangedOutputs::All),
+            FlowAction::Nothing,
+            "drawing"
+        );
         assert_eq!(flow.frame_finished(), FlowAction::ArmTimer);
         assert!(flow.is_busy());
     }
@@ -179,21 +195,27 @@ mod tests {
     #[test]
     fn a_change_after_the_pictures_were_asked_for_is_known_until_the_frame_ends() {
         let mut flow = FrameFlow::default();
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         flow.timer_fired();
-        assert!(!flow.has_change_since());
-        flow.scene_changed();
-        assert!(flow.has_change_since());
+        assert!(flow.changed_since().is_empty());
+        let (first, second) = (OutputKey::new(1), OutputKey::new(2));
+        flow.scene_changed(&first.into());
+        assert_eq!(*flow.changed_since(), first.into(), "and no other output");
         flow.pictures_arrived(FrameId::new(1));
-        assert!(flow.has_change_since(), "still not in the pictures");
+        flow.scene_changed(&second.into());
+        assert_eq!(
+            *flow.changed_since(),
+            ChangedOutputs::known_as([Some(first), Some(second)]),
+            "neither is in the pictures"
+        );
         flow.frame_finished();
-        assert!(!flow.has_change_since());
+        assert!(flow.changed_since().is_empty());
     }
 
     #[test]
     fn a_finished_frame_with_no_change_leaves_nothing_wanted() {
         let mut flow = FrameFlow::default();
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         flow.timer_fired();
         flow.pictures_arrived(FrameId::new(1));
         assert_eq!(flow.frame_finished(), FlowAction::Nothing);
@@ -203,17 +225,20 @@ mod tests {
     #[test]
     fn abandoning_the_frame_awaited_lets_the_next_change_ask_again() {
         let mut flow = FrameFlow::default();
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         flow.timer_fired();
         assert_eq!(flow.abandon(FrameId::new(1)), Some(FlowAction::Nothing));
         assert!(!flow.is_busy());
-        assert_eq!(flow.scene_changed(), FlowAction::ArmTimer);
+        assert_eq!(
+            flow.scene_changed(&ChangedOutputs::All),
+            FlowAction::ArmTimer
+        );
     }
 
     #[test]
     fn abandoning_a_frame_already_drawn_changes_nothing() {
         let mut flow = FrameFlow::default();
-        flow.scene_changed();
+        flow.scene_changed(&ChangedOutputs::All);
         flow.timer_fired();
         assert!(flow.pictures_arrived(FrameId::new(1)));
         assert_eq!(flow.abandon(FrameId::new(1)), None);

@@ -638,7 +638,10 @@ impl Window {
     ///
     /// That is its title, its size, and its position while a resize keeps
     /// edges still.
-    pub(crate) fn commit(&mut self, committed: CommittedState) {
+    ///
+    /// Returns whether anything but what its client drew may show differently.
+    pub(crate) fn commit(&mut self, committed: CommittedState) -> bool {
+        let is_changed = self.drag.is_some() || self.committed != committed;
         self.committed = committed;
         self.take_clients_size();
         self.retitle_frame();
@@ -653,6 +656,7 @@ impl Window {
                 self.drag = None;
             }
         }
+        is_changed
     }
 
     /// Returns whether the last commit answers all that has been asked of the client.

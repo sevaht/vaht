@@ -13,8 +13,8 @@ use smithay::utils::{Physical, Size};
 
 use super::thread::RenderWork;
 use super::{
-    CaptureRequest, DrawnOutput, FlowAction, FrameDone, FrameFlow, FrameId, FrameInput, OutputKey,
-    OutputView, RenderEvent, RenderRequest,
+    CaptureRequest, ChangedOutputs, DrawnOutput, FlowAction, FrameDone, FrameFlow, FrameId,
+    FrameInput, OutputKey, OutputView, RenderEvent, RenderRequest,
 };
 use crate::backend::{BackendError, RenderError};
 use crate::capture::{self, CaptureError};
@@ -39,6 +39,8 @@ pub(crate) struct HeadlessRenderer {
     tickets: PresentationTickets,
     /// When a frame is asked for.
     flow: FrameFlow,
+    /// The outputs to draw in the next frame asked for.
+    changed: ChangedOutputs,
     /// The wait before a frame is asked for.
     timer: Option<Timer<Self>>,
     /// Where timers are registered.
@@ -91,6 +93,7 @@ impl HeadlessRenderer {
             order: Vec::new(),
             tickets: PresentationTickets::default(),
             flow: FrameFlow::default(),
+            changed: ChangedOutputs::default(),
             timer: None,
             handle: handle.clone(),
             ledger: ledger.clone(),
@@ -125,10 +128,12 @@ impl HeadlessRenderer {
                 }
             }
             FlowAction::AskForSnapshot(frame) => {
+                let changed = std::mem::take(&mut self.changed);
                 let outputs = self
                     .order
                     .iter()
                     .copied()
+                    .filter(|key| changed.contains(*key))
                     .filter(|key| {
                         self.outputs
                             .get(key)
@@ -294,8 +299,9 @@ impl HeadlessRenderer {
 impl RenderWork for HeadlessRenderer {
     fn handle(&mut self, request: RenderRequest) -> bool {
         match request {
-            RenderRequest::SceneChanged => {
-                let action = self.flow.scene_changed();
+            RenderRequest::SceneChanged(outputs) => {
+                self.changed.add(&outputs);
+                let action = self.flow.scene_changed(&outputs);
                 self.act(action);
             }
             RenderRequest::Frame { frame, outputs } => self.draw_frame(frame, outputs),

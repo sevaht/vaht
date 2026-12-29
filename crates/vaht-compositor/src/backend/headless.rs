@@ -28,7 +28,9 @@ use crate::event_loop_handles::EventLoopHandles;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::render::RenderTicket;
-use crate::render::{FrameDone, FrameId, HeadlessRenderer, OutputKey, RenderRequest, RenderThread};
+use crate::render::{
+    ChangedOutputs, FrameDone, FrameId, HeadlessRenderer, OutputKey, RenderRequest, RenderThread,
+};
 use crate::scene::PictureSource;
 
 /// Outputs that exist only in memory.
@@ -46,9 +48,6 @@ pub(crate) struct HeadlessBackend {
     /// The frame the render thread asked pictures for, and the outputs it
     /// asked them of.
     wanted: Option<(FrameId, Vec<OutputKey>)>,
-    /// Whether the render thread was told the scene changed since it last
-    /// asked for pictures.
-    is_change_sent: bool,
     /// The number of the next capture.
     next_capture: RenderTicket,
     /// The captures the render thread drew, until they are taken.
@@ -127,7 +126,6 @@ impl HeadlessBackend {
             _output_file_watch: output_file,
             display: display.clone(),
             wanted: None,
-            is_change_sent: false,
             next_capture: RenderTicket::default(),
             captures: RemoteCaptures::default(),
         };
@@ -240,12 +238,19 @@ impl HeadlessBackend {
         events
     }
 
-    /// Tells the render thread the scene changed, unless it was told and
-    /// has not asked for pictures since.
+    /// Tells the render thread that what any output shows may have changed.
     pub(crate) fn schedule_render(&mut self) {
-        if !self.is_change_sent {
-            self.is_change_sent = self.thread.send(RenderRequest::SceneChanged);
-        }
+        self.thread.tell_changed(&ChangedOutputs::All);
+    }
+
+    /// Tells the render thread that what `outputs` show changed.
+    pub(crate) fn schedule_render_on(&mut self, outputs: &[Output]) {
+        let changed = ChangedOutputs::known_as(
+            outputs
+                .iter()
+                .map(|output| self.held_output(output).map(|held_output| held_output.key)),
+        );
+        self.thread.tell_changed(&changed);
     }
 
     /// Frees textures cached for client buffers that no longer exist.
@@ -261,7 +266,7 @@ impl HeadlessBackend {
     /// Notes that the render thread wants the pictures of `frame`, for the
     /// outputs `outputs`.
     pub(crate) fn pictures_wanted(&mut self, frame: FrameId, outputs: Vec<OutputKey>) {
-        self.is_change_sent = false;
+        self.thread.pictures_wanted();
         self.wanted = Some((frame, outputs));
     }
 
@@ -315,6 +320,13 @@ impl HeadlessBackend {
     }
 
     /// Returns the headless output state of `output`.
+    fn held_output(&self, output: &Output) -> Option<&HeadlessOutput> {
+        self.held_outputs
+            .iter()
+            .find(|held_output| held_output.output == *output)
+    }
+
+    /// Returns the headless output state of `output`, to change.
     fn held_output_mut(&mut self, output: &Output) -> Option<&mut HeadlessOutput> {
         self.held_outputs
             .iter_mut()

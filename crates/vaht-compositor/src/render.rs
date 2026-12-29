@@ -9,17 +9,19 @@
 //! `docs/design/05-render-thread.md`.
 //!
 //! A frame is *pulled* by the render thread: it asks for a snapshot of the
-//! scene when an output is due ([`RenderEvent::SnapshotWanted`]), the
-//! control thread answers with the pictures of those outputs
-//! ([`RenderRequest::Frame`]), and the render thread draws them and reports
-//! ([`RenderEvent::FrameDrawn`]). At most one snapshot is in flight, so
+//! scene when an output that changed is due
+//! ([`RenderEvent::SnapshotWanted`]), the control thread answers with the
+//! pictures of those outputs ([`RenderRequest::Frame`]), and the render thread
+//! draws them and reports ([`RenderEvent::FrameDrawn`]). At most one snapshot is in flight, so
 //! nothing piles up while the driver stalls.
 
+mod changed_outputs;
 mod flow;
 mod headless;
 mod protocol;
 pub(crate) mod thread;
 
+pub(crate) use self::changed_outputs::ChangedOutputs;
 pub(crate) use self::flow::{FlowAction, FrameFlow};
 pub(crate) use self::headless::HeadlessRenderer;
 pub(crate) use self::protocol::{

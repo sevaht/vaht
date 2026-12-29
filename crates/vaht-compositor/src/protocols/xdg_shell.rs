@@ -46,6 +46,11 @@ impl XdgShellHandler for Compositor {
         }
     }
 
+    fn popup_destroyed(&mut self, _surface: PopupSurface) {
+        // Its client need not commit anything after it, which would ask.
+        self.schedule_render();
+    }
+
     fn reposition_request(
         &mut self,
         surface: PopupSurface,

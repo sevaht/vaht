@@ -1009,6 +1009,13 @@ impl Outputs {
             .map(|(output, _)| output)
     }
 
+    /// Returns the output that tells what covers `area` when to draw.
+    ///
+    /// It is the one showing the most of it; the primary one if none does.
+    pub(crate) fn pacing(&self, area: Rectangle<i32, Logical>) -> &Output {
+        self.most_overlapping(area).unwrap_or(&self.primary)
+    }
+
     /// Returns the output `point` is on, if it is on one.
     pub(crate) fn at(&self, point: Point<f64, Logical>) -> Option<&Output> {
         self.iter()
