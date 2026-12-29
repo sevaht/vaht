@@ -6,7 +6,7 @@ use std::path::Path;
 
 use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Presentation, TestClient, WINDOW_SIZE};
 
-use crate::common::{EXECUTABLE, run};
+use crate::common::{EXECUTABLE, catch_up_log, run};
 
 /// Two outputs, side by side.
 const OUTPUTS: &str = "800x600,800x600";
@@ -38,9 +38,10 @@ fn window_at(x: u32) -> (HeadlessVaht, TestClient) {
 /// Returns how many frames were drawn so far.
 ///
 /// vaht tells a client of a frame before it logs it: once it answers the
-/// client again, it has.
+/// client again, it has, and [`catch_up_log`] waits for the line.
 fn frames_drawn(vaht: &HeadlessVaht, client: &mut TestClient) -> usize {
     client.catch_up();
+    catch_up_log(vaht);
     vaht.logged_count("frame drawn")
 }
 
@@ -51,6 +52,7 @@ fn drawn_since(
     before: usize,
 ) -> Vec<Vec<&'static str>> {
     client.catch_up();
+    catch_up_log(vaht);
     vaht.logged_lines("frame drawn")
         .iter()
         .skip(before)

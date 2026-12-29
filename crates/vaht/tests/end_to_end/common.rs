@@ -2,6 +2,8 @@
 
 use std::process::Output;
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use vaht_ipc::{Client, Reply, Request};
 use vaht_test_support::HeadlessVaht;
 
@@ -39,6 +41,27 @@ pub(crate) fn config(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
 pub(crate) fn run(vaht: &HeadlessVaht, command: &[&str]) {
     let output = message(vaht, &[&["run"], command].concat());
     assert!(output.status.success(), "{command:?}: {output:?}");
+}
+
+/// Waits until all that `vaht` has logged so far is in its log.
+///
+/// A thread of its own writes the log, so a line can be missing just after
+/// what it tells of. This has vaht log a line no other is like, and waits for
+/// that: the lines are written in turn.
+pub(crate) fn catch_up_log(vaht: &HeadlessVaht) {
+    static MARKS: AtomicU32 = AtomicU32::new(0);
+    let change_filter = |directives, reset| {
+        let reply = request(vaht, &Request::LogFilter { directives, reset });
+        let Reply::LogFilter { directives } = reply else {
+            panic!("vaht changes its log filter: {reply:?}");
+        };
+        directives
+    };
+    // A filter for a module there is none of changes nothing else.
+    let mark = format!("log_mark_{}", MARKS.fetch_add(1, Ordering::Relaxed));
+    let at_start = change_filter(None, true);
+    change_filter(Some(format!("{at_start},{mark}=error")), false);
+    vaht.wait_for_logged(&mark, 1);
 }
 
 /// Fake `dbus-update-activation-environment` and `systemctl` programs that
