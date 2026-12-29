@@ -472,6 +472,17 @@ impl HeadlessVaht {
         self.process.id()
     }
 
+    /// Returns what `/proc` says of vaht itself: its `status` file.
+    ///
+    /// # Panics
+    ///
+    /// Panics if vaht has ended.
+    #[must_use]
+    pub fn status(&self) -> ProcessStatus {
+        let path = format!("/proc/{}/status", self.process.id());
+        ProcessStatus(std::fs::read_to_string(path).expect("vaht is running"))
+    }
+
     /// Returns what `/proc` says of the program vaht started that is named
     /// `name` (as `ps` names it): its `status` file, if one runs.
     ///

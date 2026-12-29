@@ -27,6 +27,19 @@ fn windows_are_shown_and_leave_nothing_behind_when_closed() {
     vaht.stop().assert_nothing_left_behind();
 }
 
+/// Room made later, once threads run, holds up whatever opened a file.
+#[test]
+fn there_is_room_for_descriptors_from_the_start() {
+    let vaht = start_vaht();
+    let room: u32 = vaht
+        .status()
+        .field("FDSize:")
+        .and_then(|room| room.parse().ok())
+        .expect("the kernel says how much room there is");
+    assert!(room >= 1024, "room for {room}");
+    vaht.stop().assert_nothing_left_behind();
+}
+
 #[test]
 fn many_clients_coming_and_going_leave_nothing_behind() {
     const ROUNDS: usize = 20;

@@ -9,6 +9,7 @@
 pub mod arguments;
 pub mod config;
 pub mod definition;
+pub mod descriptors;
 pub mod doctor;
 pub mod generate;
 pub mod home;
