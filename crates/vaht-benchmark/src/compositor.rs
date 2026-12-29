@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use vaht_compositor::NESTED_SWAP_VARIABLES;
 
 use crate::placement::WindowPlace;
 use crate::size::Size;
@@ -64,6 +65,8 @@ pub(crate) struct Invocation {
     pub(crate) program: PathBuf,
     /// Its arguments.
     pub(crate) arguments: Vec<OsString>,
+    /// What its environment has for it alone.
+    pub(crate) variables: &'static [(&'static str, &'static str)],
 }
 
 impl Compositor {
@@ -195,7 +198,20 @@ impl Compositor {
                 arguments
             }
         };
-        Invocation { program, arguments }
+        let variables: &[_] = match (self, stage) {
+            // As `vaht nested` starts it. niri shows as many frames as it can
+            // with these.
+            (Self::Vaht, Stage::Desktop { .. }) => &NESTED_SWAP_VARIABLES,
+            (
+                Self::Vaht | Self::Labwc | Self::Sway | Self::Hyprland | Self::Niri | Self::KWin,
+                Stage::Desktop { .. } | Stage::Hardware(_),
+            ) => &[],
+        };
+        Invocation {
+            program,
+            arguments,
+            variables,
+        }
     }
 
     /// Returns what checks the file `configuration` without running it, for
@@ -239,6 +255,21 @@ mod tests {
                 .write_configuration(directory.path())
                 .expect("a writable directory");
             assert!(file.is_file(), "{compositor}");
+        }
+    }
+
+    #[test]
+    fn only_a_nested_vaht_is_told_not_to_wait_for_the_desktop() {
+        let stage = Stage::Desktop {
+            display: "/run/user/1000/wayland-1".into(),
+        };
+        for compositor in Compositor::VARIANTS {
+            let invocation = compositor.invocation("any".into(), &stage, Path::new("/any"));
+            assert_eq!(
+                invocation.variables.is_empty(),
+                *compositor != Compositor::Vaht,
+                "{compositor}"
+            );
         }
     }
 

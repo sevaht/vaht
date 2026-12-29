@@ -133,6 +133,23 @@ impl Client {
         Ok(())
     }
 
+    /// Waits until the only output is `wanted` large.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the outputs if that does not happen in time.
+    pub(crate) fn wait_for_size(&mut self, wanted: Size) -> anyhow::Result<()> {
+        let is_shown = self.dispatch_until(Self::PATIENCE, |state| {
+            matches!(state.shown_outputs().as_slice(), [only] if only.mode.size() == wanted)
+        })?;
+        anyhow::ensure!(
+            is_shown,
+            "its window did not change to {wanted:?}, but shows {:?}",
+            self.outputs()
+        );
+        Ok(())
+    }
+
     /// Opens `count` windows, and waits until each has shown.
     ///
     /// # Errors

@@ -18,6 +18,8 @@ pub(crate) struct Results {
     pub(crate) began: String,
     /// Where the compositors ran.
     pub(crate) stage: String,
+    /// What of the numbers cannot be compared, taken there.
+    pub(crate) caveat: Option<String>,
     /// The kernel's version.
     pub(crate) kernel: String,
     /// How the processors' speed is chosen, if the system says.

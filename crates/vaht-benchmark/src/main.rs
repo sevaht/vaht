@@ -246,6 +246,7 @@ fn measure(arguments: RunArguments) -> anyhow::Result<()> {
             .strftime("%Y-%m-%d %H:%M")
             .to_string(),
         stage: method.stage.describe(),
+        caveat: method.stage.caveat().map(str::to_owned),
         kernel: read_line("/proc/sys/kernel/osrelease").unwrap_or_default(),
         processor_governor: read_line("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"),
         seconds: arguments.seconds,

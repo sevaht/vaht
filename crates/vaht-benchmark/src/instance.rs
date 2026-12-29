@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use anyhow::Context as _;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
-use vaht_compositor::NESTED_SWAP_VARIABLES;
 use vaht_leftovers::{PrivatePlace, RunningProgram};
 
 use crate::compositor::{Compositor, Invocation};
@@ -140,13 +139,12 @@ impl Instance {
         Self::set_environment(&mut command, place);
         command
             .args(&invocation.arguments)
+            .envs(invocation.variables.iter().copied())
             .stdin(Stdio::null())
             .stdout(output.try_clone()?)
             .stderr(output);
         if let Stage::Desktop { display } = stage {
-            command
-                .env("WAYLAND_DISPLAY", display)
-                .envs(NESTED_SWAP_VARIABLES);
+            command.env("WAYLAND_DISPLAY", display);
         }
         Ok(command)
     }

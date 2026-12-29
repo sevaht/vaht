@@ -271,7 +271,7 @@ impl ClientState {
             }
             load.is_due = false;
             surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
-            if load.is_animated {
+            if load.is_animated || load.kind == WindowKind::Fullscreen {
                 surface.frame(handle, FrameCallbackData(surface.clone()));
             }
             self.presentation.feedback(
@@ -342,7 +342,11 @@ impl CompositorHandler for ClientState {
         _: u32,
     ) {
         if let Some(window) = self.window_of(surface) {
-            window.is_due = true;
+            window.is_due = window.is_animated;
+            // A nested KWin hands a fullscreen window's picture to the desktop
+            // above its own, and waits to hear that its own showed, which the
+            // desktop does not tell of what is covered.
+            window.has_shown |= window.kind == WindowKind::Fullscreen;
         }
     }
 

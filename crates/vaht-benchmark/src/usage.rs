@@ -62,6 +62,9 @@ pub(crate) struct Memory {
     pub(crate) compositor: Kibibytes,
     /// The compositor's that no other program shares.
     pub(crate) private: Kibibytes,
+    /// The part of `private` the kernel cannot drop and read again from a file,
+    /// as it can program code.
+    pub(crate) written: Kibibytes,
     /// That of the programs it started, with their share.
     pub(crate) helpers: Kibibytes,
     /// The GPU's memory in use for the compositor, if the driver says.
@@ -145,6 +148,7 @@ impl CompositorProcesses {
         Ok(Memory {
             compositor: compositor.proportional,
             private: compositor.private,
+            written: compositor.written,
             helpers,
             gpu: gpu_memory::used_by(self.compositor),
         })
@@ -172,6 +176,8 @@ struct ProcessMemory {
     proportional: Kibibytes,
     /// What it alone uses.
     private: Kibibytes,
+    /// What it alone uses and has written, in memory or swapped out.
+    written: Kibibytes,
 }
 
 impl ProcessMemory {
@@ -196,6 +202,7 @@ impl ProcessMemory {
         Some(Self {
             proportional: Kibibytes(field("Pss:")?),
             private: Kibibytes(field("Private_Clean:")? + field("Private_Dirty:")?),
+            written: Kibibytes(field("Private_Dirty:")? + field("SwapPss:")?),
         })
     }
 }
@@ -209,12 +216,13 @@ mod tests {
         let text = "00400000-7fff0000 ---p 00000000 00:00 0 [rollup]\n\
                     Rss:              522540 kB\nPss:              372040 kB\n\
                     Pss_Dirty:        316900 kB\nPrivate_Clean:     24700 kB\n\
-                    Private_Dirty:    316868 kB\n";
+                    Private_Dirty:    316868 kB\nSwapPss:              32 kB\n";
         assert_eq!(
             ProcessMemory::parse(text),
             Some(ProcessMemory {
                 proportional: Kibibytes(372_040),
-                private: Kibibytes(341_568)
+                private: Kibibytes(341_568),
+                written: Kibibytes(316_900),
             })
         );
         assert_eq!(ProcessMemory::parse(""), None);

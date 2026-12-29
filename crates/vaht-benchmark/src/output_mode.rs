@@ -9,6 +9,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use crate::compositor::Compositor;
+use crate::size::Size;
 
 /// A size and a refresh rate, such as `1920x1080@60`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -36,6 +37,14 @@ impl Mode {
     /// How far a refresh rate may be from the one asked for: outputs have
     /// 59.94 Hz where a person writes 60.
     const REFRESH_TOLERANCE_HERTZ: f64 = 0.6;
+
+    /// Returns how large it is.
+    pub(crate) const fn size(&self) -> Size {
+        Size {
+            width: self.width,
+            height: self.height,
+        }
+    }
 
     /// Returns whether `other` is this mode, give or take what a person rounds.
     pub(crate) fn is_about(&self, other: &Self) -> bool {

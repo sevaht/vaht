@@ -96,6 +96,11 @@ pub(crate) fn report(results: &Results) -> String {
         "Each cell is the middle one of the rounds, with the least and the most. Lower is better, \
          but for frames per second.\n",
     );
+    if let Some(caveat) = &results.caveat {
+        text.push('\n');
+        text.push_str(caveat);
+        text.push('\n');
+    }
     write_setup(&mut text, results);
     write_table(&mut text, results, "Memory", memory_columns());
     write_table(
@@ -138,6 +143,9 @@ fn memory_columns() -> Vec<Column> {
         Column::under(Load::NoWindows, "no windows, MiB", 1, compositor),
         Column::under(Load::NoWindows, "of it private", 1, |measured| {
             Some(measured.memory.private.in_mebibytes())
+        }),
+        Column::under(Load::NoWindows, "of it written", 1, |measured| {
+            Some(measured.memory.written.in_mebibytes())
         }),
         Column::under(Load::NoWindows, "its helpers", 1, |measured| {
             Some(measured.memory.helpers.in_mebibytes())
@@ -311,6 +319,7 @@ mod tests {
                 memory: Memory {
                     compositor: Kibibytes(mebibytes * 1024),
                     private: Kibibytes(1024),
+                    written: Kibibytes(512),
                     helpers: Kibibytes(0),
                     gpu: None,
                 },
@@ -325,6 +334,7 @@ mod tests {
         report(&Results {
             began: "2026-12-28".to_owned(),
             stage: "in a test".to_owned(),
+            caveat: None,
             kernel: "6".to_owned(),
             processor_governor: None,
             seconds: 1,

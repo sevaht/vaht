@@ -1,5 +1,7 @@
 -- Floating windows without what the other compositors do not do: animations,
 -- blur, shadows, rounded corners, Hyprland's own wallpaper and its notices.
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+
 hl.config({
     decoration = {
         rounding = 0,

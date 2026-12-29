@@ -10,6 +10,7 @@ use crate::client::{Client, WindowKind};
 use crate::compositor::Compositor;
 use crate::instance::Instance;
 use crate::results::{Measurement, Run};
+use crate::size::Size;
 use crate::stage::Stage;
 
 /// What the client's windows do while a compositor is measured.
@@ -138,8 +139,9 @@ impl Method {
         client: &mut Client,
         compositor: Compositor,
     ) -> anyhow::Result<()> {
-        let Stage::Hardware(wanted) = &self.stage else {
-            return Ok(());
+        let wanted = match &self.stage {
+            Stage::Hardware(wanted) => wanted,
+            Stage::Desktop { .. } => return Self::set_window_size(instance, client),
         };
         let others: Vec<String> = client
             .outputs()
@@ -153,6 +155,27 @@ impl Method {
             .unwrap_or(wanted.mode);
         instance.run_client(&wanted.command(compositor, &offered, &others))?;
         client.wait_for_output(&wanted.output, &wanted.mode)
+    }
+
+    /// Has the compositor's window be [`Stage::WINDOW_SIZE`], where it opened
+    /// another.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it cannot.
+    fn set_window_size(instance: &Instance, client: &mut Client) -> anyhow::Result<()> {
+        let outputs = client.outputs();
+        let [only] = outputs.as_slice() else {
+            anyhow::bail!("it has not one output, but {outputs:?}");
+        };
+        if only.mode.size() == Stage::WINDOW_SIZE {
+            return Ok(());
+        }
+        let Size { width, height } = Stage::WINDOW_SIZE;
+        let size = format!("{width}x{height}");
+        let words = ["wlr-randr", "--output", &only.name, "--custom-mode", &size];
+        instance.run_client(&words.map(str::to_owned))?;
+        client.wait_for_size(Stage::WINDOW_SIZE)
     }
 
     /// Measures `instance` with the windows of `client` as `load` says.
@@ -183,8 +206,8 @@ impl Method {
             memory: processes.memory()?,
             frames: load
                 .is_changing()
-                .then(|| client.frames(measured).context("no frame showed"))
-                .transpose()?,
+                .then(|| client.frames(measured))
+                .flatten(),
         })
     }
 }
