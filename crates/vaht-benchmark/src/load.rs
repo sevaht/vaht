@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::client::{Client, WindowKind};
 use crate::compositor::Compositor;
 use crate::instance::Instance;
+use crate::output_mode::OutputMode;
 use crate::results::{Measurement, Run};
 use crate::size::Size;
 use crate::stage::Stage;
@@ -149,10 +150,18 @@ impl Method {
             .map(|output| output.name)
             .filter(|name| *name != wanted.output)
             .collect();
-        // Not all compositors tell clients of the modes that are not shown.
-        let offered = client
-            .offered_mode(&wanted.output, &wanted.mode)
-            .unwrap_or(wanted.mode);
+        let offered = match compositor {
+            // wlr-randr does not know it, and its own tool takes rounded rates.
+            Compositor::KWin => wanted.mode,
+            Compositor::Vaht
+            | Compositor::Labwc
+            | Compositor::Sway
+            | Compositor::Hyprland
+            | Compositor::Niri => {
+                let list = OutputMode::LIST_COMMAND.map(str::to_owned);
+                wanted.exact_mode(&instance.run_client(&list)?)?
+            }
+        };
         instance.run_client(&wanted.command(compositor, &offered, &others))?;
         client.wait_for_output(&wanted.output, &wanted.mode)
     }

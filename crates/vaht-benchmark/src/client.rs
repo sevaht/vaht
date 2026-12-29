@@ -106,14 +106,6 @@ impl Client {
         self.state.shown_outputs()
     }
 
-    /// Returns the mode the output `name` has that is about `wanted`.
-    pub(crate) fn offered_mode(&self, name: &str, wanted: &Mode) -> Option<Mode> {
-        self.state
-            .modes_of(name)
-            .into_iter()
-            .find(|mode| wanted.is_about(mode))
-    }
-
     /// Waits until the output `name` alone is on, in a mode about `wanted`.
     ///
     /// # Errors

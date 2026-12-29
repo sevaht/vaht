@@ -6,6 +6,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
 
 use crate::compositor::Compositor;
@@ -20,6 +21,36 @@ pub(crate) struct Mode {
     pub(crate) height: u32,
     /// The refresh rate.
     pub(crate) refresh_hertz: f64,
+}
+
+/// An output as `wlr-randr --json` tells of it.
+#[derive(Debug, Deserialize)]
+struct ListedOutput {
+    /// The connector, such as `eDP-1`.
+    name: String,
+    /// The modes it can show.
+    modes: Vec<ListedMode>,
+}
+
+/// A mode as `wlr-randr --json` tells of it.
+#[derive(Debug, Deserialize)]
+struct ListedMode {
+    /// The width in pixels.
+    width: u32,
+    /// The height in pixels.
+    height: u32,
+    /// The refresh rate in hertz, exactly.
+    refresh: f64,
+}
+
+impl From<ListedMode> for Mode {
+    fn from(listed: ListedMode) -> Self {
+        Self {
+            width: listed.width,
+            height: listed.height,
+            refresh_hertz: listed.refresh,
+        }
+    }
 }
 
 /// An output, by its connector, and the mode to show on it.
@@ -89,6 +120,29 @@ impl fmt::Display for OutputMode {
 }
 
 impl OutputMode {
+    /// The command whose answer [`Self::exact_mode`] reads.
+    pub(crate) const LIST_COMMAND: [&'static str; 2] = ["wlr-randr", "--json"];
+
+    /// Returns the mode meant as the output has it, `listed` by
+    /// [`Self::LIST_COMMAND`]: `wlr-randr` takes no rounded rate.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the list cannot be read, or has no such mode.
+    pub(crate) fn exact_mode(&self, listed: &str) -> anyhow::Result<Mode> {
+        let outputs: Vec<ListedOutput> =
+            serde_json::from_str(listed).context("could not read what wlr-randr lists")?;
+        let distance = |mode: &Mode| (mode.refresh_hertz - self.mode.refresh_hertz).abs();
+        outputs
+            .into_iter()
+            .filter(|output| output.name == self.output)
+            .flat_map(|output| output.modes)
+            .map(Mode::from)
+            .filter(|mode| self.mode.is_about(mode))
+            .min_by(|one, other| distance(one).total_cmp(&distance(other)))
+            .with_context(|| format!("it offers no {self}"))
+    }
+
     /// Returns the command that has `compositor` show this alone, and turn off
     /// the `others`.
     ///
@@ -177,6 +231,31 @@ mod tests {
     #[case::nothing("0x0@60")]
     fn what_is_no_mode_is_refused(#[case] text: &str) {
         assert!(text.parse::<Mode>().is_err());
+    }
+
+    #[rstest]
+    #[case::rounded("eDP-1", "2560x1600@165", Some("2560x1600@165.018997"))]
+    #[case::the_nearest("eDP-1", "2560x1600@60", Some("2560x1600@60.008"))]
+    #[case::other_output("DP-2", "2560x1600@165", None)]
+    #[case::no_such_rate("eDP-1", "2560x1600@120", None)]
+    fn the_exact_mode_is_the_one_the_output_lists(
+        #[case] output: &str,
+        #[case] asked: &str,
+        #[case] exact: Option<&str>,
+    ) {
+        const LISTED: &str = r#"[
+            {"name": "DP-2", "modes": [{"width": 1920, "height": 1080, "refresh": 60.0}]},
+            {"name": "eDP-1", "enabled": true, "modes": [
+                {"width": 2560, "height": 1600, "refresh": 59.94, "current": false},
+                {"width": 2560, "height": 1600, "refresh": 60.008, "current": true},
+                {"width": 2560, "height": 1600, "refresh": 165.018997, "current": false}
+            ]}
+        ]"#;
+        let wanted = OutputMode {
+            output: output.to_owned(),
+            mode: mode(asked),
+        };
+        assert_eq!(wanted.exact_mode(LISTED).ok(), exact.map(mode));
     }
 
     #[test]

@@ -169,17 +169,6 @@ impl ClientState {
             .collect()
     }
 
-    /// Returns the modes the output `name` says it has.
-    pub(super) fn modes_of(&self, name: &str) -> Vec<Mode> {
-        self.outputs
-            .outputs()
-            .filter_map(|output| self.outputs.info(&output))
-            .filter(|info| info.name.as_deref() == Some(name))
-            .flat_map(|info| info.modes)
-            .filter_map(|mode| mode_of(&mode))
-            .collect()
-    }
-
     /// Opens a window, which draws once the compositor says it may.
     pub(super) fn open_window(
         &mut self,

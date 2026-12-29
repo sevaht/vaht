@@ -271,12 +271,13 @@ impl Instance {
         )
     }
 
-    /// Runs the `words` of a command as its client, and waits for that.
+    /// Runs the `words` of a command as its client, and returns what that
+    /// prints.
     ///
     /// # Errors
     ///
     /// Returns an error with what it printed if it fails.
-    pub(crate) fn run_client(&self, words: &[String]) -> anyhow::Result<()> {
+    pub(crate) fn run_client(&self, words: &[String]) -> anyhow::Result<String> {
         let (program, arguments) = words.split_first().context("there is no command")?;
         let mut command = RunningProgram::command(OsStr::new(program));
         Self::set_environment(&mut command, &self.place);
@@ -294,7 +295,7 @@ impl Instance {
             output.status,
             String::from_utf8_lossy(&output.stderr).trim()
         );
-        Ok(())
+        String::from_utf8(output.stdout).context("it printed what is not text")
     }
 }
 
