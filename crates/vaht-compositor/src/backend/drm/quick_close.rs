@@ -8,14 +8,15 @@
 //!
 //! libinput closes a device through [`QuickClose`], which has the seat let go
 //! of its end at once and leaves the final close, a duplicate of the file
-//! descriptor, to a thread: the device is released when the last copy goes.
+//! descriptor, to the [`ReleaseThread`]: the device is released when the last
+//! copy goes.
 
 use std::os::fd::OwnedFd;
 use std::path::Path;
-use std::sync::mpsc;
-use std::thread;
 
 use smithay::reexports::input::LibinputInterface;
+
+use crate::release_thread::ReleaseThread;
 
 /// A libinput interface that opens devices as `I` does, and has `I` close
 /// them.
@@ -25,31 +26,15 @@ use smithay::reexports::input::LibinputInterface;
 pub(crate) struct QuickClose<I> {
     /// Opens and closes the devices through the seat.
     inner: I,
-    /// Takes the files to close.
-    ///
-    /// It is absent if the thread could not start, when closing is on the
-    /// calling thread as before.
-    closer: Option<mpsc::Sender<OwnedFd>>,
+    /// Makes the last close of each.
+    releases: ReleaseThread,
 }
 
 impl<I> QuickClose<I> {
-    /// Opens and closes devices as `inner` does.
-    pub(crate) fn new(inner: I) -> Self {
-        let (sender, receiver) = mpsc::channel::<OwnedFd>();
-        let closer = thread::Builder::new()
-            .name("input-close".to_owned())
-            .spawn(move || {
-                // Ends when the interface, which holds the sender, goes.
-                for file in receiver {
-                    drop(file);
-                }
-            })
-            .inspect_err(|error| {
-                tracing::warn!(%error, "input devices will be closed on the main thread");
-            })
-            .ok()
-            .map(|_| sender);
-        Self { inner, closer }
+    /// Opens and closes devices as `inner` does, each closed for good by
+    /// `releases`.
+    pub(crate) const fn new(inner: I, releases: ReleaseThread) -> Self {
+        Self { inner, releases }
     }
 }
 
@@ -61,11 +46,10 @@ impl<I: LibinputInterface> LibinputInterface for QuickClose<I> {
     fn close_restricted(&mut self, fd: OwnedFd) {
         // The duplicate keeps the device open past `inner`'s close, which
         // lets the seat go of it and drops `fd`; the last copy closes it.
-        let spare = self.closer.as_ref().and_then(|_| fd.try_clone().ok());
+        let spare = fd.try_clone();
         self.inner.close_restricted(fd);
-        if let (Some(spare), Some(closer)) = (spare, &self.closer) {
-            // A closer that has gone returns the file, which drops here.
-            drop(closer.send(spare));
+        if let Ok(spare) = spare {
+            self.releases.release(spare);
         }
     }
 }
@@ -96,7 +80,7 @@ mod tests {
         let (device, mut peer) = UnixStream::pair().expect("the system has descriptors to spare");
         peer.set_read_timeout(Some(Duration::from_secs(5)))
             .expect("a timeout");
-        let mut interface = QuickClose::new(Dropping);
+        let mut interface = QuickClose::new(Dropping, ReleaseThread::start());
         interface.close_restricted(device.into());
         // The peer reads the end of the stream only once every copy of the
         // device's file is closed, the thread's among them.

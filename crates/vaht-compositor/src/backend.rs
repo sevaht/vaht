@@ -42,6 +42,7 @@ use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::presentation::{FrameShown, PresentationTicket};
+use crate::release_thread::ReleaseThread;
 use crate::render::{CaptureRequest, RenderRequest, RenderThread, RenderTicket};
 use crate::render::{FrameDone, FrameId, OutputKey};
 use crate::resources::ResourceLedger;
@@ -70,6 +71,17 @@ pub(crate) struct BackendRequest<'options> {
     pub(crate) choice: BackendChoice,
     /// The outputs one that makes its own is to have.
     pub(crate) requested: Option<&'options RequestedOutputs>,
+}
+
+/// What of the compositor's a backend uses as it starts.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BackendServices<'compositor> {
+    /// How the outputs are to be set up.
+    pub(crate) outputs: &'compositor OutputSettings,
+    /// Where the backend's threads post what they made.
+    pub(crate) mailbox: &'compositor Mailbox,
+    /// Lets go of files whose last close takes long.
+    pub(crate) releases: &'compositor ReleaseThread,
 }
 
 /// A change in the outputs a backend has.
@@ -293,13 +305,13 @@ impl Backend {
         handle: &LoopHandle<'static, Compositor>,
         display: &DisplayHandle,
         ledger: &ResourceLedger,
-        (outputs, mailbox): (&OutputSettings, &Mailbox),
+        services: BackendServices<'_>,
     ) -> Result<Self, BackendError> {
         match choice {
             BackendChoice::Headless => Ok(Self::Headless(Box::new(HeadlessBackend::new(
                 EventLoopHandles::new(handle, ledger),
                 display,
-                mailbox,
+                services.mailbox,
                 requested,
             )?))),
             BackendChoice::Automatic
@@ -316,7 +328,7 @@ impl Backend {
                     tracing::warn!(%requested, "outputs are requested, but vaht runs on the hardware's");
                 }
                 Ok(Self::Drm(Box::new(DrmBackend::new(
-                    handle, display, ledger, outputs, mailbox,
+                    handle, display, ledger, services,
                 )?)))
             }
         }

@@ -14,6 +14,7 @@ use smithay::wayland::compositor::{
     TraversalAction, add_pre_commit_hook, send_surface_state, with_states,
     with_surface_tree_downward,
 };
+use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional_scale};
 use smithay::wayland::shm::{ShmHandler, ShmState};
 
@@ -156,7 +157,13 @@ impl Compositor {
 }
 
 impl BufferHandler for Compositor {
-    fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
+    /// Keeps a client's GPU buffer until its requests are handled, so that
+    /// its last close, which can wait for the GPU's driver, is not made here.
+    fn buffer_destroyed(&mut self, buffer: &WlBuffer) {
+        if let Ok(dmabuf) = get_dmabuf(buffer) {
+            self.destroyed_buffers.push(dmabuf.clone());
+        }
+    }
 }
 
 impl ShmHandler for Compositor {

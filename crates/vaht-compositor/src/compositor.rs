@@ -29,6 +29,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::input::{
     AbsolutePositionEvent, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
     PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent as _,
@@ -50,6 +51,7 @@ use smithay::xwayland::X11Surface;
 use vaht_ipc::WorkspaceNumber;
 use vaht_ui::Typesetter;
 
+use crate::backend::BackendServices;
 use crate::backend::{
     Backend, BackendChoice, BackendError, BackendRequest, NESTED_SWAP_VARIABLES, RequestedOutputs,
 };
@@ -100,6 +102,7 @@ use crate::presentation::PresentationQueue;
 use crate::protocols::LayerClicks;
 use crate::protocols::{OutputControls, ProtocolStates};
 use crate::readiness;
+use crate::release_thread::ReleaseThread;
 use crate::render::RenderTicket;
 use crate::render_failures::RenderFailures;
 use crate::resources::{self, ResourceKind, ResourceLedger};
@@ -363,6 +366,10 @@ pub struct Compositor {
     /// What clients that released something or left still owe a cleanup of:
     /// renderers and Smithay may still reference their memory.
     pub(crate) client_cleanup: ClientCleanup,
+    /// The GPU buffers clients destroyed since requests were last handled.
+    pub(crate) destroyed_buffers: Vec<Dmabuf>,
+    /// Lets go of files whose last close takes long.
+    releases: ReleaseThread,
     /// The connected clients, whose requests are handled one at a time.
     pub(crate) clients: crate::client::ClientRoster,
     /// What waits for a better moment.
@@ -505,6 +512,10 @@ impl Compositor {
             .map_err(RunError::DispatchClients)?;
         handled.others = before_others.elapsed();
         let clients_dispatched = before_clients.elapsed();
+        // Only now: before, the client's own reference would be the last.
+        for buffer in self.destroyed_buffers.drain(..) {
+            self.releases.release(buffer);
+        }
         self.popups.cleanup();
         // Settled first, so nothing vaht holds for a gone client stays
         // referenced while its resources are released.
@@ -598,6 +609,7 @@ impl Compositor {
             .is_settled(self.ledger.count(ResourceKind::Client).live)
             && !self.due_later.after_clients_left
             && self.background_work() == 0
+            && self.releases.pending() == 0
     }
 
     /// Draws nothing more, and waits a moment for the frames on their way to
@@ -669,6 +681,12 @@ impl Compositor {
         let (config, config_banner) = Self::first_config(&config_source);
         let (mailbox, mailbox_source) =
             Mailbox::open(handle, &ledger).map_err(RunError::EventLoop)?;
+        // Opening the GPU takes far longer than reading the desktop's settings
+        // and the fonts, which threads do meanwhile: the first frame would
+        // wait for both.
+        let desktop_settings = DesktopSettingsWatch::start(mailbox.clone());
+        let typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
+        let releases = ReleaseThread::start();
         let mut backend = Backend::start(
             BackendRequest {
                 choice: options.backend,
@@ -677,7 +695,11 @@ impl Compositor {
             handle,
             &display_handle,
             &ledger,
-            (&config.outputs, &mailbox),
+            BackendServices {
+                outputs: &config.outputs,
+                mailbox: &mailbox,
+                releases: &releases,
+            },
         )?;
         protocols.dmabuf_global =
             Self::dmabuf_global(&mut protocols, &mut backend, &display_handle);
@@ -688,7 +710,7 @@ impl Compositor {
             .map_err(RunError::WatchSignals)?;
 
         let (outputs, output_changes) = Self::first_outputs(&mut backend, &config);
-        let (desktop_watch, desktop) = DesktopSettingsWatch::start(mailbox.clone());
+        let (desktop_watch, desktop) = desktop_settings.wait();
         let window_manager =
             WindowManager::new(&config.settings, Self::bare_output_areas(&outputs, &config));
         let mut launcher = Launcher::new(
@@ -771,7 +793,7 @@ impl Compositor {
             clicked_button: None,
             menu_button: None,
             layer_clicks: LayerClicks::default(),
-            typesetter: Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH),
+            typesetter,
             icons: Self::icons_in_background(&mailbox, desktop.icon_theme.clone()),
             desktop,
             desktop_watch,
@@ -785,6 +807,8 @@ impl Compositor {
             keyboard_focus: None,
             input: Input::default(),
             client_cleanup: ClientCleanup::default(),
+            destroyed_buffers: Vec::new(),
+            releases,
             clients: crate::client::ClientRoster::default(),
             due_later: DueLater {
                 at_start: true,

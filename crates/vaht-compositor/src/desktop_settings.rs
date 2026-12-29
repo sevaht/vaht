@@ -237,34 +237,21 @@ pub(crate) struct DesktopSettingsWatch {
 }
 
 impl DesktopSettingsWatch {
-    /// Reads the desktop's settings and starts following them: each change
+    /// Starts reading the desktop's settings and following them: each change
     /// has `mailbox` deliver them all, read anew, to
     /// [`crate::Compositor::follow_desktop_settings`].
     ///
-    /// Returns the watch, none without their schema or if the thread cannot
-    /// start, and the settings as they are, all unknown without a watch.
-    pub(crate) fn start(mailbox: Mailbox) -> (Option<Self>, DesktopSettings) {
+    /// Reading them takes long enough (50 ms) to do something else meanwhile.
+    pub(crate) fn start(mailbox: Mailbox) -> StartingWatch {
         let (started, read) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("vaht-desktop-settings".to_owned())
             .spawn(move || follow(&mailbox, &started))
             .inspect_err(|error| {
                 tracing::warn!(%error, "the desktop's settings are not followed");
-            });
-        let Ok(thread) = thread else {
-            return (None, DesktopSettings::default());
-        };
-        // The thread says first what they are, if it follows them.
-        if let Ok(Some((main_loop, settings))) = read.recv() {
-            let watch = Self {
-                main_loop,
-                thread: Some(thread),
-            };
-            (Some(watch), settings)
-        } else {
-            let _ = thread.join();
-            (None, DesktopSettings::default())
-        }
+            })
+            .ok();
+        StartingWatch { thread, read }
     }
 
     /// Runs `work` on the watch's thread, after what it was given before.
@@ -283,6 +270,38 @@ impl Drop for DesktopSettingsWatch {
             && thread.join().is_err()
         {
             tracing::warn!("the desktop settings thread panicked");
+        }
+    }
+}
+
+/// A watch whose thread is still reading the settings.
+#[derive(Debug)]
+pub(crate) struct StartingWatch {
+    /// The thread; none if it could not start.
+    thread: Option<JoinHandle<()>>,
+    /// Where the thread says that it has read them.
+    read: mpsc::Receiver<Started>,
+}
+
+impl StartingWatch {
+    /// Waits for the settings to be read.
+    ///
+    /// Returns the watch, none without their schema or if the thread could
+    /// not start, and the settings as they are, all unknown without a watch.
+    pub(crate) fn wait(self) -> (Option<DesktopSettingsWatch>, DesktopSettings) {
+        let Some(thread) = self.thread else {
+            return (None, DesktopSettings::default());
+        };
+        // The thread says first what they are, if it follows them.
+        if let Ok(Some((main_loop, settings))) = self.read.recv() {
+            let watch = DesktopSettingsWatch {
+                main_loop,
+                thread: Some(thread),
+            };
+            (Some(watch), settings)
+        } else {
+            let _ = thread.join();
+            (None, DesktopSettings::default())
         }
     }
 }

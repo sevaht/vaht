@@ -76,6 +76,7 @@ mod protocols;
 mod rate_limit;
 mod readback;
 mod readiness;
+mod release_thread;
 mod render;
 mod render_failures;
 pub mod resources;

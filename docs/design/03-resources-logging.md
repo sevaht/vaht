@@ -312,7 +312,17 @@ pixels, handing a GPU buffer to a client, telling it the frame is ready)
 when the GPU reaches it: through the fence's file descriptor on the event
 loop, or by looking every millisecond where a fence cannot be exported. This
 holds for screenshots and for both recording protocols, whether they copy
-into shared memory or draw into a client's GPU buffer. Images and icons are likewise made on threads. Wallpapers are decoded and
+into shared memory or draw into a client's GPU buffer.
+
+Opening and closing files can wait too. The last close of an input device
+waits in the kernel, and that of a client's GPU buffer for the driver, which
+NVIDIA's keeps locked for 12 to 36 ms while a program that drew with the GPU
+ends: a thread makes both (`ReleaseThread`). The kernel makes room for more
+descriptors only a doubling at a time, each a wait of 10 to 40 ms once there
+are threads: vaht has it make room for 1024 before it starts any
+(`vaht::descriptors`).
+
+Images and icons are likewise made on threads. Wallpapers are decoded and
 painted for each output on threads of their own (`Backdrop`); what showed
 before shows until its replacement is there. Icons are found by a thread the
 `IconStore` owns (`IconStore::in_background`): a lookup of an icon not found

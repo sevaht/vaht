@@ -57,13 +57,14 @@ use self::plan::DisplayRequests;
 pub(crate) use self::plan::DisplayWants;
 use self::quick_close::QuickClose;
 use self::scanout::Scanout;
-use super::{BackendError, OutputEvent, PendingCapture, RemoteCaptures, RenderPass};
+use super::{
+    BackendError, BackendServices, OutputEvent, PendingCapture, RemoteCaptures, RenderPass,
+};
 use crate::Compositor;
 use crate::capture::{CaptureError, CaptureView};
-use crate::config::{InputSettings, OutputSettings, WantedMode};
+use crate::config::{InputSettings, WantedMode};
 use crate::event_source::EventSource;
 use crate::gamma::GammaRamps;
-use crate::mailbox::Mailbox;
 use crate::outputs::{OutputControl, Outputs};
 use crate::pointing_devices;
 use crate::render::RenderTicket;
@@ -139,8 +140,11 @@ impl DrmBackend {
         handle: &LoopHandle<'static, Compositor>,
         display: &DisplayHandle,
         ledger: &ResourceLedger,
-        outputs: &OutputSettings,
-        mailbox: &Mailbox,
+        BackendServices {
+            outputs,
+            mailbox,
+            releases,
+        }: BackendServices<'_>,
     ) -> Result<Self, BackendError> {
         let (session, notifier) =
             LibSeatSession::new().map_err(|error| BackendError::Seat(Box::new(error)))?;
@@ -152,10 +156,10 @@ impl DrmBackend {
             render_node = %DrmGpu::render_node_of(primary_gpu),
             "running on the seat"
         );
-        let mut libinput =
-            Libinput::new_with_udev(QuickClose::new(
-                LibinputSessionInterface::<LibSeatSession>::from(session.clone()),
-            ));
+        let mut libinput = Libinput::new_with_udev(QuickClose::new(
+            LibinputSessionInterface::<LibSeatSession>::from(session.clone()),
+            releases.clone(),
+        ));
         libinput
             .udev_assign_seat(&seat)
             .map_err(|()| BackendError::InputUnusable { seat: seat.clone() })?;
