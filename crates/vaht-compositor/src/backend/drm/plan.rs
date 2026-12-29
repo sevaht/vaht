@@ -5,9 +5,12 @@
 //! the rest of the backend only reads the devices and carries the answers
 //! out. Every case is tested here, without hardware.
 
+use std::collections::HashMap;
+
 use smithay::input::keyboard::Keysym;
 
-use crate::config::{Vrr, WantedMode};
+use crate::config::{HdrRequest, Vrr, WantedMode};
+use crate::render::OutputKey;
 
 /// One mode a connector offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +75,36 @@ pub(crate) enum TopWindow {
     Fullscreen,
     /// Any other window, or none.
     Other,
+}
+
+/// How an output is to show its frames, as its settings and windows ask.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DisplayWants {
+    /// When its refresh rate is to follow what is shown.
+    pub(crate) vrr: Vrr,
+    /// What is on top there.
+    pub(crate) top: TopWindow,
+    /// What HDR asks for; none for SDR.
+    pub(crate) hdr: Option<HdrRequest>,
+}
+
+/// How each output was last asked to show its frames.
+#[derive(Debug, Default)]
+pub(super) struct DisplayRequests {
+    /// What was asked of each.
+    asked: HashMap<OutputKey, DisplayWants>,
+}
+
+impl DisplayRequests {
+    /// Notes that `wants` is asked of `key`; returns whether it was not yet.
+    pub(super) fn is_news(&mut self, key: OutputKey, wants: DisplayWants) -> bool {
+        self.asked.insert(key, wants) != Some(wants)
+    }
+
+    /// Forgets `key`, which is unplugged.
+    pub(super) fn forget(&mut self, key: OutputKey) {
+        self.asked.remove(&key);
+    }
 }
 
 /// Where a GPU's connector rescan is. A rescan probes each connector, which
@@ -287,6 +320,28 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[test]
+    fn an_output_is_asked_again_only_for_something_else() {
+        let (first, second) = (OutputKey::new(1), OutputKey::new(2));
+        let usual = DisplayWants {
+            vrr: Vrr::Fullscreen,
+            top: TopWindow::Other,
+            hdr: None,
+        };
+        let game = DisplayWants {
+            top: TopWindow::Fullscreen,
+            ..usual
+        };
+        let mut requests = DisplayRequests::default();
+        assert!(requests.is_news(first, usual));
+        assert!(!requests.is_news(first, usual), "each frame asks this");
+        assert!(requests.is_news(second, usual), "another output");
+        assert!(requests.is_news(first, game));
+        assert!(requests.is_news(first, usual), "the game was closed");
+        requests.forget(first);
+        assert!(requests.is_news(first, usual), "it was unplugged");
+    }
 
     /// An output's modes: 1920×1080 at 60 (preferred), 144 and 59.94 Hz,
     /// and 1280×720 at 60 Hz.

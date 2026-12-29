@@ -183,6 +183,16 @@ pub(crate) struct Taskbar {
     settings: Arc<TaskbarSettings>,
 }
 
+/// What of a taskbar decides the room it takes from windows, its settings
+/// aside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TaskbarRoom {
+    /// How many rows tall it is.
+    rows: u32,
+    /// Whether it was turned off.
+    is_off: bool,
+}
+
 /// Whether the taskbar shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Visibility {
@@ -357,6 +367,14 @@ impl Taskbar {
             }
         }
         false
+    }
+
+    /// Returns what decides the room it takes, its settings aside.
+    pub(crate) const fn room(&self) -> TaskbarRoom {
+        TaskbarRoom {
+            rows: self.rows,
+            is_off: matches!(self.visibility, Visibility::Off),
+        }
     }
 
     /// Returns `usable` less the taskbar's area, if it reserves its space.

@@ -252,6 +252,7 @@ impl GpuDevice {
                         })
                     {
                         connected_output.connector = connector;
+                        connected_output.vrr_support = None;
                         connected_output.set_preferred_mode();
                         events.push(OutputEvent::Changed(connected_output.output.clone()));
                     }
@@ -392,7 +393,11 @@ impl GpuDevice {
             }
         };
         let dmabuf_feedback = drm_output
-            .with_compositor(|compositor| Self::dmabuf_feedback(context, compositor.surface()));
+            .with_compositor(|compositor| Self::dmabuf_feedback(context, compositor.surface()))
+            .map(|feedback| {
+                let others = self.connected.values();
+                feedback.shared_with(others.filter_map(|other| other.dmabuf_feedback.as_ref()))
+            });
         let key = context.take_key();
         let gamma_size = Self::read_gamma_size(&self.manager, crtc);
         let facts = Arc::new(DrmOutputFacts::new(key, gamma_size));
@@ -419,10 +424,12 @@ impl GpuDevice {
                 is_powered: true,
                 gamma_size,
                 gamma: None,
+                wants: None,
+                vrr_support: None,
                 hdr_capability,
                 hdr: HdrMode::Sdr,
                 hdr_refused: None,
-                dmabuf_feedback: dmabuf_feedback.map(Arc::new),
+                dmabuf_feedback,
                 textures: RenderCaches::default(),
                 scanout: Scanout::default(),
             },
@@ -623,11 +630,26 @@ impl GpuDevice {
         }
     }
 
+    /// Has each output of this device show its frames as was asked of it.
+    ///
+    /// Returns those that went into HDR or out of it.
+    pub(super) fn follow_display_wants(&mut self) -> Vec<OutputKey> {
+        let mut asked = Vec::with_capacity(self.connected.len());
+        for connected_output in self.connected.values_mut() {
+            if let Some(wants) = connected_output.wants {
+                connected_output.set_vrr(wants.vrr, wants.top);
+                asked.push((connected_output.key, wants.hdr));
+            }
+        }
+        asked.retain(|&(key, request)| self.set_hdr(key, request));
+        asked.into_iter().map(|(key, _)| key).collect()
+    }
+
     /// Puts the output `key`, if it is this device's, into HDR as `request` says.
     ///
     /// With none, or when it cannot, it is taken out of HDR. Returns whether
     /// that changed what it shows.
-    pub(super) fn set_hdr(&mut self, key: OutputKey, request: Option<HdrRequest>) -> bool {
+    fn set_hdr(&mut self, key: OutputKey, request: Option<HdrRequest>) -> bool {
         let device = self.manager.device();
         let Some(connected_output) = self
             .connected

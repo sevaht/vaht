@@ -122,11 +122,9 @@ impl Compositor {
 
     /// Puts a taskbar on each output that has one by the settings.
     ///
-    /// It is done for the output areas about to be worked out.
-    ///
-    /// The areas then take the taskbars' room. Returns whether any came or
-    /// went.
-    pub(crate) fn sync_taskbars_quietly(&mut self) -> bool {
+    /// It is done for the output areas about to be worked out, which then take
+    /// the taskbars' room.
+    pub(super) fn sync_taskbars(&mut self) {
         let main = self.taskbar_output().name();
         let others: Vec<String> = self.outputs.iter().map(Output::name).collect();
         let shown = WorkspaceNumber::new(self.window_manager.current_workspace().number());
@@ -138,15 +136,6 @@ impl Compositor {
                 });
         if has_changed {
             self.start_taskbar_services();
-        }
-        has_changed
-    }
-
-    /// Puts a taskbar on each output that has one by the settings, the
-    /// windows kept off those that came.
-    pub(crate) fn sync_taskbars(&mut self) {
-        if self.sync_taskbars_quietly() {
-            self.refresh_output_area();
         }
     }
 

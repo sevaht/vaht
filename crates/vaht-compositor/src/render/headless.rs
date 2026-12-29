@@ -338,8 +338,7 @@ impl RenderWork for HeadlessRenderer {
             | RenderRequest::Resume
             | RenderRequest::SetMode { .. }
             | RenderRequest::SetGamma { .. }
-            | RenderRequest::SetVrr { .. }
-            | RenderRequest::SetHdr { .. }
+            | RenderRequest::SetDisplayWants { .. }
             | RenderRequest::ImportDmabuf { .. }
             | RenderRequest::CaptureInto { .. }
             | RenderRequest::PrepareLeases { .. }

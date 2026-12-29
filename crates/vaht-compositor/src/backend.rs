@@ -28,7 +28,7 @@ use smithay::wayland::dmabuf::{DmabufFeedback, ImportNotifier};
 use smithay::wayland::image_copy_capture::DmabufConstraints;
 use vaht_ipc::InputDeviceDescription;
 
-pub(crate) use self::drm::plan::{TopWindow, virtual_terminal};
+pub(crate) use self::drm::plan::{DisplayWants, TopWindow, virtual_terminal};
 pub(crate) use self::drm::{DrmBackend, DrmRenderer};
 pub(crate) use self::headless::HeadlessBackend;
 pub use self::requested_outputs::{RequestedOutputs, RequestedOutputsError};

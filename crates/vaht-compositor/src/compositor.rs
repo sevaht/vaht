@@ -133,6 +133,8 @@ mod input_emulation_flow;
 
 mod menu_flow;
 
+mod area_inputs;
+use area_inputs::AreaInputs;
 mod taskbar_flow;
 
 mod output_flow;
@@ -346,6 +348,8 @@ pub struct Compositor {
     ///
     /// It was then the one with its focus.
     pointer_focus_checked: Option<(Point<f64, Logical>, u64)>,
+    /// What the output areas the window manager has were worked out from.
+    areas_from: Option<AreaInputs>,
     /// Draws screenshots for capture clients.
     pub(crate) capture: ScreenCapture,
     /// vaht's own keymap, restored after a virtual keyboard used its own.
@@ -775,6 +779,7 @@ impl Compositor {
             entry_refresh: None,
             scene_changes: 0,
             pointer_focus_checked: None,
+            areas_from: None,
             capture: ScreenCapture::default(),
             physical_keymap,
             keyboard_focus: None,
@@ -1315,11 +1320,20 @@ impl Compositor {
         }
     }
 
-    /// Tells the window manager where windows can be placed now.
+    /// Puts a taskbar on each output that has one by the settings, and tells
+    /// the window manager where windows can be placed now.
+    ///
+    /// It does nothing unless something that decides this has changed.
     fn refresh_output_area(&mut self) {
-        self.sync_taskbars_quietly();
+        if self.areas_from.as_ref() == Some(&AreaInputs::of(self)) {
+            return;
+        }
+        self.sync_taskbars();
         let outputs = self.workspace_areas();
         self.window_manager.set_output_areas(outputs);
+        // Read again, as the taskbars may have come or gone.
+        self.areas_from = Some(AreaInputs::of(self));
+        tracing::trace!("output areas worked out");
     }
 
     /// Lets go of everything still referencing what clients released.

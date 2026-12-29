@@ -19,9 +19,9 @@ use smithay::backend::renderer::element::RenderElementStates;
 use smithay::utils::{Physical, Size, Transform};
 
 use crate::backend::OutputEvent;
-use crate::backend::drm::{Headset, RenderCapabilities, TopWindow};
+use crate::backend::drm::{DisplayWants, Headset, RenderCapabilities};
 use crate::capture::{CaptureError, CaptureShape, CapturedImage};
-use crate::config::{HdrRequest, Vrr, WantedMode};
+use crate::config::WantedMode;
 use crate::gamma::GammaRamps;
 use crate::presentation::{FrameShown, PresentationTicket};
 use crate::scene::{Picture, SurfaceDmabufFeedback};
@@ -189,21 +189,13 @@ pub(crate) enum RenderRequest {
         /// The colors; normal without.
         ramps: Option<GammaRamps>,
     },
-    /// Turns variable refresh on an output on or off.
-    SetVrr {
+    /// Has an output show its frames as asked from the next one on: with
+    /// variable refresh, or in HDR.
+    SetDisplayWants {
         /// The output.
         key: OutputKey,
-        /// The setting.
-        vrr: Vrr,
-        /// What is on top there.
-        top: TopWindow,
-    },
-    /// Puts an output in or out of HDR.
-    SetHdr {
-        /// The output.
-        key: OutputKey,
-        /// What HDR asks for; none for SDR.
-        request: Option<HdrRequest>,
+        /// What is asked of it.
+        wants: DisplayWants,
     },
     /// Tries a client's GPU buffer.
     ImportDmabuf {

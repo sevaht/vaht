@@ -34,6 +34,8 @@ mod shaped_element;
 mod snap_overlay;
 mod surface_element;
 
+use std::sync::Arc;
+
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
@@ -310,6 +312,23 @@ pub(crate) struct Scene<'state> {
 pub(crate) struct SurfaceDmabufFeedback {
     /// Scanout-friendly formats first, followed by every renderable format.
     pub(crate) feedback: DmabufFeedback,
+}
+
+impl SurfaceDmabufFeedback {
+    /// Returns the one of `known` that says the same, or this.
+    ///
+    /// Outputs that say the same then have one feedback between them. A surface
+    /// is told of its output's at each frame, which costs nothing if it is the
+    /// one it has, but a comparison of every format if it is another's equal.
+    pub(crate) fn shared_with<'known>(
+        self,
+        known: impl IntoIterator<Item = &'known Arc<Self>>,
+    ) -> Arc<Self> {
+        known
+            .into_iter()
+            .find(|other| other.feedback == self.feedback)
+            .map_or_else(|| Arc::new(self), Arc::clone)
+    }
 }
 
 /// What vaht draws itself.
@@ -978,5 +997,35 @@ impl<'state> Scene<'state> {
                     .map(SceneItem::Blur),
             );
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use smithay::backend::allocator::{Format, Fourcc, Modifier};
+    use smithay::wayland::dmabuf::DmabufFeedbackBuilder;
+
+    use super::*;
+
+    /// Returns the feedback of an output that takes `code`.
+    fn feedback_of(code: Fourcc) -> SurfaceDmabufFeedback {
+        let format = Format {
+            code,
+            modifier: Modifier::Linear,
+        };
+        SurfaceDmabufFeedback {
+            feedback: DmabufFeedbackBuilder::new(0, [format])
+                .build()
+                .expect("the table of one format is written"),
+        }
+    }
+
+    #[test]
+    fn outputs_that_say_the_same_share_their_feedback() {
+        let first = feedback_of(Fourcc::Argb8888).shared_with([]);
+        let same = feedback_of(Fourcc::Argb8888).shared_with([&first]);
+        let other = feedback_of(Fourcc::Xrgb8888).shared_with([&first]);
+        assert!(Arc::ptr_eq(&first, &same), "one feedback for both");
+        assert!(!Arc::ptr_eq(&first, &other), "it says something else");
     }
 }

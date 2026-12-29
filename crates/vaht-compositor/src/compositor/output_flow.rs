@@ -6,7 +6,7 @@ use std::path::Path;
 use smithay::output::Output;
 
 use super::Compositor;
-use crate::backend::{Backend, OutputEvent, TopWindow};
+use crate::backend::{Backend, DisplayWants, OutputEvent, TopWindow};
 use crate::config::{
     Config, OutputEntry, OutputProfile, OutputScale, OutputTransform, SmithayTransform, WantedMode,
 };
@@ -270,24 +270,11 @@ impl Compositor {
         self.follow_output_changes(&OutputChanges::default());
     }
 
-    /// Puts each output into HDR or out of it as its `hdr` setting says.
+    /// Has each output show its frames as its settings say.
     ///
-    /// Programs watching it are told when it changed.
-    pub(crate) fn update_hdr(&mut self) {
-        let Backend::Drm(backend) = &mut self.backend else {
-            return;
-        };
-        for output in self.outputs.iter() {
-            let request = self.outputs.hdr_of(output);
-            backend.set_hdr(output, request);
-        }
-    }
-
-    /// Turns each output's variable refresh on or off as its `vrr` setting
-    /// says.
-    ///
-    /// It depends on whether a fullscreen window is on top there.
-    pub(crate) fn update_vrr(&mut self) {
+    /// In HDR or not, and with variable refresh or not, which may depend on
+    /// whether a fullscreen window is on top there.
+    pub(crate) fn update_display_wants(&mut self) {
         let Backend::Drm(backend) = &mut self.backend else {
             return;
         };
@@ -308,8 +295,12 @@ impl Compositor {
             } else {
                 TopWindow::Other
             };
-            let vrr = self.outputs.vrr_of(output);
-            backend.set_vrr(output, vrr, top);
+            let wants = DisplayWants {
+                vrr: self.outputs.vrr_of(output),
+                top,
+                hdr: self.outputs.hdr_of(output),
+            };
+            backend.set_display_wants(output, wants);
         }
     }
 

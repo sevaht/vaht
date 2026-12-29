@@ -330,7 +330,6 @@ impl Compositor {
     pub(crate) fn apply_config(&mut self, mut config: Config) {
         let shown = self.window_manager.current_workspace().number();
         config.looks.show(WorkspaceNumber::new(shown));
-        self.config_state.generation += 1;
         let session_before = LiveSessionSettings::of(&self.config.settings);
         if let Some(rotation) = &self.log_rotation {
             rotation.follow(config.settings.logging);
@@ -359,6 +358,7 @@ impl Compositor {
         self.apply_keyboard_settings(config.settings.keyboard);
         self.input.bindings_changed(&config.bindings);
         self.config = config;
+        self.config_state.generation += 1;
         self.redraw_key_mode_popup();
         // The windows take the sizes of the styles as they are now.
         self.refresh_output_area();

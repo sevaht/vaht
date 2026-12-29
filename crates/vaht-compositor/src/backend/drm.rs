@@ -53,13 +53,14 @@ pub(crate) use self::gpu::DrmRenderer;
 use self::gpu::{DrmGpu, DrmStart};
 pub(crate) use self::lease::Headset;
 use self::lease::{Leases, Leasing};
-pub(crate) use self::plan::TopWindow;
+use self::plan::DisplayRequests;
+pub(crate) use self::plan::DisplayWants;
 use self::quick_close::QuickClose;
 use self::scanout::Scanout;
 use super::{BackendError, OutputEvent, PendingCapture, RemoteCaptures, RenderPass};
 use crate::Compositor;
 use crate::capture::{CaptureError, CaptureView};
-use crate::config::{HdrRequest, InputSettings, OutputSettings, Vrr, WantedMode};
+use crate::config::{InputSettings, OutputSettings, WantedMode};
 use crate::event_source::EventSource;
 use crate::gamma::GammaRamps;
 use crate::mailbox::Mailbox;
@@ -89,6 +90,8 @@ pub(crate) struct DrmBackend {
     gpus: HashSet<DrmNode>,
     /// The outputs, as the render thread last told.
     outputs: Vec<Output>,
+    /// How each was last asked to show its frames.
+    asked: DisplayRequests,
     /// What the primary GPU's renderer can do that clients ask about.
     capabilities: Option<RenderCapabilities>,
     /// Every GPU's headsets offered for lease, kept while vaht runs.
@@ -179,6 +182,7 @@ impl DrmBackend {
             primary_gpu,
             gpus: HashSet::new(),
             outputs: Vec::new(),
+            asked: DisplayRequests::default(),
             capabilities: None,
             leases: Leases::new(),
             libinput,
@@ -378,6 +382,9 @@ impl DrmBackend {
                 }
                 OutputEvent::Disconnected(output) => {
                     self.outputs.retain(|kept| kept != output);
+                    if let Some(key) = Self::key_of(output) {
+                        self.asked.forget(key);
+                    }
                 }
                 OutputEvent::Changed(_) => {}
             }
@@ -620,20 +627,15 @@ impl DrmBackend {
         }
     }
 
-    /// Turns variable refresh on `output` on or off as `vrr` says, with
-    /// `top` the window on top there.
-    pub(crate) fn set_vrr(&mut self, output: &Output, vrr: Vrr, top: TopWindow) {
-        if let Some(key) = Self::key_of(output) {
-            self.thread.send(RenderRequest::SetVrr { key, vrr, top });
-        }
-    }
-
-    /// Puts `output` into HDR as `request` says, or out of it with none.
+    /// Has `output` show its frames as `wants` says, from the next one on.
     ///
-    /// The render thread says if that changed anything.
-    pub(crate) fn set_hdr(&mut self, output: &Output, request: Option<HdrRequest>) {
-        if let Some(key) = Self::key_of(output) {
-            self.thread.send(RenderRequest::SetHdr { key, request });
+    /// The render thread hears of it only when it differs from the last.
+    pub(crate) fn set_display_wants(&mut self, output: &Output, wants: DisplayWants) {
+        if let Some(key) = Self::key_of(output)
+            && self.asked.is_news(key, wants)
+        {
+            self.thread
+                .send(RenderRequest::SetDisplayWants { key, wants });
         }
     }
 

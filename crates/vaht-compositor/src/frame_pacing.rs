@@ -93,7 +93,7 @@ impl FramePacing {
     ) {
         self.wake = deadline.and_then(|deadline| {
             let delay = wake_in(deadline, crate::presentation::now(), interval);
-            Timer::once(handle, ledger, delay, Compositor::release_timed_frames)
+            Timer::once(handle, ledger, delay, Compositor::timed_frame_due)
                 .inspect_err(|error| tracing::warn!(%error, "could not wait for a timed frame"))
                 .ok()
         });

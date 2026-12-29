@@ -168,6 +168,24 @@ fn a_client_leaving_just_before_vaht_stops_leaves_nothing_behind() {
 }
 
 #[test]
+fn a_window_drawing_again_has_no_output_areas_worked_out() {
+    let vaht = start_vaht();
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    client.redraw_reported(0, [0x20, 0x40, 0x80]);
+    let worked_out = vaht.logged_count("output areas worked out");
+    assert!(worked_out > 0, "they are worked out as vaht starts");
+    for shade in 0..5 {
+        client.redraw_reported(0, [shade, 0x40, 0x80]);
+    }
+    assert_eq!(
+        vaht.logged_count("output areas worked out"),
+        worked_out,
+        "nothing that decides them changed"
+    );
+}
+
+#[test]
 fn a_client_leaving_after_its_windows_closed_and_were_redrawn_leaves_nothing_behind() {
     // The frame after the windows close is drawn before the client leaves,
     // so only the client's leaving can prompt the cleanup frame that

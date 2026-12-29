@@ -19,7 +19,9 @@ use crate::backend::drm::facts::DrmOutputFacts;
 use crate::backend::drm::gpu::DrmGpu;
 use crate::backend::drm::hdr::HdrCapability;
 use crate::backend::drm::lateness::{FrameTiming, LateWatch, Lateness};
-use crate::backend::drm::plan::{self, ConnectorMode, FrameState, GpuQuirks, ModeFit, TopWindow};
+use crate::backend::drm::plan::{
+    self, ConnectorMode, DisplayWants, FrameState, GpuQuirks, ModeFit, TopWindow,
+};
 use crate::backend::drm::scanout::Scanout;
 use crate::config::{Vrr, WantedMode};
 use crate::event_source::Timer;
@@ -70,6 +72,14 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) gamma_size: Option<u32>,
     /// The colors a night-light tool set, if one did.
     pub(in crate::backend::drm) gamma: Option<GammaRamps>,
+    /// How it is to show its frames, once that was asked.
+    pub(in crate::backend::drm) wants: Option<DisplayWants>,
+    /// Whether its refresh rate can follow what is shown, once the kernel was
+    /// asked.
+    ///
+    /// Asked anew when the connector changes, as an output's own menu may turn
+    /// it off.
+    pub(in crate::backend::drm) vrr_support: Option<VrrSupport>,
     /// What it can show in HDR, if it can.
     pub(in crate::backend::drm) hdr_capability: Option<HdrCapability>,
     /// Whether it is in HDR, and how.
@@ -317,11 +327,14 @@ impl ConnectedOutput {
     /// Turns variable refresh on or off as `vrr` says, with `top` the
     /// window on top on it.
     pub(in crate::backend::drm) fn set_vrr(&mut self, vrr: Vrr, top: TopWindow) {
-        let handle = self.connector.handle();
-        let support = self
-            .drm_output
-            .with_compositor(|compositor| compositor.vrr_supported(handle))
-            .unwrap_or(VrrSupport::NotSupported);
+        if self.vrr_support.is_none() {
+            let handle = self.connector.handle();
+            self.vrr_support = self
+                .drm_output
+                .with_compositor(|compositor| compositor.vrr_supported(handle))
+                .ok();
+        }
+        let support = self.vrr_support.unwrap_or(VrrSupport::NotSupported);
         // Turning it on and off without a modeset is what following the
         // fullscreen window needs; with a modeset, only "always" does.
         let is_supported = match support {

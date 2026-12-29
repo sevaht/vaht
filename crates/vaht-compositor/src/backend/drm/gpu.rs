@@ -731,6 +731,7 @@ impl DrmGpu {
         if let Some(stall) = self.stall.take() {
             DebugHooks::stall_for(stall);
         }
+        self.follow_display_wants();
         let primary = self.primary_render_node;
         let mut failure = None;
         let mut drawn: Vec<DrawnOutput> = Vec::new();
@@ -793,6 +794,25 @@ impl DrmGpu {
         // asked for) is asked for again, but only after a frame that drew:
         // an output the control thread cannot draw must not make this spin.
         if made_progress && !self.due_outputs().is_empty() {
+            self.want_frame();
+        }
+    }
+
+    /// Has each output show its frames as was asked of it.
+    ///
+    /// It is looked at before each frame, not only when it is asked: leaving
+    /// the terminal takes an output out of HDR, and what the kernel refused is
+    /// tried again.
+    fn follow_display_wants(&mut self) {
+        if !self.is_active {
+            return;
+        }
+        let mut changed = Vec::new();
+        for device in self.devices.values_mut() {
+            changed.extend(device.follow_display_wants());
+        }
+        for key in changed {
+            self.tell(RenderEvent::HdrChanged(key));
             self.want_frame();
         }
     }
@@ -1063,21 +1083,11 @@ impl RenderWork for DrmGpu {
                     device.set_gamma(key, ramps.as_ref());
                 }
             }
-            RenderRequest::SetVrr { key, vrr, top } => {
+            RenderRequest::SetDisplayWants { key, wants } => {
                 if let Some((device, crtc)) = self.screen_of(key)
                     && let Some(connected_output) = device.connected.get_mut(&crtc)
                 {
-                    connected_output.set_vrr(vrr, top);
-                }
-            }
-            RenderRequest::SetHdr { key, request } => {
-                let is_changed = self
-                    .devices
-                    .values_mut()
-                    .any(|device| device.set_hdr(key, request));
-                if is_changed {
-                    self.tell(RenderEvent::HdrChanged(key));
-                    self.want_frame();
+                    connected_output.wants = Some(wants);
                 }
             }
             RenderRequest::ImportDmabuf { ticket, dmabuf } => self.import_dmabuf(ticket, &dmabuf),

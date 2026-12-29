@@ -33,11 +33,23 @@ thread_local! {
 }
 
 impl Compositor {
-    /// Follows commits that may have asked for frames at a moment: wakes
-    /// for the earliest.
+    /// Lets the frames due by the next refresh go on, and wakes for the
+    /// earliest of the rest.
+    ///
+    /// Applying them asks for a frame to be drawn, so it is not for while one
+    /// is: that one would show them, and the one asked for would change
+    /// nothing. The output then rests for a refresh, which the client's next
+    /// frame misses.
     pub(crate) fn follow_timed_frames(&mut self) {
-        let deadline = FramePacing::next_deadline(&self.client_roots());
         let interval = crate::presentation::frame_interval(self.outputs.primary());
+        let roots = self.client_roots();
+        let refreshed = crate::presentation::now() + interval;
+        let mut deadline = FramePacing::next_deadline(&roots);
+        if deadline.is_some_and(|deadline| deadline <= refreshed) {
+            let released = FramePacing::release_due(&roots, refreshed);
+            self.let_frames_go_on(released);
+            deadline = FramePacing::next_deadline(&roots);
+        }
         self.frame_pacing.wake_for(
             deadline,
             interval,
@@ -45,18 +57,8 @@ impl Compositor {
         );
     }
 
-    /// Lets the frames due by the next refresh go on, their moment having come.
-    ///
-    /// Applying them asks for a frame to be drawn. Were they let go on while
-    /// one is, it would show them, and the one asked for would change nothing:
-    /// the output then rests for a refresh, which the client's next frame
-    /// misses.
-    pub(crate) fn release_timed_frames(&mut self) {
-        let interval = crate::presentation::frame_interval(self.outputs.primary());
-        let released =
-            FramePacing::release_due(&self.client_roots(), crate::presentation::now() + interval);
-        self.let_frames_go_on(released);
-        // Others may wait for a later moment.
+    /// The moment of a timed frame has come.
+    pub(crate) fn timed_frame_due(&mut self) {
         self.frame_pacing
             .check_soon(&self.loop_handle, &self.ledger);
     }
@@ -132,8 +134,7 @@ impl Compositor {
     pub(crate) fn render(&mut self) {
         let started = Instant::now();
         self.prepare_frames();
-        self.update_vrr();
-        self.update_hdr();
+        self.update_display_wants();
         let prepared = started.elapsed();
         let scene = Scene::new(
             &self.window_manager,
@@ -366,7 +367,7 @@ impl Compositor {
         );
         self.frame_textures
             .update(&self.window_manager, &self.config.looks, &self.ledger);
-        self.sync_taskbars();
+        self.refresh_output_area();
         let outputs = &self.outputs;
         let has_resized = self.taskbars.prepare(
             |name| {
