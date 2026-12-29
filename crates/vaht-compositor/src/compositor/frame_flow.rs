@@ -45,6 +45,22 @@ impl Compositor {
         );
     }
 
+    /// Lets the frames due by the next refresh go on, their moment having come.
+    ///
+    /// Applying them asks for a frame to be drawn. Were they let go on while
+    /// one is, it would show them, and the one asked for would change nothing:
+    /// the output then rests for a refresh, which the client's next frame
+    /// misses.
+    pub(crate) fn release_timed_frames(&mut self) {
+        let interval = crate::presentation::frame_interval(self.outputs.primary());
+        let released =
+            FramePacing::release_due(&self.client_roots(), crate::presentation::now() + interval);
+        self.let_frames_go_on(released);
+        // Others may wait for a later moment.
+        self.frame_pacing
+            .check_soon(&self.loop_handle, &self.ledger);
+    }
+
     /// Lets the frames `clients` held back go on: their commits waiting on
     /// a barrier lifted are applied.
     pub(super) fn let_frames_go_on(
@@ -115,11 +131,6 @@ impl Compositor {
     /// Hidden windows get no frame callbacks, so they stop drawing.
     pub(crate) fn render(&mut self) {
         let started = Instant::now();
-        // Timed frames due by the time this frame shows are let in first.
-        let interval = crate::presentation::frame_interval(self.outputs.primary());
-        let released =
-            FramePacing::release_due(&self.client_roots(), crate::presentation::now() + interval);
-        self.let_frames_go_on(released);
         self.prepare_frames();
         self.update_vrr();
         self.update_hdr();

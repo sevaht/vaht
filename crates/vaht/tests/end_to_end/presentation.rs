@@ -110,3 +110,22 @@ fn a_timed_frame_shows_no_sooner_than_asked() {
         "shown at {time:?}, long after {at:?}"
     );
 }
+
+#[test]
+fn a_timed_frame_is_drawn_once() {
+    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    let mut shown_as = |color| {
+        let at = monotonic_now() + Duration::from_millis(150);
+        match client.redraw_at(0, color, at) {
+            Presentation::Shown { sequence, .. } => sequence,
+            Presentation::Discarded => panic!("the frame was not shown"),
+        }
+    };
+    let first = shown_as([0x60, 0x20, 0x20]);
+    let second = shown_as([0x20, 0x60, 0x20]);
+    // One drawn again with nothing changed keeps an output from the next
+    // refresh, which a game showing a frame at each then misses.
+    assert_eq!(second, first + 1, "nothing was drawn between the two");
+}

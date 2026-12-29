@@ -50,7 +50,7 @@ pub(crate) fn wake_in(deadline: Duration, now: Duration, interval: Duration) -> 
 /// state), and wakes vaht for frames due at a moment.
 #[derive(Debug, Default)]
 pub(crate) struct FramePacing {
-    /// Wakes vaht to draw the earliest timed frame, if one waits.
+    /// Wakes vaht to let the earliest timed frame go on, if one waits.
     wake: Option<Timer<Compositor>>,
     /// Looks again for timed frames after commits that may have added one.
     check: Option<Timer<Compositor>>,
@@ -80,7 +80,7 @@ impl FramePacing {
         }
     }
 
-    /// Wakes vaht to draw a frame due at `deadline` on an output refreshing
+    /// Wakes vaht to let go on a frame due at `deadline` on an output refreshing
     /// every `interval`, if one is.
     ///
     /// The deadline is monotonic time. It forgets any earlier wake, and is
@@ -93,7 +93,7 @@ impl FramePacing {
     ) {
         self.wake = deadline.and_then(|deadline| {
             let delay = wake_in(deadline, crate::presentation::now(), interval);
-            Timer::once(handle, ledger, delay, Compositor::schedule_render)
+            Timer::once(handle, ledger, delay, Compositor::release_timed_frames)
                 .inspect_err(|error| tracing::warn!(%error, "could not wait for a timed frame"))
                 .ok()
         });
