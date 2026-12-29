@@ -95,9 +95,19 @@ impl XDesktop {
     /// Waits until the screen shows `color` at `point`, waiting for vaht to
     /// draw between looks; returns whether it did.
     fn wait_for_color_at(&mut self, point: (u32, u32), color: [u8; 3]) -> bool {
+        self.wait_for_color_like(point, |shown| shown == color)
+    }
+
+    /// Waits until `is_wanted` says yes to the color at `point`, as
+    /// [`Self::wait_for_color_at`] does.
+    fn wait_for_color_like(
+        &mut self,
+        point: (u32, u32),
+        is_wanted: impl Fn([u8; 3]) -> bool,
+    ) -> bool {
         for _ in 0..50 {
             let drawn = self.vaht.logged_count("frame drawn");
-            if self.wayland.screenshot().rgb(point.0, point.1) == color {
+            if is_wanted(self.wayland.screenshot().rgb(point.0, point.1)) {
                 return true;
             }
             self.vaht.wait_for_logged("frame drawn", drawn + 1);
@@ -611,12 +621,9 @@ fn the_x_resources_override_the_desktops_settings_and_load_again_when_edited() {
     );
     let mut x11 = X11Client::connect(&vaht.x_display());
     let text = |value: &str| XSetting::Text(value.to_owned());
-    let settings = x11.xsettings().expect("vaht publishes settings");
-    assert_eq!(
-        settings["Xft/HintStyle"],
-        text("hintfull"),
-        "the resources win"
-    );
+    // The resources win, once both have been read.
+    let settings =
+        x11.wait_for_xsettings(|settings| settings.get("Xft/HintStyle") == Some(&text("hintfull")));
     assert_eq!(settings["Net/ThemeName"], text("Raleigh"));
     assert_eq!(settings["Xft/RGBA"], text("none"));
 
@@ -1040,14 +1047,10 @@ fn a_window_wanting_attention_is_amber_in_its_titlebar_buttons_and_taskbar_entry
     }
     desktop.x11.request_state(first, DEMANDS, StateChange::Add);
     assert!(desktop.x11.wait_for_state(first, DEMANDS, StateChange::Add));
-    let drawn = desktop.vaht.logged_count("frame drawn");
-    desktop.vaht.wait_for_logged("frame drawn", drawn + 1);
-    let after = desktop.wayland.screenshot();
     for (x, y) in [label, button, entry] {
         assert!(
-            is_amber(after.rgb(x, y)),
-            "{x},{y} after: {:?}",
-            after.rgb(x, y)
+            desktop.wait_for_color_like((x, y), is_amber),
+            "{x},{y} after"
         );
     }
 }
