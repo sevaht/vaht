@@ -7,8 +7,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use vaht_ipc::{Client, Reply, Request};
 use vaht_test_support::HeadlessVaht;
 
-/// The executable cargo built for these tests.
-pub(crate) const EXECUTABLE: &str = env!("CARGO_BIN_EXE_vaht");
+/// The vaht that is tested: the one cargo built for these tests, or another
+/// named as they are built, which `tools/record-profile` does.
+pub(crate) const EXECUTABLE: &str = match option_env!("VAHT_TESTED_PROGRAM") {
+    Some(program) => program,
+    None => env!("CARGO_BIN_EXE_vaht"),
+};
 
 /// Runs `vaht <arguments>` against `vaht`.
 pub(crate) fn message(vaht: &HeadlessVaht, arguments: &[&str]) -> Output {

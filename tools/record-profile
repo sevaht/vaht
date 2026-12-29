@@ -7,6 +7,7 @@
 #       Builds a vaht that counts what it runs, and runs the end-to-end tests
 #       with it: X11 programs, menus, input, the settings. Any session will
 #       do; it opens no window. About 10 minutes, most of them building.
+#       What --hardware recorded before counts on, until it is run again.
 #   tools/record-profile --hardware OUTPUT MODE
 #       Runs vaht-benchmark's loads on an output with that vaht: the part that
 #       draws on hardware, which no test reaches. From a text console with no
@@ -14,13 +15,16 @@
 #       minute; run it once for each output that differs much.
 #   tools/record-profile --flags
 #       Prints the compiler flag that uses the profile, or nothing, saying why
-#       on stderr. ./launch.sh --build and packaging/install.sh ask this.
+#       on stderr. For tools/build-release.
+#   tools/record-profile --check PROGRAM
+#       Says so if the profile is of other functions than those of PROGRAM, a
+#       vaht just built with it. The compiler does not.
 #
 # The profile is made from what each part recorded last, and is kept in
 # target/profile, out of git: it is this machine's, and any build can do
 # without it. What changed in vaht since is only optimized as usual, so it
-# need not be recorded for each change; after an update of Rust it must be, as
-# the compiler then finds none of the functions it names.
+# need not be recorded for each change; after an update of Rust or of a library
+# it must be, as the compiler then finds none of the functions it names.
 set -euo pipefail
 cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.."
 
@@ -47,6 +51,22 @@ print_flags() {
     else
         echo "Optimizing vaht by its profile, $(realpath "${profile}")." >&2
         echo "-Cprofile-use=$(realpath "${profile}")"
+    fi
+}
+
+# Says so if the profile names no function of the vaht at $1.
+check_program() {
+    local profdata library
+    profdata=$(find_profdata)
+    # The ID of vaht's main library, which all it uses goes into.
+    library=$(nm "${1}" | sed -nE 's/.*(Cs[0-9A-Za-z]+_15vaht_compositor).*/\1/p' |
+        sort | uniq -c | sort -rn | awk 'NR == 1 { print $2 }')
+    [[ -n ${library} ]] || refuse "${1} names no function of vaht's: was it stripped?"
+    if [[ $("${profdata}" show --all-functions "${profile}" |
+        awk -v library="${library}" 'index($0, library) { count++ } END { print count + 0 }') -eq 0 ]]; then
+        echo "WARNING: the profile of vaht is out of date, and this build is an" \
+            "ordinary one: a library was updated since. tools/record-profile" \
+            "makes a new one." >&2
     fi
 }
 
@@ -95,22 +115,16 @@ merge_parts() {
 
 # Records the end-to-end tests.
 record_tests() {
+    # What the build itself runs (build scripts) counts too; not here.
+    CARGO_TARGET_DIR=target/profile/build LLVM_PROFILE_FILE=/dev/null \
+        tools/build-release --recording --locked
     mkdir -p target/profile/raw-tests
     rm -f -- target/profile/raw-tests/*.profraw
-    # What the build itself runs (build scripts) is counted too; not here.
-    local environment=(
-        CARGO_TARGET_DIR=target/profile/build
-        RUSTFLAGS="-Cprofile-generate"
-        LLVM_PROFILE_FILE=/dev/null
-    )
-    env "${environment[@]}" cargo nextest run --release --locked -p vaht \
-        --test end_to_end --no-run
     # %4m: the hundreds of vahts add their counts to four files. Counting slows
-    # vaht down, so a test may miss its deadline, and those that open vaht's own
-    # windows fail, as vaht-gui is not built here; what ran counts as well.
-    env "${environment[@]}" \
+    # vaht down, so a test may miss its deadline; what ran counts as well.
+    VAHT_TESTED_PROGRAM="${PWD}/${recorder}" \
         LLVM_PROFILE_FILE="${PWD}/target/profile/raw-tests/vaht-%4m.profraw" \
-        cargo nextest run --release --locked -p vaht --test end_to_end \
+        cargo nextest run --locked -p vaht --test end_to_end \
         --no-fail-fast --test-threads 8 ||
         echo "Some tests failed, as they may here; what ran is recorded."
     "$(find_profdata)" merge --sparse -o target/profile/tests.profdata \
@@ -124,8 +138,11 @@ record_hardware() {
     [[ -x ${recorder} ]] || refuse "run tools/record-profile without arguments first"
     [[ -z ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] ||
         refuse "this is a desktop: run it from a text console"
+    [[ ${output} =~ ^[A-Za-z0-9-]+$ ]] || refuse "${output} is no output's name"
     cargo build --release --locked -p vaht-benchmark
     mkdir -p target/profile/raw-hardware
+    # What it recorded before is of an older vaht.
+    rm -f -- target/profile/raw-hardware/"${output}"-*.profraw
     # Another output's stays, so the profile is of all of them.
     LLVM_PROFILE_FILE="${PWD}/target/profile/raw-hardware/${output}-%m.profraw" \
         target/release/vaht-benchmark run --vaht "${recorder}" --compositors vaht \
@@ -146,8 +163,12 @@ case ${1:-} in
         merge_parts
         ;;
     --flags) print_flags ;;
+    --check)
+        [[ ${#} -eq 2 ]] || refuse "usage: --check PROGRAM"
+        check_program "${2}"
+        ;;
     *)
-        echo "usage: ${0} [--hardware OUTPUT MODE | --flags]" >&2
+        echo "usage: ${0} [--hardware OUTPUT MODE | --flags | --check PROGRAM]" >&2
         exit 2
         ;;
 esac

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Builds the programs vaht is installed as, optimized by the profile that
+# tools/record-profile made, if there is one.
+#
+#   tools/build-release [ARGUMENT...]
+#       With these arguments for cargo build, such as --locked. RUSTFLAGS and
+#       CARGO_TARGET_DIR count as they do for cargo.
+#   tools/build-release --recording [ARGUMENT...]
+#       Instead with a vaht that counts what it runs, for that tool.
+#
+# Whatever builds them to install or to record does it by this script: a
+# profile names functions by an ID of their library, which depends on all that
+# is built with it. Built with others, none is found, and nothing says so.
+set -euo pipefail
+cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.."
+
+is_recording=no
+if [[ ${1:-} == --recording ]]; then
+    is_recording=yes
+    shift
+fi
+if [[ ${is_recording} == yes ]]; then
+    flags=-Cprofile-generate
+else
+    flags=$(tools/record-profile --flags)
+fi
+RUSTFLAGS="${RUSTFLAGS:-}${flags:+ ${flags}}" \
+    cargo build --release "$@" -p vaht -p vaht-settings -p vaht-audio
+if [[ ${is_recording} == no && -n ${flags} ]]; then
+    tools/record-profile --check "${CARGO_TARGET_DIR:-target}/release/vaht"
+fi
