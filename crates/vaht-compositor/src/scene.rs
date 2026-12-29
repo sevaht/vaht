@@ -748,7 +748,7 @@ impl<'state> Scene<'state> {
             // Where a moved window would snap is just under it, and may be
             // where the window is not.
             let snap = self.drawn.snap.preview_elements(window.id(), scale);
-            if !Self::reach(window, toplevel).overlaps(area) {
+            if !Self::reaches(window, toplevel, area) {
                 items.extend(snap);
                 continue;
             }
@@ -805,7 +805,7 @@ impl<'state> Scene<'state> {
         area: Area,
     ) -> impl Iterator<Item = (&'state Window, &'state Toplevel)> + '_ {
         self.windows()
-            .filter(move |(window, toplevel)| Self::reach(window, toplevel).overlaps(area))
+            .filter(move |(window, toplevel)| Self::reaches(window, toplevel, area))
     }
 
     /// Returns the root surfaces of the windows shown that do not reach
@@ -813,9 +813,16 @@ impl<'state> Scene<'state> {
     fn windows_elsewhere(&self, output: &Output) -> Vec<WlSurface> {
         let area = Outputs::geometry(output);
         self.windows()
-            .filter(|(window, toplevel)| !Self::reach(window, toplevel).overlaps(area))
+            .filter(|(window, toplevel)| !Self::reaches(window, toplevel, area))
             .filter_map(|(_, toplevel)| toplevel.wl_surface())
             .collect()
+    }
+
+    /// Returns whether `window` may draw in `area`, as [`Self::reach`] says.
+    ///
+    /// Where its frame is there, its popups are not gone through.
+    fn reaches(window: &Window, toplevel: &Toplevel, area: Area) -> bool {
+        window.outer_area().overlaps(area) || Self::reach(window, toplevel).overlaps(area)
     }
 
     /// Returns where `window`, whose surfaces `toplevel` has, may draw: its

@@ -9,7 +9,7 @@ use std::path::Path;
 
 use vaht_test_support::{HeadlessVaht, TestClient, TestLayer};
 
-use crate::common::{EXECUTABLE, FakeSessionTools};
+use crate::common::{EXECUTABLE, FakeSessionTools, catch_up_log};
 
 /// Starts a headless vaht for one test.
 fn start_vaht() -> HeadlessVaht {
@@ -195,6 +195,24 @@ fn a_window_drawing_again_has_no_output_areas_worked_out() {
         vaht.logged_count("output areas worked out"),
         worked_out,
         "nothing that decides them changed"
+    );
+}
+
+#[test]
+fn many_windows_committing_at_once_are_followed_together() {
+    const WINDOWS: usize = 20;
+    let vaht = start_vaht();
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(WINDOWS);
+    catch_up_log(&vaht);
+    let looked = vaht.logged_count("looked for what is under the pointer");
+    client.draw_window_icons(16, [0x20, 0x40, 0x80]);
+    catch_up_log(&vaht);
+    let looks = vaht.logged_count("looked for what is under the pointer") - looked;
+    // The commits may come in a few parts, with a frame or two between them.
+    assert!(
+        (1..WINDOWS / 2).contains(&looks),
+        "{looks} times for {WINDOWS} commits"
     );
 }
 

@@ -397,8 +397,11 @@ impl Compositor {
         self.settle();
     }
 
-    /// Tells the window manager what `window`'s client committed, and
-    /// carries out what it decides.
+    /// Tells the window manager what `window`'s client committed.
+    ///
+    /// What it decides is carried out when the pass of the event loop ends, as
+    /// for every request: doing so at each commit goes through all the windows
+    /// for each that draws. Only the first configure does not wait.
     pub(crate) fn commit_toplevel(&mut self, window: WindowId) {
         let Some(toplevel) = self.toplevels.get_mut(window) else {
             return;
@@ -428,10 +431,16 @@ impl Compositor {
             .unwrap_or_else(|| self.pointer_location().to_i32_round());
         self.window_manager
             .commit(window, committed, &self.config, pointer);
-        // The first configure carries what the window manager asked.
-        self.settle();
-        if let Some(toplevel) = self.toplevels.get(window) {
-            toplevel.configure_if_unconfigured();
+        if self
+            .toplevels
+            .get(window)
+            .is_some_and(Toplevel::is_unconfigured)
+        {
+            // The first configure carries what the window manager asked.
+            self.settle();
+            if let Some(toplevel) = self.toplevels.get(window) {
+                toplevel.configure_if_unconfigured();
+            }
         }
         // A window attached to a drag maps under the pointer.
         self.follow_toplevel_drag();

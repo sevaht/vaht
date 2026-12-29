@@ -361,6 +361,8 @@ impl Compositor {
         // An X11 window's size and class are known already: it is placed
         // now, as an xdg-shell window is at its first commit.
         self.commit_toplevel(window);
+        // It is told so before what it asked is, which goes over it.
+        self.settle();
         for request in asked {
             self.window_manager.honor(window, request);
         }

@@ -472,10 +472,17 @@ impl Toplevel {
         self.window.on_commit();
     }
 
-    /// Sends the first configure, which a client waits for before drawing.
+    /// Returns whether its client waits for the first configure, before which
+    /// it may not draw.
+    pub(crate) fn is_unconfigured(&self) -> bool {
+        self.xdg()
+            .is_some_and(|xdg| !xdg.is_initial_configure_sent())
+    }
+
+    /// Sends the first configure, unless it was sent.
     pub(crate) fn configure_if_unconfigured(&self) {
         if let Some(xdg) = self.xdg()
-            && !xdg.is_initial_configure_sent()
+            && self.is_unconfigured()
         {
             xdg.send_configure();
         }

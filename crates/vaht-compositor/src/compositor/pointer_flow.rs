@@ -152,6 +152,7 @@ impl Compositor {
         if self.pointer_focus_checked == Some(state) {
             return;
         }
+        tracing::trace!("looked for what is under the pointer");
         let dragged = self.dragged_window().map(|(window, _)| window);
         let target = if self.menus.covers(location) {
             None
