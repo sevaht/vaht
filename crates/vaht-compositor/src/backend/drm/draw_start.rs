@@ -3,8 +3,8 @@
 //! A frame drawn right after a refresh waits for the next one, and what
 //! happened meanwhile (input, a program's new picture) is not in it. So under
 //! a fullscreen window, a game or a video, vaht begins later: before the next
-//! refresh by the longest a frame took of late and a margin, and by three fifths
-//! of the time between refreshes at least.
+//! refresh by twice the longest a frame took of late, and by three fifths of the
+//! time between refreshes at least.
 //!
 //! A frame that is not ready in time is a stutter, which is worse than any
 //! delay. So a frame is drawn at once whenever anything is in doubt: the
@@ -32,8 +32,11 @@ const LEARNING: Duration = Duration::from_secs(3);
 /// How many frames show in a row, a refresh apart, before one waits.
 const IN_MOTION: u32 = 10;
 
-/// What is left free besides the longest time a frame took.
-const MARGIN: Duration = Duration::from_millis(1);
+/// How many times the longest a frame took of late is left free.
+///
+/// Times that grow keep growing: as a menu opened on another output, frames
+/// took under 5 ms, then 7.7, then 10.8.
+const RESERVE_TIMES: u32 = 2;
 
 /// The least left free, in fifths of the time between refreshes.
 ///
@@ -224,8 +227,8 @@ impl DrawStart {
         let Some(next) = self.next_refresh(now) else {
             return now;
         };
-        let reserve =
-            (self.costs.longest() + MARGIN).max(self.refresh.interval * LEAST_RESERVE_FIFTHS / 5);
+        let reserve = (self.costs.longest() * RESERVE_TIMES)
+            .max(self.refresh.interval * LEAST_RESERVE_FIFTHS / 5);
         let begin = next
             .saturating_sub(self.refresh.blanking)
             .saturating_sub(reserve);
@@ -366,10 +369,20 @@ mod tests {
 
     #[test]
     fn frames_that_take_longer_begin_sooner() {
-        let (start, now) = after(ms(4000), ms(6));
-        assert_eq!(start.begin_at(now), now + ms(2));
-        let (start, now) = after(ms(4000), ms(8));
+        let (start, now) = after(ms(4000), ms(4));
+        assert_eq!(start.begin_at(now), now + ms(1));
+        let (start, now) = after(ms(4000), ms(5));
         assert_eq!(start.begin_at(now), now, "no time is left to wait");
+    }
+
+    #[test]
+    fn a_slow_frame_and_a_slower_one_after_it_do_not_miss_by_waiting() {
+        let (mut start, mut now) = after(ms(4000), ms(2));
+        for cost in [ms(5), ms(8)] {
+            let (shown_at, shown) = draw(&mut start, now, cost);
+            assert_eq!(shown, Shown::InTime, "one of {cost:?}");
+            now = shown_at;
+        }
     }
 
     #[test]

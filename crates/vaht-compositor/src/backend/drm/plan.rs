@@ -41,6 +41,13 @@ pub(crate) enum ModeFit {
     Unavailable,
 }
 
+/// How often vaht looks again, at most, while it waits after a frame that
+/// changed nothing.
+///
+/// An empty commit takes two when it comes as vaht draws, and the picture
+/// after it a third.
+const MOST_LOOKS: u8 = 3;
+
 /// Where an output's frames are, between vaht drawing them and the
 /// output showing them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -61,18 +68,22 @@ pub(crate) enum FrameState {
     /// The last frame changed nothing, so nothing went to the output.
     ///
     /// vaht waits a refresh interval before drawing again, so a client
-    /// committing unchanged frames does not make vaht spin. Once in that time
-    /// it looks again as soon as it is asked: a program that commits first
-    /// nothing and then its picture has it shown at the next refresh.
+    /// committing unchanged frames does not make vaht spin. Up to
+    /// [`MOST_LOOKS`] times in that wait it looks again as soon as it is
+    /// asked: a program that commits first nothing and then its picture has
+    /// it shown at the next refresh.
     Throttled {
         /// Whether a frame was asked for while waiting.
         is_again_due: bool,
-        /// Whether vaht looked again already.
-        has_looked_again: bool,
+        /// How often vaht has looked again in this wait.
+        looks: u8,
     },
     /// A frame should be drawn as soon as vaht gets to it, though the wait
     /// after one that changed nothing is not over.
-    LookingAgain,
+    LookingAgain {
+        /// How often vaht has looked again in this wait, this time included.
+        looks: u8,
+    },
 }
 
 /// What the window on top of an output is, as variable refresh asks.
@@ -251,22 +262,19 @@ pub(crate) fn virtual_terminal(keysym: Keysym) -> Option<i32> {
 impl FrameState {
     /// Asks for a frame; returns whether the output just became due, so a
     /// draw must be arranged. While a frame is on its way, the next waits
-    /// for it. After one that changed nothing, it is drawn at once a single
-    /// time.
+    /// for it. After one that changed nothing, it is drawn at once a few
+    /// times ([`MOST_LOOKS`]).
     pub(crate) const fn request(&mut self) -> bool {
         match self {
             Self::Idle => {
                 *self = Self::Due;
                 true
             }
-            Self::Throttled {
-                has_looked_again: false,
-                ..
-            } => {
-                *self = Self::LookingAgain;
+            Self::Throttled { looks, .. } if *looks < MOST_LOOKS => {
+                *self = Self::LookingAgain { looks: *looks + 1 };
                 true
             }
-            Self::Due | Self::LookingAgain => false,
+            Self::Due | Self::LookingAgain { .. } => false,
             Self::Queued { is_again_due } | Self::Throttled { is_again_due, .. } => {
                 *is_again_due = true;
                 false
@@ -276,7 +284,7 @@ impl FrameState {
 
     /// Returns whether a frame should be drawn now.
     pub(crate) const fn is_due(self) -> bool {
-        matches!(self, Self::Due | Self::LookingAgain)
+        matches!(self, Self::Due | Self::LookingAgain { .. })
     }
 
     /// Notes that a frame was drawn: `is_queued` if it went to the output.
@@ -290,7 +298,10 @@ impl FrameState {
         } else {
             Self::Throttled {
                 is_again_due: false,
-                has_looked_again: matches!(self, Self::LookingAgain),
+                looks: match self {
+                    Self::LookingAgain { looks } => *looks,
+                    Self::Idle | Self::Due | Self::Queued { .. } | Self::Throttled { .. } => 0,
+                },
             }
         };
     }
@@ -305,7 +316,7 @@ impl FrameState {
                 is_due
             }
             // The next frame that changes nothing starts a wait of its own.
-            Self::LookingAgain => {
+            Self::LookingAgain { .. } => {
                 *self = Self::Due;
                 true
             }
@@ -316,13 +327,7 @@ impl FrameState {
 
     /// Returns whether vaht waits, having looked again and found nothing.
     pub(crate) const fn has_looked_again(self) -> bool {
-        matches!(
-            self,
-            Self::Throttled {
-                has_looked_again: true,
-                ..
-            }
-        )
+        matches!(self, Self::Throttled { looks: 1.., .. })
     }
 
     /// Notes that the frame on its way was shown (a vertical blank).
@@ -445,8 +450,10 @@ mod tests {
     fn a_change_asked_for_after_an_unchanged_frame_is_due_once_the_wait_is_over() {
         let mut frames = FrameState::Due;
         frames.drawn(false);
-        assert!(frames.request(), "it is looked at once more");
-        frames.drawn(false);
+        for _ in 0..MOST_LOOKS {
+            assert!(frames.request(), "it is looked at again");
+            frames.drawn(false);
+        }
         assert!(!frames.request());
         assert!(frames.wait_over());
         assert!(frames.is_due());
@@ -465,6 +472,16 @@ mod tests {
                 is_again_due: false
             }
         );
+    }
+
+    #[test]
+    fn a_picture_is_drawn_at_once_though_an_empty_commit_was_looked_at_twice() {
+        let mut frames = FrameState::Queued { is_again_due: true };
+        assert!(frames.finished());
+        frames.drawn(false);
+        assert!(frames.request(), "the empty commit came as vaht drew");
+        frames.drawn(false);
+        assert!(frames.request(), "the picture");
     }
 
     #[test]
@@ -512,9 +529,11 @@ mod tests {
         assert!(!state.wait_over(), "nothing was asked for");
         let _ = state.request();
         state.drawn(false);
-        assert!(state.request(), "drawn at once a single time");
-        state.drawn(false);
-        assert!(state.has_looked_again());
+        for _ in 0..MOST_LOOKS {
+            assert!(state.request(), "drawn at once a few times");
+            state.drawn(false);
+            assert!(state.has_looked_again());
+        }
         assert!(!state.request(), "and not again");
         assert!(state.wait_over(), "but after the wait");
         state.reset();

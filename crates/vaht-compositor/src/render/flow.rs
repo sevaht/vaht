@@ -1,7 +1,8 @@
 //! When the render thread asks for a frame: a model with no thread in it.
 //!
 //! The scene changes (the control thread says so), a frame is asked for when
-//! the timer runs out (at once, unless an output waits to show what is newest), and the next is not asked for until the one in
+//! the timer runs out (at once, unless an output waits to show what is newest),
+//! and the next is not asked for until the one in
 //! flight has been drawn.
 
 use super::{ChangedOutputs, FrameId};

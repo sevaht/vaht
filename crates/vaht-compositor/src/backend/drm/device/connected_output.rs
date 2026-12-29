@@ -68,7 +68,7 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) frames: FrameState,
     /// The wait after a frame that changed nothing.
     pub(in crate::backend::drm) throttle: Option<Timer<DrmGpu>>,
-    /// What to say of a second frame that changed nothing, once that wait is
+    /// What to say of a later look that found nothing, once that wait is
     /// over.
     ///
     /// Programs told at once would draw twice in each refresh.
@@ -547,6 +547,8 @@ impl ConnectedOutput {
         if is_changed {
             // The page flip says when the next may be drawn, not the wait.
             self.throttle = None;
+            // This frame tells the same programs.
+            self.kept = None;
         }
         Ok(DrawnOutput {
             key: self.key,

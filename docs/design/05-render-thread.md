@@ -63,8 +63,8 @@ images (`backend/winit.rs`).
 
 When a due output is drawn is decided by `backend/drm/draw_start.rs`: at once,
 right after the page flip, except under a fullscreen window. There it waits, so
-the frame has the newest input and the program's newest picture in it: until the
-longest a frame took in the last minute and 1 ms before the next refresh, and
+the frame has the newest input and the program's newest picture in it: until
+twice the longest a frame took in the last minute before the next refresh, and
 until three fifths of the time between refreshes at most. The time a frame takes
 is measured from its beginning until the GPU has finished it. Nothing waits
 where a refresh could be missed for it:
@@ -77,11 +77,11 @@ where a refresh could be missed for it:
 - with VRR on, where the output waits for the frame.
 
 A frame that changed nothing goes to no output, and vaht rests for a refresh
-after it, so a program that commits nothing new cannot keep it busy. Once in that
-time it looks again as soon as something is committed: es2gears commits
+after it, so a program that commits nothing new cannot keep it busy. Up to three
+times in that rest it looks again as soon as something is committed: es2gears commits
 nothing and then its picture, half a millisecond apart, and ran at 40 frames per
 second on a 60 Hz output while the picture waited out the rest. Programs hear
-of a second look that found nothing only when the rest is over.
+of a further look that found nothing only when the rest is over.
 
 Smithay's `from_surface` is not used on the render thread: it holds the
 surface's mutex across the GPU import, so a stalled import would block the
