@@ -940,3 +940,31 @@ surface is current.
 `__GL_SYNC_TO_VBLANK=0` (NVIDIA) and `vblank_mode=0` (Mesa)
 (`NESTED_SWAP_VARIABLES`), which its programs do not get. A plain `vaht` started
 in a session waits twice.
+
+## 27. smithay (winit backend): nothing drawn reaches the window on NVIDIA's driver
+
+- **Project:** Smithay (`src/backend/winit`, `src/backend/renderer/gles`), at
+  revision 907cdaa
+- **Status:** not filed
+
+**Symptom.** A nested vaht with one output was a black window, while programs in
+it ran and its own screenshots were right. With two outputs it showed as it
+should. Every frame of the window was lost, a plain rectangle drawn last too
+(NVIDIA 620.85.02, 2026-12-28; Mesa's software renderer shows it).
+
+**See it.** Take `draw_into_the_window` out of `backend/winit.rs` and run
+`vaht nested --outputs A=1280x720 -- foot` on NVIDIA's driver.
+
+**Cause.** `GlesRenderer::supported_capabilities` makes the context current for
+the first time without a surface. OpenGL ES then starts with the default
+framebuffer's draw buffer at `GL_NONE`, not `GL_BACK`, and it stays so when the
+window's surface is made current later: `glGetIntegerv(GL_DRAW_BUFFER0)` says 0
+in the window's frame. With two outputs the same frames did show, and niri's do
+on the same backend; why is not known.
+
+**Fix, if filed.** In `GlesTargetInternal::make_current`, call `glDrawBuffers`
+with `GL_BACK` after binding framebuffer 0 for a surface; or make the context
+current with the window's surface first.
+
+**What vaht does.** `WinitBackend::draw_into_the_window` calls `glDrawBuffers`
+at the start of each frame of the window.

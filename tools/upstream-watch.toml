@@ -283,3 +283,16 @@ if_fixed = "drop NESTED_SWAP_VARIABLES and its two uses"
   repo = "Smithay/smithay"
   file = "src/backend/egl/display.rs"
   present = 'let desired_swap_interval = i32::from\(attributes\.vsync\);'
+
+[[issue]]
+id = 27
+title = "smithay winit backend: nothing drawn reaches the window on NVIDIA's driver"
+workaround = "WinitBackend::draw_into_the_window in backend/winit.rs"
+if_fixed = "drop draw_into_the_window and its call"
+manual = "on NVIDIA's driver, take out the call of draw_into_the_window and run vaht nested --outputs A=1280x720 -- foot: a window that is not black means it is fixed"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/renderer/gles/mod.rs"
+  present = 'egl\.make_current_with_surface\(surface\)\?;\s*gl\.BindFramebuffer\(ffi::FRAMEBUFFER, 0\);\s*\} else'

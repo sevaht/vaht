@@ -13,7 +13,7 @@ use std::fmt;
 use smithay::backend::allocator::Format;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::egl::EGLDevice;
-use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
+use smithay::backend::renderer::gles::{GlesError, GlesFrame, GlesRenderer, GlesTexture, ffi};
 use smithay::backend::renderer::{
     Color32F, Frame as _, ImportDma as _, Renderer as _, Texture as _,
 };
@@ -234,6 +234,21 @@ impl WinitBackend {
         pass
     }
 
+    /// Has what `frame` draws go to the window.
+    ///
+    /// OpenGL ES may have it go nowhere, as its context was made before the
+    /// window: the window is then black (upstream.md, 27).
+    #[expect(unsafe_code, reason = "OpenGL ES calls are unsafe functions")]
+    fn draw_into_the_window(frame: &mut GlesFrame<'_, '_>) -> Result<(), GlesError> {
+        frame.with_context(|gl| {
+            let targets = [ffi::BACK];
+            // SAFETY: the frame's context is current, with the window as what is
+            // drawn to. The pointer is to a local that outlives the call, of the
+            // length given.
+            unsafe { gl.DrawBuffers(1, targets.as_ptr()) };
+        })
+    }
+
     /// Shows the outputs' images in the window, if one changed or they show
     /// elsewhere than before.
     ///
@@ -262,6 +277,7 @@ impl WinitBackend {
             let mut frame = renderer
                 .render(&mut framebuffer, window, Transform::Flipped180)
                 .map_err(RenderError::DrawWindow)?;
+            Self::draw_into_the_window(&mut frame).map_err(RenderError::DrawWindow)?;
             frame
                 .clear(Self::SURROUNDINGS_COLOR, &[Rectangle::from_size(window)])
                 .map_err(RenderError::DrawWindow)?;
