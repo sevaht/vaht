@@ -14,7 +14,7 @@
 #       desktop running, such as: --hardware DP-1 2560x1440@165. About a
 #       minute; run it once for each output that differs much.
 #   tools/record-profile --flags
-#       Prints the compiler flag that uses the profile, or nothing, saying why
+#       Prints the compiler flags that use the profile, or nothing, saying why
 #       on stderr. For tools/build-release.
 #   tools/record-profile --check PROGRAM
 #       Says so if the profile is of other functions than those of PROGRAM, a
@@ -41,7 +41,7 @@ refuse() {
     exit 1
 }
 
-# Prints the flag for the release build.
+# Prints the flags for the release build.
 print_flags() {
     if [[ ! -e ${profile} ]]; then
         echo "No profile of vaht: an ordinary build (tools/record-profile makes one)." >&2
@@ -50,7 +50,10 @@ print_flags() {
             "(tools/record-profile makes a new one)." >&2
     else
         echo "Optimizing vaht by its profile, $(realpath "${profile}")." >&2
-        echo "-Cprofile-use=$(realpath "${profile}")"
+        # A function changed since does not fit its counts and is optimized as
+        # usual, as it should be: no warning for each. --check tells when none
+        # fits.
+        echo "-Cprofile-use=$(realpath "${profile}") -Cllvm-args=-no-pgo-warn-mismatch"
     fi
 }
 
