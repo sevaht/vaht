@@ -525,8 +525,50 @@ impl<'pixmap> Canvas<'pixmap> {
             .fill_rect(area, &paint, Transform::identity(), None);
     }
 
-    /// Draws `image` at `rect`'s top left corner.
+    /// Draws `image` over `rect`, in the pixmap's pixels.
     fn draw_image(&mut self, image: &GradientImage, rect: Rect) {
+        if self.copy_image(image, rect).is_none() {
+            self.stretch_image(image, rect);
+        }
+    }
+
+    /// Copies `image` over `rect`: what [`Self::stretch_image`] draws, many
+    /// times faster.
+    ///
+    /// None, with nothing drawn, unless the image is solid, each of its pixels
+    /// covers a whole number of the pixmap's, and `rect` is inside the pixmap.
+    fn copy_image(&mut self, image: &GradientImage, rect: Rect) -> Option<()> {
+        let to_index = |value: u32| usize::try_from(value).ok();
+        let (left, top) = (usize::try_from(rect.x).ok()?, usize::try_from(rect.y).ok()?);
+        let (width, height) = (to_index(rect.width)?, to_index(rect.height)?);
+        let (columns, rows) = (to_index(image.width)?, to_index(image.height)?);
+        let stride = to_index(self.pixmap.width())?;
+        let is_whole = width.is_multiple_of(columns) && height.is_multiple_of(rows);
+        let is_inside = left + width <= stride && top + height <= to_index(self.pixmap.height())?;
+        let is_solid = image.pixels.iter().all(|color| color.alpha == u8::MAX);
+        if width == 0 || height == 0 || !is_whole || !is_inside || !is_solid {
+            return None;
+        }
+        let (across, down) = (width / columns, height / rows);
+        let targets = self.pixmap.pixels_mut();
+        for (row, colors) in image.pixels.chunks_exact(columns).enumerate() {
+            let start = (top + row * down) * stride + left;
+            let line = start..start + width;
+            for (target, color) in targets[line.clone()].chunks_exact_mut(across).zip(colors) {
+                target.fill(
+                    tiny_skia::ColorU8::from_rgba(color.red, color.green, color.blue, color.alpha)
+                        .premultiply(),
+                );
+            }
+            for again in 1..down {
+                targets.copy_within(line.clone(), start + again * stride);
+            }
+        }
+        Some(())
+    }
+
+    /// Draws `image` stretched to `rect`, in the pixmap's pixels.
+    fn stretch_image(&mut self, image: &GradientImage, rect: Rect) {
         let Some(pixmap) = color::to_pixmap(image.width, image.height, &image.pixels) else {
             return;
         };
@@ -896,5 +938,64 @@ impl<'pixmap> Canvas<'pixmap> {
             self.pixmap
                 .stroke_path(path, &paint, &stroke, transform, None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::texture::GradientDirection;
+
+    #[test]
+    fn a_copied_gradient_is_the_one_stretching_draws() {
+        let colors = (Color::rgb(12, 90, 201), Color::rgb(240, 7, 33));
+        for direction in [
+            GradientDirection::Horizontal,
+            GradientDirection::Vertical,
+            GradientDirection::Diagonal,
+            GradientDirection::CrossDiagonal,
+        ] {
+            for bevel in [Bevel::Flat, Bevel::Raised, Bevel::Sunken] {
+                for scale in [1_u8, 2, 3] {
+                    let image = GradientImage::render(direction, colors, bevel, (23, 9));
+                    let rect = Rect::new(4, 2, 23 * u32::from(scale), 9 * u32::from(scale));
+                    let [mut copied, mut stretched] = [(); 2].map(|()| {
+                        let mut pixmap = Pixmap::new(80, 40).expect("a pixmap");
+                        pixmap.fill(tiny_skia::Color::from_rgba8(1, 200, 3, 90));
+                        pixmap
+                    });
+                    Canvas::new(&mut copied, f32::from(scale))
+                        .copy_image(&image, rect)
+                        .expect("a solid image at a whole scale is copied");
+                    Canvas::new(&mut stretched, f32::from(scale)).stretch_image(&image, rect);
+                    assert!(
+                        copied == stretched,
+                        "{direction:?} {bevel:?} at scale {scale}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_copied_is_left_to_stretching() {
+        let solid = (Color::BLACK, Color::WHITE);
+        let clear = (Color::rgba(0, 0, 0, 100), Color::WHITE);
+        let render = |colors| {
+            GradientImage::render(GradientDirection::Vertical, colors, Bevel::Flat, (8, 8))
+        };
+        let mut pixmap = Pixmap::new(20, 20).expect("a pixmap");
+        let mut canvas = Canvas::new(&mut pixmap, 1.0);
+        let refused = [
+            (render(solid), Rect::new(0, 0, 10, 10), "a part of a pixel"),
+            (render(solid), Rect::new(-1, 0, 8, 8), "off the left"),
+            (render(solid), Rect::new(16, 0, 8, 8), "off the right"),
+            (render(solid), Rect::new(0, 16, 8, 8), "off the bottom"),
+            (render(clear), Rect::new(0, 0, 8, 8), "see-through"),
+        ];
+        for (image, rect, why) in refused {
+            assert!(canvas.copy_image(&image, rect).is_none(), "{why}");
+        }
+        assert!(pixmap.pixels().iter().all(|pixel| pixel.alpha() == 0));
     }
 }

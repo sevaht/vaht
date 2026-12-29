@@ -105,32 +105,36 @@ impl GradientImage {
     ) -> Self {
         let columns = |scale| table(width, from, to, scale);
         let rows = |scale| table(height, from, to, scale);
-        let pixel: Box<dyn Fn(usize, usize) -> Color> = match direction {
-            GradientDirection::Horizontal => {
-                let columns = columns(1.0);
-                Box::new(move |x, _| columns[x])
-            }
-            GradientDirection::Vertical => {
-                let rows = rows(1.0);
-                Box::new(move |_, y| rows[y])
-            }
-            GradientDirection::Diagonal => {
-                let (columns, rows) = (columns(0.5), rows(0.5));
-                Box::new(move |x, y| sum(columns[x], rows[y]))
-            }
-            GradientDirection::CrossDiagonal => {
-                // The columns run the other way: the corner that starts is
-                // the top right.
-                let columns = table(width, to, from, 0.5);
-                let rows = rows(0.5);
-                Box::new(move |x, y| sum(columns[x], rows[y]))
+        let to_index = |value: u32| usize::try_from(value).expect("image sizes fit in usize");
+        let mut pixels = Vec::with_capacity(to_index(width) * to_index(height));
+        // Colors go up to a whole one in halves, each cut to a whole number,
+        // so solid ones would fall short of solid.
+        let is_opaque = from.alpha == u8::MAX && to.alpha == u8::MAX;
+        let mut add_sums = |columns: &[Color], rows: &[Color]| {
+            for row in rows {
+                pixels.extend(columns.iter().map(|column| {
+                    let mut color = sum(*column, *row);
+                    if is_opaque {
+                        color.alpha = u8::MAX;
+                    }
+                    color
+                }));
             }
         };
-        let to_index = |value: u32| usize::try_from(value).expect("image sizes fit in usize");
-        let pixels = (0..height)
-            .flat_map(|y| (0..width).map(move |x| (x, y)))
-            .map(|(x, y)| pixel(to_index(x), to_index(y)))
-            .collect();
+        match direction {
+            GradientDirection::Horizontal => pixels = columns(1.0).repeat(to_index(height)),
+            GradientDirection::Vertical => {
+                for row in rows(1.0) {
+                    pixels.extend(std::iter::repeat_n(row, to_index(width)));
+                }
+            }
+            GradientDirection::Diagonal => add_sums(&columns(0.5), &rows(0.5)),
+            // The columns run the other way: the corner that starts is the
+            // top right.
+            GradientDirection::CrossDiagonal => {
+                add_sums(&table(width, to, from, 0.5), &rows(0.5));
+            }
+        }
         Self {
             width,
             height,
@@ -207,6 +211,23 @@ const fn sum(first: Color, second: Color) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gradient_between_solid_colors_is_solid() {
+        for direction in [
+            GradientDirection::Horizontal,
+            GradientDirection::Vertical,
+            GradientDirection::Diagonal,
+            GradientDirection::CrossDiagonal,
+        ] {
+            let colors = (Color::rgb(10, 80, 200), Color::rgb(250, 3, 40));
+            let image = GradientImage::render(direction, colors, Bevel::Raised, (31, 17));
+            assert!(
+                image.pixels.iter().all(|color| color.alpha == u8::MAX),
+                "{direction:?}"
+            );
+        }
+    }
 
     /// X11's `greyN`: N percent of white.
     fn gray(percent: u8) -> Color {
