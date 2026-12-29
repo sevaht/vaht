@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# Records which of vaht's code runs, and how often, for the release build to
+# be optimized by: code that runs often is made faster, the rest smaller. On
+# the author's machine that took a tenth off vaht's processor time or more.
+#
+#   tools/record-profile
+#       Builds a vaht that counts what it runs, and runs the end-to-end tests
+#       with it: X11 programs, menus, input, the settings. Any session will
+#       do; it opens no window. About 10 minutes, most of them building.
+#   tools/record-profile --hardware OUTPUT MODE
+#       Runs vaht-benchmark's loads on an output with that vaht: the part that
+#       draws on hardware, which no test reaches. From a text console with no
+#       desktop running, such as: --hardware DP-1 2560x1440@165. About a
+#       minute; run it once for each output that differs much.
+#   tools/record-profile --flags
+#       Prints the compiler flag that uses the profile, or nothing, saying why
+#       on stderr. ./launch.sh --build and packaging/install.sh ask this.
+#
+# The profile is made from what each part recorded last, and is kept in
+# target/profile, out of git: it is this machine's, and any build can do
+# without it. What changed in vaht since is only optimized as usual, so it
+# need not be recorded for each change; after an update of Rust it must be, as
+# the compiler then finds none of the functions it names.
+set -euo pipefail
+cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.."
+
+# The recording vaht, and what cargo builds it from.
+recorder=target/profile/build/release/vaht
+# The Rust release the parts were recorded with.
+recorded_with=target/profile/rustc-version
+# The profile: a link to a file named for its content, so cargo, which looks
+# at the flag alone, builds again when it changes.
+profile=target/profile/vaht.profdata
+
+refuse() {
+    echo "record-profile: ${1}" >&2
+    exit 1
+}
+
+# Prints the flag for the release build.
+print_flags() {
+    if [[ ! -e ${profile} ]]; then
+        echo "No profile of vaht: an ordinary build (tools/record-profile makes one)." >&2
+    elif [[ $(rustc --version) != "$(<"${recorded_with}")" ]]; then
+        echo "The profile of vaht is of another Rust release: an ordinary build" \
+            "(tools/record-profile makes a new one)." >&2
+    else
+        echo "Optimizing vaht by its profile, $(realpath "${profile}")." >&2
+        echo "-Cprofile-use=$(realpath "${profile}")"
+    fi
+}
+
+# Prints where Rust's own llvm-profdata is, which reads what its compiler
+# writes; another LLVM's may not.
+find_profdata() {
+    local tool
+    tool=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-profdata
+    [[ -x ${tool} ]] || refuse "no llvm-profdata: rustup component add llvm-tools"
+    echo "${tool}"
+}
+
+# Makes the profile from the parts recorded.
+#
+# Each part is scaled to count as much as the other: a benchmark draws for a
+# minute, the tests start vaht hundreds of times.
+merge_parts() {
+    local profdata part total largest=0 inputs=() name
+    profdata=$(find_profdata)
+    local -A totals=()
+    for part in target/profile/tests.profdata target/profile/hardware.profdata; do
+        if [[ ! -e ${part} ]]; then
+            echo "Not recorded yet: ${part}"
+            continue
+        fi
+        total=$("${profdata}" show --detailed-summary "${part}" |
+            sed -n 's/^Total count: //p')
+        [[ ${total} =~ ^[1-9][0-9]*$ ]] || refuse "${part} counts nothing"
+        totals[${part}]=${total}
+        if ((total > largest)); then largest=${total}; fi
+    done
+    for part in "${!totals[@]}"; do
+        inputs+=("--weighted-input=$(((largest + totals[${part}] / 2) / totals[${part}])),${part}")
+    done
+    "${profdata}" merge --sparse -o target/profile/merged.profdata "${inputs[@]}"
+    name=vaht-$(sha256sum target/profile/merged.profdata | cut -c1-12).profdata
+    # The one before is of no more use.
+    rm -f -- target/profile/vaht-*.profdata
+    mv target/profile/merged.profdata "target/profile/${name}"
+    ln -sfn "${name}" "${profile}"
+    echo "The profile is target/profile/${name}. The next package build uses it:"
+    echo "  ./launch.sh --build"
+    echo "or, where the installed vaht is this checkout already:"
+    echo "  cd packaging/arch && makepkg -fi --nocheck"
+}
+
+# Records the end-to-end tests.
+record_tests() {
+    mkdir -p target/profile/raw-tests
+    rm -f -- target/profile/raw-tests/*.profraw
+    # What the build itself runs (build scripts) is counted too; not here.
+    local environment=(
+        CARGO_TARGET_DIR=target/profile/build
+        RUSTFLAGS="-Cprofile-generate"
+        LLVM_PROFILE_FILE=/dev/null
+    )
+    env "${environment[@]}" cargo nextest run --release --locked -p vaht \
+        --test end_to_end --no-run
+    # %4m: the hundreds of vahts add their counts to four files. Counting slows
+    # vaht down, so a test may miss its deadline, and those that open vaht's own
+    # windows fail, as vaht-gui is not built here; what ran counts as well.
+    env "${environment[@]}" \
+        LLVM_PROFILE_FILE="${PWD}/target/profile/raw-tests/vaht-%4m.profraw" \
+        cargo nextest run --release --locked -p vaht --test end_to_end \
+        --no-fail-fast --test-threads 8 ||
+        echo "Some tests failed, as they may here; what ran is recorded."
+    "$(find_profdata)" merge --sparse -o target/profile/tests.profdata \
+        target/profile/raw-tests/*.profraw
+    rustc --version >"${recorded_with}"
+}
+
+# Records vaht-benchmark's loads on output $1 in mode $2.
+record_hardware() {
+    local output=${1} mode=${2}
+    [[ -x ${recorder} ]] || refuse "run tools/record-profile without arguments first"
+    [[ -z ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] ||
+        refuse "this is a desktop: run it from a text console"
+    cargo build --release --locked -p vaht-benchmark
+    mkdir -p target/profile/raw-hardware
+    # Another output's stays, so the profile is of all of them.
+    LLVM_PROFILE_FILE="${PWD}/target/profile/raw-hardware/${output}-%m.profraw" \
+        target/release/vaht-benchmark run --vaht "${recorder}" --compositors vaht \
+        --rounds 1 --seconds 4 --output "${output}" --mode "${mode}" \
+        --results target/profile/benchmark.json >/dev/null
+    "$(find_profdata)" merge --sparse -o target/profile/hardware.profdata \
+        target/profile/raw-hardware/*.profraw
+}
+
+case ${1:-} in
+    "")
+        record_tests
+        merge_parts
+        ;;
+    --hardware)
+        [[ ${#} -eq 3 ]] || refuse "usage: --hardware OUTPUT MODE"
+        record_hardware "${2}" "${3}"
+        merge_parts
+        ;;
+    --flags) print_flags ;;
+    *)
+        echo "usage: ${0} [--hardware OUTPUT MODE | --flags]" >&2
+        exit 2
+        ;;
+esac

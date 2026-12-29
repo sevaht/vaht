@@ -181,6 +181,12 @@ commit). If not, it gives the commands to build and install it, and waits;
 backtraces in the log name source lines; without it the binaries are stripped
 and that package is not made.
 
+Both builds make vaht faster where a profile of it has been recorded on the
+machine, and say whether one was used. `tools/record-profile` records it: the
+end-to-end tests by itself, and with `--hardware OUTPUT MODE`, from a text
+console, the drawing on real outputs. The profile stays in `target/profile`, out
+of git, and has to be recorded again after an update of Rust.
+
 To start vaht, log in on a virtual terminal and run `vaht`, or choose
 *vaht* at a display manager's login screen. Ctrl+Alt+F1…F12 switch
 terminals. The log is `~/.local/state/vaht/vaht.log`.

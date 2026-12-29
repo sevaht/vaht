@@ -211,7 +211,9 @@ if [[ ${action} == uninstall ]]; then
 fi
 
 if [[ ${build} == yes ]]; then
-    cargo build --release --locked -p vaht -p vaht-settings -p vaht-audio
+    # The profile of vaht recorded on this machine, if there is one.
+    RUSTFLAGS="${RUSTFLAGS:-} $(tools/record-profile --flags)" \
+        cargo build --release --locked -p vaht -p vaht-settings -p vaht-audio
 fi
 for program in vaht vaht-gui vaht-audio; do
     if [[ ! -x ${built}/${program} ]]; then
