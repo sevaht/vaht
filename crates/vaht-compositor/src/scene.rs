@@ -859,24 +859,12 @@ impl<'state> Scene<'state> {
             .collect()
     }
 
-    /// Returns whether the topmost window shown on the output covering `whole` is fullscreen.
-    ///
-    /// It then covers that output's top layer and taskbar, which neither show
-    /// nor take clicks, and only the overlay layer is above it (01 §9). The
-    /// other outputs are not covered.
-    fn is_fullscreen_on_top_of(&self, whole: Rectangle<i32, Logical>) -> bool {
-        self.window_manager
-            .shown_top_down()
-            .find(|window| window.outer_area().overlaps(whole))
-            .is_some_and(|window| window.placement().is_fullscreen())
-    }
-
     /// Returns the layers above the windows on the output covering `whole`.
     ///
     /// They are the overlay and top layers, or only the overlay above a
     /// fullscreen window.
     fn layers_above_windows(&self, whole: Rectangle<i32, Logical>) -> &'static [Layer] {
-        if self.is_fullscreen_on_top_of(whole) {
+        if self.window_manager.is_fullscreen_on_top_of(whole) {
             &ABOVE_FULLSCREEN
         } else {
             &ABOVE_WINDOWS
@@ -900,7 +888,7 @@ impl<'state> Scene<'state> {
                 .layers
                 .area_at(taskbar_area.loc.to_f64())
                 .unwrap_or(taskbar_area);
-            taskbar.is_shown() && !self.is_fullscreen_on_top_of(output)
+            taskbar.is_shown() && !self.window_manager.is_fullscreen_on_top_of(output)
         })
     }
 

@@ -338,6 +338,17 @@ impl WindowManager {
         self.windows.shown_top_down(self.workspaces.current())
     }
 
+    /// Returns whether the topmost window shown on the output covering `whole` is fullscreen.
+    ///
+    /// It then covers that output's top layer and taskbar, which neither show
+    /// nor take clicks, and only the overlay layer is above it (01 §9). The
+    /// other outputs are not covered.
+    pub(crate) fn is_fullscreen_on_top_of(&self, whole: Rectangle<i32, Logical>) -> bool {
+        self.shown_top_down()
+            .find(|window| window.outer_area().overlaps(whole))
+            .is_some_and(|window| window.placement().is_fullscreen())
+    }
+
     /// Starts managing a new window, on top of the current workspace and
     /// focused if `settings` say new windows take focus. It is placed once
     /// its client commits a size.
@@ -838,6 +849,7 @@ impl WindowManager {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::path::Path;
 
     use proptest::prelude::*;
     use rstest::rstest;
@@ -846,7 +858,8 @@ mod tests {
     use vaht_ui::style::Metrics;
 
     use super::*;
-    use crate::config::Rules;
+    use crate::config::{Rules, TaskbarSettings};
+    use crate::taskbars::Taskbars;
 
     /// A 1920 × 1080 output, `panel` pixels of it at the bottom taken by a
     /// panel.
@@ -1242,6 +1255,38 @@ mod tests {
         assert_eq!(desk.manager.latest_wanting_attention(), Some(second));
         assert!(desk.manager.honor(second, ClientRequest::UndemandAttention));
         assert_eq!(desk.manager.latest_wanting_attention(), None);
+    }
+
+    #[test]
+    fn a_taskbar_under_a_fullscreen_window_is_painted_once_it_shows() {
+        let mut desk = Desk::new();
+        desk.open();
+        let mut taskbars = Taskbars::new(&desk.config.settings.taskbar);
+        taskbars.follow_outputs("OUT", ["OUT"], |_| TaskbarSettings::default());
+        let mut typesetter = Typesetter::new(Typesetter::DEFAULT_DOTS_PER_INCH);
+        let mut icons = IconStore::from_environment();
+        let looks = Looks::of_one(Style::built_in());
+        let mut paint = |manager: &WindowManager| {
+            let has_resized = taskbars.prepare(
+                |_| (output(0).whole, 1.0),
+                manager,
+                (&looks, Path::new("")),
+                (&mut typesetter, &mut icons),
+            );
+            let bar = taskbars.main().expect("the taskbar is on");
+            (bar.generation(), bar.area(), has_resized)
+        };
+        let (shown, area, _) = paint(&desk.manager);
+        desk.run(&action("fullscreen"));
+        let game = desk.manager.focused();
+        desk.open_app("other", (400, 300));
+        desk.manager.focus(game);
+        desk.manager.raise(game.expect("it has the focus"));
+        let (covered, covered_area, has_resized) = paint(&desk.manager);
+        assert_eq!(covered, shown, "nobody sees it");
+        assert!(covered_area == area && !has_resized, "its room is kept");
+        desk.run(&action("fullscreen"));
+        assert_ne!(paint(&desk.manager).0, shown, "it shows the new window");
     }
 
     #[test]

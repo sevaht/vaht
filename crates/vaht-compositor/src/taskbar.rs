@@ -521,6 +521,9 @@ impl Taskbar {
     /// Brings what the taskbar shows up to date with `window_manager`,
     /// `settings` and the time `now`, and paints it.
     ///
+    /// One that does not show, hidden or under a fullscreen window, is painted
+    /// once it does.
+    ///
     /// It fills its edge of an output covering `whole`, as `style` styles it,
     /// as many rows tall as the settings say or its window list needs. Returns
     /// whether it changed height, so windows keep off it anew.
@@ -578,9 +581,17 @@ impl Taskbar {
         }
         let size = vaht_ui::Size::new(width, u32::try_from(self.area.size.h).unwrap_or(0));
         self.panel.resize(size);
-        self.panel.paint(style, typesetter);
-        self.texture.upload(&self.panel);
+        if self.is_shown() && !view.window_manager.is_fullscreen_on_top_of(view.whole) {
+            self.panel.paint(style, typesetter);
+            self.texture.upload(&self.panel);
+        }
         self.area.size.h != old_height
+    }
+
+    /// Returns a number that changes whenever the taskbar is painted.
+    #[cfg(test)]
+    pub(crate) const fn generation(&self) -> u64 {
+        self.panel.generation()
     }
 
     /// Repaints the taskbar at the next prepare, as when the style changed.
