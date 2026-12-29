@@ -18,7 +18,7 @@ use crate::backend::RenderError;
 use crate::backend::drm::facts::DrmOutputFacts;
 use crate::backend::drm::gpu::DrmGpu;
 use crate::backend::drm::hdr::HdrCapability;
-use crate::backend::drm::lateness::{FrameTiming, LateWatch, Lateness};
+use crate::backend::drm::lateness::{FrameTiming, LateWatch, Lateness, ShownBefore};
 use crate::backend::drm::plan::{
     self, ConnectorMode, DisplayWants, FrameState, GpuQuirks, ModeFit, TopWindow,
 };
@@ -436,8 +436,17 @@ impl ConnectedOutput {
             queued = before_queue.elapsed();
             self.queued_at = Some(Instant::now());
             self.facts.set_frame_on_its_way(true);
+            let shown_before = self.late_watch.note_sent();
             if let Some(due_since) = due_since {
-                self.note_lateness(Lateness::of(due_since, timing, Instant::now()), started);
+                let lateness = Lateness::of(due_since, timing, Instant::now());
+                match shown_before {
+                    ShownBefore::Nothing => tracing::info!(
+                        output = self.output.name(),
+                        waited_milliseconds = log_fields::milliseconds(lateness.total()),
+                        "the output's first frame is on its way"
+                    ),
+                    ShownBefore::Frame => self.note_lateness(lateness, started),
+                }
             }
         }
         if started.elapsed() >= crate::event_source::hold::LIMIT

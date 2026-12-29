@@ -55,9 +55,20 @@ impl Lateness {
     }
 }
 
+/// What an output showed before the frame just sent to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShownBefore {
+    /// Nothing of vaht's: the frame is its first, and repeats none.
+    Nothing,
+    /// An earlier frame, shown again if this one is late.
+    Frame,
+}
+
 /// One output's watch for late frames.
 #[derive(Debug)]
 pub(super) struct LateWatch {
+    /// What the next frame sent follows.
+    shown: ShownBefore,
     /// Since when a frame has been due, if one is.
     due_since: Option<Instant>,
     /// Keeps late frames from filling the log: one a second.
@@ -70,6 +81,7 @@ pub(super) struct LateWatch {
 impl Default for LateWatch {
     fn default() -> Self {
         Self {
+            shown: ShownBefore::Nothing,
             due_since: None,
             log: RateLimit::new(Duration::from_secs(1)),
             slow_frame_log: RateLimit::new(Duration::from_secs(1)),
@@ -87,6 +99,12 @@ impl LateWatch {
     /// being drawn.
     pub(super) fn take_due(&mut self) -> Option<Instant> {
         self.due_since.take()
+    }
+
+    /// Notes that a frame was sent to the output, and returns what it
+    /// follows.
+    pub(super) const fn note_sent(&mut self) -> ShownBefore {
+        std::mem::replace(&mut self.shown, ShownBefore::Frame)
     }
 }
 
@@ -122,6 +140,14 @@ mod tests {
         let lateness = Lateness::of(start, timing, start + ms(16));
         assert!(!lateness.is_late(ms(16)));
         assert!(Lateness::of(start, timing, start + ms(17)).is_late(ms(16)));
+    }
+
+    #[test]
+    fn only_the_first_frame_sent_follows_none() {
+        let mut watch = LateWatch::default();
+        assert_eq!(watch.note_sent(), ShownBefore::Nothing);
+        assert_eq!(watch.note_sent(), ShownBefore::Frame);
+        assert_eq!(watch.note_sent(), ShownBefore::Frame);
     }
 
     #[test]
