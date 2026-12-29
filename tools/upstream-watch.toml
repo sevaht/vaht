@@ -296,3 +296,15 @@ manual = "on NVIDIA's driver, take out the call of draw_into_the_window and run 
   repo = "Smithay/smithay"
   file = "src/backend/renderer/gles/mod.rs"
   present = 'egl\.make_current_with_surface\(surface\)\?;\s*gl\.BindFramebuffer\(ffi::FRAMEBUFFER, 0\);\s*\} else'
+
+[[issue]]
+id = 28
+title = "smithay GLES renderer: a framebuffer object is made for every frame"
+workaround = "none; drawing only the outputs that changed (ChangedOutputs) makes it rarer"
+if_fixed = "nothing to drop; take the entry out of upstream.md"
+
+  [[issue.check]]
+  crate = "smithay"
+  repo = "Smithay/smithay"
+  file = "src/backend/renderer/gles/mod.rs"
+  present = 'fn bind_texture<[^{]*\{(?:(?!\n    \}).)*GenFramebuffers\(1'

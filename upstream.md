@@ -968,3 +968,38 @@ current with the window's surface first.
 
 **What vaht does.** `WinitBackend::draw_into_the_window` calls `glDrawBuffers`
 at the start of each frame of the window.
+
+## 28. smithay (GLES renderer): a framebuffer object is made for every frame
+
+- **Project:** Smithay (`src/backend/renderer/gles/mod.rs`), at revision 907cdaa
+  and on master on 2026-12-28
+- **Status:** not filed
+
+**Symptom.** Drawing costs more of the processor than it need: with one 60 Hz
+window on three outputs, `bind_texture` took 20% of the drawing thread's cycles,
+nearly all of it in NVIDIA's driver (620.85.02, RTX 3080 Laptop). It is paid for
+each frame of each output, so it grows with the refresh rate.
+
+**See it.** Record the drawing thread with `perf` and look at the callers of
+`glBindFramebuffer`, `glFramebufferTexture2D` and `glCheckFramebufferStatus`. A
+small OpenGL ES program drawing six rectangles into one of three textures took
+52 to 61 µs of processor time a frame with a new framebuffer object each frame,
+and 40 µs with one kept for each texture. By that, keeping them saves 0.1% of a
+processor for an output at 60 Hz, and 0.3 to 0.5% at 240 Hz.
+
+**Cause.** `bind_texture` makes a framebuffer object, attaches the texture and
+checks it at each `bind`, and dropping the `GlesTarget` deletes it. An output
+has a few buffers that it draws into in turn, so the same few objects are made
+over and over. The renderbuffer path beside it keeps its framebuffers
+(`GlesRenderer::buffers`), but `Bind<Dmabuf>` takes it only when binding the
+buffer as a texture fails.
+
+**Fix, if filed.** Keep the framebuffer object with the texture (in
+`GlesTextureInternal`), made at the first `bind_texture` and deleted with the
+texture. As framebuffer objects are not shared between contexts, it must be kept
+by context where a texture is used in several.
+
+**What vaht does.** Nothing for the cost itself: `GlesTarget`'s fields are
+private and `DrmCompositor` calls `bind` itself, so keeping the object from
+outside takes a renderer of vaht's own around Smithay's. vaht draws an output
+only when something on it may have changed (`ChangedOutputs`).
