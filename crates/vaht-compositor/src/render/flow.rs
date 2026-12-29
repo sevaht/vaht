@@ -1,7 +1,7 @@
 //! When the render thread asks for a frame: a model with no thread in it.
 //!
-//! The scene changes (the control thread says so), a frame is asked for one
-//! refresh interval later, and the next is not asked for until the one in
+//! The scene changes (the control thread says so), a frame is asked for when
+//! the timer runs out (at once, unless an output waits to show what is newest), and the next is not asked for until the one in
 //! flight has been drawn.
 
 use super::{ChangedOutputs, FrameId};
@@ -11,7 +11,7 @@ use super::{ChangedOutputs, FrameId};
 pub(crate) enum FlowAction {
     /// Nothing.
     Nothing,
-    /// Wait one refresh interval, then say it is time.
+    /// Wait until a frame is to begin, then say it is time.
     ArmTimer,
     /// Ask the control thread for the pictures of frame `FrameId`.
     AskForSnapshot(FrameId),
@@ -112,6 +112,11 @@ impl FrameFlow {
     /// next change asks again.
     pub(crate) fn abandon(&mut self, frame: FrameId) -> Option<FlowAction> {
         (self.stage == Stage::Awaiting(frame)).then(|| self.frame_finished())
+    }
+
+    /// Returns whether a frame is wanted whose timer runs.
+    pub(crate) fn is_armed(&self) -> bool {
+        self.stage == Stage::Armed
     }
 
     #[cfg(test)]

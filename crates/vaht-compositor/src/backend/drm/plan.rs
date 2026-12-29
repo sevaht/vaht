@@ -61,11 +61,18 @@ pub(crate) enum FrameState {
     /// The last frame changed nothing, so nothing went to the output.
     ///
     /// vaht waits a refresh interval before drawing again, so a client
-    /// committing unchanged frames does not make vaht spin.
+    /// committing unchanged frames does not make vaht spin. Once in that time
+    /// it looks again as soon as it is asked: a program that commits first
+    /// nothing and then its picture has it shown at the next refresh.
     Throttled {
         /// Whether a frame was asked for while waiting.
         is_again_due: bool,
+        /// Whether vaht looked again already.
+        has_looked_again: bool,
     },
+    /// A frame should be drawn as soon as vaht gets to it, though the wait
+    /// after one that changed nothing is not over.
+    LookingAgain,
 }
 
 /// What the window on top of an output is, as variable refresh asks.
@@ -244,15 +251,23 @@ pub(crate) fn virtual_terminal(keysym: Keysym) -> Option<i32> {
 impl FrameState {
     /// Asks for a frame; returns whether the output just became due, so a
     /// draw must be arranged. While a frame is on its way, the next waits
-    /// for it.
+    /// for it. After one that changed nothing, it is drawn at once a single
+    /// time.
     pub(crate) const fn request(&mut self) -> bool {
         match self {
             Self::Idle => {
                 *self = Self::Due;
                 true
             }
-            Self::Due => false,
-            Self::Queued { is_again_due } | Self::Throttled { is_again_due } => {
+            Self::Throttled {
+                has_looked_again: false,
+                ..
+            } => {
+                *self = Self::LookingAgain;
+                true
+            }
+            Self::Due | Self::LookingAgain => false,
+            Self::Queued { is_again_due } | Self::Throttled { is_again_due, .. } => {
                 *is_again_due = true;
                 false
             }
@@ -261,7 +276,7 @@ impl FrameState {
 
     /// Returns whether a frame should be drawn now.
     pub(crate) const fn is_due(self) -> bool {
-        matches!(self, Self::Due)
+        matches!(self, Self::Due | Self::LookingAgain)
     }
 
     /// Notes that a frame was drawn: `is_queued` if it went to the output.
@@ -275,20 +290,46 @@ impl FrameState {
         } else {
             Self::Throttled {
                 is_again_due: false,
+                has_looked_again: matches!(self, Self::LookingAgain),
             }
         };
     }
 
+    /// Notes that the wait after a frame that changed nothing is over; returns
+    /// whether a frame is due.
+    pub(crate) const fn wait_over(&mut self) -> bool {
+        match self {
+            Self::Throttled { is_again_due, .. } => {
+                let is_due = *is_again_due;
+                *self = if is_due { Self::Due } else { Self::Idle };
+                is_due
+            }
+            // The next frame that changes nothing starts a wait of its own.
+            Self::LookingAgain => {
+                *self = Self::Due;
+                true
+            }
+            Self::Due => true,
+            Self::Idle | Self::Queued { .. } => false,
+        }
+    }
+
+    /// Returns whether vaht waits, having looked again and found nothing.
+    pub(crate) const fn has_looked_again(self) -> bool {
+        matches!(
+            self,
+            Self::Throttled {
+                has_looked_again: true,
+                ..
+            }
+        )
+    }
+
     /// Notes that the frame on its way was shown (a vertical blank).
-    ///
-    /// It also notes when the wait after a frame that changed nothing is over.
     ///
     /// Returns whether a frame is due again.
     pub(crate) const fn finished(&mut self) -> bool {
-        let is_due = matches!(
-            self,
-            Self::Queued { is_again_due: true } | Self::Throttled { is_again_due: true }
-        );
+        let is_due = matches!(self, Self::Queued { is_again_due: true });
         *self = if is_due { Self::Due } else { Self::Idle };
         is_due
     }
@@ -404,8 +445,39 @@ mod tests {
     fn a_change_asked_for_after_an_unchanged_frame_is_due_once_the_wait_is_over() {
         let mut frames = FrameState::Due;
         frames.drawn(false);
+        assert!(frames.request(), "it is looked at once more");
+        frames.drawn(false);
         assert!(!frames.request());
-        assert!(frames.finished());
+        assert!(frames.wait_over());
+        assert!(frames.is_due());
+    }
+
+    #[test]
+    fn a_picture_that_follows_an_empty_commit_shows_at_the_next_refresh() {
+        let mut frames = FrameState::Due;
+        frames.drawn(false);
+        assert!(frames.request(), "drawn at once, not after the wait");
+        frames.drawn(true);
+        assert!(!frames.wait_over(), "the wait has no say any more");
+        assert_eq!(
+            frames,
+            FrameState::Queued {
+                is_again_due: false
+            }
+        );
+    }
+
+    #[test]
+    fn a_wait_that_ends_during_the_second_look_lets_it_go_on() {
+        let mut frames = FrameState::Due;
+        frames.drawn(false);
+        let _ = frames.request();
+        assert!(frames.wait_over());
+        frames.drawn(false);
+        assert!(
+            !frames.has_looked_again(),
+            "it starts a wait, with a second look of its own"
+        );
     }
 
     #[test]
@@ -437,8 +509,14 @@ mod tests {
         let mut state = FrameState::default();
         let _ = state.request();
         state.drawn(false);
-        assert!(!state.request(), "not drawn again at once");
-        assert!(state.finished(), "but after the wait");
+        assert!(!state.wait_over(), "nothing was asked for");
+        let _ = state.request();
+        state.drawn(false);
+        assert!(state.request(), "drawn at once a single time");
+        state.drawn(false);
+        assert!(state.has_looked_again());
+        assert!(!state.request(), "and not again");
+        assert!(state.wait_over(), "but after the wait");
         state.reset();
         assert!(state.request(), "after a pause it starts over");
     }

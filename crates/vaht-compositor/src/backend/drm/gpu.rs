@@ -34,7 +34,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay_drm_extras::drm_scanner::DrmScanResult;
 
 use super::capabilities::RenderCapabilities;
-use super::device::{DeviceContext, GpuDevice, GpuOutputManager};
+use super::device::{ConnectedOutput, DeviceContext, GpuDevice, GpuOutputManager};
 use super::lateness::FrameTiming;
 use super::lease;
 use super::plan::{GpuQuirks, Rescan};
@@ -42,10 +42,10 @@ use crate::backend::{BackendError, OutputEvent, RenderError};
 use crate::capture::{self, CaptureError};
 use crate::config::OutputSettings;
 use crate::debug_hooks::DebugHooks;
-use crate::event_source::{EventSource, Timer};
+use crate::event_source::{EventSource, GpuWait, Timer};
 use crate::log_fields;
 use crate::mailbox::Mailbox;
-use crate::presentation::PresentationTickets;
+use crate::presentation::{self, PresentationTickets};
 use crate::render::RenderTicket;
 use crate::render::thread::RenderWork;
 use crate::render::{
@@ -153,8 +153,12 @@ pub(crate) struct DrmGpu {
     flow: FrameFlow,
     /// The wait before a frame is asked for.
     timer: Option<Timer<Self>>,
+    /// When that wait ends, by the monotonic clock.
+    arranged_for: Duration,
     /// When the pictures of the frame in flight were asked for.
     asked_at: Option<Instant>,
+    /// The outputs they were asked for.
+    asked_for: Vec<OutputKey>,
     /// Gives up on pictures that never come.
     watchdog: Option<Timer<Self>>,
     /// How long the next frame is to stall, when asked.
@@ -166,6 +170,10 @@ pub(crate) struct DrmGpu {
 }
 
 impl DrmGpu {
+    /// Outputs that begin their frames within this of each other are drawn
+    /// together.
+    const TOGETHER: Duration = Duration::from_micros(200);
+
     /// How long the pictures of a frame are waited for.
     const PICTURES_WAIT: Duration = Duration::from_secs(2);
 
@@ -205,7 +213,9 @@ impl DrmGpu {
             is_active: true,
             flow: FrameFlow::default(),
             timer: None,
+            arranged_for: Duration::ZERO,
             asked_at: None,
+            asked_for: Vec::new(),
             watchdog: None,
             landing: None,
             stall: None,
@@ -515,7 +525,7 @@ impl DrmGpu {
         for device in self.devices.values_mut() {
             device.manager.pause();
             for connected_output in device.connected.values_mut() {
-                connected_output.frames.reset();
+                connected_output.reset_frames();
                 connected_output.throttle = None;
             }
         }
@@ -604,22 +614,31 @@ impl DrmGpu {
     fn act(&mut self, action: FlowAction) {
         match action {
             FlowAction::Nothing => {}
-            FlowAction::ArmTimer => {
-                match Timer::once(
-                    &self.handle,
-                    &self.ledger,
-                    Duration::ZERO,
-                    Self::timer_fired,
-                ) {
-                    Ok(timer) => {
-                        tracing::trace!("frame arranged");
-                        self.timer = Some(timer);
-                    }
-                    Err(error) => tracing::warn!(%error, "could not arrange a frame"),
-                }
-            }
+            FlowAction::ArmTimer => self.arrange_frame(),
             FlowAction::AskForSnapshot(frame) => self.ask_for_snapshot(frame),
         }
+    }
+
+    /// Has the next frame asked for when the first output due begins its own.
+    fn arrange_frame(&mut self) {
+        let begins = self.begins().min().unwrap_or_default();
+        let delay = begins.saturating_sub(presentation::now());
+        match Timer::once(&self.handle, &self.ledger, delay, Self::timer_fired) {
+            Ok(timer) => {
+                tracing::trace!(?delay, "frame arranged");
+                self.timer = Some(timer);
+                self.arranged_for = begins;
+            }
+            Err(error) => tracing::warn!(%error, "could not arrange a frame"),
+        }
+    }
+
+    /// Returns when each output that is due begins its frame.
+    fn begins(&self) -> impl Iterator<Item = Duration> {
+        self.devices
+            .values()
+            .flat_map(|device| device.connected.values())
+            .filter_map(ConnectedOutput::begins)
     }
 
     /// Asks for a frame of every output to be drawn, unless one is on its way.
@@ -642,6 +661,15 @@ impl DrmGpu {
         }
         let action = self.flow.scene_changed(outputs);
         self.act(action);
+        // An output may begin sooner than the one the frame was arranged for.
+        if self.flow.is_armed()
+            && self
+                .begins()
+                .min()
+                .is_some_and(|begins| begins < self.arranged_for)
+        {
+            self.arrange_frame();
+        }
     }
 
     /// The wait for a frame is over.
@@ -650,14 +678,16 @@ impl DrmGpu {
         self.act(action);
     }
 
-    /// Returns the outputs that are due a frame.
-    fn due_outputs(&self) -> Vec<OutputKey> {
+    /// Returns the outputs that are due a frame and begin it by `time`.
+    fn due_outputs(&self, time: Duration) -> Vec<OutputKey> {
         let mut due: Vec<OutputKey> = self
             .devices
             .values()
             .flat_map(|device| device.connected.values())
             .filter(|connected_output| {
-                connected_output.is_drawn() && connected_output.frames.is_due()
+                connected_output
+                    .begins()
+                    .is_some_and(|begins| begins <= time)
             })
             .map(|connected_output| connected_output.key)
             .collect();
@@ -668,7 +698,7 @@ impl DrmGpu {
     /// Asks the control thread for the pictures of the outputs that are due.
     fn ask_for_snapshot(&mut self, frame: FrameId) {
         let outputs = if self.is_active {
-            self.due_outputs()
+            self.due_outputs(presentation::now() + Self::TOGETHER)
         } else {
             Vec::new()
         };
@@ -676,9 +706,13 @@ impl DrmGpu {
             self.flow.pictures_arrived(frame);
             let action = self.flow.frame_finished();
             self.act(action);
+            if self.is_active && self.begins().min().is_some() {
+                self.want_frame();
+            }
             return;
         }
         self.asked_at = Some(Instant::now());
+        self.asked_for.clone_from(&outputs);
         self.tell(RenderEvent::SnapshotWanted { frame, outputs });
         // Drawing must never stop for good because an answer was lost.
         self.watchdog = Timer::once(
@@ -744,6 +778,7 @@ impl DrmGpu {
         let primary = self.primary_render_node;
         let mut failure = None;
         let mut drawn: Vec<DrawnOutput> = Vec::new();
+        let mut is_any_kept = false;
         let nodes: Vec<DrawnNode> = {
             let mut nodes: Vec<DrawnNode> = Vec::new();
             for node in self.devices.keys().copied() {
@@ -771,6 +806,8 @@ impl DrmGpu {
             match device.render(&mut renderer, &mut pictures, (&mut self.tickets, timing)) {
                 Ok(frames) => {
                     drawn.extend(frames.drawn);
+                    is_any_kept |= frames.is_any_kept;
+                    Self::follow_gpu(device, (&self.handle, &self.ledger));
                     for crtc in frames.unchanged {
                         Self::throttle(device, crtc, (&self.handle, &self.ledger));
                     }
@@ -780,7 +817,22 @@ impl DrmGpu {
                 }
             }
         }
-        let made_progress = !drawn.is_empty();
+        let made_progress = is_any_kept || !drawn.is_empty();
+        // One that waits for its time is asked for whatever became of these.
+        let is_any_waiting = {
+            let now = presentation::now();
+            self.begins().any(|begins| begins > now)
+        };
+        // One that could not be drawn must not hold up, or spin, the others.
+        for key in std::mem::take(&mut self.asked_for) {
+            if !drawn.iter().any(|output| output.key == key) {
+                for device in self.devices.values_mut() {
+                    if let Some(connected_output) = device.connected_mut(key) {
+                        connected_output.begin_later();
+                    }
+                }
+            }
+        }
         // The pictures drawn were asked for before these outputs last changed.
         // Drawing them settled each output as having none due, so the change
         // is asked for again: else the control thread, which has told us of
@@ -802,7 +854,7 @@ impl DrmGpu {
         // What is still due (an output that came due since the frame was
         // asked for) is asked for again, but only after a frame that drew:
         // an output the control thread cannot draw must not make this spin.
-        if made_progress && !self.due_outputs().is_empty() {
+        if is_any_waiting || made_progress && self.begins().min().is_some() {
             self.want_frame();
         }
     }
@@ -823,6 +875,40 @@ impl DrmGpu {
         for key in changed {
             self.tell(RenderEvent::HdrChanged(key));
             self.want_frame();
+        }
+    }
+
+    /// Notes when the GPU is done with each frame `device` was just sent.
+    ///
+    /// It tells how long frames take, and so how late the next may begin.
+    fn follow_gpu(
+        device: &mut GpuDevice,
+        (handle, ledger): (&LoopHandle<'static, Self>, &ResourceLedger),
+    ) {
+        let node = device.node;
+        for (&crtc, connected_output) in &mut device.connected {
+            let Some(point) = connected_output.finishing.take() else {
+                continue;
+            };
+            let wait = GpuWait::until(
+                handle,
+                ledger,
+                "a frame's GPU work",
+                point,
+                move |gpu: &mut Self| {
+                    if let Some(connected_output) = gpu
+                        .devices
+                        .get_mut(&node)
+                        .and_then(|device| device.connected.get_mut(&crtc))
+                    {
+                        connected_output.draw_start.ready(presentation::now());
+                    }
+                },
+            );
+            match wait {
+                Ok(wait) => connected_output.gpu_wait = Some(wait),
+                Err(error) => tracing::warn!(%error, "could not follow a frame's GPU work"),
+            }
         }
     }
 
@@ -914,6 +1000,16 @@ impl DrmGpu {
             return;
         };
         let is_due = device.wait_over(crtc);
+        let kept = device
+            .connected
+            .get_mut(&crtc)
+            .and_then(|connected_output| connected_output.kept.take());
+        if let Some(kept) = kept {
+            self.tell(RenderEvent::FrameDrawn(Box::new(FrameDone {
+                outputs: vec![kept],
+                failure: None,
+            })));
+        }
         self.tell(RenderEvent::WaitOver(key));
         if is_due {
             self.want_frame_on(&key.into());

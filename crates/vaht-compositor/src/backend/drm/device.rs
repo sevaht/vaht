@@ -31,8 +31,9 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay_drm_extras::display_info;
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanResult, DrmScanner};
 
-use self::connected_output::ConnectedOutput;
+pub(super) use self::connected_output::ConnectedOutput;
 use super::DrmRenderer;
+use super::draw_start::{DrawStart, Shown};
 use super::facts::DrmOutputFacts;
 use super::gpu::DrmGpu;
 use super::hdr::{self, HdrCapability};
@@ -122,6 +123,8 @@ pub(super) struct DeviceFrames {
     pub(super) unchanged: Vec<crtc::Handle>,
     /// What each output drawn says of its frame.
     pub(super) drawn: Vec<DrawnOutput>,
+    /// Whether an output keeps what it says ([`ConnectedOutput::kept`]).
+    pub(super) is_any_kept: bool,
 }
 
 /// What a GPU device needs from the rest of the backend to change its outputs.
@@ -413,6 +416,9 @@ impl GpuDevice {
                 late_watch: LateWatch::default(),
                 facts,
                 applied_mode: output_mode,
+                draw_start: DrawStart::new(ConnectedOutput::refresh_of(&mode)),
+                finishing: None,
+                gpu_wait: None,
                 output: output.clone(),
                 connector,
                 drm_output,
@@ -420,6 +426,7 @@ impl GpuDevice {
                 global: Some(global),
                 frames: FrameState::Due,
                 throttle: None,
+                kept: None,
                 queued_at: None,
                 is_powered: true,
                 gamma_size,
@@ -802,6 +809,11 @@ impl GpuDevice {
                 continue;
             };
             let drawn = connected_output.render(renderer, picture, (tickets, timing))?;
+            if connected_output.frames.has_looked_again() {
+                connected_output.kept = Some(drawn);
+                frames.is_any_kept = true;
+                continue;
+            }
             if drawn.ticket.is_none() {
                 frames.unchanged.push(*crtc);
             }
@@ -816,7 +828,7 @@ impl GpuDevice {
     pub(super) fn wait_over(&mut self, crtc: crtc::Handle) -> bool {
         self.connected
             .get_mut(&crtc)
-            .is_some_and(|connected_output| connected_output.frames.finished())
+            .is_some_and(|connected_output| connected_output.frames.wait_over())
     }
 
     /// Notes that `crtc`'s frame was shown, as its page flip's `metadata` says.
@@ -831,6 +843,7 @@ impl GpuDevice {
         let Some(connected_output) = self.connected.get_mut(&crtc) else {
             return (None, false);
         };
+        let shown_at = presentation::shown_at(metadata, presentation::now());
         let shown = match connected_output.drm_output.frame_submitted() {
             Ok(Some(ticket)) => {
                 let is_variable = connected_output
@@ -838,7 +851,7 @@ impl GpuDevice {
                     .with_compositor(|compositor| compositor.vrr_enabled());
                 Some(FrameShown {
                     ticket,
-                    time: presentation::shown_at(metadata, presentation::now()),
+                    time: shown_at,
                     sequence: metadata.map_or(0, |metadata| u64::from(metadata.sequence)),
                     interval: connected_output.frame_interval(),
                     is_variable,
@@ -852,6 +865,25 @@ impl GpuDevice {
             }
         };
         connected_output.facts.set_frame_on_its_way(false);
+        tracing::trace!(
+            target: super::draw_start::TRACE_TARGET,
+            output = connected_output.output.name(),
+            sequence = metadata.map(|metadata| metadata.sequence),
+            took = ?connected_output.draw_start.cost(),
+            waited = connected_output.draw_start.has_waited(),
+            longest = ?connected_output.draw_start.longest(),
+            "frame ready and shown"
+        );
+        if let Shown::MissedByWaiting(took) = connected_output.draw_start.shown(shown_at) {
+            tracing::warn!(
+                output = connected_output.output.name(),
+                took_milliseconds = log_fields::milliseconds(took),
+                longest_milliseconds =
+                    log_fields::milliseconds(connected_output.draw_start.longest()),
+                "a frame begun late to show what is newest missed its refresh; \
+                 frames are drawn at once for a while"
+            );
+        }
         if let Some(queued_at) = connected_output.queued_at.take() {
             tracing::trace!(
                 output = connected_output.output.name(),

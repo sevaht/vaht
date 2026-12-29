@@ -3,10 +3,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags};
+use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement};
 use smithay::backend::drm::output::DrmOutputRenderElements;
 use smithay::backend::drm::{DrmError, VrrSupport};
 use smithay::backend::renderer::multigpu::MultiTexture;
+use smithay::backend::renderer::sync::SyncPoint;
 use smithay::output::{Mode as OutputModeInfo, Output, PhysicalProperties};
 use smithay::reexports::drm::control::{Mode, ModeTypeFlags, connector};
 use smithay::reexports::wayland_server::DisplayHandle;
@@ -15,6 +16,7 @@ use smithay::reexports::wayland_server::backend::GlobalId;
 use super::DrmRenderer;
 use crate::Compositor;
 use crate::backend::RenderError;
+use crate::backend::drm::draw_start::{DrawStart, RefreshTiming};
 use crate::backend::drm::facts::DrmOutputFacts;
 use crate::backend::drm::gpu::DrmGpu;
 use crate::backend::drm::hdr::HdrCapability;
@@ -24,7 +26,7 @@ use crate::backend::drm::plan::{
 };
 use crate::backend::drm::scanout::Scanout;
 use crate::config::{Vrr, WantedMode};
-use crate::event_source::Timer;
+use crate::event_source::{GpuWait, Timer};
 use crate::gamma::GammaRamps;
 use crate::log_fields;
 use crate::presentation::{self, PresentationTickets};
@@ -46,6 +48,12 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     ///
     /// The output's state may be ahead of it while a change is on its way.
     pub(in crate::backend::drm) applied_mode: OutputModeInfo,
+    /// Decides when its frames begin.
+    pub(in crate::backend::drm) draw_start: DrawStart,
+    /// What the GPU still works on of the frame just sent.
+    pub(in crate::backend::drm) finishing: Option<SyncPoint>,
+    /// Tells when the GPU is done with it.
+    pub(in crate::backend::drm) gpu_wait: Option<GpuWait<DrmGpu>>,
     /// The output clients see.
     pub(in crate::backend::drm) output: Output,
     /// The connector it is on.
@@ -60,6 +68,11 @@ pub(in crate::backend::drm) struct ConnectedOutput {
     pub(in crate::backend::drm) frames: FrameState,
     /// The wait after a frame that changed nothing.
     pub(in crate::backend::drm) throttle: Option<Timer<DrmGpu>>,
+    /// What to say of a second frame that changed nothing, once that wait is
+    /// over.
+    ///
+    /// Programs told at once would draw twice in each refresh.
+    pub(in crate::backend::drm) kept: Option<DrawnOutput>,
     /// When the frame on its way went to the output.
     ///
     /// It serves the trace of how long the output took to show it.
@@ -96,10 +109,56 @@ pub(in crate::backend::drm) struct ConnectedOutput {
 }
 
 impl ConnectedOutput {
-    /// Notes at `now` that a frame is due, if one is and it was not known.
+    /// Notes at `now` that a frame is due, if one is and it was not known, and
+    /// decides when it begins.
     pub(in crate::backend::drm) fn note_due(&mut self, now: Instant) {
-        if self.is_drawn() && self.frames.is_due() {
-            self.late_watch.note_due(now);
+        if !self.is_drawn() || !self.frames.is_due() {
+            return;
+        }
+        self.late_watch.note_due(now);
+        if self.draw_start.planned().is_some() {
+            return;
+        }
+        // An output whose refresh follows its frames shows each at once.
+        let is_variable = self
+            .drm_output
+            .with_compositor(|compositor| compositor.vrr_enabled());
+        let top = self.wants.map_or(TopWindow::Other, |wants| wants.top);
+        let now = presentation::now();
+        self.draw_start.follow_top(now, top);
+        self.draw_start.plan(now, is_variable);
+    }
+
+    /// Returns when the frame that is due begins; none if none is due.
+    pub(in crate::backend::drm) fn begins(&self) -> Option<Duration> {
+        (self.is_drawn() && self.frames.is_due())
+            .then(|| self.draw_start.planned().unwrap_or_default())
+    }
+
+    /// Tries the frame that is due again a refresh from now: it could not be
+    /// drawn.
+    pub(in crate::backend::drm) fn begin_later(&mut self) {
+        if self.frames.is_due() {
+            self.draw_start.postpone(presentation::now());
+        }
+    }
+
+    /// Forgets the frame that is due or on its way.
+    pub(in crate::backend::drm) fn reset_frames(&mut self) {
+        self.frames.reset();
+        self.draw_start.forget();
+        self.kept = None;
+    }
+
+    /// Returns how an output in `mode` refreshes.
+    pub(in crate::backend::drm) fn refresh_of(mode: &Mode) -> RefreshTiming {
+        let millihertz = u64::try_from(OutputModeInfo::from(*mode).refresh).unwrap_or_default();
+        let interval = presentation::interval_at(millihertz);
+        let (_, _, lines) = mode.vsync();
+        let blank = lines.saturating_sub(mode.size().1);
+        RefreshTiming {
+            interval,
+            blanking: interval * u32::from(blank) / u32::from(lines).max(1),
         }
     }
 
@@ -216,7 +275,7 @@ impl ConnectedOutput {
         match (is_enabled, self.global.take()) {
             (true, None) => {
                 self.global = Some(self.output.create_global::<Compositor>(display));
-                self.frames.reset();
+                self.reset_frames();
                 // Whether a frame was due already does not matter: one is wanted either way.
                 let _ = self.frames.request();
             }
@@ -225,7 +284,7 @@ impl ConnectedOutput {
                 if let Err(error) = self.turn_off() {
                     tracing::warn!(%error, "could not turn the output off");
                 }
-                self.frames.reset();
+                self.reset_frames();
             }
             (true, Some(global)) => self.global = Some(global),
             (false, None) => {}
@@ -239,7 +298,7 @@ impl ConnectedOutput {
             return;
         }
         self.is_powered = is_on;
-        self.frames.reset();
+        self.reset_frames();
         if is_on {
             // The whole frame is drawn anew, so the output wakes to it.
             self.drm_output
@@ -314,6 +373,7 @@ impl ConnectedOutput {
             ) {
             Ok(()) => {
                 self.applied_mode = output_mode;
+                self.draw_start = DrawStart::new(Self::refresh_of(&mode));
                 tracing::info!(output = name, mode = ?output_mode, "mode set");
                 Ok(())
             }
@@ -406,6 +466,7 @@ impl ConnectedOutput {
     ) -> Result<DrawnOutput, RenderError> {
         let started = Instant::now();
         let due_since = self.late_watch.take_due();
+        self.draw_start.begin();
         let clipped = picture.clipped_surfaces();
         let elements = picture.realize(&mut Realizer::new(renderer, &mut self.textures));
         let gathered = started.elapsed();
@@ -435,6 +496,13 @@ impl ConnectedOutput {
                 .map_err(|error| RenderError::Hardware(error.to_string()))?;
             queued = before_queue.elapsed();
             self.queued_at = Some(Instant::now());
+            self.draw_start.ready(presentation::now());
+            self.finishing = match &result.primary_element {
+                PrimaryPlaneElement::Swapchain(element) if self.draw_start.is_watching() => {
+                    Some(element.sync.clone())
+                }
+                PrimaryPlaneElement::Swapchain(_) | PrimaryPlaneElement::Element(_) => None,
+            };
             self.facts.set_frame_on_its_way(true);
             let shown_before = self.late_watch.note_sent();
             if let Some(due_since) = due_since {
@@ -476,6 +544,10 @@ impl ConnectedOutput {
             "frame composed"
         );
         self.frames.drawn(is_changed);
+        if is_changed {
+            // The page flip says when the next may be drawn, not the wait.
+            self.throttle = None;
+        }
         Ok(DrawnOutput {
             key: self.key,
             states: result.states,

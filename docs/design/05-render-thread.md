@@ -61,6 +61,28 @@ images (`backend/winit.rs`).
    in answer (frame callbacks, presentation, dmabuf feedback), except
    `wl_buffer.release`, sent when the last `Buffer` is dropped wherever that is.
 
+When a due output is drawn is decided by `backend/drm/draw_start.rs`: at once,
+right after the page flip, except under a fullscreen window. There it waits, so
+the frame has the newest input and the program's newest picture in it: until the
+longest a frame took in the last minute and 1 ms before the next refresh, and
+until three fifths of the time between refreshes at most. The time a frame takes
+is measured from its beginning until the GPU has finished it. Nothing waits
+where a refresh could be missed for it:
+
+- on the desktop, where the GPU, at its idle clocks, was seen to take 13 ms
+  when a window opened;
+- after a pause, when the GPU has to wake (10 to 20 ms);
+- for a minute after a frame that took long, and for a minute, two, four and so
+  on after each that missed its refresh by waiting, which is logged;
+- with VRR on, where the output waits for the frame.
+
+A frame that changed nothing goes to no output, and vaht rests for a refresh
+after it, so a program that commits nothing new cannot keep it busy. Once in that
+time it looks again as soon as something is committed: es2gears commits
+nothing and then its picture, half a millisecond apart, and ran at 40 frames per
+second on a 60 Hz output while the picture waited out the rest. Programs hear
+of a second look that found nothing only when the rest is over.
+
 Smithay's `from_surface` is not used on the render thread: it holds the
 surface's mutex across the GPU import, so a stalled import would block the
 control thread's next commit. vaht's own element returns the same
