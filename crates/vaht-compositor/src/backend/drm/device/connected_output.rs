@@ -119,14 +119,10 @@ impl ConnectedOutput {
         if self.draw_start.planned().is_some() {
             return;
         }
-        // An output whose refresh follows its frames shows each at once.
-        let is_variable = self
-            .drm_output
-            .with_compositor(|compositor| compositor.vrr_enabled());
         let top = self.wants.map_or(TopWindow::Other, |wants| wants.top);
         let now = presentation::now();
         self.draw_start.follow_top(now, top);
-        self.draw_start.plan(now, is_variable);
+        self.draw_start.plan(now);
     }
 
     /// Returns when the frame that is due begins; none if none is due.

@@ -11,6 +11,11 @@
 //! output rested (the GPU takes 10 ms and more to wake), one took long in the
 //! last minute, or waiting made one miss its refresh. It is drawn at once on
 //! the desktop too, where opening a window alone may take the GPU 13 ms.
+//!
+//! An output whose refresh follows its frames (VRR) shows none sooner than its
+//! shortest time between refreshes after the last, so there a frame that is due
+//! before that waits in the same way. One that is due later, of a game slower
+//! than the output, is drawn at once and shown at once.
 
 use std::time::Duration;
 
@@ -61,7 +66,7 @@ pub(super) const TRACE_TARGET: &str = "vaht_compositor::draw_start::trace";
 /// How an output refreshes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct RefreshTiming {
-    /// The time between its refreshes.
+    /// The time between its refreshes; the shortest, if that follows its frames.
     pub(super) interval: Duration,
     /// The part of it in which no line is sent.
     ///
@@ -171,10 +176,10 @@ impl DrawStart {
     }
 
     /// Decides at `now` when the frame that is due begins, unless that is
-    /// decided; `at_once` if it is not to wait whatever is known.
-    pub(super) fn plan(&mut self, now: Duration, at_once: bool) {
+    /// decided.
+    pub(super) fn plan(&mut self, now: Duration) {
         if self.planned.is_none() {
-            let begin = if at_once { now } else { self.begin_at(now) };
+            let begin = self.begin_at(now);
             self.planned = Some(Planned { due: now, begin });
         }
     }
@@ -339,7 +344,7 @@ mod tests {
     /// Draws a frame due at `due` that takes `cost`, shown at the first
     /// refresh after it is ready; returns when that is, and how it did.
     fn draw(start: &mut DrawStart, due: Duration, cost: Duration) -> (Duration, Shown) {
-        start.plan(due, false);
+        start.plan(due);
         let begin = start.planned().expect("it was just decided");
         start.begin();
         start.ready(begin + cost);
@@ -398,6 +403,28 @@ mod tests {
         assert_eq!(start.begin_at(now), now);
         start.follow_top(now, TopWindow::Fullscreen);
         assert_eq!(start.begin_at(now), now, "it is learned anew");
+    }
+
+    #[test]
+    fn a_game_slower_than_an_output_that_follows_it_is_never_waited_for() {
+        let mut start = DrawStart::new(REFRESH);
+        start.follow_top(Duration::ZERO, TopWindow::Fullscreen);
+        let mut shown_at = Duration::ZERO;
+        while shown_at < ms(4000) {
+            // Its picture comes 11 ms after the last showed, not 10.
+            let due = shown_at + ms(11);
+            start.plan(due);
+            assert_eq!(start.planned(), Some(due));
+            start.begin();
+            start.ready(due + ms(1));
+            shown_at = due + ms(1) + REFRESH.blanking;
+            assert_eq!(start.shown(shown_at), Shown::InTime);
+        }
+        assert_eq!(
+            start.begin_at(shown_at),
+            shown_at,
+            "the output rested between its frames"
+        );
     }
 
     #[test]
@@ -476,11 +503,10 @@ mod tests {
     fn a_frame_that_could_not_be_drawn_is_tried_a_refresh_later() {
         let (mut start, now) = after(ms(4000), ms(2));
         start.postpone(now);
-        start.plan(now, false);
+        start.plan(now);
         assert_eq!(start.planned(), Some(now + REFRESH.interval));
         start.forget();
-        start.plan(now, true);
-        assert_eq!(start.planned(), Some(now), "at once, as was asked");
+        assert_eq!(start.planned(), None);
     }
 
     #[test]

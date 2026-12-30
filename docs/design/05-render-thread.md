@@ -73,8 +73,11 @@ where a refresh could be missed for it:
   when a window opened;
 - after a pause, when the GPU has to wake (10 to 20 ms);
 - for a minute after a frame that took long, and for a minute, two, four and so
-  on after each that missed its refresh by waiting, which is logged;
-- with VRR on, where the output waits for the frame.
+  on after each that missed its refresh by waiting, which is logged.
+
+With VRR on, an output shows no frame sooner than its shortest time between
+refreshes after the last, so a frame due before that waits in the same way. One
+due later, of a game slower than the output, is drawn and shown at once.
 
 A frame that changed nothing goes to no output, and vaht rests for a refresh
 after it, so a program that commits nothing new cannot keep it busy. Up to three
