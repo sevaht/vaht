@@ -244,7 +244,7 @@ pub(crate) struct FrameGeometry {
     /// How round the frame's corners are.
     pub(crate) corners: CornerRadii,
     /// The lines, in [`Self::LINES`]' order; a line the frame lacks is empty.
-    pub(crate) borders: [Rectangle<i32, Logical>; 8],
+    pub(crate) borders: [Rectangle<i32, Logical>; Self::LINES],
 }
 
 impl FrameGeometry {
@@ -252,7 +252,7 @@ impl FrameGeometry {
     ///
     /// Top, under the titlebar, over the handle, bottom, left, right, then
     /// between each grip and the handle.
-    pub(crate) const LINES: usize = 8;
+    const LINES: usize = 8;
 
     /// How wide a grip is, in pixels: Fluxbox's (`FbWinFrame`), so frames
     /// look as they did.

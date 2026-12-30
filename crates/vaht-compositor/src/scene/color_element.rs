@@ -218,7 +218,18 @@ pub(crate) fn convert_solid(
     conversion: &Conversion,
     scale: Scale<f64>,
 ) -> SolidColorRenderElement {
-    let [red, green, blue, opacity] = solid.color().components();
+    SolidColorRenderElement::new(
+        solid.id().clone(),
+        solid.geometry(scale),
+        solid.current_commit(),
+        convert_color(solid.color(), conversion),
+        solid.kind(),
+    )
+}
+
+/// Returns `color`, premultiplied, converted as `conversion` says.
+pub(crate) fn convert_color(color: Color32F, conversion: &Conversion) -> Color32F {
+    let [red, green, blue, opacity] = color.components();
     // Converted unpremultiplied, then premultiplied again.
     let straight = |channel: f32| {
         if opacity > 0.0 {
@@ -236,17 +247,11 @@ pub(crate) fn convert_solid(
         let channel = channel as f32;
         channel * opacity
     };
-    SolidColorRenderElement::new(
-        solid.id().clone(),
-        solid.geometry(scale),
-        solid.current_commit(),
-        Color32F::new(
-            premultiplied(converted[0]),
-            premultiplied(converted[1]),
-            premultiplied(converted[2]),
-            opacity,
-        ),
-        solid.kind(),
+    Color32F::new(
+        premultiplied(converted[0]),
+        premultiplied(converted[1]),
+        premultiplied(converted[2]),
+        opacity,
     )
 }
 

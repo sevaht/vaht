@@ -193,6 +193,18 @@ impl SurfaceSnapshot {
         &self.id
     }
 
+    /// Returns where it is known to be opaque, in the output's pixels.
+    pub(crate) fn opaque_areas(
+        &self,
+        scale: Scale<f64>,
+    ) -> impl Iterator<Item = Rectangle<i32, Physical>> {
+        let corner = self.placement.geometry(scale).loc;
+        self.placement
+            .opaque_regions(scale)
+            .into_iter()
+            .map(move |region| Rectangle::new(region.loc + corner, region.size))
+    }
+
     /// Returns what the surface said its pixels mean when it was taken.
     pub(crate) const fn description(&self) -> ImageDescription {
         self.description

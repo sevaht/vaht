@@ -24,7 +24,7 @@ use smithay::utils::{Logical, Physical, Point, Scale};
 use smithay::wayland::compositor::with_states;
 
 use crate::desktop_settings::DesktopSettings;
-use crate::scene::{PanelImage, PanelPlacement, SceneItem, SurfaceSnapshot, TreeLook};
+use crate::scene::{ImageBytes, PanelImage, PanelPlacement, SceneItem, SurfaceSnapshot, TreeLook};
 
 /// One picture of a cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -398,8 +398,11 @@ impl Cursor {
                         PanelImage::from_bytes(
                             &Id::new(),
                             0,
-                            size.into(),
-                            Arc::from(pixels.as_slice()),
+                            ImageBytes {
+                                size: size.into(),
+                                bytes: Arc::from(pixels.as_slice()),
+                                is_opaque: false,
+                            },
                         )
                     })
                     .clone();

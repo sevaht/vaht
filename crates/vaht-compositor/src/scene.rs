@@ -23,6 +23,7 @@ mod color_element;
 mod corner_texture;
 mod frame_textures;
 mod framed_panel;
+mod lines_element;
 mod menu_texture;
 mod outline;
 mod panel_image;
@@ -33,6 +34,7 @@ mod render_caches;
 mod shaped_element;
 mod snap_overlay;
 mod surface_element;
+mod underlay_element;
 
 use std::sync::Arc;
 
@@ -65,6 +67,7 @@ pub(crate) use self::color_element::{ColorElement, ColorRenderer};
 pub(crate) use self::corner_texture::CornerTextures;
 pub(crate) use self::frame_textures::FrameTextures;
 pub(crate) use self::framed_panel::FramedPanel;
+pub(crate) use self::lines_element::{LinesBuffer, LinesElement};
 pub(crate) use self::menu_texture::MenuTexture;
 pub(crate) use self::outline::Outline;
 pub(crate) use self::panel_image::{ImageBytes, PanelImage, PanelImages, PanelPlacement};
@@ -77,6 +80,7 @@ pub(crate) use self::snap_overlay::SnapOverlay;
 pub(crate) use self::surface_element::{
     Realizer, SurfaceElement, SurfaceSnapshot, SurfaceTextures, TreeLook,
 };
+pub(crate) use self::underlay_element::UnderlayElement;
 use crate::color::ImageDescription;
 use crate::config::BlurSettings;
 use crate::config_banner::ConfigBanner;
@@ -106,8 +110,12 @@ smithay::backend::renderer::element::render_elements! {
     Panel = TextureRenderElement<R::TextureId>,
     /// The pointer's picture, which may go on the cursor plane.
     Pointer = MemoryRenderBufferRenderElement<R>,
-    /// A plain colored rectangle, such as a border line.
+    /// A plain colored rectangle, such as a menu's border line.
     Solid = SolidColorRenderElement,
+    /// The lines of a window's frame.
+    Lines = LinesElement,
+    /// What lies hidden under an opaque window.
+    Underlay = UnderlayElement,
     /// A client surface drawn only inside its window's shape (an X11
     /// window's X Shape).
     Shaped = ShapedElement<SurfaceElement<R>>,
@@ -692,11 +700,12 @@ impl<'state> Scene<'state> {
             scale,
         ));
         if window.has_frame() {
-            items.extend(self.drawn.frames.render_elements(
+            let frame = self.drawn.frames.render_elements(
                 window.id(),
                 &window.frame_geometry(),
-                scale,
-            ));
+                (scale, &items),
+            );
+            items.extend(frame);
         }
         let corner: Point<i32, Physical> = window.outer_area().loc.to_physical_precise_round(scale);
         Self::picture(
@@ -752,6 +761,7 @@ impl<'state> Scene<'state> {
                 items.extend(snap);
                 continue;
             }
+            let content_starts = items.len();
             if window.shows_content() {
                 let origin = window.surface_origin().to_physical_precise_round(scale);
                 // Popups show wherever they are; the window's own surfaces
@@ -788,11 +798,12 @@ impl<'state> Scene<'state> {
             }
             if window.has_frame() {
                 let geometry = window.frame_geometry();
-                items.extend(
-                    self.drawn
-                        .frames
-                        .render_elements(window.id(), &geometry, scale),
+                let frame = self.drawn.frames.render_elements(
+                    window.id(),
+                    &geometry,
+                    (scale, items.get(content_starts..).unwrap_or_default()),
                 );
+                items.extend(frame);
             }
             items.extend(snap);
         }

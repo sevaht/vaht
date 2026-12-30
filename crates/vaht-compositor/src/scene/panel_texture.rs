@@ -81,7 +81,7 @@ impl PanelTexture {
     /// that generation is the last one taken.
     pub(crate) fn upload_bytes(
         &mut self,
-        ImageBytes { size, bytes }: ImageBytes,
+        pixels: ImageBytes,
         logical: Size<i32, Logical>,
         generation: u64,
     ) {
@@ -89,7 +89,7 @@ impl PanelTexture {
         if self.is_taken(generation) {
             return;
         }
-        self.image = Some(PanelImage::from_bytes(&self.id, generation, size, bytes));
+        self.image = Some(PanelImage::from_bytes(&self.id, generation, pixels));
     }
 
     /// Returns whether the pixels of `generation` are the ones held.

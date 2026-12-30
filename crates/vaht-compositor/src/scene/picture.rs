@@ -17,8 +17,8 @@ use vaht_ui::Color;
 
 use super::color_element::{self, ColorElement};
 use super::{
-    BlurElement, OutputElement, PanelPlacement, Realizer, SceneElement, SceneRenderer,
-    ShapedElement, SurfaceSnapshot,
+    BlurElement, LinesElement, OutputElement, PanelPlacement, Realizer, SceneElement,
+    SceneRenderer, ShapedElement, SurfaceSnapshot, UnderlayElement,
 };
 use crate::color::{Conversion, ImageDescription};
 
@@ -29,8 +29,12 @@ pub(crate) enum SceneItem {
     Surface(SurfaceSnapshot),
     /// A picture vaht painted itself, such as a titlebar.
     Panel(PanelPlacement),
-    /// A plain colored rectangle, such as a border line.
+    /// A plain colored rectangle, such as a menu's border line.
     Solid(SolidColorRenderElement),
+    /// The lines of a window's frame.
+    Lines(LinesElement),
+    /// What lies hidden under a window that is opaque all over.
+    Underlay(UnderlayElement),
     /// A client surface drawn only inside its window's shape (an X11
     /// window's X Shape).
     Shaped {
@@ -91,6 +95,20 @@ impl SceneItem {
         })
     }
 
+    /// Returns where it is known to be opaque, in the output's pixels at
+    /// `scale`.
+    ///
+    /// Only what a window is made of says so: a surface shown whole, a picture
+    /// vaht painted, and lines.
+    pub(crate) fn opaque_areas(&self, scale: Scale<f64>) -> Vec<Rectangle<i32, Physical>> {
+        match self {
+            Self::Surface(surface) => surface.opaque_areas(scale).collect(),
+            Self::Panel(placement) => placement.opaque_area(scale).into_iter().collect(),
+            Self::Lines(lines) => lines.opaque_areas().collect(),
+            Self::Solid(_) | Self::Underlay(_) | Self::Shaped { .. } | Self::Blur(_) => Vec::new(),
+        }
+    }
+
     /// Returns `color` as a solid buffer takes it: premultiplied by its
     /// alpha, as Smithay draws such colors.
     pub(crate) fn solid_color(color: Color) -> [f32; 4] {
@@ -122,7 +140,12 @@ impl SceneItem {
     fn may_show_in(&self, shown: Rectangle<i32, Physical>, scale: Scale<f64>) -> bool {
         match self {
             Self::Panel(placement) => placement.area(scale).overlaps(shown),
-            Self::Surface(_) | Self::Solid(_) | Self::Shaped { .. } | Self::Blur(_) => true,
+            Self::Surface(_)
+            | Self::Solid(_)
+            | Self::Lines(_)
+            | Self::Underlay(_)
+            | Self::Shaped { .. }
+            | Self::Blur(_) => true,
         }
     }
 
@@ -131,7 +154,11 @@ impl SceneItem {
     const fn description(&self) -> Option<ImageDescription> {
         match self {
             Self::Surface(surface) | Self::Shaped { surface, .. } => Some(surface.description()),
-            Self::Panel(_) | Self::Solid(_) | Self::Blur(_) => None,
+            Self::Panel(_)
+            | Self::Solid(_)
+            | Self::Lines(_)
+            | Self::Underlay(_)
+            | Self::Blur(_) => None,
         }
     }
 
@@ -146,6 +173,8 @@ impl SceneItem {
             Self::Surface(surface) => realizer.surface(surface).map(SceneElement::Surface),
             Self::Panel(placement) => realizer.panel(&placement),
             Self::Solid(solid) => Some(SceneElement::Solid(solid)),
+            Self::Lines(lines) => Some(SceneElement::Lines(lines)),
+            Self::Underlay(underlay) => Some(SceneElement::Underlay(underlay)),
             Self::Shaped {
                 surface,
                 clip,
@@ -214,6 +243,8 @@ impl Picture {
                     SceneItem::Surface(_)
                     | SceneItem::Panel(_)
                     | SceneItem::Solid(_)
+                    | SceneItem::Lines(_)
+                    | SceneItem::Underlay(_)
                     | SceneItem::Blur(_) => None,
                 })
                 .collect(),
@@ -234,11 +265,19 @@ impl Picture {
         let (offset, scale, target) = (self.offset, self.scale, self.target);
         let moved =
             |element| RelocateRenderElement::from_element(element, offset, Relocate::Relative);
+        let mut lacks_a_part = false;
         self.items
             .into_iter()
             .filter_map(|item| {
+                // It is there as what is above it hides it, and that is not
+                // known if anything could not be drawn.
+                if lacks_a_part && matches!(item, SceneItem::Underlay(_)) {
+                    return None;
+                }
                 let described = item.description();
-                Some((item.realize(realizer)?, described))
+                let element = item.realize(realizer);
+                lacks_a_part |= element.is_none();
+                Some((element?, described))
             })
             .map(|(element, described)| match element {
                 // A blur copies what is drawn: it is in the output's
@@ -250,12 +289,19 @@ impl Picture {
                         color_element::convert_solid(&solid, &from_srgb, scale),
                     )))
                 }
+                SceneElement::Lines(lines) if !from_srgb.is_identity() => {
+                    ColorElement::unconverted(moved(SceneElement::Lines(
+                        lines.recolored(|color| color_element::convert_color(color, &from_srgb)),
+                    )))
+                }
                 other @ (SceneElement::Surface(_)
                 | SceneElement::Shaped(_)
                 | SceneElement::Panel(_)
                 | SceneElement::Pointer(_)
                 | SceneElement::Region(_)
                 | SceneElement::Solid(_)
+                | SceneElement::Lines(_)
+                | SceneElement::Underlay(_)
                 | SceneElement::_GenericCatcher(_)) => {
                     let conversion = described
                         .filter(|source| *source != ImageDescription::SRGB)
@@ -269,7 +315,10 @@ impl Picture {
 
 #[cfg(test)]
 mod tests {
+    use smithay::backend::renderer::pixman::PixmanRenderer;
+
     use super::*;
+    use crate::scene::RenderCaches;
 
     /// Fails to compile unless `T` may move to another thread.
     const fn is_send<T: Send>() {}
@@ -281,13 +330,22 @@ mod tests {
 
     /// Returns the item of a picture of 4x2 pixels at `x`, drawn 40x20 large.
     fn panel_at(x: f64) -> SceneItem {
+        panel_of(std::sync::Arc::from([0_u8; 32]), x)
+    }
+
+    /// Returns the item of a picture of 4x2 pixels, whose bytes are `bytes`, at
+    /// `x`, drawn 40x20 large.
+    fn panel_of(bytes: std::sync::Arc<[u8]>, x: f64) -> SceneItem {
         let id = Id::new();
         SceneItem::Panel(PanelPlacement {
             image: super::super::PanelImage::from_bytes(
                 &id,
                 1,
-                (4, 2).into(),
-                std::sync::Arc::from([0_u8; 32]),
+                super::super::ImageBytes {
+                    size: (4, 2).into(),
+                    bytes,
+                    is_opaque: false,
+                },
             ),
             location: (x, 0.0).into(),
             alpha: None,
@@ -308,6 +366,29 @@ mod tests {
         assert!(is_in(60.0, 1.5), "it is drawn larger");
         assert!(is_in(299.0, 1.0));
         assert!(!is_in(300.0, 1.0));
+    }
+
+    #[test]
+    fn nothing_is_hidden_by_a_window_part_of_which_cannot_be_drawn() {
+        let count = |bytes: &[u8]| {
+            let area = Rectangle::from_size((40, 20).into());
+            let underlay = UnderlayElement::hidden_by([area], &Id::new(), area);
+            let mut items = vec![panel_of(bytes.into(), 0.0)];
+            items.extend(underlay.map(SceneItem::Underlay));
+            let picture = Picture {
+                items,
+                target: ImageDescription::SRGB,
+                offset: Point::default(),
+                scale: 1.0.into(),
+            };
+            let mut renderer = PixmanRenderer::new().expect("a renderer");
+            let mut caches = RenderCaches::default();
+            picture
+                .realize(&mut Realizer::new(&mut renderer, &mut caches))
+                .len()
+        };
+        assert_eq!(count(&[0; 32]), 2, "the panel, and what lies under it");
+        assert_eq!(count(&[0; 4]), 0, "pixels are missing");
     }
 
     #[test]

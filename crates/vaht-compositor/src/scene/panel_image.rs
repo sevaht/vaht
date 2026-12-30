@@ -38,6 +38,8 @@ pub(crate) struct PanelImage {
     size: Size<i32, BufferCoordinates>,
     /// The pixels, four bytes each.
     pixels: Arc<[u8]>,
+    /// Whether every pixel is known to be opaque.
+    is_opaque: bool,
 }
 
 impl PanelImage {
@@ -50,8 +52,7 @@ impl PanelImage {
     ///
     /// Panics if the picture is wider or taller than `i32::MAX`.
     pub(crate) fn from_pixmap(id: &Id, generation: u64, pixels: &Pixmap) -> Self {
-        let ImageBytes { size, bytes } = ImageBytes::of(pixels);
-        Self::from_bytes(id, generation, size, bytes)
+        Self::from_bytes(id, generation, ImageBytes::of(pixels))
     }
 
     /// Takes `pixels`, already laid out as memory holds ARGB8888, of the
@@ -59,14 +60,18 @@ impl PanelImage {
     pub(crate) fn from_bytes(
         id: &Id,
         generation: u64,
-        size: Size<i32, BufferCoordinates>,
-        pixels: Arc<[u8]>,
+        ImageBytes {
+            size,
+            bytes,
+            is_opaque,
+        }: ImageBytes,
     ) -> Self {
         Self {
             id: id.clone(),
             generation,
             size,
-            pixels,
+            pixels: bytes,
+            is_opaque,
         }
     }
 
@@ -96,6 +101,8 @@ pub(crate) struct ImageBytes {
     pub(crate) size: Size<i32, BufferCoordinates>,
     /// The pixels, four bytes each.
     pub(crate) bytes: Arc<[u8]>,
+    /// Whether every pixel is known to be opaque.
+    pub(crate) is_opaque: bool,
 }
 
 impl ImageBytes {
@@ -115,9 +122,15 @@ impl ImageBytes {
         for pixel in bytes.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
+        let is_opaque = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|[.., alpha]| *alpha == u8::MAX);
         Self {
             size: size.into(),
             bytes: bytes.into(),
+            is_opaque,
         }
     }
 }
@@ -153,6 +166,13 @@ impl PanelPlacement {
             self.location.to_i32_round(),
             size.to_physical_precise_round(scale),
         )
+    }
+
+    /// Returns the area it is known to be opaque over, if it is: all it is
+    /// drawn over.
+    pub(crate) fn opaque_area(&self, scale: Scale<f64>) -> Option<Rectangle<i32, Physical>> {
+        (self.image.is_opaque && self.alpha.is_none_or(|alpha| alpha >= 1.0))
+            .then(|| self.area(scale))
     }
 }
 
@@ -390,7 +410,15 @@ mod tests {
     /// Returns the `generation`th painting of `id`, `width` pixels wide.
     fn painting(id: &Id, generation: u64, width: i32) -> PanelImage {
         let bytes = vec![0; usize::try_from(width).expect("a width") * 4];
-        PanelImage::from_bytes(id, generation, (width, 1).into(), bytes.into())
+        PanelImage::from_bytes(
+            id,
+            generation,
+            ImageBytes {
+                size: (width, 1).into(),
+                bytes: bytes.into(),
+                is_opaque: false,
+            },
+        )
     }
 
     #[test]
