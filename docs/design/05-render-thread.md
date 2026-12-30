@@ -64,7 +64,7 @@ images (`backend/winit.rs`).
 When a due output is drawn is decided by `backend/drm/draw_start.rs`: at once,
 right after the page flip, except under a fullscreen window. There it waits, so
 the frame has the newest input and the program's newest picture in it: until
-twice the longest a frame took in the last minute before the next refresh, and
+twice the longest one of the last thousand took before the next refresh, and
 until three fifths of the time between refreshes at most. The time a frame takes
 is measured from its beginning until the GPU has finished it. Nothing waits
 where a refresh could be missed for it:
@@ -72,8 +72,9 @@ where a refresh could be missed for it:
 - on the desktop, where the GPU, at its idle clocks, was seen to take 13 ms
   when a window opened;
 - after a pause, when the GPU has to wake (10 to 20 ms);
-- for a minute after a frame that took long, and for a minute, two, four and so
-  on after each that missed its refresh by waiting, which is logged.
+- until 1000 frames in a row would have been in time had they waited, and twice
+  as many after each that missed its refresh by waiting, which is logged
+  (`waiting_trust.rs`).
 
 With VRR on, an output shows no frame sooner than its shortest time between
 refreshes after the last, so a frame due before that waits in the same way. One

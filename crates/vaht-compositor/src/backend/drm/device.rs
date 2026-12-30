@@ -881,7 +881,7 @@ impl GpuDevice {
                 longest_milliseconds =
                     log_fields::milliseconds(connected_output.draw_start.longest()),
                 "a frame begun late to show what is newest missed its refresh; \
-                 frames are drawn at once for a while"
+                 frames are drawn at once until enough prove quick"
             );
         }
         if let Some(queued_at) = connected_output.queued_at.take() {

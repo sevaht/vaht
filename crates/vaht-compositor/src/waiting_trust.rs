@@ -33,6 +33,9 @@ const LONGEST_PROOF: u32 = 256_000;
 const FORGIVEN_AFTER: u32 = 100;
 
 /// How many times the longest a frame took lately is left free.
+///
+/// Times that grow keep growing: under a game, as a menu opened on another
+/// output, frames took under 5 ms, then 7.7, then 10.8.
 const RESERVE_TIMES: u32 = 2;
 
 /// Judges whether frames may wait before they are begun.
@@ -98,6 +101,17 @@ impl WaitingTrust {
             self.needed = (self.needed / 2).max(FIRST_PROOF);
             self.went_well = 0;
         }
+    }
+
+    /// Forgets how long frames took: those to come are of another program.
+    ///
+    /// How many are to prove themselves stays, or a program would be trusted
+    /// anew each time it is left and come back to.
+    pub(crate) fn start_anew(&mut self) {
+        *self = Self {
+            needed: self.needed,
+            ..Self::default()
+        };
     }
 
     /// Notes that a frame was late because it had waited.
@@ -183,6 +197,19 @@ mod tests {
         assert_eq!(trust.needed, 2 * FIRST_PROOF);
         note(&mut trust, 2 * FIRST_PROOF * (1 + FORGIVEN_AFTER), QUICK);
         assert_eq!(trust.needed, FIRST_PROOF);
+    }
+
+    #[test]
+    fn another_program_proves_itself_as_long_as_the_last_would_have_to() {
+        let mut trust = WaitingTrust::default();
+        trust.missed();
+        note(&mut trust, 2 * FIRST_PROOF, SLOW / 2);
+        trust.start_anew();
+        assert_eq!(trust.longest(), Duration::ZERO);
+        note(&mut trust, 2 * FIRST_PROOF - 1, QUICK);
+        assert!(!trust.is_earned());
+        note(&mut trust, 1, QUICK);
+        assert!(trust.is_earned());
     }
 
     #[test]

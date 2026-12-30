@@ -3,14 +3,14 @@
 //! A frame drawn right after a refresh waits for the next one, and what
 //! happened meanwhile (input, a program's new picture) is not in it. So under
 //! a fullscreen window, a game or a video, vaht begins later: before the next
-//! refresh by twice the longest a frame took of late, and by three fifths of the
-//! time between refreshes at least.
+//! refresh by twice the longest a frame took of late ([`WaitingTrust`]), and by
+//! three fifths of the time between refreshes at least.
 //!
 //! A frame that is not ready in time is a stutter, which is worse than any
 //! delay. So a frame is drawn at once whenever anything is in doubt: the
-//! output rested (the GPU takes 10 ms and more to wake), one took long in the
-//! last minute, or waiting made one miss its refresh. It is drawn at once on
-//! the desktop too, where opening a window alone may take the GPU 13 ms.
+//! output rested (the GPU takes 10 ms and more to wake), or too few in a row
+//! would have been in time had they waited. It is drawn at once on the desktop
+//! too, where opening a window alone may take the GPU 13 ms.
 //!
 //! An output whose refresh follows its frames (VRR) shows none sooner than its
 //! shortest time between refreshes after the last, so there a frame that is due
@@ -20,28 +20,14 @@
 use std::time::Duration;
 
 use super::plan::TopWindow;
-
-/// How long the time a frame took is remembered, in [`SPAN`]s.
-const SPANS: usize = 12;
-
-/// The time one entry of the remembered times stands for.
-const SPAN: Duration = Duration::from_secs(5);
+use crate::waiting_trust::WaitingTrust;
 
 /// How long a window is fullscreen before its frames are watched: the first
 /// ones, which make room for it, are slow.
 const SETTLING: Duration = Duration::from_secs(1);
 
-/// How long a window is fullscreen before any of its frames waits.
-const LEARNING: Duration = Duration::from_secs(3);
-
 /// How many frames show in a row, a refresh apart, before one waits.
 const IN_MOTION: u32 = 10;
-
-/// How many times the longest a frame took of late is left free.
-///
-/// Times that grow keep growing: as a menu opened on another output, frames
-/// took under 5 ms, then 7.7, then 10.8.
-const RESERVE_TIMES: u32 = 2;
 
 /// The least left free, in fifths of the time between refreshes.
 ///
@@ -51,13 +37,6 @@ const LEAST_RESERVE_FIFTHS: u32 = 3;
 
 /// A wait shorter than this is not worth a timer.
 const LEAST_WAIT: Duration = Duration::from_micros(500);
-
-/// How long frames are drawn at once after waiting made one miss its
-/// refresh; it doubles each time, up to [`LONGEST_DISTRUST`].
-const FIRST_DISTRUST: Duration = Duration::from_secs(60);
-
-/// The longest frames are drawn at once after one missed its refresh.
-const LONGEST_DISTRUST: Duration = Duration::from_secs(3600);
 
 /// The log target of the trace of every frame: how long it took to be ready,
 /// and whether it waited.
@@ -73,6 +52,13 @@ pub(super) struct RefreshTiming {
     /// A new picture is taken up when it begins, and is reported as shown when
     /// it ends.
     pub(super) blanking: Duration,
+}
+
+impl RefreshTiming {
+    /// Returns the least that is left free before a refresh.
+    fn least_reserve(self) -> Duration {
+        self.interval * LEAST_RESERVE_FIFTHS / 5
+    }
 }
 
 /// When a frame that is due begins, by the monotonic clock.
@@ -93,42 +79,6 @@ pub(super) enum Shown {
     MissedByWaiting(Duration),
 }
 
-/// The longest a frame took in each of the last [`SPANS`] spans of time.
-#[derive(Debug, Default)]
-struct RecentCosts {
-    /// The longest of each span, that of span `n` at `n % SPANS`.
-    longest: [Duration; SPANS],
-    /// The number of the newest span.
-    newest: u128,
-}
-
-impl RecentCosts {
-    /// Notes at `now` that a frame took `cost`.
-    fn note(&mut self, now: Duration, cost: Duration) {
-        let span = now.as_nanos() / SPAN.as_nanos();
-        let passed = usize::try_from(span.saturating_sub(self.newest)).unwrap_or(SPANS);
-        for step in 1..=passed.min(SPANS) {
-            self.longest[Self::place(self.newest + step as u128)] = Duration::ZERO;
-        }
-        if passed >= SPANS {
-            self.longest = [Duration::ZERO; SPANS];
-        }
-        self.newest = self.newest.max(span);
-        let entry = &mut self.longest[Self::place(self.newest)];
-        *entry = (*entry).max(cost);
-    }
-
-    /// Returns where span `span` is kept.
-    fn place(span: u128) -> usize {
-        usize::try_from(span % SPANS as u128).unwrap_or_default()
-    }
-
-    /// Returns the longest a frame took lately.
-    fn longest(&self) -> Duration {
-        self.longest.iter().copied().max().unwrap_or_default()
-    }
-}
-
 /// Decides when an output's frames begin. Every time is by the monotonic
 /// clock, which page flips are reported by.
 #[derive(Debug)]
@@ -141,8 +91,8 @@ pub(super) struct DrawStart {
     begun: Option<Planned>,
     /// Since when a fullscreen window is on top, if one is.
     fullscreen_since: Option<Duration>,
-    /// How long frames in motion took lately under that window.
-    costs: RecentCosts,
+    /// Whether frames in motion under that window may wait.
+    trust: WaitingTrust,
     /// When the output last showed a new frame.
     shown_at: Option<Duration>,
     /// How many frames showed in a row, each a refresh after the last.
@@ -151,10 +101,6 @@ pub(super) struct DrawStart {
     cost: Option<Duration>,
     /// The refresh a frame that waited is meant for.
     meant_for: Option<Duration>,
-    /// Until when frames are drawn at once, as one missed its refresh.
-    distrusted_until: Duration,
-    /// How long the next miss has frames drawn at once.
-    distrust: Option<Duration>,
 }
 
 impl DrawStart {
@@ -165,13 +111,11 @@ impl DrawStart {
             planned: None,
             begun: None,
             fullscreen_since: None,
-            costs: RecentCosts::default(),
+            trust: WaitingTrust::default(),
             shown_at: None,
             in_a_row: 0,
             cost: None,
             meant_for: None,
-            distrusted_until: Duration::ZERO,
-            distrust: None,
         }
     }
 
@@ -208,7 +152,7 @@ impl DrawStart {
         match top {
             TopWindow::Fullscreen if self.fullscreen_since.is_none() => {
                 self.fullscreen_since = Some(now);
-                self.costs = RecentCosts::default();
+                self.trust.start_anew();
             }
             TopWindow::Fullscreen => {}
             TopWindow::Other => self.fullscreen_since = None,
@@ -223,20 +167,16 @@ impl DrawStart {
     /// Returns when a frame that is due at `now` is to begin: `now` to draw
     /// it at once.
     fn begin_at(&self, now: Duration) -> Duration {
-        let is_learned = self
-            .fullscreen_since
-            .is_some_and(|since| now.saturating_sub(since) >= LEARNING);
-        if !is_learned || self.in_a_row < IN_MOTION || now < self.distrusted_until {
+        let may_wait = self.is_watching() && self.trust.is_earned() && self.in_a_row >= IN_MOTION;
+        if !may_wait {
             return now;
         }
         let Some(next) = self.next_refresh(now) else {
             return now;
         };
-        let reserve = (self.costs.longest() * RESERVE_TIMES)
-            .max(self.refresh.interval * LEAST_RESERVE_FIFTHS / 5);
         let begin = next
             .saturating_sub(self.refresh.blanking)
-            .saturating_sub(reserve);
+            .saturating_sub(self.trust.reserve(self.refresh.least_reserve()));
         if begin < now + LEAST_WAIT { now } else { begin }
     }
 
@@ -278,7 +218,7 @@ impl DrawStart {
             .fullscreen_since
             .is_some_and(|since| now.saturating_sub(since) >= SETTLING);
         if has_settled && self.in_a_row > 0 {
-            self.costs.note(now, cost);
+            self.trust.note(cost, self.refresh.least_reserve());
         }
     }
 
@@ -305,9 +245,7 @@ impl DrawStart {
         if !is_late || begun.due + cost + blanking > meant_for {
             return Shown::InTime;
         }
-        let distrust = self.distrust.unwrap_or(FIRST_DISTRUST);
-        self.distrusted_until = shown_at + distrust;
-        self.distrust = Some((distrust * 2).min(LONGEST_DISTRUST));
+        self.trust.missed();
         Shown::MissedByWaiting(cost)
     }
 
@@ -323,7 +261,7 @@ impl DrawStart {
 
     /// Returns the longest a frame took lately.
     pub(super) fn longest(&self) -> Duration {
-        self.costs.longest()
+        self.trust.longest()
     }
 }
 
@@ -336,6 +274,9 @@ mod tests {
         interval: Duration::from_millis(10),
         blanking: Duration::from_millis(1),
     };
+
+    /// How long quick frames are watched before one waits, and a little more.
+    const STEADY: Duration = Duration::from_secs(12);
 
     const fn ms(milliseconds: u64) -> Duration {
         Duration::from_millis(milliseconds)
@@ -368,21 +309,21 @@ mod tests {
 
     #[test]
     fn a_frame_waits_until_three_fifths_of_a_refresh_before_the_next() {
-        let (start, now) = after(ms(4000), ms(2));
+        let (start, now) = after(STEADY, ms(2));
         assert_eq!(start.begin_at(now), now + ms(3));
     }
 
     #[test]
     fn frames_that_take_longer_begin_sooner() {
-        let (start, now) = after(ms(4000), ms(4));
+        let (start, now) = after(STEADY, ms(4));
         assert_eq!(start.begin_at(now), now + ms(1));
-        let (start, now) = after(ms(4000), ms(5));
+        let (start, now) = after(STEADY, ms(5));
         assert_eq!(start.begin_at(now), now, "no time is left to wait");
     }
 
     #[test]
     fn a_slow_frame_and_a_slower_one_after_it_do_not_miss_by_waiting() {
-        let (mut start, mut now) = after(ms(4000), ms(2));
+        let (mut start, mut now) = after(STEADY, ms(2));
         for cost in [ms(5), ms(8)] {
             let (shown_at, shown) = draw(&mut start, now, cost);
             assert_eq!(shown, Shown::InTime, "one of {cost:?}");
@@ -392,13 +333,13 @@ mod tests {
 
     #[test]
     fn a_frame_is_drawn_at_once_until_enough_is_known() {
-        let (start, now) = after(ms(2000), ms(2));
+        let (start, now) = after(ms(9000), ms(2));
         assert_eq!(start.begin_at(now), now);
     }
 
     #[test]
     fn a_frame_is_drawn_at_once_on_the_desktop() {
-        let (mut start, now) = after(ms(4000), ms(2));
+        let (mut start, now) = after(STEADY, ms(2));
         start.follow_top(now, TopWindow::Other);
         assert_eq!(start.begin_at(now), now);
         start.follow_top(now, TopWindow::Fullscreen);
@@ -410,7 +351,7 @@ mod tests {
         let mut start = DrawStart::new(REFRESH);
         start.follow_top(Duration::ZERO, TopWindow::Fullscreen);
         let mut shown_at = Duration::ZERO;
-        while shown_at < ms(4000) {
+        while shown_at < STEADY {
             // Its picture comes 11 ms after the last showed, not 10.
             let due = shown_at + ms(11);
             start.plan(due);
@@ -429,7 +370,7 @@ mod tests {
 
     #[test]
     fn a_frame_after_a_pause_is_drawn_at_once() {
-        let (mut start, now) = after(ms(4000), ms(2));
+        let (mut start, now) = after(STEADY, ms(2));
         let later = now + ms(500);
         assert_eq!(start.begin_at(later), later);
         let (shown_at, _) = draw(&mut start, later, ms(2));
@@ -442,7 +383,7 @@ mod tests {
 
     #[test]
     fn the_first_frame_after_a_pause_does_not_count_as_a_slow_one() {
-        let (mut start, now) = after(ms(4000), ms(2));
+        let (mut start, now) = after(STEADY, ms(2));
         let (mut now, _) = draw(&mut start, now + ms(500), ms(30));
         for _ in 0..=IN_MOTION {
             now = draw(&mut start, now, ms(2)).0;
@@ -450,35 +391,57 @@ mod tests {
         assert_eq!(start.begin_at(now), now + ms(3));
     }
 
-    #[test]
-    fn a_slow_frame_has_the_next_drawn_at_once_for_a_minute() {
-        let (mut start, now) = after(ms(4000), ms(2));
-        let (slow, _) = draw(&mut start, now, ms(9));
-        let mut now = slow;
-        while now < slow + ms(50_000) {
-            assert_eq!(start.begin_at(now), now);
-            now = draw(&mut start, now, ms(2)).0;
+    /// Draws quick frames from `now` until one waits; returns how many did
+    /// not, and when that one is due.
+    fn until_one_waits(start: &mut DrawStart, mut now: Duration) -> (u32, Duration) {
+        let mut at_once = 0;
+        while start.begin_at(now) == now {
+            now = draw(start, now, ms(2)).0;
+            at_once += 1;
         }
-        while now < slow + ms(70_000) {
-            now = draw(&mut start, now, ms(2)).0;
-        }
-        assert!(start.begin_at(now) > now);
+        (at_once, now)
     }
 
     #[test]
-    fn a_miss_by_waiting_is_told_and_distrusted_longer_each_time() {
-        let (mut start, now) = after(ms(4000), ms(2));
-        let (missed_at, shown) = draw(&mut start, now, ms(7));
-        assert_eq!(shown, Shown::MissedByWaiting(ms(7)));
-        assert_eq!(start.distrusted_until, missed_at + FIRST_DISTRUST);
-        let mut now = missed_at;
-        while start.begin_at(now) == now {
-            now = draw(&mut start, now, ms(2)).0;
+    fn a_slow_frame_has_those_after_it_drawn_at_once_until_enough_are_quick() {
+        let (mut start, now) = after(STEADY, ms(2));
+        let (now, shown) = draw(&mut start, now, ms(5));
+        assert_eq!(shown, Shown::InTime);
+        // 1000 are to be quick, and the slow one forgotten.
+        let (at_once, _) = until_one_waits(&mut start, now);
+        assert!((1000..=1100).contains(&at_once), "{at_once} frames");
+    }
+
+    #[test]
+    fn a_game_slow_every_so_often_falls_into_no_rhythm_of_misses() {
+        const FRAMES: u32 = 300_000;
+        for beat in [60, 500, 1001, 3000, 10_000, 30_000] {
+            let (mut start, mut now) = after(STEADY, ms(2));
+            let mut missed = Vec::new();
+            for number in 1..=FRAMES {
+                // Late only if it waited.
+                let cost = if number % beat == 0 { ms(7) } else { ms(2) };
+                let (shown_at, shown) = draw(&mut start, now, cost);
+                now = shown_at;
+                if shown != Shown::InTime {
+                    missed.push(number);
+                }
+            }
+            assert!(missed.len() <= 6, "every {beat} frames: missed {missed:?}");
         }
-        assert!(now >= missed_at + FIRST_DISTRUST);
-        let (missed_at, shown) = draw(&mut start, now, ms(7));
-        assert_eq!(shown, Shown::MissedByWaiting(ms(7)));
-        assert_eq!(start.distrusted_until, missed_at + FIRST_DISTRUST * 2);
+    }
+
+    #[test]
+    fn a_miss_by_waiting_is_told_and_asks_for_more_quick_frames_each_time() {
+        let (mut start, mut now) = after(STEADY, ms(2));
+        for needed in [2000, 4000] {
+            let (missed_at, shown) = draw(&mut start, now, ms(7));
+            assert_eq!(shown, Shown::MissedByWaiting(ms(7)));
+            let at_once;
+            (at_once, now) = until_one_waits(&mut start, missed_at);
+            // The first after a miss does not count: the output rested.
+            assert!((needed..=needed + 1).contains(&at_once), "{at_once} frames");
+        }
     }
 
     #[test]
@@ -486,7 +449,7 @@ mod tests {
         let mut start = DrawStart::new(REFRESH);
         start.follow_top(Duration::ZERO, TopWindow::Fullscreen);
         let mut now = Duration::ZERO;
-        while now < ms(4000) {
+        while now < STEADY {
             let cost = if now < ms(500) { ms(8) } else { ms(2) };
             now = draw(&mut start, now, cost).0;
         }
@@ -495,13 +458,13 @@ mod tests {
 
     #[test]
     fn a_frame_late_whenever_it_began_is_not_missed_by_waiting() {
-        let (mut start, now) = after(ms(4000), ms(2));
+        let (mut start, now) = after(STEADY, ms(2));
         assert_eq!(draw(&mut start, now, ms(100)).1, Shown::InTime);
     }
 
     #[test]
     fn a_frame_that_could_not_be_drawn_is_tried_a_refresh_later() {
-        let (mut start, now) = after(ms(4000), ms(2));
+        let (mut start, now) = after(STEADY, ms(2));
         start.postpone(now);
         start.plan(now);
         assert_eq!(start.planned(), Some(now + REFRESH.interval));
