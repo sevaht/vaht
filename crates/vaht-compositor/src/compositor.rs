@@ -51,6 +51,7 @@ use smithay::xwayland::X11Surface;
 use vaht_ipc::WorkspaceNumber;
 use vaht_ui::Typesetter;
 
+use self::prompt_flow::HeldPrompts;
 use crate::backend::BackendServices;
 use crate::backend::{
     Backend, BackendChoice, BackendError, BackendRequest, NESTED_SWAP_VARIABLES, RequestedOutputs,
@@ -168,6 +169,7 @@ mod notification_flow;
 mod panel_flow;
 /// Starting the person's terminal, web browser and screen locker.
 mod program_flow;
+mod prompt_flow;
 /// Windows and layer surfaces coming, committing and going, and their grabs.
 mod window_flow;
 
@@ -240,6 +242,8 @@ pub struct Compositor {
     pub(crate) session_lock: SessionLock,
     /// Holds back and lets through clients' paced and timed frames.
     pub(crate) frame_pacing: FramePacing,
+    /// The windows whose programs are told to draw a little later.
+    held_prompts: HeldPrompts,
     /// Holds clients' frames until the GPU has drawn them.
     pub(crate) fence_waits: FenceWaits,
     /// Whether the activation environment is told of the session, and
@@ -753,6 +757,7 @@ impl Compositor {
             idle_inhibitors: IdleInhibitors::default(),
             session_lock: SessionLock::default(),
             frame_pacing: FramePacing::default(),
+            held_prompts: HeldPrompts::default(),
             fence_waits: FenceWaits::default(),
             activation: Activation::Left,
             autostart: Autostart::Started,

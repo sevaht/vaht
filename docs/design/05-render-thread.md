@@ -79,6 +79,27 @@ With VRR on, an output shows no frame sooner than its shortest time between
 refreshes after the last, so a frame due before that waits in the same way. One
 due later, of a game slower than the output, is drawn and shown at once.
 
+When a window's program is told to draw its next frame (`wl_surface.frame`) is
+decided by `draw_prompt.rs`: as soon as the output's frame is drawn, or, for a
+program that draws steadily, later, so that its picture has the newest input in
+it. It is told as late as leaves it twice the longest it took lately, and three
+fifths of the time between refreshes at least, to be there for the next one.
+How long it takes is measured from being told until its picture is there and
+the GPU has finished it. At 165 Hz a quick program's picture shows 1.3 ms sooner,
+at 60 Hz 5.6 ms. A late picture is a stutter, so a program is told at once:
+
+- until 1000 of its frames in a row would have been in time had it been told
+  late, with a quarter of what is left free to spare. A frame that was late by
+  waiting doubles that number, and is logged; a hundred times that many good ones
+  halve it again. Frames are counted, not time, as a program that rests proves
+  nothing (`waiting_trust.rs`);
+- for 10 frames after a pause;
+- with VRR on, where the output would only show fewer frames;
+- when its window is fullscreen, where the drawing waits, as above.
+
+The wait grows by a sixty-fourth of the time between refreshes with each frame,
+and ends at once.
+
 A frame that changed nothing goes to no output, and vaht rests for a refresh
 after it, so a program that commits nothing new cannot keep it busy. Up to three
 times in that rest it looks again as soon as something is committed: es2gears commits

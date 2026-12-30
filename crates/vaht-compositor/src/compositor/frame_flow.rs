@@ -11,6 +11,7 @@ use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 
 use super::Compositor;
+use super::prompt_flow::DuePrompt;
 use crate::backend::{Backend, FrameReport, Readiness, RenderError, RenderPass};
 use crate::config_banner::BannerOutput;
 use crate::event_loop_handles::EventLoopHandles;
@@ -255,7 +256,8 @@ impl Compositor {
             .filter(|output| self.output_controls.power.is_on(output))
             .cloned()
             .collect();
-        self.tell_frames_drawn(&self.scene(), &awake, time);
+        let due = self.tell_frames_drawn(&self.scene(), &awake, time);
+        self.prompt_windows(due, time);
         self.follow_render_result(pass.result);
         self.note_cleanup_frame();
         // What shows changed, and with it whether idle is inhibited.
@@ -348,6 +350,9 @@ impl Compositor {
             }
             RenderEvent::FrameShown { key, shown } => {
                 if let Some(shown) = shown {
+                    if let Some(output) = self.drm_output_known_as(key) {
+                        crate::presentation::keep_refresh(&output, shown.refresh());
+                    }
                     self.presentation.report(shown);
                 }
                 self.refresh_output_known_as(key);
@@ -495,22 +500,30 @@ impl Compositor {
     }
 
     /// Tells what `scene` shows on the outputs in `drawn` that they may draw
-    /// their next frame.
+    /// their next frame; returns the windows, which may be told later.
     ///
     /// `drawn` are those drawn in this pass.
     ///
-    /// Every shown window is told for the outputs it is on. A program told on
+    /// Every shown window is due for the outputs it is on. A program told on
     /// every pass, whatever its output, would draw as fast as vaht passes
     /// (every commit of any program), not as fast as its output shows frames.
-    pub(super) fn tell_frames_drawn(&self, scene: &Scene<'_>, drawn: &[Output], time: Duration) {
+    pub(super) fn tell_frames_drawn(
+        &self,
+        scene: &Scene<'_>,
+        drawn: &[Output],
+        time: Duration,
+    ) -> Vec<DuePrompt> {
+        let mut due = Vec::new();
         for (window, toplevel) in scene.windows() {
             let area = window.content_area();
             toplevel.enter_outputs(&self.outputs, area, window.surface_origin());
             let shown_on = self.outputs.pacing(area);
             toplevel.tell_output_scale(shown_on);
             if drawn.contains(shown_on) {
-                tracing::trace!(window = ?window.id(), "frame callbacks sent");
-                toplevel.send_frame(shown_on, time);
+                due.push(DuePrompt {
+                    window: window.id(),
+                    output: shown_on.clone(),
+                });
             }
         }
         for (layer, output) in self.layers.iter() {
@@ -534,6 +547,7 @@ impl Compositor {
                 });
             }
         }
+        due
     }
 
     /// Follows how drawing the frame went.

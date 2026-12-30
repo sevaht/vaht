@@ -9,6 +9,7 @@
 //! host compositor) report at once, counting their own frames
 //! ([`FrameCounter`]).
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -21,6 +22,8 @@ use smithay::reexports::wayland_protocols::wp::presentation_time::server::{
 };
 use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::presentation::Refresh;
+
+use crate::draw_prompt::LastRefresh;
 
 /// The refresh rate assumed of an output that names none, in millihertz.
 const DEFAULT_REFRESH_MILLIHERTZ: u64 = 60_000;
@@ -38,6 +41,25 @@ pub(crate) fn frame_interval(output: &Output) -> Duration {
 /// Returns the time between refreshes at `millihertz`.
 pub(crate) fn interval_at(millihertz: u64) -> Duration {
     Duration::from_nanos(1_000_000_000_000 / millihertz.max(1))
+}
+
+/// The last refresh of an output, kept with it.
+#[derive(Debug, Default)]
+struct KeptRefresh(Cell<Option<LastRefresh>>);
+
+/// Keeps `refresh` as the last of `output`.
+pub(crate) fn keep_refresh(output: &Output, refresh: LastRefresh) {
+    output
+        .user_data()
+        .get_or_insert(KeptRefresh::default)
+        .0
+        .set(Some(refresh));
+}
+
+/// Returns the last refresh of `output` that showed a new frame, if it reports
+/// when it shows them.
+pub(crate) fn last_refresh(output: &Output) -> Option<LastRefresh> {
+    output.user_data().get::<KeptRefresh>()?.0.get()
 }
 
 /// Returns when an output showed a frame, by the monotonic clock.
@@ -94,6 +116,17 @@ pub(crate) struct FrameShown {
     pub(crate) is_variable: bool,
     /// How the frame showed.
     pub(crate) kind: Kind,
+}
+
+impl FrameShown {
+    /// Returns the refresh that showed it.
+    pub(crate) const fn refresh(&self) -> LastRefresh {
+        LastRefresh {
+            time: self.time,
+            interval: self.interval,
+            is_variable: self.is_variable,
+        }
+    }
 }
 
 /// The presentation feedback of the frames sent to outputs and not shown

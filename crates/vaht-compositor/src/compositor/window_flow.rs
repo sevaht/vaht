@@ -377,6 +377,7 @@ impl Compositor {
             return;
         };
         toplevel.on_commit();
+        toplevel.draw_prompt.drawn(crate::presentation::now());
         if is_root {
             self.commit_toplevel(window);
         }

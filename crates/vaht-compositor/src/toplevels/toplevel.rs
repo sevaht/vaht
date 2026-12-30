@@ -38,6 +38,7 @@ use smithay::wayland::xdg_toplevel_tag::XdgToplevelTagSurfaceData;
 use smithay::xwayland::X11Surface;
 use smithay::xwayland::xwm::PingError as X11PingError;
 
+use crate::draw_prompt::DrawPrompt;
 use crate::focus_target::FocusTarget;
 use crate::outputs::Outputs;
 use crate::scene::{SurfaceSnapshot, TreeLook};
@@ -81,6 +82,8 @@ pub(crate) struct Toplevel {
     placement_hint: Option<Point<i32, Logical>>,
     /// Whether its X11 urgency hint was set when last read.
     was_urgent: bool,
+    /// When its program is told to draw.
+    pub(crate) draw_prompt: DrawPrompt,
 }
 
 /// The part of a Wayland window's surface tree that shows.
@@ -108,6 +111,7 @@ impl Toplevel {
             visible: std::cell::RefCell::default(),
             placement_hint: None,
             was_urgent: false,
+            draw_prompt: DrawPrompt::default(),
         }
     }
 
@@ -121,6 +125,7 @@ impl Toplevel {
             visible: std::cell::RefCell::default(),
             placement_hint: None,
             was_urgent: false,
+            draw_prompt: DrawPrompt::default(),
         }
     }
 
