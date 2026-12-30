@@ -8,7 +8,7 @@
 //! into render elements. A window's buffers go when the window does: each
 //! update forgets the windows that are gone.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use smithay::backend::renderer::element::Id;
 use smithay::utils::Scale;
@@ -23,7 +23,7 @@ use crate::window_manager::{FrameGeometry, Window, WindowId, WindowManager};
 #[derive(Debug, Default)]
 pub(crate) struct FrameTextures {
     /// Each window's buffers.
-    by_window: HashMap<WindowId, FrameTexture>,
+    by_window: BTreeMap<WindowId, FrameTexture>,
 }
 
 impl FrameTextures {

@@ -332,6 +332,12 @@ impl WindowManager {
         self.windows.top_down()
     }
 
+    /// Returns the window with `id`, if it is shown.
+    pub(crate) fn shown_window(&self, id: WindowId) -> Option<&Window> {
+        self.window(id)
+            .filter(|window| window.is_shown_on(self.workspaces.current()))
+    }
+
     /// Returns the windows shown, from top to bottom: the order drawing and
     /// hit-testing use.
     pub(crate) fn shown_top_down(&self) -> impl Iterator<Item = &Window> + '_ {
@@ -679,6 +685,7 @@ impl WindowManager {
         self.carry_windows(&before);
         self.refit_placed_windows();
         self.adopt_looks();
+        self.is_redraw_needed = true;
     }
 
     /// Paints every frame again, as when a style changed.

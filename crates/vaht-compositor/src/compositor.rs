@@ -107,6 +107,7 @@ use crate::render::RenderTicket;
 use crate::render_failures::RenderFailures;
 use crate::resources::{self, ResourceKind, ResourceLedger};
 use crate::scene::{Backdrop, Drawn, FrameTextures, Outline, Scene, SnapOverlay};
+use crate::scene_changes::{Follower, SceneChanges};
 use crate::session_dialogs::SessionDialogs;
 use crate::session_lock::SessionLock;
 use crate::signals::ProcessSignals;
@@ -342,12 +343,15 @@ pub struct Compositor {
     /// changed; another change replaces it.
     pub(crate) entry_refresh: Option<Timer<Self>>,
     /// How many times something that shows changed: a render was asked for.
-    ///
-    /// A picture of the screen taken before is still right while this is the
-    /// same.
-    pub(crate) scene_changes: u64,
-    /// The pointer's place and [`Self::scene_changes`] when the surface under
-    /// the pointer was last found.
+    pub(crate) scene_changes: SceneChanges,
+    /// Which of them what vaht paints was brought up to date with.
+    painted: Follower,
+    /// Which of them programs listing windows, and pagers, were told of.
+    announced: Follower,
+    /// Which of them programs managing windows were told of.
+    windows_told: Follower,
+    /// The pointer's place and the count of [`Self::scene_changes`] when the
+    /// surface under the pointer was last found.
     ///
     /// It was then the one with its focus.
     pointer_focus_checked: Option<(Point<f64, Logical>, u64)>,
@@ -529,12 +533,14 @@ impl Compositor {
         self.report_cleanup();
         self.protocols.color_management.describe_asked();
         // First, as IPC tells the identifiers the windows are announced by.
-        self.announce_windows();
+        if self.announced.catch_up(&self.scene_changes) {
+            self.announce_windows();
+            self.announce_workspaces();
+        }
         // Last, so what clients changed just now is in it.
         self.publish_ipc_events();
         self.follow_window_waits();
         self.announce_outputs();
-        self.announce_workspaces();
         self.follow_capture_constraints();
         if let Err(error) = display.flush_clients() {
             tracing::warn!(
@@ -799,7 +805,10 @@ impl Compositor {
             desktop_watch,
             entry_watch: None,
             entry_refresh: None,
-            scene_changes: 0,
+            scene_changes: SceneChanges::default(),
+            painted: Follower::default(),
+            announced: Follower::default(),
+            windows_told: Follower::default(),
             pointer_focus_checked: None,
             areas_from: None,
             capture: ScreenCapture::default(),

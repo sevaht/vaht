@@ -148,7 +148,7 @@ impl Compositor {
         // What is under the pointer is the same while the pointer and what
         // shows are: settling runs after every batch of requests, most of
         // which change neither.
-        let state = (location, self.scene_changes);
+        let state = (location, self.scene_changes.count());
         if self.pointer_focus_checked == Some(state) {
             return;
         }

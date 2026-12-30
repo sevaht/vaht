@@ -23,7 +23,7 @@ use crate::rate_limit::RateLimit;
 use crate::render::{RenderEvent, RenderTicket};
 use crate::render_failures::FailureResponse;
 use crate::scene::{Drawn, Scene};
-use crate::window_manager::Area;
+use crate::window_manager::{Area, WindowId};
 use crate::xwayland::XwaylandServer;
 use crate::{event_source, log_fields};
 
@@ -88,22 +88,26 @@ impl Compositor {
     }
 
     /// Asks for a frame to be drawn soon, because what shows changed.
+    ///
+    /// What vaht paints is brought up to date for it, which it is not for one
+    /// that [`Self::schedule_window_render`] alone asked for.
     pub(crate) fn schedule_render(&mut self) {
-        self.scene_changes = self.scene_changes.wrapping_add(1);
+        self.scene_changes.note_change();
         self.backend.schedule_render();
     }
 
-    /// Asks for a frame to be drawn soon of the outputs that show the window
+    /// Asks for a frame to be drawn soon of the outputs that show `window`,
     /// whose root surface is `root`, as its client drew in it.
     ///
     /// `reached_before` is where it drew until then. All outputs are drawn if
     /// it shows on none.
     pub(super) fn schedule_window_render(
         &mut self,
+        window: Option<WindowId>,
         root: &WlSurface,
         reached_before: Option<Area>,
     ) {
-        let Some(shown) = self.shown_window(root) else {
+        let Some(shown) = window.and_then(|window| self.shown_window(window)) else {
             self.schedule_render();
             return;
         };
@@ -121,17 +125,13 @@ impl Compositor {
             })
             .cloned()
             .collect();
-        self.scene_changes = self.scene_changes.wrapping_add(1);
+        self.scene_changes.note_drawing();
         self.backend.schedule_render_on(&outputs);
     }
 
-    /// Returns where the window whose root surface is `root` shows, if it does.
-    pub(super) fn shown_window(&self, root: &WlSurface) -> Option<ShownWindow> {
-        let id = self.toplevels.window_of(root)?;
-        let window = self
-            .window_manager
-            .shown_top_down()
-            .find(|window| window.id() == id)?;
+    /// Returns where the window `id` shows, if it does.
+    pub(super) fn shown_window(&self, id: WindowId) -> Option<ShownWindow> {
+        let window = self.window_manager.shown_window(id)?;
         Some(ShownWindow {
             content: window.content_area(),
             reach: Scene::reach(window, self.toplevels.get(id)?),
@@ -154,11 +154,12 @@ impl Compositor {
     ) -> Vec<(PresentationTicket, OutputPresentationFeedback)> {
         let mut waiting = Vec::new();
         for report in reports {
+            let surfaces = scene.surfaces_on(&report.output);
             if let Some(dmabuf_feedback) = &report.dmabuf_feedback {
-                scene.send_dmabuf_feedback(&report.output, dmabuf_feedback);
+                surfaces.send_dmabuf_feedback(dmabuf_feedback);
             }
             if let Some(ticket) = report.ticket {
-                let feedback = scene.presentation_feedback(&report.output, &report.states);
+                let feedback = surfaces.presentation_feedback(&report.states);
                 waiting.push((ticket, feedback));
             }
         }
@@ -277,8 +278,10 @@ impl Compositor {
         self.copy_waiting_screens();
         let copying = before_copies.elapsed();
         // Windows opened, changed or closed are told of as they show.
-        let facts = self.window_facts();
-        self.toplevel_management.follow(facts, &self.display_handle);
+        if self.windows_told.catch_up(&self.scene_changes) {
+            let facts = self.window_facts();
+            self.toplevel_management.follow(facts, &self.display_handle);
+        }
         tracing::trace!(
             outputs = ?pass.drawn.iter().map(Output::name).collect::<Vec<_>>(),
             "frame drawn"
@@ -411,11 +414,26 @@ impl Compositor {
         }
     }
 
-    /// Brings every frame's pixels up to date with what it shows.
+    /// Brings what vaht paints up to date with what it shows.
     ///
     /// Drawing a frame and taking a screenshot both start here, so a
-    /// screenshot shows the same as the screen would.
+    /// screenshot shows the same as the screen would. Frames, taskbars and the
+    /// like are gone through only if more changed than what programs drew.
     pub(crate) fn prepare_frames(&mut self) {
+        if self.painted.catch_up(&self.scene_changes) {
+            self.paint_scene();
+        }
+        self.cursor.prepare(self.start_time.elapsed());
+        // What is painted between frames (a menu opening, a tooltip) is
+        // painted where the pointer is.
+        let pointer = self.pointer_output_bounds();
+        self.typesetter.set_scale(self.outputs.scale_over(pointer));
+    }
+
+    /// Paints anew what changed of the frames, taskbars, menus and all else
+    /// vaht draws itself but the pointer.
+    fn paint_scene(&mut self) {
+        tracing::trace!("went through all vaht paints");
         self.follow_shown_workspace();
         // Each panel is painted at the scale of the screen it is shown on.
         let outputs = &self.outputs;
@@ -474,11 +492,6 @@ impl Compositor {
             outline.map_or(1.0, |area| self.outputs.scale_over(area)),
         );
         self.snap_overlay.update(&self.window_manager);
-        self.cursor.prepare(self.start_time.elapsed());
-        // What is painted between frames (a menu opening, a tooltip) is
-        // painted where the pointer is.
-        let pointer = self.pointer_output_bounds();
-        self.typesetter.set_scale(self.outputs.scale_over(pointer));
     }
 
     /// Tells what `scene` shows on the outputs in `drawn` that they may draw

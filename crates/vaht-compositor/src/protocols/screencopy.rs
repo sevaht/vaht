@@ -54,7 +54,7 @@ pub(crate) struct Screencopies {
 /// A picture of an output, kept while what shows does not change.
 #[derive(Debug)]
 struct KeptImage {
-    /// The value of [`Compositor::scene_changes`] it was taken at.
+    /// The count of [`Compositor::scene_changes`] it was taken at.
     changes: u64,
     /// The picture.
     image: Arc<CapturedImage>,
@@ -230,7 +230,7 @@ impl Compositor {
         view: &CaptureView,
         draws_pointer: bool,
     ) -> Result<Picture, CaptureError> {
-        let changes = self.scene_changes;
+        let changes = self.scene_changes.count();
         // The pointer moves without the scene changing: its pictures are
         // not kept.
         let name = match view {

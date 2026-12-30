@@ -3,7 +3,7 @@
 //!
 //! After an output's frame is drawn, the scene hands over the presentation
 //! feedback of the surfaces in it
-//! ([`crate::scene::Scene::presentation_feedback`]). An output reports the
+//! ([`crate::scene::OutputSurfaces::presentation_feedback`]). An output reports the
 //! moment it showed the frame (the page flip), with its own count of
 //! refreshes; outputs with no such moment (headless, and a window in a
 //! host compositor) report at once, counting their own frames

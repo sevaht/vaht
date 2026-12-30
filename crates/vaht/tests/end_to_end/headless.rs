@@ -199,6 +199,29 @@ fn a_window_drawing_again_has_no_output_areas_worked_out() {
 }
 
 #[test]
+fn a_window_drawing_again_has_nothing_else_gone_through() {
+    const GONE_THROUGH: &str = "went through all vaht paints";
+    let vaht = start_vaht();
+    let mut client = TestClient::connect(vaht.socket());
+    client.open_windows(1);
+    client.redraw_reported(0, [0x20, 0x40, 0x80]);
+    catch_up_log(&vaht);
+    let before = vaht.logged_count(GONE_THROUGH);
+    assert!(before > 0, "vaht paints its own parts as it starts");
+    for shade in 0..5 {
+        client.redraw_reported(0, [shade, 0x40, 0x80]);
+    }
+    catch_up_log(&vaht);
+    assert_eq!(
+        vaht.logged_count(GONE_THROUGH),
+        before,
+        "only the window drew"
+    );
+    client.retitle_window(0, "renamed");
+    vaht.wait_for_logged(GONE_THROUGH, before + 1);
+}
+
+#[test]
 fn many_windows_committing_at_once_are_followed_together() {
     const WINDOWS: usize = 20;
     let vaht = start_vaht();

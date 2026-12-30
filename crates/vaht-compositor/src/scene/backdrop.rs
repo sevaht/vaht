@@ -22,7 +22,7 @@
 //! that paints it. A wallpaper of one color is no picture: it is drawn as the
 //! color.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -133,7 +133,7 @@ pub(crate) struct Backdrop {
     generation: u64,
     /// Each pseudo-transparent window's pieces, one for each output its
     /// content is over.
-    pieces: HashMap<WindowId, Vec<Piece>>,
+    pieces: BTreeMap<WindowId, Vec<Piece>>,
 }
 
 /// A wallpaper painted for one output.
@@ -281,7 +281,7 @@ impl Backdrop {
             painting: Vec::new(),
             paintings: Vec::new(),
             generation: 0,
-            pieces: HashMap::new(),
+            pieces: BTreeMap::new(),
         };
         backdrop.read_images();
         backdrop

@@ -210,10 +210,15 @@ impl Compositor {
         while let Some(parent) = get_parent(&root) {
             root = parent;
         }
+        let window = self.toplevels.window_of(&root);
         // Its surfaces' places are read again as the commit is followed.
-        let reached_before = self.shown_window(&root).map(|shown| shown.reach);
-        if !is_sync_subsurface(surface) {
-            self.commit_window(&root, surface == &root);
+        let reached_before = window
+            .and_then(|window| self.shown_window(window))
+            .map(|shown| shown.reach);
+        if let Some(window) = window
+            && !is_sync_subsurface(surface)
+        {
+            self.commit_window(window, surface == &root);
         }
         if self.layer_maps().commit(surface) {
             self.refresh_layer_keyboard();
@@ -229,7 +234,7 @@ impl Compositor {
                 "could not configure a popup"
             );
         }
-        self.schedule_window_render(&root, reached_before);
+        self.schedule_window_render(window, &root, reached_before);
     }
 
     /// Updates layer surfaces after `surface`, one of them, is gone.
@@ -365,12 +370,9 @@ impl Compositor {
         });
     }
 
-    /// Updates the window whose root surface is `root` after a commit of
-    /// it (`is_root`) or of one of its subsurfaces.
-    pub(super) fn commit_window(&mut self, root: &WlSurface, is_root: bool) {
-        let Some(window) = self.toplevels.window_of(root) else {
-            return;
-        };
+    /// Updates `window` after a commit of its root surface (`is_root`) or of
+    /// one of its subsurfaces.
+    fn commit_window(&mut self, window: WindowId, is_root: bool) {
         let Some(toplevel) = self.toplevels.get_mut(window) else {
             return;
         };

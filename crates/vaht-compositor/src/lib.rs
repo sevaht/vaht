@@ -81,6 +81,7 @@ mod render;
 mod render_failures;
 pub mod resources;
 mod scene;
+mod scene_changes;
 mod screenshot;
 mod screenshot_flow;
 mod session_dialogs;

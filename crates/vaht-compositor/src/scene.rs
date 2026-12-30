@@ -26,6 +26,7 @@ mod framed_panel;
 mod lines_element;
 mod menu_texture;
 mod outline;
+mod output_surfaces;
 mod panel_image;
 mod panel_texture;
 mod picture;
@@ -43,23 +44,14 @@ use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::utils::RelocateRenderElement;
-use smithay::backend::renderer::element::{
-    RenderElementStates, default_primary_scanout_output_compare,
-};
 use smithay::backend::renderer::{ImportAll, ImportMem, Renderer};
-use smithay::desktop::utils::{
-    OutputPresentationFeedback, send_dmabuf_feedback_surface_tree,
-    surface_presentation_feedback_flags_from_states, surface_primary_scanout_output,
-    take_presentation_feedback_surface_tree, under_from_surface_tree,
-    update_surface_primary_scanout_output, with_surfaces_surface_tree,
-};
-use smithay::desktop::{PopupManager, WindowSurfaceType, layer_map_for_output};
+use smithay::desktop::WindowSurfaceType;
+use smithay::desktop::utils::under_from_surface_tree;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
 use smithay::wayland::dmabuf::DmabufFeedback;
 use smithay::wayland::shell::wlr_layer::Layer;
-use smithay::xwayland::X11Surface;
 
 pub(crate) use self::backdrop::{Backdrop, PaintedPreview};
 pub(crate) use self::blur::{BlurElement, BlurRenderer};
@@ -70,6 +62,7 @@ pub(crate) use self::framed_panel::FramedPanel;
 pub(crate) use self::lines_element::{LinesBuffer, LinesElement};
 pub(crate) use self::menu_texture::MenuTexture;
 pub(crate) use self::outline::Outline;
+pub(crate) use self::output_surfaces::OutputSurfaces;
 pub(crate) use self::panel_image::{ImageBytes, PanelImage, PanelImages, PanelPlacement};
 pub(crate) use self::panel_texture::PanelTexture;
 pub(crate) use self::picture::{Picture, SceneItem};
@@ -464,102 +457,9 @@ impl<'state> Scene<'state> {
             .or_else(|| layer(&BELOW_WINDOWS, true))
     }
 
-    /// Takes the presentation feedback of the client surfaces `output` shows
-    /// best.
-    ///
-    /// It is taken after a frame was drawn on it with the elements `states`.
-    ///
-    /// The backend sends it when the frame shows. A surface on two outputs is
-    /// told of the one showing most of it.
-    pub(crate) fn presentation_feedback(
-        &self,
-        output: &Output,
-        states: &RenderElementStates,
-    ) -> OutputPresentationFeedback {
-        let roots = self.client_surfaces(output);
-        // The output lets go of a window that left it only when told of the
-        // frame without it. Else the window stays its own: paced by it, and
-        // told of no frame shown on the output it went to.
-        let elsewhere = self.windows_elsewhere(output);
-        for root in roots.iter().chain(&elsewhere) {
-            with_surfaces_surface_tree(root, |surface, data| {
-                update_surface_primary_scanout_output(
-                    surface,
-                    output,
-                    data,
-                    None,
-                    states,
-                    default_primary_scanout_output_compare,
-                );
-            });
-        }
-        let mut feedback = OutputPresentationFeedback::new(output);
-        for root in &roots {
-            take_presentation_feedback_surface_tree(
-                root,
-                &mut feedback,
-                surface_primary_scanout_output,
-                |surface, _| surface_presentation_feedback_flags_from_states(surface, None, states),
-            );
-        }
-        feedback
-    }
-
-    /// Tells each client surface shown mostly on `output` which buffers suit
-    /// it now (`linux-dmabuf` feedback). The feedback is deliberately the same
-    /// for every surface and every frame, even when a framebuffer could not be
-    /// scanned out: a fullscreen game keeps drawing scanout-friendly buffers,
-    /// and vaht still composites any buffer whose format it can render.
-    pub(crate) fn send_dmabuf_feedback(&self, output: &Output, feedback: &SurfaceDmabufFeedback) {
-        for root in self.client_surfaces(output) {
-            send_dmabuf_feedback_surface_tree(
-                &root,
-                output,
-                surface_primary_scanout_output,
-                |_, _| &feedback.feedback,
-            );
-        }
-    }
-
-    /// Returns the root surfaces of the clients `output` may show, each with
-    /// its subsurfaces beneath it.
-    ///
-    /// They are the windows that reach it and X programs' menus, the output's layer
-    /// surfaces, their popups, and while locked only the output's lock
-    /// surface.
-    fn client_surfaces(&self, output: &Output) -> Vec<WlSurface> {
-        if self.drawn.lock.is_locked() {
-            return self
-                .drawn
-                .lock
-                .surface_on(output)
-                .cloned()
-                .into_iter()
-                .collect();
-        }
-        let mut roots: Vec<WlSurface> = self
-            .windows_reaching(Outputs::geometry(output))
-            .filter_map(|(_, toplevel)| toplevel.wl_surface())
-            .collect();
-        roots.extend(
-            self.drawn
-                .xwayland
-                .into_iter()
-                .flat_map(XwaylandServer::unmanaged)
-                .filter_map(X11Surface::wl_surface),
-        );
-        roots.extend(
-            layer_map_for_output(output)
-                .layers()
-                .map(|layer| layer.wl_surface().clone()),
-        );
-        let popups: Vec<WlSurface> = roots
-            .iter()
-            .flat_map(PopupManager::popups_for_surface)
-            .map(|(popup, _)| popup.wl_surface().clone())
-            .collect();
-        roots.extend(popups);
-        roots
+    /// Returns the client surfaces `output` may show now.
+    pub(crate) fn surfaces_on<'output>(&self, output: &'output Output) -> OutputSurfaces<'output> {
+        OutputSurfaces::of(self, output)
     }
 
     /// Returns the items to draw at `scale`, topmost first, as damage
@@ -807,26 +707,6 @@ impl<'state> Scene<'state> {
             }
             items.extend(snap);
         }
-    }
-
-    /// Returns the windows shown that reach `area`, from top to bottom,
-    /// with their toplevels.
-    fn windows_reaching(
-        &self,
-        area: Area,
-    ) -> impl Iterator<Item = (&'state Window, &'state Toplevel)> + '_ {
-        self.windows()
-            .filter(move |(window, toplevel)| Self::reaches(window, toplevel, area))
-    }
-
-    /// Returns the root surfaces of the windows shown that do not reach
-    /// `output`.
-    fn windows_elsewhere(&self, output: &Output) -> Vec<WlSurface> {
-        let area = Outputs::geometry(output);
-        self.windows()
-            .filter(|(window, toplevel)| !Self::reaches(window, toplevel, area))
-            .filter_map(|(_, toplevel)| toplevel.wl_surface())
-            .collect()
     }
 
     /// Returns whether `window` may draw in `area`, as [`Self::reach`] says.

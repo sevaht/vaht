@@ -8,7 +8,7 @@
 
 mod stack;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use self::stack::Stack;
 pub(crate) use self::stack::StackLayer;
@@ -20,7 +20,7 @@ use crate::resources::ResourceLedger;
 #[derive(Debug, Default)]
 pub(crate) struct Windows {
     /// Every window, by id.
-    by_id: HashMap<WindowId, Window>,
+    by_id: BTreeMap<WindowId, Window>,
     /// Their stacking order.
     stack: Stack,
     /// The id the last window got.
@@ -58,7 +58,7 @@ impl Windows {
         self.by_id.get_mut(&id)
     }
 
-    /// Returns every window, in no particular order, to change them.
+    /// Returns every window, in the order they opened, to change them.
     pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Window> + '_ {
         self.by_id.values_mut()
     }

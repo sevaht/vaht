@@ -8,7 +8,7 @@
 
 mod toplevel;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -87,7 +87,7 @@ impl Succession {
 #[derive(Debug, Default)]
 pub(crate) struct Toplevels {
     /// Each toplevel, with its count, by the window it stands for.
-    by_window: HashMap<WindowId, (Toplevel, Tracked)>,
+    by_window: BTreeMap<WindowId, (Toplevel, Tracked)>,
     /// What each surface that lost its toplevel remembers of the window,
     /// until it gets a new one or is destroyed.
     successions: Vec<Succession>,
