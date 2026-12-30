@@ -70,8 +70,8 @@ resvg = { version = "0.51", default-features = false, features = ["raster-images
 # Table tests; no default features, as the async runtime is not needed.
 rstest = { version = "0.29", default-features = false }
 # Process descriptors, which nix has not: waiting for a program to end together
-# with other events, and for one that is not a child.
-rustix = { version = "1.1", features = ["event", "process"] }
+# with other events, and for one that is not a child. A thread's capabilities too.
+rustix = { version = "1.1", features = ["event", "fs", "process", "thread"] }
 # The IPC protocol's JSON Schema, from its message types.
 # preserve_order: a schema lists its properties as the code declares them, which
 # is the order the Global settings window shows them in.
@@ -179,8 +179,9 @@ incremental = true
 [workspace.lints.rust]
 missing_docs = "warn"
 # deny, not forbid: the few documented sites carry an #[expect] with the
-# reason (R-X2): the shared-memory copy and the OpenGL ES readback in
-# vaht-compositor, and the probe of the same readback in tests/upstream.
+# reason (R-X2): the shared-memory copy, the OpenGL ES calls and the
+# real-time priority in vaht-compositor, the allocator's limit in vaht, and
+# the probe of the OpenGL ES readback in tests/upstream.
 # Anywhere else still fails.
 unsafe_code = "deny"
 unreachable_pub = "warn"

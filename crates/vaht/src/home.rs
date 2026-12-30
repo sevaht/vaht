@@ -7,10 +7,13 @@ use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 use std::{env, io};
 
+use crate::environment::Variables;
+
 /// Replaces this process with the same program and arguments run from `$HOME`,
 /// unless it is there already.
 ///
-/// `$PWD` names it.
+/// `$PWD` names it, and `withheld`, which this process was started with and
+/// lacks, is passed on.
 ///
 /// What starting vaht from home would have done. Call it before anything else
 /// has started.
@@ -25,7 +28,7 @@ use std::{env, io};
     clippy::disallowed_methods,
     reason = "vaht itself, run again before there is a launcher or anything to launch"
 )]
-pub fn start_in_home() -> io::Result<()> {
+pub fn start_in_home(withheld: &Variables) -> io::Result<()> {
     let Some(home) = vaht_ipc::places::home() else {
         return Ok(());
     };
@@ -44,6 +47,7 @@ pub fn start_in_home() -> io::Result<()> {
     Err(again
         .args(arguments)
         .current_dir(&home)
+        .envs(withheld)
         .env("PWD", &home)
         .exec())
 }

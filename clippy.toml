@@ -30,6 +30,9 @@ allow-renamed-params-for = [
 ]
 # Registrations that bypass vaht's guards would leak (03 §2).
 disallowed-methods = [
+    # The installed vaht has a right others lack, and libxkbcommon then ignores
+    # XKB_DEFAULT_LAYOUT and ~/.config/xkb unless it is told not to.
+    { path = "smithay::input::Seat::add_keyboard", reason = "ignores the user's keyboard layout in the installed vaht: use add_keyboard_with_context_flags, as Compositor::create_seat does" },
     { path = "calloop::LoopHandle::insert_source", reason = "register through vaht_compositor::event_source::EventSource, which unregisters on drop" },
     # Importing a texture inside Smithay's surface helpers holds the surface's
     # lock across the GPU call, so a stalled driver stalls every commit the

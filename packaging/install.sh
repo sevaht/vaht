@@ -251,6 +251,16 @@ fi
 
 compile_schemas
 
+# The right to run input and drawing ahead of other programs, so that one
+# keeping every processor busy does not make vaht miss refreshes. Only root can
+# give it, and a package does once its files are in place. vaht runs without it.
+if [[ ${mode} == system && -z ${destdir} ]]; then
+    setcap cap_sys_nice+ep "${bin_dir}/vaht" ||
+        echo "note: vaht was not let run ahead of other programs (setcap failed)" >&2
+elif [[ ${mode} == user ]]; then
+    echo "note: to let vaht run ahead of other programs: sudo setcap cap_sys_nice+ep ${bin_dir}/vaht" >&2
+fi
+
 if [[ ${mode} == user && ":${PATH}:" != *":${bin_dir}:"* ]]; then
     echo "note: ${bin_dir} is not in PATH; add it to run vaht by name" >&2
 fi

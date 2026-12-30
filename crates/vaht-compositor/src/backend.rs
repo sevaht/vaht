@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use nix::unistd::Pid;
 use smithay::backend::allocator::Format;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::element::RenderElementStates;
@@ -340,6 +341,15 @@ impl Backend {
             Self::Winit(_) => "winit",
             Self::Headless(_) => "headless",
             Self::Drm(_) => "drm",
+        }
+    }
+
+    /// Returns the thread that draws a session on the hardware; none where
+    /// vaht is one program among others, in memory or in a window.
+    pub(crate) fn session_render_thread(&self) -> Option<Pid> {
+        match self {
+            Self::Winit(_) | Self::Headless(_) => None,
+            Self::Drm(backend) => Some(backend.render_thread()),
         }
     }
 

@@ -22,7 +22,8 @@
 //! (R-X3). The event loop only watches a duplicate of the display's
 //! descriptor to wake up, and clients are dispatched after every wake-up.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsString;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
@@ -35,7 +36,7 @@ use smithay::backend::input::{
     PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent as _,
 };
 use smithay::desktop::{PopupGrab, PopupManager};
-use smithay::input::keyboard::{KeyboardSource, KeymapFile, XkbConfig};
+use smithay::input::keyboard::{ContextFlags, KeyboardSource, KeymapFile, XkbConfig};
 use smithay::input::pointer::RelativeMotionEvent;
 use smithay::input::{Seat, SeatState};
 use smithay::reexports::calloop::{EventLoop, LoopHandle};
@@ -103,6 +104,7 @@ use crate::presentation::PresentationQueue;
 use crate::protocols::LayerClicks;
 use crate::protocols::{OutputControls, ProtocolStates};
 use crate::readiness;
+use crate::realtime::RealtimeRight;
 use crate::release_thread::ReleaseThread;
 use crate::render::RenderTicket;
 use crate::render_failures::RenderFailures;
@@ -439,12 +441,17 @@ impl Compositor {
     /// # Errors
     ///
     /// Returns an error if vaht cannot start, or if waiting for events fails.
-    pub fn run(options: RunOptions, signals: ProcessSignals) -> Result<(), RunError> {
+    pub fn run(
+        options: RunOptions,
+        signals: ProcessSignals,
+        realtime: RealtimeRight,
+    ) -> Result<(), RunError> {
         let mut event_loop: EventLoop<'static, Self> =
             EventLoop::try_new().map_err(RunError::EventLoop)?;
         let mut display: Display<Self> = Display::new().map_err(RunError::Display)?;
         let mut compositor = Self::new(&event_loop.handle(), &display, options, signals)?;
         compositor.center_pointer();
+        compositor.run_ahead_of_programs(realtime);
         tracing::info!(
             socket = %compositor.listener.socket_name().to_string_lossy(),
             "accepting clients; start them with WAYLAND_DISPLAY set to the socket"
@@ -482,6 +489,24 @@ impl Compositor {
             "let go of the outputs and the GPU"
         );
         Ok(())
+    }
+
+    /// Has the threads that handle input and draw run ahead of other programs,
+    /// in a session on the hardware.
+    ///
+    /// Anywhere else vaht is a program like the others, and `realtime` is given
+    /// up.
+    fn run_ahead_of_programs(&self, realtime: RealtimeRight) {
+        let Some(drawing) = self.backend.session_render_thread() else {
+            return;
+        };
+        match realtime.give_to(vec![nix::unistd::gettid(), drawing]) {
+            Ok(()) => tracing::info!("input and drawing run ahead of other programs"),
+            Err(error) => tracing::warn!(
+                %error,
+                "input and drawing run at the usual priority: frames may be late while programs keep every processor busy (as root, `setcap cap_sys_nice+ep` on the installed vaht lets them run ahead)"
+            ),
+        }
     }
 
     /// What follows each wait for events.
@@ -730,6 +755,7 @@ impl Compositor {
             handle,
             &ledger,
         );
+        launcher.restore_environment(options.withheld_environment);
         if matches!(backend, Backend::Winit(_)) {
             for (name, _) in NESTED_SWAP_VARIABLES {
                 launcher.unset_environment(name);
@@ -1597,16 +1623,25 @@ impl Compositor {
         }
     }
 
+    /// Has libxkbcommon take the keyboard's layout from the environment
+    /// (`XKB_DEFAULT_LAYOUT`) and a person's own layouts from `~/.config/xkb`.
+    ///
+    /// Without it, it ignores both in a program with a right others lack, as
+    /// the installed vaht has ([`RealtimeRight`]). It is
+    /// `XKB_CONTEXT_NO_SECURE_GETENV`, which the xkbcommon crate does not name.
+    const KEYMAPS_FROM_THE_ENVIRONMENT: ContextFlags = 1 << 2;
+
     /// Creates the seat with its keyboard and pointer.
     fn create_seat(
         state: &mut SeatState<Self>,
         display: &DisplayHandle,
     ) -> Result<Seat<Self>, RunError> {
         let mut seat = state.new_wl_seat(display, "seat0");
-        seat.add_keyboard(
+        seat.add_keyboard_with_context_flags(
             XkbConfig::default(),
             KeyboardSettings::default().protocol_repeat_delay(),
             KeyboardSettings::default().protocol_repeat_rate(),
+            Self::KEYMAPS_FROM_THE_ENVIRONMENT,
         )
         .map_err(RunError::Keyboard)?;
         seat.add_pointer();
@@ -1638,6 +1673,9 @@ pub struct RunOptions {
     /// vaht's own program; its dialogs and Global settings window are the programs
     /// beside it (`vaht-dialog`, `vaht-settings`).
     pub executable: PathBuf,
+    /// Variables vaht was started with that its own environment lacks, for the
+    /// programs it starts.
+    pub withheld_environment: BTreeMap<OsString, OsString>,
     /// Whether Xwayland may start, if the settings want it.
     ///
     /// It is off for runs that need no X11 programs, such as most tests.

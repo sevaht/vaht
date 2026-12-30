@@ -3259,6 +3259,7 @@ dependencies = [
  "regex",
  "reis",
  "rstest",
+ "rustix 1.1.7",
  "schemars",
  "serde",
  "serde_json",

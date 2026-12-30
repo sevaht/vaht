@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use rustix::buffer::spare_capacity;
 use vaht_compositor::{
     Config, NotificationDaemonChoice, ProgramChoice, ProgramFinder, ProgramRole,
 };
@@ -130,6 +131,9 @@ pub trait Machine {
     fn link_target_name(&self, path: &Path) -> Option<String>;
     /// Returns the names in the directory at `path`, sorted.
     fn entries(&self, path: &Path) -> Vec<String>;
+    /// Returns the rights the program at `path` runs with that others lack, as
+    /// the file system keeps them; none if it has none.
+    fn capabilities(&self, path: &Path) -> Option<Vec<u8>>;
 }
 
 /// This machine.
@@ -170,6 +174,26 @@ impl Machine for ThisMachine {
         names.sort();
         names
     }
+
+    fn capabilities(&self, path: &Path) -> Option<Vec<u8>> {
+        /// More than the kernel's longest form of them, in bytes.
+        const LONGEST: usize = 64;
+        let mut kept = Vec::with_capacity(LONGEST);
+        rustix::fs::getxattr(path, "security.capability", spare_capacity(&mut kept)).ok()?;
+        Some(kept)
+    }
+}
+
+/// Returns whether `capabilities`, as the file system keeps them, let a program
+/// run ahead of others (`CAP_SYS_NICE`).
+fn let_run_ahead(capabilities: &[u8]) -> bool {
+    /// The right's number, as the kernel numbers them.
+    const SYS_NICE: u32 = 23;
+    // A version, then the first 32 rights as bits, both little-endian.
+    capabilities
+        .get(4..8)
+        .and_then(|rights| rights.try_into().ok())
+        .is_some_and(|rights| u32::from_le_bytes(rights) & (1 << SYS_NICE) != 0)
 }
 
 /// What the running vaht answered to a request for diagnostics.
@@ -314,6 +338,33 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
                 Section::Session,
                 status,
                 format!("XDG_CURRENT_DESKTOP is {desktop}"),
+            );
+        }
+    }
+
+    /// Checks that the vaht at `program` may run ahead of other programs, which
+    /// installing it allows and building it does not.
+    pub fn check_priority(&mut self, program: &Path) {
+        let program_name = program.display();
+        if self
+            .machine
+            .capabilities(program)
+            .is_some_and(|capabilities| let_run_ahead(&capabilities))
+        {
+            self.note(
+                Section::Session,
+                Status::Ok,
+                format!("{program_name} may handle input and draw ahead of other programs"),
+            );
+        } else {
+            self.note(
+                Section::Session,
+                Status::Warning,
+                format!(
+                    "{program_name} may not run ahead of other programs, so frames may be late \
+                     while a game keeps every processor busy: \
+                     sudo setcap cap_sys_nice+ep {program_name}"
+                ),
             );
         }
     }
@@ -775,6 +826,9 @@ pub fn run(
     let machine = ThisMachine;
     let mut doctor = Doctor::new(&machine);
     doctor.check_session();
+    if let Ok(program) = std::env::current_exe() {
+        doctor.check_priority(&program);
+    }
     doctor.check_running(&RunningVaht::ask(), crate::arguments::PACKAGE_VERSION);
     doctor.check_graphics_hardware();
     doctor.check_configuration(config_directory, &Config::problems(config_directory));
@@ -825,6 +879,7 @@ mod tests {
         files: HashMap<PathBuf, String>,
         links: HashMap<PathBuf, String>,
         directories: HashMap<PathBuf, Vec<String>>,
+        capabilities: HashMap<PathBuf, Vec<u8>>,
     }
 
     impl Machine for FakeMachine {
@@ -845,6 +900,9 @@ mod tests {
         }
         fn entries(&self, path: &Path) -> Vec<String> {
             self.directories.get(path).cloned().unwrap_or_default()
+        }
+        fn capabilities(&self, path: &Path) -> Option<Vec<u8>> {
+            self.capabilities.get(path).cloned()
         }
     }
 
@@ -877,6 +935,32 @@ mod tests {
         let mut doctor = Doctor::new(&machine);
         doctor.check_session();
         assert!(!doctor.has_warnings());
+    }
+
+    #[test]
+    fn a_vaht_that_may_not_run_ahead_is_warned_about_with_what_allows_it() {
+        let program = Path::new("/usr/bin/vaht");
+        // As `setcap cap_sys_nice+ep` and `setcap cap_net_raw+ep` write them.
+        let version = [1, 0, 0, 2];
+        let nice = [&version[..], &[0, 0, 0x80, 0], &[0; 12]].concat();
+        let raw_network = [&version[..], &[0, 0x20, 0, 0], &[0; 12]].concat();
+        for (capabilities, is_warned) in
+            [(None, true), (Some(raw_network), true), (Some(nice), false)]
+        {
+            let mut machine = FakeMachine::default();
+            machine
+                .capabilities
+                .extend(capabilities.map(|kept| (program.to_owned(), kept)));
+            let mut doctor = Doctor::new(&machine);
+            doctor.check_priority(program);
+            assert_eq!(doctor.has_warnings(), is_warned);
+            assert_eq!(
+                doctor
+                    .text()
+                    .contains("sudo setcap cap_sys_nice+ep /usr/bin/vaht"),
+                is_warned
+            );
+        }
     }
 
     #[test]

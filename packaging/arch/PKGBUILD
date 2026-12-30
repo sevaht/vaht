@@ -74,6 +74,7 @@ package_vaht() {
     'glibc'
     'gsettings-desktop-schemas'  # the desktop's settings (icon and cursor theme) vaht follows as GTK does
     'gtk4>=1:4.20'  # vaht's own windows: settings, outputs, bindings, menus, rules, dialogs
+    'libcap'    # setcap, with which vaht.install lets vaht run ahead of other programs
     'libdisplay-info>=0.4'  # its 0.4 API, which vaht reads HDR metadata through
     'libgcc'
     'libglvnd'
@@ -97,6 +98,8 @@ package_vaht() {
     'xdg-desktop-portal-wlr'
     'xorg-xwayland'  # X11 programs, which vaht runs unless told not to
   )
+
+  install=vaht.install
 
   # Kept, if edited, when the package is upgraded.
   backup=('etc/xdg/xdg-desktop-portal-wlr/vaht')

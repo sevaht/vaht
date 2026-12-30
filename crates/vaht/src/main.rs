@@ -13,7 +13,10 @@ use vaht::arguments::{
 use vaht::definition::ExportTo;
 use vaht::import::{NoteDetail, StyleImportOptions};
 use vaht::message::OutputFormat;
-use vaht::{Arguments, ConfigCommand, GenerateCommand, ImportSource, LiveCommand, Subcommand};
+use vaht::{
+    Arguments, ConfigCommand, GenerateCommand, Host, ImportSource, LiveCommand, Subcommand,
+};
+use vaht_compositor::RealtimeRight;
 use vaht_import::Overwrite;
 use vaht_ipc::DefinitionExtent;
 
@@ -135,7 +138,10 @@ fn main() -> ExitCode {
     // The tools run without the compositor's logging, which would rotate
     // its log file.
     match &arguments.command {
-        Some(command) => run_tool(command, &arguments),
+        Some(command) => {
+            RealtimeRight::give_up_here();
+            run_tool(command, &arguments)
+        }
         None => run_compositor(&arguments),
     }
 }
@@ -227,9 +233,11 @@ fn run_nested(nested: &NestedArguments, arguments: &Arguments) -> ExitCode {
 
 /// Runs the compositor, with its logging.
 fn run_compositor(arguments: &Arguments) -> ExitCode {
-    // First of all, as it runs vaht again. Failing it, vaht runs where it was
-    // started.
-    if let Err(error) = vaht::home::start_in_home() {
+    vaht::environment::allow_inspection();
+    let withheld_environment = vaht::environment::withheld();
+    // Before the rest, as it runs vaht again. Failing it, vaht runs where it
+    // was started.
+    if let Err(error) = vaht::home::start_in_home(&withheld_environment) {
         vaht::terminal::report_error(
             &anyhow::Error::new(error).context("could not start in the home directory"),
         );
@@ -247,6 +255,12 @@ fn run_compositor(arguments: &Arguments) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Before any thread starts, too: each would keep the right.
+    let host = Host {
+        signals,
+        realtime: RealtimeRight::set_aside(),
+        withheld_environment,
+    };
     // Held until this returns: dropping it flushes the log file.
     // The log file opens with the settings' limits ([logging]).
     let limits = vaht_compositor::LogRotation::configured(&arguments.config_directory());
@@ -257,7 +271,7 @@ fn run_compositor(arguments: &Arguments) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match vaht::run(arguments, &logging, signals) {
+    match vaht::run(arguments, &logging, host) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");

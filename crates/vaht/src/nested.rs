@@ -202,7 +202,11 @@ impl<'place> NestedSession<'place> {
         let notified = place.path().join("ready");
         let ready = UnixDatagram::bind(&notified)
             .context("could not make the socket that tells when vaht is ready")?;
-        let mut command = RunningProgram::command(host.executable.as_os_str());
+        // Installed, vaht has a right to run ahead of other programs. The
+        // kernel does not end such a program with this one, and a trial vaht is
+        // not to run ahead of the real one.
+        let mut command = RunningProgram::command(OsStr::new("setpriv"));
+        command.args(["--no-new-privs", "--"]).arg(&host.executable);
         environment.apply_to(&mut command);
         let output = std::fs::File::create(place.log().join(Self::OUTPUT_FILE))
             .context("could not make the file for what vaht prints")?;

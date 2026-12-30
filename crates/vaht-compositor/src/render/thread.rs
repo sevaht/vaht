@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use calloop::channel::{self, Channel, Event};
 use calloop::{EventLoop, LoopHandle};
+use nix::unistd::Pid;
 
 use super::{ChangedOutputs, RenderEvent, RenderRequest};
 use crate::backend::BackendError;
@@ -33,6 +34,8 @@ pub(crate) struct RenderThread {
     changes_told: ChangedOutputs,
     /// The thread, until it is joined.
     thread: Option<JoinHandle<()>>,
+    /// The thread, as the system numbers it.
+    id: Pid,
     /// Told when the thread's loop has ended.
     stopped: mpsc::Receiver<()>,
     /// Counts the thread while it runs.
@@ -70,7 +73,7 @@ impl RenderThread {
             + 'static,
     {
         let (requests, receiver) = channel::channel::<RenderRequest>();
-        let (ready_sender, ready) = mpsc::channel::<Result<(), BackendError>>();
+        let (ready_sender, ready) = mpsc::channel::<Result<Pid, BackendError>>();
         let (stopped_sender, stopped) = mpsc::channel::<()>();
         let (thread_ledger, thread_mailbox) = (ledger.clone(), mailbox.clone());
         let thread_sender = requests.clone();
@@ -89,10 +92,11 @@ impl RenderThread {
             })
             .map_err(BackendError::SpawnRenderThread)?;
         match ready.recv_timeout(Self::STARTUP_WAIT) {
-            Ok(Ok(())) => Ok(Self {
+            Ok(Ok(id)) => Ok(Self {
                 requests,
                 changes_told: ChangedOutputs::default(),
                 thread: Some(thread),
+                id,
                 stopped,
                 _tracked: ledger.track(ResourceKind::Thread),
             }),
@@ -111,7 +115,7 @@ impl RenderThread {
         mailbox: &Mailbox,
         (receiver, sender): (Channel<RenderRequest>, channel::Sender<RenderRequest>),
         make: Make,
-        ready: &mpsc::Sender<Result<(), BackendError>>,
+        ready: &mpsc::Sender<Result<Pid, BackendError>>,
     ) where
         Work: RenderWork,
         Make: FnOnce(
@@ -166,7 +170,7 @@ impl RenderThread {
             }
         };
         // Nobody is waiting for the start once the caller gave up on it.
-        let _ = ready.send(Ok(()));
+        let _ = ready.send(Ok(nix::unistd::gettid()));
         // A panic must not leave the screen frozen with nobody told: the
         // control thread is told the thread stopped, and stops vaht.
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -189,6 +193,11 @@ impl RenderThread {
         mailbox.post("the render thread stopping", |compositor| {
             compositor.follow_render_event(RenderEvent::Stopped);
         });
+    }
+
+    /// Returns the thread as the system numbers it.
+    pub(crate) const fn id(&self) -> Pid {
+        self.id
     }
 
     /// Returns what a panic's payload says.

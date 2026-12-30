@@ -14,6 +14,7 @@ mod rules;
 mod style;
 mod windows;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use vaht_compositor::{BackendChoice, RequestedOutputs, RunOptions};
@@ -94,6 +95,8 @@ impl Arguments {
             config_directory: self.config_directory(),
             // Found on PATH, if the running program cannot be.
             executable: std::env::current_exe().unwrap_or_else(|_| PathBuf::from(PROGRAM_NAME)),
+            // What it withholds, `main` hands over.
+            withheld_environment: BTreeMap::new(),
             allows_xwayland: !self.no_xwayland,
             // The logging's, which it hands over once set up.
             log_rotation: None,

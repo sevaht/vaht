@@ -30,6 +30,7 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use nix::unistd::Pid;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::drm::{DrmDeviceFd, DrmNode, NodeType};
 use smithay::backend::input::InputEvent;
@@ -595,6 +596,11 @@ impl DrmBackend {
         }
     }
 
+    /// Returns the thread that draws, as the system numbers it.
+    pub(crate) const fn render_thread(&self) -> Pid {
+        self.thread.id()
+    }
+
     /// Describes the input devices for IPC.
     pub(crate) fn input_devices(&self) -> Vec<InputDeviceDescription> {
         self.input_devices
@@ -821,7 +827,7 @@ impl std::fmt::Debug for DrmBackend {
 }
 
 /// A device number, as udev gives one.
-type DeviceNumber = smithay::reexports::rustix::fs::Dev;
+type DeviceNumber = rustix::fs::Dev;
 
 #[cfg(test)]
 mod tests {

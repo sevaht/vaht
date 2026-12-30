@@ -11,6 +11,7 @@ pub mod config;
 pub mod definition;
 pub mod descriptors;
 pub mod doctor;
+pub mod environment;
 pub mod generate;
 pub mod home;
 pub mod import;
@@ -27,16 +28,23 @@ pub use arguments::{
 };
 pub use logging::Logging;
 
+/// What `main` takes from the process before anything else starts.
+#[derive(Debug)]
+pub struct Host {
+    /// The signals vaht reads as events, blocked.
+    pub signals: vaht_compositor::ProcessSignals,
+    /// The right to run ahead of other programs.
+    pub realtime: vaht_compositor::RealtimeRight,
+    /// The variables vaht was started with that its environment lacks.
+    pub withheld_environment: environment::Variables,
+}
+
 /// Runs the command line's request, with diagnostic output already installed.
 ///
 /// # Errors
 ///
 /// Returns an error describing why the request could not finish.
-pub fn run(
-    arguments: &Arguments,
-    logging: &Logging,
-    signals: vaht_compositor::ProcessSignals,
-) -> anyhow::Result<()> {
+pub fn run(arguments: &Arguments, logging: &Logging, host: Host) -> anyhow::Result<()> {
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         log_file = ?logging.log_file_path(),
@@ -49,8 +57,9 @@ pub fn run(
         log_filter: Some(vaht_compositor::LogFilterHandle::new(
             logging.filter().clone(),
         )),
+        withheld_environment: host.withheld_environment,
         ..arguments.run_options()
     };
-    vaht_compositor::Compositor::run(options, signals)?;
+    vaht_compositor::Compositor::run(options, host.signals, host.realtime)?;
     Ok(())
 }

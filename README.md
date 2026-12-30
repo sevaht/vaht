@@ -188,6 +188,14 @@ console, the drawing on real outputs. The profile stays in `target/profile`, out
 of git, and has to be recorded again after an update of Rust or of a library
 vaht uses; a build that finds it out of date says so.
 
+The installed `vaht` is given one right others lack, `cap_sys_nice`, as Sway,
+labwc and KWin are: it handles input and draws ahead of other programs, so a
+game that keeps every processor busy does not make it miss refreshes. One
+short-lived thread holds the right, and gives it up once vaht has started; what
+vaht starts runs at the usual priority. An install with `--user` says how to
+give it, and `vaht doctor` whether vaht has it: one run straight from `cargo
+build` has not.
+
 To start vaht, log in on a virtual terminal and run `vaht`, or choose
 *vaht* at a display manager's login screen. Ctrl+Alt+F1…F12 switch
 terminals. The log is `~/.local/state/vaht/vaht.log`.

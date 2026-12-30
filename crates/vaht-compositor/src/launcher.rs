@@ -192,6 +192,14 @@ impl Launcher {
         self
     }
 
+    /// Gives the programs vaht starts `withheld`, variables it was started with
+    /// that its own environment lacks; those it sets itself stay as they are.
+    pub(crate) fn restore_environment(&mut self, withheld: BTreeMap<OsString, OsString>) {
+        for (name, value) in withheld {
+            self.environment.entry(name).or_insert(value);
+        }
+    }
+
     /// Returns whether the programs vaht starts find `name` set.
     pub(crate) fn is_set(&self, name: &str) -> bool {
         !self.removed.contains(OsStr::new(name))
@@ -811,6 +819,28 @@ mod tests {
         wait_until_ended(second);
         launcher.reap();
         assert_eq!(runs(&launcher), None, "one that ends on its own stays so");
+    }
+
+    #[test]
+    fn withheld_variables_reach_programs_unless_vaht_sets_them_itself() {
+        let event_loop = calloop::EventLoop::<Compositor>::try_new()
+            .expect("the system has an epoll descriptor to spare");
+        let mut launcher = Launcher::new(
+            OsString::from("own-socket"),
+            PathBuf::from("none"),
+            &event_loop.handle(),
+            &ResourceLedger::new(),
+        );
+        launcher.restore_environment(BTreeMap::from(
+            [
+                ("VAHT_TEST_WITHHELD", "given back"),
+                ("WAYLAND_DISPLAY", "another"),
+            ]
+            .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+        ));
+        let block = launcher.environment_block(None);
+        assert!(block.contains(&c"VAHT_TEST_WITHHELD=given back".to_owned()));
+        assert!(block.contains(&c"WAYLAND_DISPLAY=own-socket".to_owned()));
     }
 
     /// Waits until the process `pid` has ended, leaving it to be reaped.

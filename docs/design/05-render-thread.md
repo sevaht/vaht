@@ -43,6 +43,17 @@ thread, a documented exception, since the window and its EGL surface are bound t
 it. Each output is drawn into an image of its own, and the window shows the
 images (`backend/winit.rs`).
 
+Both threads run at the lowest real-time priority in a session on the hardware
+(`realtime.rs`): a program that keeps every processor busy would otherwise make
+them wait their turn, 21 ms of each second in a trial with three busy programs
+to a processor, and none with it. A program's right to that is a file capability, with
+four effects on vaht: the C library hides some variables from it, which
+`vaht::environment` gives back to the programs it starts; libxkbcommon ignores
+the environment's keyboard layout and a person's own layouts, unless told not to
+as the keyboard is made; the kernel closes it
+to profilers, which vaht undoes; and the kernel does not end it with the
+program that started it, so `vaht nested` starts its vaht without the right.
+
 ## 3. How a frame crosses
 
 1. The control thread sends `SceneChanged` with the outputs that changed, once
