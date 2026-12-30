@@ -90,7 +90,7 @@ use crate::layers::{LayerMaps, Layers};
 use crate::level_indicator::LevelIndicator;
 use crate::lock_requests::LockRequests;
 use crate::locked_screens::{LockedInput, LockedScreens};
-use crate::log_fields;
+use crate::log_fields::{self, WorkClock};
 use crate::log_filter::LogFilterHandle;
 use crate::log_rotation::LogRotation;
 use crate::mailbox::Mailbox;
@@ -493,7 +493,7 @@ impl Compositor {
     ///
     /// Returns an error if clients cannot be dispatched.
     fn finish_pass(&mut self, display: &mut Display<Self>) -> Result<(), RunError> {
-        let started = Instant::now();
+        let clock = WorkClock::start();
         if let Some(ipc) = &mut self.ipc {
             ipc.release_ended();
         }
@@ -552,10 +552,11 @@ impl Compositor {
                 "could not send to clients"
             );
         }
-        let total = started.elapsed();
+        let total = clock.elapsed();
         if total >= event_source::hold::LIMIT {
             tracing::warn!(
                 total_milliseconds = log_fields::milliseconds(total),
+                on_processor_milliseconds = clock.on_processor().map(log_fields::milliseconds),
                 clients_milliseconds = log_fields::milliseconds(clients_dispatched),
                 slowest_client = %self.describe_slowest_client(handled),
                 releasing_milliseconds = log_fields::milliseconds(released),

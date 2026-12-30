@@ -233,7 +233,9 @@ builds skip these checks.
   (`the work after a wait for events took long`) says how long handling
   clients' requests, releasing what gone clients held, and the rest took, and
   which client's requests took longest (its name and pid; vaht handles each
-  connected client's requests on their own to know).
+  connected client's requests on their own to know). `on_processor_milliseconds`
+  is how much of it vaht was running: the rest it waited, for a processor or for
+  an answer.
 - **Input that waited** is warned of: a key or button the kernel saw 50 ms or
   more before vaht took it up is `input waited for vaht` (at most once a
   second), which is a held-up loop as the input saw it. The trace of every key
