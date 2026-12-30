@@ -6,3 +6,5 @@ docs/.obsidian/workspace.json
 /packaging/arch/pkg/
 /packaging/arch/src/
 /packaging/arch/*.pkg.tar.*
+# Records the profile on the outputs of one machine.
+/update-profiles.sh
