@@ -12,6 +12,7 @@ use gtk::gio;
 use gtk::prelude::*;
 use vaht_settings_model::outputs::{CycleStep, NewSettings};
 
+use super::scoped::Side;
 use super::{OutputsWindow, changed};
 use crate::appearance::SPACING_PIXELS;
 use crate::outputs::link::VahtLink;
@@ -239,9 +240,11 @@ pub(super) enum Place {
     /// In the bar along the bottom: a new profile of the outputs shown with
     /// their settings.
     Bottom,
+    /// In a column of the Style tab: a style variant.
+    Column(Side),
 }
 
-/// The row a profile's name is typed into, with the buttons that give it or
+/// The row a name is typed into, a profile's or a style variant's, with the buttons that give it or
 /// put it away.
 #[derive(Debug)]
 pub(super) struct NamingRow {
@@ -262,7 +265,11 @@ pub(super) struct NamingRow {
 impl NamingRow {
     /// Returns the row of `window`, at `place`.
     pub(super) fn new(window: &Weak<OutputsWindow>, place: Place) -> Self {
-        let root = row();
+        // A column has no room for the words beside the field.
+        let root = match place {
+            Place::Top | Place::Bottom => row(),
+            Place::Column(_) => column(),
+        };
         let words = widgets::label("");
         let field = widgets::entry("", NAME_CHARACTERS);
         labeled_by(&field, &words);
@@ -289,10 +296,12 @@ impl NamingRow {
         let cancel = gtk::Button::with_label("Cancel");
         let weak = Weak::clone(window);
         cancel.connect_clicked(move |_| changed(&weak, Outputs::cancel_naming));
+        let line = row();
+        line.append(&field);
+        line.append(&give);
+        line.append(&cancel);
         root.append(&words);
-        root.append(&field);
-        root.append(&give);
-        root.append(&cancel);
+        root.append(&line);
         root.set_visible(false);
         Self {
             root,
@@ -312,9 +321,20 @@ impl NamingRow {
     /// Shows the name being typed in `state`, if it is typed here.
     pub(super) fn show(&self, state: &Outputs<VahtLink>) {
         let naming = state.naming().filter(|naming| {
+            let side_of = |scope| {
+                Side::BOTH
+                    .into_iter()
+                    .find(|side| side.scope(state).as_ref() == Some(scope))
+            };
             let place = match naming {
                 Naming::New(_, NewSettings::Shown) => Place::Bottom,
                 Naming::New(_, NewSettings::Default) | Naming::Rename(_) => Place::Top,
+                Naming::NewStyleVariant(scope, _) | Naming::RenameStyleVariant(scope, _) => {
+                    let Some(side) = side_of(scope) else {
+                        return false;
+                    };
+                    Place::Column(side)
+                }
             };
             place == self.place
         });
@@ -323,18 +343,18 @@ impl NamingRow {
             self.was_shown.set(false);
             return;
         };
-        let is_new = matches!(naming, Naming::New(..));
-        self.words.set_label(if is_new {
-            "Name of the new profile"
-        } else {
-            "New name"
-        });
-        self.give.set_label(if is_new { "Save" } else { "OK" });
+        let (words, give) = match naming {
+            Naming::New(..) => ("Name of the new profile", "Save"),
+            Naming::NewStyleVariant(..) => ("Name of the variant", "Save"),
+            Naming::Rename(_) | Naming::RenameStyleVariant(..) => ("New name", "OK"),
+        };
+        self.words.set_label(words);
+        self.give.set_label(give);
         self.give.set_sensitive(state.can_name());
         widgets::set_text(&self.field, naming.name());
         if !self.was_shown.replace(true) {
             self.field.grab_focus();
-            widgets::say_when_drawn(&self.field, "a profile's name is asked for".to_owned());
+            widgets::say_when_drawn(&self.field, "a name is asked for".to_owned());
         }
     }
 }

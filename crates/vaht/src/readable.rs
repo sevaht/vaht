@@ -8,9 +8,9 @@ use vaht_compositor::ActionDescription;
 use vaht_ipc::{
     BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, Event,
     InputDeviceDescription, KeyModePopup, MenuListing, MenuOpening, OutputDescription,
-    OutputTransform, PickedWindow, ProfileDescription, Reply, SessionStatus, StyleFileDescription,
-    StyleOptionChoice, StyleOptionKind, TrayItemDescription, Vrr, WallpaperPreview, WantedMode,
-    WindowDescription, WindowPlacement, WorkspaceDescription,
+    OutputTransform, PickedWindow, ProfileDescription, Reply, SessionStatus, StyleBase,
+    StyleFileDescription, StyleOptionChoice, StyleOptionKind, TrayItemDescription, Vrr,
+    WallpaperPreview, WantedMode, WindowDescription, WindowPlacement, WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -141,12 +141,13 @@ impl Readable {
             Reply::ConfigFiles {
                 files,
                 styles,
+                style_variants,
                 style_options,
                 problems,
                 ..
             } => {
                 self.config_files(files);
-                self.line(format_args!("\nstyles: {}", styles.join(", ")));
+                self.styles(styles, style_variants);
                 self.style_options(style_options);
                 self.problems(problems);
             }
@@ -185,6 +186,15 @@ impl Readable {
             Reply::PickedWindow { window } => self.picked_window(window.as_ref()),
             Reply::Picked { choice } => self.answer(choice.as_deref()),
             Reply::Error { message, .. } => self.line(format_args!("error: {message}")),
+        }
+    }
+
+    /// Appends the styles there are, and their variants if there are any.
+    fn styles(&mut self, styles: &[String], variants: &[StyleBase]) {
+        self.line(format_args!("\nstyles: {}", styles.join(", ")));
+        if !variants.is_empty() {
+            let titles: Vec<String> = variants.iter().map(ToString::to_string).collect();
+            self.line(format_args!("style variants: {}", titles.join(", ")));
         }
     }
 

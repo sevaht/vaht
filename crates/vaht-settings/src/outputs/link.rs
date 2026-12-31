@@ -10,9 +10,12 @@ use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
     ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, FramePreviewRequest,
     OutputChange, OutputDescription, ProfileDescription, ProfileEdit, Reply, Request,
-    StyleOptionChoice, WallpaperChoice, WallpaperPreview, WorkspaceDescription,
+    StyleOptionChoice, StyleVariantEdit, StyleVariants, WallpaperChoice, WallpaperPreview,
+    WorkspaceDescription,
 };
-use vaht_settings_model::outputs::{OutlineNow, REVERT_AFTER_SECONDS, SettingsNow};
+use vaht_settings_model::outputs::{
+    OutlineNow, REVERT_AFTER_SECONDS, SettingsNow, StyleVariantsNow,
+};
 
 use super::state::FramePicture;
 use super::thumbnails::Pixels;
@@ -35,6 +38,8 @@ pub enum Command {
     Revert,
     /// Change the profiles.
     Edit(Box<ProfileEdit>),
+    /// Rename or remove a style variant.
+    EditStyleVariant(StyleVariantEdit),
     /// Make the sink of this name the one that sounds.
     UseSink(String),
     /// Change the settings in place: the look, the wallpapers or the
@@ -223,6 +228,7 @@ impl Service for OutputsService {
             Command::Keep => Some(Request::KeepOutputs {}),
             Command::Revert => Some(Request::RevertOutputs {}),
             Command::Edit(edit) => Some(Request::EditProfiles { edit: *edit }),
+            Command::EditStyleVariant(edit) => Some(Request::EditStyleVariant { edit }),
             Command::UseSink(name) => {
                 return off_the_main_loop(move || Pactl.set_default_sink(&name))
                     .await
@@ -456,6 +462,10 @@ async fn read(connection: &Connection) -> Result<Update, String> {
             general_look: *general_look,
             current_wallpaper: *current_wallpaper,
             general_wallpaper: *general_wallpaper,
+            style_variants: StyleVariantsNow {
+                all: style_variants_at(&value),
+                is_unsaved: changed.iter().any(ConfigPath::is_of_style_variant),
+            },
             is_look_unsaved: changed.iter().any(ConfigPath::is_of_look),
             is_wallpaper_unsaved: changed.iter().any(ConfigPath::is_of_wallpaper),
             current_interface: *current_interface,
@@ -479,6 +489,19 @@ async fn read(connection: &Connection) -> Result<Update, String> {
         built_in_buttons,
         menus,
     })))
+}
+
+/// Returns the style variants `settings` have; none, said in the log, if they
+/// cannot be read.
+fn style_variants_at(settings: &Value) -> StyleVariants {
+    settings
+        .get(StyleVariants::KEY)
+        .cloned()
+        .map_or_else(|| Ok(StyleVariants::default()), serde_json::from_value)
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "the style variants cannot be read");
+            StyleVariants::default()
+        })
 }
 
 /// Returns the taskbar buttons `settings` describe, by name.

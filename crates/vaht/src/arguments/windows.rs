@@ -109,8 +109,17 @@ pub(super) fn command_of(action: &str, arguments: &[String]) -> serde_json::Valu
         _ => &[],
     };
     let given = &arguments[..arguments.len() - program_words.len()];
+    // A style variant's name may hold spaces, and then stands in quotation
+    // marks.
+    let is_quoted = |word: &str| action == "set-style" && word.contains(char::is_whitespace);
     std::iter::once(action.to_owned())
-        .chain(given.iter().cloned())
+        .chain(given.iter().map(|word| {
+            if is_quoted(word) {
+                format!("\"{word}\"")
+            } else {
+                word.clone()
+            }
+        }))
         .chain(program_words.iter().map(|word| {
             if program_words.len() > 1 {
                 shell_quoted(word)
@@ -163,6 +172,7 @@ mod tests {
     #[rstest]
     #[case::one_word(&["workspace 2"], "\"workspace 2\"")]
     #[case::words(&["set-title", "my notes"], "\"set-title my notes\"")]
+    #[case::variant(&["set-style", "--style-variant", "red tint", "default"], r#""set-style --style-variant \"red tint\" default""#)]
     #[case::program_words(&["exec", "kitty", "--title", "my notes"], "\"exec kitty --title 'my notes'\"")]
     #[case::program_line(&["exec", "kitty --title notes"], "\"exec kitty --title notes\"")]
     #[case::quote(&["exec", "echo", "it's"], r#""exec echo 'it'\\''s'""#)]

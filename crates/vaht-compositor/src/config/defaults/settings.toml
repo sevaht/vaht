@@ -8,10 +8,14 @@
 # "match_system", the desktop's (as gsettings sets it), or a
 # theme's name, such as "Adwaita" or "HighContrast".
 # dialog_theme = "match_system"
-# An output, by connector, can have a style and options of its own:
-# [outputs.HDMI-A-1]
-# style = "name"
+# A style variant is a style's options under a name, to start from:
+# style_variant = "red tint"
+# [style_variants.default."red tint"]
 # style_options = { palette = "red" }
+# An output, by connector, can have choices of its own. Naming no style, they
+# go on top of those above; naming one, they start from it instead:
+# [outputs.HDMI-A-1]
+# style_options = { shading = "soft" }
 
 [focus]
 # click: a window takes focus when clicked. sloppy: when the pointer

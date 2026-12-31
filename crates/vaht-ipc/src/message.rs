@@ -224,6 +224,16 @@ pub enum Request {
         /// The change.
         edit: crate::StyleFileEdit,
     },
+    /// Renames or removes a style variant, at once; answered with
+    /// [`Reply::Done`].
+    ///
+    /// It is refused while changes of the settings or the output profiles are
+    /// not saved, and for removing one in use. One is made or changed as any
+    /// setting is, at `style_variants`.
+    EditStyleVariant {
+        /// The change.
+        edit: crate::StyleVariantEdit,
+    },
     /// The options `style` declares, each with the choice in effect when
     /// `style_options` are chosen.
     ///
@@ -522,6 +532,7 @@ impl Event {
                 files,
                 directory: String::new(),
                 styles: Vec::new(),
+                style_variants: Vec::new(),
                 style_options: Vec::new(),
                 problems,
             },
@@ -958,6 +969,9 @@ pub enum Reply {
         /// The styles that can be chosen: those in the configuration
         /// directory's `styles/` and the system's, and the built-in one.
         styles: Vec<String>,
+        /// The style variants that can be chosen, by style, then by name.
+        #[serde(default)]
+        style_variants: Vec<crate::StyleBase>,
         /// The options the style in use declares, each with the choice in
         /// effect; empty for a style with none.
         #[serde(default)]

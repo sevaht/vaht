@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use vaht_ipc::{
     ConfigEdit, ConfigPath, FramePreviewRequest, Request, StyleFileEdit, StyleFileName,
+    StyleVariantEdit,
 };
 
 use super::{parse_config_path, value_of};
@@ -107,6 +108,29 @@ pub enum StyleCommand {
         /// The style, or the choice, as `palette/dusk`.
         name: StyleFileName,
     },
+    /// Gives a style variant another name, in the settings and in every output
+    /// profile that names it: `vaht style rename-variant default "red tint"
+    /// crimson`.
+    ///
+    /// It is written at once, so save or revert what is changed first.
+    RenameVariant {
+        /// The style it is of.
+        style: String,
+        /// The variant.
+        from: String,
+        /// Its new name.
+        to: String,
+    },
+    /// Removes a style variant, unless something starts from it: `vaht style
+    /// remove-variant default "red tint"`.
+    ///
+    /// It is written at once, so save or revert what is changed first.
+    RemoveVariant {
+        /// The style it is of.
+        style: String,
+        /// The variant.
+        name: String,
+    },
     /// Lists the options a style declares, each with its choices, the one
     /// chosen marked `*`.
     ///
@@ -162,6 +186,19 @@ impl StyleCommand {
             ),
             Self::Unset { name, key } => change(name, ConfigEdit::Unset { path: key.clone() }),
             Self::Remove { name } => edit(name, StyleFileEdit::Remove {}),
+            Self::RenameVariant { style, from, to } => Request::EditStyleVariant {
+                edit: StyleVariantEdit::Rename {
+                    style: style.clone(),
+                    from: from.clone(),
+                    to: to.clone(),
+                },
+            },
+            Self::RemoveVariant { style, name } => Request::EditStyleVariant {
+                edit: StyleVariantEdit::Remove {
+                    style: style.clone(),
+                    name: name.clone(),
+                },
+            },
             Self::Show {
                 name,
                 options,

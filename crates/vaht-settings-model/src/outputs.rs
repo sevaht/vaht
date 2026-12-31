@@ -9,6 +9,7 @@ mod model;
 mod profile_layout;
 pub mod scoped;
 pub mod style_option_lists;
+pub mod style_variant_changes;
 pub mod summary;
 pub mod taskbar_buttons;
 pub mod wallpaper_changes;
@@ -19,6 +20,7 @@ mod tests;
 pub use arrangement::{ArrangedOutput, Arrangement, OutputArrangement};
 pub use model::{
     AutoApply, Carry, ChangeTarget, CycleStep, NewSettings, OutlineNow, OutputsWindow, Outranking,
-    Part, REVERT_AFTER_SECONDS, Reverting, Saving, SettingsNow, Unsaved,
+    Part, REVERT_AFTER_SECONDS, Reverting, Saving, SavingSettings, SettingsNow, StyleVariantsNow,
+    Unsaved,
 };
 pub use profile_layout::ProfileArrangement;

@@ -41,6 +41,7 @@ mod prompts;
 mod scoped;
 mod style_options;
 mod style_tab;
+mod style_variants;
 mod taskbar_buttons;
 mod top_bar;
 mod wallpaper_tab;

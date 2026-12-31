@@ -6,6 +6,8 @@
 use strum::VariantNames as _;
 
 use super::action_list::ACTIONS;
+use vaht_ipc::StyleBase;
+
 use super::{ResizeFrom, StyleAssignment};
 use crate::screenshot::ScreenshotTarget;
 use crate::window_manager::{ArrangeStyle, Axes, Direction, StackLayer, StateChange};
@@ -15,6 +17,8 @@ use crate::window_manager::{ArrangeStyle, Axes, Direction, StackLayer, StateChan
 pub(crate) struct KnownNames {
     /// The styles that can be set.
     pub(crate) styles: Vec<String>,
+    /// The style variants that can be set.
+    pub(crate) style_variants: Vec<StyleBase>,
     /// The output profiles.
     pub(crate) profiles: Vec<String>,
     /// The outputs' connectors, in the order vaht found them.
@@ -56,12 +60,14 @@ pub(crate) fn complete(line: &str, known: &KnownNames) -> Vec<String> {
 
 /// Returns what can follow `set-style`'s `given` arguments, `word` being typed.
 ///
-/// A connector or a workspace's number after its flag, else a style, or the
-/// flags once a dash is typed.
+/// A connector, a workspace's number or a variant after its flag, else a style
+/// (one that has the variant given), or the flags once a dash is typed. A
+/// variant whose name has a space is not offered: words are what is finished.
 fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String> {
     let flags = [
         StyleAssignment::OUTPUT_FLAG,
         StyleAssignment::WORKSPACE_FLAG,
+        StyleAssignment::VARIANT_FLAG,
     ];
     let (pairs, rest) = given.as_chunks::<2>();
     if !pairs.iter().all(|[flag, _]| flags.contains(flag)) {
@@ -72,8 +78,28 @@ fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String
         [StyleAssignment::WORKSPACE_FLAG] => (1..=known.workspaces.len())
             .map(|number| number.to_string())
             .collect(),
+        [StyleAssignment::VARIANT_FLAG] => known
+            .style_variants
+            .iter()
+            .filter_map(|base| base.style_variant.clone())
+            .filter(|name| !name.contains(char::is_whitespace))
+            .collect(),
         [] if word.starts_with('-') => owned(&flags),
-        [] => known.styles.clone(),
+        [] => {
+            let variant = pairs
+                .iter()
+                .rfind(|[flag, _]| *flag == StyleAssignment::VARIANT_FLAG)
+                .map(|[_, name]| *name);
+            match variant {
+                None => known.styles.clone(),
+                Some(name) => known
+                    .style_variants
+                    .iter()
+                    .filter(|base| base.style_variant.as_deref() == Some(name))
+                    .map(|base| base.style.clone())
+                    .collect(),
+            }
+        }
         _ => Vec::new(),
     }
 }
@@ -146,6 +172,10 @@ mod tests {
     fn known() -> KnownNames {
         KnownNames {
             styles: vec!["Dark".to_owned(), "Light".to_owned()],
+            style_variants: vec![
+                StyleBase::variant("Dark", "night"),
+                StyleBase::variant("Dark", "red tint"),
+            ],
             profiles: vec!["office".to_owned(), "single".to_owned()],
             connectors: vec!["DP-2".to_owned(), "HDMI-A-1".to_owned()],
             menus: vec!["root".to_owned(), "tools".to_owned()],
@@ -190,7 +220,16 @@ mod tests {
         assert_eq!(complete("set-style ", &known()), ["Dark", "Light"]);
         assert_eq!(
             complete("set-style -", &known()),
-            ["--output", "--workspace"]
+            ["--output", "--style-variant", "--workspace"]
+        );
+        assert_eq!(
+            complete("set-style --style-variant ", &known()),
+            ["night"],
+            "one whose name is a word"
+        );
+        assert_eq!(
+            complete("set-style --style-variant night ", &known()),
+            ["Dark"]
         );
         assert_eq!(
             complete("set-style --output DP-2 --workspace ", &known()),

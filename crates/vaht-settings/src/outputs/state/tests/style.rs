@@ -1,7 +1,7 @@
 //! The Style tab: the style and options of the Default column and the
 //! selected output's, and where a change goes.
 
-use vaht_ipc::{DialogTheme, StyleOptionChoice, StyleOptionKind};
+use vaht_ipc::{DialogTheme, StyleBase, StyleOptionChoice, StyleOptionKind, StyleVariantEdit};
 use vaht_settings_model::outputs::look_changes::LookChange;
 
 use super::*;
@@ -70,6 +70,11 @@ fn themes_offered(state: &State, scope: &Scope) -> Vec<String> {
         .collect()
 }
 
+/// Returns the change that has a look start from `base`.
+const fn start_from(base: StyleBase) -> LookChange {
+    LookChange::Base(Some(base))
+}
+
 /// Returns the GTK theme named `name`.
 fn named(name: &str) -> DialogTheme {
     DialogTheme::Named(name.into())
@@ -83,12 +88,15 @@ fn a_new_style_is_chosen_for_the_default_and_drops_the_last_ones_options() {
         vaht_settings_model::outputs::scoped::ColumnState::FallsBack(everywhere())
     );
     act(&mut state, |state| {
-        state.change_look(&everywhere(), LookChange::Style("light".to_owned()));
+        state.change_look(&everywhere(), start_from(StyleBase::plain("light")));
     });
     assert_eq!(
         edits_sent(&link),
         [
             set("style", json!("light")),
+            ConfigEdit::Unset {
+                path: key("style_variant"),
+            },
             ConfigEdit::Unset {
                 path: key("style_options"),
             },
@@ -194,7 +202,6 @@ fn an_outputs_own_look_matches_the_default_in_each_option_until_it_is_chosen() {
     told.settings.current_look = serde_json::from_value(json!({
         "style": "dark",
         "style_options": { "size": "large" },
-        "outputs": { "HDMI-A-1": { "style": "dark" } },
     }))
     .expect("the test's JSON has the type's shape");
     let (mut state, link) = window_reading(
@@ -218,7 +225,13 @@ fn an_outputs_own_look_matches_the_default_in_each_option_until_it_is_chosen() {
     assert_eq!(edits_sent(&link), [set(size, json!("small"))]);
     link.sent.borrow_mut().clear();
     choose(&mut state, &own, "size", None);
-    assert_eq!(edits_sent(&link), [ConfigEdit::Unset { path: key(size) }]);
+    assert_eq!(
+        edits_sent(&link),
+        [ConfigEdit::Unset {
+            path: key("outputs.HDMI-A-1")
+        }],
+        "it says nothing else, so it goes"
+    );
 }
 
 #[test]
@@ -233,16 +246,166 @@ fn a_style_that_cannot_be_read_says_why() {
     );
 }
 
+/// Returns what vaht says with the look of the settings `look`, and `dark`
+/// having the variant `night`.
+fn with_variant(look: &Value) -> Reading {
+    let mut told = reading(&json!({}));
+    let look: Look =
+        serde_json::from_value(look.clone()).expect("the test's JSON has the type's shape");
+    told.settings.current_look = look.clone();
+    told.settings.general_look = look;
+    told.settings.style_variants.all = serde_json::from_value(json!({
+        "dark": { "night": { "style_options": { "size": "large" } } },
+    }))
+    .expect("the test's JSON has the type's shape");
+    told
+}
+
 #[test]
-fn an_output_is_given_a_style_of_its_own_and_marked_in_the_picture() {
-    let (mut state, link) = window_on_tab([]);
+fn each_style_is_offered_with_its_variants_and_an_output_can_match_the_default() {
+    let (state, _link) = window_reading(
+        with_variant(&json!({ "style": "dark", "style_variant": "night" })),
+        [],
+    );
+    let titles = |scope: &Scope| -> Vec<String> {
+        state
+            .bases_offered(scope)
+            .into_iter()
+            .map(|offered| offered.title)
+            .collect()
+    };
+    let known = ["dark", "dark (night)", "default", "light"];
+    assert_eq!(titles(&everywhere()), known);
+    let own = on_output("HDMI-A-1");
+    let offered = titles(&own);
+    assert_eq!(offered[0], "Match default: dark (night)");
+    assert_eq!(offered[1..], known);
+    assert_eq!(state.base_shown(&own), None, "it matches");
+    assert_eq!(state.style_variant_shown(&own), None);
+    let night = StyleBase::variant("dark", "night");
+    assert_eq!(
+        state.style_variant_shown(&everywhere()),
+        Some(night.clone())
+    );
+    assert_eq!(state.style_variants_of(&own), [night], "to delete one");
+}
+
+#[test]
+fn a_variant_that_is_not_there_is_offered_as_the_choice() {
+    let (state, _link) = window_reading(
+        with_variant(&json!({ "style": "dark", "style_variant": "gone" })),
+        [],
+    );
+    let offered = state.bases_offered(&everywhere());
+    let last = offered.last().expect("bases are offered");
+    assert_eq!(last.base, state.base_shown(&everywhere()));
+    assert_eq!(last.title, "dark (gone), which is not there");
+    assert_eq!(state.style_variant_shown(&everywhere()), None);
+}
+
+#[test]
+fn an_output_is_saved_as_a_variant_and_updates_it() {
+    let (mut state, link) = window_reading(
+        with_variant(&json!({
+            "style": "dark",
+            "outputs": { "HDMI-A-1": { "style_options": { "size": "large" } } },
+        })),
+        [],
+    );
+    let own = on_output("HDMI-A-1");
+    act(&mut state, |state| state.start_new_style_variant(&own));
+    for (name, can) in [("night", false), ("", false), ("red tint", true)] {
+        act(&mut state, |state| state.type_name(name));
+        assert_eq!(state.can_name(), can, "{name:?}");
+    }
+    act(&mut state, Outputs::finish_naming);
+    assert!(state.naming().is_none());
+    let sent = edits_sent(&link);
+    assert_eq!(
+        sent[0],
+        set(
+            "style_variants.dark.\"red tint\"",
+            json!({ "style_options": { "size": "large" } })
+        )
+    );
+    // The window shows what vaht was told, before vaht says so.
+    let red = StyleBase::variant("dark", "red tint");
+    assert_eq!(state.style_variant_shown(&own), Some(red));
+    assert!(state.unsaved_list().contains("style variants"));
+    assert!(
+        !state.can_update_style_variant(&own),
+        "it says nothing else"
+    );
+    link.sent.borrow_mut().clear();
+    let small = LookChange::Option {
+        name: "size".to_owned(),
+        choice: Some("small".to_owned()),
+    };
+    act(&mut state, |state| state.change_look(&own, small));
+    assert!(state.can_update_style_variant(&own));
+    act(&mut state, |state| state.update_style_variant(&own));
+    assert!(!state.can_update_style_variant(&own));
+    let (_, shown) = state.look_column(&own);
+    assert_eq!(shown.style_options["size"], "small", "as it was");
+}
+
+#[test]
+fn a_variant_is_renamed_and_deleted_once_nothing_waits_to_be_saved() {
+    let look = json!({ "style": "dark", "style_variant": "night" });
+    let mut told = with_variant(&look);
+    told.settings.style_variants.is_unsaved = true;
+    let (state, _link) = window_reading(told, []);
+    assert!(!state.can_edit_style_variants());
+    assert_eq!(state.unsaved_list(), "style variants");
+    assert_eq!(state.save_label(), "Save style variants");
+
+    let (mut state, link) = window_reading(with_variant(&look), []);
+    assert!(state.can_edit_style_variants());
     act(&mut state, |state| {
-        state.set_look_own(&on_output("HDMI-A-1"), true);
+        state.start_rename_style_variant(&everywhere());
+    });
+    assert_eq!(state.naming().map(Naming::name), Some("night"));
+    act(&mut state, |state| state.type_name("dusk"));
+    act(&mut state, Outputs::finish_naming);
+    act(&mut state, |state| {
+        state.delete_style_variant(StyleBase::variant("dark", "night"));
     });
     assert_eq!(
-        edits_sent(&link),
-        [set("outputs.HDMI-A-1.style", json!("dark"))]
+        *link.sent.borrow(),
+        [
+            Command::EditStyleVariant(StyleVariantEdit::Rename {
+                style: "dark".to_owned(),
+                from: "night".to_owned(),
+                to: "dusk".to_owned(),
+            }),
+            Command::EditStyleVariant(StyleVariantEdit::Remove {
+                style: "dark".to_owned(),
+                name: "night".to_owned(),
+            }),
+        ]
     );
+}
+
+#[test]
+fn why_a_variant_is_not_deleted_is_said_though_the_sinks_cannot_be_read_either() {
+    let without_sinks = || Reading {
+        sinks: Err("no sound server".to_owned()),
+        ..with_variant(&json!({ "style": "dark", "style_variant": "night" }))
+    };
+    let (mut state, link) = window_reading(without_sinks(), []);
+    assert_eq!(state.problem(), Some("no sound server"));
+    act(&mut state, |state| {
+        state.delete_style_variant(StyleBase::variant("dark", "night"));
+    });
+    link.tell(Update::Refused("it is in use".to_owned()));
+    link.tell(Update::Reading(Box::new(without_sinks())));
+    act(&mut state, |_| {});
+    assert_eq!(state.problem(), Some("it is in use"));
+}
+
+#[test]
+fn an_output_with_a_style_of_its_own_is_marked_in_the_picture() {
+    let (mut state, link) = window_on_tab([]);
     let mut told = reading(&json!({}));
     told.settings.current_look.outputs = [(
         "HDMI-A-1".to_owned(),
@@ -266,7 +429,7 @@ fn a_profile_not_in_use_keeps_its_style_changes_until_it_is_saved() {
         Target::Profile("single".to_owned())
     );
     act(&mut state, |state| {
-        state.change_look(&everywhere(), LookChange::Style("light".to_owned()));
+        state.change_look(&everywhere(), start_from(StyleBase::plain("light")));
     });
     assert_eq!(edits_sent(&link), [], "kept by the window");
     assert_eq!(state.unsaved_list(), "style");

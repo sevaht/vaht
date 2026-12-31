@@ -18,6 +18,7 @@ mod descriptions;
 mod dialog;
 pub mod interface;
 mod look;
+mod look_with_variants;
 mod menus;
 mod message;
 mod output_setup;
@@ -26,6 +27,7 @@ mod pointer;
 mod rules;
 mod scope;
 mod style_files;
+mod style_variant;
 mod targets;
 mod wallpaper;
 mod workspace_number;
@@ -48,7 +50,8 @@ pub use descriptions::{
 pub use dialog::DialogTheme;
 pub use interface::InterfaceSettings;
 #[doc(inline)]
-pub use look::{Look, LookChoice, MatchedLook, OutputLook};
+pub use look::{Look, LookChoice, OutputLook};
+pub use look_with_variants::{LookWithVariants, MatchedLook, MatchedSource, MatchedTheme};
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
     ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent,
@@ -63,6 +66,9 @@ pub use pointer::{Distance, DistanceError, PointerButton, PointerFrame, PointerP
 pub use rules::RuleEdit;
 pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};
 pub use style_files::{NotAStyleFileName, StyleFileDescription, StyleFileEdit, StyleFileName};
+pub use style_variant::{
+    StyleBase, StyleVariant, StyleVariantEdit, StyleVariantNameError, StyleVariants,
+};
 pub use targets::{Target, WaitUntil, WindowMatch};
 #[doc(inline)]
 pub use wallpaper::{

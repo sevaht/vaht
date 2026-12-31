@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use vaht_ipc::MenuAction;
 
 use super::interface::InterfaceList;
-use super::styles::StyleChoices;
+use super::styles::StyleLists;
 use crate::backlight::BrightnessChange;
 use crate::config::{
     Action, Command, InferredIcon, MenuDefinition, MenuEntry, MenuGenerator, Menus, Settings,
@@ -230,7 +230,7 @@ pub(crate) struct MenuBuilder<'state> {
     /// The window the menu is about (the window menu's), if any.
     window: Option<WindowId>,
     /// What the `styles` and `style-options` lists show.
-    styles: StyleChoices,
+    styles: StyleLists,
     /// The settings in effect, for the `interface` list.
     settings: &'state Settings,
     /// Each window's icon, for lists of windows that show them.
@@ -286,7 +286,7 @@ impl<'state> MenuBuilder<'state> {
             settings,
             window_manager,
             window,
-            styles: StyleChoices::default(),
+            styles: StyleLists::default(),
             window_icons: HashMap::new(),
             named_icons: HashMap::new(),
             outputs: OutputChoices::default(),
@@ -318,7 +318,7 @@ impl<'state> MenuBuilder<'state> {
     /// Returns the builder showing `styles` in the `styles` and
     /// `style-options` lists.
     #[must_use]
-    pub(crate) fn with_styles(mut self, styles: StyleChoices) -> Self {
+    pub(crate) fn with_styles(mut self, styles: StyleLists) -> Self {
         self.styles = styles;
         self
     }
@@ -664,35 +664,6 @@ impl<'state> MenuBuilder<'state> {
             .collect()
     }
 
-    /// Returns an item for each of `names`, the one that is `current`
-    /// checked, choosing it running `action` on its name.
-    pub(super) fn named_items(
-        names: &[String],
-        current: Option<&str>,
-        action: impl Fn(String) -> Action,
-    ) -> Vec<MenuItem> {
-        let mut items: Vec<MenuItem> = names
-            .iter()
-            .map(|name| MenuItem::Choice {
-                label: name.clone(),
-                choice: MenuChoice::Run {
-                    command: Command::Run(action(name.clone())),
-                    window: None,
-                },
-                mark: Some(current == Some(name.as_str())),
-                icon: None,
-            })
-            .collect();
-        // The default (vaht's own) comes first, a line between it and the
-        // others if there are others.
-        if names.first().map(String::as_str) == Some(vaht_ui::Style::DEFAULT_NAME)
-            && items.len() > 1
-        {
-            items.insert(1, MenuItem::Separator);
-        }
-        items
-    }
-
     /// Returns the items of the list `generator` makes.
     fn generate(&self, generator: MenuGenerator) -> Vec<MenuItem> {
         let manager = self.window_manager;
@@ -730,8 +701,8 @@ impl<'state> MenuBuilder<'state> {
                 })
                 .collect(),
             MenuGenerator::WindowList => self.window_list(),
-            MenuGenerator::Styles => self.styles.styles(),
-            MenuGenerator::StyleOptions => self.styles.options(),
+            MenuGenerator::Styles => self.styles.styles.styles(),
+            MenuGenerator::StyleOptions => self.styles.in_effect.options(),
             MenuGenerator::Interface => InterfaceList::new(self.settings).items(),
             MenuGenerator::Profiles => self.profile_items(),
             MenuGenerator::Outputs => self.output_items(),
@@ -775,10 +746,8 @@ impl<'state> MenuBuilder<'state> {
 #[cfg(test)]
 mod tests {
     use smithay::utils::Point;
-    use vaht_ipc::Scope;
 
     use super::*;
-    use crate::config::StyleAssignment;
 
     #[test]
     fn a_tray_menu_becomes_choices_inert_text_and_submenus() {
@@ -826,41 +795,6 @@ mod tests {
                     pipe: None,
                 },
             ]
-        );
-    }
-
-    /// Returns what the items of a list of `names` are: a label for a choice,
-    /// none for a line.
-    fn labels(names: &[&str]) -> Vec<Option<String>> {
-        let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
-        MenuBuilder::named_items(&names, None, |name| {
-            Action::SetStyle(StyleAssignment::new(Scope::default(), name))
-        })
-        .into_iter()
-        .map(|item| match item {
-            MenuItem::Choice { label, .. } => Some(label),
-            MenuItem::Separator => None,
-            MenuItem::Inert { .. } | MenuItem::Submenu { .. } => Some("?".to_owned()),
-        })
-        .collect()
-    }
-
-    #[test]
-    fn the_default_comes_first_with_a_line_under_it_only_when_others_follow() {
-        let named = |name: &str| Some(name.to_owned());
-        assert_eq!(
-            labels(&["default", "a", "b"]),
-            [named("default"), None, named("a"), named("b")]
-        );
-        assert_eq!(
-            labels(&["default"]),
-            [named("default")],
-            "nothing to divide it from"
-        );
-        assert_eq!(
-            labels(&["a", "b"]),
-            [named("a"), named("b")],
-            "no default listed"
         );
     }
 }

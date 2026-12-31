@@ -1,20 +1,20 @@
-//! `set-style`'s arguments: a style, and the outputs it is for.
+//! `set-style`'s arguments: what outputs are to start from, and which.
 
 use std::fmt;
 
-use vaht_ipc::{Scope, WorkspaceNumber};
+use vaht_ipc::{LookWithVariants, Scope, Scoped as _, StyleBase, StyleVariants, WorkspaceNumber};
 
 use crate::config::SettingChange;
 
-/// A style given to every output and workspace without one of its own, or to
-/// particular ones.
+/// A style, or a variant of it, given to every output and workspace without
+/// one of its own, or to particular ones.
 ///
 /// It is `set-style [--output <connector>]... [--workspace <number>]...
-/// <name>`.
+/// [--style-variant <name>] <style>`, or `--match-wider` in place of the style.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StyleAssignment {
-    /// The style's name.
-    style: String,
+    /// What they start from; none for what the next wider choice has.
+    base: Option<StyleBase>,
     /// What it is for: each output named on each workspace named.
     scopes: Vec<Scope>,
 }
@@ -26,10 +26,17 @@ impl StyleAssignment {
     /// The word before each workspace named.
     pub(crate) const WORKSPACE_FLAG: &str = "--workspace";
 
-    /// Returns `style` given to what `scope` says.
-    pub(crate) fn new(scope: Scope, style: String) -> Self {
+    /// The word before the variant's name.
+    pub(crate) const VARIANT_FLAG: &str = "--style-variant";
+
+    /// What stands for the style to have none, and match a wider choice.
+    pub(crate) const MATCH_WIDER: &str = "--match-wider";
+
+    /// Returns `base` given to what `scope` says; without one, that matches
+    /// the next wider choice.
+    pub(crate) fn new(scope: Scope, base: Option<StyleBase>) -> Self {
         Self {
-            style,
+            base,
             scopes: vec![scope],
         }
     }
@@ -38,29 +45,50 @@ impl StyleAssignment {
     ///
     /// # Errors
     ///
-    /// Returns what is missing or no workspace's number.
+    /// Returns what is missing, what is no workspace's number, or that a
+    /// variant is given without its style.
     pub(super) fn parse(arguments: &str) -> Result<Self, String> {
         let mut outputs = Vec::new();
         let mut workspaces = Vec::new();
+        let mut style_variant = None;
         let mut rest = arguments.trim();
-        while let Some((flag @ (Self::OUTPUT_FLAG | Self::WORKSPACE_FLAG), after)) =
-            Self::first_word(rest)
+        while let Some((
+            flag @ (Self::OUTPUT_FLAG | Self::WORKSPACE_FLAG | Self::VARIANT_FLAG),
+            after,
+        )) = Self::first_word(rest)
         {
-            let (named, after) = Self::first_word(after)
-                .ok_or_else(|| format!("`{flag}` needs an output's connector or a number"))?;
-            if flag == Self::OUTPUT_FLAG {
-                outputs.push(Some(named.to_owned()));
-            } else {
-                let number: WorkspaceNumber = named
-                    .parse()
-                    .map_err(|error: vaht_ipc::NotAWorkspaceNumber| error.to_string())?;
-                workspaces.push(Some(number));
+            let (named, after) =
+                Self::first_word(after).ok_or_else(|| format!("`{flag}` needs a name after it"))?;
+            match flag {
+                Self::OUTPUT_FLAG => outputs.push(Some(named.to_owned())),
+                Self::VARIANT_FLAG => {
+                    StyleVariants::check_name(named).map_err(|error| error.to_string())?;
+                    style_variant = Some(named.to_owned());
+                }
+                _ => {
+                    let number: WorkspaceNumber = named
+                        .parse()
+                        .map_err(|error: vaht_ipc::NotAWorkspaceNumber| error.to_string())?;
+                    workspaces.push(Some(number));
+                }
             }
             rest = after;
         }
-        if rest.is_empty() || rest == Self::OUTPUT_FLAG || rest == Self::WORKSPACE_FLAG {
-            return Err("`set-style` needs a style's name".to_owned());
-        }
+        let base = match (rest, style_variant) {
+            ("", _) => return Err("`set-style` needs a style's name".to_owned()),
+            (Self::MATCH_WIDER, None) => None,
+            (Self::MATCH_WIDER, Some(_)) => {
+                return Err(format!(
+                    "`{}` needs a style, not `{}`",
+                    Self::VARIANT_FLAG,
+                    Self::MATCH_WIDER
+                ));
+            }
+            (style, style_variant) => Some(StyleBase {
+                style: style.to_owned(),
+                style_variant,
+            }),
+        };
         if outputs.is_empty() {
             outputs.push(None);
         }
@@ -76,30 +104,49 @@ impl StyleAssignment {
                 })
             })
             .collect();
-        Ok(Self {
-            style: rest.to_owned(),
-            scopes,
-        })
+        Ok(Self { base, scopes })
     }
 
-    /// Returns the changes to the settings that give the style.
-    pub(crate) fn changes(&self) -> Vec<SettingChange> {
+    /// Returns the changes to the settings that give it, their look being
+    /// `now`.
+    ///
+    /// What starts from it already is not changed, so its own choices of
+    /// options stay. What then says nothing has its table taken away.
+    pub(crate) fn changes(&self, now: &LookWithVariants) -> Vec<SettingChange> {
+        let starts_so = |scope: &Scope| {
+            let own = now.look.choice_of(scope).unwrap_or_default();
+            match &self.base {
+                None => !own.names_base(),
+                Some(base) => {
+                    (own.names_base() || scope.is_everywhere()) && now.base_of(scope) == *base
+                }
+            }
+        };
+        let says_nothing_after = |scope: &Scope| {
+            let own = now.look.choice_of(scope).unwrap_or_default();
+            self.base.is_none()
+                && own.dialog_theme.is_none()
+                && !now.look.shares_table_with_workspaces(scope)
+        };
         self.scopes
             .iter()
-            .map(|scope| SettingChange::of_style(scope, &self.style))
+            .filter(|scope| !starts_so(scope))
+            .flat_map(|scope| match SettingChange::taking_away(scope) {
+                Some(taken) if says_nothing_after(scope) => vec![taken],
+                _ => SettingChange::of_base(scope, self.base.as_ref()).to_vec(),
+            })
             .collect()
     }
 
-    /// Returns the first word of `text` and what follows it; none if there
-    /// is no word.
+    /// Returns the first word of `text`, or what it has in quotation marks, and
+    /// what follows; none if there is no word.
     fn first_word(text: &str) -> Option<(&str, &str)> {
-        if text.is_empty() {
-            return None;
-        }
-        Some(
-            text.split_once(char::is_whitespace)
-                .map_or((text, ""), |(word, rest)| (word, rest.trim_start())),
-        )
+        let (word, rest) = if let Some(quoted) = text.strip_prefix('"') {
+            quoted.split_once('"')?
+        } else {
+            text.split_once(char::is_whitespace).unwrap_or((text, ""))
+        };
+        (!word.is_empty()).then_some((word, rest.trim_start()))
     }
 }
 
@@ -126,43 +173,112 @@ impl fmt::Display for StyleAssignment {
         for number in workspaces {
             write!(formatter, "{} {number} ", Self::WORKSPACE_FLAG)?;
         }
-        formatter.write_str(&self.style)
+        let Some(base) = &self.base else {
+            return formatter.write_str(Self::MATCH_WIDER);
+        };
+        match &base.style_variant {
+            Some(name) if name.contains(char::is_whitespace) => {
+                write!(formatter, "{} \"{name}\" ", Self::VARIANT_FLAG)?;
+            }
+            Some(name) => write!(formatter, "{} {name} ", Self::VARIANT_FLAG)?,
+            None => {}
+        }
+        formatter.write_str(&base.style)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+    use serde_json::json;
+
     use super::*;
 
-    #[test]
-    fn outputs_are_named_before_the_style_whose_name_may_have_spaces() {
-        let parsed = StyleAssignment::parse("--output DP-2 --output HDMI-A-1 My Style")
-            .expect("two outputs and a style");
-        assert_eq!(parsed.changes().len(), 2);
-        assert_eq!(
-            parsed.to_string(),
-            "--output DP-2 --output HDMI-A-1 My Style"
-        );
-        let common = StyleAssignment::parse("My Style").expect("a style");
-        assert_eq!(
-            common.changes(),
-            [SettingChange::of_style(&Scope::default(), "My Style")]
-        );
+    /// Returns the changes `arguments` makes to `look`, each as it is written.
+    fn changes(arguments: &str, look: serde_json::Value) -> Vec<String> {
+        let now = LookWithVariants {
+            look: serde_json::from_value(look).expect("the look has the type's shape"),
+            variants: StyleVariants::default(),
+        };
+        StyleAssignment::parse(arguments)
+            .expect("the arguments are well-formed")
+            .changes(&now)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
     }
 
-    #[test]
-    fn each_output_named_gets_the_style_on_each_workspace_named() {
-        let written = "--output DP-2 --output eDP-1 --workspace 2 --workspace 3 nord";
-        let parsed = StyleAssignment::parse(written).expect("outputs and workspaces");
-        assert_eq!(parsed.changes().len(), 4);
+    #[rstest]
+    #[case::the_name_may_have_spaces("--output DP-2 --output HDMI-A-1 My Style")]
+    #[case::outputs_on_workspaces("--output DP-2 --output eDP-1 --workspace 2 --workspace 3 nord")]
+    #[case::a_variant("--output DP-2 --style-variant night nord")]
+    #[case::a_variant_with_spaces("--style-variant \"red tint\" default")]
+    #[case::matching("--output DP-2 --match-wider")]
+    fn it_is_written_as_it_is_read(#[case] written: &str) {
+        let parsed = StyleAssignment::parse(written).expect("the arguments are well-formed");
         assert_eq!(parsed.to_string(), written);
     }
 
     #[test]
-    fn a_style_and_what_each_flag_names_are_needed() {
-        for arguments in ["", "--output", "--output DP-2", "--workspace 0 nord"] {
-            let parsed = StyleAssignment::parse(arguments);
-            assert!(parsed.is_err(), "{arguments:?}: {parsed:?}");
-        }
+    fn each_output_named_gets_the_style_on_each_workspace_named() {
+        let made = changes(
+            "--output DP-2 --output eDP-1 --workspace 2 --workspace 3 nord",
+            json!({}),
+        );
+        let styles: Vec<&String> = made.iter().filter(|made| made.contains("nord")).collect();
+        assert_eq!(
+            styles,
+            [
+                "outputs.DP-2.workspaces.2.style \"nord\"",
+                "outputs.DP-2.workspaces.3.style \"nord\"",
+                "outputs.eDP-1.workspaces.2.style \"nord\"",
+                "outputs.eDP-1.workspaces.3.style \"nord\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn another_start_drops_the_options_chosen_and_the_same_one_changes_nothing() {
+        let now = json!({
+            "style": "nord",
+            "style_options": { "palette": "blue" },
+            "outputs": { "DP-2": { "style_options": { "palette": "red" } } },
+        });
+        assert_eq!(changes("nord", now.clone()), [""; 0]);
+        assert_eq!(
+            changes("--style-variant night nord", now.clone()),
+            ["style \"nord\"", "style_variant \"night\"", "style_options"]
+        );
+        assert_eq!(
+            changes("--output DP-2 nord", now.clone()).len(),
+            3,
+            "DP-2 matched it, and starts from it by itself after"
+        );
+        assert_eq!(
+            changes("--output DP-2 --match-wider", now),
+            [""; 0],
+            "it does already"
+        );
+        assert_eq!(
+            changes(
+                "--output DP-2 --match-wider",
+                json!({ "outputs": { "DP-2": { "style": "nord" } } })
+            ),
+            ["outputs.DP-2"],
+            "nothing is left of it"
+        );
+    }
+
+    #[rstest]
+    #[case::nothing("")]
+    #[case::no_output("--output")]
+    #[case::no_style("--output DP-2")]
+    #[case::no_such_workspace("--workspace 0 nord")]
+    #[case::a_variant_of_nothing("--style-variant night")]
+    #[case::a_variant_of_what_is_matched("--style-variant night --match-wider")]
+    #[case::an_open_quotation("--style-variant \"red tint default")]
+    fn a_style_and_what_each_flag_names_are_needed(#[case] arguments: &str) {
+        let parsed = StyleAssignment::parse(arguments);
+        assert!(parsed.is_err(), "{arguments:?}: {parsed:?}");
     }
 }

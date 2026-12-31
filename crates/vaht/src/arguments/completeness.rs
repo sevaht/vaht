@@ -67,6 +67,10 @@ const REQUESTS: &[(&str, Asked)] = &[
     ("style-files", Asked::By(&["style", "list"])),
     ("style-file-read", Asked::By(&["style", "export", "mine"])),
     ("style-file-edit", Asked::By(&["style", "remove", "mine"])),
+    (
+        "edit-style-variant",
+        Asked::By(&["style", "remove-variant", "default", "night"]),
+    ),
     ("style-options", Asked::By(&["style", "options"])),
     ("style", Asked::By(&["style", "show"])),
     (

@@ -4,11 +4,12 @@
 //! reverting do.
 
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, InterfaceSettings, Look, ProfileEdit, ProfileFields, ProfileLayout,
-    Wallpapers,
+    ConfigEdit, ConfigPath, InterfaceSettings, Look, LookWithVariants, ProfileEdit, ProfileFields,
+    ProfileLayout, StyleVariants, Wallpapers,
 };
 
 use super::OutputsWindow;
+use crate::outputs::style_variant_changes::{self, StyleVariantChange};
 use crate::outputs::{interface_changes, look_changes, wallpaper_changes};
 
 /// The look, wallpapers and interface settings vaht says there are.
@@ -19,6 +20,8 @@ pub struct SettingsNow {
     pub current_look: Look,
     /// The settings' own look, beneath the profile in use's.
     pub general_look: Look,
+    /// The style variants there are, which any look may name.
+    pub style_variants: StyleVariantsNow,
     /// The wallpapers the outputs show now, as the look.
     pub current_wallpaper: Wallpapers,
     /// The settings' own wallpapers, beneath the profile in use's.
@@ -37,6 +40,15 @@ pub struct SettingsNow {
     pub is_interface_unsaved: bool,
     /// Whether the picture outlines the selected output.
     pub outline: OutlineNow,
+}
+
+/// The style variants there are, which are always the settings' own.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StyleVariantsNow {
+    /// They, by style and name.
+    pub all: StyleVariants,
+    /// Whether one is changed and not saved.
+    pub is_unsaved: bool,
 }
 
 /// Whether the picture has a line around the selected output's frame, as vaht
@@ -82,6 +94,8 @@ pub enum Unsaved {
     Profile,
     /// The look: the settings' own, or the selected profile's.
     Style,
+    /// The style variants, which are always the settings' own.
+    StyleVariants,
     /// The wallpapers: the settings' own, or the selected profile's.
     Wallpaper,
     /// The interface settings: the settings' own, or the selected
@@ -122,12 +136,28 @@ pub struct Saving {
     /// Whether the selected profile is changed and not saved: whether the
     /// edit is to be made.
     pub profile: bool,
-    /// Whether the default look, wallpapers or interface settings (the
-    /// settings' own), or whether the picture outlines the selected output, are
-    /// changed, to be written into `settings.toml`.
-    pub settings: bool,
+    /// What of the settings is changed, to be written into `settings.toml`.
+    pub settings: SavingSettings,
     /// Whether anything is changed and not saved: whether saving is offered.
     pub has_changes: bool,
+}
+
+/// What saving writes into `settings.toml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavingSettings {
+    /// Whether the default look, wallpapers or interface settings, or whether
+    /// the picture outlines the selected output, are changed.
+    pub defaults: bool,
+    /// Whether the style variants are.
+    pub style_variants: bool,
+}
+
+impl SavingSettings {
+    /// Returns whether anything of the settings is changed.
+    #[must_use]
+    pub const fn has_any(self) -> bool {
+        self.defaults || self.style_variants
+    }
 }
 
 /// What reverting asks of vaht.
@@ -135,8 +165,8 @@ pub struct Saving {
 pub struct Reverting {
     /// Whether vaht's changes of the settings are dropped.
     ///
-    /// They are the settings' own look, wallpapers or interface settings, or
-    /// those of the profile in use.
+    /// They are the settings' own look, wallpapers or interface settings, the
+    /// style variants, or what the profile in use carries.
     pub settings: bool,
     /// The profile in use, to apply again, if the outputs are set up
     /// otherwise than it says.
@@ -216,6 +246,15 @@ impl OutputsWindow {
                 |shown| look_changes::apply(shown, &look),
             );
         }
+        let variants = of(ConfigPath::is_of_style_variant);
+        if !variants.is_empty()
+            && let Ok(changed) = style_variant_changes::apply(&now.style_variants.all, &variants)
+        {
+            now.style_variants = StyleVariantsNow {
+                all: changed,
+                is_unsaved: true,
+            };
+        }
         let wallpaper = of(ConfigPath::is_of_wallpaper);
         if !wallpaper.is_empty() {
             change(
@@ -285,6 +324,15 @@ impl OutputsWindow {
             .unwrap_or_else(|| self.settings_now.general_look.clone())
     }
 
+    /// Returns the look shown, with the style variants it may name.
+    #[must_use]
+    pub fn shown_look_with_variants(&self) -> LookWithVariants {
+        LookWithVariants {
+            look: self.shown_look(),
+            variants: self.settings_now.style_variants.all.clone(),
+        }
+    }
+
     /// Returns the wallpapers shown, as [`Self::shown_look`] the look.
     #[must_use]
     pub fn shown_wallpapers(&self) -> Wallpapers {
@@ -350,6 +398,23 @@ impl OutputsWindow {
         fields.look = Some(look_changes::apply(&own, &edits)?);
         self.set_fields(fields);
         Ok(Vec::new())
+    }
+
+    /// Makes `change` to a style variant and the look shown, and returns the
+    /// edits for vaht to make.
+    ///
+    /// They are the variant's, and the look's unless the window keeps those.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong if the edits cannot be made to the profile's.
+    pub fn change_style_variant(
+        &mut self,
+        change: StyleVariantChange,
+    ) -> Result<Vec<ConfigEdit>, String> {
+        let mut edits = change.variant;
+        edits.extend(self.edit_look(change.look)?);
+        Ok(edits)
     }
 
     /// Makes `edits` to the wallpapers shown, as [`Self::edit_look`] to the
@@ -433,6 +498,9 @@ impl OutputsWindow {
         if now.is_look_unsaved || written.is_some_and(|written| written.look != to_save.look) {
             unsaved.push(Unsaved::Style);
         }
+        if now.style_variants.is_unsaved {
+            unsaved.push(Unsaved::StyleVariants);
+        }
         if now.is_wallpaper_unsaved
             || written.is_some_and(|written| written.wallpaper != to_save.wallpaper)
         {
@@ -473,7 +541,7 @@ impl OutputsWindow {
         Saving {
             edit,
             profile: self.is_profile_unsaved(),
-            settings: self.has_settings_changes(),
+            settings: self.settings_to_save(),
             has_changes: !self.unsaved().is_empty(),
         }
     }
@@ -488,14 +556,16 @@ impl OutputsWindow {
         })
     }
 
-    /// Returns whether the settings' own look, wallpapers, interface
-    /// settings or outline are changed and not saved.
-    const fn has_settings_changes(&self) -> bool {
+    /// Returns what of the settings is changed and not saved.
+    const fn settings_to_save(&self) -> SavingSettings {
         let now = &self.settings_now;
-        now.is_look_unsaved
-            || now.is_wallpaper_unsaved
-            || now.is_interface_unsaved
-            || now.outline.is_unsaved
+        SavingSettings {
+            defaults: now.is_look_unsaved
+                || now.is_wallpaper_unsaved
+                || now.is_interface_unsaved
+                || now.outline.is_unsaved,
+            style_variants: now.style_variants.is_unsaved,
+        }
     }
 
     /// Drops what has been changed and not saved, and returns what vaht is
@@ -513,7 +583,7 @@ impl OutputsWindow {
         self.draft = None;
         self.reset_arrangement();
         Reverting {
-            settings: self.has_settings_changes() || is_live_profile_changed,
+            settings: self.settings_to_save().has_any() || is_live_profile_changed,
             profile,
         }
     }

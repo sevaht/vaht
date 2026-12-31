@@ -4,31 +4,37 @@
 //! A [`LookChoice`] is one style and its options. A [`Look`] is a whole
 //! look: the choice every output has on every workspace, and those particular
 //! workspaces, outputs ([`OutputLook`]) and workspaces of an output have in
-//! its place, each of them a [`Scope`]; [`Scoped`] says which an output shows.
+//! its place, each of them a [`Scope`](crate::Scope); [`Scoped`] says which an output shows.
 //!
-//! A narrower choice says only what differs: what it leaves out is as the next
-//! wider one of the same style has it ([`Look::resolved`], [`MatchedLook`]).
+//! A choice says only what differs from what it starts from: a style, a
+//! variant of one, or without either the next wider choice.
+//! [`LookWithVariants`](crate::LookWithVariants) says what each scope shows.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{CommonChoices, DialogTheme, OwnChoices, Scope, Scoped, ScopedChoice, WorkspaceNumber};
+use crate::{CommonChoices, DialogTheme, OwnChoices, Scoped, StyleBase, WorkspaceNumber};
 
 /// A style and the choices of its options.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct LookChoice {
-    /// The style: `styles/<name>.toml`; the next wider choice's when absent,
-    /// and `default` where none names one.
+    /// The style it starts from: `styles/<name>.toml`.
+    ///
+    /// Without it and a variant, it starts from the next wider choice as that
+    /// is, and from the style `default` where there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-vaht-names" = "styles"))]
     pub style: Option<String>,
+    /// The variant of the style it starts from, by its name in
+    /// `style_variants`; the style as it is when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style_variant: Option<String>,
     /// The choice made of each option the style declares.
     ///
-    /// One left out is as the next wider choice of the same style has it, and
-    /// the style's default where none names it.
+    /// One left out is as what the choice starts from has it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
     /// The GTK theme vaht's own windows are drawn in there.
@@ -49,55 +55,26 @@ impl LookChoice {
         self.style.as_deref().unwrap_or(Self::DEFAULT_STYLE)
     }
 
-    /// Returns it with what it leaves out as `wider` has it.
-    ///
-    /// The options of another style are not taken: they are not this one's.
-    fn over(self, wider: Self) -> Self {
-        let is_same_style = self
-            .style
-            .as_ref()
-            .is_none_or(|style| style == wider.style_name());
-        let mut style_options = if is_same_style {
-            wider.style_options
-        } else {
-            BTreeMap::new()
-        };
-        style_options.extend(self.style_options);
-        Self {
-            style: self.style.or(wider.style),
-            style_options,
-            dialog_theme: self.dialog_theme.or(wider.dialog_theme),
-        }
-    }
-}
-
-/// What a narrower choice of look matches where it says nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedLook {
-    /// The next wider scope with a choice.
-    pub scope: Scope,
-    /// What the narrower one shows of all it leaves out, in its own style.
-    pub choice: LookChoice,
-    /// The options the narrower one says itself, which match nothing.
-    pub own_options: BTreeSet<String>,
-}
-
-impl MatchedLook {
-    /// Returns whether the option `name` is left to match.
+    /// Returns whether it says what it starts from; if not, it starts from the
+    /// next wider choice.
     #[must_use]
-    pub fn is_matching(&self, name: &str) -> bool {
-        !self.own_options.contains(name)
+    pub const fn names_base(&self) -> bool {
+        self.style.is_some() || self.style_variant.is_some()
     }
 
-    /// Returns what to call matching it: `Match default`, `Match DP-2`,
-    /// `Match workspace 2`.
+    /// Returns the base it names, of the default style if it names no style.
     #[must_use]
-    pub fn title(&self) -> String {
-        match (&self.scope.output, self.scope.workspace) {
-            (Some(connector), _) => format!("Match {connector}"),
-            (None, Some(number)) => format!("Match workspace {number}"),
-            (None, None) => "Match default".to_owned(),
+    pub fn base(&self) -> StyleBase {
+        StyleBase {
+            style: self.style_name().to_owned(),
+            style_variant: self.style_variant.clone(),
         }
+    }
+
+    /// Returns whether it says nothing at all, so is no choice.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
     }
 }
 
@@ -105,12 +82,17 @@ impl MatchedLook {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct OutputLook {
-    /// The output's usual style; every output's when absent.
+    /// The style the output usually starts from; without it and a variant, it
+    /// starts from every output's look.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-vaht-names" = "styles"))]
     pub style: Option<String>,
-    /// The choices of that style's options; one left out is as every
-    /// output's, if they have the same style.
+    /// The variant of that style, by its name in `style_variants`; the style as
+    /// it is when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style_variant: Option<String>,
+    /// The choices of that style's options; one left out is as what it starts
+    /// from has it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
     /// The GTK theme vaht's own windows are drawn in there; every output's
@@ -129,13 +111,13 @@ impl OutputLook {
     /// workspace shows every output's.
     #[must_use]
     pub fn usual(&self) -> Option<LookChoice> {
-        let has_one =
-            self.style.is_some() || !self.style_options.is_empty() || self.dialog_theme.is_some();
-        has_one.then(|| LookChoice {
+        let usual = LookChoice {
             style: self.style.clone(),
+            style_variant: self.style_variant.clone(),
             style_options: self.style_options.clone(),
             dialog_theme: self.dialog_theme.clone(),
-        })
+        };
+        (!usual.is_empty()).then_some(usual)
     }
 }
 
@@ -143,6 +125,7 @@ impl From<LookChoice> for OutputLook {
     fn from(usual: LookChoice) -> Self {
         Self {
             style: usual.style,
+            style_variant: usual.style_variant,
             style_options: usual.style_options,
             dialog_theme: usual.dialog_theme,
             workspaces: BTreeMap::new(),
@@ -158,6 +141,10 @@ pub struct Look {
     /// absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
+    /// The variant of that style, by its name in `style_variants`; the style as
+    /// it is when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style_variant: Option<String>,
     /// The choices of that style's options.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
@@ -176,8 +163,9 @@ pub struct Look {
 
 impl Look {
     /// The keys of `settings.toml` a look is made of.
-    pub const KEYS: [&str; 5] = [
+    pub const KEYS: [&str; 6] = [
         "style",
+        "style_variant",
         "style_options",
         "dialog_theme",
         "workspace_styles",
@@ -196,59 +184,10 @@ impl Look {
     pub fn common(&self) -> LookChoice {
         LookChoice {
             style: self.style.clone(),
+            style_variant: self.style_variant.clone(),
             style_options: self.style_options.clone(),
             dialog_theme: self.dialog_theme.clone(),
         }
-    }
-
-    /// Returns the GTK theme of vaht's windows on the output `connector` on
-    /// `workspace`: what is said for there, else for every output.
-    #[must_use]
-    pub fn dialog_theme_on(
-        &self,
-        connector: &str,
-        workspace: Option<WorkspaceNumber>,
-    ) -> DialogTheme {
-        self.shown_on(connector, workspace)
-            .choice
-            .dialog_theme
-            .unwrap_or_default()
-    }
-
-    /// Returns what `scope` shows: its own choice, and what that leaves out as
-    /// each wider scope has it, the next wider first.
-    #[must_use]
-    pub fn resolved(&self, scope: &Scope) -> LookChoice {
-        self.laid_over(&scope.widening())
-    }
-
-    /// Returns the choices of `scopes`, the narrowest first, each laid over
-    /// those after it.
-    fn laid_over(&self, scopes: &[Scope]) -> LookChoice {
-        scopes
-            .iter()
-            .rev()
-            .filter_map(|scope| self.choice_of(scope))
-            .fold(LookChoice::default(), |wider, own| own.over(wider))
-    }
-
-    /// Returns what `scope` matches where its own choice says nothing; none
-    /// for every output on every workspace, which has no wider one.
-    #[must_use]
-    pub fn matched_by(&self, scope: &Scope) -> Option<MatchedLook> {
-        let scopes = scope.widening();
-        let (_, wider) = scopes.split_first()?;
-        let next = wider.iter().find(|scope| self.has_own(scope))?;
-        let own = self.choice_of(scope).unwrap_or_default();
-        let bare = LookChoice {
-            style: own.style,
-            ..LookChoice::default()
-        };
-        Some(MatchedLook {
-            scope: next.clone(),
-            choice: bare.over(self.laid_over(wider)),
-            own_options: own.style_options.into_keys().collect(),
-        })
     }
 }
 
@@ -272,24 +211,8 @@ impl Scoped for Look {
         })
     }
 
-    fn shown_on(
-        &self,
-        connector: &str,
-        workspace: Option<WorkspaceNumber>,
-    ) -> ScopedChoice<LookChoice> {
-        let there = Scope {
-            output: Some(connector.to_owned()),
-            workspace,
-        };
-        let scope = there
-            .widening()
-            .into_iter()
-            .find(|scope| self.has_own(scope))
-            .unwrap_or_default();
-        ScopedChoice {
-            scope,
-            choice: self.resolved(&there),
-        }
+    fn says_something(choice: &LookChoice) -> bool {
+        !choice.is_empty()
     }
 }
 
@@ -300,6 +223,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::Scope;
 
     /// A choice of the style `name`.
     fn choice(name: &str) -> LookChoice {
@@ -343,106 +267,21 @@ mod tests {
         assert_eq!(look.choice_of(&shown.scope), Some(choice(expected)));
     }
 
-    /// Returns the look written as `value`.
-    fn look(value: serde_json::Value) -> Look {
-        serde_json::from_value(value).expect("the test's JSON has the type's shape")
-    }
-
-    /// A look whose outputs' choices leave much out.
-    fn sparse() -> Look {
-        look(serde_json::json!({
-            "style_options": { "font": "Adwaita Sans", "shading": "deep" },
-            "workspace_styles": { "2": { "style_options": { "shading": "soft" } } },
-            "outputs": {
-                "DP-1": { "style": "other", "style_options": { "palette": "blue" } },
-                "DP-2": {
-                    "style": "default",
-                    "style_options": { "palette": "crimson" },
-                    "workspaces": { "3": { "style_options": { "font": "Serif" } } },
-                },
-            },
+    #[test]
+    fn a_choice_that_says_nothing_is_none() {
+        let look: Look = serde_json::from_value(serde_json::json!({
+            "workspace_styles": { "2": {}, "3": { "style_variant": "night" } },
+            "outputs": { "DP-2": { "style_options": {}, "workspaces": { "2": {} } } },
         }))
-    }
-
-    #[rstest]
-    #[case::what_it_leaves_out_is_every_outputs("DP-2", 1, &[
-        ("font", "Adwaita Sans"), ("palette", "crimson"), ("shading", "deep"),
-    ])]
-    #[case::or_every_outputs_on_the_workspace("DP-2", 2, &[
-        ("font", "Adwaita Sans"), ("palette", "crimson"), ("shading", "soft"),
-    ])]
-    #[case::a_workspaces_is_the_outputs("DP-2", 3, &[
-        ("font", "Serif"), ("palette", "crimson"), ("shading", "deep"),
-    ])]
-    #[case::another_style_takes_none("DP-1", 1, &[("palette", "blue")])]
-    fn an_outputs_choice_matches_the_wider_ones_where_it_says_nothing(
-        #[case] connector: &str,
-        #[case] number: usize,
-        #[case] expected: &[(&str, &str)],
-    ) {
-        let shown = sparse().shown_on(connector, Some(workspace(number)));
-        let options: Vec<(&str, &str)> = shown
-            .choice
-            .style_options
-            .iter()
-            .map(|(name, choice)| (name.as_str(), choice.as_str()))
-            .collect();
-        assert_eq!(options, expected);
-    }
-
-    #[test]
-    fn a_choice_with_no_style_named_has_the_wider_ones() {
-        let look = look(serde_json::json!({
-            "style": "dark",
-            "outputs": { "DP-2": { "style_options": { "palette": "crimson" } } },
-        }));
-        let shown = look.shown_on("DP-2", None).choice;
-        assert_eq!(shown.style_name(), "dark");
-        assert_eq!(shown.style_options["palette"], "crimson");
-    }
-
-    #[test]
-    fn what_a_choice_matches_is_the_next_wider_scope_with_one() {
-        let look = sparse();
-        assert_eq!(look.matched_by(&Scope::default()), None);
-        let matched = look
-            .matched_by(&Scope::output("DP-2"))
-            .expect("every output's is wider");
-        assert_eq!(matched.title(), "Match default");
-        assert!(matched.is_matching("font"));
-        assert!(!matched.is_matching("palette"));
-        assert_eq!(matched.choice.style_options["font"], "Adwaita Sans");
-        assert!(!matched.choice.style_options.contains_key("palette"));
-        let titled = |connector: &str, number| {
-            let scope = Scope {
-                output: Some(connector.to_owned()),
-                workspace: Some(workspace(number)),
-            };
-            look.matched_by(&scope).map(|matched| matched.title())
+        .expect("the test's JSON has the type's shape");
+        let third = Scope {
+            output: None,
+            workspace: Some(workspace(3)),
         };
-        assert_eq!(titled("DP-2", 3).as_deref(), Some("Match DP-2"));
-        assert_eq!(titled("eDP-1", 2).as_deref(), Some("Match workspace 2"));
-    }
-
-    #[test]
-    fn a_dialog_theme_is_what_is_said_there_else_for_every_output() {
-        let named = |name: &str| DialogTheme::Named(name.into());
-        let mut contrast = choice("dell");
-        contrast.dialog_theme = Some(named("HighContrast"));
-        let look = Look {
-            dialog_theme: Some(named("Adwaita")),
-            outputs: BTreeMap::from([
-                ("DP-1".to_owned(), OutputLook::from(contrast)),
-                ("DP-2".to_owned(), OutputLook::from(choice("dell"))),
-            ]),
-            ..Look::default()
-        };
-        assert_eq!(look.dialog_theme_on("DP-1", None), named("HighContrast"));
-        assert_eq!(look.dialog_theme_on("DP-2", None), named("Adwaita"));
-        assert_eq!(look.dialog_theme_on("eDP-1", None), named("Adwaita"));
+        assert_eq!(look.scopes(), [Scope::default(), third]);
         assert_eq!(
-            Look::default().dialog_theme_on("eDP-1", None),
-            DialogTheme::MatchSystem
+            look.shown_on("DP-2", Some(workspace(2))).scope,
+            Scope::default()
         );
     }
 }

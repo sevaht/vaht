@@ -181,6 +181,11 @@ pub trait Scoped {
     /// connector.
     fn own_choices(&self) -> impl Iterator<Item = (&str, OwnChoices<'_, Self::Choice>)>;
 
+    /// Returns whether `choice` says anything: one that does not is none.
+    fn says_something(_choice: &Self::Choice) -> bool {
+        true
+    }
+
     /// Returns the choices of the output `connector`, if it has a table of
     /// its own.
     fn own_choices_of(&self, connector: &str) -> Option<OwnChoices<'_, Self::Choice>> {
@@ -197,8 +202,8 @@ pub trait Scoped {
             .map(|made| made.choice)
     }
 
-    /// Returns what the output `connector` shows on `workspace`, and the scope
-    /// that says so.
+    /// Returns the choice made for the output `connector` on `workspace` by the
+    /// narrowest scope with one, and that scope.
     ///
     /// With no workspace it is a workspace without choices of its own.
     fn shown_on(
@@ -206,12 +211,18 @@ pub trait Scoped {
         connector: &str,
         workspace: Option<WorkspaceNumber>,
     ) -> ScopedChoice<Self::Choice> {
+        let said = |workspaces: &BTreeMap<WorkspaceNumber, Self::Choice>| {
+            workspace
+                .and_then(|number| workspaces.get(&number))
+                .filter(|choice| Self::says_something(choice))
+                .cloned()
+        };
         if let Some(own) = self.own_choices_of(connector) {
             let scope = Scope::output(connector);
-            if let Some(choice) = workspace.and_then(|number| own.workspaces.get(&number)) {
+            if let Some(choice) = said(own.workspaces) {
                 return ScopedChoice {
                     scope: Scope { workspace, ..scope },
-                    choice: choice.clone(),
+                    choice,
                 };
             }
             if let Some(choice) = own.usual {
@@ -219,13 +230,13 @@ pub trait Scoped {
             }
         }
         let common = self.common_choices();
-        match workspace.and_then(|number| common.workspaces.get(&number)) {
+        match said(common.workspaces) {
             Some(choice) => ScopedChoice {
                 scope: Scope {
                     output: None,
                     workspace,
                 },
-                choice: choice.clone(),
+                choice,
             },
             None => ScopedChoice {
                 scope: Scope::default(),
@@ -250,10 +261,15 @@ pub trait Scoped {
                 scope: at(None),
                 choice,
             }));
-            choices.extend(workspaces.iter().map(|(number, choice)| ScopedChoice {
-                scope: at(Some(*number)),
-                choice: choice.clone(),
-            }));
+            choices.extend(
+                workspaces
+                    .iter()
+                    .filter(|(_, choice)| Self::says_something(choice))
+                    .map(|(number, choice)| ScopedChoice {
+                        scope: at(Some(*number)),
+                        choice: choice.clone(),
+                    }),
+            );
         };
         add(None, Some(common.usual), common.workspaces);
         for (connector, own) in self.own_choices() {

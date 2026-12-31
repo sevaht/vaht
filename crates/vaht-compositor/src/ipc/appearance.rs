@@ -49,7 +49,7 @@ impl Compositor {
         let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
         self.config
             .settings
-            .whole_look()
+            .look_with_variants()
             .dialog_theme_on(connector, Some(workspace))
     }
 }

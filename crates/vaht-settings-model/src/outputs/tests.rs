@@ -339,7 +339,7 @@ fn a_wallpaper_change_goes_into_a_profile_with_its_own_and_else_to_the_settings(
     outputs.read_settings(showing("all.png", "all.png", true));
     let saving = outputs.save();
     assert_eq!(
-        (saving.profile, saving.settings),
+        (saving.profile, saving.settings.defaults),
         (false, true),
         "the defaults alone to save"
     );
@@ -385,7 +385,7 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
     outputs.read_settings(showing("new.png", "all.png", false));
     assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
     let saving = outputs.save();
-    assert!(!saving.settings);
+    assert!(!saving.settings.defaults);
     let Some(ProfileEdit::Save { fields, .. }) = saving.edit else {
         panic!("a save");
     };
@@ -393,7 +393,10 @@ fn the_profile_in_use_saves_the_wallpapers_it_shows_and_reverting_drops_them() {
     assert!(outputs.revert().settings, "vaht drops the change");
     outputs.read_settings(showing("desk.png", "all.png", true));
     assert_eq!(outputs.unsaved(), [Unsaved::Wallpaper]);
-    assert!(outputs.save().settings, "the settings' own changed");
+    assert!(
+        outputs.save().settings.defaults,
+        "the settings' own changed"
+    );
 }
 
 #[test]
@@ -402,7 +405,10 @@ fn a_change_sent_is_shown_where_vaht_will_make_it() {
     outputs.read_settings(showing("all.png", "all.png", false));
     outputs.settings_sent(vec![image_edit("new.png")]);
     assert_eq!(outputs.shown_wallpapers(), wallpapers("new.png"));
-    assert!(outputs.save().settings, "the settings' own changed");
+    assert!(
+        outputs.save().settings.defaults,
+        "the settings' own changed"
+    );
 
     let mut office = profile("office", true, &[]);
     office.fields.wallpaper = Some(Box::new(wallpapers("desk.png")));
@@ -411,7 +417,10 @@ fn a_change_sent_is_shown_where_vaht_will_make_it() {
     outputs.read_settings(showing("desk.png", "all.png", false));
     outputs.settings_sent(vec![image_edit("new.png")]);
     assert_eq!(outputs.shown_wallpapers(), wallpapers("new.png"));
-    assert!(!outputs.save().settings, "the profile in use's own changed");
+    assert!(
+        !outputs.save().settings.defaults,
+        "the profile in use's own changed"
+    );
     outputs.select("single");
     assert_eq!(outputs.shown_wallpapers(), wallpapers("all.png"));
 }
@@ -457,8 +466,9 @@ fn a_style_change_goes_into_a_profile_with_its_own_and_one_not_in_use_keeps_it()
     });
     let style_edit = |style: &str| {
         look_changes::edits(
+            &vaht_ipc::LookWithVariants::default(),
             &vaht_ipc::Scope::default(),
-            &look_changes::LookChange::Style(style.to_owned()),
+            &look_changes::LookChange::Base(Some(vaht_ipc::StyleBase::plain(style))),
         )
     };
     outputs.select("single");

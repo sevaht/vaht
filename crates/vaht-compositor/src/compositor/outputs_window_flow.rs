@@ -240,7 +240,7 @@ impl Compositor {
     /// # Errors
     ///
     /// Returns what is wrong, for a person; nothing is written then.
-    fn change_profiles(
+    pub(super) fn change_profiles(
         &mut self,
         change: impl Fn(&mut ProfileList<'_>) -> Result<(), String>,
     ) -> Result<(), String> {

@@ -285,8 +285,12 @@ fn the_form_built_from_vahts_schema_has_every_setting_vaht_has() {
         let is_deep_not = path
             .windows(2)
             .any(|pair| pair[0] == "not" && pair[1] == "not");
+        // Or a table the Output settings window edits.
+        let has_window = schema["properties"][&path[0]]
+            .get("x-vaht-window")
+            .is_some();
         assert!(
-            own || inside || holds_settings || is_deep_not,
+            own || inside || holds_settings || is_deep_not || has_window,
             "{parts} is in no form setting"
         );
     }

@@ -83,7 +83,9 @@ pub(crate) enum Action {
     ///
     /// It is written `set-style <name>`, or
     /// `set-style --output <connector> --workspace <number> <name>` with each
-    /// flag once per one named. It lasts until `save-settings` writes it to
+    /// flag once per one named; `--style-variant <name>` before the style's name
+    /// is that variant of it, and `--match-wider` in place of the style has them
+    /// start from what is used elsewhere. It lasts until `save-settings` writes it to
     /// `settings.toml`.
     SetStyle(StyleAssignment),
     /// Changes a setting of `settings.toml` in place, until `save-settings`

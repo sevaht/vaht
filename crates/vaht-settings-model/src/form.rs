@@ -481,6 +481,10 @@ impl<'schema> SchemaReader<'schema> {
             let mut property_path = path.to_vec();
             property_path.push(key.clone());
             let resolved = self.resolve(property)?;
+            // A window of its own edits it.
+            if Self::extension(property, resolved.schema, "x-vaht-window").is_some() {
+                continue;
+            }
             if Self::is_struct(resolved.schema) {
                 // A table that may be left out may hold itself (a matcher's
                 // `not`): one level of it is shown, the next is left to the file.
@@ -1301,6 +1305,21 @@ mod tests {
             setting(&form, "images").kind,
             SettingKind::Mapping(Box::new(SettingKind::Text))
         );
+    }
+
+    #[test]
+    fn a_setting_another_window_edits_is_left_out() {
+        let form = Form::from_schema(&json!({ "type": "object", "properties": {
+            "own": { "type": "boolean" },
+            "other": { "type": "object", "x-vaht-window": "outputs" },
+        } }))
+        .expect("vaht's schema makes a form");
+        let paths: Vec<String> = form
+            .settings()
+            .into_iter()
+            .map(|setting| setting.path.to_string())
+            .collect();
+        assert_eq!(paths, ["own"]);
     }
 
     #[test]

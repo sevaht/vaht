@@ -527,12 +527,19 @@ fn config(vaht: &HeadlessVaht, arguments: &[&str]) -> Reply {
 fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
-        &[("styles/mine.toml", "[default]\ntext_color = \"white\"\n")],
+        &[
+            ("styles/mine.toml", "[default]\ntext_color = \"white\"\n"),
+            (
+                "settings.toml",
+                "[style_variants.mine.night]\nstyle_options = {}\n",
+            ),
+        ],
     );
     let Reply::ConfigFiles {
         files,
         directory,
         styles,
+        style_variants,
         style_options,
         problems,
     } = config(&vaht, &["files"])
@@ -556,6 +563,10 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
         styles.first().map(String::as_str),
         Some("default"),
         "the default style, which needs no file, first"
+    );
+    assert_eq!(
+        style_variants,
+        [vaht_ipc::StyleBase::variant("mine", "night")]
     );
     let declared: Vec<&str> = style_options
         .iter()

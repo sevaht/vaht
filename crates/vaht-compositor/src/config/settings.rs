@@ -25,7 +25,9 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use smithay::utils::{Logical, Point, Size};
 use vaht_ipc::Wallpapers;
-use vaht_ipc::{DialogTheme, Look, LookChoice, OutputLook, WorkspaceNumber};
+use vaht_ipc::{
+    DialogTheme, Look, LookChoice, LookWithVariants, OutputLook, StyleVariants, WorkspaceNumber,
+};
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{
@@ -58,10 +60,14 @@ pub(crate) struct Settings {
     /// The style: `styles/<name>.toml`; `default` when absent.
     #[schemars(extend("x-vaht-names" = "styles"))]
     pub(crate) style: Option<String>,
+    /// The variant of the style, by its name in `style_variants`; the style as
+    /// it is when absent.
+    pub(crate) style_variant: Option<String>,
     /// The choice made of each option the style declares (02 §10.5), by option,
     /// such as `{ scheme = "blue" }`.
     ///
-    /// An option left out has its default choice.
+    /// An option left out is as the variant has it, else has its default
+    /// choice.
     pub(crate) style_options: BTreeMap<String, String>,
     /// The GTK theme vaht's own windows (GTK 4) are drawn in: the desktop's
     /// (`match_system`, the default) or one named.
@@ -73,6 +79,13 @@ pub(crate) struct Settings {
     /// perhaps others on some workspaces: `[outputs.HDMI-A-1]`,
     /// `[outputs.HDMI-A-1.workspaces.2]`.
     pub(crate) outputs: BTreeMap<String, OutputLook>,
+    /// The style variants: choices of a style's options under a name, by style,
+    /// then by name: `[style_variants.default."red tint"]`.
+    ///
+    /// A look names one to start from it, be it these settings' or an output
+    /// profile's. The Output settings window edits them.
+    #[schemars(extend("x-vaht-window" = "outputs"))]
+    pub(crate) style_variants: StyleVariants,
     /// The taskbar's settings: whether it is on, its edge and rows, and what it holds.
     pub(crate) taskbar: TaskbarSettings,
     /// How windows behave and look.
@@ -128,10 +141,19 @@ impl Settings {
     pub(crate) fn whole_look(&self) -> Look {
         Look {
             style: self.style.clone(),
+            style_variant: self.style_variant.clone(),
             style_options: self.style_options.clone(),
             dialog_theme: self.dialog_theme.clone(),
             workspace_styles: self.workspace_styles.clone(),
             outputs: self.outputs.clone(),
+        }
+    }
+
+    /// Returns [`Self::whole_look`] with the style variants it may name.
+    pub(crate) fn look_with_variants(&self) -> LookWithVariants {
+        LookWithVariants {
+            look: self.whole_look(),
+            variants: self.style_variants.clone(),
         }
     }
 }

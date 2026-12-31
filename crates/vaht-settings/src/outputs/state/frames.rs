@@ -6,7 +6,7 @@
 //! until what takes its place arrives, so nothing flickers.
 
 use gtk::gdk;
-use vaht_ipc::{AreaDescription, ConfigEdit, FramePreviewRequest, LookChoice, Scoped as _};
+use vaht_ipc::{AreaDescription, ConfigEdit, FramePreviewRequest, LookChoice};
 use vaht_settings_model::outputs::OutlineNow;
 
 use super::super::link::{Command, Link};
@@ -112,7 +112,7 @@ impl<L: Link> Outputs<L> {
     /// [`Outputs::ask_for_shown_options`].
     pub(crate) fn ask_for_frames(&mut self, places: &[FramePlace], scale: f64) {
         let workspace = self.pictured_workspace();
-        let look = self.model.shown_look();
+        let look = self.model.shown_look_with_variants();
         let wanted = places
             .iter()
             .flat_map(|place| {

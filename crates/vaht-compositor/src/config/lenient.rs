@@ -346,19 +346,33 @@ impl Reading<'_> {
                     Style::built_in()
                 });
             for message in style.option_problems() {
+                // The variant may be what makes the choice, so no key is said
+                // to be wrong.
+                let is_of_variant = choice.style_variant.is_some();
                 note(ConfigProblem {
-                    file: format!("style {name}"),
-                    key: Some(key("style_options")),
+                    file: format!("style {}", choice.base()),
+                    key: (!is_of_variant).then(|| key("style_options")),
                     message: message.clone(),
                     instead: Instead::Left,
                 });
             }
             Ok::<_, Infallible>(style)
         };
-        match Looks::read(settings.whole_look(), read) {
+        let looks = match Looks::read(settings.look_with_variants(), read) {
             Ok(looks) => looks,
             Err(never) => match never {},
+        };
+        for (scope, base) in looks.missing_variants() {
+            self.problems.push(ConfigProblem {
+                file: "settings.toml or the output profile in use".to_owned(),
+                key: scope
+                    .look_key(&["style_variant"])
+                    .map(|key| key.to_string()),
+                message: format!("there is no style variant {base}"),
+                instead: Instead::Left,
+            });
         }
+        looks
     }
 
     /// Takes out of `table` each setting that does not deserialize, noting

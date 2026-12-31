@@ -2,7 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use vaht_ipc::{Look, Scoped as _, StyleFileDescription, StyleFileEdit, StyleFileName};
+use vaht_ipc::{
+    Look, LookChoice, LookWithVariants, Scoped as _, StyleFileDescription, StyleFileEdit,
+    StyleFileName,
+};
 
 use crate::Compositor;
 use crate::config::{Looks, StyleFile, StyleFiles};
@@ -46,22 +49,34 @@ impl Compositor {
         files.edit(name, edit)
     }
 
-    /// Returns the files the settings and the output profiles choose.
+    /// Returns the files the settings, their style variants and the output
+    /// profiles choose.
     fn style_files_in_use(&self) -> BTreeSet<StyleFileName> {
         let directory = self.config_state.source.directory();
         let settings_look = self.general_look();
-        let looks: Vec<&Look> = std::iter::once(&settings_look)
-            .chain(
-                self.config
-                    .outputs
-                    .profiles()
-                    .iter()
-                    .filter_map(|profile| profile.look()),
-            )
-            .collect();
+        let variants = &self.config.settings.style_variants;
+        let looks = std::iter::once(&settings_look).chain(
+            self.config
+                .outputs
+                .profiles()
+                .iter()
+                .filter_map(|profile| profile.look()),
+        );
+        let shown = looks.flat_map(|look: &Look| {
+            let look = LookWithVariants {
+                look: look.clone(),
+                variants: variants.clone(),
+            };
+            let scopes = look.look.scopes();
+            scopes.into_iter().map(move |scope| look.resolved(&scope))
+        });
+        let offered = variants.iter().map(|(base, variant)| LookChoice {
+            style: Some(base.style),
+            style_options: variant.style_options.clone(),
+            ..LookChoice::default()
+        });
         let mut names = BTreeSet::new();
-        for choice in looks.into_iter().flat_map(Look::choices) {
-            let choice = choice.choice;
+        for choice in shown.chain(offered) {
             let style_name = Looks::style_name(&choice);
             names.extend(StyleFileName::of_style(style_name));
             // One that cannot be read uses no choices.

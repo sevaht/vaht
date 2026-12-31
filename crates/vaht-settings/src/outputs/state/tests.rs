@@ -79,6 +79,7 @@ fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
             | Command::Keep
             | Command::Revert
             | Command::Edit(_)
+            | Command::EditStyleVariant(_)
             | Command::UseSink(_)
             | Command::Complete(_)
             | Command::SaveSettings

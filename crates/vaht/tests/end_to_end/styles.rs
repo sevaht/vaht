@@ -4,13 +4,14 @@
 //! It is read at start and again when the file changes, and checked by
 //! screenshots.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use rstest::rstest;
 use vaht_ipc::{FramePreviewRequest, Reply, Request};
 use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys};
 
-use crate::common::{EXECUTABLE, message, request, run};
+use crate::common::{EXECUTABLE, done, message, refused, request, run};
 
 /// Settings that choose the style `mine`.
 const SETTINGS: &str = "style = \"mine\"\n";
@@ -376,7 +377,7 @@ fn a_font_chosen_for_every_output_shows_on_one_with_only_its_shading_of_its_own(
         "800x600,800x600",
         &[(
             "settings.toml",
-            b"[outputs.HEADLESS-2]\nstyle = \"default\"\nstyle_options = { shading = \"soft\" }\n",
+            b"[outputs.HEADLESS-2]\nstyle_options = { shading = \"soft\" }\n",
         )],
     );
     let font_of = |arguments: &[&str]| {
@@ -415,15 +416,24 @@ fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
     );
     let mut client = TestClient::connect(vaht.socket());
     run(&vaht, &["custom-menu", "looks"]);
-    // Into the Styles submenu, whose first item is the check box.
-    for key in [keys::DOWN, keys::RIGHT, keys::ENTER] {
+    // Into the Styles submenu, whose first item is this output's own list:
+    // to match the default, this workspace's, vaht's own style, and mine.
+    for key in [
+        keys::DOWN,
+        keys::RIGHT,
+        keys::RIGHT,
+        keys::DOWN,
+        keys::DOWN,
+        keys::DOWN,
+        keys::ENTER,
+    ] {
         client.type_chord(&[key]);
     }
     run(&vaht, &["save-settings"]);
     let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("the settings");
     assert!(
-        saved.contains("[outputs.HEADLESS-1]") && saved.contains("style = \"mine\""),
+        saved.contains("[outputs.HEADLESS-1]\nstyle = \"mine\""),
         "{saved}"
     );
 }
@@ -517,9 +527,9 @@ fn a_menu_dragged_to_another_output_takes_its_look_and_is_about_it() {
         [0x00, 0xff, 0xff],
         "restyled without the pointer visiting an item"
     );
-    // The check box in Styles is now that output's, whose own look it takes
-    // away.
-    for key in [keys::DOWN, keys::RIGHT, keys::ENTER] {
+    // The list in Styles for this output alone is now that output's, and the
+    // first in it is to match the default, which takes its own look away.
+    for key in [keys::DOWN, keys::RIGHT, keys::RIGHT, keys::ENTER] {
         client.type_chord(&[key]);
     }
     run(&vaht, &["save-settings"]);
@@ -583,6 +593,177 @@ fn set_style_can_name_the_output_it_is_for() {
         .expect("the settings are there");
     assert!(saved.contains("HEADLESS-1"), "{saved}");
     assert!(!saved.starts_with("style ="), "not every output's: {saved}");
+}
+
+/// Asserts that the output `connector` in `vaht` shows the default style with
+/// `options`, each as `shading=soft`, and no other choice.
+#[track_caller]
+fn assert_shows(vaht: &HeadlessVaht, connector: &str, options: &[&str]) {
+    let options = options.iter().flat_map(|&option| ["--option", option]);
+    let wanted: Vec<&str> = ["style", "show", "default"]
+        .into_iter()
+        .chain(options)
+        .collect();
+    assert_eq!(
+        print(vaht, &["style", "show", "--output", connector]),
+        print(vaht, &wanted),
+        "{connector}"
+    );
+}
+
+/// Two variants of the default style, `night` and `red tint`.
+const VARIANTS: &str = "\
+    [style_variants.default.\"night\"]\nstyle_options = { shading = \"soft\" }\n\
+    [style_variants.default.\"red tint\"]\nstyle_options = { font = \"Serif\" }\n";
+
+#[test]
+fn outputs_start_from_two_variants_and_follow_a_change_of_theirs() {
+    let settings = format!(
+        "style_variant = \"red tint\"\n\
+         [outputs.HEADLESS-2]\nstyle_variant = \"night\"\n\
+         [outputs.HEADLESS-3]\nstyle_variant = \"night\"\n\
+         style_options = {{ menu_size = \"large\" }}\n\
+         [outputs.UNPLUGGED-1]\nstyle_variant = \"night\"\n{VARIANTS}"
+    );
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600,800x600,800x600",
+        &[("settings.toml", settings.as_bytes())],
+    );
+    for red in ["HEADLESS-1", "HEADLESS-4"] {
+        assert_shows(&vaht, red, &["font=Serif"]);
+    }
+    assert_shows(&vaht, "HEADLESS-2", &["shading=soft"]);
+    assert_shows(&vaht, "HEADLESS-3", &["shading=soft", "menu_size=large"]);
+    let outline = "style_variants.default.night.style_options.outline";
+    run(&vaht, &["set-setting", outline, "\"off\""]);
+    let night = ["shading=soft", "outline=off"];
+    assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
+    assert_shows(&vaht, "HEADLESS-2", &night);
+    assert_shows(
+        &vaht,
+        "HEADLESS-3",
+        &[&night[..], &["menu_size=large"]].concat(),
+    );
+}
+
+#[test]
+fn a_variant_that_is_not_there_leaves_the_plain_style_and_is_said() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[(
+            "settings.toml",
+            "style_variant = \"gone\"\nstyle_options = { shading = \"soft\" }\n",
+        )],
+    );
+    assert_shows(&vaht, "HEADLESS-1", &["shading=soft"]);
+    let files = print(&vaht, &["config", "files"]);
+    assert!(files.contains("gone"), "{files}");
+}
+
+#[test]
+fn set_style_starts_an_output_from_a_variant_and_matches_the_default_again() {
+    let vaht =
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", VARIANTS)]);
+    let on_output = ["set-style", "--output", "HEADLESS-1"];
+    run(
+        &vaht,
+        &[&on_output[..], &["--style-variant", "red tint", "default"]].concat(),
+    );
+    assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
+    run(&vaht, &[&on_output[..], &["--match-wider"]].concat());
+    assert_shows(&vaht, "HEADLESS-1", &[]);
+}
+
+/// A profile whose look starts from the variant `red tint`.
+const PROFILE_WITH_VARIANT: &str = "\
+    [[profile]]\nname = \"tv\"\noutputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
+    look = { style_variant = \"red tint\" }\n";
+
+#[test]
+fn a_renamed_variant_is_renamed_in_the_settings_and_the_profiles_that_name_it() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "settings.toml",
+                &format!("style_variant = \"red tint\"\n{VARIANTS}"),
+            ),
+            ("outputs.toml", PROFILE_WITH_VARIANT),
+        ],
+    );
+    run(&vaht, &["apply-profile", "tv"]);
+    let rename = ["style", "rename-variant", "default", "red tint", "serif"];
+    done(&vaht, &rename);
+    assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
+    for file in ["settings.toml", "outputs.toml"] {
+        let written =
+            std::fs::read_to_string(vaht.config_directory().join(file)).expect("the file is there");
+        assert!(!written.contains("red tint"), "{file}: {written}");
+        assert!(
+            written.contains("style_variant = \"serif\""),
+            "{file}: {written}"
+        );
+    }
+}
+
+#[test]
+fn a_rename_cut_short_leaves_every_name_that_of_a_variant_there_is() {
+    // The profiles are a link into a directory nothing can be written in, so
+    // the rename stops between the settings and them.
+    let locked = tempfile::tempdir().expect("the system's temporary directory takes directories");
+    let profiles = locked.path().join("outputs.toml");
+    std::fs::write(&profiles, PROFILE_WITH_VARIANT).expect("a new directory takes files");
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[(
+            "settings.toml",
+            &format!("style_variant = \"red tint\"\n{VARIANTS}"),
+        )],
+    );
+    std::os::unix::fs::symlink(&profiles, vaht.config_directory().join("outputs.toml"))
+        .expect("the configuration directory takes links");
+    run(&vaht, &["reload"]);
+    let set_mode = |mode| {
+        std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(mode))
+            .expect("the test's own directory");
+    };
+    set_mode(0o500);
+    let why = refused(
+        &vaht,
+        &["style", "rename-variant", "default", "red tint", "serif"],
+    );
+    set_mode(0o700);
+    assert!(why.contains("outputs.toml"), "{why}");
+    run(&vaht, &["reload"]);
+    assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
+    run(&vaht, &["apply-profile", "tv"]);
+    assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
+    let files = print(&vaht, &["config", "files"]);
+    assert!(
+        files.contains("default (red tint)") && files.contains("default (serif)"),
+        "{files}"
+    );
+}
+
+#[test]
+fn a_variant_is_removed_only_once_nothing_starts_from_it() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            ("settings.toml", VARIANTS),
+            ("outputs.toml", PROFILE_WITH_VARIANT),
+        ],
+    );
+    let why = refused(&vaht, &["style", "remove-variant", "default", "red tint"]);
+    assert!(why.contains("the profile \"tv\""), "{why}");
+    done(&vaht, &["style", "remove-variant", "default", "night"]);
+    let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the settings");
+    assert!(
+        settings.contains("red tint") && !settings.contains("night"),
+        "{settings}"
+    );
 }
 
 #[test]

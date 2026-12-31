@@ -298,8 +298,8 @@ pub const ACTIONS: [ActionDescription; 83] = [
     ),
     ActionDescription::new(
         "set-style",
-        "[--output <connector>]... [--workspace <number>]... <name>",
-        "Uses a style, everywhere or only there.",
+        "[--output <connector>]... [--workspace <number>]... [--style-variant <name>] <style>|--match-wider",
+        "Uses a style or a variant of it, everywhere or only there; or there what is used elsewhere.",
     ),
     ActionDescription::new(
         "set-title",

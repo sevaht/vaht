@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use serde_json::Value;
 use vaht_audio::Sink;
-use vaht_ipc::{Background, Color, ConfigEdit, ProfileEdit, Scoped as _, WallpaperChoice};
+use vaht_ipc::{Background, Color, ConfigEdit, ProfileEdit, Scope, Scoped as _, WallpaperChoice};
 use vaht_ipc::{WorkspaceDescription, WorkspaceNumber};
 use vaht_settings_model::Form;
 use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
@@ -89,7 +89,7 @@ impl Tab {
     }
 }
 
-/// A name being typed.
+/// A name being typed, for a profile or for a style variant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Naming {
     /// For a new profile: of the outputs shown with their settings, or with
@@ -97,13 +97,30 @@ pub(crate) enum Naming {
     New(String, NewSettings),
     /// For the selected one.
     Rename(String),
+    /// For a style variant of what this scope shows.
+    NewStyleVariant(Scope, String),
+    /// For the style variant this scope starts from.
+    RenameStyleVariant(Scope, String),
 }
 
 impl Naming {
     /// Returns what is typed.
     pub(crate) fn name(&self) -> &str {
         match self {
-            Self::New(name, _) | Self::Rename(name) => name,
+            Self::New(name, _)
+            | Self::Rename(name)
+            | Self::NewStyleVariant(_, name)
+            | Self::RenameStyleVariant(_, name) => name,
+        }
+    }
+
+    /// Returns what is typed, to change.
+    const fn name_mut(&mut self) -> &mut String {
+        match self {
+            Self::New(name, _)
+            | Self::Rename(name)
+            | Self::NewStyleVariant(_, name)
+            | Self::RenameStyleVariant(_, name) => name,
         }
     }
 }
@@ -288,11 +305,6 @@ impl<L: Link> Outputs<L> {
     /// Returns the sinks there are.
     pub(crate) fn sinks(&self) -> &[Sink] {
         &self.sinks
-    }
-
-    /// Returns the styles that can be chosen.
-    pub(crate) fn styles(&self) -> &[String] {
-        &self.styles
     }
 
     /// Returns where a relative image path is from.
@@ -586,18 +598,22 @@ impl<L: Link> Outputs<L> {
 
     /// Takes `typed` as the name being typed.
     pub(crate) fn type_name(&mut self, typed: &str) {
-        if let Some(Naming::New(name, _) | Naming::Rename(name)) = &mut self.naming {
-            typed.clone_into(name);
+        if let Some(naming) = &mut self.naming {
+            typed.clone_into(naming.name_mut());
         }
     }
 
-    /// Returns whether the name typed can be given: no other profile has it,
-    /// and a new profile has the outputs as they are.
+    /// Returns whether the name typed can be given: no other profile, or style
+    /// variant, has it, and a new profile has the outputs as they are.
     pub(crate) fn can_name(&self) -> bool {
-        self.naming.as_ref().is_some_and(|naming| {
-            let is_new = matches!(naming, Naming::New(..));
-            self.model.is_free_name(naming.name()) && !(is_new && self.is_pending())
-        })
+        match &self.naming {
+            None => false,
+            Some(Naming::New(name, _)) => self.model.is_free_name(name) && !self.is_pending(),
+            Some(Naming::Rename(name)) => self.model.is_free_name(name),
+            Some(
+                Naming::NewStyleVariant(scope, name) | Naming::RenameStyleVariant(scope, name),
+            ) => self.can_name_style_variant(scope, name),
+        }
     }
 
     /// Gives the name typed, if it can be.
@@ -608,6 +624,14 @@ impl<L: Link> Outputs<L> {
         let edit = match self.naming.take() {
             Some(Naming::New(name, settings)) => self.model.save_new(&name, settings),
             Some(Naming::Rename(name)) => self.model.rename(&name),
+            Some(Naming::NewStyleVariant(scope, name)) => {
+                self.save_as_style_variant(&scope, name.trim());
+                None
+            }
+            Some(Naming::RenameStyleVariant(scope, name)) => {
+                self.rename_style_variant(&scope, name.trim());
+                None
+            }
             None => None,
         };
         self.edit(edit);
@@ -684,26 +708,31 @@ impl<L: Link> Outputs<L> {
             return;
         }
         let saving = self.model.save();
+        // First what a profile may name: a style variant.
+        if saving.settings.has_any() {
+            self.send(Command::SaveSettings);
+        }
         if saving.profile {
             self.edit(saving.edit);
         }
-        if saving.settings {
-            self.send(Command::SaveSettings);
-        }
     }
 
-    /// Returns what the Save button says it writes: the selected profile,
-    /// the defaults, or both.
+    /// Returns what the Save button says it writes: the selected profile, the
+    /// defaults and the style variants, those of them that are changed.
     pub(crate) fn save_label(&self) -> String {
         let saving = self.model.save();
-        match self.model.selected_profile() {
-            Some(profile) if saving.profile && saving.settings => {
-                format!("Save to \"{}\" and defaults", profile.name)
+        let settings = match (saving.settings.defaults, saving.settings.style_variants) {
+            (true, true) => Some("defaults and style variants"),
+            (true, false) => Some("defaults"),
+            (false, true) => Some("style variants"),
+            (false, false) => None,
+        };
+        match (self.model.selected_profile(), settings) {
+            (Some(profile), Some(settings)) if saving.profile => {
+                format!("Save to \"{}\" and {settings}", profile.name)
             }
-            Some(profile) if saving.profile || !saving.settings => {
-                format!("Save to \"{}\"", profile.name)
-            }
-            Some(_) | None => "Save defaults".to_owned(),
+            (Some(profile), None) => format!("Save to \"{}\"", profile.name),
+            (_, settings) => format!("Save {}", settings.unwrap_or("defaults")),
         }
     }
 
@@ -729,10 +758,11 @@ impl<L: Link> Outputs<L> {
         } else {
             Some("Saves the profile as shown; the outputs stay as they are")
         };
-        let defaults = saving.settings.then_some(
-            "Writes what is changed of the defaults, which shows already, into settings.toml",
+        let settings = saving.settings.has_any().then_some(
+            "Writes what is changed of the defaults and the style variants, which shows already, \
+             into settings.toml",
         );
-        let said: Vec<&str> = profile.into_iter().chain(defaults).collect();
+        let said: Vec<&str> = profile.into_iter().chain(settings).collect();
         if said.is_empty() {
             "Saves what is changed".to_owned()
         } else {
@@ -750,6 +780,7 @@ impl<L: Link> Outputs<L> {
                 Unsaved::Layout => "layout",
                 Unsaved::Profile => "profile settings",
                 Unsaved::Style => "style",
+                Unsaved::StyleVariants => "style variants",
                 Unsaved::Wallpaper => "wallpaper",
                 Unsaved::Interface => "interface",
                 Unsaved::Outline => "outline",

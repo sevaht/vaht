@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use vaht_ipc::{
     ConfigChange, ConfigFile, ConfigFileStatus, ConfigPath, ConfigState, ErrorCode, Event,
-    EventKind, LookChoice, Reply, Request, Scoped, StyleOptionChoice, WorkspaceNumber,
+    EventKind, LookChoice, Reply, Request, Scope, StyleOptionChoice, WorkspaceNumber,
 };
 use vaht_ui::Style;
 
@@ -304,6 +304,13 @@ impl Compositor {
             files: self.config_file_infos(),
             directory: directory.display().to_string(),
             styles: StyleFile::available(directory),
+            style_variants: self
+                .config
+                .settings
+                .style_variants
+                .iter()
+                .map(|(base, _)| base)
+                .collect(),
             style_options: self.style_option_choices(self.config.style()),
             problems: self.config_problem_texts(),
         }
@@ -315,9 +322,11 @@ impl Compositor {
     /// Without a `name` it is the style in use, with `choices` over those in
     /// use.
     fn style_options_of(&self, name: Option<String>, choices: BTreeMap<String, String>) -> Reply {
-        let (name, choices) = match name {
-            Some(name) => (name, choices),
-            None => Self::with_choices(&self.config.settings.whole_look().common(), choices),
+        let (name, choices) = if let Some(name) = name {
+            (name, choices)
+        } else {
+            let look = self.config.settings.look_with_variants();
+            Self::with_choices(&look.resolved(&Scope::default()), choices)
         };
         match StyleFile::load(self.config_state.source.directory(), &name, &choices) {
             Ok(style) => Reply::StyleOptions {
@@ -374,7 +383,7 @@ impl Compositor {
         {
             return Err(format!("there is no output {connector}"));
         }
-        let look = self.config.settings.whole_look();
+        let look = self.config.settings.look_with_variants();
         let (name, chosen) = if let Some(name) = name {
             (name, choices)
         } else {
@@ -384,7 +393,7 @@ impl Compositor {
                         WorkspaceNumber::new(self.window_manager.current_workspace().number());
                     look.shown_on(connector, Some(workspace)).choice
                 }
-                None => look.common(),
+                None => look.resolved(&Scope::default()),
             };
             Self::with_choices(&in_use, choices)
         };
@@ -541,6 +550,9 @@ impl Compositor {
             }
             Request::StyleFileEdit { name, edit } => {
                 self.change_config_for(peer, |compositor| compositor.edit_style_file(&name, &edit))
+            }
+            Request::EditStyleVariant { edit } => {
+                self.change_config_for(peer, |compositor| compositor.edit_style_variant(&edit))
             }
             Request::StyleOptions {
                 style,
@@ -708,6 +720,12 @@ impl Compositor {
         let config = &self.config;
         KnownNames {
             styles: StyleFile::available(self.config_state.source.directory()),
+            style_variants: config
+                .settings
+                .style_variants
+                .iter()
+                .map(|(base, _)| base)
+                .collect(),
             profiles: config
                 .outputs
                 .profiles()

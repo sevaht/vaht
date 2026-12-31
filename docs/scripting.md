@@ -339,6 +339,10 @@ it.
 vaht style options
 vaht config set style_options.palette blue
 vaht config set style_options.font "Adwaita Sans"
+vaht config set 'style_variants.default."red tint".style_options.palette' crimson
+vaht run set-style --output DP-2 --style-variant "red tint" default
+vaht run set-style --output DP-2 --match-wider
+vaht style rename-variant default "red tint" crimson
 vaht style export default > mine.toml
 vaht style put mine mine.toml
 vaht config set style mine
@@ -346,7 +350,11 @@ vaht style preview frame.png mine --option palette=blue --size 480x300
 ```
 
 `preview` saves a picture of a window's frame in a style, clear where the
-window's content goes. Style files are written at once, unlike the configuration.
+window's content goes. Style files are written at once, unlike the configuration;
+so is a style variant renamed or removed.
+
+A style variant is a style and choices of its options under a name, for the
+settings, an output, a workspace or a profile to start from.
 
 ## Without the command
 

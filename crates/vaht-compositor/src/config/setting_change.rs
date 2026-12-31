@@ -8,7 +8,7 @@ use std::fmt;
 use std::path::Path;
 
 use vaht_ipc::interface::InterfaceKey;
-use vaht_ipc::{ConfigEdit, ConfigPath, InterfaceSettings, Look, Scope, Wallpapers};
+use vaht_ipc::{ConfigEdit, ConfigPath, InterfaceSettings, Look, Scope, StyleBase, Wallpapers};
 
 use super::{Settings, Style, StyleFile, schema};
 
@@ -35,7 +35,8 @@ impl<'config> Unsaid<'config> {
     /// has for it unsaid.
     ///
     /// A choice of a style option that is its default, or a table of such
-    /// choices. An output's or a workspace's choice, unsaid, matches a wider
+    /// choices; not where they start from a variant, which may say others. An
+    /// output's or a workspace's choice, unsaid, matches a wider
     /// one instead.
     fn is_style_default(&self, key: &[String], table: &toml::Table, said: &toml::Value) -> bool {
         const OPTIONS: &str = "style_options";
@@ -44,6 +45,9 @@ impl<'config> Unsaid<'config> {
             [options, option] if options == OPTIONS => Some(option),
             _ => return false,
         };
+        if table.contains_key("style_variant") {
+            return false;
+        }
         let name = table
             .get("style")
             .and_then(toml::Value::as_str)
@@ -154,7 +158,7 @@ impl SettingChange {
 
     /// Returns the changes that make the settings say `look` and nothing
     /// else of how outputs look.
-    pub(crate) fn of_whole_look(look: &Look) -> [Self; 5] {
+    pub(crate) fn of_whole_look(look: &Look) -> [Self; 6] {
         let change = |key: &'static [&'static str], value: Option<toml::Value>| {
             let key = ConfigPath::of_static(key);
             match value {
@@ -167,6 +171,10 @@ impl SettingChange {
         };
         [
             change(&["style"], look.style.clone().map(toml::Value::String)),
+            change(
+                &["style_variant"],
+                look.style_variant.clone().map(toml::Value::String),
+            ),
             change(
                 &["style_options"],
                 table(toml::Value::try_from(&look.style_options)),
@@ -196,15 +204,29 @@ impl SettingChange {
         Some(Self::unset(scope.look_key(&[])?))
     }
 
-    /// Returns the change of `scope`'s style to `name`.
+    /// Returns the changes that have `scope` start from `base`, or without one
+    /// from the next wider choice.
     ///
-    /// It gives a scope with no choice of its own one, which matches the wider
-    /// ones in everything else.
-    pub(crate) fn of_style(scope: &Scope, name: &str) -> Self {
-        let key = scope
-            .look_key(&["style"])
-            .expect("`style` names a setting within any scope's choice");
-        Self::set(key, &toml::Value::String(name.to_owned()))
+    /// The choices of options it had go: they were made on what it started
+    /// from before.
+    pub(crate) fn of_base(scope: &Scope, base: Option<&StyleBase>) -> [Self; 3] {
+        let change = |setting: &str, name: Option<&String>| {
+            let key = scope
+                .look_key(&[setting])
+                .expect("a setting within any scope's choice is named");
+            match name {
+                Some(name) => Self::set(key, &toml::Value::String(name.clone())),
+                None => Self::unset(key),
+            }
+        };
+        [
+            change("style", base.map(|base| &base.style)),
+            change(
+                "style_variant",
+                base.and_then(|base| base.style_variant.as_ref()),
+            ),
+            Self::resetting_options(scope),
+        ]
     }
 
     /// Returns the change of `scope`'s choice of the style's option `option`

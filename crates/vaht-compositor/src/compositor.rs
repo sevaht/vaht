@@ -150,6 +150,7 @@ mod output_flow;
 mod outputs_window_flow;
 /// The files looks are made of, asked for and changed by clients.
 mod style_files_flow;
+mod style_variant_flow;
 
 mod keyboard_flow;
 
@@ -1519,8 +1520,8 @@ impl Compositor {
             Action::RuleSettings => self.show_rules_window(None),
             Action::AddWindowRule => self.show_rules_window(context.window),
             Action::SetStyle(assignment) => {
-                self.change_settings(assignment.changes())
-                    .map_err(NotDone::Failed)?;
+                let changes = assignment.changes(&self.config.settings.look_with_variants());
+                self.change_settings(changes).map_err(NotDone::Failed)?;
             }
             Action::SetSetting(change) | Action::UnsetSetting(change) => {
                 self.change_settings(vec![change.clone()])

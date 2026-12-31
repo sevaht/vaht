@@ -12,7 +12,7 @@ use std::fmt;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
-use crate::{Look, Wallpapers, interface};
+use crate::{Look, StyleVariants, Wallpapers, interface};
 
 /// The address of a setting: the keys to follow from the top of its file.
 ///
@@ -137,6 +137,12 @@ impl ConfigPath {
     #[must_use]
     pub fn is_of_look(&self) -> bool {
         Look::is_key(&self.0)
+    }
+
+    /// Returns whether it is the address of part of a style variant.
+    #[must_use]
+    pub fn is_of_style_variant(&self) -> bool {
+        StyleVariants::is_key(&self.0)
     }
 
     /// Returns whether it is the address of part of the wallpapers.

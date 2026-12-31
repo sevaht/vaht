@@ -270,6 +270,16 @@ impl SettingOverrides {
             .try_for_each(|made| made.change.apply_to(table))
     }
 
+    /// Returns whether anything is changed in place: of the settings, or of what
+    /// the profile in use carries.
+    pub(crate) fn has_any_changes(&self) -> bool {
+        self.has_unsaved()
+            || self
+                .layer
+                .as_ref()
+                .is_some_and(|layer| !layer.changes.is_empty())
+    }
+
     /// Returns whether there are changes `save` would write.
     pub(crate) fn has_unsaved(&self) -> bool {
         !self.changes.is_empty()
@@ -325,7 +335,6 @@ impl SettingOverrides {
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
-    use vaht_ipc::Scope;
 
     use super::*;
     use crate::config::Settings;
@@ -387,7 +396,7 @@ mod tests {
             wallpaper: None,
             interface: None,
         })));
-        let mut changed = overrides.with(SettingChange::of_style(&Scope::default(), "blue"), &own);
+        let mut changed = overrides.with(change("style blue"), &own);
         assert!(!changed.has_unsaved(), "nothing for save-settings to write");
         let mut applied = own.clone();
         changed
@@ -486,7 +495,7 @@ mod tests {
         let original = file("[focus]\nmodel = \"click\"\n");
         let overrides = SettingOverrides::default()
             .with(change("focus.model sloppy"), &original)
-            .with(SettingChange::of_style(&Scope::default(), "one"), &original);
+            .with(change("style one"), &original);
         let mut table = original.clone();
         overrides
             .apply_to(&mut table)
@@ -603,7 +612,7 @@ mod tests {
         let image = |text: &str| change(&format!("wallpaper.image {text}"));
         let changed = overrides
             .with(image("\"mine.png\""), &own)
-            .with(SettingChange::of_style(&Scope::default(), "blue"), &own);
+            .with(change("style blue"), &own);
         assert_eq!(
             changed.keys(),
             [path("style")],

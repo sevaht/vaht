@@ -45,7 +45,7 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use vaht_ipc::LookChoice;
+use vaht_ipc::{LookChoice, StyleBase};
 use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
@@ -261,9 +261,12 @@ impl Config {
     ) -> Result<Self, ConfigError> {
         let [bindings, settings, rules, menus, outputs] = Self::FILES;
         let settings = Self::strict_settings(settings, directory, &changes.settings)?;
-        let looks = Looks::read(settings.whole_look(), |_, choice| {
+        let looks = Looks::read(settings.look_with_variants(), |_, choice| {
             Self::strict_style(directory, choice)
         })?;
+        if let Some((_, base)) = looks.missing_variants().into_iter().next() {
+            return Err(ConfigError::MissingStyleVariant { base });
+        }
         let config = Self {
             bindings: if changes.bindings.is_empty() {
                 bindings.read(directory)?
@@ -607,6 +610,13 @@ pub enum ConfigError {
         style: String,
         /// What is wrong.
         message: String,
+    },
+
+    /// The settings name a style variant there is none of.
+    #[error("there is no style variant {base}")]
+    MissingStyleVariant {
+        /// What is named.
+        base: StyleBase,
     },
 
     /// The settings name a style by something other than a plain

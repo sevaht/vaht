@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use vaht_ipc::{Look, LookChoice, Scope, Scoped, WorkspaceNumber};
+use vaht_ipc::{Look, LookChoice, LookWithVariants, Scope, Scoped, StyleBase, WorkspaceNumber};
 use vaht_ui::Style;
 
 /// Which of the [`Looks`]' styles; the default is every output's.
@@ -21,7 +21,7 @@ pub(crate) struct Looks {
     /// Each distinct style, the one for every output first.
     styles: Vec<Style>,
     /// The choices the styles were read for.
-    look: Look,
+    look: LookWithVariants,
     /// Which style each output with choices of its own, and every other, has on
     /// each workspace some choice is for, and on the rest.
     scope_to_id: BTreeMap<Scope, LookId>,
@@ -45,13 +45,13 @@ impl Looks {
     ///
     /// Returns the first error `read` does.
     pub(crate) fn read<E>(
-        look: Look,
+        look: LookWithVariants,
         mut read: impl FnMut(&Scope, &LookChoice) -> Result<Style, E>,
     ) -> Result<Self, E> {
         let mut styles = Vec::new();
         let mut choices: Vec<LookChoice> = Vec::new();
         let mut scope_to_id = BTreeMap::new();
-        for scope in Self::told_apart(&look) {
+        for scope in Self::told_apart(&look.look) {
             let choice = look.resolved(&scope);
             let index = if let Some(index) = choices.iter().position(|known| *known == choice) {
                 index
@@ -94,7 +94,7 @@ impl Looks {
     pub(crate) fn of_one(style: Style) -> Self {
         Self {
             styles: vec![style],
-            look: Look::default(),
+            look: LookWithVariants::default(),
             scope_to_id: BTreeMap::new(),
             shown: None,
         }
@@ -107,6 +107,7 @@ impl Looks {
         before != Some(workspace)
             && self
                 .look
+                .look
                 .workspaces_with_own()
                 .iter()
                 .any(|named| *named == workspace || Some(*named) == before)
@@ -115,11 +116,15 @@ impl Looks {
     /// Returns which look the output `connector` has on `workspace`; none is
     /// a workspace without choices of its own.
     pub(crate) fn id_for(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> LookId {
-        let there = Scope {
+        self.id_of(&Scope {
             output: Some(connector.to_owned()),
             workspace,
-        };
-        there
+        })
+    }
+
+    /// Returns which look `scope` has.
+    pub(crate) fn id_of(&self, scope: &Scope) -> LookId {
+        scope
             .widening()
             .iter()
             .find_map(|scope| self.scope_to_id.get(scope).copied())
@@ -133,7 +138,13 @@ impl Looks {
 
     /// Returns every workspace some look is for.
     pub(crate) fn workspaces_named(&self) -> BTreeSet<WorkspaceNumber> {
-        self.look.workspaces_with_own()
+        self.look.look.workspaces_with_own()
+    }
+
+    /// Returns each scope that names a style variant there is none of, and what
+    /// it names: it has the style as it is.
+    pub(crate) fn missing_variants(&self) -> Vec<(Scope, StyleBase)> {
+        self.look.missing_variants()
     }
 
     /// Returns the style of the look `id`.
@@ -169,12 +180,19 @@ mod tests {
 
     use super::*;
 
+    /// Returns `look`, there being no style variants.
+    fn without_variants(look: Look) -> LookWithVariants {
+        LookWithVariants {
+            look,
+            ..LookWithVariants::default()
+        }
+    }
+
     /// A choice of the style `name`.
     fn choice(name: &str) -> LookChoice {
         LookChoice {
             style: Some(name.to_owned()),
-            style_options: BTreeMap::new(),
-            dialog_theme: None,
+            ..LookChoice::default()
         }
     }
 
@@ -192,7 +210,7 @@ mod tests {
             ..Look::default()
         };
         let mut read = Vec::new();
-        let mut looks = Looks::read(look, |_, choice| {
+        let mut looks = Looks::read(without_variants(look), |_, choice| {
             read.push(Looks::style_name(choice).to_owned());
             Ok::<_, Infallible>(Style::built_in())
         })
@@ -221,7 +239,7 @@ mod tests {
         }))
         .expect("the test's JSON has the type's shape");
         let mut read = Vec::new();
-        let looks = Looks::read(look, |_, choice| {
+        let looks = Looks::read(without_variants(look), |_, choice| {
             read.push(choice.style_options.clone());
             Ok::<_, Infallible>(Style::built_in())
         })

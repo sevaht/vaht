@@ -2,24 +2,25 @@
 //!
 //! It has the colors every program prefers, which no output has its own of,
 //! then where a change goes, the workspace chosen, and side by side the
-//! Default style and the selected output's. Each shows its style and the
-//! options that style offers, or which it shows without its own.
+//! Default look and the selected output's. Each shows what it starts from, a
+//! style, a variant of one or the Default's, and the options of that style.
 
 use std::cell::RefCell;
 use std::rc::Weak;
 
 use gtk::prelude::*;
 use vaht_ipc::Scoped as _;
-use vaht_ipc::{DialogTheme, LookChoice, Scope};
+use vaht_ipc::{DialogTheme, LookChoice, Scope, StyleBase};
 use vaht_settings_model::outputs::Part;
 use vaht_settings_model::outputs::look_changes::{LookChange, ShownOption};
-use vaht_settings_model::outputs::scoped::ColumnState;
+use vaht_settings_model::outputs::scoped::{ColumnState, scope_name};
 
 use super::OutputsWindow;
 use super::scoped::{
-    AlsoSet, ColumnHead, Side, TargetNote, WorkspaceRow, changed_in, columns_grid,
+    AlsoSet, DEFAULT_SAYS, Side, TargetNote, WorkspaceRow, changed_in, columns_grid,
 };
 use super::style_options::{OptionControl, OptionShape, choose_option};
+use super::style_variants::StyleVariantButtons;
 use crate::color_preference::ColorPreferenceRow;
 use crate::gtk_themes;
 use crate::outputs::link::VahtLink;
@@ -49,12 +50,16 @@ pub(super) struct StyleTab {
 struct StyleColumn {
     /// Which column.
     side: Side,
-    /// Its head.
-    head: ColumnHead,
-    /// What can be changed of its own look.
+    /// The scope's name.
+    name: gtk::Label,
+    /// What the Default is for, or whether an output has choices of its own.
+    says: gtk::Label,
+    /// What can be changed.
     controls: gtk::Box,
-    /// Its style.
-    style: ChoiceList<String>,
+    /// What it starts from.
+    base: ChoiceList<Option<StyleBase>>,
+    /// What is done with style variants.
+    variants: StyleVariantButtons,
     /// The GTK theme of vaht's own windows.
     theme: ChoiceList<Option<DialogTheme>>,
     /// The GTK themes installed, as the window opened.
@@ -65,7 +70,7 @@ struct StyleColumn {
     /// Says the options are being read, or why they cannot be, or that
     /// there are none.
     options_said: gtk::Label,
-    /// Puts each option back to the style's own, or to match a wider scope's.
+    /// Puts each option back to what the scope starts from has.
     reset: gtk::Button,
     /// Where the options go.
     options: gtk::Box,
@@ -128,21 +133,22 @@ impl StyleColumn {
         grid: &gtk::Grid,
         installed_themes: Vec<String>,
     ) -> Self {
-        let weak = Weak::clone(window);
-        let head = ColumnHead::new("Own style", move |is_own| {
-            changed_in(&weak, side, |state, scope| {
-                state.set_look_own(scope, is_own);
-            });
-        });
-        head.place(grid, side.column());
+        let name = widgets::strong("");
+        let says = widgets::dim("");
+        grid.attach(&name, side.column(), 0, 1, 1);
+        grid.attach(&says, side.column(), 1, 1, 1);
         let controls = column();
         let weak = Weak::clone(window);
-        let style = ChoiceList::new(move |style: String| {
+        let base = ChoiceList::new(move |base: Option<StyleBase>| {
             changed_in(&weak, side, |state, scope| {
-                state.change_look(scope, LookChange::Style(style));
+                state.change_look(scope, LookChange::Base(base));
             });
         });
-        controls.append(&named("Style:", style.widget()));
+        base.widget()
+            .set_tooltip_text(Some("Choosing another drops the options chosen below"));
+        controls.append(&named("Base:", base.widget()));
+        let variants = StyleVariantButtons::new(window, side);
+        controls.append(variants.widget());
         let weak = Weak::clone(window);
         let theme = ChoiceList::new(move |theme: Option<DialogTheme>| {
             changed_in(&weak, side, |state, scope| {
@@ -180,12 +186,14 @@ impl StyleColumn {
         controls.append(&reset);
         let options = column();
         controls.append(&options);
-        grid.attach(&controls, side.column(), 3, 1, 1);
+        grid.attach(&controls, side.column(), 2, 1, 1);
         Self {
             side,
-            head,
+            name,
+            says,
             controls,
-            style,
+            base,
+            variants,
             theme,
             installed_themes,
             newer,
@@ -201,37 +209,41 @@ impl StyleColumn {
     /// Shows the look of the column's scope in `state`; nothing while it has
     /// none.
     fn show(&self, state: &Outputs<VahtLink>) {
-        let Some(scope) = self.side.scope(state) else {
-            self.head.name.set_visible(false);
-            self.controls.set_visible(false);
+        let scope = self.side.scope(state);
+        self.name.set_visible(scope.is_some());
+        self.says.set_visible(scope.is_some());
+        self.controls.set_visible(scope.is_some());
+        let Some(scope) = scope else {
             return;
         };
-        self.head.name.set_visible(true);
-        self.controls.set_visible(true);
         let (column_state, shown) = state.look_column(&scope);
-        self.head.show(&scope, &column_state);
-        self.controls
-            .set_sensitive(column_state == ColumnState::Own);
-        let now = shown.style_name().to_owned();
-        let styles = state
-            .styles()
-            .iter()
-            .map(|style| Choice::of(style.clone(), style))
+        self.name.set_label(&scope_name(&scope));
+        self.says.set_label(&match column_state {
+            ColumnState::Own if scope.is_everywhere() => DEFAULT_SAYS.to_owned(),
+            ColumnState::Own => "Has choices of its own.".to_owned(),
+            ColumnState::FallsBack(found) => format!("As {} in everything.", scope_name(&found)),
+        });
+        let bases = state
+            .bases_offered(&scope)
+            .into_iter()
+            .map(|offered| Choice::of(offered.base, offered.title))
             .collect();
-        self.style.show(styles, &now);
-        let match_title = state.match_title(&scope);
+        self.base.show(bases, &state.base_shown(&scope));
+        self.variants.show(state);
+        let theme_title = state.theme_match_title(&scope);
         let themes = state
             .dialog_themes_offered(&scope, &self.installed_themes)
             .into_iter()
             .map(|theme| {
                 let title = theme.as_ref().map_or_else(
-                    || match_title.clone().unwrap_or_default(),
+                    || theme_title.clone().unwrap_or_default(),
                     gtk_themes::title,
                 );
                 Choice::of(theme, title)
             })
             .collect();
         self.theme.show(themes, &state.dialog_theme_shown(&scope));
+        let match_title = state.match_title(&scope);
         self.reset.set_label(&match_title.map_or_else(
             || "Reset options to the style's own".to_owned(),
             |title| format!("{title} in every option"),

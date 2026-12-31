@@ -30,7 +30,7 @@ use vaht_ui::{Panel, Style, Typesetter};
 pub(crate) use self::content::{MenuContent, MenuGeometry};
 pub(crate) use self::model::{MenuBuilder, MenuChoice, MenuItem, MenuModel, OutputChoices};
 pub(crate) use self::pipe::{PipeRead, parse_printed};
-pub(crate) use self::styles::StyleChoices;
+pub(crate) use self::styles::{NarrowerStyles, StyleLister, StyleLists};
 use crate::Compositor;
 use crate::config::{Looks, MenuRequest, MenuSearch};
 use crate::event_loop_handles::EventLoopHandles;
@@ -918,9 +918,10 @@ fn to_i32(extent: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use smithay::utils::Rectangle;
-    use vaht_ipc::{Look, LookChoice, MenuAction, Scope};
+    use vaht_ipc::{Look, LookChoice, LookWithVariants, MenuAction, Scope, StyleBase};
     use vaht_ui::style::StyleLayers;
 
+    use super::styles::StyleChoices;
     use super::*;
     use crate::config::options::ListedOption;
     use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, StyleAssignment};
@@ -1165,7 +1166,10 @@ mod tests {
         let (style, mut typesetter) = style();
         for (action, stays_open) in [
             (
-                Action::SetStyle(StyleAssignment::new(Scope::default(), "a".to_owned())),
+                Action::SetStyle(StyleAssignment::new(
+                    Scope::default(),
+                    Some(StyleBase::plain("a")),
+                )),
                 true,
             ),
             (Action::Reload, false),
@@ -1412,14 +1416,14 @@ mod tests {
         };
         let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
-            .with_styles(StyleChoices {
-                names: vec!["dark".to_owned(), "light".to_owned()],
-                look: LookChoice {
-                    style: Some(current.to_owned()),
-                    ..LookChoice::default()
+            .with_styles(StyleLists {
+                styles: StyleChoices {
+                    bases: ["dark", "light"].map(StyleBase::plain).to_vec(),
+                    starts_from: Some(StyleBase::plain(current)),
+                    options,
+                    ..StyleChoices::default()
                 },
-                options,
-                ..StyleChoices::default()
+                ..StyleLists::default()
             });
         let definition: MenuDefinition =
             toml::from_str("items = [{ generate = \"styles\" }]").expect("a menu");
@@ -1669,6 +1673,10 @@ mod tests {
         let look = Look {
             outputs: BTreeMap::from([(next_output().connector, own.into())]),
             ..Look::default()
+        };
+        let look = LookWithVariants {
+            look,
+            ..LookWithVariants::default()
         };
         Looks::read(look, |scope, _| {
             Ok::<_, std::convert::Infallible>(match scope.output {

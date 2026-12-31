@@ -5,17 +5,16 @@ use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
-use vaht_ipc::{MenuAction, Scoped, ScopedChoice, WorkspaceNumber};
+use vaht_ipc::{MenuAction, Scope, Scoped as _, WorkspaceNumber};
 use vaht_ui::style::MenuMetrics;
 
 use super::Compositor;
-use crate::config::options::OptionLibrary;
-use crate::config::{InferredIcon, MenuEntry, MenuGenerator, MenuRequest, Menus, StyleFile};
+use crate::config::{InferredIcon, MenuEntry, MenuGenerator, MenuRequest, Menus};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::menu::{
-    MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuSnapshot, OutputChoices,
-    PipeRead, StyleChoices, parse_printed,
+    MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuSnapshot, NarrowerStyles,
+    OutputChoices, PipeRead, StyleLister, StyleLists, parse_printed,
 };
 use crate::not_done::NotDone;
 use crate::taskbar::UserButton;
@@ -208,33 +207,56 @@ impl Compositor {
     }
 
     /// Returns what the style lists of a menu at `at` show.
-    fn style_choices_at(&self, at: Point<f64, Logical>) -> StyleChoices {
-        let directory = self.config_state.source.directory();
-        let settings = &self.config.settings;
+    ///
+    /// The `styles` list is every output's, with the lists of the output there
+    /// and of the workspace shown within it; the options alone are of the look
+    /// in effect there.
+    fn style_lists_at(&self, at: Point<f64, Logical>) -> StyleLists {
         let connector = self
             .outputs
             .at(at)
             .unwrap_or_else(|| self.outputs.primary())
             .name();
         let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
-        let whole = settings.whole_look();
-        let ScopedChoice {
-            scope,
-            choice: look,
-        } = whole.shown_on(&connector, Some(workspace));
+        let look = self.config.settings.look_with_variants();
         let is_output_offered =
-            settings.outputs.contains_key(&connector) || self.outputs.others().next().is_some();
-        let is_workspace_offered =
-            scope.workspace.is_some() || self.window_manager.workspaces().count() > 1;
-        StyleChoices {
-            names: StyleFile::available(directory),
-            look,
-            options: OptionLibrary::new(directory).listed(self.config.looks.on(&connector)),
-            matched: whole.matched_by(&scope),
-            scope,
-            output: is_output_offered.then_some(connector),
-            workspace: is_workspace_offered.then_some(workspace),
+            look.look.outputs.contains_key(&connector) || self.outputs.others().next().is_some();
+        let is_workspace_offered = look.look.workspaces_with_own().contains(&workspace)
+            || self.window_manager.workspaces().count() > 1;
+        let mut lister = StyleLister::new(self.config_state.source.directory(), &self.config);
+        let mut list = |scope: Scope| lister.choices(&look, scope);
+        let on_output = Scope::output(&connector);
+        let on_workspace = Scope {
+            output: None,
+            workspace: Some(workspace),
+        };
+        let on_both = Scope {
+            workspace: Some(workspace),
+            ..on_output.clone()
+        };
+        let in_effect = list(look.look.shown_on(&connector, Some(workspace)).scope);
+        let mut styles = list(Scope::default());
+        let workspace_label = format!("Only this workspace ({workspace})");
+        if is_output_offered {
+            let mut output_styles = list(on_output);
+            if is_workspace_offered {
+                output_styles.narrower.push(NarrowerStyles {
+                    label: workspace_label.clone(),
+                    choices: list(on_both),
+                });
+            }
+            styles.narrower.push(NarrowerStyles {
+                label: format!("Only this output ({connector})"),
+                choices: output_styles,
+            });
         }
+        if is_workspace_offered {
+            styles.narrower.push(NarrowerStyles {
+                label: workspace_label,
+                choices: list(on_workspace),
+            });
+        }
+        StyleLists { styles, in_effect }
     }
 
     /// Runs `build` with a builder of menus about `window`, shown at `at`.
@@ -249,7 +271,7 @@ impl Compositor {
     ) -> T {
         let icons = self.window_icons_for_menus(at);
         let named_icons = self.named_icons_for_menus(extra_icons, at);
-        let styles = self.style_choices_at(at);
+        let styles = self.style_lists_at(at);
         let builder = MenuBuilder::new(
             &self.config.menus,
             &self.config.settings,
