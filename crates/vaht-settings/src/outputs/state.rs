@@ -351,7 +351,10 @@ impl<L: Link> Outputs<L> {
                 self.model.read_profiles(reading.profiles);
                 match reading.sinks {
                     Ok(sinks) => self.sinks = sinks,
-                    Err(why) => self.problem = Some(why),
+                    // Not in place of why vaht refused what was just asked.
+                    Err(why) => {
+                        self.problem.get_or_insert(why);
+                    }
                 }
                 self.leave_if_saved();
             }
