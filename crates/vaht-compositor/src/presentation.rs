@@ -130,7 +130,9 @@ impl FrameShown {
 }
 
 /// The presentation feedback of the frames sent to outputs and not shown
-/// yet.
+/// yet: one of each output at most.
+///
+/// Clients are told that a frame let go of here was never shown.
 #[derive(Debug, Default)]
 pub(crate) struct PresentationQueue {
     /// What each waiting frame's clients are to be told.
@@ -139,12 +141,24 @@ pub(crate) struct PresentationQueue {
 
 impl PresentationQueue {
     /// Keeps `feedback` until the frame of `ticket` shows.
+    ///
+    /// An earlier frame of its output still waiting never showed.
     pub(crate) fn wait(
         &mut self,
         ticket: PresentationTicket,
         feedback: OutputPresentationFeedback,
     ) {
+        if let Some(output) = feedback.output() {
+            self.forget(&output);
+        }
         self.waiting.insert(ticket, feedback);
+    }
+
+    /// Lets go of what waits on a frame of `output`, which will not show it,
+    /// and of any output that is gone.
+    pub(crate) fn forget(&mut self, output: &Output) {
+        self.waiting
+            .retain(|_, feedback| feedback.output().is_some_and(|kept| kept != *output));
     }
 
     /// Tells the clients waiting on `shown`'s frame it showed; a frame
@@ -216,17 +230,7 @@ mod tests {
 
     #[test]
     fn an_output_without_a_mode_refreshes_at_60_hz() {
-        let output = Output::new(
-            "NONE".to_owned(),
-            smithay::output::PhysicalProperties {
-                size: (0, 0).into(),
-                subpixel: smithay::output::Subpixel::Unknown,
-                make: String::new(),
-                model: String::new(),
-                serial_number: String::new(),
-            },
-        );
-        assert_eq!(frame_interval(&output), interval_at(60_000));
+        assert_eq!(frame_interval(&output("NONE")), interval_at(60_000));
     }
 
     #[test]
@@ -269,10 +273,10 @@ mod tests {
         assert_eq!(queue.len(), 0);
     }
 
-    #[test]
-    fn a_frame_shown_is_told_once() {
-        let output = Output::new(
-            "TEST".to_owned(),
+    /// Returns an output called `name`.
+    fn output(name: &str) -> Output {
+        Output::new(
+            name.to_owned(),
             smithay::output::PhysicalProperties {
                 size: (0, 0).into(),
                 subpixel: smithay::output::Subpixel::Unknown,
@@ -280,12 +284,17 @@ mod tests {
                 model: String::new(),
                 serial_number: String::new(),
             },
-        );
+        )
+    }
+
+    #[test]
+    fn a_frame_shown_is_told_once() {
+        let (output, beside) = (output("TEST"), output("BESIDE"));
         let mut tickets = PresentationTickets::default();
         let (waiting, other) = (tickets.issue(), tickets.issue());
         let mut queue = PresentationQueue::default();
         queue.wait(waiting, OutputPresentationFeedback::new(&output));
-        queue.wait(other, OutputPresentationFeedback::new(&output));
+        queue.wait(other, OutputPresentationFeedback::new(&beside));
         let shown = FrameShown {
             ticket: waiting,
             time: Duration::from_secs(1),
@@ -298,5 +307,21 @@ mod tests {
         assert_eq!(queue.len(), 1, "only the frame that showed is let go");
         queue.report(shown);
         assert_eq!(queue.len(), 1, "and it is let go once");
+    }
+
+    #[test]
+    fn a_frame_that_never_shows_is_let_go_of() {
+        let (output, beside) = (output("TEST"), output("BESIDE"));
+        let mut tickets = PresentationTickets::default();
+        let mut queue = PresentationQueue::default();
+        queue.wait(tickets.issue(), OutputPresentationFeedback::new(&beside));
+        queue.wait(tickets.issue(), OutputPresentationFeedback::new(&output));
+        queue.wait(tickets.issue(), OutputPresentationFeedback::new(&output));
+        assert_eq!(queue.len(), 2, "a later frame of an output takes its place");
+        queue.forget(&output);
+        assert_eq!(queue.len(), 1, "as does the output going dark");
+        drop(beside);
+        queue.forget(&output);
+        assert_eq!(queue.len(), 0, "and one unplugged");
     }
 }

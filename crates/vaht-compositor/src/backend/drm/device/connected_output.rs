@@ -143,6 +143,7 @@ impl ConnectedOutput {
     pub(in crate::backend::drm) fn reset_frames(&mut self) {
         self.frames.reset();
         self.draw_start.forget();
+        self.late_watch.forget();
         self.kept = None;
     }
 
@@ -507,7 +508,7 @@ impl ConnectedOutput {
                     ShownBefore::Nothing => tracing::info!(
                         output = self.output.name(),
                         waited_milliseconds = log_fields::milliseconds(lateness.total()),
-                        "the output's first frame is on its way"
+                        "the output's first frame since it came on is on its way"
                     ),
                     ShownBefore::Frame => self.note_lateness(lateness, started),
                 }

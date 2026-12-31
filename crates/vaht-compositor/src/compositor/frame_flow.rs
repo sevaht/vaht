@@ -357,6 +357,11 @@ impl Compositor {
                 }
                 self.refresh_output_known_as(key);
             }
+            RenderEvent::FrameForgotten(key) => {
+                if let Some(output) = self.drm_output_known_as(key) {
+                    self.presentation.forget(&output);
+                }
+            }
             RenderEvent::WaitOver(key) => self.refresh_output_known_as(key),
             RenderEvent::ModeRefused { key, mode } => self.follow_mode_refused(key, mode),
             RenderEvent::HdrChanged(key) => {

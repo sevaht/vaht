@@ -307,6 +307,9 @@ pub(crate) enum RenderEvent {
         /// When and how it showed, if clients wait on it.
         shown: Option<FrameShown>,
     },
+    /// An output went dark, or to another terminal: a frame on its way to it
+    /// is never shown.
+    FrameForgotten(OutputKey),
     /// An output waited out a refresh after a frame that changed nothing.
     WaitOver(OutputKey),
     /// An output could not be put in the mode it was told it had; it stays
@@ -363,6 +366,7 @@ impl RenderEvent {
             Self::CaptureDone { .. } => "the render event CaptureDone",
             Self::Outputs(..) => "the render event Outputs",
             Self::FrameShown { .. } => "the render event FrameShown",
+            Self::FrameForgotten(..) => "the render event FrameForgotten",
             Self::WaitOver(..) => "the render event WaitOver",
             Self::ModeRefused { .. } => "the render event ModeRefused",
             Self::HdrChanged(..) => "the render event HdrChanged",

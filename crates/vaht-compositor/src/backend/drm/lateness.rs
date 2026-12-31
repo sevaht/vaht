@@ -58,7 +58,8 @@ impl Lateness {
 /// What an output showed before the frame just sent to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ShownBefore {
-    /// Nothing of vaht's: the frame is its first, and repeats none.
+    /// Nothing of vaht's: the frame is its first since it came on, and
+    /// repeats none.
     Nothing,
     /// An earlier frame, shown again if this one is late.
     Frame,
@@ -99,6 +100,13 @@ impl LateWatch {
     /// being drawn.
     pub(super) fn take_due(&mut self) -> Option<Instant> {
         self.due_since.take()
+    }
+
+    /// Forgets the frame that is due, and the one shown: the output goes dark,
+    /// or another terminal's picture takes it.
+    pub(super) const fn forget(&mut self) {
+        self.due_since = None;
+        self.shown = ShownBefore::Nothing;
     }
 
     /// Notes that a frame was sent to the output, and returns what it
@@ -159,5 +167,18 @@ mod tests {
         watch.note_due(start + ms(5));
         assert_eq!(watch.take_due(), Some(start));
         assert_eq!(watch.take_due(), None);
+    }
+
+    #[test]
+    fn a_frame_after_the_output_slept_is_due_anew_and_repeats_none() {
+        let start = Instant::now();
+        let woken = start + Duration::from_secs(36_000);
+        let mut watch = LateWatch::default();
+        watch.note_sent();
+        watch.note_due(start);
+        watch.forget();
+        watch.note_due(woken);
+        assert_eq!(watch.take_due(), Some(woken));
+        assert_eq!(watch.note_sent(), ShownBefore::Nothing);
     }
 }

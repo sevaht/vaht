@@ -522,12 +522,17 @@ impl DrmGpu {
     fn pause(&mut self) {
         tracing::info!("another terminal is shown; pausing");
         self.is_active = false;
+        let mut forgotten = Vec::new();
         for device in self.devices.values_mut() {
             device.manager.pause();
             for connected_output in device.connected.values_mut() {
                 connected_output.reset_frames();
                 connected_output.throttle = None;
+                forgotten.push(connected_output.key);
             }
+        }
+        for key in forgotten {
+            self.tell(RenderEvent::FrameForgotten(key));
         }
     }
 
@@ -1172,6 +1177,8 @@ impl RenderWork for DrmGpu {
                 }
                 if is_enabled {
                     self.want_frame();
+                } else {
+                    self.tell(RenderEvent::FrameForgotten(key));
                 }
             }
             RenderRequest::SetPower { key, is_on } => {
@@ -1179,6 +1186,9 @@ impl RenderWork for DrmGpu {
                     && let Some(connected_output) = device.connected.get_mut(&crtc)
                 {
                     connected_output.set_powered(is_on);
+                }
+                if !is_on {
+                    self.tell(RenderEvent::FrameForgotten(key));
                 }
                 self.want_frame();
             }

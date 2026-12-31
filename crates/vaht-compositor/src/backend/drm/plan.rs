@@ -332,15 +332,19 @@ impl FrameState {
 
     /// Notes that the frame on its way was shown (a vertical blank).
     ///
-    /// Returns whether a frame is due again.
+    /// Returns whether a frame is due.
+    ///
+    /// The one shown may be forgotten already ([`Self::reset`]): it then says
+    /// nothing of a frame asked for since.
     pub(crate) const fn finished(&mut self) -> bool {
-        let is_due = matches!(self, Self::Queued { is_again_due: true });
-        *self = if is_due { Self::Due } else { Self::Idle };
-        is_due
+        if let Self::Queued { is_again_due } = *self {
+            *self = if is_again_due { Self::Due } else { Self::Idle };
+        }
+        self.is_due()
     }
 
-    /// Forgets any frame on its way: the session was paused, and resuming
-    /// draws everything anew.
+    /// Forgets any frame due or on its way: the output is turned off or on, or
+    /// the session was paused, and what follows is drawn anew.
     pub(crate) const fn reset(&mut self) {
         *self = Self::Idle;
     }
@@ -519,6 +523,17 @@ mod tests {
         state.drawn(true);
         assert!(!state.finished(), "with nothing asked, it rests");
         assert_eq!(state, FrameState::Idle);
+    }
+
+    #[test]
+    fn a_forgotten_frame_shown_late_leaves_the_one_asked_for_since_due() {
+        let mut state = FrameState::default();
+        state.request();
+        state.drawn(true);
+        state.reset();
+        assert!(state.request(), "the output is on again");
+        assert!(state.finished(), "the frame from before was shown");
+        assert!(state.is_due());
     }
 
     #[test]
